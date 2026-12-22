@@ -1,6 +1,6 @@
 # Mutable state
 
-Status: agreed with the owner. The presidents demo's pagination, `Root.presidentsLink` (#1194), is the first use.
+The owner agreed to application-owned cells. [#1194](https://github.com/isographlabs/isograph/pull/1194) demonstrates pagination on a separate branch. The ownership recommendations below are design proposals.
 
 A value that changes after construction is a cell that a field returns. The runtime and the compiler do not know about cells. A component that reads a cell re-renders when the cell is written, and no other component re-renders.
 
@@ -13,9 +13,65 @@ Upstream paths are under `../isograph/libs/isograph-react/src`.
 3. How a cell is written. Held: `writeCell(cell, value)`, which sets the value and calls the cell's listeners synchronously. A field that wants to constrain writes returns a function that writes the cell, next to the cell or instead of it.
 4. The cell implementation. Upstream: isograph-react has no cells. Options: Puchi (`libs/puchi`); a cell in the app. Held: a cell in the app, `src/cell.ts`. The demo needs writable cells, read-only cells computed from one other cell (`mapCell`), and React readers. It needs no batching or glitch-free propagation over several sources, which are what Puchi adds. A cell whose value is derived from several cells uses Puchi.
 5. Where a cell lives. Held: the field that creates it decides, and the framework does not know which choice the field made.
-   - Per execution. The field creates the cell when it is constructed. The cell lives as long as the entrypoint's execution: navigating destroys the execution and the cell with it, and the next execution constructs a new cell with the default value. Every reader of the field in one execution shares the cell, because the runtime calls `mergedSelectionSet` once and each reader's `readerSelectionSet` maps that one cell with `mapCell`. The demo uses this.
+   - Per execution. The field creates the cell when it is constructed. The cell lives as long as the entrypoint's execution: navigating destroys the execution and the cell with it, and the next execution constructs a new cell with the default value. Every reader of the field in one execution shares the cell, because the runtime calls `mergedSelectionSet` once and each reader's `readerSelectionSet` maps that one cell with `mapCell`. The pagination prototype uses this.
    - In a store keyed by id. The field looks up the cell by the record's id, creates it on first use, and returns a cleanup that releases it. The cell outlives one execution while another execution holds it, and for a delay after the last release.
    - In `self`. The entity's backing type carries the cell, so whatever creates the record creates the cell, and the cell lives as long as the record. An entity that requires the cell makes it a required property of the backing type.
+
+## What does a getter return?
+
+Upstream [writes through a proxy on a normalized record](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L57-L98). In i2 a field constructs its value once. A field that returns `readCell(liked)` has copied one Boolean into its reader. Writing the cell later cannot change that copy. A getter that reads the current Boolean fixes the stale read but gives React no reason to render again.
+
+For `hasBeenLikedByViewer`, the field should expose a stable read-only cell and an operation that sets its value. The application that owns the writable cell can also authorize the write or persist it. The same object can live on `self` or come from an application store. Here is the contract a component would use with the cell functions below.
+
+```tsx
+// from refactors/pending/runtime/mutable-state.md
+function likeState(liked: Cell<boolean>): {
+  readonly hasBeenLikedByViewer: ReadonlyCell<boolean>;
+  readonly setLiked: (value: boolean) => void;
+} {
+  return {
+    hasBeenLikedByViewer: liked,
+    setLiked(value: boolean) {
+      writeCell(liked, value);
+    },
+  };
+}
+
+function LikeButton({ data }: { readonly data: ReturnType<typeof likeState> }) {
+  const liked = useCell(data.hasBeenLikedByViewer);
+  return (
+    <button aria-pressed={liked} onClick={() => data.setLiked(!liked)}>
+      {liked ? 'Unlike' : 'Like'}
+    </button>
+  );
+}
+```
+
+An event handler or another calculation can call `readCell` to get the current value outside React. A component calls `useCell` during render. React subscribes to that cell and checks the snapshot when the setter notifies listeners. Unmounting removes the subscription. A derived field must return a derived cell if it needs to follow later writes. Reconstructing a component field on each write would replace its component type and lose local React state.
+
+I would keep this API explicit. An automatic `@mutable` getter would require a rule for collecting subscriptions as a render reads properties, replacing them when the render follows a different branch, and releasing them on unmount. It would also have to distinguish a constructor's one-time read from a render's reactive read. Neither a normalized store nor a field cache solves subscription tracking.
+
+## Which reads should share an edit?
+
+- A component can own private state. An execution can own a cell that several of its readers use. Neither needs a cache.
+- A parent can pass the same cell to two child records through `self`. Both components observe a write even if the runtime constructed their fields separately. Two independently created cells initialized to the same Boolean do not share future writes.
+- If two requests independently return the same president, an application store can supply the same cell under a stable key such as viewer ID and president ID. The viewer belongs in the key because two viewers can disagree. The application can normalize just the like status and leave the rest of the response alone. It must decide how to merge a late response with a newer local write and when to release the cell. A second response must not blindly reset an in-flight edit.
+
+The [record cache proposal](record-cache.md) asks whether equal calls should construct one field on one record. A normalized store asks where two paths find the current value of the same fact. The store can eliminate the need to share a constructor for consistency of that fact. The two fields can read the same cell while each still allocates a derived value or starts an effect. Conversely, sharing `president(x)` with `president(1)` when `x` is 1 does nothing for a different path through `predecessor` that also reaches Washington.
+
+A store could own constructed results as well. It would need to distinguish field declarations and evaluated arguments, handle a new reader that asks for a different projection, track which execution still owns each dependency, and dispose the construction after its final user releases it. Those responsibilities are precisely the additional cache design. Keep them independent. The application can ship cells first, add normalized state for a fact that needs cross-path identity, and opt into construction sharing only where duplicate work warrants the cost.
+
+## Who owns pagination?
+
+Upstream [keeps the loaded page references in the pagination hook](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/loadable-hooks/useConnectionSpecPagination.ts#L204-L258). The default owner in i2 should be one list instance. A component owns the instance if unmounting should reset it. A route owns it if returning to the route should restore the loaded pages. The component can hold the instance in React state while the pagination logic lives in an ordinary application object. Sharing progress between panels requires deliberately passing both the same instance.
+
+Consider a gallery and a picker showing the same query. Loading page three in the gallery should leave the picker on page one. Liking Washington should update his row in both. The two actions have different owners.
+
+- The page function takes the query, order, page size and cursor and returns items and page information. It has no memory of the previous call. A request cache can share one in-flight request or a completed page for the same inputs and viewer.
+- The list owns the ordered pages it has accepted, the next cursor, pending work, errors, retries and cleanup of its constructed rows. Changing a filter starts a new list. A late result from the previous filter cannot append to it. Retrying a failed page uses its original cursor. Releasing one list releases its interest in a shared request. The last release may cancel the request.
+- The store owns shared facts about each item. A cached page can store ordered IDs without owning how far any one reader has paged. Scroll position, focus and expanded rows stay with the view.
+
+[The pagination prototype](https://github.com/isographlabs/isograph/pull/1194) creates one controller inside a field. That works for one list per execution. Two panels reading that same constructed field would page together. For independent lists the field can return a factory and each owner can acquire its own controller with a corresponding cleanup. Two aliases alone cannot guarantee independence because the compiler already merges equal field expressions. A controller that acquires resources needs a committed owner and cleanup even when React abandons a render.
 
 ## The cell
 
@@ -124,7 +180,7 @@ export function useCell<T>(cell: ReadonlyCell<T>): T {
 
 `Cell` and `MappedCell` are not exported as values, so `createCell`, `readCell`, `writeCell`, `subscribeCell`, `mapCell` and `useCell` are the only operations. `writeCell` takes only a `Cell`, so a reader that receives a `ReadonlyCell` cannot write it.
 
-## The demo: pagination
+## How the pagination prototype works
 
 The All presidents view (`#/presidents`) lists the presidents ten at a time. The first page is requested when the entrypoint executes. Each later page is its own request, sent when the end of the list comes within a screen. The fake endpoint answers `/presidents?first=N` and `/presidents?after=C&first=N` with a `Page`, and one page request in ten fails.
 
@@ -266,4 +322,4 @@ Upstream's `__refetch` refetches every field selected on its record (`../isograp
 ## Open
 
 - The store keyed by id. `ParentCache` and `CacheItem` (`libs/isograph-disposable-types`) do not give the lifetime in decision 5 as written: a `CacheItem` leaves its `ParentCache` when its temporary retain count reaches 0, whatever its permanent retain count (`CacheItem.ts:330-348`), and every temporary retain ends after `temporaryRetainTime`, 5000 ms by default (`CacheItem.ts:3`, `:245-248`). A field that permanently retains the item therefore keeps the cell alive but not findable, and an execution constructed more than 5 s after the last lookup creates a new cell. The options are a map of ids to a cell, a holder count and a removal timer in the app, or a change to `ParentCache`. This is decided when a demo needs state that survives navigation.
-- A `@mutable` field whose function returns an initial value and receives a getter and a setter from the framework, so a component reads the value without calling `useCell`. The runtime would own a cell for each such field, and the component wrapper would subscribe to each one it reads, which the invariant that the framework is dumb rules out today. Without record identity across plans, such a field gives the same per-execution state that a cell gives now, so it is designed together with opt-in normalization.
+- A `@mutable` field whose function returns an initial value and receives a getter and a setter from the framework, so a component reads the value without calling `useCell`. The runtime would own a cell for each such field, and the component wrapper would subscribe to each one it reads, which the invariant that the framework is dumb rules out today. A local version could work without normalization. The extra cost comes from implicit subscriptions, and the separate question of record identity only arises when edits must propagate across paths.
