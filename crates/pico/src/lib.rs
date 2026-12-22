@@ -1,3 +1,6 @@
+#[cfg(test)]
+extern crate self as pico;
+
 mod database;
 mod dependency;
 mod derived_node;
@@ -10,7 +13,6 @@ mod intern;
 pub mod macro_fns;
 mod memo_ref;
 mod memo_ref_postfix;
-mod raw_ptr;
 mod retained_query;
 mod source;
 mod view;
@@ -24,7 +26,6 @@ pub use index::*;
 pub use intern::*;
 pub use memo_ref::*;
 pub use memo_ref_postfix::*;
-pub use raw_ptr::*;
 pub use retained_query::*;
 pub use source::*;
 pub use view::*;
