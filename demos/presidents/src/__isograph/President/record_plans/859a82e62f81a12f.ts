@@ -1,4 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { readFields } from '@isograph/runtime';
 import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import { TabTitle as President__TabTitle__resolver } from '../../../application/components/TabTitle';
@@ -131,7 +132,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
   ],
   selectionSets: [
-    [
+    readFields([
       {
         alias: 'NameplateControls' as SelectionName,
         valueIndex: 1,
@@ -144,8 +145,8 @@ export default (): NestedPlan => (recordPlan ??= {
         alias: 'portraitCredit' as SelectionName,
         valueIndex: 4,
       },
-    ],
-    [
+    ]),
+    readFields([
       {
         alias: 'TabTitle' as SelectionName,
         valueIndex: 5,
@@ -154,6 +155,6 @@ export default (): NestedPlan => (recordPlan ??= {
         alias: 'ZoomablePortrait' as SelectionName,
         valueIndex: 10,
       },
-    ],
+    ]),
   ],
 });

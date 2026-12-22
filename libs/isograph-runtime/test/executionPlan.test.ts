@@ -4,6 +4,7 @@ import {
   applyDirectly,
   executeEntrypoint,
   getPromiseState,
+  readFields,
   selectVariant,
   transpose,
   wrapPromise,
@@ -372,7 +373,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: () => ({ steps: [], selectionSets: [[]] }),
+          nested: () => ({ steps: [], selectionSets: [readFields([])] }),
         },
       ];
       const [value] = executeEntrypoint(plan, [], {
@@ -398,7 +399,10 @@ describe('executeEntrypoint', () => {
               data: null,
             },
           ],
-          selectionSets: [[select('a', 0)], [select('b', 0)]],
+          selectionSets: [
+            readFields([select('a', 0)]),
+            readFields([select('b', 0)]),
+          ],
         }),
       },
       {
@@ -474,7 +478,7 @@ describe('executeEntrypoint', () => {
               data: null,
             },
           ],
-          selectionSets: [[select('name', 0)]],
+          selectionSets: [readFields([select('name', 0)])],
         }),
       },
     ];
@@ -535,7 +539,10 @@ describe('executeEntrypoint', () => {
               data: null,
             },
           ],
-          selectionSets: [[select('a', 0)], [select('b', 1)]],
+          selectionSets: [
+            readFields([select('a', 0)]),
+            readFields([select('b', 1)]),
+          ],
         }),
       },
       {
@@ -589,11 +596,11 @@ describe('executeEntrypoint', () => {
                       data: null,
                     },
                   ],
-                  selectionSets: [[select('upper', 0)]],
+                  selectionSets: [readFields([select('upper', 0)])],
                 }),
               },
             ],
-            selectionSets: [[select('name', 0)]],
+            selectionSets: [readFields([select('name', 0)])],
           }),
         },
         {
@@ -630,7 +637,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('language', 0)]],
+            selectionSets: [readFields([select('language', 0)])],
           }),
         },
       ];
@@ -671,7 +678,7 @@ describe('executeEntrypoint', () => {
                 data: [select('id', 0)],
               },
             ],
-            selectionSets: [[select('friend', 1)]],
+            selectionSets: [readFields([select('friend', 1)])],
           }),
         },
       ];
@@ -691,7 +698,7 @@ describe('executeEntrypoint', () => {
             data: null,
           },
         ],
-        selectionSets: [[select('name', 0)]],
+        selectionSets: [readFields([select('name', 0)])],
       });
       const plan: ExecutionPlan = [
         {
@@ -752,7 +759,7 @@ describe('executeEntrypoint', () => {
             data: [select('foo', 0)],
           },
         ],
-        selectionSets: [[select('Card', 1), select('foo', 0)]],
+        selectionSets: [readFields([select('Card', 1), select('foo', 0)])],
       });
       // on the user's record
       const userWithFooAndBestFriend = (): NestedPlan => ({
@@ -774,7 +781,9 @@ describe('executeEntrypoint', () => {
             nested: bestFriendWithCardAndFoo,
           },
         ],
-        selectionSets: [[select('foo', 0), select('bestFriend', 1)]],
+        selectionSets: [
+          readFields([select('foo', 0), select('bestFriend', 1)]),
+        ],
       });
       const plan: ExecutionPlan = [
         // value 0: the braces { foo bestFriend { Card foo } } under `user`
@@ -813,7 +822,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: () => ({ steps: [], selectionSets: [[]] }),
+          nested: () => ({ steps: [], selectionSets: [readFields([])] }),
         },
         {
           kind: 'ConstructOpaqueField',
@@ -852,7 +861,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('name', 0)]],
+            selectionSets: [readFields([select('name', 0)])],
           }),
         },
         // value 1
@@ -904,7 +913,10 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('a', 0)], [select('b', 1)]],
+            selectionSets: [
+              readFields([select('a', 0)]),
+              readFields([select('b', 1)]),
+            ],
           }),
         },
         {
@@ -964,11 +976,11 @@ describe('executeEntrypoint', () => {
                       data: null,
                     },
                   ],
-                  selectionSets: [[select('name', 0)]],
+                  selectionSets: [readFields([select('name', 0)])],
                 }),
               },
             ],
-            selectionSets: [[select('bestFriend', 0)]],
+            selectionSets: [readFields([select('bestFriend', 0)])],
           }),
         },
         {
@@ -1024,7 +1036,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('value', 0)]],
+            selectionSets: [readFields([select('value', 0)])],
           }),
         },
         {
@@ -1042,7 +1054,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('value', 0)]],
+            selectionSets: [readFields([select('value', 0)])],
           }),
         },
         {
@@ -1090,7 +1102,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('name', 0)]],
+            selectionSets: [readFields([select('name', 0)])],
           }),
         },
         {
@@ -1129,7 +1141,7 @@ describe('executeEntrypoint', () => {
               data: null,
             },
           ],
-          selectionSets: [[select('name', 0)]],
+          selectionSets: [readFields([select('name', 0)])],
         }),
       },
     ];
@@ -1201,7 +1213,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('name', 0)]],
+            selectionSets: [readFields([select('name', 0)])],
           }),
         },
       ];
@@ -1269,7 +1281,7 @@ describe('executeEntrypoint', () => {
             data: [select('name', 0), select('friend', 1)],
           },
         ],
-        selectionSets: [[select('Card', 2)]],
+        selectionSets: [readFields([select('Card', 2)])],
       });
       return [
         // value 0: the braces { Card } under `me`
@@ -1355,7 +1367,7 @@ describe('executeEntrypoint', () => {
             data: [select('name', 0), select('children', 1)],
           },
         ],
-        selectionSets: [[select('Tree', 2)]],
+        selectionSets: [readFields([select('Tree', 2)])],
       });
       const plan: ExecutionPlan = [
         {
@@ -1438,7 +1450,7 @@ describe('executeEntrypoint', () => {
             data: [select('name', 0), select('friend', 1)],
           },
         ],
-        selectionSets: [[select('Card', 2)]],
+        selectionSets: [readFields([select('Card', 2)])],
       });
       const plan: ExecutionPlan = [
         {
@@ -1520,7 +1532,7 @@ describe('executeEntrypoint', () => {
             data: [select('name', 0), select('friend', 1)],
           },
         ],
-        selectionSets: [[select('A', 2)]],
+        selectionSets: [readFields([select('A', 2)])],
       });
       const recordWithB = (): NestedPlan => ({
         steps: [
@@ -1548,7 +1560,7 @@ describe('executeEntrypoint', () => {
             data: [select('name', 0), select('friend', 1)],
           },
         ],
-        selectionSets: [[select('B', 2)]],
+        selectionSets: [readFields([select('B', 2)])],
       });
       const plan: ExecutionPlan = [
         {
@@ -1623,7 +1635,7 @@ describe('executeEntrypoint', () => {
             data: [select('friend', 0)],
           },
         ],
-        selectionSets: [[select('Card', 1)]],
+        selectionSets: [readFields([select('Card', 1)])],
       });
       const plan: ExecutionPlan = [
         {
@@ -1764,7 +1776,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('name', 0)]],
+            selectionSets: [readFields([select('name', 0)])],
           }),
         },
         {
@@ -1800,7 +1812,7 @@ describe('executeEntrypoint', () => {
                 data: null,
               },
             ],
-            selectionSets: [[select('name', 0)]],
+            selectionSets: [readFields([select('name', 0)])],
           }),
         },
       ];
@@ -1825,7 +1837,7 @@ describe('executeEntrypoint', () => {
               data: null,
             },
           ],
-          selectionSets: [[select('name', 0)]],
+          selectionSets: [readFields([select('name', 0)])],
         }),
       },
     ];
@@ -1908,7 +1920,7 @@ describe('executeEntrypoint', () => {
           nested: null,
         },
       ],
-      selectionSets: [[select('uppercase', 0)]],
+      selectionSets: [readFields([select('uppercase', 0)])],
     });
     const nameWithAsString = (): NestedPlan => ({
       steps: [
@@ -1921,7 +1933,7 @@ describe('executeEntrypoint', () => {
           nested: stringWithUppercase,
         },
       ],
-      selectionSets: [[select('asString', 0)]],
+      selectionSets: [readFields([select('asString', 0)])],
     });
     const presidentWithName = (): NestedPlan => ({
       steps: [
@@ -1934,7 +1946,7 @@ describe('executeEntrypoint', () => {
           nested: null,
         },
       ],
-      selectionSets: [[select('name', 0)]],
+      selectionSets: [readFields([select('name', 0)])],
     });
     const presidentOfHeaderAndHomePage = (): NestedPlan => ({
       steps: [
@@ -1995,12 +2007,12 @@ describe('executeEntrypoint', () => {
         },
       ],
       selectionSets: [
-        [select('yearsInOffice', 0), select('name', 2)],
-        [
+        readFields([select('yearsInOffice', 0), select('name', 2)]),
+        readFields([
           select('name', 1),
           select('predecessor', 4),
           select('othersOnMountRushmore', 5),
-        ],
+        ]),
       ],
     });
     const plan: ExecutionPlan = [
