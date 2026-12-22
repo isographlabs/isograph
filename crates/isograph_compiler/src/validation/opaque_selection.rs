@@ -63,6 +63,21 @@ mod tests {
     use crate::test_profile::{CLIENT, db_with};
 
     #[test]
+    fn deleting_only_the_match_body_would_leave_invalid_syntax() {
+        let db = db_with(&[(
+            "src/page.ts",
+            "iso(`field String.label`) iso(`field String.page { match label { _ => {} } }`)",
+        )]);
+        let errors = compiler_errors_in_file(db.reference(), CLIENT, "src/page.ts".intern().to())
+            .as_deref()
+            .expect("the page is in the project");
+        let [problem] = errors else {
+            panic!("label has no target");
+        };
+        assert!(problem.code_actions.is_empty());
+    }
+
+    #[test]
     fn a_selection_set_diagnostic_carries_the_edit_that_preserves_the_argument_list() {
         let page = "iso(`field String.page { first: take(1) { nested } }`)";
         let db = db_with(&[

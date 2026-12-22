@@ -180,6 +180,26 @@ mod tests {
     }
 
     #[test]
+    fn nested_matches_use_block_layout_and_spaces_around_arrows() {
+        assert_eq!(
+            formatted("field Root.page{owner:match user<T>(id){Some=>match{Ok=>{name}},_=>{}}}"),
+            "
+  field Root.page {
+    owner: match user<T>(id) {
+      Some => match {
+        Ok => {
+          name
+        }
+      }
+      _ => {
+      }
+    }
+  }
+"
+        );
+    }
+
+    #[test]
     fn empty_braces_break() {
         assert_eq!(formatted("field Query.x {}"), "\n  field Query.x {\n  }\n");
     }

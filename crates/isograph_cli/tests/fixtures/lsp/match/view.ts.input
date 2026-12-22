@@ -1,0 +1,25 @@
+export const lookup = iso(`field Number.lookup to Option<Choice<String>>`)(fetch);
+export const prefix = iso(`field String.prefix(count: Number)`)(take);
+export const label = iso(`
+  field Number.label(count: Number) {
+    match lookup {
+      Some => match {
+        Item => { prefix(count) }
+        _ => {}
+      }
+      None => {}
+    }
+  }
+`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":8}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":8}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":8},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":8}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":18}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":25},"newName":"limit"}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":18},"newName":"initial"}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":8},"newName":"Value"}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":8},"newName":"_"}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"}}}

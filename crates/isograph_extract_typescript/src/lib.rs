@@ -947,6 +947,16 @@ iso(`entrypoint Query.HomeRoute`)";
     }
 
     #[test]
+    fn nested_match_arms_check_typescript_output_names() {
+        let source = "export const Page = iso(`field Pet.Page { match item { Some => match { Ok => { __proto__: id } } } }`)(";
+        let (_, _, extraction, parsed) = one_literal(source);
+        let errors = TypeScriptHostLanguage::literal_errors(&extraction, &parsed);
+        assert!(matches!(errors.as_slice(), [error]
+            if error.item == TypeScriptHostError::ReservedSelectionName
+                && &source[error.location.0.as_usize_range()] == "__proto__"));
+    }
+
+    #[test]
     fn exported_field_with_associated_function_is_valid() {
         let (_db, _path, extraction, parsed) =
             one_literal("export const fullName = iso(`field Pet.fullName { id }`)(");

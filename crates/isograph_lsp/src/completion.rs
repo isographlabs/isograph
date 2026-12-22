@@ -325,6 +325,16 @@ mod tests {
     }
 
     #[test]
+    fn a_malformed_arm_leaves_completion_on_another_arms_payload_available() {
+        assert_eq!(
+            labels_at(
+                "iso(`field String.result to Option<Result<Pet, Number>>`) iso(`field String.card { match result { Some => match { Err, Ok => { | } } } }`)"
+            ),
+            labels(&["name", "owner", "plain"]),
+        );
+    }
+
+    #[test]
     fn an_empty_selection_set_offers_every_field_of_its_entity() {
         for marked in ["iso(`field Pet.card { | }`)", "iso(`field Pet.card {|}`)"] {
             assert_eq!(

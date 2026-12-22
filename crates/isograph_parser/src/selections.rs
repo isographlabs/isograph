@@ -173,6 +173,56 @@ pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithS
     })
 }
 
+fn consume_match_arms(cursor: &mut ItemCursor<'_>) -> Result<WithSpan<SelectionBody>, ()> {
+    cursor
+        .require_group(GroupKind::Brace, |cursor, children| {
+            SelectionBody::Match(MatchArms(children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Brace),
+                parse_match_arm,
+            )))
+        })
+        .map_err(|()| cursor.expected(Expectation::MatchArms))
+        .map_err(|error| cursor.report_error(error))
+}
+
+fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, WithSpan<AstError>> {
+    let pattern = cursor.spanning(|cursor| {
+        if cursor
+            .consume_keyword("_", IsographSemanticToken::Keyword)
+            .is_some()
+        {
+            return ArmPattern::Wildcard(Wildcard).wrap_ok();
+        }
+        cursor
+            .require_token(
+                NonBracketTokenKind::Identifier,
+                IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+            )
+            .map(|token| ArmPattern::Variant(VariantNameWrapper(token.interned().item)))
+            .map_err(|()| cursor.expected(Expectation::Variant))
+    })?;
+    if cursor
+        .require_token(NonBracketTokenKind::Arrow, IsographSemanticToken::Arrow)
+        .is_err()
+    {
+        let missing = cursor.expected(Expectation::Token(NonBracketTokenKind::Arrow));
+        cursor.report_error(missing);
+    }
+    let body = if cursor
+        .consume_keyword("match", IsographSemanticToken::Keyword)
+        .is_some()
+    {
+        consume_match_arms(cursor)
+    } else {
+        consume_selection_set(cursor)
+            .map(|set| set.map(SelectionBody::Fields))
+            .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
+            .map_err(|error| cursor.report_error(error))
+    };
+    MatchArm { pattern, body }.wrap_ok()
+}
+
 fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpan<AstError>> {
     let (reader_alias, expected_name) = match cursor.peek_kind_after_next() {
         Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
@@ -191,14 +241,16 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpa
         }
         _ => (None, Expectation::Selection),
     };
-    if matches!(
+    let before_name = matches!(
         cursor.peek_kind_after_next(),
         Some(ChunkContentItem::NonBracket(NonBracketToken(
             NonBracketTokenKind::Identifier
         )))
-    ) && cursor
-        .consume_keyword("as", IsographSemanticToken::Keyword)
-        .is_some()
+    );
+    if before_name
+        && cursor
+            .consume_keyword("as", IsographSemanticToken::Keyword)
+            .is_some()
     {
         let name = require_interned_identifier(
             cursor,
@@ -218,6 +270,10 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpa
         })
         .wrap_ok();
     }
+    let is_match = before_name
+        && cursor
+            .consume_keyword("match", IsographSemanticToken::Keyword)
+            .is_some();
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -230,8 +286,11 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpa
         type_arguments: consume_type_argument_list(cursor),
         arguments: consume_argument_list(cursor),
         directive_set: consume_directives(cursor),
-        selection_set: consume_selection_set(cursor)
-            .map(|set| set.map(SelectionBody::Fields).wrap_ok()),
+        selection_set: if is_match {
+            consume_match_arms(cursor).wrap_some()
+        } else {
+            consume_selection_set(cursor).map(|set| set.map(SelectionBody::Fields).wrap_ok())
+        },
     })
     .wrap_ok()
 }
@@ -266,6 +325,71 @@ mod tests {
         );
         assert_eq!(comma_errors, vec![], "for literal {text:?}");
         (items, errors)
+    }
+
+    #[test]
+    fn match_is_a_keyword_only_before_a_field_in_the_same_selection() {
+        use DeclarationOrReference::Reference;
+        use IsographSemanticToken::{Arrow, Brace, EnumMember, FieldName, Keyword};
+        let (_, errors) = parsed_selections(
+            "match\nmatch item { Ready => {}, _ => {} }",
+            &[
+                (FieldName(Reference), "match"),
+                (Keyword, "match"),
+                (FieldName(Reference), "item"),
+                (Brace, "{"),
+                (EnumMember(Reference), "Ready"),
+                (Arrow, "=>"),
+                (Brace, "{"),
+                (Brace, "}"),
+                (Keyword, "_"),
+                (Arrow, "=>"),
+                (Brace, "{"),
+                (Brace, "}"),
+                (Brace, "}"),
+            ],
+        );
+        assert!(errors.is_empty());
+    }
+
+    #[test]
+    fn a_missing_match_body_keeps_the_field() {
+        let (items, errors) = parsed_selections(
+            "match item",
+            &[
+                (IsographSemanticToken::Keyword, "match"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "item",
+                ),
+            ],
+        );
+        assert_eq!(
+            errors[0].item,
+            AstError::expected(Expectation::MatchArms, Found::EndOfChunk)
+        );
+        let selection = as_selection(items[0].item.reference());
+        assert_eq!(
+            selection.name.item,
+            SelectionNameWrapper("item".intern().to())
+        );
+        assert!(matches!(selection.selection_set, Some(Err(()))));
+    }
+
+    #[test]
+    fn a_missing_arrow_keeps_the_payload_selection() {
+        let text = "field Root.page { match result { Ok { name } } }";
+        let parsed = crate::parse_iso_literal(text);
+        let expected = AstError::expected(
+            Expectation::Token(NonBracketTokenKind::Arrow),
+            Found::Group(OpenBracket(BracketKind::Brace)),
+        );
+        assert!(matches!(parsed.errors.as_slice(), [error]
+            if error.item == crate::ParseError::Ast(expected)));
+        assert!(matches!(
+            crate::resolve_offset(parsed.reference(), span_of(text, "name")),
+            Some(IsographResolutionNode::SelectionNameWrapper(_)),
+        ));
     }
 
     #[test]
