@@ -240,7 +240,7 @@ const selectionSets = [
 
 An inactive variant returns `null` without constructing any fields on its payload. The active variant always returns an object. For a unit the active slot holds `{}` and the match returns `value: null`. For an empty selection on a payload the active slot also holds `{}` and the match returns `value: {}`. A nested match returns its own tagged object. The outer field may wrap the whole result in a promise, a list or another type. Only `selectVariant` supplies the slots that `readMatch` checks.
 
-If host code supplies an unknown tag, every slot is null. The error reports a violation of the closed enum contract. If a reader throws synchronously, the executor disposes the pairs it already owns in reverse order. A field owns the records it constructs until it returns its pair. Even a wildcard covers only declared variants.
+A wildcard covers only declared variants. If host code supplies an unknown tag, every slot is null and `readMatch` throws. Exceptions from fields and readers propagate to the caller. If construction throws before the executor returns a cleanup function, the executor does not run the cleanups it collected.
 
 ## In what order does the work ship?
 
