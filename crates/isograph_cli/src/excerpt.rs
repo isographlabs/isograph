@@ -61,3 +61,29 @@ impl Excerpt {
         .wrap_some()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use isograph_compiler::FileSpan;
+    use isograph_lsp::LineIndex;
+    use prelude::Postfix;
+    use span::Span;
+
+    use super::Excerpt;
+
+    #[test]
+    fn a_span_ending_at_column_zero_leaves_that_line_in_the_context() {
+        let text = "one\ntwo\nthree";
+        let span = FileSpan(Span::from_usize(0, "one\ntwo\n".len()));
+        let excerpt = Excerpt::new(text, LineIndex::new(text).reference(), span)
+            .expect("the span covers the first two complete lines");
+        assert!(
+            excerpt
+                .spanned_lines
+                .iter()
+                .map(|line| line.highlight.as_str())
+                .eq(["one", "two"])
+        );
+        assert_eq!(excerpt.lines_after, ["three"]);
+    }
+}
