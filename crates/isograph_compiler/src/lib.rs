@@ -71,7 +71,7 @@ pub use iso_types::{IsoType, ParentKeyKind};
 pub use iso_value_check::NotFinite;
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
-    SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
+    SelectionAddress, SelectionStep, ValueStep, WithAddress, plan_errors_in_file,
 };
 use resolve_selection::fields_named;
 pub use resolve_selection::{

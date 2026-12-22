@@ -16,7 +16,7 @@ use crate::field_declaration::{
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
-    SelectionAddress, ValueStep, WithAddress,
+    SelectionAddress, SelectionStep, ValueStep, WithAddress,
 };
 use crate::schema::{declared_field_keys, entrypoint_keys};
 use crate::validation::{ArgumentCountError, SelectableKey};
@@ -788,7 +788,7 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
 /// `parents` holds the enclosing selection aliases, outermost first.
 fn push_field_selections(
     field: SelectableKey,
-    parents: &mut Vec<SelectionName>,
+    parents: &mut Vec<SelectionStep>,
     selection_set: &ReaderSelectionSet<VariableName>,
     selections: &mut Vec<FieldSelection>,
 ) {
@@ -806,7 +806,7 @@ fn push_field_selections(
             }
         };
         if let Some(nested) = nested {
-            parents.push(alias.dereference());
+            parents.push(SelectionStep::Alias(alias.dereference()));
             push_field_selections(field, parents, nested.selections.reference(), selections);
             parents.pop();
         }
@@ -815,7 +815,7 @@ fn push_field_selections(
 
 fn field_selection(
     field: SelectableKey,
-    parents: &[SelectionName],
+    parents: &[SelectionStep],
     alias: SelectionName,
     selection: &ReaderSelection<VariableName>,
 ) -> FieldSelection {
@@ -1111,7 +1111,7 @@ mod tests {
     };
     use crate::plan_error::{
         ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
-        ValueStep,
+        SelectionStep, ValueStep,
     };
     use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile, key};
     use crate::validation::SelectableKey;
@@ -2280,7 +2280,7 @@ mod tests {
         };
         assert_eq!(
             argument.selection.parents,
-            [selection_name("next"), selection_name("child")]
+            [selection_name("next"), selection_name("child")].map(SelectionStep::Alias)
         );
     }
 
@@ -2302,7 +2302,7 @@ mod tests {
             PlanErrorAddress::Argument(ArgumentAddress {
                 selection: SelectionAddress {
                     field: key("Node", "Tree"),
-                    parents: selection_name("children").wrap_vec(),
+                    parents: SelectionStep::Alias(selection_name("children")).wrap_vec(),
                     alias: selection_name("Tree"),
                 },
                 position: 0,

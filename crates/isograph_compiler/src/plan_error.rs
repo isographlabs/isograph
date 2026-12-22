@@ -1,7 +1,9 @@
-use common_lang_types::{Diagnostic, RelativePathToSourceFile, SelectionName, ValueKeyName};
+use common_lang_types::{
+    Diagnostic, RelativePathToSourceFile, SelectionName, ValueKeyName, VariantName,
+};
 use isograph_parser::{
-    ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionItem,
-    SelectionSet, WrappedValue, items_that_parsed,
+    ArmPattern, ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection,
+    SelectionBody, SelectionItem, SelectionSet, WrappedValue, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -54,9 +56,14 @@ pub enum PlanErrorAddress {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SelectionAddress {
     pub field: SelectableKey,
-    /// The alias of each selection that holds the selection, outermost first.
-    pub parents: Vec<SelectionName>,
+    pub parents: Vec<SelectionStep>,
     pub alias: SelectionName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SelectionStep {
+    Alias(SelectionName),
+    Arm(VariantName),
 }
 
 /// A value in an argument of a selection.
@@ -146,30 +153,46 @@ fn parsed_selection<'a>(
     declaration: &'a SelectableDeclaration,
     address: &SelectionAddress,
 ) -> Option<&'a Selection> {
-    let selection_set = address.parents.iter().try_fold(
-        declaration.selection_set.as_ref()?.item.reference(),
-        |selection_set, parent| match selection_with_alias(selection_set, parent.dereference())? {
-            SelectionItem::Variant(variant) => variant
-                .selection_set
-                .as_ref()
-                .ok()
-                .map(|set| set.item.reference()),
-            SelectionItem::Field(field) => match field
-                .selection_set
-                .as_ref()?
-                .as_ref()
-                .ok()?
-                .item
-                .reference()
-            {
-                isograph_parser::SelectionBody::Fields(fields) => fields.wrap_some(),
-                isograph_parser::SelectionBody::Match(_) => None,
-            },
-        },
-    )?;
+    let mut selection_set = declaration.selection_set.as_ref()?.item.reference();
+    let mut parents = address.parents.iter();
+    while let Some(step) = parents.next() {
+        let SelectionStep::Alias(alias) = step else {
+            return None;
+        };
+        selection_set = match selection_with_alias(selection_set, alias.dereference())? {
+            SelectionItem::Variant(variant) => {
+                variant.selection_set.as_ref().ok()?.item.reference()
+            }
+            SelectionItem::Field(field) => {
+                let body = field.selection_set.as_ref()?.as_ref().ok()?;
+                fields_in_body(body.item.reference(), &mut parents)?
+            }
+        };
+    }
     match selection_with_alias(selection_set, address.alias)? {
         SelectionItem::Field(field) => field.wrap_some(),
         SelectionItem::Variant(_) => None,
+    }
+}
+
+fn fields_in_body<'a>(
+    body: &'a SelectionBody,
+    parents: &mut std::slice::Iter<'_, SelectionStep>,
+) -> Option<&'a SelectionSet> {
+    match body {
+        SelectionBody::Fields(fields) => fields.wrap_some(),
+        SelectionBody::Match(arms) => {
+            let SelectionStep::Arm(variant) = parents.next()? else {
+                return None;
+            };
+            let arm = items_that_parsed(arms.0.reference()).find(|arm| {
+                match arm.item.pattern.item.reference() {
+                    ArmPattern::Variant(name) => name.0 == variant.dereference(),
+                    ArmPattern::Wildcard(_) => true,
+                }
+            })?;
+            fields_in_body(arm.item.body.as_ref().ok()?.item.reference(), parents)
+        }
     }
 }
 
@@ -266,8 +289,11 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::{AddressedPlanError, InvalidDeclarationError, PlanError, plan_errors_in_file};
-    use crate::test_profile::{CLIENT, TestProfile, db_with};
+    use super::{
+        AddressedPlanError, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
+        SelectionStep, address_span, plan_errors_in_file,
+    };
+    use crate::test_profile::{CLIENT, TestProfile, db_with, key};
     use crate::{
         CompilerError, FileSpan, IsographDb, ValidationError, compiler_errors_in_file, plan_errors,
     };
@@ -319,6 +345,32 @@ mod tests {
                 .expect("the fixture writes src/a.ts")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn the_same_alias_in_different_match_arms_has_distinct_diagnostic_spans() {
+        let contents = "iso(`field String.page { match choice { Some => match { Ok => { name }, _ => { name } }, None => {} } }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        let field = key("String", "page");
+        let declaration = crate::field_declaration(db.reference(), CLIENT, field)
+            .as_ref()
+            .expect("the fixture declares String.page");
+        for (variant, occurrence) in [("Ok", 0), ("Err", 1)] {
+            let address = PlanErrorAddress::Selection(SelectionAddress {
+                field,
+                parents: vec![
+                    SelectionStep::Alias("choice".intern().to()),
+                    SelectionStep::Arm("Some".intern().to()),
+                    SelectionStep::Arm(variant.intern().to()),
+                ],
+                alias: "name".intern().to(),
+            });
+            assert_eq!(
+                address_span(declaration.declaration.reference(), address.reference())
+                    .map(|span| span.in_file(declaration.literal_start)),
+                span_of(contents, "name", occurrence).wrap_some(),
+            );
+        }
     }
 
     #[test]
