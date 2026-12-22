@@ -232,6 +232,10 @@ fn variants(
     declaration: &EntityDeclaration,
     name: VariantName,
 ) -> impl Iterator<Item = &VariantDeclaration> {
+    declared_variants(declaration).filter(move |variant| variant.name.item.0 == name)
+}
+
+fn declared_variants(declaration: &EntityDeclaration) -> impl Iterator<Item = &VariantDeclaration> {
     declaration
         .body
         .iter()
@@ -241,7 +245,6 @@ fn variants(
             EntityBody::Record(_) | EntityBody::Wrapper(_) => None,
         })
         .flat_map(|list| items_that_parsed(list.0.reference()))
-        .filter(move |variant| variant.item.name.item.0 == name)
         .map(|variant| variant.item.reference())
 }
 
@@ -279,6 +282,18 @@ pub fn variant_signature_of_declaration(
     variant: &VariantDeclaration,
     errors: &[WithSpan<ParseError>],
 ) -> (String, Option<String>, Option<DescriptionValue>) {
+    let candidate = variant_candidate(variant, errors);
+    (
+        canonical_entity_name(parent),
+        candidate.detail,
+        candidate.description,
+    )
+}
+
+fn variant_candidate(
+    variant: &VariantDeclaration,
+    errors: &[WithSpan<ParseError>],
+) -> CompletionCandidate<VariantName> {
     let payload = variant.payload.as_ref().and_then(|wrapped| {
         if parse_error_in(wrapped.location, errors).is_some() {
             return None;
@@ -287,11 +302,11 @@ pub fn variant_signature_of_declaration(
             canonical_type(annotation.item.reference()).wrap_some()
         })
     });
-    (
-        canonical_entity_name(parent),
-        payload,
-        variant.description.map(|description| description.item.0),
-    )
+    CompletionCandidate {
+        name: variant.name.item.0,
+        detail: payload,
+        description: variant.description.map(|description| description.item.0),
+    }
 }
 
 #[memo]
@@ -614,10 +629,41 @@ fn common_record_text(record: &Option<iso_types::CommonRecord>) -> impl std::fmt
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CompletionCandidate {
-    pub name: SelectableName,
+pub struct CompletionCandidate<Name = SelectableName> {
+    pub name: Name,
     pub description: Option<DescriptionValue>,
     pub detail: Option<String>,
+}
+
+#[memo]
+pub fn variants_for_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> Vec<CompletionCandidate<VariantName>> {
+    if let Some(entry) = built_in(entity) {
+        let Shape::Enum(variants) = entry.entity.shape.reference() else {
+            return Vec::new();
+        };
+        return variants
+            .iter()
+            .map(|(name, payload)| CompletionCandidate {
+                name: name.dereference(),
+                detail: payload.as_ref().map(ToString::to_string),
+                description: None,
+            })
+            .collect();
+    }
+    let Some(literal) = source_entity_definitions(db, client, entity).next() else {
+        return Vec::new();
+    };
+    let mut candidates = BTreeMap::new();
+    declared_variants(literal.item).for_each(|variant| {
+        candidates
+            .entry(variant.name.item.0)
+            .or_insert_with(|| variant_candidate(variant, literal.parsed.errors.as_slice()));
+    });
+    candidates.into_values().collect()
 }
 
 /// The first definition of each selectable name, in name order.
