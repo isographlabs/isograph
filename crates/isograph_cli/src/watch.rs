@@ -4,7 +4,7 @@ use std::time::Duration;
 use globset::Glob;
 use isograph_compiler::{CompilationProfile, FileMembership, HostLanguage, IncludeFile};
 use isograph_config::ISOGRAPH_FOLDER;
-use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
+use notify::event::{ModifyKind, RemoveKind, RenameMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
     DebounceEventResult, DebouncedEvent, Debouncer, RecommendedCache, new_debouncer,
@@ -310,11 +310,14 @@ fn categorize_and_filter_events(
                             .map(|kind| (SourceEventKind::CreateOrModify(to.clone()), kind)),
                     ];
                 }
-                EventKind::Create(kind) => process_create_event(globs, config_path, kind, paths),
+                // Windows reports CreateKind::Any for files and folders.
+                EventKind::Create(_) => paths
+                    .first()
+                    .and_then(|path| process_create_or_modify(globs, config_path, path)),
                 EventKind::Modify(kind) => process_modify_event(globs, config_path, kind, paths),
                 EventKind::Remove(kind) => process_remove_event(globs, config_path, kind, paths),
                 EventKind::Any => process_modify_event(globs, config_path, ModifyKind::Any, paths),
-                _ => None,
+                EventKind::Access(_) | EventKind::Other => None,
             };
             [change, None]
         })
@@ -324,24 +327,6 @@ fn categorize_and_filter_events(
         None
     } else {
         source_file_events.wrap_some()
-    }
-}
-
-fn process_create_event(
-    globs: &ProjectGlobs,
-    config_path: &Path,
-    create_kind: CreateKind,
-    paths: &[PathBuf],
-) -> Option<SourceFileEvent> {
-    match create_kind {
-        CreateKind::File => paths
-            .first()
-            .and_then(|path| process_create_or_modify(globs, config_path, path)),
-        CreateKind::Folder => paths.first().and_then(|path| {
-            categorize_path(path, globs, config_path)
-                .map(|kind| (SourceEventKind::CreateOrModify(path.clone()), kind))
-        }),
-        _ => None,
     }
 }
 
