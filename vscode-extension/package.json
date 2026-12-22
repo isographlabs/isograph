@@ -19,9 +19,21 @@
     "onLanguage:javascriptreact",
     "onLanguage:typescript",
     "onLanguage:typescriptreact",
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "onLanguage:isograph"
   ],
   "contributes": {
+    "languages": [
+      {
+        "id": "isograph",
+        "aliases": [
+          "Isograph"
+        ],
+        "extensions": [
+          ".iso"
+        ]
+      }
+    ],
     "configuration": {
       "type": "object",
       "title": "Isograph",
