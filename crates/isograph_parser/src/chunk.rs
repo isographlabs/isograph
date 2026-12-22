@@ -85,6 +85,14 @@ pub struct ChunkedGroup {
 #[resolve_position(parent_type = ChunkPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ChunkSeparator(pub NonEmpty<WithSpan<SeparatorToken>>);
 
+impl ChunkSeparator {
+    fn only_line_breaks(&self) -> bool {
+        self.0
+            .iter()
+            .all(|token| token.item == SeparatorToken::LineBreak)
+    }
+}
+
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum SeparatorToken {
     Comma,
@@ -123,17 +131,6 @@ pub type CloseBracketPath<'a> = PositionResolutionPath<&'a CloseBracket, Chunked
 
 type LevelItems<'a> = SafePeekable<std::slice::Iter<'a, WithSpan<BracketItem>>>;
 
-impl Chunk {
-    pub(crate) fn stream<'a>(
-        &'a self,
-        text: &'a str,
-        tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<WithSpan<AstError>>,
-    ) -> ChunkStream<'a> {
-        ChunkStream::from_nonempty(self.contents.reference(), text, tokens, errors)
-    }
-}
-
 impl ChunkedLevel {
     pub(crate) fn parse_each_chunk<P>(
         &self,
@@ -141,22 +138,45 @@ impl ChunkedLevel {
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
-        self.0
-            .iter()
-            .enumerate()
-            .map(|(index, chunk)| {
-                let slot = parse_stream(
-                    &mut parent.stream_chunk(&chunk.item),
-                    leftover,
-                    &parse_item,
-                    || chunk.item.contents.clone(),
-                );
-                if slot.item.is_ok() && index + 1 < self.0.len() {
-                    parent.tokens().push(RecordedToken::separator());
-                }
-                slot
-            })
-            .collect()
+        self.parse_chunks_with_continuation(parent, leftover, parse_item, |_| false)
+    }
+
+    pub(crate) fn parse_chunks_with_continuation<P>(
+        &self,
+        parent: &mut ItemCursor<'_>,
+        leftover: Expectation,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+        continues_line: impl Fn(&ChunkContentItem) -> bool,
+    ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
+        let mut chunks = self.0.iter().peekable();
+        let mut slots = Vec::with_capacity(self.0.len());
+        while let Some(chunk) = chunks.next() {
+            let chunk = chunk.item.reference();
+            let continuation = chunks
+                .next_if(|next| {
+                    continues_line(next.item.contents.first().item.reference())
+                        && chunk
+                            .trailing_separator
+                            .as_ref()
+                            .is_some_and(|separator| separator.item.only_line_breaks())
+                })
+                .map(|next| next.item.contents.reference());
+            let slot = parse_stream(
+                &mut parent.stream_chunk(chunk.contents.reference(), continuation),
+                leftover,
+                &parse_item,
+                || {
+                    let mut items = chunk.contents.clone();
+                    items.extend(continuation.into_iter().flatten().cloned());
+                    items
+                },
+            );
+            if slot.item.is_ok() && chunks.peek().is_some() {
+                parent.tokens().push(RecordedToken::separator());
+            }
+            slots.push(slot);
+        }
+        slots
     }
 }
 

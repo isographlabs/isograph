@@ -20,8 +20,10 @@ iso(`
 
 iso(`
   enum Neighbor {
-    Predecessor "Washington has no predecessor."
-    Successor "The collection ends with Nixon, so he has no successor here."
+    Predecessor
+    "Washington has no predecessor."
+    Successor
+    "The collection ends with Nixon, so he has no successor here."
   }
   "For John Adams, Predecessor gives Washington and Successor gives Jefferson."
 `);

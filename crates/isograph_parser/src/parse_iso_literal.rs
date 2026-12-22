@@ -478,25 +478,15 @@ fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<Type
         .wrap_some()
 }
 
-fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
-    description_token(cursor, crate::layout::Layout::OwnLine)
-}
-
-pub(crate) fn description_token(
-    cursor: &mut ItemCursor<'_>,
-    layout: crate::layout::Layout,
-) -> Option<WithSpan<Description>> {
-    let description =
-        |span| RecordedToken::with_layout(IsographSemanticToken::Description, span, layout);
-    if let Some(span) =
-        cursor.consume_token_if_with(NonBracketTokenKind::StringLiteral, description)
-    {
+pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
+    let description = IsographSemanticToken::Description;
+    if let Some(span) = cursor.consume_token_if(NonBracketTokenKind::StringLiteral, description) {
         return Description(span.exclude_ends(1).interned().item)
             .with_span(span.location)
             .wrap_some();
     }
     cursor
-        .consume_token_if_with(NonBracketTokenKind::BlockStringLiteral, description)
+        .consume_token_if(NonBracketTokenKind::BlockStringLiteral, description)
         .map(|span| {
             Description(intern_block_string_value(span.exclude_ends(3).text()))
                 .with_span(span.location)
