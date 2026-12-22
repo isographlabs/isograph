@@ -499,7 +499,12 @@ button {
   cursor: auto;
 }
 
-.card-placeholder:hover .frame {
+/* The browser reapplies hover when a neighbor replaces its loading frame. */
+.flank .card:hover .frame {
+  transition: none;
+}
+
+.card-placeholder:hover .frame-empty {
   transform: none;
 }
 
