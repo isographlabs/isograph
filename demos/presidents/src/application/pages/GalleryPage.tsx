@@ -10,10 +10,12 @@ export const GalleryPage = iso(`
   field Root.GalleryPage(number: Number)
   "The previous and next presidents flank the selected portrait."
   {
-    president(number) {
+    term(number) {
       as Some {
-        TabTitle
-        ZoomablePortrait
+        president {
+          TabTitle
+          ZoomablePortrait
+        }
         Nameplate
       }
     }
@@ -68,9 +70,9 @@ export const GalleryPage = iso(`
                 </>
               }
             >
-              <ReadPromiseWrapper wrapper={data.president}>
-                {({ Some: president }) =>
-                  president == null ? (
+              <ReadPromiseWrapper wrapper={data.term}>
+                {({ Some: term }) =>
+                  term == null ? (
                     <>
                       <EmptyFrame>No such president.</EmptyFrame>
                       <BlankNameplate />
@@ -78,9 +80,9 @@ export const GalleryPage = iso(`
                   ) : (
                     <>
                       <Frame>
-                        <president.ZoomablePortrait />
+                        <term.president.ZoomablePortrait />
                       </Frame>
-                      <president.Nameplate />
+                      <term.Nameplate />
                     </>
                   )
                 }

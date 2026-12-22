@@ -12,7 +12,7 @@ export const TabTitle = iso(`
     name
   }
 `)(({ data, self }) => {
-  const subject = `President(${self.number}).TabTitle`;
+  const subject = `President(${self.name}).TabTitle`;
   log('constructing', subject);
   document.title = `${data.name} · ${almanackTitle}`;
   return [

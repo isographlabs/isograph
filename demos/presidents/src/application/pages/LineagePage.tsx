@@ -8,9 +8,11 @@ export const LineagePage = iso(`
   field Root.LineagePage(number: Number)
   "The list starts with the selected president and ends with Washington."
   {
-    president(number) {
+    term(number) {
       as Some {
-        TabTitle
+        president {
+          TabTitle
+        }
         Lineage
       }
     }
@@ -26,12 +28,12 @@ export const LineagePage = iso(`
         </p>
         <ol className="lineage">
           <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
-            <ReadPromiseWrapper wrapper={data.president}>
-              {({ Some: president }) =>
-                president == null ? (
+            <ReadPromiseWrapper wrapper={data.term}>
+              {({ Some: term }) =>
+                term == null ? (
                   <li className="blank">No such president.</li>
                 ) : (
-                  <president.Lineage onSelect={onSelect} />
+                  <term.Lineage onSelect={onSelect} />
                 )
               }
             </ReadPromiseWrapper>

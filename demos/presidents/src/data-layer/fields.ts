@@ -17,7 +17,7 @@ export const isFavorite = iso(`
   field President.isFavorite
   "Both terms of the same president share one favorite."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).isFavorite`);
+  log('constructing', `President(${self.name}).isFavorite`);
   return createStoredValue(`presidents:favorite:${self.name}`, 'false');
 });
 
@@ -27,15 +27,15 @@ export const zoom = iso(`
   field President.zoom
   "Reopening the portrait restores its original size."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).zoom`);
+  log('constructing', `President(${self.name}).zoom`);
   return createValue<(typeof zoomLevels)[number]>(1);
 });
 
 export const number = iso(`
-  field President.number to Number
+  field Term.number to Number
   "Washington is 1. The two Cleveland presidencies are 22 and 24."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).number`);
+  log('constructing', `Term(${self.number}).number`);
   return applyDirectly(self.number, self.number);
 });
 
@@ -43,16 +43,16 @@ export const name = iso(`
   field President.name to Name
   "The gallery and browser tab use the same name."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).name`);
+  log('constructing', `President(${self.name}).name`);
   return applyDirectly(self.name, self.name);
 });
 
-export const term = iso(`
-  field President.term to Term
-  "Washington’s two terms share a single range, 1789–1797."
+export const president = iso(`
+  field Term.president to President
+  "Cleveland held office as the 22nd and 24th president."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).term`);
-  return applyDirectly(self.term, self.term);
+  log('constructing', `Term(${self.number}).president`);
+  return applyDirectly(self.president, self.president);
 });
 
 export const yearsInOffice = iso(`
@@ -68,7 +68,7 @@ export const portraitUrl = iso(`
   field President.portraitUrl to String
   "The URL points to the WebP portrait bundled with the demo."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).portraitUrl`);
+  log('constructing', `President(${self.name}).portraitUrl`);
   return applyDirectly(self.portraitUrl, self.portraitUrl);
 });
 
@@ -76,7 +76,7 @@ export const portraitCredit = iso(`
   field President.portraitCredit to String
   "The credit gives the artist and, when known, the date of the portrait."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).portraitCredit`);
+  log('constructing', `President(${self.name}).portraitCredit`);
   return applyDirectly(self.portraitCredit, self.portraitCredit);
 });
 
@@ -99,18 +99,22 @@ export const uppercase = iso(`
 
 function fetchPresident(
   url: string,
-): ItemCleanupPair<PromiseWrapper<Option<President>>> {
+): ItemCleanupPair<PromiseWrapper<Option<Term>>> {
   const [wrapper, cancel] = fetchDisposable(url);
   return [
     mapPromiseWrapper(wrapper, (body) =>
       body == null
-        ? brand<Option<President>>({ kind: 'Option.None', value: null })
-        : brand<Option<President>>({
+        ? brand<Option<Term>>({ kind: 'Option.None', value: null })
+        : brand<Option<Term>>({
             kind: 'Option.Some',
-            value: brand<President>({
-              ...body,
-              name: brand<Name>(body.name),
-              term: brand<Term>(body.term),
+            value: brand<Term>({
+              number: body.number,
+              ...body.term,
+              president: brand<President>({
+                name: brand<Name>(body.name),
+                portraitUrl: body.portraitUrl,
+                portraitCredit: body.portraitCredit,
+              }),
             }),
           }),
     ),
@@ -118,11 +122,11 @@ function fetchPresident(
   ];
 }
 
-export const president = iso(`
-  field Root.president(number: Number) to Option<President> @disposable
+export const term = iso(`
+  field Root.term(number: Number) to Option<Term> @disposable
   "The demo ends with Nixon (37). Looking up 38 returns None."
 `)(({ parameters: [number] }) => {
-  const subject = `Root.president(${number})`;
+  const subject = `Root.term(${number})`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchPresident(`/presidents/${number}`);
   return [
@@ -138,7 +142,7 @@ export const neighbor = iso(`
   field Root.neighbor(
     number: Number
     side: Neighbor
-  ) to Option<President> @disposable
+  ) to Option<Term> @disposable
   "The demo returns None before Washington and after Nixon."
 `)(({ parameters: [number, side] }) => {
   const subject = `Root.neighbor(${number}, ${side.kind})`;
@@ -156,13 +160,13 @@ export const neighbor = iso(`
 });
 
 export const predecessor = iso(`
-  field President.predecessor to Option<President> @disposable
+  field Term.predecessor to Option<Term> @disposable
   "Washington has no predecessor, so the lookup returns None."
   {
     number
   }
 `)(({ data }) => {
-  const subject = `President(${data.number}).predecessor`;
+  const subject = `Term(${data.number}).predecessor`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchPresident(
     `/presidents/${data.number}/predecessor`,

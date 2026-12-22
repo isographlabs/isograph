@@ -12,7 +12,7 @@ export const ZoomablePortrait = iso(`
     ZoomControls
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.number}).ZoomablePortrait`);
+  log('constructing', `President(${self.name}).ZoomablePortrait`);
   return function ZoomablePortraitComponent() {
     const zoom = useValue(data.zoom);
     return (
@@ -34,7 +34,7 @@ export const ZoomControls = iso(`
     zoom
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.number}).ZoomControls`);
+  log('constructing', `President(${self.name}).ZoomControls`);
   return function ZoomControlsComponent() {
     const zoom = useValue(data.zoom);
     const index = zoomLevels.indexOf(zoom);

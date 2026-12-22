@@ -1,26 +1,18 @@
-import type { President__Card__output_type } from '../../../President/fields/Card/output_type';
-import type { Root__president__read } from '../../../Root/fields/president/output_type';
+import type { Root__term__read } from '../../../Root/fields/term/output_type';
+import type { Term__Card__output_type } from '../../../Term/fields/Card/output_type';
 import type { Root } from '../../../types';
 
-type Type0__President = {
+type Type0__Term = {
   readonly Some: {
-    readonly Card: President__Card__output_type;
+    readonly Card: Term__Card__output_type;
   } | null;
 };
 export type Root__MountRushmorePage__param = {
   readonly data: {
-    readonly jefferson: ReturnType<
-      typeof Root__president__read<Type0__President>
-    >;
-    readonly lincoln: ReturnType<
-      typeof Root__president__read<Type0__President>
-    >;
-    readonly roosevelt: ReturnType<
-      typeof Root__president__read<Type0__President>
-    >;
-    readonly washington: ReturnType<
-      typeof Root__president__read<Type0__President>
-    >;
+    readonly jefferson: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly lincoln: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly roosevelt: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly washington: ReturnType<typeof Root__term__read<Type0__Term>>;
   };
   readonly parameters: readonly [];
   readonly self: Root;
