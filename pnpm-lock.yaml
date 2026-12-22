@@ -41,6 +41,9 @@ importers:
       '@isograph/disposable-types':
         specifier: workspace:*
         version: link:../../libs/isograph-disposable-types
+      '@isograph/react':
+        specifier: workspace:*
+        version: link:../../libs/isograph-react
       '@isograph/runtime':
         specifier: workspace:*
         version: link:../../libs/isograph-runtime

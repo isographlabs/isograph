@@ -10,14 +10,18 @@ import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__Card__param } from './President/fields/Card/param_type';
 import type { President__Lineage__param } from './President/fields/Lineage/param_type';
 import type { President__Nameplate__param } from './President/fields/Nameplate/param_type';
+import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
 import type { President__TabTitle__param } from './President/fields/TabTitle/param_type';
+import type { President__ZoomablePortrait__param } from './President/fields/ZoomablePortrait/param_type';
+import type { President__isFavorite__param } from './President/fields/isFavorite/param_type';
 import type { President__name__param } from './President/fields/name/param_type';
 import type { President__number__param } from './President/fields/number/param_type';
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
 import type { President__predecessor__param } from './President/fields/predecessor/param_type';
 import type { President__term__param } from './President/fields/term/param_type';
+import type { President__zoom__param } from './President/fields/zoom/param_type';
 import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
 import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
 import type entrypoint_Root__MountRushmorePage from './Root/entrypoints/MountRushmorePage/entrypoint';
@@ -60,6 +64,11 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Lineage', T>,
 ): IdentityWithInput<President__Lineage__param>;
 export function iso<T>(
+  literal:
+    & T
+    & MatchesWhitespaceAndString<'field President.NameplateControls', T>,
+): IdentityWithInput<President__NameplateControls__param>;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Nameplate', T>,
 ): IdentityWithInput<President__Nameplate__param>;
 export function iso<T>(
@@ -68,6 +77,14 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.TabTitle', T>,
 ): DisposableIdentityWithInput<President__TabTitle__param>;
+export function iso<T>(
+  literal:
+    & T
+    & MatchesWhitespaceAndString<'field President.ZoomablePortrait', T>,
+): IdentityWithInput<President__ZoomablePortrait__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field President.isFavorite', T>,
+): IdentityWithInput<President__isFavorite__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.name', T>,
 ): <F extends (input: President__name__param) => ConstructedField<Name>>(
@@ -100,6 +117,9 @@ export function iso<T>(
 ): <F extends (input: President__term__param) => ConstructedField<Term>>(
   field: F,
 ) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field President.zoom', T>,
+): IdentityWithInput<President__zoom__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.GalleryPage', T>,
 ): IdentityWithInput<Root__GalleryPage__param>;

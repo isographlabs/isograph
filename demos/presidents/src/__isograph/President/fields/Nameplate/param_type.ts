@@ -1,4 +1,5 @@
 import type { Name__asString__read } from '../../../Name/fields/asString/output_type';
+import type { President__NameplateControls__output_type } from '../../../President/fields/NameplateControls/output_type';
 import type { President__name__read } from '../../../President/fields/name/output_type';
 import type { President__number__no_selection_set } from '../../../President/fields/number/output_type';
 import type { President__portraitCredit__no_selection_set } from '../../../President/fields/portraitCredit/output_type';
@@ -8,6 +9,7 @@ import type { President } from '../../../types';
 
 export type President__Nameplate__param = {
   readonly data: {
+    readonly NameplateControls: President__NameplateControls__output_type;
     readonly name: ReturnType<
       typeof President__name__read<{
         readonly asString: ReturnType<

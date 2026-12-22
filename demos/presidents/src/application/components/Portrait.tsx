@@ -1,3 +1,4 @@
+import { useValue } from '@isograph/react';
 import { useState } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -11,22 +12,29 @@ export const Portrait = iso(`
     name
     portraitUrl
     portraitCredit
+    isFavorite
   }
 `)(({ data, self }) => {
   log('constructing', `President(${self.number}).Portrait`);
   return function PortraitComponent({ width }: { readonly width: number }) {
+    const favorite = useValue(data.isFavorite) === 'true';
     // A browser paints a WebP that is still arriving from the top down. The
     // portrait stays hidden until the whole image has loaded.
     const [loaded, setLoaded] = useState(false);
     return (
-      <img
-        className={loaded ? 'portrait' : 'portrait portrait-loading'}
-        onLoad={() => setLoaded(true)}
-        src={data.portraitUrl}
-        alt={`Portrait of ${data.name}. ${data.portraitCredit}.`}
-        width={width}
-        height={(width * 5) / 4}
-      />
+      <>
+        <img
+          className={loaded ? 'portrait' : 'portrait portrait-loading'}
+          onLoad={() => setLoaded(true)}
+          src={data.portraitUrl}
+          alt={`Portrait of ${data.name}. ${data.portraitCredit}.`}
+          width={width}
+          height={(width * 5) / 4}
+        />
+        {favorite && (
+          <span className="favorite-medal" role="img" aria-label="Favorite" />
+        )}
+      </>
     );
   };
 });

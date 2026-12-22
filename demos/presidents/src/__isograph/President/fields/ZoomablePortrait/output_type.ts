@@ -1,0 +1,5 @@
+import type { ZoomablePortrait as resolver } from '../../../../application/components/ZoomablePortrait';
+
+export type President__ZoomablePortrait__output_type = ReturnType<
+  typeof resolver
+>;

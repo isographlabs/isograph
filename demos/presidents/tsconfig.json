@@ -18,6 +18,7 @@
       "@isograph/disposable-types": [
         "../../libs/isograph-disposable-types/src/index.ts"
       ],
+      "@isograph/react": ["../../libs/isograph-react/src/index.ts"],
       "@isograph/runtime": ["../../libs/isograph-runtime/src/index.ts"]
     }
   },

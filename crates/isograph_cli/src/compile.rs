@@ -963,12 +963,24 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/application/components/Portrait.tsx"),
             ),
             (
+                "/tmp/proj/src/application/components/ZoomablePortrait.tsx",
+                include_str!(
+                    "../../../demos/presidents/src/application/components/ZoomablePortrait.tsx"
+                ),
+            ),
+            (
                 "/tmp/proj/src/application/components/Card.tsx",
                 include_str!("../../../demos/presidents/src/application/components/Card.tsx"),
             ),
             (
                 "/tmp/proj/src/application/components/Nameplate.tsx",
                 include_str!("../../../demos/presidents/src/application/components/Nameplate.tsx"),
+            ),
+            (
+                "/tmp/proj/src/application/components/NameplateControls.tsx",
+                include_str!(
+                    "../../../demos/presidents/src/application/components/NameplateControls.tsx"
+                ),
             ),
             (
                 "/tmp/proj/src/application/components/Stepper.tsx",
