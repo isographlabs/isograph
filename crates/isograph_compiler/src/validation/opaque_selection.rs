@@ -1,5 +1,5 @@
 use intern::string_key::Intern;
-use isograph_parser::{ParseError, Selection, SelectionSet, parse_error_in};
+use isograph_parser::{ParseError, Selection, SelectionBody, parse_error_in};
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
@@ -17,11 +17,14 @@ impl SelectionSetOnFieldWithoutTargetError {
         client: ClientId,
         call: LiteralSite,
         selection: Option<&Selection>,
-        nested: &WithSpan<SelectionSet>,
+        nested: &WithSpan<SelectionBody>,
         errors: &[WithSpan<ParseError>],
     ) -> FileDiagnostic<ValidationError> {
         let removal = selection.and_then(|selection| {
-            if parse_error_in(nested.location, errors).is_some() {
+            // Removing only the braces would leave the match keyword.
+            if matches!(nested.item, SelectionBody::Match(_))
+                || parse_error_in(nested.location, errors).is_some()
+            {
                 return None;
             }
             let source = unique_declaration(db, client, self.0)?;

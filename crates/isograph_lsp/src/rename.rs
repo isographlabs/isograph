@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName};
+use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName, VariantName};
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
@@ -11,10 +11,11 @@ use isograph_compiler::{
     variant_name_error,
 };
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
-    SelectableNameWrapperParent, SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath,
-    SelectionSlotPath, VariableNameWrapperParent, VariantNameWrapperParent, identifier,
-    items_that_parsed, resolve_offset,
+    ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
+    SelectableDeclaration, SelectableNameWrapperParent, SelectionBodyParent,
+    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, SelectionSlotPath,
+    VariableNameWrapperParent, VariantNameWrapperParent, identifier, items_that_parsed,
+    resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -215,6 +216,11 @@ fn check_selection<TProfile: CompilationProfile>(
     {
         return ().wrap_ok();
     }
+    if let Node::VariantNameWrapper(name) = node.reference()
+        && let VariantNameWrapperParent::MatchArm(arm) = name.parent.reference()
+    {
+        return checked_body_parent(db, client, arm.parent.parent.parent.reference()).map(drop);
+    }
     if let Some(slot) = selection_slot(node.reference()) {
         return checked_selection_parent(db, client, slot.parent.reference()).map(drop);
     }
@@ -236,47 +242,93 @@ fn check_parent<TProfile: CompilationProfile>(
     }
 }
 
-fn checked_selection_parent<TProfile: CompilationProfile>(
+fn checked_selection_parent<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    set: &SelectionSetPath<'_>,
-) -> LSPRuntimeResult<SelectionParent> {
-    match set.parent.reference() {
-        SelectionSetParent::SelectableDeclaration(_) => {}
-        SelectionSetParent::Selection(field) => {
-            let parent = checked_selection_parent(db, client, field.parent.parent.reference())?;
-            let key = parent
-                .key(db, client, field.inner.name.item.0.unchecked_conversion())
+    set: &SelectionSetPath<'a>,
+) -> LSPRuntimeResult<(&'a SelectableDeclaration, SelectionParent)> {
+    let (declaration, parent) = match set.parent.reference() {
+        SelectionSetParent::SelectableDeclaration(declaration) => (
+            declaration.inner,
+            SelectionParent::of_declaration(db, client, declaration.inner),
+        ),
+        SelectionSetParent::Selection(body) => return checked_body_parent(db, client, body),
+        SelectionSetParent::VariantSelection(variant) => {
+            let (declaration, parent) =
+                checked_selection_parent(db, client, variant.parent.parent.reference())?;
+            let name = variant.inner.name.item.0;
+            check_variant(db, client, parent.reference(), name)?;
+            let payload = parent
+                .variant_payload(db, client, name)
+                .ok_or(LSPRuntimeError::ExpectedError)?;
+            (declaration, payload)
+        }
+    };
+    check_parent(db, client, parent.reference())?;
+    (declaration, parent).wrap_ok()
+}
+
+fn checked_body_parent<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    body: &SelectionBodyParent<'a>,
+) -> LSPRuntimeResult<(&'a SelectableDeclaration, SelectionParent)> {
+    let (declaration, parent) = match body {
+        SelectionBodyParent::Field(field) => {
+            let (declaration, parent) =
+                checked_selection_parent(db, client, field.parent.parent.reference())?;
+            let lookup = parent
+                .lookup(db, client, field.inner.name.item.0.unchecked_conversion())
                 .map_err(|_| LSPRuntimeError::ExpectedError)?;
+            let key = lookup.key();
             let definition = unique_field_definition(db, client, key).ok_or_else(|| {
                 LSPRuntimeError::RequestFailed(format!(
                     "Cannot rename through `{key}` without a unique field definition."
                 ))
             })?;
             check_edit(db, client, definition.path, definition.span)?;
+            let nested = lookup
+                .nested(db, client, declaration, field.inner)
+                .map_err(|_| LSPRuntimeError::ExpectedError)?;
+            (declaration, nested)
         }
-        SelectionSetParent::VariantSelection(variant) => {
-            let parent = checked_selection_parent(db, client, variant.parent.parent.reference())?;
-            let entity = parent.entity_name().ok_or(LSPRuntimeError::ExpectedError)?;
-            let name = variant.inner.name.item.0;
-            let member = EntityMember {
-                entity,
-                member: MemberName::Variant(name),
-            };
-            let definition = unique(member_definitions(db, client, member)).ok_or_else(|| {
-                LSPRuntimeError::RequestFailed(format!(
-                    "Cannot rename through `{entity}.{name}` without a unique variant definition."
-                ))
-            })?;
-            if let Some(definition) = definition {
-                check_edit(db, client, definition.path, definition.span)?;
+        SelectionBodyParent::MatchArm(arm) => {
+            let (declaration, parent) =
+                checked_body_parent(db, client, arm.parent.parent.parent.reference())?;
+            if let ArmPattern::Variant(name) = arm.inner.pattern.item.reference() {
+                check_variant(db, client, parent.reference(), name.0)?;
             }
+            let payload = parent
+                .arm_payload(db, client, arm)
+                .map_err(|_| LSPRuntimeError::ExpectedError)?;
+            (declaration, payload)
         }
-    }
-    let parent = entity_for_selection_set_path(db, client, set)
-        .map_err(|_| LSPRuntimeError::ExpectedError)?;
+    };
     check_parent(db, client, parent.reference())?;
-    parent.wrap_ok()
+    (declaration, parent).wrap_ok()
+}
+
+fn check_variant<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &SelectionParent,
+    name: VariantName,
+) -> LSPRuntimeResult<()> {
+    let entity = parent.entity_name().ok_or(LSPRuntimeError::ExpectedError)?;
+    let member = EntityMember {
+        entity,
+        member: MemberName::Variant(name),
+    };
+    let definition = unique(member_definitions(db, client, member)).ok_or_else(|| {
+        LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename through `{entity}.{name}` without a unique variant definition."
+        ))
+    })?;
+    if let Some(definition) = definition {
+        check_edit(db, client, definition.path, definition.span)?;
+    }
+
+    ().wrap_ok()
 }
 
 #[memo]
@@ -507,7 +559,9 @@ fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<
         },
         Node::VariantNameWrapper(name) => match name.parent.reference() {
             VariantNameWrapperParent::Selection(variant) => variant.parent.reference().wrap_some(),
-            VariantNameWrapperParent::Value(_) | VariantNameWrapperParent::Declaration(_) => None,
+            VariantNameWrapperParent::Value(_)
+            | VariantNameWrapperParent::MatchArm(_)
+            | VariantNameWrapperParent::Declaration(_) => None,
         },
         _ => None,
     }

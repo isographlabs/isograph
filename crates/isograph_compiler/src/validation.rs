@@ -59,6 +59,8 @@ pub enum ValidationError {
     UnknownVariant(QualifiedVariant),
     #[error("An `as` selection requires an enum, but the record has type `{0}`.")]
     ExpectedEnum(IsoType),
+    #[error("This version of the compiler cannot generate a reader for a match.")]
+    UnsupportedMatch,
     #[error("`{0}` has no payload. Its selection set must be empty.")]
     UnitVariantSelection(common_lang_types::VariantName),
     #[error("{0}")]
@@ -572,7 +574,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                 report,
             ),
         );
-        if let Some(nested) = selection.selection_set.as_ref()
+        if let Some(Ok(nested)) = selection.selection_set.as_ref()
             && let Ok(record) = resolved.record
         {
             match record {
@@ -586,15 +588,24 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                         scope.parse_errors,
                     ),
                 ),
-                Some(target) => validate_selection_set(
-                    db,
-                    client,
-                    site,
-                    scope,
-                    target.reference(),
-                    nested.item.reference(),
-                    report,
-                ),
+                Some(target) => match nested.item.reference() {
+                    isograph_parser::SelectionBody::Match(_) => {
+                        report(site.diagnostic(
+                            ValidationError::UnsupportedMatch.with_span(nested.location),
+                        ));
+                    }
+                    isograph_parser::SelectionBody::Fields(set) => {
+                        validate_selection_set(
+                            db,
+                            client,
+                            site,
+                            scope,
+                            target.reference(),
+                            set,
+                            report,
+                        );
+                    }
+                },
             }
         }
     });

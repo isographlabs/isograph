@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use common_lang_types::{EntityName, VariantName};
 use isograph_parser::{
-    IsoLiteralItem, IsographResolutionNode as Node, ParsedIsoLiteral, SelectableNameWrapperParent,
-    SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
+    ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, ParsedIsoLiteral,
+    SelectableNameWrapperParent, SelectionBodyParent, SelectionSetParent, SelectionSetPath,
+    VariantNameWrapperParent,
 };
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
@@ -20,12 +21,20 @@ pub enum ResolvedPath<'a> {
     Syntax(&'a Node<'a>),
 }
 
+fn body_span(parent: &SelectionBodyParent<'_>) -> Option<Span> {
+    let body = match parent {
+        SelectionBodyParent::Field(field) => field.inner.selection_set.as_ref()?,
+        SelectionBodyParent::MatchArm(arm) => arm.inner.body.reference(),
+    };
+    body.as_ref().ok().map(|body| body.location)
+}
+
 // Only brace-delimited groups index the map. Each consumes a distinct
 // opening brace, even if the closing brace is missing.
 fn set_span(set: &SelectionSetPath<'_>) -> Option<Span> {
     let group = match set.parent.reference() {
         SelectionSetParent::SelectableDeclaration(field) => field.inner.selection_set.as_ref()?,
-        SelectionSetParent::Selection(field) => field.inner.selection_set.as_ref()?,
+        SelectionSetParent::Selection(body) => return body_span(body),
         SelectionSetParent::VariantSelection(variant) => {
             variant.inner.selection_set.as_ref().ok()?
         }
@@ -83,7 +92,7 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 .lookup(db, client, name.item.0.unchecked_conversion())
                 .ok()?;
             let key = lookup.key();
-            if let Some(set) = selection.inner.selection_set.as_ref()
+            if let Some(Ok(set)) = selection.inner.selection_set.as_ref()
                 && let Ok(parse) = parsed.item.as_ref()
                 && let IsoLiteralItem::Selectable(field) = parse.item.item.item.reference()
                 && let Ok(nested) = lookup.nested(db, client, field, selection.inner)
@@ -107,9 +116,28 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 .with_span(name.location)
                 .wrap_some();
         }
+        Node::MatchArm(arm) => {
+            let span = body_span(arm.parent.parent.parent.reference())?;
+            let parent = parents.get(span.reference())?;
+            let entity = parent.entity_name()?;
+            if let Ok(body) = arm.inner.body.as_ref()
+                && let Ok(payload) = parent.arm_payload(db, client, arm)
+            {
+                parents.insert(body.location, payload);
+            }
+            let pattern = arm.inner.pattern.reference();
+            if let ArmPattern::Variant(name) = pattern.item.reference() {
+                return ResolvedPath::Variant((entity, name.0))
+                    .with_span(pattern.location)
+                    .wrap_some();
+            }
+        }
         Node::SelectionNameWrapper(_) => return None,
         Node::VariantNameWrapper(name)
-            if matches!(name.parent, VariantNameWrapperParent::Selection(_)) =>
+            if matches!(
+                name.parent,
+                VariantNameWrapperParent::Selection(_) | VariantNameWrapperParent::MatchArm(_)
+            ) =>
         {
             return None;
         }

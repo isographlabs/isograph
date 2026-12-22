@@ -148,10 +148,23 @@ fn parsed_selection<'a>(
 ) -> Option<&'a Selection> {
     let selection_set = address.parents.iter().try_fold(
         declaration.selection_set.as_ref()?.item.reference(),
-        |selection_set, parent| {
-            selection_with_alias(selection_set, parent.dereference())?
-                .selection_set()
-                .map(|nested| nested.item.reference())
+        |selection_set, parent| match selection_with_alias(selection_set, parent.dereference())? {
+            SelectionItem::Variant(variant) => variant
+                .selection_set
+                .as_ref()
+                .ok()
+                .map(|set| set.item.reference()),
+            SelectionItem::Field(field) => match field
+                .selection_set
+                .as_ref()?
+                .as_ref()
+                .ok()?
+                .item
+                .reference()
+            {
+                isograph_parser::SelectionBody::Fields(fields) => fields.wrap_some(),
+                isograph_parser::SelectionBody::Match(_) => None,
+            },
         },
     )?;
     match selection_with_alias(selection_set, address.alias)? {

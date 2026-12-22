@@ -51,7 +51,9 @@ pub(crate) fn schema_declaration_name(node: &IsographResolutionNode<'_>) -> Opti
             VariantNameWrapperParent::Declaration(variant) => {
                 variant.inner.name.location.wrap_some()
             }
-            VariantNameWrapperParent::Value(_) | VariantNameWrapperParent::Selection(_) => None,
+            VariantNameWrapperParent::Value(_)
+            | VariantNameWrapperParent::MatchArm(_)
+            | VariantNameWrapperParent::Selection(_) => None,
         },
         _ => None,
     }
@@ -75,6 +77,13 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                     variant.parent.parent.parent.inner.name.item.0
                 }
                 VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
+                VariantNameWrapperParent::MatchArm(arm) => {
+                    isograph_compiler::entity_for_match_arms_path(
+                        db,
+                        client,
+                        arm.parent.parent.reference(),
+                    )?
+                }
                 VariantNameWrapperParent::Selection(variant) => {
                     variant_selection_entity(db, client, variant)?
                 }
@@ -140,6 +149,10 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)
         | IsographResolutionNode::Selection(_)
+        | IsographResolutionNode::Wildcard(_)
+        | IsographResolutionNode::MatchArms(_)
+        | IsographResolutionNode::MatchArm(_)
+        | IsographResolutionNode::MatchArmSlot(_)
         | IsographResolutionNode::VariantSelection(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
