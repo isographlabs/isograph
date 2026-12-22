@@ -6,7 +6,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::imports::{LocalName, ModuleImports, TypeOwner};
+use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::iso_type::typescript_entity_type;
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, TypeScriptItem, TypeScriptModule,
@@ -75,7 +75,7 @@ where
     };
     let executed = Expression::Call(
         CallExpression {
-            callee: imports.execute_entrypoint()?,
+            callee: imports.runtime_function(RuntimeFunctionName::ExecuteEntrypoint)?,
             args: vec![plan, arguments, Expression::Identifier(record)],
         }
         .boxed(),
