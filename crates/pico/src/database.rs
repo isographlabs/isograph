@@ -1,7 +1,7 @@
-use std::{any::Any, collections::HashMap, hash::Hash, num::NonZeroUsize};
+use std::{any::Any, borrow::Cow, collections::HashMap, hash::Hash, num::NonZeroUsize};
 
 use crate::{
-    InnerFn, MemoRef, MemoRefKind, RawPtr, Singleton,
+    InnerFn, MemoRef, Singleton,
     dependency::{Dependency, DependencyStack, NodeKind},
     dyn_eq::DynEq,
     epoch::Epoch,
@@ -30,6 +30,7 @@ pub trait Database: DatabaseDyn + Sized {
     /// Because `T` is a `Singleton`, unlike `get` this does not require `id: SourceId<T>`
     fn get_singleton<T: 'static + Singleton>(&self) -> Option<&T>;
     fn intern_value<T: Clone + Hash + DynEq + 'static>(&self, value: T) -> MemoRef<T>;
+    /// The database clones the borrowed value only on first insertion.
     fn intern_ref<T: Clone + Hash + DynEq + 'static>(&self, value: &T) -> MemoRef<T>;
     fn set<T: Source + DynEq>(&mut self, source: T) -> SourceId<T>;
     fn remove<T>(&mut self, id: SourceId<T>);
@@ -349,51 +350,69 @@ pub fn intern_value<Db: Database, T: Clone + Hash + DynEq + 'static>(
 ) -> MemoRef<T> {
     let wrapped_value = InternValueWrapper(value);
     let param_id = hash(&wrapped_value).to();
-    let value = wrapped_value.0;
+    intern(db, param_id, Cow::Owned(wrapped_value.0))
+}
 
+/// The input borrow can end before the first lookup. The node owns a
+/// clone until collection, even if the input's owner is collected first.
+pub fn intern_ref<Db: Database, T: Clone + Hash + DynEq + 'static>(
+    db: &Db,
+    value: &T,
+) -> MemoRef<T> {
+    intern(db, hash(value).to(), Cow::Borrowed(value))
+}
+
+fn interned_node_id(param_id: ParamId) -> DerivedNodeId {
     let mut param_ids = init_param_vec();
     param_ids.push(param_id);
-    let derived_node_id = DerivedNodeId::new(param_id.inner().to(), param_ids);
+    DerivedNodeId::new(param_id.inner().to(), param_ids)
+}
 
-    let current_epoch = db.get_storage().internal.current_epoch;
+fn intern<Db: Database, T: Clone + DynEq>(
+    db: &Db,
+    param_id: ParamId,
+    value: Cow<'_, T>,
+) -> MemoRef<T> {
+    let derived_node_id = interned_node_id(param_id);
+    let storage = db.get_storage();
+    let current_epoch = storage.internal.current_epoch;
+    let revisions = storage.internal.derived_node_id_to_revision.reference();
 
-    let time_updated = match db
-        .get_storage()
-        .internal
-        .derived_node_id_to_revision
-        .entry(derived_node_id)
+    let time_updated = if let Cow::Borrowed(_) = value
+        && let Some(mut revision) = revisions.get_mut(derived_node_id.reference())
     {
-        Entry::Vacant(vacant) => {
-            let node_index = db.get_storage().internal.insert_derived_node(DerivedNode {
-                inner_fn: InnerFn::new(|_, _| {
-                    unreachable!("interned derived node should never be executed")
-                }),
-                value: value.boxed(),
-            });
-
-            let dependency_index = db.get_storage().internal.insert_dependencies(Vec::new());
-
-            vacant.insert(DerivedNodeRevision {
-                time_updated: current_epoch,
-                time_verified: current_epoch,
-                node_index,
-                dependency_index,
-            });
-
-            current_epoch
-        }
-        Entry::Occupied(mut occupied) => {
-            let revision = occupied.get_mut();
-
-            if revision.time_verified != current_epoch {
-                revision.time_verified = current_epoch;
+        revision.time_verified = current_epoch;
+        revision.time_updated
+    } else {
+        // Clone can reenter the database and insert this key. Holding
+        // the shard lock during the clone would deadlock that insertion.
+        let owned = value.into_owned();
+        match revisions.entry(derived_node_id) {
+            Entry::Vacant(vacant) => {
+                let node_index = storage.internal.insert_derived_node(DerivedNode {
+                    inner_fn: InnerFn::new(|_, _| {
+                        unreachable!("interned derived node should never be executed")
+                    }),
+                    value: owned.boxed(),
+                });
+                let dependency_index = storage.internal.insert_dependencies(Vec::new());
+                vacant.insert(DerivedNodeRevision {
+                    time_updated: current_epoch,
+                    time_verified: current_epoch,
+                    node_index,
+                    dependency_index,
+                });
+                current_epoch
             }
-
-            revision.time_updated
+            Entry::Occupied(mut occupied) => {
+                let revision = occupied.get_mut();
+                revision.time_verified = current_epoch;
+                revision.time_updated
+            }
         }
     };
 
-    db.get_storage().register_dependency_in_parent_memoized_fn(
+    storage.register_dependency_in_parent_memoized_fn(
         NodeKind::Derived(derived_node_id),
         time_updated,
     );
@@ -401,164 +420,55 @@ pub fn intern_value<Db: Database, T: Clone + Hash + DynEq + 'static>(
     MemoRef::new(derived_node_id)
 }
 
-/// In this function, we create a [`MemoRef`], which is a wrapper around a pointer.
-///
-/// We want to ensure several things:
-/// - that when the MemoRef is read (via `memo_ref.lookup(db)`), the value it points to has
-///   not been garbage collected, and
-/// - that when a function reads the MemoRef, the time_updated of the derived node revision of
-///   the MemoRef is the epoch when the MemoRef was initially created (i.e. to the first epoch when
-///   `db.intern_ref(&value)` was called for a particular value.) This allows for short circuiting.
-///
-/// This is trickier than it sounds, because we can have multiple MemoRef's that point to identical
-/// data, but which is held in different memory locations. In particular, consider the following
-/// scenario:
-///
-/// fn get_tuple(db) {
-///   (db.get_source(), "identical value".to_string())
-/// }
-/// fn get_memo_ref_to_second_item_in_tuple(db) {
-///   db.intern_ref(&get_tuple().1) // returns a MemoRef to &"identical value".to_string()
-/// }
-/// fn outer_fn_1() {
-///   let memo_ref = get_memo_ref_to_second_item_in_tuple(db);
-///   memo_ref.lookup(db);
-/// }
-/// fn outer_fn_2() {
-///   let memo_ref = get_memo_ref_to_second_item_in_tuple(db);
-///   memo_ref.lookup(db);
-/// }
-///
-/// - dependency graph: source <- get_tuple <- get_memo_ref_to_second_item_in_tuple <-- outer_fn_1
-/// - dependency graph: source <- get_tuple <- get_memo_ref_to_second_item_in_tuple <-- outer_fn_2
-///
-/// - epoch 0
-/// - call outer_fn_1. All functions executed.
-/// - update source, enter epoch 1
-/// - call outer_fn_1.
-///   - outer_fn is checked
-///     - get_memo_ref_to_second_item_in_tuple is checked
-///       - get_tuple is checked; its dependencies have changed, so it is re-executed
-///     - get_memo_ref_to_second_item's dependencies have changed, so it is re-executed
-///       - however, the derived node revision of the memo_ref continues to have time_updated: 0
-///   - outer_fn_1's dependencies have *not* changed, so we short circuit
-/// - GC everything from epoch 0
-/// - call outer_fn_2
-///   - check get_memo_ref_to_second_item_in_tuple. It has been verified in the current epoch
-///     (and its dependencies have not changed), so reuse the existing value. (*)
-///   - outer_fn_2 calls `memo_ref.lookup(db)`
-///
-/// Uh oh! What data does the memo ref point to? It better point to the tuple created during epoch 1.
-///
-/// In other words, "reuse the existing value" is not quite right. We must return a MemoRef that points
-/// to data from epoch 1, but indicate (to pico) that it has not changed since epoch 0. i.e. we employ
-/// interior mutability to give the illusion that this is the same MemoRef.
-///
-/// This is achieved as follows:
-/// - A MemoRef's identity (param_id) is based on the value it points to, i.e. not the the memory
-///   address it points to. So the MemoRef's created in get_memo_ref_to_second_item_in_tuple in various
-///   epochs have the same identity.
-/// - If a MemoRef is created and already exists, then we silently mutate the MemoRef to point to the
-///   memory address of whatever was most recently passed in.
-/// - The derived node revision of the MemoRef's time_updated remains unchanged, i.e. it remains the
-///   epoch from when the MemoRef (with a given identity) was created.
-///
-/// Note that if we call `db.intern_ref(different_value)`, then this MemoRef has a different identity,
-/// so there are no problems there.
-pub fn intern_ref<Db: Database, T: Clone + Hash + DynEq + 'static>(
-    db: &Db,
-    value: &T,
-) -> MemoRef<T> {
-    // the param_id (identity) of the MemoRef is the hash of the value, *not* of the memory address.
-    let param_id = hash(value).to();
-
-    let mut param_ids = init_param_vec();
-    param_ids.push(param_id);
-    let derived_node_id = DerivedNodeId::new(param_id.inner().to(), param_ids);
-
-    let new_ptr = RawPtr::from_ref(value);
-    let current_epoch = db.get_storage().internal.current_epoch;
-    let time_updated = match db
-        .get_storage()
-        .internal
-        .derived_node_id_to_revision
-        .entry(derived_node_id)
-    {
-        Entry::Vacant(vacant) => {
-            let node_index = db.get_storage().internal.insert_derived_node(DerivedNode {
-                inner_fn: InnerFn::new(|_, _| {
-                    unreachable!("intern_ref derived node should never be executed")
-                }),
-                value: new_ptr.boxed(),
-            });
-
-            let dependency_index = db.get_storage().internal.insert_dependencies(Vec::new());
-
-            vacant.insert(DerivedNodeRevision {
-                time_updated: current_epoch,
-                time_verified: current_epoch,
-                node_index,
-                dependency_index,
-            });
-
-            current_epoch
-        }
-        Entry::Occupied(mut occupied) => {
-            let revision = occupied.get_mut();
-
-            if revision.time_verified != current_epoch {
-                // Note: we cannot call internal.get_derived_node(derived_node_id) here, because
-                // - have a mutable reference to the item in the dashmap via
-                //   derived_node_id_to_revision.entry(derived_node_id), and
-                // - get_derived_node calls derived_node_id_to_revision.get(derived_node_id)
-                //
-                // This will deadlock.
-                let existing_node = db
-                    .get_storage()
-                    .internal
-                    .get_derived_node_from_derived_node_revision(revision);
-
-                let existing_ptr = existing_node
-                    .value
-                    .as_ref()
-                    .as_any()
-                    .downcast_ref::<RawPtr<T>>()
-                    .expect("Unexpected memoized value type. This is indicative of a bug in Pico.");
-
-                let pointer_changed = *existing_ptr != new_ptr;
-                if pointer_changed {
-                    // If we get here, then we have called db.intern_ref(&value) with a value pointing to a new
-                    // memory location, but with an identical value.
-                    //
-                    // Here, we mutate the revision to point to a DerivedNode which points to the new memory address.
-                    //
-                    // We do *not* update the time_updated, though.
-                    let node_index = db.get_storage().internal.insert_derived_node(DerivedNode {
-                        inner_fn: existing_node.inner_fn,
-                        value: new_ptr.boxed(),
-                    });
-                    revision.node_index = node_index;
-                }
-
-                revision.time_verified = current_epoch;
-            }
-
-            revision.time_updated
-        }
-    };
-
-    db.get_storage().register_dependency_in_parent_memoized_fn(
-        NodeKind::Derived(derived_node_id),
-        time_updated,
-    );
-
-    MemoRef::new_with_kind(derived_node_id, MemoRefKind::RawPtr)
-}
-
-// This is wrapper exists solely so that if we call db.intern(val) and db.intern_ref(&val)
-// for the same value, then we do not calculate the same hash, and thus return a MemoRef
-// for the first when looking up the second.
-//
-// We make a somewhat arbitrary choice and choose to wrap interned values.
+// The wrapper gives owned inputs a distinct TypeId when hashing.
 #[derive(Hash)]
 struct InternValueWrapper<T>(T);
+
+#[cfg(test)]
+mod tests {
+    use std::rc::{Rc, Weak};
+
+    use super::*;
+
+    #[derive(Default, pico_macros::Db)]
+    struct TestDatabase {
+        storage: Storage<Self>,
+    }
+
+    #[derive(Debug)]
+    struct Reentrant(Weak<TestDatabase>);
+
+    impl PartialEq for Reentrant {
+        fn eq(&self, other: &Self) -> bool {
+            self.0.ptr_eq(&other.0)
+        }
+    }
+
+    impl Clone for Reentrant {
+        fn clone(&self) -> Self {
+            let db = self.0.upgrade().expect("the test holds the database");
+            let key = ParamId::default();
+            let revisions = db.storage.internal.derived_node_id_to_revision.reference();
+            assert!(
+                revisions
+                    .try_get_mut(interned_node_id(key).reference())
+                    .is_absent()
+            );
+            intern(db.as_ref(), key, Cow::<Self>::Owned(Self(self.0.clone())));
+            Self(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn clone_can_intern_the_same_key_before_insertion() {
+        let db = Rc::new(TestDatabase::default());
+        let value = Reentrant(Rc::downgrade(db.reference()));
+        let key = ParamId::default();
+        let handle = intern(db.as_ref(), key, Cow::Borrowed(value.reference()));
+        assert_eq!(
+            handle,
+            intern(db.as_ref(), key, Cow::Borrowed(value.reference()))
+        );
+        assert_eq!(db.storage.internal.derived_nodes.count(), 1);
+    }
+}

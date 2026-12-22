@@ -1,24 +1,17 @@
-// Uh... I couldn't figure out what line to put this on.
-#![expect(clippy::derived_hash_with_manual_eq)]
-
-use std::marker::PhantomData;
+use std::{
+    hash::{Hash, Hasher},
+    marker::PhantomData,
+};
 
 use intern::InternId;
 use prelude::Postfix;
 
-use crate::{DatabaseDyn, DerivedNodeId, ParamId, RawPtr, dependency::NodeKind};
+use crate::{DatabaseDyn, DerivedNodeId, ParamId, dependency::NodeKind};
 
-#[derive(Debug, Hash)]
+#[derive(Debug)]
 pub struct MemoRef<T> {
     pub(crate) derived_node_id: DerivedNodeId,
-    kind: MemoRefKind,
     phantom: PhantomData<T>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum MemoRefKind {
-    Value,
-    RawPtr,
 }
 
 impl<T> Copy for MemoRef<T> {}
@@ -37,19 +30,16 @@ impl<T> PartialEq for MemoRef<T> {
 
 impl<T> Eq for MemoRef<T> {}
 
+impl<T> Hash for MemoRef<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.derived_node_id.hash(state);
+    }
+}
+
 impl<T: 'static> MemoRef<T> {
     pub fn new(derived_node_id: DerivedNodeId) -> Self {
         Self {
             derived_node_id,
-            kind: MemoRefKind::Value,
-            phantom: PhantomData,
-        }
-    }
-
-    pub(crate) fn new_with_kind(derived_node_id: DerivedNodeId, kind: MemoRefKind) -> Self {
-        Self {
-            derived_node_id,
-            kind,
             phantom: PhantomData,
         }
     }
@@ -63,18 +53,9 @@ impl<T: 'static> MemoRef<T> {
             NodeKind::Derived(self.derived_node_id),
             revision.time_updated,
         );
-        match self.kind {
-            MemoRefKind::Value => value
-                .downcast_ref::<T>()
-                .expect("Unexpected memoized value type. This is indicative of a bug in Pico."),
-            // SAFETY: Caller guarantees that the provided database owns this derived node.
-            MemoRefKind::RawPtr => unsafe {
-                value
-                    .downcast_ref::<RawPtr<T>>()
-                    .expect("Unexpected memoized value type. This is indicative of a bug in Pico.")
-                    .as_ref()
-            },
-        }
+        value
+            .downcast_ref::<T>()
+            .expect("Unexpected memoized value type. This is indicative of a bug in Pico.")
     }
 
     pub fn lookup<'db>(&self, db: &'db dyn DatabaseDyn) -> &'db T {
@@ -82,18 +63,9 @@ impl<T: 'static> MemoRef<T> {
         let (value, _) = storage
             .get_derived_node_value_and_revision(self.derived_node_id)
             .expect("Derived node not found. This is indicative of a bug in Pico.");
-        match self.kind {
-            MemoRefKind::Value => value
-                .downcast_ref::<T>()
-                .expect("Unexpected memoized value type. This is indicative of a bug in Pico."),
-            // SAFETY: Caller guarantees that the provided database owns this derived node.
-            MemoRefKind::RawPtr => unsafe {
-                value
-                    .downcast_ref::<RawPtr<T>>()
-                    .expect("Unexpected memoized value type. This is indicative of a bug in Pico.")
-                    .as_ref()
-            },
-        }
+        value
+            .downcast_ref::<T>()
+            .expect("Unexpected memoized value type. This is indicative of a bug in Pico.")
     }
 }
 
