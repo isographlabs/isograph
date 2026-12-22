@@ -228,7 +228,6 @@ pub(crate) async fn run_event_loop<TProfile: CompilationProfile>(
     effect_tx: UnboundedSender<IsographEffect>,
 ) {
     while let Some(event) = event_rx.recv().await {
-        tracing::debug!(?event, "event");
         let effects = handle(&mut state, event);
         for effect in effects {
             let _ = effect_tx.send(effect);
@@ -242,7 +241,6 @@ pub(crate) async fn run_effect_loop(
 ) {
     let token = crate::effect::SideEffectToken::mint();
     while let Some(effect) = effect_rx.recv().await {
-        tracing::debug!(?effect, "effect");
         if perform(token.reference(), effect, event_tx.reference()).is_break() {
             break;
         }
@@ -268,6 +266,10 @@ pub fn perform(
             ControlFlow::Continue(())
         }
         IsographEffect::PublishDiagnostics(publish) => {
+            tracing::debug!(
+                notifications = publish.notifications.len(),
+                "publishing diagnostics"
+            );
             send_notifications(*publish);
             ControlFlow::Continue(())
         }
@@ -276,6 +278,12 @@ pub fn perform(
             ControlFlow::Continue(())
         }
         IsographEffect::WriteArtifacts(write) => {
+            tracing::debug!(
+                folder = %write.folder.0.display(),
+                writes = write.changes.writes.len(),
+                deletes = write.changes.deletes.len(),
+                "writing artifacts"
+            );
             let folder = write.folder.clone();
             crate::write_artifacts::write_artifacts(*write).unwrap_or_else(|error| {
                 tracing::error!(%error, "could not write the artifacts");

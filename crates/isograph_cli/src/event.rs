@@ -100,6 +100,12 @@ impl LiveSessions {
             Ok(value) => (value.wrap_some(), None),
             Err(error) => (None, error.wrap_some()),
         };
+        tracing::debug!(
+            client = after.client.0,
+            id = %after.id,
+            error_code = error.as_ref().map(|error| error.code),
+            "LSP response to client"
+        );
         let message = lsp_server::Message::Response(lsp_server::Response {
             id: after.id,
             result,

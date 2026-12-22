@@ -533,7 +533,7 @@ fn post_file<TProfile: CompilationProfile>(
 ) {
     match read_source_file::<TProfile>(config_directory, globs, path) {
         Ok(Some((path, contents))) => {
-            debug!(path = %path.display(), "disk present");
+            debug!(path = %path.display(), bytes = contents.len(), "disk present");
             post(
                 event_tx,
                 DiskChanged::File(DiskFileChanged {
