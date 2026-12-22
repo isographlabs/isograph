@@ -92,7 +92,9 @@ fn categorize_and_filter_events(
                 EventKind::Modify(ModifyKind::Name(mode)) => {
                     return rename_events(config, mode, paths);
                 }
-                EventKind::Create(kind) => process_create_event(config, kind, paths),
+                EventKind::Create(CreateKind::File | CreateKind::Folder | CreateKind::Any) => paths
+                    .first()
+                    .and_then(|path| process_create_event(config, path)),
                 EventKind::Modify(kind) => process_modify_event(config, kind, paths),
                 EventKind::Remove(kind) => process_remove_event(config, kind, paths),
                 _ => None,
@@ -108,29 +110,13 @@ fn categorize_and_filter_events(
     }
 }
 
-fn process_create_event(
-    config: &CompilerConfig,
-    create_kind: CreateKind,
-    paths: &[PathBuf],
-) -> Option<SourceFileEvent> {
-    match create_kind {
-        // Note: maybe we should add CreateKind::Folder as well. Need a confirmation
-        // that move folder from outside a watch directory could fire a create event.
-        // Now it's always Modify(Name(Any)) i.e. Rename
-        CreateKind::File => {
-            if paths.len() != 1 {
-                panic!(
-                    "File create event should contain exactly one file. \
-                    This is indicative of a bug in Isograph."
-                )
-            }
-            categorize_changed_file_and_filter_changes_in_artifact_directory(config, &paths[0])
-                .map(|file_kind| (SourceEventKind::CreateOrModify(paths[0].clone()), file_kind))
-        }
-        // TODO: handle symlinks
-        CreateKind::Other => None,
-        _ => None,
+fn process_create_event(config: &CompilerConfig, path: &PathBuf) -> Option<SourceFileEvent> {
+    let metadata = path.symlink_metadata().ok()?;
+    if !metadata.is_file() && !metadata.is_dir() {
+        return None;
     }
+    let kind = categorize_path(config, path, metadata.reference().wrap_some())?;
+    (SourceEventKind::CreateOrModify(path.clone()), kind).wrap_some()
 }
 
 fn process_modify_event(
