@@ -6,7 +6,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::layout::{Group, Layout};
 use crate::{
-    AstError, BracketKind, ChunkContentItem, ChunkedLevel, Expectation, Found,
+    AstError, BracketKind, ChunkContentItem, ChunkedGroup, ChunkedLevel, Expectation, Found,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken,
 };
 
@@ -258,6 +258,28 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn report_error(&mut self, error: WithSpan<AstError>) {
         self.errors.push(error);
+    }
+
+    pub(crate) fn report_leftover(
+        &mut self,
+        expected: Expectation,
+        first: &WithSpan<ChunkContentItem>,
+    ) {
+        if matches!(
+            first.item,
+            ChunkContentItem::Group(ChunkedGroup { closing: None, .. })
+                | ChunkContentItem::UnclosedAngle(_)
+        ) || self
+            .errors
+            .last()
+            .is_some_and(|error| error.location == first.location)
+        {
+            return;
+        }
+        self.report_error(
+            AstError::expected(expected, Found::from(first.item.reference()))
+                .with_span(first.location),
+        );
     }
 
     pub(crate) fn stream_chunk<'c>(

@@ -8,15 +8,15 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::types::consume_type_argument_list;
 use crate::{
-    AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
-    DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
-    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
-    RecordedToken, SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeArgumentList,
-    TypeParameterList, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList,
-    VariantDeclarationPath, VariantList, WrappedType, chunk, consume_directives,
-    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
-    consume_wrapped_type, intern_block_string_value, match_brackets, parse_record_declaration,
-    parse_stream, parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
+    AstError, BracketError, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference, Expectation,
+    Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    NonBracketTokenKind, ParseError, RecordDeclaration, RecordedToken, SelectionSet, Slot,
+    TypeAnnotation, TypeAnnotationPath, TypeArgumentList, TypeParameterList, UnparsedChunkItems,
+    UnparsedChunkItemsParent, VariableDeclarationList, VariantDeclarationPath, VariantList,
+    WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
+    consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
+    match_brackets, parse_record_declaration, parse_stream, parse_type_annotation,
+    parse_variant_list, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -361,18 +361,6 @@ fn parse_entity(
         Ok(body) => body.map(Ok),
         Err((missing, error)) => {
             cursor.consume_line_breaks();
-            if let Some(next) = cursor.peek()
-                && !matches!(
-                    next.view().item,
-                    ChunkContentItem::NonBracket(NonBracketToken(
-                        NonBracketTokenKind::At
-                            | NonBracketTokenKind::StringLiteral
-                            | NonBracketTokenKind::BlockStringLiteral
-                    ))
-                )
-            {
-                return error.wrap_err();
-            }
             cursor.report_error(error);
             missing.wrap_err().wrap_some()
         }

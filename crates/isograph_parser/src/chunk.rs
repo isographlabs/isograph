@@ -8,7 +8,7 @@ use thiserror::Error;
 
 use crate::{
     Argument, ArgumentListPath, ArgumentSlotPath, AstError, BracketItem, BracketToken, Bracketed,
-    CloseBracket, Expectation, Found, IsoLiteralItem, IsoLiteralParsePath, IsographResolutionNode,
+    CloseBracket, Expectation, IsoLiteralItem, IsoLiteralParsePath, IsographResolutionNode,
     IsographSemanticToken, ListLiteralPath, ListLiteralValue, ListLiteralValueSlotPath,
     MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
     ObjectLiteralPath, OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath,
@@ -341,19 +341,7 @@ pub(crate) fn parse_stream<'a, P>(
             let extra = match stream.remaining_contents() {
                 None => None,
                 Some(remaining) => {
-                    if !matches!(
-                        remaining.first().item,
-                        ChunkContentItem::Group(ChunkedGroup { closing: None, .. })
-                            | ChunkContentItem::UnclosedAngle(_)
-                    ) {
-                        stream.cursor().report_error(
-                            AstError::expected(
-                                leftover,
-                                Found::from(remaining.first().item.reference()),
-                            )
-                            .with_span(remaining.first().location),
-                        );
-                    }
+                    stream.cursor().report_leftover(leftover, remaining.first());
                     let leftover_span =
                         Span::join(remaining.first().location, remaining.last().location);
                     let extra = UnparsedChunkItems(remaining);
