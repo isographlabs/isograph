@@ -1,12 +1,15 @@
-use std::io::{self, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use lsp_types::notification::Notification;
 use lsp_types::request::Request;
 use prelude::Postfix;
 
 use crate::ConfigFlag;
-use crate::compile::{CompilerErrorReport, IsographErrorsRequest};
+use crate::compile::{
+    CompilerErrorReport, ErrorsChangedNotification, IsographErrorsRequest, WatchErrorsRequest,
+};
 use crate::excerpt::Excerpt;
 use crate::lsp_client::{self, LspClientError, LspError};
 
@@ -14,6 +17,10 @@ use crate::lsp_client::{self, LspClientError, LspError};
 pub(crate) struct ErrorsArgs {
     #[command(flatten)]
     id: ConfigFlag,
+
+    /// Keep printing diagnostics whenever the list changes.
+    #[arg(long)]
+    watch: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -22,8 +29,10 @@ enum ErrorsCommandError {
     Connect(#[from] LspError),
     #[error("{0}")]
     Client(#[from] LspClientError),
-    #[error("the daemon answered isograph/errors with no result")]
-    NoResult,
+    #[error("the daemon closed the connection")]
+    Closed,
+    #[error("the daemon answered {0} with no result")]
+    NoResult(&'static str),
     #[error("could not decode compiler errors: {0}")]
     Decode(#[from] serde_json::Error),
     #[error("could not read the current directory: {0}")]
@@ -48,22 +57,50 @@ fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
     let mut reader = BufReader::new(stream);
     lsp_client::initialize(&mut writer, &mut reader)?;
 
+    let method = if args.watch {
+        WatchErrorsRequest::METHOD
+    } else {
+        IsographErrorsRequest::METHOD
+    };
     let id = lsp_server::RequestId::from(2);
     lsp_server::Message::Request(lsp_server::Request {
         id: id.clone(),
-        method: IsographErrorsRequest::METHOD.to_owned(),
+        method: method.to_owned(),
         params: serde_json::Value::Null,
     })
     .write(&mut writer)
     .map_err(LspClientError::Write)?;
     let result = lsp_client::read_response(&mut reader, id.reference())?
-        .ok_or(ErrorsCommandError::NoResult)?;
+        .ok_or(ErrorsCommandError::NoResult(method))?;
     let reports = serde_json::from_value::<Vec<CompilerErrorReport>>(result)?;
     print_reports(reports.as_slice(), cwd.as_path())?;
+    if args.watch {
+        drop(reports);
+        loop {
+            let reports = read_errors_changed(&mut reader)?;
+            writeln!(io::stdout())?;
+            print_reports(reports.as_slice(), cwd.as_path())?;
+        }
+    }
     if reports.is_empty() {
         ExitCode::SUCCESS.wrap_ok()
     } else {
         ExitCode::FAILURE.wrap_ok()
+    }
+}
+
+fn read_errors_changed(
+    reader: &mut impl BufRead,
+) -> Result<Vec<CompilerErrorReport>, ErrorsCommandError> {
+    loop {
+        let message = lsp_server::Message::read(reader)
+            .map_err(LspClientError::Read)?
+            .ok_or(ErrorsCommandError::Closed)?;
+        if let lsp_server::Message::Notification(notification) = message
+            && notification.method == ErrorsChangedNotification::METHOD
+        {
+            return serde_json::from_value(notification.params).map_err(ErrorsCommandError::Decode);
+        }
     }
 }
 
