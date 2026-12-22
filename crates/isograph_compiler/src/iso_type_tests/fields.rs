@@ -54,6 +54,22 @@ fn a_variant_and_a_field_share_the_response_namespace() {
 }
 
 #[test]
+fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
+    let db = db_with_fixture(
+        "iso(`field String.name`) iso(`field Option<String>.page {
+            outer: as Some @first { outer: name, inner: name, 1, inner: name @second }
+            outer: as None {}
+        }`)",
+    );
+    assert!(matches!(fixture_errors(db.reference()).as_slice(), [
+        (outer, ValidationError::DuplicateResponseName(_)),
+        (first, ValidationError::DirectiveSet(_)),
+        (inner, ValidationError::DuplicateResponseName(_)),
+        (second, ValidationError::DirectiveSet(_)),
+    ] if outer == "outer" && first == "@first" && inner == "inner" && second == "@second"));
+}
+
+#[test]
 fn a_distinct_variant_alias_frees_the_variant_name_for_a_field() {
     let db = db_with_fixture(
         "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, item: as Some {} }`)",
