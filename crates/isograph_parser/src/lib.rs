@@ -11,6 +11,7 @@ mod parse_error;
 mod parse_iso_literal;
 mod selections;
 mod semantic_token;
+mod standalone;
 mod string_value;
 mod token_kind;
 mod tokenize;
@@ -71,6 +72,7 @@ pub use selections::{
 };
 pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{DeclarationOrReference, IsographSemanticToken, RecordedToken};
+pub use standalone::{DeclarationKeyword, declaration_keyword, standalone_declarations};
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
     RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,

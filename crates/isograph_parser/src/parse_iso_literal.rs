@@ -5,6 +5,7 @@ use resolve_position::{PositionResolutionPath, ResolvePosition};
 use resolve_position_macros::ResolvePosition;
 use span::{Span, WithSpan, WithSpanPostfix};
 
+use crate::DeclarationKeyword;
 use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
 use crate::types::consume_type_argument_list;
@@ -316,23 +317,29 @@ fn parse_iso_literal_item(
             IsographSemanticToken::Keyword,
         )
         .map_err(|()| cursor.expected(DECLARATION_KEYWORD))?;
-    match keyword.text() {
-        "entity" => IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok(),
-        "struct" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
+    match keyword.text().parse::<DeclarationKeyword>() {
+        Ok(DeclarationKeyword::Entity) => {
+            IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok()
+        }
+        Ok(DeclarationKeyword::Struct) => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
             parse_struct_body(cursor)
                 .map(Some)
                 .map_err(|error| (MissingBody::Struct, error))
         })?)
         .wrap_ok(),
-        "enum" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
+        Ok(DeclarationKeyword::Enum) => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
             parse_enum_body(cursor)
                 .map(Some)
                 .map_err(|error| (MissingBody::Enum, error))
         })?)
         .wrap_ok(),
-        "entrypoint" => IsoLiteralItem::Entrypoint(parse_entrypoint(cursor)?).wrap_ok(),
-        "field" => IsoLiteralItem::Selectable(parse_selectable_declaration(cursor)?).wrap_ok(),
-        _ => AstError::expected(
+        Ok(DeclarationKeyword::Entrypoint) => {
+            IsoLiteralItem::Entrypoint(parse_entrypoint(cursor)?).wrap_ok()
+        }
+        Ok(DeclarationKeyword::Field) => {
+            IsoLiteralItem::Selectable(parse_selectable_declaration(cursor)?).wrap_ok()
+        }
+        Err(_) => AstError::expected(
             DECLARATION_KEYWORD,
             Found::Token(NonBracketTokenKind::Identifier),
         )
