@@ -432,6 +432,8 @@ fn format_iso_literals<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    mod editor;
+
     use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
