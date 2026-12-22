@@ -49,6 +49,16 @@ pub(crate) fn semantic_tokens_response<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
+pub(crate) fn folding_range_response<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    params: lsp_types::FoldingRangeParams,
+    capabilities: Option<&lsp_types::FoldingRangeClientCapabilities>,
+) -> LSPRuntimeResult<Option<Vec<lsp_types::FoldingRange>>> {
+    let path = relative_from_uri(db, params.text_document.uri.reference()).map_err(lsp_error)?;
+    isograph_lsp::folding_ranges(db, client, path, capabilities).wrap_ok()
+}
+
 pub(crate) fn hover_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

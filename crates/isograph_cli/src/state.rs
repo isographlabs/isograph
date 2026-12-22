@@ -173,6 +173,15 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .on_request_sync::<lsp_types::request::SemanticTokensFullRequest>(
                 crate::adapter::semantic_tokens_response::<TProfile>,
             )?
+            .on_request_sync::<lsp_types::request::FoldingRangeRequest>(|db, client, params| {
+                let capabilities = state
+                    .live_sessions
+                    .0
+                    .get(client.reference())
+                    .and_then(|session| session.capabilities.text_document.as_ref())
+                    .and_then(|document| document.folding_range.as_ref());
+                crate::adapter::folding_range_response(db, client, params, capabilities)
+            })?
             .on_request_sync::<lsp_types::request::Formatting>(
                 crate::adapter::formatting_response::<TProfile>,
             )?

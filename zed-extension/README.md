@@ -135,6 +135,21 @@ The [TypeScript plugin](../libs/isograph-ts-plugin/README.md) prevents `vtsls` f
 
 After `pnpm install`, opening `demos/presidents` as the project root loads the [demo settings](../demos/presidents/.zed/settings.json). For another project in this workspace, add `"@isograph/ts-plugin": "workspace:*"` to its `devDependencies`, run `pnpm install` and copy the demo’s `lsp.vtsls.settings` into the project’s `.zed/settings.json`. Restart `vtsls` with `editor: restart language server` if the project is already open.
 
+## Folding
+
+Zed 1.33 defaults to indentation and syntax folding. This setting enables language server folds for TypeScript and TSX. It belongs in Zed’s user or project settings.
+
+```json
+{
+  "languages": {
+    "TypeScript": { "document_folding_ranges": "on" },
+    "TSX": { "document_folding_ranges": "on" }
+  }
+}
+```
+
+The same setting works under the language name `Isograph` for standalone files. The server offers folds for multiline groups and block descriptions. When the TypeScript call and an iso group start on the same line, Zed can choose the outer call. Placing the declaration on the next line gives the group its own fold.
+
 ## Logs
 
 - `dev: open language server logs`, then the `isograph` server, shows the LSP messages and what `isograph lsp` wrote to stderr.

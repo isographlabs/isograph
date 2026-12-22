@@ -183,6 +183,7 @@ fn start_session(
                 },
             )
             .wrap_some(),
+        folding_range_provider: lsp_types::FoldingRangeProviderCapability::Simple(true).wrap_some(),
         document_formatting_provider: lsp_types::OneOf::Left(true).wrap_some(),
         hover_provider: lsp_types::HoverProviderCapability::Simple(true).wrap_some(),
         definition_provider: lsp_types::OneOf::Left(true).wrap_some(),

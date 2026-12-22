@@ -32,7 +32,7 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
     /// `on_request_sync(...)?` calls therefore runs the first matching handler.
     pub fn on_request_sync<TRequest: Request>(
         self,
-        handler: fn(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>,
+        handler: impl FnOnce(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>,
     ) -> ControlFlow<ResponseBody, Self> {
         if self.request.method != TRequest::METHOD {
             return ControlFlow::Continue(self);

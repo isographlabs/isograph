@@ -4,6 +4,7 @@ mod document_highlight;
 mod entity_or_selectable;
 mod file_diagnostics;
 mod file_semantic_tokens;
+mod folding;
 mod hover;
 mod line_index;
 pub mod lsp_runtime_error;
@@ -21,6 +22,7 @@ pub use file_diagnostics::{
     FileDiagnostic, lsp_diagnostics_for_file, lsp_diagnostics_for_markdown_file,
 };
 pub use file_semantic_tokens::lsp_semantic_tokens_for_file;
+pub use folding::folding_ranges;
 pub use hover::hover_for_position;
 pub use line_index::{LineIndex, iso_literal_line_index};
 pub use markdown::{DocumentIsoLiteral, document_iso_literals, formatting_iso_literals};
