@@ -10,7 +10,7 @@ use lsp_server::Message;
 use lsp_types::notification::{Exit, Initialized, Notification};
 use lsp_types::request::{Initialize, Request};
 use prelude::Postfix;
-use tracing::{debug, warn};
+use tracing::{Dispatch, debug, dispatcher, warn};
 
 use crate::lsp_frame::{ReadMessageError, read_message};
 use crate::lsp_request_dispatch::request_params;
@@ -58,9 +58,10 @@ fn make_reader(
 fn make_write(mut stream: TcpStream) -> (Sender<Message>, thread::JoinHandle<io::Result<()>>) {
     let (writer_sender, writer_receiver) = bounded::<Message>(0);
     let writer = thread::spawn(move || {
-        writer_receiver
-            .into_iter()
-            .try_for_each(|it| it.write(&mut stream))
+        writer_receiver.into_iter().try_for_each(|message| {
+            // Message::write logs the full JSON body at DEBUG.
+            dispatcher::with_default(Dispatch::none().reference(), || message.write(&mut stream))
+        })
     });
     (writer_sender, writer)
 }
@@ -143,7 +144,9 @@ fn session(
     };
     match start_session(connection.reference(), event_tx.reference()) {
         Ok(client) => {
+            debug!(client = client.0, "LSP session started");
             forward_messages(connection.reference(), event_tx.reference(), client);
+            debug!(client = client.0, "LSP session ended");
             let _ = event_tx.send(crate::event::ClientConnectionEvent::Gone(client).to());
         }
         Err(error) => warn!(%error, "lsp session did not start"),
@@ -230,10 +233,10 @@ fn start_session(
 enum InitializeError {
     #[error("the connection closed during initialize")]
     Disconnected,
-    #[error("expected the initialize request, got {0:?}")]
-    ExpectedInitialize(Box<Message>),
-    #[error("expected the initialized notification, got {0:?}")]
-    ExpectedInitialized(Box<Message>),
+    #[error("expected the initialize request")]
+    ExpectedInitialize,
+    #[error("expected the initialized notification")]
+    ExpectedInitialized,
 }
 
 fn initialize(
@@ -260,7 +263,7 @@ fn initialize(
         Message::Notification(notification) if notification.method == Initialized::METHOD => {
             params.wrap_ok()
         }
-        message => InitializeError::ExpectedInitialized(message.boxed()).wrap_err(),
+        _ => InitializeError::ExpectedInitialized.wrap_err(),
     }
 }
 
@@ -303,14 +306,16 @@ fn initialize_request(
             Message::Notification(notification) if notification.method != Exit::METHOD => {
                 ControlFlow::Continue(())
             }
-            message => {
-                ControlFlow::Break(InitializeError::ExpectedInitialize(message.boxed()).wrap_err())
-            }
+            _ => ControlFlow::Break(InitializeError::ExpectedInitialize.wrap_err()),
         });
     match outcome {
         ControlFlow::Break(result) => result,
         ControlFlow::Continue(()) => InitializeError::Disconnected.wrap_err(),
     }
+}
+
+fn document_uri(params: &serde_json::Value) -> Option<&str> {
+    params.get("textDocument")?.get("uri")?.as_str()
 }
 
 fn forward_messages(
@@ -321,15 +326,29 @@ fn forward_messages(
     for message in &connection.receiver {
         let event = match message {
             lsp_server::Message::Request(request) => {
+                debug!(
+                    client = client.0,
+                    id = %request.id,
+                    method = %request.method,
+                    uri = document_uri(request.params.reference()),
+                    "LSP request"
+                );
                 crate::event::LspEvent::Request(crate::event::LspRequest { client, request })
             }
             lsp_server::Message::Notification(notification) => {
+                debug!(
+                    client = client.0,
+                    method = %notification.method,
+                    uri = document_uri(notification.params.reference()),
+                    "LSP notification"
+                );
                 crate::event::LspEvent::Notification(crate::event::LspNotification {
                     client,
                     notification,
                 })
             }
             lsp_server::Message::Response(response) => {
+                debug!(client = client.0, id = %response.id, "LSP response from client");
                 crate::event::LspEvent::Response(crate::event::LspResponse { client, response })
             }
         };

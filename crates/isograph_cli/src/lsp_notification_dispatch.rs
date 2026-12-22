@@ -32,8 +32,8 @@ impl<'state, TState> LSPNotificationDispatch<'state, TState> {
         let lsp_server::Notification { method, params } = self.notification;
         ControlFlow::Break(
             serde_json::from_value::<TNotification::Params>(params).map_or_else(
-                |error| {
-                    warn!(method = method.as_str(), error = %error, "notification params");
+                |_| {
+                    warn!(method = method.as_str(), "invalid notification params");
                     no_effects()
                 },
                 |params| handler(self.state, self.client, params),
