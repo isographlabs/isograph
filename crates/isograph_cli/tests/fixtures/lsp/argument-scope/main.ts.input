@@ -1,0 +1,9 @@
+export const at = iso(`field String.at(i: Number)`)(charAt);
+export const one = iso(`field String.one(i: Number) { at(i) }`)(read);
+export const two = iso(`field String.two(i: Number) { one(i), at(i) }`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":41},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":41},"context":{"includeDeclaration":false}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":58}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":65}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":41}}}

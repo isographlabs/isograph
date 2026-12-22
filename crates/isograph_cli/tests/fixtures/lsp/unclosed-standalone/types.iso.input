@@ -1,0 +1,9 @@
+struct Draft {
+  title: String
+enum Status { Saved, Pending }
+struct Note { status: Status }
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/types.iso"},"position":{"line":2,"character":5}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/types.iso"},"position":{"line":3,"character":22}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///tmp/proj/src/types.iso"}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/types.iso"},"options":{"tabSize":2,"insertSpaces":true}}}

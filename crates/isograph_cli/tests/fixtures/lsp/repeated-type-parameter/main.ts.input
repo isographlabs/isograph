@@ -1,0 +1,7 @@
+export const swap = iso(`field<T> Result<T, T>.swap to Result<T, T>`)(exchange);
+iso(`entrypoint Result<Number, Number>.swap`);
+iso(`entrypoint Result<Number, String>.swap`);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":39}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":39}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":31},"context":{"includeDeclaration":true}}}

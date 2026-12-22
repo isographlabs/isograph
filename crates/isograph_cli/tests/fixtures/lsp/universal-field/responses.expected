@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":40,"line":0},"start":{"character":36,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":2,"jsonrpc":"2.0","result":[{"detail":"String","kind":5,"label":"copy"},{"kind":5,"label":"count"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":42,"line":1},"start":{"character":38,"line":1}},"uri":"file:///tmp/proj/src/main.ts"}]}

@@ -1,0 +1,5 @@
+export const pick = iso(`field<T> Option<T>.pick<T>(item: T) to T`)(choose);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":41}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":58}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":49},"context":{"includeDeclaration":true}}}

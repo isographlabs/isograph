@@ -1,0 +1,2 @@
+*.input -text whitespace=cr-at-eol
+*.expected text eol=lf

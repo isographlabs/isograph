@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"`field String.slice(start: Number, end: Number)`"},"range":{"end":{"character":5,"line":3},"start":{"character":4,"line":3}}}}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":44,"line":0},"start":{"character":39,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":15,"line":3},"start":{"character":10,"line":3}},"uri":"file:///tmp/proj/src/main.ts"},{"range":{"end":{"character":16,"line":4},"start":{"character":11,"line":4}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":4,"jsonrpc":"2.0","result":[{"kind":1,"range":{"end":{"character":25,"line":3},"start":{"character":19,"line":3}}}]}

@@ -1,0 +1,1 @@
+export const root = iso(`entity Root`)<null>();export const f = iso(`field Root.f(home: Place)`)(run);

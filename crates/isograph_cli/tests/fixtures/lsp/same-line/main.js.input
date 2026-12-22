@@ -1,0 +1,6 @@
+iso(`struct Tag(String)`); iso(`struct Pair { a: Tag, b: Tag }`);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.js"},"position":{"line":0,"character":57}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.js"},"position":{"line":0,"character":12},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.js"},"position":{"line":0,"character":49}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.js"},"options":{"tabSize":2,"insertSpaces":true}}}

@@ -1,0 +1,7 @@
+iso(`struct Key(Number)`);
+export const fetchItem = iso(`field String.fetchItem(key: Key)`)(lookup);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/b.ts"},"position":{"line":1,"character":58}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/b.ts"},"position":{"line":1,"character":58}}}
+{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///tmp/proj/src/a.iso"}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/b.ts"},"position":{"line":1,"character":58}}}

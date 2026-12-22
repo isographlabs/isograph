@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":48,"line":0},"start":{"character":44,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"entity **String**\n\nThe built-in type of text."},"range":{"end":{"character":37,"line":1},"start":{"character":36,"line":1}}}}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":50,"line":0},"start":{"character":49,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":4,"jsonrpc":"2.0","result":[{"range":{"end":{"character":32,"line":0},"start":{"character":31,"line":0}},"uri":"file:///tmp/proj/src/main.ts"},{"range":{"end":{"character":42,"line":0},"start":{"character":41,"line":0}},"uri":"file:///tmp/proj/src/main.ts"},{"range":{"end":{"character":73,"line":0},"start":{"character":72,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}

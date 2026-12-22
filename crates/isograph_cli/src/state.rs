@@ -414,6 +414,7 @@ fn apply_disk_changed<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
+    mod lsp_fixtures;
     use std::path::{Path, PathBuf};
 
     use intern::Lookup;

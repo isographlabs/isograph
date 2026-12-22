@@ -1,0 +1,1 @@
+export const getNumber = iso(`field Option<Number>.get`)(read);

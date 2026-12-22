@@ -1,0 +1,7 @@
+export const name = iso(`field String.name`)(read);
+export const id = iso(`field String.id`)(read);
+export const card = iso(`field String.card { name, name: id }`)(render);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":57}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":51}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":38},"context":{"includeDeclaration":true}}}

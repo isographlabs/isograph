@@ -1,0 +1,13 @@
+export const find = iso(`field String.find(id: Number)`)(lookup);
+export const query = iso(`
+  field String.query {
+    missing: find
+    extra: find(1, 2)
+    unbound: find(id)
+  }
+`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":13}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":18}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const find = iso(`field String.find(id: Number)`)(lookup);\nexport const query = iso(`\n  field String.query {\n    missing: find(1)\n    extra: find(2)\n    unbound: find(3)\n  }\n`)(read);\n"}]}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":13}}}

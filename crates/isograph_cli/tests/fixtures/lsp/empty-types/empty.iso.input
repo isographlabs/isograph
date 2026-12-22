@@ -1,0 +1,9 @@
+enum Empty {}
+struct Nothing(Never)
+struct Unit {}
+struct Slot<T>(Option<T>)
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/empty.iso"},"position":{"line":0,"character":5}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/empty.iso"},"position":{"line":2,"character":7}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/empty.iso"},"position":{"line":1,"character":15}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/empty.iso"},"options":{"tabSize":2,"insertSpaces":true}}}

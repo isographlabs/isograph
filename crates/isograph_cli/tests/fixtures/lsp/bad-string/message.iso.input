@@ -1,0 +1,11 @@
+enum Event {
+  Start
+  "The clock starts
+  Stop
+}
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/message.iso"},"position":{"line":0,"character":5}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///tmp/proj/src/message.iso"}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/message.iso"},"options":{"tabSize":2,"insertSpaces":true}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/message.iso","version":2},"contentChanges":[{"text":"enum Event {\n  Start\n  \"The clock starts\"\n  Stop\n}\n"}]}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/message.iso"},"position":{"line":1,"character":2}}}
