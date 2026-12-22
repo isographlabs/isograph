@@ -85,24 +85,35 @@ module.exports = ({ typescript: ts }) => {
       ) {
         return;
       }
-      const declaration = program
-        .getTypeChecker()
-        .getSymbolAtLocation(call.expression)?.declarations?.[0];
+      const checker = program.getTypeChecker();
+      const symbol = checker.getSymbolAtLocation(call.expression);
+      const declaration = symbol?.declarations?.[0];
       if (
+        symbol == null ||
+        (symbol.flags & ts.SymbolFlags.Alias) === 0 ||
         declaration == null ||
         !ts.isImportSpecifier(declaration) ||
         (declaration.propertyName ?? declaration.name).text !== 'iso'
       ) {
         return;
       }
+      const generatedIso = /(?:^|[\\/])__isograph[\\/]iso(?:\.[jt]s)?$/u;
       const path = ts.findAncestor(
         declaration,
         ts.isImportDeclaration,
       )?.moduleSpecifier;
+      // The generated file may not exist until the first compilation.
       if (
         path != null &&
         ts.isStringLiteral(path) &&
-        /(?:^|\/)__isograph\/iso(?:\.[jt]s)?$/u.test(path.text)
+        generatedIso.test(path.text)
+      ) {
+        return node;
+      }
+      const target = checker.getAliasedSymbol(symbol).declarations?.[0];
+      if (
+        target != null &&
+        generatedIso.test(target.getSourceFile().fileName)
       ) {
         return node;
       }

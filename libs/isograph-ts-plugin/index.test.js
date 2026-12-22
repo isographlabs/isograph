@@ -30,15 +30,17 @@ test('only calls to the generated iso import suppress TypeScript references', ()
   expect(findReferences).toHaveBeenCalledWith(file, position);
 });
 
-test('a field rename cannot replace the whole iso literal', () => {
+const imports = ['./__isograph/iso', '@iso', './barrel'];
+test.each(imports)('rename leaves the %s literal intact', (source) => {
   const file = '/page.ts';
   const text = [
-    "import { iso } from './__isograph/iso';",
+    `import { iso } from '${source}';`,
     'iso(`field Root.Page { president }`);',
     'const term = { president: 1 }; term.president;',
   ].join('\n');
   const files = new Map([
     [file, text],
+    ['/barrel.ts', "export { iso } from './__isograph/iso';"],
     [
       '/__isograph/iso.ts',
       'export declare function iso<T extends string>(literal: T): void;',
@@ -46,7 +48,11 @@ test('a field rename cannot replace the whole iso literal', () => {
   ]);
   const languageService = ts.createLanguageService({
     getCurrentDirectory: () => '/',
-    getCompilationSettings: () => ({ noLib: true, types: [] }),
+    getCompilationSettings: () => ({
+      noLib: true,
+      types: [],
+      paths: { '@iso': ['/__isograph/iso.ts'] },
+    }),
     getScriptFileNames: () => [...files.keys()],
     getScriptVersion: () => '1',
     getScriptSnapshot: (name) =>
