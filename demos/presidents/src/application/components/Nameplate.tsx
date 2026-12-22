@@ -25,7 +25,7 @@ export const Nameplate = iso(`
         successorName
         match reason {
           Assassination => {
-            assassin: asString
+            assassin
           }
           ReportedPneumonia => {
           }

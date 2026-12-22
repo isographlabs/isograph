@@ -1,6 +1,11 @@
 import type { nominal } from '@isograph/runtime';
 import type { Root as Root__entity } from '../data-layer/entities';
 
+export type Assassination = {
+  readonly assassin: Name;
+} & {
+  readonly [nominal]: readonly ['Assassination'];
+};
 export type Death = {
   readonly date: string;
   readonly reason: DeathReason;
@@ -10,7 +15,7 @@ export type Death = {
 };
 export type DeathReason = {
   readonly kind: 'DeathReason.Assassination';
-  readonly value: Name;
+  readonly value: Assassination;
 } | {
   readonly kind: 'DeathReason.CerebralHemorrhage';
   readonly value: null;

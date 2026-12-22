@@ -6,6 +6,7 @@ import type {
   IdentityWithInput,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
+import type { Assassination__assassin__param } from './Assassination/fields/assassin/param_type';
 import type { Death__date__param } from './Death/fields/date/param_type';
 import type { Death__reason__param } from './Death/fields/reason/param_type';
 import type { Death__successorName__param } from './Death/fields/successorName/param_type';
@@ -71,6 +72,11 @@ export function iso<T>(
     & T
     & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
 ): typeof entrypoint_Root__MountRushmorePage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Assassination.assassin', T>,
+): <
+  F extends (input: Assassination__assassin__param) => ConstructedField<Name>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Death.date', T>,
 ): <F extends (input: Death__date__param) => ConstructedField<string>>(

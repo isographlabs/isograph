@@ -1,6 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { brand, type PromiseWrapper, wrapPromise } from '@isograph/runtime';
 import type {
+  Assassination,
   Death,
   DeathReason,
   Name,
@@ -63,7 +64,10 @@ export type FakePresident = {
 const completed: TermEnd = { kind: 'TermEnd.Completed', value: null };
 
 function assassination(assassin: string): DeathReason {
-  return { kind: 'DeathReason.Assassination', value: brand<Name>(assassin) };
+  return {
+    kind: 'DeathReason.Assassination',
+    value: brand<Assassination>({ assassin: brand<Name>(assassin) }),
+  };
 }
 
 function diedInOffice(

@@ -37,7 +37,7 @@ struct Death {
 "The date and cause of death, and who took office next."
 
 enum DeathReason {
-  Assassination(Name)
+  Assassination(Assassination)
   "For Lincoln, the assassin was John Wilkes Booth."
   ReportedPneumonia
   "Harrison’s doctors diagnosed pneumonia. Later researchers dispute the diagnosis."
@@ -49,6 +49,11 @@ enum DeathReason {
   "Roosevelt died at Warm Springs, Georgia, in April 1945."
 }
 "Why the president died in office."
+
+struct Assassination {
+  assassin: Name
+}
+"Four presidents in the collection were assassinated."
 
 struct Resignation {
   effectiveDate: String

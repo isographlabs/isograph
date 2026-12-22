@@ -107,6 +107,14 @@ export const reason = iso(`
   return applyDirectly(self.reason, self.reason);
 });
 
+export const assassin = iso(`
+  field Assassination.assassin to Name
+  "The person who shot the president."
+`)(({ self }) => {
+  log('constructing', `Assassination(${self.assassin}).assassin`);
+  return applyDirectly(self.assassin, self.assassin);
+});
+
 export const effectiveDate = iso(`
   field Resignation.effectiveDate to String
   "The resignation took effect the day after Nixon announced it."
