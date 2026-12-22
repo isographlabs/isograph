@@ -1,11 +1,14 @@
+use std::collections::BTreeMap;
+
 use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
 use super::print;
-use crate::identifier::Identifier;
+use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ResolvedImports};
 use crate::module::{
-    FunctionType, TypeAlias, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
+    FunctionType, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
+    TypeScriptModule, TypeScriptType, TypedName,
 };
 
 fn id(name: &str) -> Identifier {
@@ -20,7 +23,11 @@ fn apply(name: &str, argument: TypeScriptType) -> TypeScriptType {
     TypeScriptType::generic(id(name), argument.wrap_vec())
 }
 
-fn printed(name: &'static str, type_params: Vec<TypeParam>, types: Vec<TypeScriptType>) -> String {
+fn module(
+    name: &'static str,
+    type_params: Vec<TypeParam>,
+    aliased: TypeScriptType,
+) -> TypeScriptModule {
     let mut imports = ResolvedImports::default();
     let name = imports
         .names
@@ -29,13 +36,21 @@ fn printed(name: &'static str, type_params: Vec<TypeParam>, types: Vec<TypeScrip
     let alias = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name,
         type_params,
-        aliased: TypeScriptType::UnlabelledTuple(types),
+        aliased,
     });
-    print(&mut TypeScriptModule {
+    TypeScriptModule {
         path: ArtifactPath::try_from("types.ts".to_owned()).expect("types.ts is a file name"),
         imports,
         items: alias.wrap_vec(),
-    })
+    }
+}
+
+fn printed(name: &'static str, type_params: Vec<TypeParam>, types: Vec<TypeScriptType>) -> String {
+    print(&mut module(
+        name,
+        type_params,
+        TypeScriptType::UnlabelledTuple(types),
+    ))
     .expect("the fixture is a valid module")
 }
 
@@ -98,6 +113,27 @@ fn a_deep_type_used_once_splits_without_losing_any_layers() {
     assert_eq!(output.matches("A<").count(), 24);
     assert_eq!(output.matches("Type0").count(), 2);
     assert!(output.contains("A<Type0>"));
+}
+
+#[test]
+fn the_artifact_formatter_preserves_75_nested_selection_sets() {
+    let next = MemberKey::Named(PropertyName::try_from("next").expect("next is a legal key"));
+    let label = MemberKey::Named(PropertyName::try_from("label").expect("label is a legal key"));
+    let leaf = TypeScriptType::Object(BTreeMap::from([(
+        label,
+        TypeScriptType::Keyword(TypeScriptKeyword::String),
+    )]));
+    let data = (0..75).fold(leaf, |inner, _| {
+        let reader = TypeScriptType::typeof_query(id("read"), vec![], inner.wrap_vec());
+        TypeScriptType::Object(BTreeMap::from([(next, apply("ReturnType", reader))]))
+    });
+    let (_, output) = crate::printed(module("Data", vec![], data))
+        .expect("the nested selection type is valid TypeScript");
+
+    assert!(output.matches("type ").count() > 1);
+    assert_eq!(output.matches("readonly next:").count(), 75);
+    assert_eq!(output.matches("typeof read<").count(), 75);
+    assert!(output.contains("readonly label: string"));
 }
 
 #[test]
