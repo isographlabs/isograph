@@ -96,7 +96,7 @@ async fn serve<TProfile: CompilationProfile>(
     tracing::info!(config = %config_path.display(), port, "isograph daemon up");
 
     let _hold_watch = watch_tx.clone();
-    let started = match crate::watch::start_if_watching::<TProfile>(
+    let started = match crate::watch::start_if_watching(
         filesystem,
         watch_tx,
         config_path.reference(),

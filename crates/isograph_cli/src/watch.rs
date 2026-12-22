@@ -58,7 +58,7 @@ pub struct StartedWatcher {
     pub boot: BTreeMap<PathBuf, SourceFileEvent>,
 }
 
-pub fn start_if_watching<TProfile: CompilationProfile>(
+pub fn start_if_watching(
     filesystem: Filesystem,
     watch_tx: UnboundedSender<BTreeMap<PathBuf, SourceFileEvent>>,
     config_path: &Path,
@@ -66,12 +66,11 @@ pub fn start_if_watching<TProfile: CompilationProfile>(
 ) -> Result<Option<StartedWatcher>, WatchError> {
     match filesystem {
         Filesystem::Injected => None.wrap_ok(),
-        Filesystem::Watch => start::<TProfile>(watch_tx, config_path, globs).map(Some),
+        Filesystem::Watch => start(watch_tx, config_path, globs).map(Some),
     }
 }
 
-#[expect(clippy::extra_unused_type_parameters)]
-pub fn start<TProfile: CompilationProfile>(
+fn start(
     watch_tx: UnboundedSender<BTreeMap<PathBuf, SourceFileEvent>>,
     config_path: &Path,
     globs: ProjectGlobs,
@@ -947,7 +946,7 @@ mod tests {
         let h = Harness::new(&[]);
         h.write("src/a.in", "a");
         let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
+        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
             .expect("the watcher starts");
         assert!(started.boot.is_empty());
     }
@@ -998,7 +997,7 @@ mod tests {
         h.write("src/__isograph/a.in", "skip");
         h.write("src/b.in", "keep");
         let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
+        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
             .expect("the watcher starts");
         h.ingest(started.boot);
         assert!(contents(h.state.reference(), "src/__isograph/a.in").is_none());
@@ -1144,7 +1143,7 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
+        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
             .expect("the watcher starts");
         h.ingest(started.boot);
         assert_eq!(
@@ -1158,9 +1157,8 @@ mod tests {
         let h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let (watch_tx, mut watch_rx) = unbounded_channel();
-        let started =
-            start::<InHostProfile>(watch_tx.clone(), h.config_path.reference(), h.globs.clone())
-                .expect("the watcher starts");
+        let started = start(watch_tx.clone(), h.config_path.reference(), h.globs.clone())
+            .expect("the watcher starts");
         assert_eq!(started.boot.len(), 1);
         assert!(matches!(
             started.boot.get(h.abs("src/a.in").reference()),
@@ -1182,7 +1180,7 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
         let (watch_tx, mut watch_rx) = unbounded_channel();
-        let _started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
+        let _started = start(watch_tx, h.config_path.reference(), h.globs.clone())
             .expect("the watcher starts");
         h.write("src/a.in", "a");
         let events = watch_rx
