@@ -1,5 +1,5 @@
 use prelude::Postfix;
-use resolve_position::PositionResolutionPath;
+use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
@@ -180,10 +180,10 @@ pub struct VariableNameWrapper(pub common_lang_types::VariableName);
 
 #[derive(Debug)]
 pub enum NonConstantValueParent<'a> {
-    Argument(Box<ArgumentPath<'a>>),
-    ObjectEntry(Box<ObjectEntryPath<'a>>),
-    List(Box<ListLiteralValuePath<'a>>),
-    Payload(Box<PayloadValuePath<'a>>),
+    Argument(PathLink<'a, ArgumentPath<'a>>),
+    ObjectEntry(PathLink<'a, ObjectEntryPath<'a>>),
+    List(PathLink<'a, ListLiteralValuePath<'a>>),
+    Payload(PathLink<'a, PayloadValuePath<'a>>),
 }
 
 pub type ArgumentListPath<'a> = PositionResolutionPath<&'a ArgumentList, ArgumentListParent<'a>>;

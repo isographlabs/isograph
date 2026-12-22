@@ -1,6 +1,6 @@
 use nonempty::NonEmpty;
 use prelude::Postfix;
-use resolve_position::PositionResolutionPath;
+use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use safe_peekable::{IntoSafePeekable, SafePeekable};
 use span::{Span, WithSpan, WithSpanPostfix};
@@ -108,7 +108,7 @@ pub struct CommaWithoutItem(pub Span);
 #[derive(Debug)]
 pub enum ChunkContentItemParent<'a> {
     Root(ChunkedRootPath<'a>),
-    Chunk(Box<ChunkPath<'a>>),
+    Chunk(PathLink<'a, ChunkPath<'a>>),
     Unparsed(UnparsedChunkItemsPath<'a>),
 }
 

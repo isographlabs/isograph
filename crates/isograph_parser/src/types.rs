@@ -1,7 +1,7 @@
 use common_lang_types::{TypeParameterName, VariantName};
 use nonempty::NonEmpty;
 use prelude::Postfix;
-use resolve_position::PositionResolutionPath;
+use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use span::{WithSpan, WithSpanPostfix};
 
@@ -129,7 +129,7 @@ pub enum TypeAnnotationParent<'a> {
 
 #[derive(Debug)]
 pub enum TypeArgumentListParent<'a> {
-    TypeAnnotation(Box<TypeAnnotationPath<'a>>),
+    TypeAnnotation(PathLink<'a, TypeAnnotationPath<'a>>),
     Selection(crate::SelectionPath<'a>),
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
 }
