@@ -4,6 +4,7 @@ import {
   applyDirectly,
   executeEntrypoint,
   getPromiseState,
+  selectVariant,
   transpose,
   wrapPromise,
   type ExecutionPlan,
@@ -358,6 +359,74 @@ describe('executeEntrypoint', () => {
       ]);
       expect(() => firstCleanup()).not.toThrow();
       expect(() => secondCleanup()).not.toThrow();
+    });
+  });
+
+  describe('variant selections', () => {
+    test('an active unit variant returns an empty object for its null payload', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: selectVariant('Option.None'),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: () => ({ steps: [], selectionSets: [[]] }),
+        },
+      ];
+      const [value] = executeEntrypoint(plan, [], {
+        kind: 'Option.None',
+        value: null,
+      });
+      expect(value).toStrictEqual({});
+    });
+
+    const some: ExecutionPlan = [
+      {
+        kind: 'ConstructField',
+        field: selectVariant('Option.Some'),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: false,
+        nested: () => ({
+          steps: [
+            {
+              kind: 'ConstructDisposableOpaqueField',
+              field: disposableOpaque('child', ({ self }) => self),
+              args: [],
+              data: null,
+            },
+          ],
+          selectionSets: [[select('a', 0)], [select('b', 0)]],
+        }),
+      },
+      {
+        kind: 'ConstructOpaqueField',
+        field: ({ data }: Input) => data,
+        args: [],
+        data: [select('first', 0), select('second', 1)],
+      },
+    ];
+
+    test('the same tag on another enum leaves both readers null and skips the child', () => {
+      const [value, dispose] = executeEntrypoint(some, [], {
+        kind: 'Other.Some',
+        value: 1,
+      });
+      expect(value).toEqual({ first: null, second: null });
+      dispose();
+      expect(log).toEqual([]);
+    });
+
+    test('both readers share one child constructed on the payload and disposed once', () => {
+      const [value, dispose] = executeEntrypoint(some, [], {
+        kind: 'Option.Some',
+        value: 0,
+      });
+      expect(value).toEqual({ first: { a: 0 }, second: { b: 0 } });
+      expect(log).toEqual(['construct child']);
+      dispose();
+      expect(log).toEqual(['construct child', 'dispose child']);
     });
   });
 
