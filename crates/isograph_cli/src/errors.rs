@@ -7,6 +7,7 @@ use prelude::Postfix;
 
 use crate::ConfigFlag;
 use crate::compile::{CompilerErrorReport, IsographErrorsRequest};
+use crate::excerpt::Excerpt;
 use crate::lsp_client::{self, LspClientError, LspError};
 
 #[derive(clap::Args, Debug)]
@@ -67,21 +68,54 @@ fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
 }
 
 fn print_reports(reports: &[CompilerErrorReport], cwd: &Path) -> io::Result<()> {
-    let mut out = io::stdout().lock();
+    let mut out = anstream::stdout().lock();
     reports.iter().try_for_each(|report| {
         let path =
             pathdiff::diff_paths(report.path.as_path(), cwd).unwrap_or_else(|| report.path.clone());
         writeln!(
             out,
-            "{}:{}:{}: {}",
+            "{LOCATION}{}:{}:{}{LOCATION:#}: {}",
             path.display(),
             report.range.start.line + 1,
             report.range.start.character + 1,
             report.message
-        )
+        )?;
+        print_excerpt(&mut out, report.excerpt.reference())?;
+        writeln!(out)
     })?;
     match reports.len() {
         1 => writeln!(out, "1 error"),
         n => writeln!(out, "{n} errors"),
     }
+}
+
+const LOCATION: anstyle::Style = anstyle::AnsiColor::BrightBlue.on_default();
+const SPANNED: anstyle::Style = anstyle::AnsiColor::BrightRed.on_default();
+
+fn print_excerpt(out: &mut impl Write, excerpt: &Excerpt) -> io::Result<()> {
+    excerpt
+        .lines_before
+        .iter()
+        .try_for_each(|line| writeln!(out, "{line}"))?;
+    excerpt.spanned_lines.iter().try_for_each(|line| {
+        writeln!(
+            out,
+            "{}{SPANNED}{}{SPANNED:#}{}",
+            line.before, line.highlight, line.after
+        )?;
+        if line.highlight.is_empty() && !excerpt.spanned_lines.tail.is_empty() {
+            return ().wrap_ok();
+        }
+        let indent = line
+            .before
+            .chars()
+            .map(|c| if c == '\t' { '\t' } else { ' ' })
+            .collect::<String>();
+        let carets = "^".repeat(line.highlight.chars().count().max(1));
+        writeln!(out, "{indent}{SPANNED}{carets}{SPANNED:#}")
+    })?;
+    excerpt
+        .lines_after
+        .iter()
+        .try_for_each(|line| writeln!(out, "{line}"))
 }
