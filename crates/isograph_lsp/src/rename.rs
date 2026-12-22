@@ -11,16 +11,17 @@ use isograph_compiler::{
     variant_name_error,
 };
 use isograph_parser::{
-    DeclarationOrReference, EntityNameWrapperParent, IsographResolutionNode as Node,
-    IsographSemanticToken as Token, ParsedIsoLiteral, SelectableNameWrapperParent,
-    SelectionNameWrapperParent, SelectionSlotPath, ValueKeyNameWrapperParent,
+    DeclarationOrReference, IsographResolutionNode as Node, IsographSemanticToken as Token,
+    ParsedIsoLiteral, SelectableNameWrapperParent, SelectionNameWrapperParent, SelectionSlotPath,
     VariantNameWrapperParent, identifier, items_that_parsed, resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
-use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
+use crate::entity_or_selectable::{
+    NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
+};
 use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position};
 use crate::line_index::iso_literal_line_index;
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -350,36 +351,6 @@ fn rename_target<TProfile: CompilationProfile>(
         }
     }
     .wrap_some()
-}
-
-fn schema_declaration_name(node: &Node<'_>) -> Option<span::Span> {
-    match node {
-        Node::EntityNameWrapper(name) => match name.parent.reference() {
-            EntityNameWrapperParent::EntityDeclaration(entity) => {
-                entity.inner.name.location.wrap_some()
-            }
-            EntityNameWrapperParent::TypeAnnotation(_) => None,
-        },
-        Node::SelectableNameWrapper(name) => match name.parent.reference() {
-            SelectableNameWrapperParent::SelectableDeclaration(field) => {
-                field.inner.name.location.wrap_some()
-            }
-            SelectableNameWrapperParent::EntrypointDeclaration(_) => None,
-        },
-        Node::ValueKeyNameWrapper(name) => match name.parent.reference() {
-            ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
-                key.inner.key.location.wrap_some()
-            }
-            ValueKeyNameWrapperParent::ObjectEntry(_) => None,
-        },
-        Node::VariantNameWrapper(name) => match name.parent.reference() {
-            VariantNameWrapperParent::Declaration(variant) => {
-                variant.inner.name.location.wrap_some()
-            }
-            VariantNameWrapperParent::Value(_) | VariantNameWrapperParent::Selection(_) => None,
-        },
-        _ => None,
-    }
 }
 
 fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {

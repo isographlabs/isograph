@@ -83,10 +83,10 @@ pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
         .iso_literal_start_index;
     let line_index = iso_literal_line_index(db, literal_id.client, literal_id.path).as_ref()?;
     let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-    let item = parsed.item.as_ref().ok()?.item.item.item.reference();
-    let ranges = parameter_uses(item, parameter)
-        .map(|span| line_index.range(span.in_file(start)))
-        .collect::<Vec<_>>();
+    let mut ranges = Vec::new();
+    parameter_uses(parsed, parameter, |span| {
+        ranges.push(line_index.range(span.in_file(start)));
+    });
     References {
         declaration: DefinitionLocation::of_name(literal_id.path, start, parameter.0).wrap_some(),
         references: if ranges.is_empty() {

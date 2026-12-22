@@ -92,10 +92,7 @@ pub use selectable_for_path::{
     selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
-pub use type_parameter_for_path::{
-    entity_type_parameter, field_type_parameter, field_variable, parent_type_parameter,
-    type_parameter_for_path, variable_for_path,
-};
+pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateResponseName, LiteralMismatch, MissingFieldArgument, NameMismatch, QualifiedVariant,

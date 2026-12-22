@@ -6,8 +6,9 @@ use isograph_compiler::{
     selectable_for_selection_path, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    IsographResolutionNode, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
-    ValueKeyNameWrapperPath, VariantNameWrapperParent, VariantSelectionPath,
+    EntityNameWrapperParent, IsographResolutionNode, SelectableNameWrapperParent,
+    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
+    VariantNameWrapperParent, VariantSelectionPath,
 };
 use prelude::Postfix;
 
@@ -23,6 +24,36 @@ impl NavigationTarget {
             entity,
             member: MemberName::Variant(name),
         }))
+    }
+}
+
+pub(crate) fn schema_declaration_name(node: &IsographResolutionNode<'_>) -> Option<span::Span> {
+    match node {
+        IsographResolutionNode::EntityNameWrapper(name) => match name.parent.reference() {
+            EntityNameWrapperParent::EntityDeclaration(entity) => {
+                entity.inner.name.location.wrap_some()
+            }
+            EntityNameWrapperParent::TypeAnnotation(_) => None,
+        },
+        IsographResolutionNode::SelectableNameWrapper(name) => match name.parent.reference() {
+            SelectableNameWrapperParent::SelectableDeclaration(field) => {
+                field.inner.name.location.wrap_some()
+            }
+            SelectableNameWrapperParent::EntrypointDeclaration(_) => None,
+        },
+        IsographResolutionNode::ValueKeyNameWrapper(name) => match name.parent.reference() {
+            ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+                key.inner.key.location.wrap_some()
+            }
+            ValueKeyNameWrapperParent::ObjectEntry(_) => None,
+        },
+        IsographResolutionNode::VariantNameWrapper(name) => match name.parent.reference() {
+            VariantNameWrapperParent::Declaration(variant) => {
+                variant.inner.name.location.wrap_some()
+            }
+            VariantNameWrapperParent::Value(_) | VariantNameWrapperParent::Selection(_) => None,
+        },
+        _ => None,
     }
 }
 
