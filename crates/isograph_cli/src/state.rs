@@ -905,7 +905,7 @@ mod tests {
             lsp_types::notification::DidChangeTextDocument::METHOD,
             lsp_types::notification::DidCloseTextDocument::METHOD,
         ] {
-            for params in malformed.iter() {
+            for params in malformed.reference() {
                 let effects = handle(
                     &mut state,
                     document_notification(client, method, params.clone()),

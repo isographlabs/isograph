@@ -328,7 +328,7 @@ fn record_leftover_item(tokens: &mut Vec<RecordedToken>, item: &WithSpan<ChunkCo
                 ))),
                 group.opening.location,
             );
-            for chunk in group.children.item.0.iter() {
+            for chunk in group.children.item.0.reference() {
                 record_leftover_chunk(tokens, chunk.item.reference());
             }
             if let Some(closing) = group.closing {
