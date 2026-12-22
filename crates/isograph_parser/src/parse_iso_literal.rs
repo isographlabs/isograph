@@ -214,10 +214,11 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let ast_errors = ast_errors
         .into_iter()
         .map(|error| error.item.to::<ParseError>().with_span(error.location));
-    let errors = bracket_errors
+    let mut errors = bracket_errors
         .chain(comma_errors)
         .chain(ast_errors)
-        .collect();
+        .collect::<Vec<_>>();
+    errors.sort_by_key(|error| error.location.start);
     ParsedIsoLiteral {
         item,
         errors,
