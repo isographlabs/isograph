@@ -64,9 +64,9 @@ fn a_repeated_application_shares_the_outer_type_and_leaves_a_small_argument_inli
         vec![abc.clone(), apply("Z", abc), apply("Y", bc)],
     );
 
-    assert!(output.contains("type Type0 = A<B<C>>;"));
-    assert_eq!(output.matches("Type0").count(), 3);
-    assert!(output.contains("Z<Type0>"));
+    assert!(output.contains("type Type0__A = A<B<C>>;"));
+    assert_eq!(output.matches("Type0__A").count(), 3);
+    assert!(output.contains("Z<Type0__A>"));
     assert!(output.contains("Y<B<C>>"));
 }
 
@@ -75,8 +75,8 @@ fn an_inner_type_used_only_by_the_shared_parent_stays_inline() {
     let outer = apply("A", apply("B", apply("C", named("D"))));
     let output = printed("Params", vec![], vec![outer.clone(), apply("Z", outer)]);
 
-    assert!(output.contains("type Type0 = A<B<C<D>>>;"));
-    assert!(output.contains("Z<Type0>"));
+    assert!(output.contains("type Type0__A = A<B<C<D>>>;"));
+    assert!(output.contains("Z<Type0__A>"));
     assert_eq!(output.matches("A<").count(), 1);
 }
 
@@ -90,10 +90,10 @@ fn an_independent_use_shares_the_inner_type_too() {
         vec![outer.clone(), apply("Z", outer), apply("Y", inner)],
     );
 
-    assert!(output.contains("type Type0 = B<C<D>>;"));
-    assert!(output.contains("type Type1 = A<Type0>;"));
-    assert!(output.contains("Z<Type1>"));
-    assert!(output.contains("Y<Type0>"));
+    assert!(output.contains("type Type0__B = B<C<D>>;"));
+    assert!(output.contains("type Type1__A = A<Type0__B>;"));
+    assert!(output.contains("Z<Type1__A>"));
+    assert!(output.contains("Y<Type0__B>"));
 }
 
 #[test]
@@ -111,8 +111,8 @@ fn a_deep_type_used_once_splits_without_losing_any_layers() {
     let output = printed("Params", vec![], ty.wrap_vec());
 
     assert_eq!(output.matches("A<").count(), 24);
-    assert_eq!(output.matches("Type0").count(), 2);
-    assert!(output.contains("A<Type0>"));
+    assert_eq!(output.matches("Type0__A").count(), 2);
+    assert!(output.contains("A<Type0__A>"));
 }
 
 #[test]
@@ -146,8 +146,8 @@ fn a_shared_type_binds_only_the_parameters_it_uses_in_declaration_order() {
         vec![pair.clone(), pair, named("U")],
     );
 
-    assert!(output.contains("type Type0<T, V> = Pair<V, T>;"));
-    assert_eq!(output.matches("Type0<T, V>").count(), 3);
+    assert!(output.contains("type Type0__Pair<T, V> = Pair<V, T>;"));
+    assert_eq!(output.matches("Type0__Pair<T, V>").count(), 3);
 }
 
 #[test]
@@ -186,9 +186,9 @@ fn a_type_that_queries_a_function_parameter_stays_in_scope() {
 #[test]
 fn a_private_alias_cannot_take_the_exported_name() {
     let ty = apply("A", apply("B", named("C")));
-    let output = printed("Type0", vec![], vec![ty.clone(), ty]);
+    let output = printed("Type0__A", vec![], vec![ty.clone(), ty]);
 
-    assert_eq!(output.matches("type Type0 =").count(), 1);
-    assert!(output.contains("export type Type0 ="));
-    assert_eq!(output.matches("$Type0").count(), 3);
+    assert_eq!(output.matches("type Type0__A =").count(), 1);
+    assert!(output.contains("export type Type0__A ="));
+    assert_eq!(output.matches("$Type0__A").count(), 3);
 }

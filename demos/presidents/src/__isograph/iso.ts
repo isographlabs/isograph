@@ -31,7 +31,7 @@ import type { Root__president__param } from './Root/fields/president/param_type'
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 import type { Name, Option, President, Term } from './types';
 
-type Type0 = ItemCleanupPair<ConstructedField<Option<President>>>;
+type Type0__President = ItemCleanupPair<ConstructedField<Option<President>>>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
@@ -100,7 +100,9 @@ export function iso<T>(
 >(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.predecessor', T>,
-): <F extends (input: President__predecessor__param) => Type0>(field: F) => F;
+): <F extends (input: President__predecessor__param) => Type0__President>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.term', T>,
 ): <F extends (input: President__term__param) => ConstructedField<Term>>(
@@ -120,10 +122,14 @@ export function iso<T>(
 ): IdentityWithInput<Root__Stepper__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.neighbor', T>,
-): <F extends (input: Root__neighbor__param) => Type0>(field: F) => F;
+): <F extends (input: Root__neighbor__param) => Type0__President>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
-): <F extends (input: Root__president__param) => Type0>(field: F) => F;
+): <F extends (input: Root__president__param) => Type0__President>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
 ): <F extends (input: String__uppercase__param) => ConstructedField<string>>(

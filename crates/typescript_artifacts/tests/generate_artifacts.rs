@@ -120,6 +120,51 @@ fn an_empty_project_prints_iso_ts_without_imports_or_overloads() {
 }
 
 #[test]
+fn shared_types_name_the_entity_inside_generic_and_reader_wrappers() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Book__Record { title: String }`);
+            export const a = iso(`field String.a to Option<Book__Record> @disposable`)(get);
+            export const b = iso(`field String.b to Option<Book__Record> @disposable`)(get);
+            export const value = iso(`field Option<Book__Record>.value to Book__Record`)(read);
+            export const title = iso(`field Book__Record.title to String`)(read);
+            export const page = iso(`field String.page { a { value { title } }, b { value { title } } }`)(render);
+        ",
+    )]);
+    for path in ["iso.ts", "String/fields/page/param_type.ts"] {
+        let text = text_at(artifacts.as_slice(), path);
+        assert!(
+            text.contains("type Type0__Book__Record ="),
+            "{path}\n{text}"
+        );
+        assert_eq!(
+            text.matches("Type0__Book__Record").count(),
+            3,
+            "{path}\n{text}"
+        );
+    }
+}
+
+#[test]
+fn an_extracted_child_still_identifies_the_entity_of_its_parent() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Book(String)`);
+            export const a = iso(`field String.a to Option<Book> @disposable`)(get);
+            export const b = iso(`field String.b to Option<Book> @disposable`)(get);
+            export const c = iso(`field String.c to Option<Book>`)(get);
+        ",
+    )]);
+    let iso = text_at(artifacts.as_slice(), "iso.ts");
+    assert!(
+        iso.contains("type Type1__Book = ItemCleanupPair<Type0__Book>;"),
+        "{iso}"
+    );
+}
+
+#[test]
 fn a_longer_literal_text_is_tried_before_its_prefix() {
     let artifacts = generated(&[(
         HOME_PAGE,
