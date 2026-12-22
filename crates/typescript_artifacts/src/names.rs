@@ -3,7 +3,9 @@
 
 use std::fmt;
 
-use common_lang_types::{CanonicalTypeArguments, DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{
+    CanonicalTypeArguments, DiagnosticResult, EntityName, SelectableName, VariantName,
+};
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{IsoType, ParentKey, ParentKeyKind};
@@ -175,6 +177,10 @@ pub(crate) fn entrypoint_import_name(key: EntrypointFile) -> String {
         "entrypoint_{}__{}{}",
         key.entity, key.selectable, key.arguments
     )
+}
+
+pub(crate) fn variant_tag(entity: EntityName, variant: VariantName) -> String {
+    format!("{entity}.{variant}")
 }
 
 pub(crate) fn entity_alias(name: EntityName) -> String {

@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectionName, VariableName};
+use common_lang_types::{DiagnosticResult, EntityName, SelectionName, VariableName, VariantName};
 use indexmap::{IndexMap, IndexSet};
 use pico::MemoRef;
 use pico_macros::memo;
@@ -39,7 +39,20 @@ pub enum DeclaredFieldTarget {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExecutionPlan(pub Vec<ExecutionPlanStep>);
+pub struct ExecutionPlan(pub Vec<PlanStep>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlanStep {
+    Field(ExecutionPlanStep),
+    Variant(VariantStep),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VariantStep {
+    pub entity: EntityName,
+    pub variant: VariantName,
+    pub nested: RecordPlanKey,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecutionPlanStep {
@@ -433,6 +446,7 @@ fn steps<'db, TProfile: CompilationProfile>(
                     }),
                 target: step_target(db, field.selected),
             })
+            .map(PlanStep::Field)
             .collect::<Vec<_>>(),
     )
 }
@@ -825,12 +839,13 @@ impl ExecutionPlan {
     /// The key that each step of a field with a nested selection set holds, in
     /// step order.
     fn nested_keys(&self) -> impl Iterator<Item = &RecordPlanKey> {
-        self.0
-            .iter()
-            .filter_map(|step| match step.target.reference() {
+        self.0.iter().filter_map(|step| match step {
+            PlanStep::Variant(variant) => variant.nested.reference().wrap_some(),
+            PlanStep::Field(field) => match field.target.reference() {
                 ExecutionPlanStepTarget::Opaque => None,
                 ExecutionPlanStepTarget::To(to) => to.nested.as_ref(),
-            })
+            },
+        })
     }
 }
 
@@ -1018,9 +1033,9 @@ mod tests {
 
     use super::{
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-        ExecutionPlanStepTarget, NestedPlan, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex,
-        composed_selection_set, declared_field, entrypoint_execution_plan, growing_argument_check,
-        nested_record_plan, plan_errors, record_plan_keys,
+        ExecutionPlanStepTarget, NestedPlan, PlanSelectionSet, PlanStep, RecordPlanKey, ToStep,
+        ValueIndex, composed_selection_set, declared_field, entrypoint_execution_plan,
+        growing_argument_check, nested_record_plan, plan_errors, record_plan_keys,
     };
     use crate::field_declaration::{ArgumentValue, PlanVariable, ReaderSelectionSet};
     use crate::plan_error::{
@@ -1148,7 +1163,7 @@ mod tests {
 
     fn nested(steps: Vec<ExecutionPlanStep>, selection_sets: Vec<PlanSelectionSet>) -> NestedPlan {
         NestedPlan {
-            steps: ExecutionPlan(steps),
+            steps: ExecutionPlan(steps.into_iter().map(PlanStep::Field).collect()),
             selection_sets,
         }
     }
@@ -1160,15 +1175,23 @@ mod tests {
         }
     }
 
+    fn field_step(step: &PlanStep) -> Option<&ExecutionPlanStep> {
+        match step {
+            PlanStep::Field(field) => field.wrap_some(),
+            PlanStep::Variant(_) => None,
+        }
+    }
+
     fn step(plan: &ExecutionPlan, field: SelectableKey) -> &ExecutionPlanStep {
         plan.0
             .iter()
+            .filter_map(field_step)
             .find(|step| step.field == field)
             .expect("the fixture's plan has a step for the field")
     }
 
     fn fields(plan: &ExecutionPlan) -> impl Iterator<Item = SelectableKey> {
-        plan.0.iter().map(|step| step.field)
+        plan.0.iter().filter_map(field_step).map(|step| step.field)
     }
 
     fn to_target(step: &ExecutionPlanStep) -> &ToStep {
@@ -1758,6 +1781,7 @@ mod tests {
     ) -> Vec<(SelectableKey, Vec<ArgumentValue<PlanVariable>>)> {
         plan.0
             .iter()
+            .filter_map(field_step)
             .map(|step| (step.field, step.arguments.clone()))
             .collect::<Vec<_>>()
     }
@@ -1936,7 +1960,10 @@ mod tests {
         let plan =
             plan_of(db.reference(), key("Query", "Page")).expect("the fixture's plan derives");
         assert_eq!(
-            plan.0.last().map(|step| (step.field, step.target.clone())),
+            plan.0
+                .last()
+                .and_then(field_step)
+                .map(|step| (step.field, step.target.clone())),
             (key("Query", "Page"), ExecutionPlanStepTarget::Opaque).wrap_some()
         );
     }

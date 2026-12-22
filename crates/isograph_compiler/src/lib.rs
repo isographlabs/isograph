@@ -39,10 +39,10 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
-    GrowingArgumentError, NestedPlan, PlanSelectionSet, RecordPlanKey, SelfSelectionError, ToStep,
-    ValueIndex, composed_selection_set, declared_field, entrypoint_arguments,
-    entrypoint_execution_plan, growing_argument_check, nested_record_plan, plan_errors,
-    record_plan_keys,
+    GrowingArgumentError, NestedPlan, PlanSelectionSet, PlanStep, RecordPlanKey,
+    SelfSelectionError, ToStep, ValueIndex, VariantStep, composed_selection_set, declared_field,
+    entrypoint_arguments, entrypoint_execution_plan, growing_argument_check, nested_record_plan,
+    plan_errors, record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedSelectionSet,
