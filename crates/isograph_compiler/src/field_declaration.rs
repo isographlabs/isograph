@@ -7,7 +7,8 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectionName, VariableName,
+    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectionName,
+    VariableName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
@@ -168,7 +169,7 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
 pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>> {
     pub entity: EntityName,
     pub variant: common_lang_types::VariantName,
-    pub selection_set: NestedSelectionSet<TVariable, TTypeArguments>,
+    pub selection_set: NestedFields<TVariable, TTypeArguments>,
 }
 
 /// Two selection sets are compared pair by pair, alias first, and two
@@ -194,12 +195,30 @@ pub enum ReaderBody<F, M> {
     Match(M),
 }
 
-/// A selection set on a field target or variant payload.
+impl<F, M> ReaderBody<F, M> {
+    pub(crate) fn as_ref(&self) -> ReaderBody<&F, &M> {
+        match self {
+            Self::Fields(fields) => ReaderBody::Fields(fields),
+            Self::Match(matched) => ReaderBody::Match(matched),
+        }
+    }
+}
+
+pub type NestedSelectionSet<V, A = Vec<IsoType>> =
+    ReaderBody<NestedFields<V, A>, ReaderMatch<V, A>>;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct NestedSelectionSet<TVariable, TTypeArguments = Vec<IsoType>> {
-    pub selections: ReaderSelectionSet<TVariable, TTypeArguments>,
+pub struct NestedFields<V, A = Vec<IsoType>> {
+    pub selections: ReaderSelectionSet<V, A>,
     /// Unit variants and unresolved type parameters have no outer entity.
     pub entity: Option<EntityName>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ReaderMatch<V, A = Vec<IsoType>> {
+    pub entity: EntityName,
+    /// A unit arm has no payload. An empty selection on a payload is distinct.
+    pub arms: BTreeMap<VariantName, Option<NestedSelectionSet<V, A>>>,
 }
 
 /// A position in the arguments of the entrypoint whose plan holds the
@@ -596,7 +615,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                                 ty.reference(),
                                 nested.item.reference(),
                             )?,
-                            None if nested.item.0.is_empty() => NestedSelectionSet {
+                            None if nested.item.0.is_empty() => NestedFields {
                                 entity: None,
                                 selections: ReaderSelectionSet(BTreeMap::new()),
                             },
@@ -632,8 +651,8 @@ fn nested_selection_set<TProfile: CompilationProfile>(
     scope: Scope<'_>,
     target: &IsoType,
     nested: &SelectionSet,
-) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
-    NestedSelectionSet {
+) -> DiagnosticResult<NestedFields<VariableName>> {
+    NestedFields {
         entity: target.entity_name(),
         selections: reader_selection_set(db, client, scope, target, nested)?,
     }
@@ -697,7 +716,9 @@ fn reader_selection<TProfile: CompilationProfile>(
                 let nested = nested.as_ref().map_err(|()| unchecked())?;
                 match nested.item.reference() {
                     isograph_parser::SelectionBody::Fields(fields) => {
-                        nested_selection_set(db, client, scope, target, fields).map(Ok)
+                        nested_selection_set(db, client, scope, target, fields)
+                            .map(ReaderBody::Fields)
+                            .map(Ok)
                     }
                     isograph_parser::SelectionBody::Match(_) => {
                         Diagnostic::new(ValidationError::UnsupportedMatch.to_string(), None)
