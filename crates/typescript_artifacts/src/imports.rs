@@ -15,11 +15,11 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, EntrypointFile,
-    FieldArtifact, ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module,
-    constructed_field_name, entity_alias, entrypoint_artifact_module, entrypoint_import_name,
-    no_selection_set_name, output_type_name, param_type_name, parameters_type_name, read_name,
-    record_plan_alias, record_plan_module_path, resolver_alias,
+    DISPOSABLE_TYPES, EXECUTION_PLAN, EntrypointArtifact, EntrypointFile, FieldArtifact,
+    ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
+    entity_alias, entrypoint_artifact_module, entrypoint_import_name, no_selection_set_name,
+    output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
+    record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -54,8 +54,7 @@ pub(crate) enum TypeOwner {
 pub(crate) enum ImportedName {
     /// `import type { <name> } from '@isograph/runtime'`
     RuntimeType(RuntimeTypeName),
-    /// `import { executeEntrypoint } from '@isograph/runtime'`
-    ExecuteEntrypoint,
+    RuntimeFunction(RuntimeFunctionName),
     /// `import type { ItemCleanupPair } from '@isograph/disposable-types'`
     ItemCleanupPair,
     Resolver(SelectableKey),
@@ -71,6 +70,12 @@ pub(crate) enum ImportedName {
     Entrypoint(EntrypointFile),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
+#[strum(serialize_all = "camelCase")]
+pub(crate) enum RuntimeFunctionName {
+    ExecuteEntrypoint,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
@@ -118,8 +123,8 @@ impl LocalName {
             Self::Import(ImportedName::RuntimeType(name)) => {
                 Identifier::try_from(name.to::<&str>())
             }
-            Self::Import(ImportedName::ExecuteEntrypoint) => {
-                Identifier::try_from(EXECUTE_ENTRYPOINT)
+            Self::Import(ImportedName::RuntimeFunction(name)) => {
+                Identifier::try_from(name.to::<&str>())
             }
             Self::Import(ImportedName::ItemCleanupPair) => Identifier::try_from(ITEM_CLEANUP_PAIR),
             Self::Import(ImportedName::Resolver(key)) => Identifier::try_from(resolver_alias(key)),
@@ -235,9 +240,11 @@ impl ModuleImports {
             .map(Expression::Identifier)
     }
 
-    /// The identifier of `executeEntrypoint` from `@isograph/runtime`.
-    pub(crate) fn execute_entrypoint(&mut self) -> Result<Expression, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::ExecuteEntrypoint))
+    pub(crate) fn runtime_function(
+        &mut self,
+        name: RuntimeFunctionName,
+    ) -> Result<Expression, IdentifierError> {
+        self.identifier(LocalName::Import(ImportedName::RuntimeFunction(name)))
             .map(Expression::Identifier)
     }
 
@@ -513,10 +520,10 @@ where
             ImportedModule::Package(RUNTIME),
             ImportSpecifier::renamed(name.to::<&str>(), local),
         ),
-        ImportedName::ExecuteEntrypoint => ImportedBinding {
+        ImportedName::RuntimeFunction(name) => ImportedBinding {
             from: ImportedModule::Package(RUNTIME),
             kind: ImportKind::Value,
-            binding: Binding::Named(ImportSpecifier::renamed(EXECUTE_ENTRYPOINT, local)),
+            binding: Binding::Named(ImportSpecifier::renamed(name.to::<&str>(), local)),
         },
         ImportedName::ItemCleanupPair => named_type(
             ImportedModule::Package(DISPOSABLE_TYPES),
