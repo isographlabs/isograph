@@ -12,8 +12,7 @@ use syn::{Expr, ImplItemFn, ItemConst, ItemFn, ItemStatic, Macro, Pat, TraitItem
 enum CtorCheck {
     Lint,
     InWrapImpl,
-    /// A `const` or `static` initializer, which cannot call the postfix
-    /// wrappers, because they are not `const fn`.
+    /// Postfix methods cannot be called in const contexts.
     InConstItem,
 }
 
@@ -83,12 +82,46 @@ fn some_is_allowed_in_a_const_initializer_and_not_in_a_function_body() {
     lint_rust_snippet(
         "snippet.rs",
         1,
-        "const A: Option<u8> = Some(1);\nfn a() -> Option<u8> {\n    Some(1)\n}\n",
+        "const A: Option<u8> = Some(1);
+         trait T { const B: Option<u8> = Some(2); }
+         impl F { const C: Option<u8> = Some(3); }
+         const fn d() -> Option<u8> { Some(4) }
+         fn a() -> Option<u8> {
+            let _ = const { Some(5) };
+            Some(6)
+         }",
         &mut hits,
     );
     assert_eq!(
         hits,
-        "snippet.rs:3: Some( constructor".to_string().wrap_vec()
+        "snippet.rs:7: Some( constructor".to_string().wrap_vec()
+    );
+}
+
+#[test]
+fn runtime_bodies_inside_constants_still_need_postfix_constructors() {
+    let mut hits = Vec::new();
+    lint_rust_snippet(
+        "snippet.rs",
+        1,
+        "const fn make() -> fn() -> Option<u8> { || Some(1) }
+         trait T { const F: fn() -> Option<u8> = identity!(|| Some(2)); }
+         fn f() {
+            let _ = const {
+                let future = async { Some(3) };
+                (future, || vec![1], Some(4))
+            };
+         }",
+        &mut hits,
+    );
+    assert_eq!(
+        hits,
+        [
+            "snippet.rs:1: Some( constructor",
+            "snippet.rs:2: Some( constructor",
+            "snippet.rs:5: Some( constructor",
+            "snippet.rs:6: vec![x]",
+        ]
     );
 }
 
@@ -311,16 +344,23 @@ struct Collector<'a> {
 }
 
 impl Collector<'_> {
-    fn enter_fn(&mut self, name: &str) -> CtorCheck {
-        let next = if matches!(
-            name,
+    fn function_check(signature: &syn::Signature) -> CtorCheck {
+        if signature.constness.is_some() {
+            CtorCheck::InConstItem
+        } else if matches!(
+            signature.ident.to_string().as_str(),
             "wrap_ok" | "wrap_err" | "wrap_some" | "boxed" | "wrap_vec" | "to" | "to_option"
         ) {
             CtorCheck::InWrapImpl
         } else {
             CtorCheck::Lint
-        };
-        std::mem::replace(&mut self.ctor_check, next)
+        }
+    }
+
+    fn with_check(&mut self, check: CtorCheck, visit: impl FnOnce(&mut Self)) {
+        let previous = std::mem::replace(&mut self.ctor_check, check);
+        visit(self);
+        self.ctor_check = previous;
     }
 
     fn record(&mut self, span: proc_macro2::Span, what: &str) {
@@ -336,33 +376,68 @@ impl Collector<'_> {
 
 impl<'ast> Visit<'ast> for Collector<'_> {
     fn visit_item_fn(&mut self, node: &'ast ItemFn) {
-        let was = self.enter_fn(node.sig.ident.to_string().reference());
-        syn::visit::visit_item_fn(self, node);
-        self.ctor_check = was;
+        self.with_check(Self::function_check(node.sig.reference()), |visitor| {
+            syn::visit::visit_item_fn(visitor, node);
+        });
     }
 
     fn visit_impl_item_fn(&mut self, node: &'ast ImplItemFn) {
-        let was = self.enter_fn(node.sig.ident.to_string().reference());
-        syn::visit::visit_impl_item_fn(self, node);
-        self.ctor_check = was;
+        self.with_check(Self::function_check(node.sig.reference()), |visitor| {
+            syn::visit::visit_impl_item_fn(visitor, node);
+        });
     }
 
     fn visit_trait_item_fn(&mut self, node: &'ast TraitItemFn) {
-        let was = self.enter_fn(node.sig.ident.to_string().reference());
-        syn::visit::visit_trait_item_fn(self, node);
-        self.ctor_check = was;
+        self.with_check(Self::function_check(node.sig.reference()), |visitor| {
+            syn::visit::visit_trait_item_fn(visitor, node);
+        });
     }
 
     fn visit_item_const(&mut self, node: &'ast ItemConst) {
-        let was = std::mem::replace(&mut self.ctor_check, CtorCheck::InConstItem);
-        syn::visit::visit_item_const(self, node);
-        self.ctor_check = was;
+        self.with_check(CtorCheck::InConstItem, |visitor| {
+            syn::visit::visit_item_const(visitor, node);
+        });
     }
 
     fn visit_item_static(&mut self, node: &'ast ItemStatic) {
-        let was = std::mem::replace(&mut self.ctor_check, CtorCheck::InConstItem);
-        syn::visit::visit_item_static(self, node);
-        self.ctor_check = was;
+        self.with_check(CtorCheck::InConstItem, |visitor| {
+            syn::visit::visit_item_static(visitor, node);
+        });
+    }
+
+    fn visit_impl_item_const(&mut self, node: &'ast syn::ImplItemConst) {
+        self.with_check(CtorCheck::InConstItem, |visitor| {
+            syn::visit::visit_impl_item_const(visitor, node);
+        });
+    }
+
+    fn visit_trait_item_const(&mut self, node: &'ast syn::TraitItemConst) {
+        self.with_check(CtorCheck::InConstItem, |visitor| {
+            syn::visit::visit_trait_item_const(visitor, node);
+        });
+    }
+
+    fn visit_expr_const(&mut self, node: &'ast syn::ExprConst) {
+        self.with_check(CtorCheck::InConstItem, |visitor| {
+            syn::visit::visit_expr_const(visitor, node);
+        });
+    }
+
+    fn visit_expr_closure(&mut self, node: &'ast syn::ExprClosure) {
+        let check = if node.constness.is_some() {
+            CtorCheck::InConstItem
+        } else {
+            CtorCheck::Lint
+        };
+        self.with_check(check, |visitor| {
+            syn::visit::visit_expr_closure(visitor, node);
+        });
+    }
+
+    fn visit_expr_async(&mut self, node: &'ast syn::ExprAsync) {
+        self.with_check(CtorCheck::Lint, |visitor| {
+            syn::visit::visit_expr_async(visitor, node);
+        });
     }
 
     fn visit_expr(&mut self, expr: &'ast Expr) {
@@ -389,7 +464,7 @@ impl<'ast> Visit<'ast> for Collector<'_> {
     fn visit_pat(&mut self, _pat: &'ast Pat) {}
 
     fn visit_macro(&mut self, mac: &'ast Macro) {
-        if let CtorCheck::InWrapImpl | CtorCheck::InConstItem = self.ctor_check {
+        if let CtorCheck::InWrapImpl = self.ctor_check {
             return;
         }
         let name = mac
@@ -406,7 +481,7 @@ impl<'ast> Visit<'ast> for Collector<'_> {
                 }
                 return;
             }
-            "vec" => {
+            "vec" if matches!(self.ctor_check, CtorCheck::Lint) => {
                 if let Ok(exprs) = syn::parse2::<ExprList>(mac.tokens.clone())
                     && exprs.0.len() == 1
                     && !mac.tokens.to_string().contains(';')
