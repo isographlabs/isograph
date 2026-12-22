@@ -951,6 +951,10 @@ mod generation_tests {
         let mut state = state();
         for (path, contents) in [
             (
+                "/tmp/proj/src/data-layer/entities.iso",
+                include_str!("../../../demos/presidents/src/data-layer/entities.iso"),
+            ),
+            (
                 "/tmp/proj/src/data-layer/entities.ts",
                 include_str!("../../../demos/presidents/src/data-layer/entities.ts"),
             ),

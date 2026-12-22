@@ -1,4 +1,4 @@
 {
-  "source_files": ["src/**/*.ts", "src/**/*.tsx"],
+  "source_files": ["src/**/*.iso", "src/**/*.ts", "src/**/*.tsx"],
   "output_directory": "src"
 }

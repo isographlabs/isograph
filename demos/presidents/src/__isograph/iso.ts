@@ -58,9 +58,6 @@ export function iso<T>(
     & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
 ): typeof entrypoint_Root__MountRushmorePage;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'enum Neighbor', T>,
-): void;
-export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
 ): <F extends (input: Name__asString__param) => ConstructedField<string>>(
   field: F,
@@ -167,24 +164,6 @@ export function iso<T>(
 ): <F extends (input: Term__yearsInOffice__param) => ConstructedField<string>>(
   field: F,
 ) => F;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'struct Name', T>,
-): void;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'struct PresidentId', T>,
-): void;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'struct President', T>,
-): void;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'struct TermNumber', T>,
-): void;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'struct Term', T>,
-): void;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'struct Year', T>,
-): void;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

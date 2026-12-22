@@ -34,7 +34,7 @@ After checking `data.owner.kind === 'Option.Some'`, the component can read `data
 The [nameplate](../../../demos/presidents/src/application/components/Nameplate.tsx) shows how the president left office. The [demo data](../../../demos/presidents/src/data-layer/fakeEndpoint.ts) records one outcome for each continuous stretch in office. Reelection during that stretch does not end it.
 
 ```text
-// from demos/presidents/src/data-layer/entities.ts
+// from demos/presidents/src/data-layer/entities.iso
 enum TermEnd {
   Completed
   DiedInOffice(Death)
