@@ -23,7 +23,9 @@ mod type_parameter_for_path;
 mod validation;
 
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
-pub use compiler_errors::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
+pub use compiler_errors::{
+    CompilerError, FileDiagnostic, ProfileCompilerError, compiler_errors_in_file,
+};
 pub use database::{
     ClientId, CompilerConfig, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey,
     FileMembership, IsographDb, SourcePathMap, artifact_folder, document_language, file_contents,

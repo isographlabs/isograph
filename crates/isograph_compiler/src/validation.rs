@@ -25,8 +25,9 @@ use crate::field_declaration::{field_header_check, field_parameters};
 use crate::resolve_selection::{entrypoint_resolution, field_key, resolve_selection};
 use crate::schema::{DefinitionLocation, DuplicateSelectableError, entity_named};
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
-    SelectableDeclarationDirectiveSet, WithFileSpan, directive_set, parsed_iso_literals_in_file,
+    ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic, IsoLiteralStartIndex,
+    IsographDb, LiteralSpan, SelectableDeclarationDirectiveSet, directive_set,
+    parsed_iso_literals_in_file,
 };
 use crate::{ParentMismatch, SelectionTypeArgumentCountError, fields_named};
 
@@ -203,7 +204,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithFileSpan<ValidationError>>> {
+) -> Option<Vec<FileDiagnostic<ValidationError>>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
@@ -221,7 +222,9 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
                 }
             };
             errors.map(move |error| {
-                error.map_location(|location| LiteralSpan(location).in_file(start))
+                error
+                    .map_location(|location| LiteralSpan(location).in_file(start))
+                    .to()
             })
         })
         .collect::<Vec<_>>()

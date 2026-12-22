@@ -1023,7 +1023,7 @@ mod tests {
         .expect("the fixture includes types.iso");
         assert_eq!(errors.len(), 1);
         assert_eq!(
-            errors[0].item,
+            errors[0].message,
             crate::ValidationError::Standalone(crate::StandaloneDeclarationError::Entity)
         );
         assert_eq!(&text[errors[0].location.0.as_usize_range()], "entity");

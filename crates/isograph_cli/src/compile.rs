@@ -5,7 +5,7 @@ use std::time::Duration;
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, WithFileSpan,
+    ArtifactPath, ClientId, CompilationProfile, FileDiagnostic, HostLanguage, IsographDb,
     compiler_errors_in_file, source_file_paths,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -171,7 +171,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     };
     let client = state.compile_input().client;
     let Some(files) = TProfile::HostLanguage::generate_artifacts(state.db.reference(), client)
-        .map_err(|error| tracing::error!(error = %error.0.message, "artifacts not written"))
+        .map_err(|error| tracing::error!(error = %error.message, "artifacts not written"))
         .ok()
     else {
         return no_effects();
@@ -242,7 +242,7 @@ fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-    errors: &[WithFileSpan<TError>],
+    errors: &[FileDiagnostic<TError>],
     reports: &mut Vec<CompilerErrorReport>,
 ) -> Result<(), ProjectErrorsError> {
     if errors.is_empty() {
@@ -260,7 +260,7 @@ fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
         reports.push(CompilerErrorReport {
             path: absolute.clone(),
             range: line_index.range(error.location),
-            message: error.item.to_string(),
+            message: error.message.to_string(),
             excerpt,
         });
         ().wrap_ok()

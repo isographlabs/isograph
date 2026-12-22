@@ -69,7 +69,6 @@ fn generated(files: &[(&str, &str)]) -> Vec<(ArtifactPath, String)> {
 fn error_message(db: &IsographDb<TestProfile>) -> String {
     TypeScriptHostLanguage::generate_artifacts(db, CLIENT)
         .expect_err("the test's project does not print")
-        .0
         .message
 }
 

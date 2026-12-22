@@ -4,10 +4,12 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::{
-    AddressedPlanError, ClientId, CompilationProfile, HostLanguage, IsographDb, ValidationError,
-    WithFileSpan, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
+    AddressedPlanError, ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb,
+    ValidationError, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     iso_literal_validation_errors_in_file, plan_errors_in_file,
 };
+
+pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CompilerError<THostError: std::fmt::Display> {
@@ -29,18 +31,18 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithFileSpan<ProfileCompilerError<TProfile>>>> {
+) -> Option<Vec<FileDiagnostic<ProfileCompilerError<TProfile>>>> {
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
     let plan_errors = plan_errors_in_file(db, client, path);
     parse_errors
         .iter()
-        .map(|error| error.clone().map(CompilerError::Parse))
+        .map(|error| error.clone().map(CompilerError::Parse).to())
         .chain(
             host_errors
                 .iter()
-                .map(|error| error.clone().map(CompilerError::Host)),
+                .map(|error| error.clone().map(CompilerError::Host).to()),
         )
         .chain(
             validation_errors
@@ -50,7 +52,7 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .chain(
             plan_errors
                 .iter()
-                .map(|error| error.clone().map(CompilerError::Plan)),
+                .map(|error| error.clone().map(CompilerError::Plan).to()),
         )
         .collect::<Vec<_>>()
         .wrap_some()
@@ -66,7 +68,7 @@ mod tests {
     use super::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
     use crate::test_profile::{CLIENT, SOURCE_FILE, TestProfile};
     use crate::{
-        IsographDb, WithFileSpan, iso_literal_parse_errors_in_file,
+        FileDiagnostic, IsographDb, iso_literal_parse_errors_in_file,
         iso_literal_validation_errors_in_file,
     };
 
@@ -76,7 +78,7 @@ mod tests {
 
     fn errors(
         db: &IsographDb<TestProfile>,
-    ) -> Option<Vec<WithFileSpan<ProfileCompilerError<TestProfile>>>> {
+    ) -> Option<Vec<FileDiagnostic<ProfileCompilerError<TestProfile>>>> {
         compiler_errors_in_file(db, CLIENT, path()).clone()
     }
 
@@ -105,7 +107,7 @@ mod tests {
             errors(db.reference()),
             parse_errors
                 .into_iter()
-                .map(|error| error.map(CompilerError::Parse))
+                .map(|error| error.map(CompilerError::Parse).to::<FileDiagnostic<_>>())
                 .collect::<Vec<_>>()
                 .wrap_some()
         );
@@ -119,7 +121,7 @@ mod tests {
         assert_eq!(
             errors
                 .into_iter()
-                .map(|error| error.item)
+                .map(|error| error.message)
                 .collect::<Vec<_>>(),
             CompilerError::Parse(ParseError::Ast(AstError::EmptyLiteral)).wrap_vec()
         );
@@ -160,7 +162,7 @@ mod tests {
         assert!(matches!(
             errors
                 .iter()
-                .map(|error| error.item.reference())
+                .map(|error| error.message.reference())
                 .collect::<Vec<_>>()
                 .as_slice(),
             [CompilerError::Parse(_), CompilerError::Validation(_)]

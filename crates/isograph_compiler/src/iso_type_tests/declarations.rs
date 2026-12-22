@@ -6,7 +6,8 @@ use prelude::Postfix;
 use super::{db_with_fixture, fixture_errors, fixture_path};
 use crate::test_profile::{CLIENT, db_with};
 use crate::{
-    FileSpan, WithFileSpan, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file,
+    FileDiagnostic, FileSpan, iso_literal_parse_errors_in_file,
+    iso_literal_validation_errors_in_file,
 };
 use crate::{NameProblem, UnknownEntityError, ValidationError, entity_validity};
 use span::Span;
@@ -54,7 +55,7 @@ fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
         .as_ref()
         .expect("the fixture includes src/types.iso");
     assert!(matches!(errors.as_slice(), [error]
-        if error.item == ValidationError::VariantNameInitial("_".intern().to())
+        if error.message == ValidationError::VariantNameInitial("_".intern().to())
             && &text[error.location.0.as_usize_range()] == "_"));
 }
 
@@ -226,7 +227,7 @@ fn every_later_occurrence_of_a_record_key_is_a_duplicate() {
     let db = db_with_fixture(text);
     let duplicate = |member: &str| {
         let start = text.find(member).expect("the fixture includes this member");
-        WithFileSpan::new(
+        FileDiagnostic::new(
             ValidationError::DuplicateRecordKey("kind".intern().to()),
             FileSpan(Span::from_usize(start, start + "kind".len())),
         )

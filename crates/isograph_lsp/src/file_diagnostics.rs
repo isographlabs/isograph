@@ -56,8 +56,8 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .iter()
         .map(|error| FileDiagnostic {
             range: line_index.range(error.location),
-            message: error.item.to_string(),
-            related_definition: match error.item.reference() {
+            message: error.message.to_string(),
+            related_definition: match error.message.reference() {
                 CompilerError::Validation(ValidationError::DuplicateDefinition(duplicate)) => {
                     earlier_definition(db, client, duplicate)
                 }
@@ -352,7 +352,7 @@ mod validation_tests {
             .into_iter()
             .map(|error| {
                 (
-                    error.item,
+                    error.message,
                     contents[error.location.0.as_usize_range()].to_owned(),
                 )
             })
@@ -365,7 +365,7 @@ mod validation_tests {
             .clone()
             .expect("the test inserted the file")
             .into_iter()
-            .map(|error| (error.item, error.location.0.start as usize))
+            .map(|error| (error.message, error.location.0.start as usize))
             .collect()
     }
 
