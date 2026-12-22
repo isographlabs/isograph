@@ -754,7 +754,7 @@ button {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-left: 3px double var(--ink);
+  border-left: 1px solid var(--rule-soft);
   background: var(--paper-deep);
 }
 
@@ -948,7 +948,7 @@ button {
   }
 
   .log {
-    border-top: 3px double var(--ink);
+    border-top: 1px solid var(--rule-soft);
     border-left: 0;
   }
 
