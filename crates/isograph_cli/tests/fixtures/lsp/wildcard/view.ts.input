@@ -1,0 +1,18 @@
+export const lookup = iso(`field Number.lookup to Option<String>`)(fetch);
+export const describe = iso(`field<T> T.describe`)(describeRecord);
+export const length = iso(`field String.length`)(size);
+export const label = iso(`
+  field Number.label {
+    match lookup {
+      None => {}
+      _ => { describe }
+    }
+  }
+`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":15}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":14}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":43},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":14}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":15},"newName":"details"}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"}}}
