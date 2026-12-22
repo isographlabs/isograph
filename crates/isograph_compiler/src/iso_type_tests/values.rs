@@ -223,3 +223,15 @@ fn a_broken_payload_type_does_not_make_a_declared_argument_surplus() {
         );
     }
 }
+
+#[test]
+fn a_duplicate_record_key_still_checks_the_value_at_the_second_occurrence() {
+    let errors = selection_errors(
+        "iso(`struct R { x: Number }`) iso(`field String.use(value: R)`)",
+        "use(R { x: 1, x: false })",
+    );
+    assert!(matches!(errors.as_slice(), [
+        (key, ValidationError::DuplicateObjectKey(_)),
+        (value, ValidationError::LiteralMismatch(_)),
+    ] if key == "x" && value == "false"));
+}

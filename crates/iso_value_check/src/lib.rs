@@ -590,23 +590,24 @@ fn check_record<TReport>(
         |entries, entry| {
             let name = entry.item.name;
             let key = name.item.0;
-            let known = if insert_into_set_if_unique(&mut seen, key).is_err() {
+            let unique = insert_into_set_if_unique(&mut seen, key).inspect_err(|_| {
                 emit(
                     report,
                     ValueError::DuplicateObjectKey(key).with_span(name.location),
                 );
-                None
-            } else {
-                match keys.get(key.reference()) {
-                    Ok(Some(())) => key.wrap_some(),
-                    Ok(None) => {
+            });
+            let known = match keys.get(key.reference()) {
+                Ok(Some(())) => key.wrap_some(),
+                Ok(None) => {
+                    if unique.is_ok() {
                         emit(report, ValueError::UnknownKey(key).with_span(name.location));
-                        None
                     }
-                    Err(()) => None,
+                    None
                 }
+                Err(()) => None,
             };
             let value = check(entry.item.value.reference(), known, report)?;
+            unique.ok()?;
             known?;
             let mut entries = entries?;
             entries.insert(key, value);
