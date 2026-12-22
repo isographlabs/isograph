@@ -71,6 +71,19 @@ mod tests {
     }
 
     #[test]
+    fn match_arms_highlight_fields_on_the_substituted_payload() {
+        let db = db_with(&[(
+            "src/p.ts",
+            "iso(`field Number.pick to Option<String>`) iso(`field String.length`)",
+        )]);
+        let literal = "field Number.page { match pick { Some => { length } } }";
+        let found = selectable_kinds_in_literal(db.reference(), CLIENT, literal.to_owned());
+        let last = found.last().expect("the declaration has a name");
+        assert_eq!(&literal[last.location.as_usize_range()], "length");
+        assert_eq!(last.item, SelectableKind::Opaque);
+    }
+
+    #[test]
     fn an_entrypoint_lists_the_kind_of_the_selectable_it_names() {
         assert_eq!(
             kinds("entrypoint Query.HomePage"),

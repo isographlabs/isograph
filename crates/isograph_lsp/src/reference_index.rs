@@ -192,6 +192,44 @@ mod tests {
     }
 
     #[test]
+    fn match_arguments_refer_to_the_enclosing_fields_variables() {
+        let text = "field Pet.page(n: Number) { match owner { Some => { pick(n) } } }";
+        let parsed = parse_iso_literal(text);
+        let span = |pattern: &str| {
+            let start = text
+                .find(pattern)
+                .expect("the fixture contains the variable");
+            isograph_compiler::LiteralSpan(Span::from_usize(start, start + 1))
+        };
+        let mut uses = Vec::new();
+        parameter_uses(parsed.reference(), span("n:"), |span| uses.push(span));
+        assert_eq!(uses, [span("n)")]);
+    }
+
+    #[test]
+    fn references_follow_nested_match_arms_to_their_declared_payloads() {
+        let schema =
+            "iso(`field String.result to Option<Result<String, Number>>`) iso(`field String.size`)";
+        let contents = "iso(`field String.page { match result { Some => match { Ok => { size } }, _ => {} } }`)";
+        let variant = |entity: &str, name: &str| {
+            ReferenceTarget::Member(isograph_compiler::EntityMember {
+                entity: entity.intern().to(),
+                member: isograph_compiler::MemberName::Variant(name.intern().to()),
+            })
+        };
+        assert_eq!(
+            references_beside(&[("src/schema.ts", schema)], contents),
+            vec![
+                named(entity("String"), "String"),
+                named(selectable("String", "result"), "result"),
+                named(variant("Option", "Some"), "Some"),
+                named(variant("Result", "Ok"), "Ok"),
+                named(selectable("String", "size"), "size"),
+            ],
+        );
+    }
+
+    #[test]
     fn selections_resolve_top_down_through_pointers() {
         let contents = "iso(`field Pet.x { owner { n: fullName, bogus } }`)";
         assert_eq!(
