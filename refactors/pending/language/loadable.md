@@ -6,7 +6,7 @@ A written argument is an iso value. Isograph checks it in Rust with `Declaration
 
 The first consumer is a "Reveal fun fact" button in the Gallery of the presidents demo. The field `President.funFact` sends its own request to the fake endpoint. The component field `President.FunFact` selects `funFact @loadable` and calls it when the button is clicked.
 
-Upstream paths are under `../isograph` at `262ee53df`. [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md) defines entity, selectable, selection, field and entrypoint. The iso types are [iso-types.md](iso-types.md), [iso-types-algorithms.md](iso-types-algorithms.md) and [iso-types-examples.md](iso-types-examples.md), and [iso-types-integration.md](iso-types-integration.md) brings them into Isograph in PRs 1 to 8. This doc is stacked on PR 8. A path without a repository is at `d4cd55493` of the iso type stack, where PRs 1 to 4 are built. A snippet that shows a state that PRs 5 to 8 produce says which PR.
+Upstream paths are under `../isograph` at `262ee53df`. [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md) defines entity, selectable, selection, field and entrypoint. The iso types are [iso-types.md](iso-types.md), [iso-types-algorithms.md](iso-types-algorithms.md) and [iso-types-examples.md](iso-types-examples.md), and [iso-types-integration.md](../../past/language/iso-types-integration.md) brings them into Isograph in PRs 1 to 8. This doc is stacked on PR 8. A path without a repository is at `d4cd55493` of the iso type stack, where PRs 1 to 4 are built. A snippet that shows a state that PRs 5 to 8 produce says which PR.
 
 ## The owner's decisions
 
@@ -1255,7 +1255,7 @@ fn literal_value(value: &ArgumentValue<VariableName>) -> Option<ArgumentValue<In
 }
 ```
 
-`literal_value` follows `compose_value` (`crates/isograph_compiler/src/execution_plan.rs:234–273`). It returns `None` when a variable occurs. It keeps the entity of every record and the declared payload type of a wrapper. A unit variant retains its absent payload until the [TypeScript printer](typescript-value-shapes.md) writes a literal `null` for its `value` entry. A project with an error writes no artifacts, so the artifacts never read the `Err` of `entrypoint_binding`, as they never read the `Err` of `composed_selection_set`. `ArgumentValue<Infallible>` states that no variable occurs (open question 13).
+`literal_value` follows `compose_value` (`crates/isograph_compiler/src/execution_plan.rs:234–273`). It returns `None` when a variable occurs. It keeps the entity of every record and the declared payload type of a wrapper. A unit variant retains its absent payload until the [TypeScript printer](../../past/language/typescript-value-shapes.md) writes a literal `null` for its `value` entry. A project with an error writes no artifacts, so the artifacts never read the `Err` of `entrypoint_binding`, as they never read the `Err` of `composed_selection_set`. `ArgumentValue<Infallible>` states that no variable occurs (open question 13).
 
 `entrypoint_execution_plan` does not change. The plan of an entrypoint is the plan of its field with every parameter a variable, whatever the literals bind.
 

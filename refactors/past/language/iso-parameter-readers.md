@@ -211,7 +211,7 @@ fn parameter_type<TProfile: CompilationProfile>(
 }
 ```
 
-`parameter_type` returns `ParameterTypeError::Unparsed` immediately when a slot has trailing tokens or the parser reported an error inside the annotation. Otherwise it calls `resolve_type` in the empty field scope and maps each `TypeResolutionError` to the corresponding `ParameterTypeError`. The [resolver](entity-shapes.md#type-resolution-errors) returns the failure category even when the caller supplies an empty diagnostic callback.
+`parameter_type` returns `ParameterTypeError::Unparsed` immediately when a slot has trailing tokens or the parser reported an error inside the annotation. Otherwise it calls `resolve_type` in the empty field scope and maps each `TypeResolutionError` to the corresponding `ParameterTypeError`. The [resolver](resolved-entity-shapes.md#type-resolution-errors) returns the failure category even when the caller supplies an empty diagnostic callback.
 
 `field_argument_definitions` reads the parse errors from `field_literal` and stores a separate result for each parameter. In `field Root.f(x: Missing, y: Number)`, the type of `x` is `Err(ParameterTypeError::Invalid)`. A comparison involving only `y` can still use `Number`.
 

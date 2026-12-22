@@ -4,7 +4,7 @@ Upstream compares scalar, union and plural types recursively in `../isograph/cra
 
 ## Public operations
 
-The signatures and types of the new matching module are in [iso-types.md](iso-types.md#field-declarations). The `fields_named` memo uses `common_record` for an overlap diagnostic in step 38. The field key in step 39 uses `parent_key` and `ParentKey::kind` to select the artifact path. The path encoder reads the entity name and arguments of a specific key. In step 42, `resolve_selection` applies the bindings that `match_parent` produces to the types of the selected field. A repeated parameter requires equal record types. A parameter in the record is rigid.
+The signatures and types of the new matching module are in [iso-types.md](../../pending/language/iso-types.md#field-declarations). The `fields_named` memo uses `common_record` for an overlap diagnostic in step 38. The field key in step 39 uses `parent_key` and `ParentKey::kind` to select the artifact path. The path encoder reads the entity name and arguments of a specific key. In step 42, `resolve_selection` applies the bindings that `match_parent` produces to the types of the selected field. A repeated parameter requires equal record types. A parameter in the record is rigid.
 
 Each key numbers parameters from zero in first-occurrence order. Only the module can construct the entity part of a key. Each key has the arity of its resolved entity. A parent with no arguments or with distinct position arguments is general for the named entity. Repeated positions and nested entities identify specific parents. A lone position matches every type.
 

@@ -1,6 +1,6 @@
 # Type arguments on constructed values
 
-This amends [steps 35 and 36](iso-types-integration.md#pr-35-the-parser-reads-the-type-arguments-of-a-value) and [the value checker](iso-types.md). The parser examples use `b42471ac7`. The checker examples use the shared constructor lookup from steps 30 and 32.
+This amends [steps 35 and 36](iso-types-integration.md#pr-35-the-parser-reads-the-type-arguments-of-a-value) and [the value checker](../../pending/language/iso-types.md). The parser examples use `b42471ac7`. The checker examples use the shared constructor lookup from steps 30 and 32.
 
 ## Parse the type at a value
 

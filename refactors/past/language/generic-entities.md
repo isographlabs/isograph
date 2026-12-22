@@ -110,7 +110,7 @@ pub fn substitute(
 ```
 
 - `Wrapper<EntityName>` becomes `Wrapper<TypeReference>` for a parameter's type and for a `to` type. `TypeAnnotationError::EntityWithTypeArguments` is deleted, and the number of type arguments is compared with the entity's declaration by validation.
-- The relation of [argument-type-checks.md](../../past/language/argument-type-checks.md) compares two `AppliedEntity` values by name and by each argument in both directions, because a user's backing type can use a type parameter in any position.
+- The relation of [argument-type-checks.md](argument-type-checks.md) compares two `AppliedEntity` values by name and by each argument in both directions, because a user's backing type can use a type parameter in any position.
 - A selection of a field on `Result<User, LoginError>` reads the field's types after `substitute`.
 
 ### Validation

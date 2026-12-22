@@ -340,7 +340,7 @@ The core reports an argument of a client field or pointer selection that the fie
 
 ### 10. Argument value types (gap 3)
 
-[past/language/argument-type-checks.md](../past/language/argument-type-checks.md) replaces this section.
+[past/language/argument-type-checks.md](language/argument-type-checks.md) replaces this section.
 
 ### 11. `__typename` (gap 6)
 
@@ -352,7 +352,7 @@ Upstream: "The `id` field on `T` must have type `ID!`." under `on_invalid_id_typ
 
 ### 13. List arguments (gap 8)
 
-[past/language/argument-type-checks.md](../past/language/argument-type-checks.md) replaces this section.
+[past/language/argument-type-checks.md](language/argument-type-checks.md) replaces this section.
 
 ## Open decisions
 

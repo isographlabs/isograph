@@ -470,7 +470,7 @@ This is one change after compiler-errors.md changes 6 and 7.
 ## Docs this doc amends
 
 - `compiler-errors.md`: "What the user does" (the output of `isograph errors`), change 6 (`report_lines`, `run` and its tests) and change 7 (`run_watch` and its tests).
-- `refactors/pending/tests-only-functionality.md` no longer lists `text_with_carats`; nothing to change there.
+- `refactors/past/tests-only-functionality.md` no longer lists `text_with_carats`; nothing to change there.
 
 ## Open questions
 

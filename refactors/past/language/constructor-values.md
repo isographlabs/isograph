@@ -2,7 +2,7 @@
 
 ## Step 27
 
-Upstream reads a variable after a dollar sign at `../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:593–610`. The iso grammar in [the language design](iso-types.md) uses a bare name for a variable and a name followed by parentheses for a wrapper. The lookahead in `crates/isograph_parser/src/selections.rs:73` distinguishes a name from an alias before assigning its semantic token. The same lookahead separates constructors from variables and booleans.
+Upstream reads a variable after a dollar sign at `../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:593–610`. The iso grammar in [the language design](../../pending/language/iso-types.md) uses a bare name for a variable and a name followed by parentheses for a wrapper. The lookahead in `crates/isograph_parser/src/selections.rs:73` distinguishes a name from an alias before assigning its semantic token. The same lookahead separates constructors from variables and booleans.
 
 The [integration plan](iso-types-integration.md#pr-27-the-parser-reads-wrapper-values) defines the nodes and parents under `NonConstantValue`. At this step `ValueType` has only its name, `ConstructorPayload` has only `Wrapped`, and `ValueTypeParent` and `WrappedValueParent` have only the `Entity` case. The entity name's parent gains `ValueType(ValueTypePath<'a>)`. The parser accepts `Cursor()`, `Cursor("a")` and `Cursor("a", "b")`. Each payload keeps its position. The checker decides arity in step 28.
 
@@ -302,7 +302,7 @@ fn wrapped_value_references(
 
 ## Step 30
 
-Upstream validates object fields against the expected object and recursively checks the values at `isograph/crates/isograph_schema/src/validate_argument_types.rs:300–351,409–445`. Its fields are selectables. Iso records declare their keys directly, and their values name their constructor. An iso argument `Range { to: 16, from: 1 }` has the same plan and generated code as `Range { from: 1, to: 16 }`. The [record examples](iso-types-examples.md) and [integration plan](iso-types-integration.md#pr-30-record-values-are-checked) specify the diagnostics.
+Upstream validates object fields against the expected object and recursively checks the values at `isograph/crates/isograph_schema/src/validate_argument_types.rs:300–351,409–445`. Its fields are selectables. Iso records declare their keys directly, and their values name their constructor. An iso argument `Range { to: 16, from: 1 }` has the same plan and generated code as `Range { from: 1, to: 16 }`. The [record examples](../../pending/language/iso-types-examples.md) and [integration plan](iso-types-integration.md#pr-30-record-values-are-checked) specify the diagnostics.
 
 ### Checking the name
 

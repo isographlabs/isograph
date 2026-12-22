@@ -95,7 +95,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
 ) -> Result<EntityType, TypeResolutionError>;
 ```
 
-The extraction moves the name and argument reads and the block starting at `let head = named_type_head` from `resolve_type_with` into `resolve_entity_type_with`. The scoped resolver handles a parameter locally. For an entity it calls the extracted function and wraps the result in `IsoType::Entity`. The empty-scope wrapper passes `Slice::new()` and the full validity lookup directly to the extracted function. The parameter reader wraps a successful result in `IsoType::Entity`. Both resolvers preserve [the two type resolution errors](entity-shapes.md#type-resolution-errors). The parameter and target readers map each failure to the corresponding variant of `ParameterTypeError` and `TargetTypeError` respectively. The diagnostic walk keeps the errors with their source locations.
+The extraction moves the name and argument reads and the block starting at `let head = named_type_head` from `resolve_type_with` into `resolve_entity_type_with`. The scoped resolver handles a parameter locally. For an entity it calls the extracted function and wraps the result in `IsoType::Entity`. The empty-scope wrapper passes `Slice::new()` and the full validity lookup directly to the extracted function. The parameter reader wraps a successful result in `IsoType::Entity`. Both resolvers preserve [the two type resolution errors](resolved-entity-shapes.md#type-resolution-errors). The parameter and target readers map each failure to the corresponding variant of `ParameterTypeError` and `TargetTypeError` respectively. The diagnostic walk keeps the errors with their source locations.
 
 ## Resolve an application on demand
 

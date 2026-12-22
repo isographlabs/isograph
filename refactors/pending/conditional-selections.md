@@ -196,7 +196,7 @@ The other design for skipping keeps the guard on selections only and lets the ru
 Something must decide at run time whether the value is an A or a B, and the runtime does not inspect values.
 
 - Option (a) is a function that the user writes, declared in an iso literal so that the compiler can import it, as it imports a field's function. The runtime calls it and reads the boolean. The user's TypeScript knows that `ContactBy` is `ByName | ByEmail`, and the framework does not. The runtime executes `predicate(...substitute(args, variables)) === expected`.
-- Option (b) is a set of tests that the language defines, such as equality with a literal, a test for `null`, or a test of a tag that a union type carries by construction. The runtime executes the comparison itself, `value === 'name'` or `value.tag === 'ByName'`. The runtime then knows the representation of a value of an entity, whose backing type is the user's. The equality test also needs literal types, which i2 does not have, and the tag needs a union annotation with a defined representation, which [language/iso-type-annotations.md](language/iso-type-annotations.md) plans for `to` and has not settled.
+- Option (b) is a set of tests that the language defines, such as equality with a literal, a test for `null`, or a test of a tag that a union type carries by construction. The runtime executes the comparison itself, `value === 'name'` or `value.tag === 'ByName'`. The runtime then knows the representation of a value of an entity, whose backing type is the user's. The equality test also needs literal types, which i2 does not have, and the tag needs a union annotation with a defined representation, which [language/iso-type-annotations.md](../past/language/iso-type-annotations.md) plans for `to` and has not settled.
 - Option (c) is a field of the parameter's entity, `field ContactBy.isByName`, whose value the runtime tests. The runtime would read the value that a field returns, which the invariant forbids, and that value can be a promise.
 
 This doc holds (a). The owner said "some predicate", and (a) is the only option under which the runtime learns nothing about a value. Under (a), equality with a literal is a predicate with two parameters, `if equals(mode, "compact")`, and needs nothing from the language.
@@ -385,7 +385,7 @@ This doc depends on that doc's unanswered questions as follows.
 ## 9. What is excluded
 
 - The language defines no test of its own (section 1, option (b)).
-- A condition does not test which entity a record is, for a field with `to A | B`. A field's function decides that for each record while it constructs. That is another mechanism, and [language/iso-type-annotations.md](language/iso-type-annotations.md) discusses it.
+- A condition does not test which entity a record is, for a field with `to A | B`. A field's function decides that for each record while it constructs. That is another mechanism, and [language/iso-type-annotations.md](../past/language/iso-type-annotations.md) discusses it.
 - A condition does not read the value of a field, because the runtime does not read values.
 - An `if` block and its `else` block do not share an alias (section 3).
 - The compiler evaluates no predicate.

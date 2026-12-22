@@ -221,7 +221,7 @@ let Some(selection_set) = literal.item.selection_set.as_ref() else {
 
 ## Step 38 starts with the field parent
 
-Upstream looks up a client field's parent at the name and requires an object in `../isograph/crates/isograph_schema/src/process_client_field_declaration.rs:41–83`. In i2 a field can be on any record type, including a primitive. The selection set reads the parent, as in [the mental model](../../../docs-website/docs/design-docs/mental-model.md#selectabledeclaration). The [field declaration rules](iso-types-algorithms.md#4-validate-field-declarations) require the same type resolution for a field parent as for a parameter or target.
+Upstream looks up a client field's parent at the name and requires an object in `../isograph/crates/isograph_schema/src/process_client_field_declaration.rs:41–83`. In i2 a field can be on any record type, including a primitive. The selection set reads the parent, as in [the mental model](../../../docs-website/docs/design-docs/mental-model.md#selectabledeclaration). The [field declaration rules](../../pending/language/iso-types-algorithms.md#4-validate-field-declarations) require the same type resolution for a field parent as for a parameter or target.
 
 For `field Array.size` the error on `Array` gives the declared and supplied argument counts. For `field Gone.x(a: Missing) to Absent { y }` the user sees the three missing types. Checking `y` requires a record type. For `field Box<Missing, 5>.x` the parser reports the number and the compiler checks the name `Box` and the intact argument `Missing`. The broken application gives no arity error.
 

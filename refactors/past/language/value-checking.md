@@ -2,7 +2,7 @@
 
 ## Which values the parser accepts
 
-Upstream stores strings, untyped objects and lists as values in `../isograph/crates/isograph_lang_types/src/declarations/selection_argument.rs:49-59`. Upstream parses selection arguments as a delimited list in `../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:551-569`. Iso uses one positional value grammar for selections and directives. The value grammar in [iso-types.md](iso-types.md) reserves block strings for descriptions and requires records to name their type. A list takes its element type from context. Users write `f([1])`, `f([])` or `f([[1], []])`.
+Upstream stores strings, untyped objects and lists as values in `../isograph/crates/isograph_lang_types/src/declarations/selection_argument.rs:49-59`. Upstream parses selection arguments as a delimited list in `../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:551-569`. Iso uses one positional value grammar for selections and directives. The value grammar in [iso-types.md](../../pending/language/iso-types.md) reserves block strings for descriptions and requires records to name their type. A list takes its element type from context. Users write `f([1])`, `f([])` or `f([[1], []])`.
 
 ### Quoted strings
 
@@ -194,7 +194,7 @@ fn check_value(
 
 `field_scope` borrows `field_argument_definitions(db, client, field.entity, field.selectable)` and the literal's parse errors. The memo already owns these types, so the borrow requires neither a second memo nor copies of the types. `selectable_declaration_errors` takes the literal's `parse_errors: &'a [WithSpan<ParseError>]`. It passes the same `scope: Scope<'a>` through `validate_selection_set` and `validate_selection`. Each function keeps its existing remaining arguments and iterator result. The former `field_argument_errors`, `argument_count_errors`, `argument_slots`, `missing_field_arguments`, `argument_value_errors` and `untyped_value_errors` become the two checks above.
 
-The two checks report validation errors at their source spans through a callback, as [type resolution](entity-shapes.md#type-resolution-errors) does. The value checks return `None` on an unresolved position, parse error or value problem. The type resolver distinguishes `Unparsed` from `Invalid` in its return value. A reader needing only the checked values passes an empty callback. Neither reader stores an intermediate list of problems, so the separate `ValueProblem`, `ArgumentListError` and `CheckFailure` conversions in the integration outline are unnecessary.
+The two checks report validation errors at their source spans through a callback, as [type resolution](resolved-entity-shapes.md#type-resolution-errors) does. The value checks return `None` on an unresolved position, parse error or value problem. The type resolver distinguishes `Unparsed` from `Invalid` in its return value. A reader needing only the checked values passes an empty callback. Neither reader stores an intermediate list of problems, so the separate `ValueProblem`, `ArgumentListError` and `CheckFailure` conversions in the integration outline are unnecessary.
 
 - `check_arguments` matches slots by index before inspecting whether they parsed. Each extra argument receives `TooManyFieldArguments` on its slot. Each missing parameter receives `MissingFieldArgument` on the selection name when the arguments parsed. An unparsed argument cannot shift later arguments. A parse error in the argument list precludes lowering. The half-open range check reuses `parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()>` from the declaration check with crate visibility.
 - A valid string, integer or boolean lowers to `ArgumentValue::String`, `Number` or `Boolean` when the expected entity is `String`, `Number` or `Boolean` respectively. Integer text including `-0` and `9007199254740993` survives unchanged. Only the directive integer conversion retains `IntegerDoesNotFitI64` at the integer.
@@ -274,7 +274,7 @@ The old substitution required the variable type, selected parameter type and add
 compose_value(composition, place, &mut Vec::new(), argument, expected)
 ```
 
-The public `composed_selection_set` accepts an arbitrary vector, so it checks the vector length against `field_argument_names` before zipping the names and values. An independent prefactor moves the existing `InvalidDeclarationError::ArgumentCount` guard from `insert_selection_set` to the vector consumer. This protects direct calls even when no selection precedes composition. Every checked variable has a position in this map. Composition now substitutes recursively without a second lookup of the selected parameter types. This removes `Composition`, `Received`, `VariableCheck`, `Callee`, `Expected`, `ArgumentPlace`, `selection_set_first_variable` and `first_variable`. The separate growing argument check retains its walk and addresses. As specified in [plan arguments](../../past/positional-arguments/06-plan-arguments.md#A-field-that-reaches-itself), even a finite recursive selection such as `Tree([path], path)` in `Tree(paths: Array<Number>, path: Number)` is rejected because the selection wraps a variable in a list.
+The public `composed_selection_set` accepts an arbitrary vector, so it checks the vector length against `field_argument_names` before zipping the names and values. An independent prefactor moves the existing `InvalidDeclarationError::ArgumentCount` guard from `insert_selection_set` to the vector consumer. This protects direct calls even when no selection precedes composition. Every checked variable has a position in this map. Composition now substitutes recursively without a second lookup of the selected parameter types. This removes `Composition`, `Received`, `VariableCheck`, `Callee`, `Expected`, `ArgumentPlace`, `selection_set_first_variable` and `first_variable`. The separate growing argument check retains its walk and addresses. As specified in [plan arguments](../positional-arguments/06-plan-arguments.md#A-field-that-reaches-itself), even a finite recursive selection such as `Tree([path], path)` in `Tree(paths: Array<Number>, path: Number)` is rejected because the selection wraps a variable in a list.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
@@ -422,7 +422,7 @@ key.into_iter()
 
 ### Wrapper arguments
 
-Upstream checks a supplied value against the declared parameter at `../isograph/crates/isograph_schema/src/validate_argument_types.rs:143–174` and checks nested values at their own locations. The iso [constructor algorithm](iso-types-algorithms.md#7-check-a-value) supplies a wrapper's arguments from its context. A call to `page(Cursor("a"))` checks the string against `struct Cursor(String)`. A call to `box(Box(1))` checks the integer against `Number` when the parameter expects `Box<Number>` and the declaration is `struct Box<T>(T)`.
+Upstream checks a supplied value against the declared parameter at `../isograph/crates/isograph_schema/src/validate_argument_types.rs:143–174` and checks nested values at their own locations. The iso [constructor algorithm](../../pending/language/iso-types-algorithms.md#7-check-a-value) supplies a wrapper's arguments from its context. A call to `page(Cursor("a"))` checks the string against `struct Cursor(String)`. A call to `box(Box(1))` checks the integer against `Number` when the parameter expects `Box<Number>` and the declaration is `struct Box<T>(T)`.
 
 The positional substitution in `NamedEntity::applied_shape` currently constructs an entire shape. A wrapper needs its declared type for `wrapper_form` and its applied type for the nested check. The compiler first matches the declared shape to avoid copying all members of a record or enum just to reject a wrapper. Both applications use one substitution operation.
 
@@ -526,7 +526,7 @@ impl NameProblem {
 }
 ```
 
-`ValidationError` gains two cases. At this step a constructor writes only an entity name. The checker reports a name mismatch at the name and an incompatible shape at the complete value. `Array` uses the bare list diagnostic. The messages and examples follow [the value errors](iso-types.md).
+`ValidationError` gains two cases. At this step a constructor writes only an entity name. The checker reports a name mismatch at the name and an incompatible shape at the complete value. `Array` uses the bare list diagnostic. The messages and examples follow [the value errors](../../pending/language/iso-types.md).
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, added ValidationError cases
@@ -588,7 +588,7 @@ A plan address previously returned `None` at every entity. The address now enter
 
 ### Variant arguments
 
-Upstream leaves enum validation open at `../isograph/crates/isograph_schema/src/validate_argument_types.rs:224–225`. The [iso examples](iso-types-examples.md) use a qualified variant such as `Size.Compact`, `Option.Some(5)` or `Result.Err("missing")`. The checker uses the enum in the expected type for any omitted arguments and the written name for diagnostics. A variant of a declared enum and a variant of a built-in enum use the same shape lookup.
+Upstream leaves enum validation open at `../isograph/crates/isograph_schema/src/validate_argument_types.rs:224–225`. The [iso examples](../../pending/language/iso-types-examples.md) use a qualified variant such as `Size.Compact`, `Option.Some(5)` or `Result.Err("missing")`. The checker uses the enum in the expected type for any omitted arguments and the written name for diagnostics. A variant of a declared enum and a variant of a built-in enum use the same shape lookup.
 
 The parser's variant case previously reported the interim `IsoSyntax::VariantValue`. The wrapper error held a single entity name.
 

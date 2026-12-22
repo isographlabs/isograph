@@ -1,6 +1,6 @@
 # Number arguments
 
-Upstream recognizes integer literals in `isograph/crates/isograph_lang_parser/src/token_kind.rs:40–57` and converts their text to an integer in `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:629–639`. The [iso examples](iso-types-examples.md#values) require one `Number` type and preserve the original text through the plan. The parser records `-0`, `-0.0`, `1.5`, `1e2`, `-1.50E+2` and `9007199254740993` in the same form. The LSP highlights them all as numbers.
+Upstream recognizes integer literals in `isograph/crates/isograph_lang_parser/src/token_kind.rs:40–57` and converts their text to an integer in `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:629–639`. The [iso examples](../../pending/language/iso-types-examples.md#values) require one `Number` type and preserve the original text through the plan. The parser records `-0`, `-0.0`, `1.5`, `1e2`, `-1.50E+2` and `9007199254740993` in the same form. The LSP highlights them all as numbers.
 
 ## Step 33
 

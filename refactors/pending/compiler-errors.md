@@ -1849,7 +1849,7 @@ Change 6 adds the e2e `errors_of_a_bad_selection_prints_the_validation_message`.
 
 ## Change 9: schema parse errors are compiler errors
 
-Landed as refactors/pending/validation.md change 4: `NetworkProtocol::schema_file_errors`, the core memo `schema_errors_in_file`, `project_errors` over `schema_file_paths`, and editor diagnostics of schema buffers.
+Landed as refactors/past/validation.md change 4: `NetworkProtocol::schema_file_errors`, the core memo `schema_errors_in_file`, `project_errors` over `schema_file_paths`, and editor diagnostics of schema buffers.
 
 ## Panics
 

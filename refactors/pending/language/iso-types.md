@@ -1,20 +1,20 @@
 # Iso types
 
-[Declaration validity](declaration-validity.md) specifies how a lookup distinguishes missing and malformed definitions. [Generic declaration readers](iso-types-interim-readers.md) specifies how steps 16, 18 and 20 retain arity, parameter positions and fields with invalid targets. These amendments supersede the corresponding signatures and staging below.
+[Declaration validity](../../past/language/declaration-validity.md) specifies how a lookup distinguishes missing and malformed definitions. [Generic declaration readers](../../past/language/iso-types-interim-readers.md) specifies how steps 16, 18 and 20 retain arity, parameter positions and fields with invalid targets. These amendments supersede the corresponding signatures and staging below.
 
 Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid. A host language may reject a declaration that it cannot convert, as a host error of its own (for example, an opaque entity with no export).
 
-The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The iso syntax is parsed by `isograph_parser`, whose grammar, nodes and errors are in [iso-types-integration.md](iso-types-integration.md), "The parser of the iso syntax".
+The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The iso syntax is parsed by `isograph_parser`, whose grammar, nodes and errors are in [iso-types-integration.md](../../past/language/iso-types-integration.md), "The parser of the iso syntax".
 
 The checks run in `isograph_compiler` as memos and plain functions over the parse of each literal, as i2 already checks entities, fields and selections. Each memo is keyed by the name that answers its question, and each error is a `ValidationError` that i2's per-item validation finds by walking the literal that holds it. `iso_types` holds what depends on neither the parser nor pico: resolved types, the built-in entities, matching and unification of parents, and parent keys. `typescript_artifacts` converts iso types to its own TypeScript AST. "Where the checks run" gives the memos and the reasons, and "The PRs" says which PR adds each item and lists every change from the code of the earlier stack (#1203 to #1207), whose `iso_types` validates a whole project in `validate_declarations` and `validate_fields`. That whole-project API is replaced by this doc and is not described as current anywhere in it.
 
-The code lands as the PRs of [iso-types-integration.md](iso-types-integration.md), "The PRs": the prefactors, then the core PRs, which add `iso_types` and the iso type conversion of `typescript_artifacts` one concern at a time with their unit tests, then for each feature a parser PR and the PR that adds the compiler memos, the generated output and the LSP behavior of this doc for that feature. No body is `todo!()`, and every PR passes `cargo test --workspace` and CI.
+The code lands as the PRs of [iso-types-integration.md](../../past/language/iso-types-integration.md), "The PRs": the prefactors, then the core PRs, which add `iso_types` and the iso type conversion of `typescript_artifacts` one concern at a time with their unit tests, then for each feature a parser PR and the PR that adds the compiler memos, the generated output and the LSP behavior of this doc for that feature. No body is `todo!()`, and every PR passes `cargo test --workspace` and CI.
 
 This doc supersedes the type model of [entity-shapes.md](../../past/language/entity-shapes.md) (brands, units, `Int`, `Option<T>` as `T | null`).
 
 ## Crates
 
-- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more`, `indexmap`, `strum` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. The core crate contains no host-language representation. `typescript_artifacts` receives a `BuiltIn` and owns its total TypeScript transformation, as specified in [the complete boundary change](core-host-boundary.md).
+- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more`, `indexmap`, `strum` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. The core crate contains no host-language representation. `typescript_artifacts` receives a `BuiltIn` and owns its total TypeScript transformation, as specified in [the complete boundary change](../../past/language/core-host-boundary.md).
 - `crates/isograph_compiler` holds the memos and the functions that read the parse: the definitions of an entity name (`schema.rs`), the entity memos (`entity_declaration.rs`), the resolution of a type (`resolve_type.rs`), the field memos (`field_declaration.rs`), the value check, which also lowers a checked value to the plan's `ArgumentValue` (`check_value.rs`), the resolution of selections and entrypoints and the argument check (`resolve_selection.rs`), and the error variants of `ValidationError`, which `iso_literal_validation_errors_in_file` reports (`validation.rs`).
 - `crates/typescript_artifacts` converts an `IsoType`, a `NamedEntity` and a field's parameters to the nodes of its `module.rs` (`iso_type.rs`), and prints a plan's `ArgumentValue` as the plan's data (`execution_plan.rs`). It depends on `iso_types`.
 - No `iso_types_tests` crate and no `iso_types_typescript` crate exist. The tests of the examples are tests of the compiler's memos through a test database, of `iso_types`, and of `typescript_artifacts` (see "Tests").
@@ -277,7 +277,7 @@ string_key_newtype!(StringLiteralValue);
 string_key_newtype!(NumberLiteralText);
 ```
 
-Upstream registers default entities first (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36-47`). The same shape describes a built-in and a declaration. The host converts the built-in with [its TypeScript mapping](core-host-boundary.md). `DescriptionValue` moves from `common_lang_types` to `iso_types` with the same re-export as `EntityName`.
+Upstream registers default entities first (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36-47`). The same shape describes a built-in and a declaration. The host converts the built-in with [its TypeScript mapping](../../past/language/core-host-boundary.md). `DescriptionValue` moves from `common_lang_types` to `iso_types` with the same re-export as `EntityName`.
 
 ```rust
 // from crates/iso_types/src/built_in.rs
@@ -396,7 +396,7 @@ pub enum NameProblem {
 }
 ```
 
-The [type resolver](entity-shapes.md#type-resolution-errors) provides a failure category to the caller and sends each located diagnostic to `report`. Step 19 uses these signatures.
+The [type resolver](../../past/language/resolved-entity-shapes.md#type-resolution-errors) provides a failure category to the caller and sends each located diagnostic to `report`. Step 19 uses these signatures.
 
 ```rust
 // from crates/isograph_compiler/src/declaration.rs
@@ -828,7 +828,7 @@ pub struct ValueType {
 }
 ```
 
-The [number checker](float-values.md) reads the original text from the parser's number node.
+The [number checker](../../past/language/float-values.md) reads the original text from the parser's number node.
 
 ```rust
 // new in crates/isograph_compiler/src/number.rs
@@ -1312,7 +1312,7 @@ Whether a type parameter appears in the parent, in a parameter type or after `to
 
 `fields_named` takes every field declaration whose parent resolves, whether or not it has another error, in source order. It compares each with every earlier declaration of its name that has no overlap itself. A field that overlaps one of them has a `DuplicateSelectableError` for each, and it does not exclude a later field. An earlier field with another error still wins. So `field Root.x(a: Int)` then `field Root.x` gives the second an overlap, and a selection of `x` on a `Root` has `InvalidSelectable`. Of `field Option<Cursor>.x`, `field<T> Option<T>.x` and `field Option<Range>.x`, only the second has an error. A field whose parent does not resolve takes no part: `field Gone.x` and `field<T> T.x` do not overlap.
 
-An overlap is on the later field, names the earlier one, and holds `common_record` of the two parents when they differ. `common_record` assigns [disjoint parameter indices](scoped-parameter-indices.md) to the two parents and names the free parameters of the record in order of first occurrence. Two copies of `field<T> Option<T>.x` have the common record `Option<T0>`. The common record of `field<T> Box<T>.x` and `field<U> Box<Option<U>>.x` is `Box<Option<T0>>`. The common record of `field<T, U> Result<T, U>.x` and `field<T, V> Result<V, Option<T>>.x` is `Result<T0, Option<T1>>`.
+An overlap is on the later field, names the earlier one, and holds `common_record` of the two parents when they differ. `common_record` assigns [disjoint parameter indices](../../past/language/scoped-parameter-indices.md) to the two parents and names the free parameters of the record in order of first occurrence. Two copies of `field<T> Option<T>.x` have the common record `Option<T0>`. The common record of `field<T> Box<T>.x` and `field<U> Box<Option<U>>.x` is `Box<Option<T0>>`. The common record of `field<T, U> Result<T, U>.x` and `field<T, V> Result<V, Option<T>>.x` is `Result<T0, Option<T1>>`.
 
 ## Selections
 
@@ -1752,17 +1752,17 @@ entity Clock                    -> type Clock = typeof Clock__entity
 entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
 ```
 
-- A type converts by its structure. The TypeScript-owned `typescript_form(&BuiltIn)` transforms each canonical built-in; declared entities take the host alias branch. `TypeScriptForm` and `Primitive` live only in `typescript_artifacts`; their complete definitions, transformation, imports, and all three readers appear in [core-host-boundary.md](core-host-boundary.md). `String`, `Boolean` and `Number` have the forms `Primitive(String)`, `Primitive(Boolean)` and `Primitive(Number)`, so they are `string`, `boolean` and `number`, and `Array<T>` has the form `ReadonlyArray`, so it is `ReadonlyArray<T>`. Every other entity, a declared one or `Option`, `Result` or `Never`, has the form `Alias` and is its alias applied to the converted type arguments (`Result<T, E>`, `Clock`, `Handle<number>`), so the conversion of a type reads no declaration. The alias of an opaque entity is the type of its export (`type Clock = typeof Clock__entity`). A type parameter is its name. A type parameter or an entity whose name is a name that the generated TypeScript declares, imports or reads as a global, such as `ReturnType` or `ReadonlyArray`, collides with that name; this is a known gap for both, which a later allocator of generated names closes.
+- A type converts by its structure. The TypeScript-owned `typescript_form(&BuiltIn)` transforms each canonical built-in; declared entities take the host alias branch. `TypeScriptForm` and `Primitive` live only in `typescript_artifacts`; their complete definitions, transformation, imports, and all three readers appear in [core-host-boundary.md](../../past/language/core-host-boundary.md). `String`, `Boolean` and `Number` have the forms `Primitive(String)`, `Primitive(Boolean)` and `Primitive(Number)`, so they are `string`, `boolean` and `number`, and `Array<T>` has the form `ReadonlyArray`, so it is `ReadonlyArray<T>`. Every other entity, a declared one or `Option`, `Result` or `Never`, has the form `Alias` and is its alias applied to the converted type arguments (`Result<T, E>`, `Clock`, `Handle<number>`), so the conversion of a type reads no declaration. The alias of an opaque entity is the type of its export (`type Clock = typeof Clock__entity`). A type parameter is its name. A type parameter or an entity whose name is a name that the generated TypeScript declares, imports or reads as a global, such as `ReturnType` or `ReadonlyArray`, collides with that name; this is a known gap for both, which a later allocator of generated names closes.
 - Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`: its name, then each of its type parameters as the parameter and the result of a function type. A type argument in both positions makes the brand invariant in it, so TypeScript accepts an `Option<Cursor>` where an `Option<Cursor>` is expected and rejects it where an `Option<string>` is expected, and the reverse (tsc 5.6.3). The invariance needs the consumer's tsconfig to enable `strictFunctionTypes`, which `strict` includes: without it, TypeScript compares the parameters of function types bivariantly, and the brand is covariant. A brand that held the type argument alone would be covariant and would accept an `Option<Cursor>` as an `Option<string>`. The brand is intersected with the declared type. `nominal` is a type-only `unique symbol` that the runtime package exports. Two structs or two generic enums with different names or different type arguments are neither assignable nor comparable, as type equality says.
 - A wrapper declared with `String`, `Number` or `Boolean` is the branded primitive. Every other wrapper has just `value` and the brand, even when a type parameter becomes a primitive after substitution. A record has the brand and its declared keys in name order. The JavaScript value of an empty record is `{}`.
 - Each variant of `E` has a qualified `kind` such as `'E.V'` and a required `value`. The type of `value` is the converted payload type, or `null` for a unit variant. The alias is the union of the variant types in name order. An enum without variants has type `{ readonly kind: 'E'; readonly value: never }`, so `Never` and `Void` are distinct. A generic enum intersects its type with its brand.
 - A record key named `kind` has its declared type. In `struct User { kind: String, kind: Number }` only the second `kind` produces `DuplicateRecordKey`.
-- The [TypeScript printer](typescript-value-shapes.md) converts a value to plain data. A primitive wrapper produces its payload, such as `'abc'`. Other wrappers produce objects such as `{ value: 1 }`. A record produces its entries, such as `{ name: 'x' }`. A variant produces an object such as `{ kind: 'Option.None', value: null }` or `{ kind: 'Option.Some', value: 5 }`. A nested value converts the same way inside its parent. A list becomes an array, a number keeps its written text including `-0`, and SWC single-quotes strings. The runtime substitutes variables. TypeScript code can construct a branded value with `brand<Cursor>('abc')`, which returns the same value at runtime.
+- The [TypeScript printer](../../past/language/typescript-value-shapes.md) converts a value to plain data. A primitive wrapper produces its payload, such as `'abc'`. Other wrappers produce objects such as `{ value: 1 }`. A record produces its entries, such as `{ name: 'x' }`. A variant produces an object such as `{ kind: 'Option.None', value: null }` or `{ kind: 'Option.Some', value: 5 }`. A nested value converts the same way inside its parent. A list becomes an array, a number keeps its written text including `-0`, and SWC single-quotes strings. The runtime substitutes variables. TypeScript code can construct a branded value with `brand<Cursor>('abc')`, which returns the same value at runtime.
 - A field's parameters convert to a labeled readonly tuple, `readonly [number: number]`. A field with type parameters is generic over the parent's type parameters, then its own, in that order: `ResolvedSelection::type_arguments` follows the same order, so the reader of `contains(5)` on a `Page<Number>` writes `Page__contains<number>`.
 
 The conversion lives in `typescript_artifacts`, which already builds a TypeScript AST (`crates/typescript_artifacts/src/module.rs:94-139`), prints it with swc (`crates/typescript_artifacts/src/swc.rs`) and derives the imports from what the module references (`crates/typescript_artifacts/src/imports.rs`). It produces `module.rs` nodes directly, so the rules of the conversion exist once, there is one TypeScript AST and one printer, and no type of the conversion has a `Display`. Upstream prints TypeScript types as strings (`../isograph/crates/artifact_content/src/format_parameter_type.rs:5-66`); i2 deviates because its artifacts are an AST printed by swc.
 
-The [host conversion](core-host-boundary.md) gives the before and after excerpts for PR 7. The definitions below include the `Void` keyword used for the declaration overloads in PR 10.
+The [host conversion](../../past/language/core-host-boundary.md) gives the before and after excerpts for PR 7. The definitions below include the `Void` keyword used for the declaration overloads in PR 10.
 
 ```rust
 // from crates/typescript_artifacts/src/module.rs at c76851623, lines 63–68
@@ -1846,7 +1846,7 @@ pub(crate) enum TypeScriptKeyword {
 - `swc.rs` encloses a `Union` operand of an `Intersection` in a `TsParenthesizedType`. A `MemberKey::Computed` sets the SWC property signature’s `computed` flag.
 - The name in a brand and the tag of an enum variant use `StringLiteral`, as in `'Range'` and `'Size.Compact'`. The brand is an `Object` whose `MemberKey::Computed(imports.nominal()?)` maps to an `UnlabelledTuple`.
 
-PR 10 removes the demo’s `entity String` declaration. The four readers of bare names in `parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs` use `ModuleImports::entity_type`. That method and `typescript_type` use `Primitive::keyword` to convert built-in primitives. The [import change](core-host-boundary.md#bare-names-in-pr-10) shows the original and revised method.
+PR 10 removes the demo’s `entity String` declaration. The four readers of bare names in `parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs` use `ModuleImports::entity_type`. That method and `typescript_type` use `Primitive::keyword` to convert built-in primitives. The [import change](../../past/language/core-host-boundary.md#bare-names-in-pr-10) shows the original and revised method.
 
 ```rust
 // from crates/typescript_artifacts/src/built_in.rs at c76851623, lines 20–28
@@ -1865,7 +1865,7 @@ impl Primitive {
 
 PR 17 begins emitting generic opaque aliases in `types.ts`. `iso_type_alias` supplies the type parameters of an opaque alias in order and wraps a generic query in `ReturnType`. The remaining readers of bare names supply `Vec::new()` until PRs 19, 21 and 38 switch them to `ModuleImports::iso_type`. PR 38 removes the primitive branch of `entity_type` because only opaque aliases backed by a literal still use that function.
 
-PR 7 defines the following conversion functions. [The full conversion](core-host-boundary.md#aliases-wrappers-and-parameter-tuples) includes their bodies, helper functions and visibility. The signatures below omit the temporary dead-code lint attributes.
+PR 7 defines the following conversion functions. [The full conversion](../../past/language/core-host-boundary.md#aliases-wrappers-and-parameter-tuples) includes their bodies, helper functions and visibility. The signatures below omit the temporary dead-code lint attributes.
 
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs at c76851623, with revised struct and enum properties
@@ -1942,7 +1942,7 @@ The host printer determines the JavaScript representation. A record's `kind` ent
 
 ## Parsing
 
-`isograph_parser` parses the iso syntax: tokenize, match brackets, chunk, and grammar consume. It records each node with its span and rejects only malformed text: it resolves no name. Its AST, its errors and its recovery are "The parser of the iso syntax" in [iso-types-integration.md](iso-types-integration.md).
+`isograph_parser` parses the iso syntax: tokenize, match brackets, chunk, and grammar consume. It records each node with its span and rejects only malformed text: it resolves no name. Its AST, its errors and its recovery are "The parser of the iso syntax" in [iso-types-integration.md](../../past/language/iso-types-integration.md).
 
 - Each iso literal holds exactly one declaration.
 - A separator is a comma, line breaks, or a comma together with line breaks. Every list allows a trailing separator and rejects a leading comma. A type argument list or a type parameter list has at least one item.
@@ -2002,7 +2002,7 @@ The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declaratio
 
 ## The PRs
 
-The PRs are listed with their contents in [iso-types-integration.md](iso-types-integration.md), "The PRs". Each item of this doc is added by one of them:
+The PRs are listed with their contents in [iso-types-integration.md](../../past/language/iso-types-integration.md), "The PRs". Each item of this doc is added by one of them:
 
 - PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `built_in`.
 - PR 33 unifies number literals in `NumberValue`. PR 34 adds `finite_number` and `NotFinite` for numbers with a fraction or exponent.

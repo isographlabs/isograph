@@ -2,7 +2,7 @@
 
 Upstream registers built-ins first and attaches the JavaScript scalar representation to each definition (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36–65`). Its artifact generator asks the target platform for scalar types and writes plural types as `ReadonlyArray` strings (`../isograph/crates/artifact_content/src/format_parameter_type.rs:5–66`). The language in [the mental model](../../../docs-website/docs/design-docs/mental-model.md#where-entities-and-selectables-come-from) gives a named entity the same meaning across hosts. In i2, `iso_types` owns the definitions and arities. `typescript_artifacts` chooses their TypeScript representation and builds the same AST as its other artifacts. SWC prints the AST.
 
-A user who declares `struct Cursor(String)` gets a branded string. The runtime value is the string itself. A user who declares `struct Box<T>(T)` gets a branded object with only `value` even for `Box<String>`. The declaration determines the representation. A field with parameters of types `Array<Option<Number>>` and `Boolean` gets a labeled readonly tuple in parameter order. [The examples](iso-types-examples.md) cover the generated aliases and values.
+A user who declares `struct Cursor(String)` gets a branded string. The runtime value is the string itself. A user who declares `struct Box<T>(T)` gets a branded object with only `value` even for `Box<String>`. The declaration determines the representation. A field with parameters of types `Array<Option<Number>>` and `Boolean` gets a labeled readonly tuple in parameter order. [The examples](../../pending/language/iso-types-examples.md) cover the generated aliases and values.
 
 The PR 7 excerpts below copy the production changes in #1239 verbatim. The before revision is `e07e16c18` and the after revision is `c76851623`. New modules show their production code through the last item before `#[cfg(test)]`. The last section shows the subsequent PR 10 import change separately.
 
@@ -118,7 +118,7 @@ mod module;
 
 ## Built-in forms
 
-`typescript_form` accepts a canonical `BuiltIn` from the [core definitions](iso-types.md#types). A missing backend mapping for one of those entries violates the compiler invariant that every built-in has a host representation. `form` selects `Alias` for an entity name absent from the built-in definitions. `Primitive::keyword` supplies the same keyword for a type reference and a field that still uses a bare name.
+`typescript_form` accepts a canonical `BuiltIn` from the [core definitions](../../pending/language/iso-types.md#types). A missing backend mapping for one of those entries violates the compiler invariant that every built-in has a host representation. `form` selects `Alias` for an entity name absent from the built-in definitions. `Primitive::keyword` supplies the same keyword for a type reference and a field that still uses a bare name.
 
 Before PR 7, the backend reads entity exports by name and has no built-in conversion module.
 
