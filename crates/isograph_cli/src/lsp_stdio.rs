@@ -59,9 +59,7 @@ pub fn run(args: &LspArgs) -> ExitCode {
 
 fn exit_from_status(status: ExitStatus) -> ExitCode {
     match status.code() {
-        Some(code) => u8::try_from(code)
-            .map(ExitCode::from)
-            .unwrap_or(ExitCode::FAILURE),
+        Some(code) => u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from),
         None => ExitCode::FAILURE,
     }
 }

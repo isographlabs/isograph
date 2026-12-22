@@ -82,8 +82,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     let passed = selection
         .arguments
         .as_ref()
-        .map(|list| list.item.0.as_slice())
-        .unwrap_or_default();
+        .map_or_else(Default::default, |list| list.item.0.as_slice());
     let unparsed = selection
         .arguments
         .as_ref()

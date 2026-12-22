@@ -450,8 +450,7 @@ impl<'ast> Visit<'ast> for Collector<'_> {
             .path
             .segments
             .last()
-            .map(|s| s.ident.to_string())
-            .unwrap_or_default();
+            .map_or_else(String::new, |s| s.ident.to_string());
         match name.as_str() {
             "quote" | "quote_spanned" => return,
             "matches" => {

@@ -348,9 +348,8 @@ fn entity_hover_markdown(
     keyword: EntityKeyword,
     description: Option<DescriptionValue>,
 ) -> String {
-    let description = description
-        .map(|description| format!("\n\n{description}"))
-        .unwrap_or_default();
+    let description =
+        description.map_or_else(String::new, |description| format!("\n\n{description}"));
     format!("{keyword} **{name}**{description}")
 }
 
@@ -370,12 +369,9 @@ fn generic_field_hover_markdown(
     } else {
         format!("<{names}>")
     };
-    let target = target
-        .map(|target| format!(" to {target}"))
-        .unwrap_or_default();
-    let description = description
-        .map(|description| format!("\n\n{description}"))
-        .unwrap_or_default();
+    let target = target.map_or_else(String::new, |target| format!(" to {target}"));
+    let description =
+        description.map_or_else(String::new, |description| format!("\n\n{description}"));
     let arguments = arguments.unwrap_or_default();
     format!("`{header}{own}{arguments}{target}`{description}")
 }
@@ -386,12 +382,9 @@ fn selectable_hover_markdown(
     target: Option<String>,
     description: Option<DescriptionValue>,
 ) -> String {
-    let description = description
-        .map(|description| format!("\n\n{description}"))
-        .unwrap_or_default();
-    let target = target
-        .map(|target| format!(": **{target}**"))
-        .unwrap_or_default();
+    let description =
+        description.map_or_else(String::new, |description| format!("\n\n{description}"));
+    let target = target.map_or_else(String::new, |target| format!(": **{target}**"));
     format!("field **{parent}.{name}**{target}{description}")
 }
 
