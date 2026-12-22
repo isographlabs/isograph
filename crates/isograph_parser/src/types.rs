@@ -260,7 +260,7 @@ fn consume_type_list<T, L>(
         NonEmpty::from_vec(slots).map(list).ok_or_else(|| {
             cursor.report_error(
                 AstError::expected(expected, Found::EndOfChunk).with_span(children.location),
-            )
+            );
         })
     })?;
     group

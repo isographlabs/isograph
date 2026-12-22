@@ -480,7 +480,7 @@ pub(crate) fn field_validity<TProfile: CompilationProfile>(
     }
     let mut validity = FieldValidity::Valid;
     field_header_check(db, client, declaration, errors, &mut |_| {
-        validity = FieldValidity::Invalid
+        validity = FieldValidity::Invalid;
     });
     validity
 }

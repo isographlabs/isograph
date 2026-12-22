@@ -536,7 +536,7 @@ fn scan_folder<TProfile: CompilationProfile>(
         Symlinks::Follow,
         &mut |entry| match entry {
             Ok(entry) => {
-                post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference())
+                post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference());
             }
             Err(error) => warn!(%error, "walk"),
         },

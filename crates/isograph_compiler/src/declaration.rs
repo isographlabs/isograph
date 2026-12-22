@@ -407,7 +407,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
-            check_wrapper(wrapped, body.location, &mut check_type, &mut errors)
+            check_wrapper(wrapped, body.location, &mut check_type, &mut errors);
         }
         EntityBody::Record(record) => {
             let mut keys = BTreeSet::new();
@@ -459,7 +459,7 @@ fn check_wrapper(
             [_] => {}
             [] => errors.push(ValidationError::WrappedTypeCount.with_span(location)),
             [_, second, ..] => {
-                errors.push(ValidationError::WrappedTypeCount.with_span(second.location))
+                errors.push(ValidationError::WrappedTypeCount.with_span(second.location));
             }
         }
     }

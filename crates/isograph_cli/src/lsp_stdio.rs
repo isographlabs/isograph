@@ -53,7 +53,7 @@ pub fn run(args: &LspArgs) -> ExitCode {
             io::stdin().lock(),
             ProxyEvent::Editor,
             editor_events.reference(),
-        )
+        );
     });
     spawn_daemon_reader(from_daemon, events.clone());
     run_event_loop(
@@ -126,7 +126,7 @@ fn spawn_daemon_reader(stream: TcpStream, events: Sender<ProxyEvent>) {
             BufReader::new(stream),
             ProxyEvent::Daemon,
             events.reference(),
-        )
+        );
     });
 }
 

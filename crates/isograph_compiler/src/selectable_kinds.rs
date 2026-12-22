@@ -21,7 +21,7 @@ pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
     let mut kinds = Vec::new();
     if let Ok(parse) = parsed.item.reference() {
         item_selectable_kinds(db, client, parse.item.item.item.reference(), &mut |kind| {
-            kinds.push(kind)
+            kinds.push(kind);
         });
     }
     kinds

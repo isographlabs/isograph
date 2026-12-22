@@ -70,7 +70,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
             (named, found, member_type).wrap_some()
         },
         &|report, error| {
-            report(error.map(|problem| validation_error(problem, scope.field, selected)))
+            report(error.map(|problem| validation_error(problem, scope.field, selected)));
         },
     )
 }

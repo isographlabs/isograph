@@ -75,7 +75,7 @@ fn get_values_tracked(db: &TestDatabase) -> Vec<String> {
     let mut result = vec![];
     for input_id in db.get_map().tracked().0.values() {
         let input = db.get(*input_id);
-        result.push(input.value.clone())
+        result.push(input.value.clone());
     }
     result
 }
@@ -85,7 +85,7 @@ fn get_values_untracked(db: &TestDatabase) -> Vec<String> {
     let mut result = vec![];
     for input_id in db.get_map().untracked().0.values() {
         let input = db.get(*input_id);
-        result.push(input.value.clone())
+        result.push(input.value.clone());
     }
     result
 }

@@ -269,7 +269,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         IsoLiteralItem::Entrypoint(declaration) => {
             let mut errors = Vec::new();
             entrypoint_resolution(db, client, declaration, parse_errors, &mut |error| {
-                errors.push(error)
+                errors.push(error);
             });
             errors
                 .into_iter()
@@ -326,7 +326,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = WithSpan<ValidationError>> {
     let mut problems = Vec::new();
     let parent = field_header_check(db, client, declaration, parse_errors, &mut |error| {
-        problems.push(error)
+        problems.push(error);
     });
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
