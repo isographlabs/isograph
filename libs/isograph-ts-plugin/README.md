@@ -1,0 +1,14 @@
+# @isograph/ts-plugin
+
+In the Presidents demo, Zed combines reference locations from two independent servers. Isograph resolves names inside `iso` literals. `vtsls` asks TypeScript, which treats the template as one string. Isograph cannot suppress TypeScript’s match, so the [JavaScript plugin](index.js) does that inside TypeScript’s language service. The plugin never contacts the Rust server.
+
+In [GalleryPage.tsx](../../demos/presidents/src/application/pages/GalleryPage.tsx), place the cursor on `number` in `president(number)`.
+
+- For Find All References, Isograph returns four uses and, when requested, the declaration in `Root.GalleryPage(number: Number)`. The plugin returns an empty list from TypeScript’s `findReferences` so the entire template does not appear as an extra match.
+- For cursor highlighting, the plugin uses TypeScript’s scanner to return just `number` from `getDocumentHighlights`. Whitespace and commas get no highlight.
+
+The `number` in the TypeScript callback below the literal is a separate binding. TypeScript handles its references and highlights as usual. Isograph’s Rust server supplies the semantic tokens that color the literal, even when the cursor is elsewhere.
+
+The plugin recognizes a template without interpolation as the first argument to `iso(...)` when `iso` is a named import from a path ending in `__isograph/iso`, `__isograph/iso.js` or `__isograph/iso.ts`. Renamed imports, local functions named `iso` and templates with `${...}` keep TypeScript’s default behavior.
+
+The [Zed setup guide](../../zed-extension/README.md#typescript-references-and-cursor-highlights) covers installation.
