@@ -222,80 +222,86 @@ fn step_object(
     Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect()).wrap_ok()
 }
 
-/// `{ kind: 'Literal', value: 48 }`, `{ kind: 'Literal', value: 'abc' }`,
-/// `{ kind: 'Variable', index: 0 }`,
-/// `{ kind: 'Object', value: [['first', ...]] }` or
-/// `{ kind: 'List', value: [...] }`.
 fn argument_value_expression(
     value: &ArgumentValue<PlanVariable>,
 ) -> Result<Expression, NotIdentifierNameError> {
-    let tagged = |kind: &str, name: &str, value: Expression| {
-        Expression::Object(vec![
-            property("kind", Expression::String(kind.to_owned()))?,
-            property(name, value)?,
-        ])
-        .wrap_ok()
-    };
-    let literal = |value| tagged("Literal", "value", value);
-    let entry =
-        |key: &str, value| Expression::Array(vec![Expression::String(key.to_owned()), value]);
-    let entries = match value {
+    match value {
         ArgumentValue::Variable(variable) => {
-            return tagged("Variable", "index", Expression::Number(variable.0));
+            tagged_argument("Variable", "index", Expression::Number(variable.0))
         }
         ArgumentValue::String(string) => {
-            return literal(Expression::String(string.lookup().to_owned()));
+            literal_argument(Expression::String(string.lookup().to_owned()))
         }
         ArgumentValue::Number(number) => {
-            return literal(Expression::NumberLiteral(number.dereference()));
+            literal_argument(Expression::NumberLiteral(number.dereference()))
         }
         ArgumentValue::Boolean(Boolean::True) => {
-            return literal(Expression::Boolean(BooleanLiteral::True));
+            literal_argument(Expression::Boolean(BooleanLiteral::True))
         }
         ArgumentValue::Boolean(Boolean::False) => {
-            return literal(Expression::Boolean(BooleanLiteral::False));
+            literal_argument(Expression::Boolean(BooleanLiteral::False))
         }
         ArgumentValue::Object(record) => {
-            let values = record
+            let entries = record
                 .entries
                 .iter()
                 .map(|(key, value)| {
-                    argument_value_expression(value).map(|value| entry(key.lookup(), value))
+                    argument_value_expression(value)
+                        .map(|value| argument_entry(key.lookup(), value))
                 })
                 .collect::<Result<_, _>>()?;
-            return tagged("Object", "value", Expression::Array(values));
+            object_argument(entries)
         }
         ArgumentValue::List(items) => {
             let values = items
                 .iter()
                 .map(argument_value_expression)
                 .collect::<Result<_, _>>()?;
-            return tagged("List", "value", Expression::Array(values));
+            tagged_argument("List", "value", Expression::Array(values))
         }
-        ArgumentValue::Wrapper(wrapper) => match wrapper_form(wrapper.declared_payload.reference())
-        {
-            WrapperForm::BrandedPrimitive => {
-                return argument_value_expression(wrapper.payload.reference());
+        ArgumentValue::Wrapper(wrapper) => {
+            let payload = argument_value_expression(wrapper.payload.reference())?;
+            match wrapper_form(wrapper.declared_payload.reference()) {
+                WrapperForm::BrandedPrimitive => payload.wrap_ok(),
+                WrapperForm::Object => object_argument(argument_entry("value", payload).wrap_vec()),
             }
-            WrapperForm::Object => entry(
-                "value",
-                argument_value_expression(wrapper.payload.reference())?,
-            )
-            .wrap_vec(),
-        },
+        }
         ArgumentValue::Variant(variant) => {
             let kind = variant_tag(variant.entity, variant.variant);
             let value = match variant.payload.as_ref() {
                 Some(payload) => argument_value_expression(payload)?,
-                None => literal(Expression::Null)?,
+                None => literal_argument(Expression::Null)?,
             };
-            vec![
-                entry("kind", literal(Expression::String(kind))?),
-                entry("value", value),
-            ]
+            object_argument(vec![
+                argument_entry("kind", literal_argument(Expression::String(kind))?),
+                argument_entry("value", value),
+            ])
         }
-    };
-    tagged("Object", "value", Expression::Array(entries))
+    }
+}
+
+fn tagged_argument(
+    kind: &str,
+    name: &str,
+    value: Expression,
+) -> Result<Expression, NotIdentifierNameError> {
+    Expression::Object(vec![
+        property("kind", Expression::String(kind.to_owned()))?,
+        property(name, value)?,
+    ])
+    .wrap_ok()
+}
+
+fn literal_argument(value: Expression) -> Result<Expression, NotIdentifierNameError> {
+    tagged_argument("Literal", "value", value)
+}
+
+fn object_argument(entries: Vec<Expression>) -> Result<Expression, NotIdentifierNameError> {
+    tagged_argument("Object", "value", Expression::Array(entries))
+}
+
+fn argument_entry(key: &str, value: Expression) -> Expression {
+    Expression::Array(vec![Expression::String(key.to_owned()), value])
 }
 
 fn property(name: &str, value: Expression) -> Result<ObjectProperty, NotIdentifierNameError> {
