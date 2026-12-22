@@ -40,10 +40,34 @@ site: $root { language }
 [Upstream passes a new record to each nested read](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L192-L212). In i2 the [resolution path](../../../crates/isograph_compiler/src/selectable_for_path.rs#L208-L229) already identifies the enclosing selections and the field declaration.
 
 - `$super` goes up one record in the current declaration. Inside `cover`, it selects on the album. Inside `album`, it selects on the library. At the outermost level the compiler reports that there is no enclosing record.
-- `$root` goes to the first record in the same declaration. Inside `Library.Page` it always means the library. Inside a separately declared `Photo.Card` it means the photo, even when `Page` selects `Card`. An [entrypoint](../../../docs-website/docs/design-docs/mental-model.md#entrypoint) can start on any type. Using its record would make the type of `Card` depend on its callers.
+- `$root` goes to the first record in the same declaration. Inside `Library.Page` it always means the library.
 - Inside `$super { … }` lookup resumes at the chosen record. In the example, `$super { $super { language } }` reaches the library. Aliases and braces alone introduce no records.
 - Inside a [match arm](match.md), `$super` returns to the record that selected the matched field. If `Album.thumbnail` points to `Option<Photo>`, the parent of the photo is the album. The enum contributes no fields.
 - Completion and hover use the chosen record’s substituted type. Go-to-definition on `$super` visits the selection that introduced the enclosing record, or the declaration’s parent type if that record is the root. On `$root` it visits that parent type. Renaming an ordinary field called `root` leaves `$root` alone.
+
+## Can a field reach its caller?
+
+In v0, both references stop at the enclosing field declaration. The compiler must be able to place every selection on a specific record using that declaration alone.
+
+```text
+// from src/Album.tsx
+field Album.Page {
+  cover {
+    album: $super { title }
+    Card
+  }
+}
+
+field Photo.Card {
+  caption
+}
+```
+
+Inside `cover`, `$super` selects on the album. Moving `album: $super { title }` into `Photo.Card` is an error. The diagnostic reads “`$super` has no enclosing record in `Photo.Card`.” Inside `Photo.Card`, `$root` selects on the photo.
+
+This rule holds even if `Album.Page` is the only caller. A search result can also select `Card`, and [`entrypoint Photo.Card`](../../../docs-website/docs/design-docs/mental-model.md#entrypoint) can run it without any enclosing record. Adding a caller must leave existing declarations valid.
+
+A future design could generate an enum of possible parents and let authors match on it. The enum would need a case for direct entrypoints. Even when two paths lead from albums, the compiler still needs to know which album supplies the selected fields. Inferring variants from callers would also make adding a new parent type a breaking change for exhaustive matches.
 
 ## When do fields run?
 
