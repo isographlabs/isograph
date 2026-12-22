@@ -245,12 +245,13 @@ pub struct SelfSelectionError {
     pub route: Vec<SelectableKey>,
 }
 
-fn self_selection_route_text(route: &[SelectableKey]) -> String {
-    std::iter::once(" selects")
-        .chain(std::iter::repeat(", which selects"))
-        .zip(route)
-        .map(|(verb, selected)| format!("{verb} `{selected}`"))
-        .collect::<String>()
+fn self_selection_route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
+    std::fmt::from_fn(move |formatter| {
+        std::iter::once(" selects")
+            .chain(std::iter::repeat(", which selects"))
+            .zip(route)
+            .try_for_each(|(verb, selected)| write!(formatter, "{verb} `{selected}`"))
+    })
 }
 
 fn compose_selection_set(
@@ -793,11 +794,12 @@ pub struct GrowingArgumentError {
     pub route: Vec<SelectableKey>,
 }
 
-fn route_text(route: &[SelectableKey]) -> String {
-    route
-        .iter()
-        .map(|field| format!(", which selects `{field}`"))
-        .collect::<String>()
+fn route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
+    std::fmt::from_fn(move |formatter| {
+        route
+            .iter()
+            .try_for_each(|field| write!(formatter, ", which selects `{field}`"))
+    })
 }
 
 /// A selection in the declaration of a field, at any depth.
