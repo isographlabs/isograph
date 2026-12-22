@@ -21,6 +21,18 @@ fn assert_mismatch_in_invalid_field(declarations: &str, selection: &str) {
 }
 
 #[test]
+fn only_the_overflowing_number_argument_gets_a_diagnostic() {
+    let errors = selection_errors(
+        "iso(`field String.use(a: Number, b: Number)`)",
+        "use(1e308, 1e309)",
+    );
+    assert!(matches!(
+        errors.as_slice(),
+        [(literal, ValidationError::NotFinite(_))] if literal == "1e309"
+    ));
+}
+
+#[test]
 fn a_variant_payload_checks_each_element_of_the_expected_array() {
     let errors = selection_errors(
         "iso(`field String.use(value: Option<Array<Number>>)`)",
