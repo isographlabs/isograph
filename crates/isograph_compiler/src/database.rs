@@ -387,7 +387,7 @@ mod tests {
 
     use super::{
         ClientId, CompilerConfig, EditorBufferKey, FileMembership, IsographDb, artifact_folder,
-        file_contents,
+        file_contents, source_file_paths,
     };
     use crate::IncludeFile;
     use crate::test_profile::{SOURCE_FILE, TestProfile};
@@ -1013,6 +1013,22 @@ mod tests {
             "b".to_owned().wrap_some()
         );
         assert_eq!(source_disk_paths(db.reference()), outside.wrap_vec());
+    }
+
+    #[test]
+    fn source_file_paths_tracks_editor_only_files_per_client() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let path = intern_path("src/a.ts");
+        let (first, second) = (ClientId(1), ClientId(2));
+        assert!(source_file_paths(db.reference(), first).is_empty());
+        db.set_editor_buffer(first, path, SOURCE_FILE, String::new());
+        assert!(source_file_paths(db.reference(), first).contains(path.reference()));
+        assert!(source_file_paths(db.reference(), second).is_empty());
+
+        db.set_editor_buffer(second, path, SOURCE_FILE, String::new());
+        db.remove_editor_buffer(first, path);
+        assert!(source_file_paths(db.reference(), first).is_empty());
+        assert!(source_file_paths(db.reference(), second).contains(path.reference()));
     }
 
     #[test]
