@@ -45,10 +45,8 @@ pub struct ExpectedFound {
 pub enum Expectation {
     Token(NonBracketTokenKind),
     Keyword(&'static str),
-    Description,
     OneOf(&'static [Expectation]),
     EndOfDeclaration,
-    SelectionSet,
     Selection,
     Separator(BracketKind),
     Value,
@@ -69,10 +67,8 @@ impl fmt::Display for Expectation {
         match *self {
             Expectation::Token(kind) => write!(f, "{kind}"),
             Expectation::Keyword(word) => write!(f, "the keyword `{word}`"),
-            Expectation::Description => write!(f, "a description"),
             Expectation::OneOf(items) => write_one_of(f, items),
             Expectation::EndOfDeclaration => write!(f, "the end of the declaration"),
-            Expectation::SelectionSet => write!(f, "a selection set, like '{{ id, name }}'"),
             Expectation::Selection => write!(f, "a selection"),
             Expectation::Separator(kind) => {
                 write!(f, "a comma, a line break, or {}", kind.closing())
@@ -99,8 +95,6 @@ impl fmt::Display for Expectation {
         }
     }
 }
-
-impl std::error::Error for Expectation {}
 
 fn write_one_of(f: &mut fmt::Formatter<'_>, items: &[Expectation]) -> fmt::Result {
     match items {
@@ -182,23 +176,13 @@ mod tests {
             "a comma, a line break, or ')'",
         );
         assert_eq!(
-            Expectation::OneOf(&[
-                Expectation::Keyword("to"),
-                Expectation::Description,
-                Expectation::SelectionSet,
-            ])
-            .to_string(),
-            "the keyword `to`, a description, or a selection set, like '{ id, name }'",
+            Expectation::OneOf(&[Expectation::Keyword("to"), Expectation::Selection]).to_string(),
+            "the keyword `to` or a selection",
         );
         assert_eq!(Expectation::OneOf(&[]).to_string(), "one of");
         assert_eq!(
-            Expectation::OneOf(&[Expectation::Description]).to_string(),
-            "a description",
-        );
-        assert_eq!(Expectation::Description.to_string(), "a description");
-        assert_eq!(
-            Expectation::SelectionSet.to_string(),
-            "a selection set, like '{ id, name }'",
+            Expectation::OneOf(&[Expectation::Selection]).to_string(),
+            "a selection",
         );
         assert_eq!(Expectation::Selection.to_string(), "a selection");
         assert_eq!(Expectation::Value.to_string(), "a value");
