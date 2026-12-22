@@ -23,8 +23,8 @@ export const GalleryPage = iso(`
     }
     Stepper(number)
   }
-`)(({ data }) => {
-  log('constructing', 'Root.GalleryPage');
+`)(({ data, parameters: [number] }) => {
+  log('constructing', `Root.GalleryPage(${number})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
     return (
       <main className="gallery-page">

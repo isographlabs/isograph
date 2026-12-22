@@ -12,8 +12,8 @@ export const Portrait = iso(`
     portraitUrl
     portraitCredit
   }
-`)(({ data }) => {
-  log('constructing', 'President.Portrait');
+`)(({ data, self }) => {
+  log('constructing', `President(${self.number}).Portrait`);
   return function PortraitComponent({ width }: { readonly width: number }) {
     // A browser paints a WebP that is still arriving from the top down. The
     // portrait stays hidden until the whole image has loaded.

@@ -15,7 +15,7 @@ export const Card = iso(`
     term
   }
 `)(({ data }) => {
-  log('constructing', 'President.Card');
+  log('constructing', `President(${data.number}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
     return (
       <button

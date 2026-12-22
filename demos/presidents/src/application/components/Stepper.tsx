@@ -15,8 +15,8 @@ export const Stepper = iso(`
       number
     }
   }
-`)(({ data }) => {
-  log('constructing', 'Root.Stepper');
+`)(({ data, parameters: [number] }) => {
+  log('constructing', `Root.Stepper(${number})`);
   return function StepperComponent({ onSelect }: SelectProps) {
     return (
       <div className="stepper">

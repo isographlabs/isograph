@@ -11,13 +11,14 @@ export const TabTitle = iso(`
   {
     name
   }
-`)(({ data }) => {
-  log('constructing', 'President.TabTitle');
+`)(({ data, self }) => {
+  const subject = `President(${self.number}).TabTitle`;
+  log('constructing', subject);
   document.title = `${data.name} · ${almanackTitle}`;
   return [
     null,
     function cleanup() {
-      log('destroying', 'President.TabTitle');
+      log('destroying', subject);
       document.title = almanackTitle;
     },
   ];

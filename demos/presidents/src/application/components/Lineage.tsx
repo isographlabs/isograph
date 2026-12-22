@@ -17,8 +17,8 @@ export const Lineage = iso(`
       Lineage
     }
   }
-`)(({ data }): Component<SelectProps> => {
-  log('constructing', 'President.Lineage');
+`)(({ data, self }): Component<SelectProps> => {
+  log('constructing', `President(${self.number}).Lineage`);
   return function LineageComponent({ onSelect }) {
     return (
       <>

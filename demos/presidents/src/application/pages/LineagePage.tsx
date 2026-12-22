@@ -13,8 +13,8 @@ export const LineagePage = iso(`
       Lineage
     }
   }
-`)(({ data }) => {
-  log('constructing', 'Root.LineagePage');
+`)(({ data, parameters: [number] }) => {
+  log('constructing', `Root.LineagePage(${number})`);
   return function LineagePageComponent({ onSelect }: SelectProps) {
     return (
       <main className="lineage-page">
