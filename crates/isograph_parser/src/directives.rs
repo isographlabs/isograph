@@ -64,7 +64,7 @@ pub(crate) fn consume_directives(
     let (first, mut span) = consume()?;
     let mut directives = NonEmpty::new(first);
     while let Some((directive, location)) = consume() {
-        span.end = location.end;
+        span = Span::join(span, location);
         directives.push(directive);
     }
     IsographFieldDirectiveList(directives)
@@ -83,14 +83,13 @@ fn parse_directive_after_at(
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
     let arguments = consume_argument_list(cursor);
-    let end = arguments
+    let last = arguments
         .as_ref()
-        .map(|list| list.location.end)
-        .unwrap_or(name.location.end);
+        .map_or(name.location, |list| list.location);
     IsographFieldDirective {
         name: name.interned().map(IsographDirectiveNameWrapper),
         arguments,
     }
-    .with_span(Span::new(at.start, end))
+    .with_span(Span::join(at, last))
     .wrap_ok()
 }
