@@ -142,8 +142,8 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
         },
         None,
     )?;
-    let positions = ValuePositions::of(step_order.reference());
-    steps(db, step_order, positions.reference()).wrap_ok()
+    let (plan, _) = steps(db, step_order);
+    plan.wrap_ok()
 }
 
 /// Returns the arguments with which the plan of `entrypoint entity.selectable`
@@ -430,34 +430,40 @@ fn self_selection(
 fn steps<'db, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     step_order: IndexMap<StepKey<'db>, StepField<'db>>,
-    positions: &ValuePositions<'db>,
-) -> ExecutionPlan {
-    ExecutionPlan(
-        step_order
-            .into_iter()
-            .map(|(key, field)| ExecutionPlanStep {
+) -> (ExecutionPlan, ValuePositions<'db>) {
+    let mut positions = ValuePositions::default();
+    let steps = step_order
+        .into_iter()
+        .map(|(key, field)| {
+            PlanStep::Field(ExecutionPlanStep {
                 field: key.field,
                 arguments: key.arguments.to_vec(),
                 directive_set: field.directive_set,
                 data: field
                     .declaration_selection_set
-                    .map(|declaration_selection_set| {
-                        positions.plan_selection_set(declaration_selection_set)
-                    }),
-                target: step_target(db, field.selected),
+                    .map(|set| positions.plan_selection_set(set)),
+                target: step_target(db, key, field.selected, &mut positions),
             })
-            .map(PlanStep::Field)
-            .collect::<Vec<_>>(),
-    )
+        })
+        .collect();
+    (ExecutionPlan(steps), positions)
 }
 
-fn step_target<TProfile: CompilationProfile>(
+fn step_target<'db, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    selected: Selected<'_>,
+    key: StepKey<'db>,
+    selected: Selected<'db>,
+    positions: &mut ValuePositions<'db>,
 ) -> ExecutionPlanStepTarget {
     match selected {
-        Selected::Opaque => ExecutionPlanStepTarget::Opaque,
-        Selected::To(to) => ExecutionPlanStepTarget::To(to_step(db, to)),
+        Selected::Opaque => {
+            positions.push((key, None));
+            ExecutionPlanStepTarget::Opaque
+        }
+        Selected::To(to) => {
+            to.values().for_each(|reader| positions.push((key, reader)));
+            ExecutionPlanStepTarget::To(to_step(db, to))
+        }
     }
 }
 
@@ -542,9 +548,9 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                 nested_selection_set,
             )
         })?;
-    let positions = ValuePositions::of(step_order.reference());
+    let (steps, positions) = steps(db, step_order);
     NestedPlan {
-        steps: steps(db, step_order, positions.reference()),
+        steps,
         selection_sets: distinct_readers(nested_selection_sets.into_iter().map(Reader))
             .map(|reader| positions.plan_selection_set(reader.0))
             .collect(),
@@ -920,14 +926,16 @@ impl<'db> ToSelected<'db> {
 #[derive(Clone, Copy)]
 struct Reader<'db>(&'db ReaderSelectionSet<PlanVariable, ()>);
 
+type ReaderItem<'db> = (StepKey<'db>, Option<Reader<'db>>);
+
 impl<'db> Reader<'db> {
-    fn fields(self) -> impl Iterator<Item = (SelectionName, StepKey<'db>, Option<Self>)> {
+    fn fields(self) -> impl Iterator<Item = (SelectionName, ReaderItem<'db>)> {
         self.0.0.iter().map(|(alias, selection)| {
             let key = StepKey::of(selection);
             let nested = selection
                 .nested_for_plan()
                 .map(|set| Self(set.selections.reference()));
-            (alias.dereference(), key, nested)
+            (alias.dereference(), (key, nested))
         })
     }
 }
@@ -959,67 +967,30 @@ fn distinct_readers<'db>(
     readers.filter(move |&reader| previous.replace(reader) != reader.wrap_some())
 }
 
-/// The positions of the values that the step of one field appends.
-enum FieldPositions<'db> {
-    Opaque(ValueIndex),
-    /// `None` is the key of the value of the field without a selection set.
-    To(BTreeMap<Option<Reader<'db>>, ValueIndex>),
-}
-
-struct ValuePositions<'db>(BTreeMap<StepKey<'db>, FieldPositions<'db>>);
+#[derive(Default)]
+struct ValuePositions<'db>(BTreeMap<ReaderItem<'db>, ValueIndex>);
 
 impl<'db> ValuePositions<'db> {
-    fn of(step_order: &IndexMap<StepKey<'db>, StepField<'db>>) -> Self {
-        ValuePositions(
-            step_order
-                .iter()
-                .scan(0, |next, (key, field)| {
-                    let first = next.dereference();
-                    let positions = match field.selected.reference() {
-                        Selected::Opaque => {
-                            *next += 1;
-                            FieldPositions::Opaque(ValueIndex(first))
-                        }
-                        Selected::To(to) => {
-                            let positions = to
-                                .values()
-                                .enumerate()
-                                .map(|(offset, nested_selection_set)| {
-                                    (nested_selection_set, ValueIndex(first + offset))
-                                })
-                                .collect::<BTreeMap<_, _>>();
-                            *next += positions.len();
-                            FieldPositions::To(positions)
-                        }
-                    };
-                    (key.dereference(), positions).wrap_some()
-                })
-                .collect(),
-        )
+    fn push(&mut self, item: ReaderItem<'db>) {
+        self.0.insert(item, ValueIndex(self.0.len()));
     }
 
-    /// The plan must include every selection in `selection_set`.
+    fn position(&self, item: ReaderItem<'db>) -> ValueIndex {
+        // A record plan key can outlive the `to` clause on a nested field.
+        self.0
+            .get(item.reference())
+            .copied()
+            .unwrap_or_else(|| self.0[(item.0, None).reference()])
+    }
+
     fn plan_selection_set(
         &self,
         selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
     ) -> PlanSelectionSet {
         PlanSelectionSet(
-            selection_set
-                .0
-                .iter()
-                .map(|(alias, selection)| {
-                    let key = StepKey::of(selection);
-                    let value_index = match self.0[key.reference()].reference() {
-                        FieldPositions::Opaque(value_index) => value_index.dereference(),
-                        FieldPositions::To(positions) => {
-                            positions[selection
-                                .nested_for_plan()
-                                .map(|set| Reader(set.selections.reference()))
-                                .reference()]
-                        }
-                    };
-                    (alias.dereference(), value_index)
-                })
+            Reader(selection_set)
+                .fields()
+                .map(|(alias, item)| (alias, self.position(item)))
                 .collect(),
         )
     }
@@ -1923,6 +1894,42 @@ mod tests {
                 "{other}"
             );
         }
+    }
+
+    #[test]
+    fn a_later_reader_can_shift_the_positions_of_earlier_selections() {
+        let db = db_with_readers(
+            "iso(`field Query.other`) \
+             iso(`field Query.Page { a: user { name }, b: other, c: user { email } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        assert_eq!(
+            step(plan.reference(), key("Query", "Page")).data,
+            selections(vec![select("a", 1), select("b", 2), select("c", 0)]).wrap_some()
+        );
+    }
+
+    #[test]
+    fn an_existing_record_plan_key_still_reads_a_field_after_it_loses_its_target() {
+        let mut db = db_with(&[
+            ("src/user.ts", "iso(`field User.name to String`)"),
+            (
+                "src/page.ts",
+                "iso(`entity Query`) iso(`entity User`) \
+                iso(`field Query.user to User`) iso(`field Query.Page { user { name {} } }`)",
+            ),
+        ]);
+        let plan = page_plan_in(db.reference());
+        let user = step(plan.reference(), key("Query", "user"));
+        db.insert_disk_file(
+            "src/user.ts".intern().to(),
+            SOURCE_FILE,
+            "iso(`field User.name`)".to_owned(),
+        );
+        assert_eq!(
+            nested_under(db.reference(), user),
+            opaque_user_name().reference()
+        );
     }
 
     #[test]
