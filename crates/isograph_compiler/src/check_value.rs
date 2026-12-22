@@ -1,3 +1,4 @@
+use crate::compiler_errors::LiteralSite;
 use crate::declaration::{
     annotation_is_unparsed, check_parsed_annotations, constructor_shape, resolve_type_with,
 };
@@ -17,6 +18,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
+    pub(crate) site: LiteralSite,
     pub(crate) field: SelectableKey,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: Option<&'a [ArgumentDefinition]>,
@@ -27,10 +29,12 @@ pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
+    site: LiteralSite,
     type_parameters: &'a Slice<TypeParameterName>,
     parse_errors: &'a [WithSpan<ParseError>],
 ) -> Scope<'a> {
     Scope {
+        site,
         field,
         type_parameters,
         variables: field_argument_definitions(db, client, field)

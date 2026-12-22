@@ -12,15 +12,16 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{
     DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
-    ValueKeyName, VariableName,
+    ValueKeyName, VariableName, VariantName,
 };
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use iso_types::{IsoType, TypeParameterName};
+use iso_value_check::MemberNames;
 use isograph_parser::{
-    EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList, IsographResolutionNode as Node,
-    ParsedIsoLiteral, SelectableDeclaration, SelectionItem, SelectionSet, VariableDeclarationList,
-    items_that_parsed,
+    ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
+    IsographResolutionNode as Node, MatchArms, ParsedIsoLiteral, SelectableDeclaration,
+    SelectionBody, SelectionItem, SelectionSet, VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -31,7 +32,9 @@ use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{field_header_check, field_parameters};
-use crate::resolve_selection::{entrypoint_resolution, field_key, resolve_selection};
+use crate::resolve_selection::{
+    entrypoint_resolution, enum_variants, field_key, resolve_selection, resolve_variant,
+};
 use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, SourceIsoLiteralItem, entity_named,
     source_selectable_definitions,
@@ -57,10 +60,16 @@ pub enum ValidationError {
     WrittenTypeMismatch(WrittenTypeMismatch),
     #[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
     UnknownVariant(QualifiedVariant),
-    #[error("An `as` selection requires an enum, but the record has type `{0}`.")]
+    #[error("A variant selection requires an enum, but the record has type `{0}`.")]
     ExpectedEnum(IsoType),
     #[error("This version of the compiler cannot generate a reader for a match.")]
     UnsupportedMatch,
+    #[error("This match needs an arm for `{0}`.")]
+    MissingMatchArm(VariantName),
+    #[error("This match already has an arm for `{0}`.")]
+    DuplicateMatchArm(VariantName),
+    #[error("The wildcard must be the last arm of the match.")]
+    WildcardMustBeLast,
     #[error("`{0}` has no payload. Its selection set must be empty.")]
     UnitVariantSelection(common_lang_types::VariantName),
     #[error("{0}")]
@@ -407,9 +416,10 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     if let Some(parent) = parent {
         let parameters = field_parameters(declaration);
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
-            field_scope(db, client, key, parameters.as_slice(), parse_errors)
+            field_scope(db, client, key, site, parameters.as_slice(), parse_errors)
         } else {
             Scope {
+                site,
                 field: key,
                 variables: None,
                 type_parameters: parameters.as_slice(),
@@ -419,7 +429,6 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         validate_selection_set(
             db,
             client,
-            site,
             scope,
             parent.reference(),
             selection_set.item.reference(),
@@ -503,12 +512,12 @@ fn selection_syntax_errors(
 fn validate_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    site: LiteralSite,
     scope: Scope<'_>,
     parent: &IsoType,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(FileDiagnostic<ValidationError>),
 ) {
+    let site = scope.site;
     let parsed = selection_set
         .0
         .iter()
@@ -518,7 +527,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             SelectionItem::Field(field) => field,
             SelectionItem::Variant(variant) => {
                 let name = variant.name;
-                match crate::resolve_selection::resolve_variant(db, client, parent, name.item.0) {
+                match resolve_variant(db, client, parent, name.item.0) {
                     Err(error) => report(site.diagnostic(error.with_span(name.location))),
                     Ok((_, payload)) => {
                         let Ok(nested) = variant.selection_set.as_ref() else {
@@ -528,7 +537,6 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                             Some(target) => validate_selection_set(
                                 db,
                                 client,
-                                site,
                                 scope,
                                 target.reference(),
                                 nested.item.reference(),
@@ -588,25 +596,115 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                         scope.parse_errors,
                     ),
                 ),
-                Some(target) => match nested.item.reference() {
-                    isograph_parser::SelectionBody::Match(_) => {
+                Some(target) => {
+                    if matches!(nested.item, SelectionBody::Match(_)) {
                         report(site.diagnostic(
                             ValidationError::UnsupportedMatch.with_span(nested.location),
                         ));
                     }
-                    isograph_parser::SelectionBody::Fields(set) => {
-                        validate_selection_set(
-                            db,
-                            client,
-                            site,
-                            scope,
-                            target.reference(),
-                            set,
-                            report,
-                        );
-                    }
-                },
+                    validate_body(db, client, scope, target.reference(), nested, report);
+                }
             }
         }
     });
+}
+
+fn validate_body<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: &IsoType,
+    body: &WithSpan<SelectionBody>,
+    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
+) {
+    let arms = match body.item.reference() {
+        SelectionBody::Fields(set) => {
+            return validate_selection_set(db, client, scope, parent, set, report);
+        }
+        SelectionBody::Match(arms) => arms,
+    };
+    let variants = match enum_variants(db, client, parent) {
+        Ok(variants) => variants,
+        Err(error) => return report(scope.site.diagnostic(error.with_span(body.location))),
+    };
+    let mut seen = BTreeSet::new();
+    items_that_parsed(arms.0.reference()).for_each(|arm| {
+        let pattern = arm.item.pattern.reference();
+        let ArmPattern::Variant(name) = pattern.item.reference() else {
+            return;
+        };
+        if !seen.insert(name.0) {
+            report(scope.site.diagnostic(
+                ValidationError::DuplicateMatchArm(name.0).with_span(pattern.location),
+            ));
+        }
+        match resolve_variant(db, client, parent, name.0) {
+            Err(error) => report(scope.site.diagnostic(error.with_span(pattern.location))),
+            Ok((_, payload)) => {
+                let Ok(nested) = arm.item.body.as_ref() else {
+                    return;
+                };
+                match payload {
+                    Some(target) => {
+                        validate_body(db, client, scope, target.reference(), nested, report);
+                    }
+                    None => validate_unit_arm(name.0, nested, &mut |error| {
+                        report(scope.site.diagnostic(error));
+                    }),
+                }
+            }
+        }
+    });
+    check_coverage(
+        arms.with_span(body.location),
+        variants,
+        seen.reference(),
+        &mut |error| report(scope.site.diagnostic(error)),
+    );
+}
+
+fn validate_unit_arm(
+    variant: VariantName,
+    nested: &WithSpan<SelectionBody>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    if !matches!(nested.item.reference(), SelectionBody::Fields(set) if set.0.is_empty()) {
+        report(ValidationError::UnitVariantSelection(variant).with_span(nested.location));
+    }
+}
+
+fn check_coverage(
+    arms: WithSpan<&MatchArms>,
+    variants: &MemberNames<VariantName, Option<()>>,
+    seen: &BTreeSet<VariantName>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    let slots = arms.item.0.as_slice();
+    let (prefix, last) = slots.split_at(slots.len().saturating_sub(1));
+    let misplaced = items_that_parsed(prefix)
+        .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
+        .inspect(|arm| {
+            report(ValidationError::WildcardMustBeLast.with_span(arm.item.pattern.location));
+        })
+        .count();
+    let wildcard = items_that_parsed(last)
+        .find(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)));
+    let MemberNames::Complete(names) = variants else {
+        return;
+    };
+    if slots.iter().any(|slot| slot.item.is_err()) {
+        return;
+    }
+    let mut uncovered = names.iter().filter(|(variant, _)| !seen.contains(*variant));
+    if let Some(arm) = wildcard {
+        if let Ok(body) = arm.item.body.as_ref()
+            && let Some((variant, _)) = uncovered.find(|(_, payload)| payload.is_none())
+        {
+            validate_unit_arm(*variant, body, report);
+        }
+    } else if misplaced == 0 {
+        uncovered.for_each(|(variant, _)| {
+            report(ValidationError::MissingMatchArm(*variant).with_span(arms.location));
+        });
+    }
 }
