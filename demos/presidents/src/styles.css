@@ -812,7 +812,6 @@ button {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   padding: 0.15rem 0.6rem 0.15rem 0.5rem;
-  border-left: 0.25rem solid var(--kind);
   border-bottom: 1px solid var(--rule-soft);
 }
 
@@ -859,7 +858,6 @@ button {
 /* A navigation entry starts a construction. It is a filled row with space
    above it, and not only another colour. */
 .log-entry-navigating {
-  --kind: var(--ink);
   margin-top: 0.75rem;
   padding-top: 0.35rem;
   padding-bottom: 0.35rem;
