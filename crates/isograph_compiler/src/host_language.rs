@@ -13,7 +13,8 @@ pub struct IsoLiteralStartIndex(pub usize);
 pub struct IsoLiteralExtraction<THostLanguage: HostLanguage> {
     pub iso_literal_text: String,
     pub iso_literal_start_index: IsoLiteralStartIndex,
-    pub context: THostLanguage::LiteralContext,
+    /// Only a declaration embedded in a host file has a host context.
+    pub context: Option<THostLanguage::LiteralContext>,
 }
 
 impl<THostLanguage: HostLanguage> Clone for IsoLiteralExtraction<THostLanguage> {

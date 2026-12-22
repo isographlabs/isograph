@@ -33,7 +33,7 @@ impl HostLanguage for TestHostLanguage {
                 IsoLiteralExtraction {
                     iso_literal_text: contents[start..start + length].to_owned(),
                     iso_literal_start_index: IsoLiteralStartIndex(start),
-                    context: (),
+                    context: ().wrap_some(),
                 }
                 .wrap_some()
             })

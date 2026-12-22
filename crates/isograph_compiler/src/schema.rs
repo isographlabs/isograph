@@ -540,7 +540,11 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
     entity_literal(db, client, name)
-        .map(|source| source.map(|literal| (literal.path, literal.extraction.context.reference())))
+        .map(|source| {
+            source.and_then(|literal| {
+                (literal.path, literal.extraction.context.as_ref()?).wrap_some()
+            })
+        })
         .map_err(|_| unknown_entity_diagnostic(name))
 }
 
