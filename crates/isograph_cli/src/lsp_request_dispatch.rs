@@ -37,13 +37,10 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
         if self.request.method != TRequest::METHOD {
             return ControlFlow::Continue(self);
         }
-        let lsp_server::Request { method, params, .. } = self.request;
         ControlFlow::Break(
-            serde_json::from_value::<TRequest::Params>(params)
-                .map_err(|error| InvalidParams { method, error }.response_error())
-                .and_then(|params| {
-                    handler_body::<TRequest>(handler(self.state, self.client, params))
-                }),
+            request_params::<TRequest>(self.request.params).and_then(|params| {
+                handler_body::<TRequest>(handler(self.state, self.client, params))
+            }),
         )
     }
 
@@ -64,10 +61,22 @@ fn runtime_error_body(error: LSPRuntimeError) -> ResponseBody {
     }
 }
 
+pub(crate) fn request_params<TRequest: Request>(
+    params: Value,
+) -> Result<TRequest::Params, ResponseError> {
+    serde_json::from_value(params).map_err(|error| {
+        InvalidParams {
+            method: TRequest::METHOD,
+            error,
+        }
+        .response_error()
+    })
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("invalid params for `{method}`: {error}")]
 struct InvalidParams {
-    method: String,
+    method: &'static str,
     error: serde_json::Error,
 }
 
