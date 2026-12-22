@@ -108,6 +108,27 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_arm_resolves_on_the_outer_variants_payload() {
+        let schema = "iso(`enum Mode { Off, On }`) iso(`field String.mode to Option<Mode>`)";
+        let usage =
+            "iso(`field String.page { match mode { Some => match { Off => {}, _ => {} } } }`)";
+        let db = db_with(&[("src/m.ts", schema), ("src/p.ts", usage)]);
+        let position = position_of(usage, "Off");
+        assert_eq!(
+            definition(db.reference(), "src/p.ts", position),
+            located("src/m.ts", schema, "Off").wrap_vec()
+        );
+        assert_eq!(
+            hover_text(db.reference(), "src/p.ts", position).as_deref(),
+            "variant **Off** of `Mode`".wrap_some()
+        );
+        assert_eq!(
+            hover_text(db.reference(), "src/p.ts", position_of(usage, "_")).as_deref(),
+            "This arm handles every variant without a named arm.".wrap_some()
+        );
+    }
+
+    #[test]
     fn a_variant_alias_and_name_lead_to_the_same_member() {
         let declaration = "iso(`enum Mode { Off, On }`)";
         let usage = "iso(`field Mode.page { hidden: as Off {} }`)";

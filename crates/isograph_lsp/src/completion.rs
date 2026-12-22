@@ -4,12 +4,12 @@ use common_lang_types::{RelativePathToSourceFile, SelectableName, SelectionName}
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralSpan, SelectionParent,
-    entity_for_selection_set_path, selectables_for_entity, selectables_for_record,
-    variants_for_entity,
+    entity_for_match_arms_path, entity_for_selection_set_path, selectables_for_entity,
+    selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
-    IsographResolutionNode, SelectionItem, SelectionNameWrapperParent, SelectionSetPath,
-    VariantNameWrapperParent, items_that_parsed, resolve_offset,
+    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItem, SelectionNameWrapperParent,
+    SelectionSetPath, VariantNameWrapperParent, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -104,15 +104,23 @@ fn completion_items<TProfile: CompilationProfile>(
             (field.parent.parent.reference(), field.inner.wrap_some())
         }
         IsographResolutionNode::VariantNameWrapper(name) => {
-            let VariantNameWrapperParent::Selection(variant) = name.parent.reference() else {
-                return None;
+            return match name.parent.reference() {
+                VariantNameWrapperParent::MatchArm(arm) => {
+                    match_items(db, client, arm.parent.parent.reference(), before.len())
+                }
+                VariantNameWrapperParent::Selection(variant) => variant_items(
+                    db,
+                    client,
+                    variant.parent.parent.reference(),
+                    variant.parent.inner.item.reference(),
+                ),
+                VariantNameWrapperParent::Declaration(_) | VariantNameWrapperParent::Value(_) => {
+                    None
+                }
             };
-            return variant_items(
-                db,
-                client,
-                variant.parent.parent.reference(),
-                variant.parent.inner.item.reference(),
-            );
+        }
+        IsographResolutionNode::MatchArms(arms) => {
+            return match_items(db, client, arms, before.len());
         }
         IsographResolutionNode::VariantSelection(variant) => {
             let start = variant
@@ -162,7 +170,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::StringLiteralValueWrapper(_)
         | IsographResolutionNode::NumberValue(_)
         | IsographResolutionNode::BooleanValue(_)
-        | IsographResolutionNode::MatchArms(_)
         | IsographResolutionNode::MatchArm(_)
         | IsographResolutionNode::MatchArmSlot(_)
         | IsographResolutionNode::Wildcard(_)
@@ -219,6 +226,35 @@ fn completion_items<TProfile: CompilationProfile>(
     .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::FIELD))
     .collect::<Vec<_>>()
     .wrap_some()
+}
+
+fn match_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    arms: &MatchArmsPath<'_>,
+    caret: usize,
+) -> Option<Vec<lsp_types::CompletionItem>> {
+    let entity = entity_for_match_arms_path(db, client, arms)?;
+    let mut taken = BTreeSet::new();
+    for arm in items_that_parsed(arms.inner.0.reference()) {
+        let pattern = arm.item.pattern.reference();
+        let range = pattern.location.as_usize_range();
+        match pattern.item.reference() {
+            ArmPattern::Wildcard(_) if range.end < caret => return None,
+            ArmPattern::Wildcard(_) => {}
+            ArmPattern::Variant(name) => {
+                if caret <= range.start || caret > range.end {
+                    taken.insert(name.0);
+                }
+            }
+        }
+    }
+    variants_for_entity(db, client, entity)
+        .iter()
+        .filter(|candidate| !taken.contains(&candidate.name))
+        .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::ENUM_MEMBER))
+        .collect::<Vec<_>>()
+        .wrap_some()
 }
 
 fn variant_items<TProfile: CompilationProfile>(
@@ -331,6 +367,26 @@ mod tests {
                 "iso(`field String.result to Option<Result<Pet, Number>>`) iso(`field String.card { match result { Some => match { Err, Ok => { | } } } }`)"
             ),
             labels(&["name", "owner", "plain"]),
+        );
+    }
+
+    #[test]
+    fn match_completion_excludes_other_named_arms() {
+        for arm in ["|", "So|me => {}"] {
+            let source = format!(
+                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card {{ match result {{ None => {{}}, {arm} }} }}`)"
+            );
+            assert_eq!(labels_at(source.as_str()), labels(&["Some"]));
+        }
+    }
+
+    #[test]
+    fn match_completion_stops_after_a_wildcard() {
+        assert_eq!(
+            labels_at(
+                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card { match result { _ => {}, | } }`)"
+            ),
+            labels(&[]),
         );
     }
 
