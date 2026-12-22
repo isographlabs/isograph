@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::path::Path;
 
@@ -434,11 +434,13 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
     scan: DiskScanEvent,
 ) -> Result<Vec<IsographEffect>, DiskChangedPathError> {
     let db = &mut state.db;
-    let root = scan
-        .complete_subtree
-        .as_deref()
-        .map(|path| relative_path_to_source_file(db, path))
-        .transpose()?;
+    let roots = scan
+        .complete_subtrees
+        .into_iter()
+        .map(|path| {
+            relative_path_to_source_file(db, path.reference()).map(|root| root.as_ref().to_owned())
+        })
+        .collect::<Result<BTreeSet<_>, _>>()?;
     let files = scan
         .files
         .into_iter()
@@ -451,16 +453,22 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
             (relative, updated).wrap_ok()
         })
         .collect::<Result<BTreeMap<_, _>, DiskChangedPathError>>()?;
-    let removed = match root {
-        Some(root) => db
-            .get_disk_file_map()
+    let removed = if roots.is_empty() {
+        Vec::new()
+    } else {
+        db.get_disk_file_map()
             .tracked()
             .0
             .keys()
             .copied()
-            .filter(|path| path.as_ref().starts_with(root.as_ref()) && !files.contains_key(path))
-            .collect::<Vec<_>>(),
-        None => Vec::new(),
+            .filter(|path| {
+                !files.contains_key(path)
+                    && path
+                        .as_ref()
+                        .ancestors()
+                        .any(|ancestor| roots.contains(ancestor))
+            })
+            .collect::<Vec<_>>()
     };
     let mut writes = files
         .into_iter()

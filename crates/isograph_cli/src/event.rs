@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use isograph_compiler::ClientId;
@@ -150,10 +151,10 @@ pub enum IsographEvent {
     Timer(freddie_timer::TimerFired<TimerPayload>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct DiskScanEvent {
     /// Only a complete walk proves that unlisted files disappeared.
-    pub complete_subtree: Option<PathBuf>,
+    pub complete_subtrees: BTreeSet<PathBuf>,
     /// A file we could list but not read has no new text.
     pub files: Vec<(PathBuf, Option<String>)>,
 }

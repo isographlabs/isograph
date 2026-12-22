@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
@@ -47,7 +48,7 @@ async fn serve<TProfile: CompilationProfile>(
 ) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
-    let (watch_tx, watch_rx) = unbounded_channel::<Vec<SourceFileEvent>>();
+    let (watch_tx, watch_rx) = unbounded_channel();
     let listener = match tokio::net::TcpListener::bind(std::net::SocketAddr::from((
         std::net::Ipv4Addr::LOCALHOST,
         0,
@@ -110,7 +111,7 @@ async fn serve<TProfile: CompilationProfile>(
     };
     let (_watcher, boot) = match started {
         Some(crate::watch::StartedWatcher { watcher, boot }) => (watcher.wrap_some(), boot),
-        None => (None, Vec::new()),
+        None => (None, BTreeMap::new()),
     };
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind these events.
@@ -182,7 +183,7 @@ async fn serve<TProfile: CompilationProfile>(
 }
 
 async fn run_filesystem_watcher<TProfile: CompilationProfile>(
-    mut watch_rx: UnboundedReceiver<Vec<SourceFileEvent>>,
+    mut watch_rx: UnboundedReceiver<BTreeMap<PathBuf, SourceFileEvent>>,
     event_tx: UnboundedSender<IsographEvent>,
     config_directory: PathBuf,
     config_path: PathBuf,
