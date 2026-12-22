@@ -165,7 +165,7 @@ pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
-    cursor.consume_group_if(GroupKind::Brace, |cursor, children| {
+    cursor.consume_group_if(GroupKind::SelectionSet, |cursor, children| {
         SelectionSet(children.item.parse_chunks_with_continuation(
             cursor,
             Expectation::Separator(BracketKind::Brace),

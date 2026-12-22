@@ -192,8 +192,7 @@ mod tests {
           name
         }
       }
-      _ => {
-      }
+      _ => {}
     }
   }
 "
@@ -201,8 +200,12 @@ mod tests {
     }
 
     #[test]
-    fn empty_braces_break() {
-        assert_eq!(formatted("field Query.x {}"), "\n  field Query.x {\n  }\n");
+    fn empty_selection_sets_stay_inline() {
+        assert_eq!(formatted("field Query.x {}"), "\n  field Query.x {}\n");
+        assert_eq!(
+            formatted("field Query.x { user { as None {\n } } }"),
+            "\n  field Query.x {\n    user {\n      as None {}\n    }\n  }\n"
+        );
     }
 
     #[test]

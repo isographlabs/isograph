@@ -41,17 +41,21 @@ pub(crate) enum GroupKind {
     Bracket,
     Angle,
     Brace,
+    SelectionSet,
     Record,
 }
 
 impl GroupKind {
-    fn delimiters(self) -> (BracketKind, IsographSemanticToken, Group) {
+    fn delimiters(self, children: &ChunkedLevel) -> (BracketKind, IsographSemanticToken, Group) {
         use IsographSemanticToken as Token;
         match self {
             Self::Parenthesis => (BracketKind::Parenthesis, Token::Parenthesis, Group::Compact),
             Self::Bracket => (BracketKind::Bracket, Token::Bracket, Group::Compact),
             Self::Angle => (BracketKind::Angle, Token::AngleBracket, Group::Inline),
-            Self::Brace => (BracketKind::Brace, Token::Brace, Group::Block),
+            Self::SelectionSet if children.0.is_empty() => {
+                (BracketKind::Brace, Token::Brace, Group::Padded)
+            }
+            Self::Brace | Self::SelectionSet => (BracketKind::Brace, Token::Brace, Group::Block),
             Self::Record => (BracketKind::Brace, Token::Brace, Group::Padded),
         }
     }
@@ -231,29 +235,30 @@ impl<'a> ItemCursor<'a> {
     ) -> Option<WithSpan<R>> {
         let peek = self.peek()?;
         let item = peek.view();
-        let (kind, token, style) = kind.delimiters();
-        match item.item.reference() {
-            ChunkContentItem::Group(group) if group.opening.item.0 == kind => {
-                let location = item.location;
-                let children = group.children.reference();
-                peek.advance();
-                self.tokens.push(RecordedToken::with_layout(
-                    token,
-                    group.opening.location,
-                    Layout::Open(style),
-                ));
-                let inside = parse_inside(self, children);
-                if let Some(closing) = group.closing {
-                    self.tokens.push(RecordedToken::with_layout(
-                        token,
-                        closing.location,
-                        Layout::Close,
-                    ));
-                }
-                inside.with_span(location).wrap_some()
-            }
-            _ => None,
+        let ChunkContentItem::Group(group) = item.item.reference() else {
+            return None;
+        };
+        let (kind, token, style) = kind.delimiters(group.children.item.reference());
+        if group.opening.item.0 != kind {
+            return None;
         }
+        let location = item.location;
+        let children = group.children.reference();
+        peek.advance();
+        self.tokens.push(RecordedToken::with_layout(
+            token,
+            group.opening.location,
+            Layout::Open(style),
+        ));
+        let inside = parse_inside(self, children);
+        if let Some(closing) = group.closing {
+            self.tokens.push(RecordedToken::with_layout(
+                token,
+                closing.location,
+                Layout::Close,
+            ));
+        }
+        inside.with_span(location).wrap_some()
     }
 
     pub(crate) fn report_error(&mut self, error: WithSpan<AstError>) {
