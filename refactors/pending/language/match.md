@@ -118,6 +118,8 @@ field Root.Activity {
 
 The compiler checks the wildcard selection against an unconstrained `T`. Both `User` and `Project` can supply `T.describe`. A field declared separately on each type requires named arms, even if both declarations have the same name. If the wildcard covers a unit variant, only `_ => {}` is valid because that variant has no payload.
 
+The compiler and editor resolve the wildcard as an ordinary rigid type parameter. The internal description `the wildcard payload` contains spaces, so it can never shadow a type parameter that the user declared. For example, in a field with parameter `T`, a variable of type `T` cannot supply an argument of the wildcard payload type. Each selection has one parent. Entering another wildcard replaces that parent. No argument can refer to an enclosing wildcard.
+
 The compiler expands `_` into the remaining arms before planning. The reader gets the original tag, such as `Event.Moved`. With `_ => {}`, a payload variant yields `{}` and a unit variant yields `null`. Adding a payload variant keeps the example valid. Adding a unit variant requires another explicit arm.
 
 ## What do two readers share?
