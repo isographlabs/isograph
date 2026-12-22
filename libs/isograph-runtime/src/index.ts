@@ -5,6 +5,7 @@ export {
   type ExecutionPlan,
   type NestedPlan,
   type SelectionName,
+  selectVariant,
 } from './executionPlan';
 export {
   getPromiseState,
