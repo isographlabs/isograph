@@ -6,21 +6,23 @@ module.exports = ({ typescript: ts }) => {
     create({ languageService }) {
       /** @type {import('typescript').LanguageService} */
       const service = Object.create(languageService);
+      service.findReferences = (fileName, position) => {
+        if (isoLiteralAt(languageService, fileName, position) != null) {
+          return [];
+        }
+        return languageService.findReferences(fileName, position);
+      };
       service.getDocumentHighlights = (fileName, position, filesToSearch) => {
-        const program = languageService.getProgram();
-        const source = program?.getSourceFile(fileName);
-        if (program != null && source != null) {
-          const literal = isoLiteralAt(program, source, position);
-          if (literal != null) {
-            const textSpan = tokenAt(literal, source, position);
-            if (textSpan == null) return [];
-            return [
-              {
-                fileName,
-                highlightSpans: [{ textSpan, kind: ts.HighlightSpanKind.none }],
-              },
-            ];
-          }
+        const literal = isoLiteralAt(languageService, fileName, position);
+        if (literal != null) {
+          const textSpan = tokenAt(literal, position);
+          if (textSpan == null) return [];
+          return [
+            {
+              fileName,
+              highlightSpans: [{ textSpan, kind: ts.HighlightSpanKind.none }],
+            },
+          ];
         }
         return languageService.getDocumentHighlights(
           fileName,
@@ -33,16 +35,20 @@ module.exports = ({ typescript: ts }) => {
   };
 
   /**
-   * @param {import('typescript').Program} program
-   * @param {import('typescript').SourceFile} source
+   * @param {import('typescript').LanguageService} languageService
+   * @param {string} fileName
    * @param {number} position
    */
-  function isoLiteralAt(program, source, position) {
+  function isoLiteralAt(languageService, fileName, position) {
+    const program = languageService.getProgram();
+    const source = program?.getSourceFile(fileName);
+    if (program == null || source == null) return;
+
     /**
      * @param {import('typescript').Node} node
      * @returns {import('typescript').NoSubstitutionTemplateLiteral | undefined}
      */
-    function visit(node) {
+    const visit = (node) => {
       if (position < node.pos || position >= node.end) return;
       if (!ts.isNoSubstitutionTemplateLiteral(node)) {
         return ts.forEachChild(node, visit);
@@ -78,16 +84,16 @@ module.exports = ({ typescript: ts }) => {
       ) {
         return node;
       }
-    }
+    };
     return visit(source);
   }
 
   /**
    * @param {import('typescript').NoSubstitutionTemplateLiteral} literal
-   * @param {import('typescript').SourceFile} source
    * @param {number} position
    */
-  function tokenAt(literal, source, position) {
+  function tokenAt(literal, position) {
+    const source = literal.getSourceFile();
     const first = literal.getStart(source) + 1;
     const end = literal.end - (literal.isUnterminated === true ? 0 : 1);
     if (position < first || position >= end) return;
