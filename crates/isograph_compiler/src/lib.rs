@@ -24,7 +24,7 @@ mod validation;
 
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use compiler_errors::{
-    CompilerError, FileDiagnostic, ProfileCompilerError, compiler_errors_in_file,
+    CompilerError, FileDiagnostic, ProfileCompilerError, QuickFix, compiler_errors_in_file,
 };
 pub use database::{
     ClientId, CompilerConfig, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey,

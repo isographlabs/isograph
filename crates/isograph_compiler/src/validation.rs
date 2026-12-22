@@ -1,3 +1,7 @@
+mod extra_arguments;
+
+pub use extra_arguments::TooManyFieldArguments;
+
 pub use iso_value_check::{
     Constructor, ConstructorShapeMismatch, LiteralMismatch, NameMismatch, QualifiedVariant,
     WrittenTypeMismatch, WrittenValueType,
@@ -20,6 +24,7 @@ use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
+use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{field_header_check, field_parameters};
 use crate::resolve_selection::{entrypoint_resolution, field_key, resolve_selection};
@@ -154,14 +159,6 @@ pub struct DuplicateArgumentDefinition {
     pub variable: VariableName,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Too many arguments for `{field}`. Expected {declared}, got {passed}.")]
-pub struct TooManyFieldArguments {
-    pub field: SelectableKey,
-    pub declared: usize,
-    pub passed: usize,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("Wrong number of arguments for `{field}`. Expected {declared}, got {passed}.")]
 pub struct ArgumentCountError {
@@ -208,36 +205,37 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
-        .flat_map(|(extraction, parsed)| {
-            let start = extraction.iso_literal_start_index;
-            let errors: ValidationErrors<'_> = match extraction.declaration(parsed) {
-                Err(error) => std::iter::once(error.map(ValidationError::Standalone)).boxed(),
+        .flat_map(|(extraction, parsed)| -> ValidationErrors<'_> {
+            let site = LiteralSite {
+                path,
+                span: extraction.span(),
+            };
+            match extraction.declaration(parsed) {
+                Err(error) => {
+                    std::iter::once(site.diagnostic(error.map(ValidationError::Standalone))).boxed()
+                }
                 Ok(None) => std::iter::empty().boxed(),
                 Ok(Some(item)) => {
-                    let site = LiteralSite {
-                        path,
-                        literal_start: start,
-                    };
                     item_validation_errors(db, client, site, item, parsed.errors.as_slice())
                 }
-            };
-            errors.map(move |error| {
-                error
-                    .map_location(|location| LiteralSpan(location).in_file(start))
-                    .to()
-            })
+            }
         })
         .collect::<Vec<_>>()
         .wrap_some()
 }
 
-type ValidationErrors<'a> = Box<dyn Iterator<Item = WithSpan<ValidationError>> + 'a>;
+type ValidationErrors<'a> = Box<dyn Iterator<Item = FileDiagnostic<ValidationError>> + 'a>;
 
-/// The literal that holds an item.
-#[derive(Clone, Copy)]
-struct LiteralSite {
-    path: RelativePathToSourceFile,
-    literal_start: IsoLiteralStartIndex,
+impl LiteralSite {
+    fn start(self) -> IsoLiteralStartIndex {
+        IsoLiteralStartIndex(self.span.0.start as usize)
+    }
+
+    fn diagnostic(self, error: WithSpan<ValidationError>) -> FileDiagnostic<ValidationError> {
+        error
+            .map_location(|location| LiteralSpan(location).in_file(self.start()))
+            .to()
+    }
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
@@ -265,13 +263,17 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
+                .map(move |error| site.diagnostic(error))
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_errors(db, client, site, declaration, parse_errors)
-                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
-                    declaration.directive_set.as_ref(),
-                ))
+                .chain(
+                    directive_set_error::<SelectableDeclarationDirectiveSet>(
+                        declaration.directive_set.as_ref(),
+                    )
+                    .map(|error| site.diagnostic(error)),
+                )
                 .boxed()
         }
         IsoLiteralItem::Entrypoint(declaration) => {
@@ -284,6 +286,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
+                .map(move |error| site.diagnostic(error))
                 .boxed()
         }
     }
@@ -311,7 +314,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     site: LiteralSite,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
-    let location = DefinitionLocation::of_name(site.path, site.literal_start, name.location);
+    let location = DefinitionLocation::of_name(site.path, site.start(), name.location);
     (entity_named(db, client, name.item.0)
         .as_ref()
         .ok()?
@@ -330,39 +333,43 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     site: LiteralSite,
     declaration: &SelectableDeclaration,
     parse_errors: &[WithSpan<ParseError>],
-) -> impl Iterator<Item = WithSpan<ValidationError>> {
+) -> impl Iterator<Item = FileDiagnostic<ValidationError>> {
     let mut problems = Vec::new();
     let parent = field_header_check(db, client, declaration, parse_errors, &mut |error| {
-        problems.push(error);
+        problems.push(site.diagnostic(error));
     });
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
         |parent| field_key(name, parent),
     );
-    let location =
-        DefinitionLocation::of_name(site.path, site.literal_start, declaration.name.location);
+    let location = DefinitionLocation::of_name(site.path, site.start(), declaration.name.location);
     let candidate = fields_named(db, client, name)
         .iter()
         .find(|candidate| candidate.definition == location)
         .and_then(|field| field.parent.as_ref().ok());
     if let Some(candidate) = candidate {
         problems.extend(candidate.overlaps.iter().cloned().map(|overlap| {
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(overlap))
-                .with_span(declaration.name.location)
+            site.diagnostic(
+                ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(overlap))
+                    .with_span(declaration.name.location),
+            )
         }));
     }
-    problems.extend(duplicate_argument_definition_errors(
-        key,
-        declaration.variable_definitions.as_ref(),
-    ));
-    problems.extend(literal_argument_name_errors(
-        declaration.variable_definitions.as_ref(),
-    ));
+    problems.extend(
+        duplicate_argument_definition_errors(key, declaration.variable_definitions.as_ref())
+            .map(|error| site.diagnostic(error)),
+    );
+    problems.extend(
+        literal_argument_name_errors(declaration.variable_definitions.as_ref())
+            .map(|error| site.diagnostic(error)),
+    );
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
-    problems.extend(selection_syntax_errors(selection_set.item.reference()));
+    problems.extend(
+        selection_syntax_errors(selection_set.item.reference()).map(|error| site.diagnostic(error)),
+    );
     if let Some(parent) = parent {
         let parameters = field_parameters(declaration);
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
@@ -378,6 +385,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         validate_selection_set(
             db,
             client,
+            site,
             scope,
             parent.reference(),
             selection_set.item.reference(),
@@ -428,7 +436,9 @@ pub fn variable_name_error(name: VariableName) -> Option<ValidationError> {
         .map(|()| ValidationError::LiteralArgumentName)
 }
 
-fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErrors<'a> {
+fn selection_syntax_errors(
+    selection_set: &SelectionSet,
+) -> Box<dyn Iterator<Item = WithSpan<ValidationError>> + '_> {
     let selections = || items_that_parsed(selection_set.0.reference());
     let duplicates = selections()
         .scan(BTreeSet::new(), |seen, selection| {
@@ -462,18 +472,23 @@ fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErr
 fn validate_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    site: LiteralSite,
     scope: Scope<'_>,
     parent: &IsoType,
     selection_set: &SelectionSet,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
 ) {
-    items_that_parsed(selection_set.0.reference()).for_each(|item| {
-        let selection = match item.item.reference() {
+    let parsed = selection_set
+        .0
+        .iter()
+        .filter_map(|slot| slot.item.as_ref().ok());
+    parsed.for_each(|slot| {
+        let selection = match slot.item.item.reference() {
             SelectionItem::Field(field) => field,
             SelectionItem::Variant(variant) => {
                 let name = variant.name;
                 match crate::resolve_selection::resolve_variant(db, client, parent, name.item.0) {
-                    Err(error) => report(error.with_span(name.location)),
+                    Err(error) => report(site.diagnostic(error.with_span(name.location))),
                     Ok((_, payload)) => {
                         let Ok(nested) = variant.selection_set.as_ref() else {
                             return;
@@ -482,6 +497,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                             Some(target) => validate_selection_set(
                                 db,
                                 client,
+                                site,
                                 scope,
                                 target.reference(),
                                 nested.item.reference(),
@@ -489,8 +505,10 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                             ),
                             None if nested.item.0.is_empty() => {}
                             None => report(
-                                ValidationError::UnitVariantSelection(name.item.0)
-                                    .with_span(nested.location),
+                                site.diagnostic(
+                                    ValidationError::UnitVariantSelection(name.item.0)
+                                        .with_span(nested.location),
+                                ),
                             ),
                         }
                     }
@@ -505,10 +523,11 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             parent,
             selection,
             scope.parse_errors,
-            report,
+            &mut |error| report(site.diagnostic(error)),
         ) else {
             return;
         };
+        let complete_selection = slot.extra.is_none().to_option().map(|()| selection);
         check_arguments(
             db,
             client,
@@ -516,21 +535,30 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             resolved.field,
             resolved.parameters.as_slice(),
             selection,
-            report,
+            &mut site.argument_diagnostics(
+                db,
+                client,
+                complete_selection.and_then(|field| field.arguments.as_ref()),
+                scope.parse_errors,
+                report,
+            ),
         );
         if let Some(nested) = selection.selection_set.as_ref()
             && let Ok(record) = resolved.record
         {
             match record {
                 None => report(
-                    ValidationError::SelectionSetOnFieldWithoutTarget(
-                        SelectionSetOnFieldWithoutTargetError(resolved.field),
-                    )
-                    .with_span(nested.location),
+                    site.diagnostic(
+                        ValidationError::SelectionSetOnFieldWithoutTarget(
+                            SelectionSetOnFieldWithoutTargetError(resolved.field),
+                        )
+                        .with_span(nested.location),
+                    ),
                 ),
                 Some(target) => validate_selection_set(
                     db,
                     client,
+                    site,
                     scope,
                     target.reference(),
                     nested.item.reference(),

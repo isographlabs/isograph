@@ -1,4 +1,5 @@
 use common_lang_types::RelativePathToSourceFile;
+use intern::string_key::StringKey;
 use isograph_parser::ParseError;
 use pico_macros::memo;
 use prelude::Postfix;
@@ -9,7 +10,23 @@ use crate::{
     iso_literal_validation_errors_in_file, plan_errors_in_file,
 };
 
-pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
+pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan, QuickFix>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QuickFix {
+    pub title: StringKey,
+    pub(crate) span: FileSpan,
+    pub replacement: StringKey,
+    pub(crate) call: LiteralSite,
+    pub(crate) declaration: LiteralSite,
+}
+
+/// The literal that holds an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LiteralSite {
+    pub(crate) path: RelativePathToSourceFile,
+    pub(crate) span: FileSpan,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CompilerError<THostError: std::fmt::Display> {
