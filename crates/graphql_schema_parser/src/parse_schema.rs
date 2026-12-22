@@ -296,16 +296,13 @@ fn parse_separated_nonempty<T>(
     mut parse_item: impl FnMut(&mut TokenCursor<'_>) -> Result<WithSpan<T>, WithSpan<ParseError>>,
 ) -> Result<Vec<WithSpan<T>>, WithSpan<ParseError>> {
     cursor.consume_token_if(separator);
-    let mut items = parse_item(cursor)?.wrap_vec();
-    items.extend(
-        std::iter::from_fn(|| {
+    std::iter::once(parse_item(cursor))
+        .chain(std::iter::from_fn(|| {
             cursor
                 .consume_token_if(separator)
                 .map(|_| parse_item(cursor))
-        })
-        .collect::<Result<Vec<_>, _>>()?,
-    );
-    items.wrap_ok()
+        }))
+        .collect()
 }
 
 fn parse_union_type_definition(
@@ -748,26 +745,32 @@ fn parse_nonempty_group_after_open<T>(
     close: GraphQLTokenKind,
     mut parse_item: impl FnMut(&mut TokenCursor<'_>) -> Result<WithSpan<T>, WithSpan<ParseError>>,
 ) -> Result<Vec<WithSpan<T>>, WithSpan<ParseError>> {
-    let mut items = parse_item(cursor)?.wrap_vec();
-    items.extend(parse_group_after_open(cursor, close, parse_item)?);
-    items.wrap_ok()
+    let first = parse_item(cursor)?;
+    finish_group(cursor, close, parse_item, first.wrap_vec())
 }
 
 /// Parses `item* close` after `open` has been consumed.
 pub(crate) fn parse_group_after_open<T>(
     cursor: &mut TokenCursor<'_>,
     close: GraphQLTokenKind,
-    mut parse_item: impl FnMut(&mut TokenCursor<'_>) -> Result<WithSpan<T>, WithSpan<ParseError>>,
+    parse_item: impl FnMut(&mut TokenCursor<'_>) -> Result<WithSpan<T>, WithSpan<ParseError>>,
 ) -> Result<Vec<WithSpan<T>>, WithSpan<ParseError>> {
-    std::iter::from_fn(|| match cursor.consume_token_if(close) {
-        Some(_) => None,
-        None if cursor.at_end() => cursor
-            .expected(Expectation::Token(close))
-            .wrap_err()
-            .wrap_some(),
-        None => parse_item(cursor).wrap_some(),
-    })
-    .collect()
+    finish_group(cursor, close, parse_item, Vec::new())
+}
+
+fn finish_group<T>(
+    cursor: &mut TokenCursor<'_>,
+    close: GraphQLTokenKind,
+    mut parse_item: impl FnMut(&mut TokenCursor<'_>) -> Result<WithSpan<T>, WithSpan<ParseError>>,
+    mut items: Vec<WithSpan<T>>,
+) -> Result<Vec<WithSpan<T>>, WithSpan<ParseError>> {
+    while cursor.consume_token_if(close).is_none() {
+        if cursor.at_end() {
+            return cursor.expected(Expectation::Token(close)).wrap_err();
+        }
+        items.push(parse_item(cursor)?);
+    }
+    items.wrap_ok()
 }
 
 #[cfg(test)]
