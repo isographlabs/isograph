@@ -205,3 +205,14 @@ fn a_selection_does_not_infer_type_arguments_from_values() {
             if name == "use" && error.declared == 1 && error.passed == 0
     ));
 }
+
+#[test]
+fn a_duplicate_argument_reports_its_own_type_error_without_changing_the_first_definition() {
+    let db = db_with_fixture(
+        "iso(`field String.use(n: Number, n: Missing)`) iso(`field String.page { use(1) }`)",
+    );
+    assert!(matches!(fixture_errors(db.reference()).as_slice(), [
+        (name, ValidationError::DuplicateArgumentDefinition(_)),
+        (ty, ValidationError::UnknownEntity(_)),
+    ] if name == "n" && ty == "Missing"));
+}

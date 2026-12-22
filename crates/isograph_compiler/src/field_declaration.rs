@@ -351,7 +351,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     declaration: &SelectableDeclaration,
     errors: &[WithSpan<ParseError>],
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<IsoType> {
+) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();
     parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
@@ -391,7 +391,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
             let _ = resolve_field_type(db, client, scope.as_slice(), parsed, report);
         });
     });
-    parent
+    (parent, scope)
 }
 
 /// Returns the first argument definition of each name of

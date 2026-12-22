@@ -21,7 +21,8 @@ use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
     IsographResolutionNode as Node, MatchArms, ParsedIsoLiteral, SelectableDeclaration,
-    SelectionBody, SelectionItem, SelectionSet, VariableDeclarationList, items_that_parsed,
+    SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, VariableDeclarationList,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -30,11 +31,12 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
+use crate::declaration::check_parsed_annotations;
 use crate::directive_set::DirectiveSetError;
-use crate::field_declaration::{field_header_check, field_parameters};
+use crate::field_declaration::field_header_check;
 use crate::resolve_selection::{
-    entrypoint_resolution, enum_variants, field_key, resolve_selection, resolve_variant,
-    wildcard_payload,
+    entrypoint_resolution, enum_variants, field_key, resolve_field_type, resolve_selection,
+    resolve_variant, wildcard_payload,
 };
 use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, SourceIsoLiteralItem, entity_named,
@@ -379,9 +381,10 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = FileDiagnostic<ValidationError>> {
     let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
-    let parent = field_header_check(db, client, declaration, parse_errors, &mut |error| {
-        problems.push(site.diagnostic(error));
-    });
+    let (parent, parameters) =
+        field_header_check(db, client, declaration, parse_errors, &mut |error| {
+            problems.push(site.diagnostic(error));
+        });
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
@@ -400,9 +403,16 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             )
         }));
     }
-    problems.extend(
-        duplicate_argument_definition_errors(key, declaration.variable_definitions.as_ref())
-            .map(|error| site.diagnostic(error)),
+    duplicate_argument_definition_errors(key, declaration.variable_definitions.as_ref()).for_each(
+        |(error, annotation)| {
+            problems.push(site.diagnostic(error));
+            check_parsed_annotations(annotation, parse_errors, &mut |parsed| {
+                let _ =
+                    resolve_field_type(db, client, parameters.as_slice(), parsed, &mut |error| {
+                        problems.push(site.diagnostic(error));
+                    });
+            });
+        },
     );
     problems.extend(
         literal_argument_name_errors(declaration.variable_definitions.as_ref())
@@ -413,7 +423,6 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     };
     selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
     if let Some(parent) = parent {
-        let parameters = field_parameters(declaration);
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
             field_scope(db, client, key, site, parameters.as_slice(), parse_errors)
         } else {
@@ -440,24 +449,25 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
 fn duplicate_argument_definition_errors(
     field: SelectableKey,
     variables: Option<&WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
+) -> impl Iterator<Item = (WithSpan<ValidationError>, &WithSpan<TypeAnnotation>)> {
+    let mut seen = BTreeSet::new();
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .scan(BTreeSet::new(), move |seen, variable| {
+        .filter_map(move |variable| {
             let name = variable.item.name.reference();
-            insert_into_set_if_unique(seen, name.item.0)
-                .err()
-                .map(|DuplicateKey(variable)| {
-                    ValidationError::DuplicateArgumentDefinition(DuplicateArgumentDefinition {
-                        field,
-                        variable,
-                    })
-                    .with_span(name.location)
-                })
+            let DuplicateKey(duplicate) =
+                insert_into_set_if_unique(&mut seen, name.item.0).err()?;
+            let error = ValidationError::DuplicateArgumentDefinition(DuplicateArgumentDefinition {
+                field,
+                variable: duplicate,
+            });
+            (
+                error.with_span(name.location),
+                variable.item.type_.reference(),
+            )
                 .wrap_some()
         })
-        .flatten()
 }
 
 fn literal_argument_name_errors(
