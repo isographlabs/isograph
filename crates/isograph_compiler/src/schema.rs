@@ -954,6 +954,40 @@ mod tests {
     }
 
     #[test]
+    fn an_unclosed_standalone_body_preserves_the_next_definition_location() {
+        let text = "enum State {\n  Open \"été\"\nstruct Cursor(String)";
+        let db = db_with(&[("types.iso", text)]);
+        let definition = entity_definitions(db.reference(), CLIENT, "Cursor".intern().to())
+            .next()
+            .and_then(|entity| entity.definition)
+            .expect("the file declares Cursor after the unclosed enum");
+        assert_eq!(&text[definition.span.0.as_usize_range()], "Cursor");
+    }
+
+    #[test]
+    fn a_standalone_opaque_entity_reports_its_keyword_and_defines_no_type() {
+        let text = "struct Cursor(String)\nentity User";
+        let db = db_with(&[("types.iso", text)]);
+        let errors = crate::iso_literal_validation_errors_in_file(
+            db.reference(),
+            CLIENT,
+            "types.iso".intern().to(),
+        )
+        .as_deref()
+        .expect("the fixture includes types.iso");
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].item,
+            crate::ValidationError::Standalone(crate::StandaloneDeclarationError::Entity)
+        );
+        assert_eq!(&text[errors[0].location.0.as_usize_range()], "entity");
+        assert_eq!(
+            entity_definitions(db.reference(), CLIENT, "User".intern().to()).next(),
+            None
+        );
+    }
+
+    #[test]
     fn the_definitions_of_an_entity_in_one_file_are_in_position_order() {
         let text = "iso(`entity Query`) iso(`entity Query`)";
         let db = db_with(&[("src/a.ts", text)]);
