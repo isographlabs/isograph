@@ -19,7 +19,6 @@ colored = { workspace = true }
 lazy_static = { workspace = true }
 notify = { workspace = true }
 notify-debouncer-full = { workspace = true }
-pathdiff = { workspace = true }
 pretty-duration = { workspace = true }
 regex = { workspace = true }
 thiserror = { workspace = true }

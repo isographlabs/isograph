@@ -192,15 +192,17 @@ fn handle_update_source_folder<TCompilationProfile: CompilationProfile>(
 
 fn remove_iso_literals_from_folder<TCompilationProfile: CompilationProfile>(
     db: &mut IsographDatabase<TCompilationProfile>,
-    folder: &PathBuf,
+    folder: &Path,
 ) {
-    let current_working_directory = db.get_current_working_directory();
-    let relative_path =
-        pathdiff::diff_paths(folder, PathBuf::from(current_working_directory.lookup()))
-            .expect("Expected path to be diffable")
-            .to_string_lossy()
-            .to_string();
-    db.remove_iso_literals_from_path(&relative_path);
+    // Only UTF-8 paths can be prefixes of stored source paths.
+    if folder.to_str().is_none() {
+        return;
+    }
+    let relative_path = relative_path_from_absolute_and_working_directory(
+        db.get_current_working_directory(),
+        folder,
+    );
+    db.remove_iso_literals_from_path(relative_path.lookup());
 }
 
 fn read_schema<TCompilationProfile: CompilationProfile>(

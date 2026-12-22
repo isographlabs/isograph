@@ -1643,7 +1643,6 @@ dependencies = [
  "lazy_static",
  "notify",
  "notify-debouncer-full",
- "pathdiff",
  "pico",
  "pico_macros",
  "prelude",
