@@ -60,6 +60,7 @@ pub(crate) fn render<'a>(
     mut tokens: impl Iterator<Item = (Layout, &'a str)> + Clone,
     width: usize,
     line_ending: LineEnding,
+    initial_indent: &str,
 ) -> String {
     let newline = match line_ending {
         LineEnding::Lf => "\n",
@@ -81,6 +82,7 @@ pub(crate) fn render<'a>(
             Gap::Inline(separator) => out.push_str(separator),
             Gap::Line => {
                 out.push_str(newline);
+                out.push_str(initial_indent);
                 (0..indent).for_each(|_| out.push_str("  "));
             }
         }
@@ -103,6 +105,7 @@ pub(crate) fn render<'a>(
         previous = layout;
     }
     out.push_str(newline);
+    out.push_str(initial_indent);
     out
 }
 
@@ -123,7 +126,8 @@ fn fits<'a>(
         .rev()
         .take(width + 1)
         .take_while(|c| !matches!(c, '\r' | '\n'))
-        .count();
+        .map(char_width)
+        .sum::<usize>();
     let mut previous = Layout::Open(first);
     let depth = groups.len();
     groups.push(first);
@@ -143,9 +147,10 @@ fn fits<'a>(
             Gap::Line => break true,
         }
         if let Some((prefix, _)) = text.split_once(['\r', '\n']) {
-            break groups.len() == depth && column + prefix.chars().count() <= width;
+            break groups.len() == depth
+                && column + prefix.chars().map(char_width).sum::<usize>() <= width;
         }
-        column += text.chars().count();
+        column += text.chars().map(char_width).sum::<usize>();
         if column > width {
             break false;
         }
@@ -167,4 +172,8 @@ fn fits<'a>(
     };
     groups.truncate(depth);
     fits
+}
+
+fn char_width(c: char) -> usize {
+    if c == '\t' { 2 } else { 1 }
 }

@@ -2,9 +2,11 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use isograph_compiler::{CompilationProfile, HostLanguage, IsoLiteralStartIndex, LiteralSpan};
+use isograph_compiler::{
+    CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, LiteralSpan,
+};
 use isograph_lsp::LineIndex;
-use isograph_parser::{LineEnding, format_recorded, parse_iso_literal};
+use isograph_parser::{LineEnding, RecordedToken, format_recorded, parse_iso_literal};
 use prelude::Postfix;
 use tempfile::NamedTempFile;
 
@@ -97,7 +99,7 @@ fn format_file<TProfile: CompilationProfile>(
     let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
         .inspect_err(|error| report(format!("{}: {}", path.display(), error.0.message)))
         .ok()?;
-    let line_ending = LineEnding::of_file(contents);
+    let mut format_literal = literal_formatter(contents);
     let mut index = None;
     let mut out = String::new();
     let mut cursor = 0;
@@ -120,7 +122,7 @@ fn format_file<TProfile: CompilationProfile>(
             });
             continue;
         }
-        let formatted = format_recorded(text, parsed.tokens.as_slice(), line_ending);
+        let formatted = format_literal(span, parsed.tokens.as_slice());
         if formatted != text {
             out.push_str(&contents[cursor..range.start]);
             out.push_str(formatted.as_str());
@@ -132,6 +134,32 @@ fn format_file<TProfile: CompilationProfile>(
     }
     out.push_str(&contents[cursor..]);
     out.wrap_some()
+}
+
+/// Formats literals in source order. When two calls share a line, the second
+/// inherits the first call's indentation even if its closing quote moved.
+pub(crate) fn literal_formatter(
+    contents: &str,
+) -> impl FnMut(FileSpan, &[RecordedToken]) -> String {
+    let line_ending = LineEnding::of_file(contents);
+    let mut previous_end = 0;
+    let mut indent = leading_indent(contents.strip_prefix('\u{feff}').unwrap_or(contents));
+    move |span, tokens| {
+        let range = span.0.as_usize_range();
+        let between = &contents[previous_end..range.start];
+        if let Some((_, line)) = between.rsplit_once(['\r', '\n']) {
+            indent = leading_indent(line);
+        }
+        previous_end = range.end;
+        format_recorded(&contents[range], tokens, line_ending, indent)
+    }
+}
+
+fn leading_indent(line: &str) -> &str {
+    let end = line
+        .find(|c| !matches!(c, ' ' | '\t'))
+        .unwrap_or(line.len());
+    &line[..end]
 }
 
 fn write_file(path: &Path, original: &str, formatted: &str) -> io::Result<()> {

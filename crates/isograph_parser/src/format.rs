@@ -98,14 +98,19 @@ fn push_angle_list<T>(
     text.push('>');
 }
 
-pub fn format_recorded(text: &str, tokens: &[RecordedToken], line_ending: LineEnding) -> String {
+pub fn format_recorded(
+    text: &str,
+    tokens: &[RecordedToken],
+    line_ending: LineEnding,
+    initial_indent: &str,
+) -> String {
     let instructions = tokens.iter().map(|token| {
         let lexeme = token
             .location
             .map_or("", |span| &text[span.as_usize_range()]);
         (token.layout, lexeme)
     });
-    crate::layout::render(instructions, 80, line_ending)
+    crate::layout::render(instructions, 80, line_ending, initial_indent)
 }
 
 #[cfg(test)]
@@ -116,7 +121,7 @@ mod tests {
     fn formatted(text: &str) -> String {
         let parsed = parse_iso_literal(text);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        format_recorded(text, parsed.tokens.as_slice(), LineEnding::Lf)
+        format_recorded(text, parsed.tokens.as_slice(), LineEnding::Lf, "")
     }
 
     #[test]
@@ -248,7 +253,7 @@ mod tests {
 
     #[test]
     fn no_tokens_is_a_newline() {
-        assert_eq!(format_recorded("", &[], LineEnding::Lf), "\n");
+        assert_eq!(format_recorded("", &[], LineEnding::Lf, ""), "\n");
     }
 
     #[test]

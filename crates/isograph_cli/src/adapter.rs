@@ -413,7 +413,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
         Path::new(path.lookup()),
         contents,
     )?;
-    let line_ending = isograph_parser::LineEnding::of_file(contents);
+    let mut format_literal = crate::format::literal_formatter(contents);
     let line_index = isograph_lsp::LineIndex::new(contents);
     ranges
         .into_iter()
@@ -425,11 +425,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
             }
             lsp_types::TextEdit {
                 range: line_index.range(span),
-                new_text: isograph_parser::format_recorded(
-                    text,
-                    parsed.tokens.as_slice(),
-                    line_ending,
-                ),
+                new_text: format_literal(span, parsed.tokens.as_slice()),
             }
             .wrap_some()
         })
