@@ -537,6 +537,10 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         db,
         client,
         field,
+        crate::compiler_errors::LiteralSite {
+            path: literal.path,
+            span: literal.extraction.span(),
+        },
         parameters.as_slice(),
         literal.parsed.errors.as_slice(),
     );

@@ -27,6 +27,23 @@ use crate::{
 
 pub(crate) use crate::field_key::field_key;
 
+pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    parent: &IsoType,
+) -> Result<&'db MemberNames<VariantName, Option<()>>, ValidationError> {
+    let IsoType::Entity(record) = parent else {
+        return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
+    };
+    let named = constructor_shape(db, client, record.name())
+        .as_ref()
+        .map_err(|error| error.validation_error())?;
+    let ConstructorShape::Enum(variants) = named.shape.reference() else {
+        return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
+    };
+    variants.wrap_ok()
+}
+
 pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -45,13 +62,7 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     let Some((declared, crate::MemberType::Variant((_, payload)))) =
         crate::member_type(db, client, member).as_ref()
     else {
-        let named = constructor_shape(db, client, entity)
-            .as_ref()
-            .map_err(|error| error.validation_error())?;
-        let ConstructorShape::Enum(variants) = named.shape.reference() else {
-            return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
-        };
-        if let MemberNames::Complete(names) = variants
+        if let MemberNames::Complete(names) = enum_variants(db, client, parent)?
             && !names.contains_key(variant.reference())
         {
             return ValidationError::UnknownVariant(crate::QualifiedVariant {
