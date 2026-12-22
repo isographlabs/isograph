@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
@@ -220,16 +221,19 @@ enum EvalKind {
 
 struct Executor {
     program: String,
-    prefix: Vec<String>,
+    prefix: Vec<OsString>,
     eval: EvalKind,
 }
 
 impl Executor {
     fn display(&self) -> String {
-        std::iter::once(self.program.as_str())
-            .chain(self.prefix.iter().map(String::as_str))
-            .collect::<Vec<_>>()
-            .join(" ")
+        self.prefix
+            .iter()
+            .fold(self.program.clone(), |mut text, arg| {
+                text.push(' ');
+                text.push_str(arg.to_string_lossy().as_ref());
+                text
+            })
     }
 }
 
@@ -263,7 +267,7 @@ pub enum LoadError {
     Unreadable(ConfigNotReadable),
     #[error("{} is not .json, .js, or .ts", .0.path.display())]
     UnknownSyntax(UnknownSyntax),
-    #[error("no bun, deno, tsx, npx, pnpm, yarn, or node; needed to load {}", .0.path.display())]
+    #[error("loading {} requires bun, deno, node, pnpm, npx, or yarn", .0.path.display())]
     NoJsRuntime(NoJsRuntime),
     #[error("{} failed on {}: {}", .0.program, .0.path.display(), .0.stderr)]
     JsFailed(JsFailed),
@@ -315,7 +319,7 @@ fn first_executor(config: &Path) -> Option<Executor> {
     {
         return Executor {
             program: "node".to_owned(),
-            prefix: tsx.display().to_string().wrap_vec(),
+            prefix: tsx.into_os_string().wrap_vec(),
             eval: EvalKind::DashE,
         }
         .wrap_some();
@@ -323,7 +327,7 @@ fn first_executor(config: &Path) -> Option<Executor> {
     if on_path("pnpm") {
         return Executor {
             program: "pnpm".to_owned(),
-            prefix: vec!["exec".to_owned(), "tsx".to_owned()],
+            prefix: vec!["exec".to(), "tsx".to()],
             eval: EvalKind::DashE,
         }
         .wrap_some();
@@ -331,7 +335,7 @@ fn first_executor(config: &Path) -> Option<Executor> {
     if on_path("npx") {
         return Executor {
             program: "npx".to_owned(),
-            prefix: "tsx".to_owned().wrap_vec(),
+            prefix: "tsx".to::<OsString>().wrap_vec(),
             eval: EvalKind::DashE,
         }
         .wrap_some();
@@ -339,7 +343,7 @@ fn first_executor(config: &Path) -> Option<Executor> {
     if on_path("yarn") {
         return Executor {
             program: "yarn".to_owned(),
-            prefix: vec!["exec".to_owned(), "tsx".to_owned()],
+            prefix: vec!["exec".to(), "tsx".to()],
             eval: EvalKind::DashE,
         }
         .wrap_some();
@@ -389,6 +393,9 @@ pub fn config_json(path: &Path) -> Result<String, LoadError> {
 
 fn run_js(executor: &Executor, path: &Path) -> Result<String, LoadError> {
     let mut command = Command::new(executor.program.reference());
+    if let Some(directory) = path.parent() {
+        command.current_dir(directory);
+    }
     command.args(executor.prefix.reference());
     match executor.eval {
         EvalKind::DashE => {
@@ -397,7 +404,6 @@ fn run_js(executor: &Executor, path: &Path) -> Result<String, LoadError> {
         EvalKind::DenoEval => {
             command
                 .arg("eval")
-                .arg("--allow-read")
                 .arg(DENO_EXPORT_TO_JSON)
                 .arg("--")
                 .arg(path);
