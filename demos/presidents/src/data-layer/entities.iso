@@ -32,8 +32,23 @@ enum TermEnd {
 struct Death {
   date: String
   successorName: Name
+  reason: DeathReason
 }
-"The date of death and the name of the next president."
+"The date and cause of death, and who took office next."
+
+enum DeathReason {
+  Assassination(Name)
+  "For Lincoln, the assassin was John Wilkes Booth."
+  ReportedPneumonia
+  "Harrison’s doctors diagnosed pneumonia. Later researchers dispute the diagnosis."
+  Gastroenteritis
+  "Taylor’s doctors diagnosed acute gastroenteritis. The exact cause remains uncertain."
+  HeartAttack
+  "Doctors who reviewed Harding’s records later suspect a heart attack."
+  CerebralHemorrhage
+  "Roosevelt died at Warm Springs, Georgia, in April 1945."
+}
+"Why the president died in office."
 
 struct Resignation {
   effectiveDate: String

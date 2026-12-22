@@ -2,6 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { brand, type PromiseWrapper, wrapPromise } from '@isograph/runtime';
 import type {
   Death,
+  DeathReason,
   Name,
   PresidentId,
   Resignation,
@@ -61,10 +62,22 @@ export type FakePresident = {
 
 const completed: TermEnd = { kind: 'TermEnd.Completed', value: null };
 
-function diedInOffice(date: string, successorName: string): TermEnd {
+function assassination(assassin: string): DeathReason {
+  return { kind: 'DeathReason.Assassination', value: brand<Name>(assassin) };
+}
+
+function diedInOffice(
+  date: string,
+  successorName: string,
+  reason: DeathReason,
+): TermEnd {
   return {
     kind: 'TermEnd.DiedInOffice',
-    value: brand<Death>({ date, successorName: brand<Name>(successorName) }),
+    value: brand<Death>({
+      date,
+      successorName: brand<Name>(successorName),
+      reason,
+    }),
   };
 }
 
@@ -157,7 +170,10 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1841,
       end: 1841,
-      outcome: diedInOffice('April 4, 1841', 'John Tyler'),
+      outcome: diedInOffice('April 4, 1841', 'John Tyler', {
+        kind: 'DeathReason.ReportedPneumonia',
+        value: null,
+      }),
     },
     portraitUrl: harrison,
     portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
@@ -186,7 +202,10 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1849,
       end: 1850,
-      outcome: diedInOffice('July 9, 1850', 'Millard Fillmore'),
+      outcome: diedInOffice('July 9, 1850', 'Millard Fillmore', {
+        kind: 'DeathReason.Gastroenteritis',
+        value: null,
+      }),
     },
     portraitUrl: taylor,
     portraitCredit: 'Painted by Joseph Henry Bush in 1848',
@@ -222,7 +241,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1861,
       end: 1865,
-      outcome: diedInOffice('April 15, 1865', 'Andrew Johnson'),
+      outcome: diedInOffice(
+        'April 15, 1865',
+        'Andrew Johnson',
+        assassination('John Wilkes Booth'),
+      ),
     },
     portraitUrl: lincoln,
     portraitCredit: 'Painted by George P. A. Healy in 1869',
@@ -258,7 +281,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1881,
       end: 1881,
-      outcome: diedInOffice('September 19, 1881', 'Chester A. Arthur'),
+      outcome: diedInOffice(
+        'September 19, 1881',
+        'Chester A. Arthur',
+        assassination('Charles Guiteau'),
+      ),
     },
     portraitUrl: garfield,
     portraitCredit: 'Painted by Calvin Curtis in 1881',
@@ -296,7 +323,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1897,
       end: 1901,
-      outcome: diedInOffice('September 14, 1901', 'Theodore Roosevelt'),
+      outcome: diedInOffice(
+        'September 14, 1901',
+        'Theodore Roosevelt',
+        assassination('Leon Czolgosz'),
+      ),
     },
     portraitUrl: mckinley,
     portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
@@ -332,7 +363,10 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1921,
       end: 1923,
-      outcome: diedInOffice('August 2, 1923', 'Calvin Coolidge'),
+      outcome: diedInOffice('August 2, 1923', 'Calvin Coolidge', {
+        kind: 'DeathReason.HeartAttack',
+        value: null,
+      }),
     },
     portraitUrl: harding,
     portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
@@ -360,7 +394,10 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1933,
       end: 1945,
-      outcome: diedInOffice('April 12, 1945', 'Harry S. Truman'),
+      outcome: diedInOffice('April 12, 1945', 'Harry S. Truman', {
+        kind: 'DeathReason.CerebralHemorrhage',
+        value: null,
+      }),
     },
     portraitUrl: franklinRoosevelt,
     portraitCredit: 'Painted by Douglas Chandor in 1945',
@@ -388,7 +425,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1961,
       end: 1963,
-      outcome: diedInOffice('November 22, 1963', 'Lyndon B. Johnson'),
+      outcome: diedInOffice(
+        'November 22, 1963',
+        'Lyndon B. Johnson',
+        assassination('Lee Harvey Oswald'),
+      ),
     },
     portraitUrl: kennedy,
     portraitCredit: 'Painted by Aaron Shikler in 1970',

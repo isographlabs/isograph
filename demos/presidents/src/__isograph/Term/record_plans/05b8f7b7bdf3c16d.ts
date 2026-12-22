@@ -8,7 +8,7 @@ import {
   yearsInOffice as Term__yearsInOffice__resolver,
 } from '../../../data-layer/fields';
 import President__record_plan__859a82e62f81a12f from '../../President/record_plans/859a82e62f81a12f';
-import TermEnd__record_plan__a15e0223148db631 from '../../TermEnd/record_plans/a15e0223148db631';
+import TermEnd__record_plan__3f7113cf6bda411e from '../../TermEnd/record_plans/3f7113cf6bda411e';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -35,7 +35,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       selectedWithoutSelectionSet: false,
-      nested: TermEnd__record_plan__a15e0223148db631,
+      nested: TermEnd__record_plan__3f7113cf6bda411e,
     },
     {
       kind: 'ConstructField',

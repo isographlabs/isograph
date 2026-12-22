@@ -23,6 +23,19 @@ export const Nameplate = iso(`
       DiedInOffice => {
         date
         successorName
+        match reason {
+          Assassination => {
+            assassin: asString
+          }
+          ReportedPneumonia => {
+          }
+          Gastroenteritis => {
+          }
+          HeartAttack => {
+          }
+          CerebralHemorrhage => {
+          }
+        }
       }
       Resigned => {
         effectiveDate
@@ -38,8 +51,23 @@ export const Nameplate = iso(`
     switch (termEnd.kind) {
       case 'TermEnd.Completed':
         return 'Completed the term.';
-      case 'TermEnd.DiedInOffice':
-        return `Died in office on ${termEnd.value.date}. ${termEnd.value.successorName} succeeded him.`;
+      case 'TermEnd.DiedInOffice': {
+        const { date, successorName, reason } = termEnd.value;
+        const note = (cause: string) =>
+          `Died ${date} · ${cause} · Succeeded by ${successorName}`;
+        switch (reason.kind) {
+          case 'DeathReason.Assassination':
+            return note(`Assassinated by ${reason.value.assassin}`);
+          case 'DeathReason.ReportedPneumonia':
+            return note('His doctors diagnosed pneumonia');
+          case 'DeathReason.Gastroenteritis':
+            return note('His doctors diagnosed acute gastroenteritis');
+          case 'DeathReason.HeartAttack':
+            return note('Likely a heart attack');
+          case 'DeathReason.CerebralHemorrhage':
+            return note('Cerebral hemorrhage');
+        }
+      }
       case 'TermEnd.Resigned':
         return (
           <>

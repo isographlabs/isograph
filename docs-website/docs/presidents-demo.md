@@ -35,7 +35,7 @@ The source is in [`demos/presidents/src`](https://github.com/isographlabs/isogra
 The nameplate uses `match termEnd`. Each arm selects only the data it can display.
 
 - Jefferson (No. 3) completed his term. The `Completed` arm needs no additional fields.
-- Lincoln (No. 16) died in office. The `DiedInOffice` arm selects the date and Andrew Johnson’s name. The [House history of presidential terms](https://history.house.gov/Institution/Presidents-Coinciding/Presidents-Coinciding/) lists the dates and successors.
+- Lincoln (No. 16) died in office. The `DiedInOffice` arm selects the date and Andrew Johnson’s name. Inside that arm, `match reason` selects [John Wilkes Booth’s name](https://www.nps.gov/foth/learn/historyculture/faq-the-assassination.htm) under `Assassination`. The four other causes carry no additional data. The [House history of presidential terms](https://history.house.gov/Institution/Presidents-Coinciding/Presidents-Coinciding/) lists the dates and successors.
 - Nixon (No. 37) resigned. The `Resigned` arm selects the effective date and a link to his [letter in the National Archives](https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf).
 
 The Stepper uses `as Some { number }` because it needs only a neighbor’s number. When the neighbor is absent, the button is disabled.

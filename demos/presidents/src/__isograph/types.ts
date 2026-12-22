@@ -3,9 +3,26 @@ import type { Root as Root__entity } from '../data-layer/entities';
 
 export type Death = {
   readonly date: string;
+  readonly reason: DeathReason;
   readonly successorName: Name;
 } & {
   readonly [nominal]: readonly ['Death'];
+};
+export type DeathReason = {
+  readonly kind: 'DeathReason.Assassination';
+  readonly value: Name;
+} | {
+  readonly kind: 'DeathReason.CerebralHemorrhage';
+  readonly value: null;
+} | {
+  readonly kind: 'DeathReason.Gastroenteritis';
+  readonly value: null;
+} | {
+  readonly kind: 'DeathReason.HeartAttack';
+  readonly value: null;
+} | {
+  readonly kind: 'DeathReason.ReportedPneumonia';
+  readonly value: null;
 };
 export type Name = string & {
   readonly [nominal]: readonly ['Name'];

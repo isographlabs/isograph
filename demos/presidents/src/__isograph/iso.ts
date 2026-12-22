@@ -7,6 +7,7 @@ import type {
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Death__date__param } from './Death/fields/date/param_type';
+import type { Death__reason__param } from './Death/fields/reason/param_type';
 import type { Death__successorName__param } from './Death/fields/successorName/param_type';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
@@ -43,6 +44,7 @@ import type { Term__president__param } from './Term/fields/president/param_type'
 import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
 import type {
+  DeathReason,
   Name,
   Option,
   President,
@@ -72,6 +74,11 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Death.date', T>,
 ): <F extends (input: Death__date__param) => ConstructedField<string>>(
+  field: F,
+) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Death.reason', T>,
+): <F extends (input: Death__reason__param) => ConstructedField<DeathReason>>(
   field: F,
 ) => F;
 export function iso<T>(

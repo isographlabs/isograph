@@ -99,6 +99,14 @@ export const successorName = iso(`
   return applyDirectly(self.successorName, self.successorName);
 });
 
+export const reason = iso(`
+  field Death.reason to DeathReason
+  "Garfield died from a gunshot wound more than two months after the shooting."
+`)(({ self }) => {
+  log('constructing', `Death(${self.date}).reason`);
+  return applyDirectly(self.reason, self.reason);
+});
+
 export const effectiveDate = iso(`
   field Resignation.effectiveDate to String
   "The resignation took effect the day after Nixon announced it."
