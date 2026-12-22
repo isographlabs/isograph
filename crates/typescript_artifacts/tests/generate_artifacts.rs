@@ -259,17 +259,17 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
 #[test]
 fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let plan = text_at(
+    let plan = without_whitespace(text_at(
         artifacts.as_slice(),
         "Query/entrypoints/Page/execution_plan.ts",
-    );
-    for kind in [
-        "'ConstructOpaqueField'",
-        "'ConstructDisposableOpaqueField'",
-        "'ConstructField'",
-        "'ConstructDisposableField'",
+    ));
+    for step in [
+        "kind:'ConstructOpaqueField',field:Query__a__resolver,",
+        "kind:'ConstructDisposableOpaqueField',field:Query__b__resolver,",
+        "kind:'ConstructField',field:Query__c__resolver,",
+        "kind:'ConstructDisposableField',field:Query__d__resolver,",
     ] {
-        assert!(plan.contains(kind), "{kind}\n{plan}");
+        assert!(plan.contains(step), "{step}\n{plan}");
     }
 }
 
@@ -348,7 +348,9 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
             export const user = iso(`field Query.user to User`)(() => null);
             export const name = iso(`field User.name`)(() => null);
             export const Page = iso(`field Query.Page { user, name: user { name } }`)(() => null);
+            export const Nested = iso(`field Query.Nested { user { name } }`)(() => null);
             iso(`entrypoint Query.Page`);
+            iso(`entrypoint Query.Nested`);
         ",
     )]);
     let plan = text_at(
@@ -361,6 +363,15 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     ] {
         assert!(plan.contains(expected), "{expected}\n{plan}");
     }
+
+    let nested = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/Nested/execution_plan.ts",
+    );
+    assert!(
+        nested.contains("selectedWithoutSelectionSet: false"),
+        "{nested}"
+    );
 }
 
 fn record_plan_paths(artifacts: &[(ArtifactPath, String)]) -> Vec<&str> {
