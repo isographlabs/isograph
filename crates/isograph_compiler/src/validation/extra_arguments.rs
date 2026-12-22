@@ -3,11 +3,8 @@ use isograph_parser::{ArgumentList, ParseError, parse_error_in};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
-use super::{LiteralSite, ValidationError};
-use crate::schema::source_selectable_definitions;
-use crate::{
-    ClientId, CompilationProfile, FileDiagnostic, IsographDb, LiteralSpan, QuickFix, SelectableKey,
-};
+use super::{LiteralSite, ValidationError, unique_declaration};
+use crate::{ClientId, CompilationProfile, FileDiagnostic, IsographDb, QuickFix, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Too many arguments for `{field}`. Expected {declared}, got {passed}.")]
@@ -53,11 +50,7 @@ impl TooManyFieldArguments {
         if parse_error_in(list.location, errors).is_some() {
             return None;
         }
-        let mut declarations = source_selectable_definitions(db, client, self.field);
-        let source = declarations.next()?;
-        if declarations.next().is_some() || source.parsed.item.as_ref().ok()?.item.extra.is_some() {
-            return None;
-        }
+        let source = unique_declaration(db, client, self.field)?;
         // Validation counts only the first declaration of each parameter.
         if let Some(parameters) = source.item.variable_definitions.as_ref()
             && (parameters.item.0.len() != self.declared
@@ -70,16 +63,11 @@ impl TooManyFieldArguments {
             Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
             None => list.location,
         };
-        QuickFix {
-            title: format!("Remove extra arguments from `{}`", self.field.selectable).intern(),
-            span: LiteralSpan(span).in_file(call.start()),
-            replacement: "".intern(),
-            call,
-            declaration: LiteralSite {
-                path: source.path,
-                span: source.extraction.span(),
-            },
-        }
+        call.removal(
+            source,
+            span,
+            format!("Remove extra arguments from `{}`", self.field.selectable).intern(),
+        )
         .wrap_some()
     }
 }
