@@ -6,17 +6,21 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::layout::{Group, Layout};
 use crate::{
-    AstError, BracketKind, Chunk, ChunkContentItem, ChunkedLevel, Expectation, Found,
+    AstError, BracketKind, ChunkContentItem, ChunkedLevel, Expectation, Found,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken,
 };
+
+type ChunkContents<'a> = &'a NonEmpty<WithSpan<ChunkContentItem>>;
 
 #[derive(Clone)]
 enum ContentIter<'a> {
     Slice(std::slice::Iter<'a, WithSpan<ChunkContentItem>>),
     NonEmpty(
-        std::iter::Chain<
-            std::iter::Once<&'a WithSpan<ChunkContentItem>>,
-            std::slice::Iter<'a, WithSpan<ChunkContentItem>>,
+        std::iter::Flatten<
+            std::iter::Chain<
+                std::iter::Once<ChunkContents<'a>>,
+                std::option::IntoIter<ChunkContents<'a>>,
+            >,
         >,
     ),
 }
@@ -112,21 +116,6 @@ impl<'a> ChunkStream<'a> {
         )
     }
 
-    pub(crate) fn from_nonempty(
-        contents: &'a NonEmpty<WithSpan<ChunkContentItem>>,
-        text: &'a str,
-        tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<WithSpan<AstError>>,
-    ) -> Self {
-        Self::from_iter(
-            ContentIter::NonEmpty(std::iter::once(contents.first()).chain(contents.tail.iter())),
-            contents.first().location.start,
-            text,
-            tokens,
-            errors,
-        )
-    }
-
     fn from_iter(
         items: ContentIter<'a>,
         previous_end: u32,
@@ -203,22 +192,12 @@ impl<'a> ItemCursor<'a> {
         kind: NonBracketTokenKind,
         token: IsographSemanticToken,
     ) -> Option<TokenText<'a>> {
-        self.consume_token_if_with(kind, |span| RecordedToken::new(token, span))
-    }
-
-    pub(crate) fn consume_token_if_with(
-        &mut self,
-        kind: NonBracketTokenKind,
-        record: impl FnOnce(Span) -> RecordedToken,
-    ) -> Option<TokenText<'a>> {
         let peek = self.peek()?;
         match peek.view().item.reference() {
             ChunkContentItem::NonBracket(found) if found.0 == kind => {}
             _ => return None,
         }
-        let (tokens, item) = peek.take_item();
-        let location = item.location;
-        tokens.push(record(location));
+        let location = peek.commit(token).location;
         TokenText {
             location,
             text: self.text,
@@ -262,8 +241,18 @@ impl<'a> ItemCursor<'a> {
         self.errors.push(error);
     }
 
-    pub(crate) fn stream_chunk<'c>(&'c mut self, chunk: &'c Chunk) -> ChunkStream<'c> {
-        chunk.stream(self.text, self.tokens, self.errors)
+    pub(crate) fn stream_chunk<'c>(
+        &'c mut self,
+        contents: ChunkContents<'c>,
+        continuation: Option<ChunkContents<'c>>,
+    ) -> ChunkStream<'c> {
+        ChunkStream::from_iter(
+            ContentIter::NonEmpty(std::iter::once(contents).chain(continuation).flatten()),
+            contents.first().location.start,
+            self.text,
+            self.tokens,
+            self.errors,
+        )
     }
 
     pub(crate) fn expected(&mut self, expected: Expectation) -> WithSpan<AstError> {

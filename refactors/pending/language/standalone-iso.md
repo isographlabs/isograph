@@ -16,7 +16,8 @@ iso(`
   enum Decision {
     Unreviewed
     Keep
-    Reject(String) "The photographer records why the photo was rejected."
+    Reject(String)
+    "The photographer records why the photo was rejected."
   }
 `);
 ```
@@ -34,7 +35,8 @@ struct Photo {
 enum Decision {
   Unreviewed
   Keep
-  Reject(String) "The photographer records why the photo was rejected."
+  Reject(String)
+  "The photographer records why the photo was rejected."
 }
 ```
 

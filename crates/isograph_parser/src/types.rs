@@ -1,4 +1,3 @@
-use crate::parse_iso_literal::description_token;
 use common_lang_types::{TypeParameterName, VariantName};
 use nonempty::NonEmpty;
 use prelude::Postfix;
@@ -7,12 +6,13 @@ use resolve_position_macros::ResolvePosition;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
+use crate::parse_iso_literal::consume_description;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
     EntityDeclarationPath, EntityNameWrapper, EntrypointDeclarationPath, Expectation, Found,
-    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
-    UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon,
-    require_interned_identifier,
+    IsographResolutionNode, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
+    SelectableDeclarationPath, Slot, UnparsedChunkItems, ValueKeyNameWrapper,
+    VariableDeclarationPath, parse_name_colon, require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -315,10 +315,18 @@ pub(crate) fn parse_variant_list(
     cursor: &mut ItemCursor<'_>,
     children: &WithSpan<ChunkedLevel>,
 ) -> VariantList {
-    VariantList(children.item.parse_each_chunk(
+    VariantList(children.item.parse_chunks_with_continuation(
         cursor,
         Expectation::Separator(BracketKind::Brace),
         parse_variant_declaration,
+        |item| {
+            matches!(
+                item,
+                ChunkContentItem::NonBracket(NonBracketToken(
+                    NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral
+                ))
+            )
+        },
     ))
 }
 
@@ -332,7 +340,7 @@ fn parse_variant_declaration(
     )?
     .map(VariantNameWrapper);
     let payload = consume_wrapped_type(cursor);
-    let description = description_token(cursor, crate::layout::Layout::SpaceBefore);
+    let description = consume_description(cursor);
     VariantDeclaration {
         name,
         payload,

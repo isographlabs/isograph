@@ -2,7 +2,7 @@ use prelude::Postfix;
 use span::{Span, WithSpan};
 
 use crate::assert_semantic_tokens::assert_semantic_tokens;
-use crate::chunk_stream::ItemCursor;
+use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
     AstError, CommaWithoutItem, Expectation, IsographSemanticToken, Slot, UnparsedChunkItems,
     chunk_level, match_brackets, tokenize,
@@ -32,13 +32,7 @@ pub(crate) fn parsed_items<P>(
     let tree = chunk_level(brackets.item.reference(), &mut comma_errors);
     let mut errors = Vec::new();
     let mut tokens = Vec::new();
-    let dummy = {
-        let (brackets, bracket_errors) = match_brackets(tokenize("x"), 1);
-        assert!(bracket_errors.is_empty());
-        let mut dummy_commas = Vec::new();
-        chunk_level(brackets.item.reference(), &mut dummy_commas)
-    };
-    let mut parent = dummy.0[0].item.stream(text, &mut tokens, &mut errors);
+    let mut parent = ChunkStream::new(&[], text, &mut tokens, &mut errors);
     let items = tree.parse_each_chunk(parent.cursor(), leftover, parse_item);
     assert_semantic_tokens(text, &tokens, expected_tokens);
     (items, errors, comma_errors)
