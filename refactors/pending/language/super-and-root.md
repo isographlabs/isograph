@@ -51,7 +51,25 @@ site: $root { language }
 
 The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L322) schedules `Library.language` before `Library.album`, and `Album.title` before `Album.cover`. An ordinary selection of the same field with the same arguments on that record shares the construction. The compiler resolves both references before merging readers. It passes the requested results down by index, without adding properties to the outer reader. A nested plan keeps the indices, and each execution supplies its own values. The [reader](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) keeps the enclosing field’s wrapper. The ancestor owns cleanup and releases the child first.
 
-This means `title` runs even if `cover` never supplies a photo. That is the cost of requesting an album field. An author who needs a request to start only when a photo arrives should put that request on the photo.
+The album constructs `title` even if `cover` never supplies a photo. A request that must wait for the photo belongs on the photo.
+
+Two readers can share the step that constructs `cover` and still mean different things by `$root`.
+
+```text
+// from src/Library.tsx
+field Library.Page {
+  album {
+    cover { $root { title } }
+    Card
+  }
+}
+
+field Album.Card {
+  cover { $root { title } }
+}
+```
+
+The first reader needs `Library.title`. The second needs `Album.title`. The compiler must distinguish the two sources when assigning indices, even though the selections under `cover` have identical text.
 
 The compiler checks for cycles after merging selections. In `cover { $super { cover { caption } } }`, constructing the cover would require its own reader result. The diagnostic should point at the inner `cover`. Selecting `cover` on another album remains legal.
 
@@ -74,4 +92,4 @@ field Album.Card {
 
 Removing `heading: title` would produce an error at the inner `title`. Adding a different reader that selects `title` cannot change whether `Card` compiles.
 
-A separate [loadable execution](loadable.md#L13-L18) has its own cleanup. Borrowing results across that boundary would require a lifetime rule before we could support it.
+A separate [loadable execution](loadable.md#L13-L18) has its own cleanup. I would reject references across that boundary in v0 because a loadable result can outlive the ancestor that owns the borrowed fields.
