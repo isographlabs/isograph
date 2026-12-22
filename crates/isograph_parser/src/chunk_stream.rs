@@ -198,6 +198,25 @@ impl<'a> ItemCursor<'a> {
         .wrap_some()
     }
 
+    pub(crate) fn consume_keyword(
+        &mut self,
+        word: &'static str,
+        token: IsographSemanticToken,
+    ) -> Option<()> {
+        let text = self.text;
+        let peek = self.peek()?;
+        let item = peek.view();
+        if !matches!(
+            item.item,
+            ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier))
+        ) || &text[item.location.as_usize_range()] != word
+        {
+            return None;
+        }
+        peek.commit(token);
+        ().wrap_some()
+    }
+
     pub(crate) fn consume_token_if(
         &mut self,
         kind: NonBracketTokenKind,
@@ -291,10 +310,6 @@ impl<'a> ItemCursor<'a> {
         parse_inside: impl FnOnce(&mut Self, &'a WithSpan<ChunkedLevel>) -> R,
     ) -> Result<WithSpan<R>, ()> {
         self.consume_group_if(kind, parse_inside).ok_or(())
-    }
-
-    pub(crate) fn text(&self) -> &'a str {
-        self.text
     }
 
     pub(crate) fn spanning<T>(
@@ -720,7 +735,6 @@ mod tests {
             .expect("foo is present");
         assert_eq!(foo.text(), "foo");
         assert_eq!(foo.location, span_of(text, "foo"));
-        assert_eq!(cursor.text(), text);
     }
 
     #[test]
