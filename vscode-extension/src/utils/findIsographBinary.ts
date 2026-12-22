@@ -1,7 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { OutputChannel } from 'vscode';
-import { getConfig } from '../config';
 
 async function exists(file: string): Promise<boolean> {
   return fs
@@ -114,16 +113,13 @@ type IsographCompilerBinary = {
 export async function findIsographBinaryWithWarnings(
   outputChannel: OutputChannel,
   rootPath: string,
+  pathToIsograph: string | null,
 ): Promise<null | IsographCompilerBinary> {
-  const config = getConfig();
-
-  outputChannel.appendLine(JSON.stringify(config));
-
-  if (config.pathToIsograph != null) {
+  if (pathToIsograph != null) {
     outputChannel.appendLine(
-      `Using isograph.pathToIsograph: ${config.pathToIsograph}`,
+      `Using isograph.pathToIsograph: ${pathToIsograph}`,
     );
-    return { path: config.pathToIsograph };
+    return { path: pathToIsograph };
   }
 
   outputChannel.appendLine(

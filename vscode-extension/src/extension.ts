@@ -1,7 +1,7 @@
 import * as path from 'path';
 import type { ExtensionContext } from 'vscode';
 import { window, workspace } from 'vscode';
-import { getConfig } from './config';
+import { getConfig, type Config } from './config';
 import type { IsographExtensionContext } from './context';
 import { createAndStartLanguageClient } from './languageClient';
 import { findIsographBinaryWithWarnings } from './utils/findIsographBinary';
@@ -13,23 +13,23 @@ function workspaceRoot(): string {
 }
 
 export async function activate(extensionContext: ExtensionContext) {
-  const context = await buildIsographExtensionContext(extensionContext);
+  const config = getConfig();
+  const context = await buildIsographExtensionContext(extensionContext, config);
 
   if (context != null) {
     context.primaryOutputChannel.appendLine(
       'Starting the Isograph extension...',
     );
 
-    const client = await createAndStartLanguageClient(context);
+    const client = await createAndStartLanguageClient(context, config);
     isographExtensionContext = { ...context, client };
   }
 }
 
 async function buildIsographExtensionContext(
   extensionContext: ExtensionContext,
+  config: Config,
 ): Promise<Omit<IsographExtensionContext, 'client'> | null> {
-  const config = getConfig();
-
   const primaryOutputChannel = window.createOutputChannel('Isograph');
   const lspOutputChannel = window.createOutputChannel('Isograph LSP Logs');
 
@@ -41,9 +41,11 @@ async function buildIsographExtensionContext(
     rootPath = path.join(rootPath, config.rootDirectory);
   }
 
+  primaryOutputChannel.appendLine(JSON.stringify(config));
   const binary = await findIsographBinaryWithWarnings(
     primaryOutputChannel,
     rootPath,
+    config.pathToIsograph,
   );
 
   if (binary != null) {

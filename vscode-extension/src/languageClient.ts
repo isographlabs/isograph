@@ -3,14 +3,13 @@ import type { LanguageClientOptions } from 'vscode-languageclient';
 import { RevealOutputChannelOn } from 'vscode-languageclient';
 import type { ServerOptions } from 'vscode-languageclient/node';
 import { LanguageClient } from 'vscode-languageclient/node';
-import { getConfig } from './config';
+import type { Config } from './config';
 import type { IsographExtensionContext } from './context';
 
 export async function createAndStartLanguageClient(
   context: Omit<IsographExtensionContext, 'client'>,
+  config: Config,
 ): Promise<LanguageClient> {
-  const config = getConfig();
-
   context.primaryOutputChannel.appendLine(
     `Using isograph binary: ${context.isographBinaryExecutionOptions.binaryPath}`,
   );

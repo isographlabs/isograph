@@ -1,4 +1,3 @@
-import type { ConfigurationScope } from 'vscode';
 import { workspace } from 'vscode';
 
 export type Config = {
@@ -12,8 +11,8 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-export function getConfig(scope?: ConfigurationScope): Config {
-  const configuration = workspace.getConfiguration('isograph', scope);
+export function getConfig(): Config {
+  const configuration = workspace.getConfiguration('isograph');
   return {
     rootDirectory: stringOrNull(configuration.get('rootDirectory')),
     pathToIsograph: stringOrNull(configuration.get('pathToIsograph')),
