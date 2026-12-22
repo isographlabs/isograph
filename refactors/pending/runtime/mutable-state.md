@@ -7,9 +7,12 @@ A component selects `Photo.review`, reads `useValue(review)` during render and c
 ```ts
 // from src/review.ts
 import { iso } from './__isograph/iso';
+import { createLocalStorage } from './storage';
+
+export const storage = iso(`field Album.storage @disposable`)(createLocalStorage);
 
 export const review = iso(`field Photo.review`)(
-  ({ self }) => self.storage.createReview(self.row.id),
+  ({ self }) => self.storage.storedValue(`review:${self.row.id}`, 'unreviewed'),
 );
 ```
 
@@ -42,22 +45,21 @@ export function useValue<T>(value: Value<T>): T {
 }
 ```
 
-Once Isograph uses [Pico](../../../libs/pico-js/docs/contracts.md#L40-L49), a component can subscribe to a derived value such as `decision === 'keep'`. Changing `'unreviewed'` to `'reject'` leaves that result `false`, so Pico skips the callback. Pico compares derived results with `===`, so a computation that returns an equivalent object should reuse the previous object. The setter still skips equal writes because `writeSource` invalidates direct readers unconditionally.
+With [Pico](../../../libs/pico-js/docs/contracts.md#L40-L49), a component could subscribe to `decision === 'keep'`. Changing `'unreviewed'` to `'reject'` leaves that result `false`, so Pico can skip the callback. The source still has to report changes to Pico.
 
 ## How does the app implement a persistent value?
 
-Local storage owns the decision. `get()` reads it directly. One disposable `Album.storage` owns the browser listener and the callbacks for each photo ID.
+`createLocalStorage()` returns a storage adapter and a cleanup function. The app creates one adapter per entrypoint and passes it to each record that needs storage. The adapter owns one browser listener and a set of callbacks per key.
+
+`storedValue(key, initial)` reads the string from local storage on each `get()`. A missing key returns `initial` without writing it. Structured data can be parsed after the read. Parsing an object on every `get()` would break React’s snapshot identity check.
 
 The [browser excludes the window that wrote the value](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event). After a successful write, `set` calls `notify(key)` in that window. In other windows, the browser’s `storage` event calls the same function. Both tell readers to call `get()` again. A direct `localStorage.setItem` outside this API skips the local notification.
 
 ```ts
 // from src/storage.ts
-import { iso } from './__isograph/iso';
 import type { Value } from './value';
 
-type Decision = 'unreviewed' | 'keep' | 'reject';
-
-export const storage = iso(`field Album.storage @disposable`)(() => {
+export function createLocalStorage() {
   const listeners = new Map<string, Set<() => void>>();
 
   function notify(key: string) {
@@ -70,12 +72,8 @@ export const storage = iso(`field Album.storage @disposable`)(() => {
     else notify(event.key);
   }
 
-  function createReview(id: string): Value<Decision> {
-    const key = `isograph:photo-review:${id}`;
-    function get(): Decision {
-      const saved = localStorage.getItem(key);
-      return saved === 'keep' || saved === 'reject' ? saved : 'unreviewed';
-    }
+  function storedValue(key: string, initial: string): Value<string> {
+    const get = () => localStorage.getItem(key) ?? initial;
     return {
       get,
       set(next) {
@@ -96,9 +94,9 @@ export const storage = iso(`field Album.storage @disposable`)(() => {
   }
 
   window.addEventListener('storage', onStorage);
-  return [{ createReview }, () => {
+  return [{ storedValue }, () => {
     window.removeEventListener('storage', onStorage);
     listeners.clear();
-  }];
-});
+  }] as const;
+}
 ```
