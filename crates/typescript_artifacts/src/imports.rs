@@ -428,7 +428,7 @@ impl ModuleImports {
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        importer: &ArtifactPath,
+        importer: ArtifactPath,
     ) -> DiagnosticResult<ResolvedImports>
     where
         TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
@@ -538,7 +538,7 @@ struct Bindings {
 fn imported_binding<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    importer: &ArtifactPath,
+    importer: ArtifactPath,
     name: ImportedName,
     local: Identifier,
 ) -> DiagnosticResult<ImportedBinding>
@@ -644,7 +644,7 @@ where
 /// in the folder of `importer` gets the specifier `./<file>`. Any other module
 /// gets one `..` for each folder between the artifact folder and `importer`,
 /// followed by `target`.
-fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
+fn relative_module(importer: ArtifactPath, target: &str) -> ImportedModule {
     let importer_folder = importer.as_str().rsplit_once('/').map(|(folder, _)| folder);
     let from_importer = match target.rsplit_once('/') {
         Some((folder, file)) if importer_folder == folder.wrap_some() => file.to_owned(),
@@ -665,7 +665,7 @@ fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
 
 fn source_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    importer: &ArtifactPath,
+    importer: ArtifactPath,
     path: RelativePathToSourceFile,
 ) -> DiagnosticResult<ImportedModule> {
     relative_module(

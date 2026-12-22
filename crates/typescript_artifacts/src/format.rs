@@ -29,7 +29,7 @@ pub(crate) fn configuration() -> Configuration {
 
 pub(crate) fn formatted(
     configuration: &Configuration,
-    path: &ArtifactPath,
+    path: ArtifactPath,
     text: String,
 ) -> DiagnosticResult<String> {
     format_text(FormatTextOptions {

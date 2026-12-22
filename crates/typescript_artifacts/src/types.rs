@@ -33,7 +33,7 @@ where
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let path = ArtifactPath::try_from("types.ts".to_owned())?;
     printed(TypeScriptModule {
-        imports: imports.statements(db, client, path.reference())?,
+        imports: imports.statements(db, client, path)?,
         path,
         items,
     })

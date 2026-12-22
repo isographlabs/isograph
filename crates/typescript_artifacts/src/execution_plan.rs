@@ -58,7 +58,7 @@ where
     let type_ = imports.runtime_type(RuntimeTypeName::ExecutionPlan)?;
     let value = plan_expression(db, plan, &mut imports)?;
     TypeScriptModule {
-        imports: imports.statements(db, client, path.reference())?,
+        imports: imports.statements(db, client, path)?,
         path,
         items: lazy_default_export(name, type_, value),
     }
@@ -98,7 +98,7 @@ where
     let type_ = imports.runtime_type(RuntimeTypeName::NestedPlan)?;
     let value = nested_expression(db, record_plan, &mut imports)?;
     TypeScriptModule {
-        imports: imports.statements(db, client, path.reference())?,
+        imports: imports.statements(db, client, path)?,
         path,
         items: lazy_default_export(name, type_, value),
     }

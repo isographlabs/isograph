@@ -60,7 +60,7 @@ pub(super) fn extract_shared_types(
             inline.types.insert(id, (alias.type_ann, inline.depth));
         } else {
             let name = alias_name(alias.type_ann.as_ref(), aliases.len(), names, &mut entities)?;
-            alias.id = super::ident(name.reference());
+            alias.id = super::ident(name);
             inline.names.insert(id, alias.id.clone());
             aliases.push(ModuleItem::Stmt(Stmt::Decl(Decl::TsTypeAlias(
                 alias.boxed(),
@@ -255,7 +255,7 @@ impl Extraction<'_> {
                 .wrap_some(),
             )
         };
-        let id = super::ident(name.reference());
+        let id = super::ident(name);
         let reference = TsTypeRef {
             span: DUMMY_SP,
             type_name: TsEntityName::Ident(id.clone()),

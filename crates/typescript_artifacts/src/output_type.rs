@@ -71,7 +71,7 @@ where
     }
     let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::OutputType))?;
     TypeScriptModule {
-        imports: imports.statements(db, client, path.reference())?,
+        imports: imports.statements(db, client, path)?,
         path,
         items,
     }

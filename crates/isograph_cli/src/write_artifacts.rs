@@ -90,7 +90,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
     // A case-only rename can refer to the same file on disk. Deleting the
     // old path after writing the new one would remove the new artifact.
     changes.deletes.iter().try_for_each(|path| {
-        let file = file_path(folder.reference(), path);
+        let file = file_path(folder.reference(), path.dereference());
         if let Err(source) = std::fs::remove_file(file.reference())
             && source.kind() != io::ErrorKind::NotFound
         {
@@ -100,7 +100,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
         ().wrap_ok()
     })?;
     changes.writes.iter().try_for_each(|(path, text)| {
-        let file = file_path(folder.reference(), path);
+        let file = file_path(folder.reference(), path.dereference());
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent).map_err(|source| {
                 WriteArtifactsError::CreateFolder(PathError {
@@ -115,7 +115,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
     })
 }
 
-fn file_path(folder: &ArtifactFolder, path: &ArtifactPath) -> PathBuf {
+fn file_path(folder: &ArtifactFolder, path: ArtifactPath) -> PathBuf {
     path.as_str()
         .split('/')
         .fold(folder.0.clone(), |joined, segment| joined.join(segment))

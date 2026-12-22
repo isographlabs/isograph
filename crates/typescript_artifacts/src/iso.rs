@@ -116,7 +116,7 @@ where
         ))
         .collect::<Result<Vec<_>, IdentifierError>>()?;
     TypeScriptModule {
-        imports: imports.statements(db, client, path.reference())?,
+        imports: imports.statements(db, client, path)?,
         path,
         items,
     }
