@@ -342,7 +342,7 @@ function respond(url: string): FakePresident | null {
   throw new Error(`fetchDisposable: no fake response for ${url}`);
 }
 
-const randomDelayMs = (): number => 300 + Math.random() * 700;
+const randomDelayMs = (): number => Math.random() * 1300;
 
 /** The wrapper of a cancelled request never settles. */
 export function fetchDisposable(
