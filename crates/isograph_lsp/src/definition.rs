@@ -450,6 +450,33 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_argument_refers_only_to_its_enclosing_fields_parameter() {
+        let file = "src/page.ts";
+        let source = "iso(`field Root.Page(number: Number) { show([number]) }`) \
+                      iso(`field Root.Card(number: Number) { show([number]) }`)";
+        let db = db_with(&[(file, source)]);
+        let declaration = located(file, source, "number");
+        let usage = lsp_types::Range::new(position_of(source, "number]"), position_of(source, "]"));
+        assert_eq!(
+            definition(db.reference(), file, usage.start),
+            declaration.wrap_vec()
+        );
+        assert_eq!(
+            references_at_lsp_position(
+                db.reference(),
+                client(),
+                path(file),
+                position_of(source, "number:"),
+            ),
+            ReferencesUnderCursor::Target(crate::References {
+                declaration: declaration.wrap_some(),
+                references: std::collections::BTreeMap::from([(path(file), usage.wrap_vec())]),
+            })
+            .wrap_some()
+        );
+    }
+
+    #[test]
     fn references_exclude_uses_of_the_same_name_on_a_different_parent() {
         let fields = "iso(`field Option<Number>.item`) iso(`field Option<String>.item`)";
         let number = "iso(`entrypoint Option<Number>.item`)";
