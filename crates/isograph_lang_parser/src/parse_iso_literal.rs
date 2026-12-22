@@ -1,7 +1,7 @@
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EmbeddedLocation, IsoLiteralText, Location,
     RelativePathToSourceFile, SelectableName, Span, TextSource, ValueKeyName, VariableName,
-    WithEmbeddedLocation, WithLocationPostfix, WithSpanPostfix,
+    WithEmbeddedLocation, WithLocationPostfix, WithSpan, WithSpanPostfix,
 };
 use graphql_lang_types::{
     GraphQLListTypeAnnotation, GraphQLNamedTypeAnnotation, GraphQLNonNullTypeAnnotation,
@@ -31,6 +31,16 @@ pub enum IsoLiteralExtractionResult {
 }
 
 impl IsoLiteralExtractionResult {
+    /// Visits the declaration first, then each subtree in depth-first preorder.
+    pub fn for_each_path(&self, mut visit: impl for<'a> FnMut(WithSpan<IsographResolvedNode<'a>>)) {
+        let span = match self {
+            Self::ClientPointerDeclaration(pointer) => pointer.location.span,
+            Self::ClientFieldDeclaration(field) => field.location.span,
+            Self::EntrypointDeclaration(entrypoint) => entrypoint.location.span,
+        };
+        resolve_position::ResolvePosition::for_each_path(self, &|| (), span, &mut visit);
+    }
+
     pub fn semantic_tokens(&self) -> &[WithEmbeddedLocation<IsographSemanticToken>] {
         match self {
             IsoLiteralExtractionResult::ClientPointerDeclaration(s) => &s.item.semantic_tokens,
@@ -957,4 +967,74 @@ fn parse_up_to_three_dots(tokens: &mut PeekableLexer) -> Option<EmbeddedLocation
         })
         .ok()
         .map(|x| x.location)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isograph_lang_types::{SelectionParentType, SelectionSetParentType};
+    use resolve_position::PathLink;
+
+    fn parse_field(text: &str) -> IsoLiteralExtractionResult {
+        let source = TextSource {
+            relative_path_to_source_file: "page.ts".intern().into(),
+            span: None,
+        };
+        parse_iso_literal(
+            text.to_owned(),
+            source.relative_path_to_source_file,
+            Some("page".to_owned()),
+            source,
+        )
+        .expect("the test provides an exported field")
+    }
+
+    #[test]
+    fn a_walk_borrows_the_nested_parent_and_returns_to_the_outer_set() {
+        let text = "field Query.page { user { name, }, second, }";
+        let mut selections = Vec::new();
+        parse_field(text).for_each_path(|path| {
+            let (name, parent) = match path.item {
+                IsographResolvedNode::ObjectSelection(object) => {
+                    (object.inner.name.location.span, object.parent)
+                }
+                IsographResolvedNode::ScalarSelection(scalar) => {
+                    (scalar.inner.name.location.span, scalar.parent)
+                }
+                _ => return,
+            };
+            let SelectionParentType::SelectionSet(set) = parent;
+            let owner = match set.parent {
+                SelectionSetParentType::ClientFieldDeclaration(field) => {
+                    field.inner.client_field_name.location.span
+                }
+                SelectionSetParentType::ObjectSelection(PathLink::Borrowed(object)) => {
+                    object.inner.name.location.span
+                }
+                other => panic!("unexpected selection parent {other:?}"),
+            };
+            selections.push((&text[name.as_usize_range()], &text[owner.as_usize_range()]));
+        });
+        assert_eq!(
+            selections,
+            [("user", "page"), ("name", "user"), ("second", "page")]
+        );
+    }
+
+    #[test]
+    fn a_walk_starts_at_the_declaration_and_reaches_the_variable_type() {
+        let text = "field Query.page($id: ID!) { name, }";
+        let mut nodes = Vec::new();
+        parse_field(text).for_each_path(|path| {
+            if matches!(
+                path.item,
+                IsographResolvedNode::ClientFieldDeclaration(_)
+                    | IsographResolvedNode::VariableDeclarationInner(_)
+                    | IsographResolvedNode::TypeAnnotation(_)
+            ) {
+                nodes.push(&text[path.span.as_usize_range()]);
+            }
+        });
+        assert_eq!(nodes, ["Query.page($id: ID!) { name, }", "$id: ID!", "ID!"]);
+    }
 }

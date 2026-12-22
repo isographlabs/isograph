@@ -56,6 +56,17 @@ impl ResolvePosition for TypeAnnotationDeclaration {
         // But we should eventually do just that!
         Self::ResolvedNode::TypeAnnotation(self.path(parent))
     }
+
+    fn for_each_path<'a>(
+        &'a self,
+        parent: &dyn Fn() -> Self::Parent<'a>,
+        span: Span,
+        visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+    ) where
+        Self: 'static,
+    {
+        visit(Self::ResolvedNode::TypeAnnotation(self.path(parent())).with_span(span));
+    }
 }
 
 #[derive(Debug)]

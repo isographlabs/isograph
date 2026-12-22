@@ -54,7 +54,7 @@ fn handle_data_struct(
         }
     };
 
-    let attributes_to_resolve = match data_struct
+    let (attributes_to_resolve, children): (Vec<_>, Vec<_>) = match data_struct
         .fields
         .iter()
         .map(|field| get_resolve_field_info(field, &generics_map))
@@ -63,19 +63,24 @@ fn handle_data_struct(
         Ok(field_infos) => field_infos
             .into_iter()
             .flatten()
-            .map(
-                |ResolveFieldInfo {
-                     field_name,
-                     field_type,
-                 }| {
-                    generate_resolve_code(&field_name, &field_type, struct_name)
-                },
-            )
-            .collect::<Vec<_>>(),
-        Err(e) => {
-            return e.into();
-        }
+            .map(|info| {
+                let field_name = info.field_name;
+                generate_resolve_code(
+                    info.field_type.reference(),
+                    struct_name,
+                    &info.parent,
+                    quote!(self.#field_name).reference(),
+                )
+            })
+            .unzip(),
+        Err(e) => return e.into(),
     };
+
+    let walk = emit_walk(quote! {
+        let node = Self::ResolvedNode::#struct_name(self.path(parent()).into());
+        visit(::common_lang_types::WithSpanPostfix::with_span(node, span));
+        #(#children)*
+    });
 
     let output = quote! {
         impl ::resolve_position::ResolvePosition for #struct_name #self_type_generics {
@@ -89,12 +94,27 @@ fn handle_data_struct(
             ) -> Self::ResolvedNode<'a> {
                 #(#attributes_to_resolve)*
 
-                return Self::ResolvedNode::#struct_name(self.path(parent).into());
+                Self::ResolvedNode::#struct_name(self.path(parent).into())
             }
+
+            #walk
         }
     };
 
     output.into()
+}
+
+fn emit_walk(body: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+    quote! {
+        fn for_each_path<'a>(
+            &'a self,
+            parent: &dyn Fn() -> Self::Parent<'a>,
+            span: ::common_lang_types::Span,
+            visit: &mut impl for<'p> FnMut(::common_lang_types::WithSpan<Self::ResolvedNode<'p>>),
+        ) where Self: 'static {
+            #body
+        }
+    }
 }
 
 fn handle_data_enum(
@@ -108,24 +128,24 @@ fn handle_data_enum(
         self_type_generics,
     } = resolve_position_args;
 
-    let match_arms = data_enum.variants.iter().map(|variant| {
-        let variant_name = &variant.ident;
-
-        match &variant.fields {
-            syn::Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
-                // Single unnamed field - delegate to it
-                quote! {
-                    #enum_name::#variant_name(inner) => inner.item.resolve(parent, position)
-                }
-            }
-            _ => {
-                // Named fields or multiple unnamed fields - error or handle differently
-                Error::new_spanned(
-                    variant,
-                    "ResolvePosition only supports enum variants with a single unnamed field",
-                )
-                .to_compile_error()
-            }
+    let variants = data_enum
+        .variants
+        .iter()
+        .map(|variant| match &variant.fields {
+            syn::Fields::Unnamed(fields) if fields.unnamed.len() == 1 => Ok(&variant.ident),
+            _ => Err(Error::new_spanned(
+                variant,
+                "ResolvePosition only supports enum variants with a single unnamed field",
+            )),
+        })
+        .collect::<syn::Result<Vec<_>>>();
+    let variants = match variants {
+        Ok(variants) => variants,
+        Err(error) => return error.into_compile_error().into(),
+    };
+    let walk = emit_walk(quote! {
+        match self {
+            #(#enum_name::#variants(inner) => inner.item.for_each_path(parent, span, visit)),*
         }
     });
 
@@ -140,9 +160,11 @@ fn handle_data_enum(
                 position: ::common_lang_types::Span
             ) -> Self::ResolvedNode<'a> {
                 match self {
-                    #(#match_arms),*
+                    #(#enum_name::#variants(inner) => inner.item.resolve(parent, position)),*
                 }
             }
+
+            #walk
         }
     };
 
@@ -168,7 +190,13 @@ enum ResolveFieldInfoTypeWrapper {
     IteratorWrapper(Box<ResolveFieldInfoTypeWrapper>),
 }
 
+enum ParentConstruction {
+    Inline,
+    Recursive,
+}
+
 struct ResolveFieldInfo {
+    parent: ParentConstruction,
     field_name: syn::Ident,
     field_type: ResolveFieldInfoTypeWrapper,
 }
@@ -274,14 +302,30 @@ fn get_resolve_field_info(
     field: &'_ syn::Field,
     generics_map: &HashMap<syn::Ident, syn::GenericArgument>,
 ) -> Result<Option<ResolveFieldInfo>, proc_macro2::TokenStream> {
-    let has_resolve = field
+    let Some(attribute) = field
         .attrs
         .iter()
-        .any(|attr| attr.path().is_ident("resolve_field"));
-
-    if !has_resolve {
+        .find(|attr| attr.path().is_ident("resolve_field"))
+    else {
         return Ok(None);
-    }
+    };
+    let parent = match &attribute.meta {
+        syn::Meta::Path(_) => ParentConstruction::Inline,
+        syn::Meta::List(_)
+            if attribute
+                .parse_args::<syn::Ident>()
+                .is_ok_and(|id| id == "recursive") =>
+        {
+            ParentConstruction::Recursive
+        }
+        _ => {
+            return Err(Error::new_spanned(
+                attribute,
+                "expected #[resolve_field] or #[resolve_field(recursive)]",
+            )
+            .to_compile_error());
+        }
+    };
 
     let field_name = field.ident.clone().ok_or_else(|| {
         Error::new_spanned(field, "#[resolve_field] can only be used on named fields")
@@ -291,6 +335,7 @@ fn get_resolve_field_info(
     if let syn::Type::Path(syn::TypePath { path, .. }) = &field.ty {
         match parse_resolve_field_type(path, generics_map) {
             Ok(field_type) => ResolveFieldInfo {
+                parent,
                 field_name,
                 field_type,
             }
@@ -306,51 +351,57 @@ fn get_resolve_field_info(
 }
 
 fn generate_resolve_code(
-    field_name: &syn::Ident,
     wrapper: &ResolveFieldInfoTypeWrapper,
     struct_name: &syn::Ident,
-) -> proc_macro2::TokenStream {
-    generate_resolve_code_recursive(wrapper, struct_name, quote!(self.#field_name).reference())
-}
-
-fn generate_resolve_code_recursive(
-    wrapper: &ResolveFieldInfoTypeWrapper,
-    struct_name: &syn::Ident,
-    field_expr: &proc_macro2::TokenStream,
-) -> proc_macro2::TokenStream {
-    match wrapper {
-        ResolveFieldInfoTypeWrapper::None(inner) => match &**inner {
-            ResolveFieldInfoType::WithLocation(inner_type) => quote! {
-                if let Some(span) = #field_expr.location.span() {
-                    if span.contains(position) {
-                        let new_parent = <#inner_type as ::resolve_position::ResolvePosition>::Parent::#struct_name(self.path(parent).into());
-                        return #field_expr.item.resolve(new_parent, position);
-                    }
-                }
-            },
-            ResolveFieldInfoType::WithEmbeddedLocation(inner_type) => quote! {
-                if #field_expr.location.span.contains(position) {
-                    let new_parent = <#inner_type as ::resolve_position::ResolvePosition>::Parent::#struct_name(self.path(parent).into());
-                    return #field_expr.item.resolve(new_parent, position);
-                }
-            },
-            ResolveFieldInfoType::GraphQLTypeAnnotation(inner_type) => quote! {
-                if #field_expr.span().contains(position) {
-                    let new_parent = <#inner_type as ::resolve_position::ResolvePosition>::Parent::#struct_name(self.path(parent).into());
-                    return #field_expr.inner().resolve(new_parent, position);
-                }
-            },
-        },
-
+    parent: &ParentConstruction,
+    field: &proc_macro2::TokenStream,
+) -> (proc_macro2::TokenStream, proc_macro2::TokenStream) {
+    let inner = match wrapper {
+        ResolveFieldInfoTypeWrapper::None(inner) => inner,
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => {
-            let inner_code =
-                generate_resolve_code_recursive(inner, struct_name, quote!(item).reference());
-
-            quote! {
-                for item in #field_expr.iter() {
-                    #inner_code
-                }
-            }
+            let (resolve, walk) =
+                generate_resolve_code(inner, struct_name, parent, quote!(item).reference());
+            return (
+                quote!(for item in #field.iter() { #resolve }),
+                quote!(for item in #field.iter() { #walk }),
+            );
         }
-    }
+    };
+    let item = quote!(#field.item);
+    let (ty, child, location) = match (**inner).reference() {
+        ResolveFieldInfoType::WithLocation(ty) => (
+            ty,
+            item,
+            quote!(#field.location.as_embedded_location().map(|location| location.span)),
+        ),
+        ResolveFieldInfoType::WithEmbeddedLocation(ty) => {
+            (ty, item, quote!(Some(#field.location.span)))
+        }
+        ResolveFieldInfoType::GraphQLTypeAnnotation(ty) => {
+            (ty, quote!(#field.inner()), quote!(Some(#field.span())))
+        }
+    };
+    let variant = quote!(<#ty as ::resolve_position::ResolvePosition>::Parent::#struct_name);
+    let cursor = quote! {
+        if let Some(span) = #location && span.contains(position) {
+            return #child.resolve(#variant(self.path(parent).into()), position);
+        }
+    };
+    let descend = match parent {
+        ParentConstruction::Recursive => quote! {
+            let path = self.path(parent());
+            #child.for_each_path(
+                &|| #variant(::resolve_position::PathLink::Borrowed(&path)),
+                span,
+                visit,
+            );
+        },
+        ParentConstruction::Inline => quote! {
+            #child.for_each_path(&|| #variant(self.path(parent())), span, visit);
+        },
+    };
+    (
+        cursor,
+        quote! { if let Some(span) = #location { #descend } },
+    )
 }
