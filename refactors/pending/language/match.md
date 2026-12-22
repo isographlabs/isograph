@@ -142,13 +142,13 @@ The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L68-L92) g
 
 ## How does the compiler represent a match?
 
-[The parser](../../../crates/isograph_parser/src/selections.rs#L22-L81) keeps `SelectionItem::Field` for both kinds of field call. Its `Selection.selection_set` changes from `Option<WithSpan<SelectionSet>>` to `Option<Result<SelectionBody, ()>>`. A missing group after a match or an arrow reports an error and preserves the rest of the arm. Each arm has its own resolution path.
+[The parser](../../../crates/isograph_parser/src/selections.rs#L22-L81) keeps `SelectionItem::Field` for both kinds of field call. Its `Selection.selection_set` changes from `Option<WithSpan<SelectionSet>>` to `Option<Result<WithSpan<SelectionBody>, ()>>`. A missing group after a match or an arrow reports an error and preserves the rest of the arm. A body belongs to a field call or a match arm. The body span includes its braces. Resolving a variant name leads to its declaration. Resolving `_` gives a hover explaining which variants the wildcard covers.
 
 ```rust
 // from crates/isograph_parser/src/selections.rs
 pub enum SelectionBody {
-    Fields(WithSpan<SelectionSet>),
-    Match(WithSpan<MatchArms>),
+    Fields(SelectionSet),
+    Match(MatchArms),
 }
 
 pub struct MatchArms(
@@ -157,12 +157,19 @@ pub struct MatchArms(
 
 pub struct MatchArm {
     pub pattern: WithSpan<ArmPattern>,
-    pub body: Result<SelectionBody, ()>,
+    pub body: Result<WithSpan<SelectionBody>, ()>,
 }
 
 pub enum ArmPattern {
     Variant(VariantNameWrapper),
-    Wildcard,
+    Wildcard(Wildcard),
+}
+
+pub struct Wildcard;
+
+pub enum SelectionBodyParent<'a> {
+    Field(Box<SelectionPath<'a>>),
+    MatchArm(Box<MatchArmPath<'a>>),
 }
 ```
 
