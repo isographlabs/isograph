@@ -13,15 +13,15 @@ use crate::line_index::{LineBreak, LineIndex};
 /// of the selectable at each selectable name that resolves. The spans of the
 /// tokens and of the kinds are relative to the interior, and both lists are
 /// in source order.
-pub struct LiteralTokens<'a> {
-    pub start: IsoLiteralStartIndex,
-    pub tokens: &'a [RecordedToken],
-    pub selectable_kinds: &'a [WithSpan<SelectableKind>],
+pub(crate) struct LiteralTokens<'a> {
+    pub(crate) start: IsoLiteralStartIndex,
+    pub(crate) tokens: &'a [RecordedToken],
+    pub(crate) selectable_kinds: &'a [WithSpan<SelectableKind>],
 }
 
 /// `literals` holds every iso literal interior in the text of `index`, in
 /// source order.
-pub fn lsp_semantic_tokens<'a>(
+pub(crate) fn lsp_semantic_tokens<'a>(
     index: &LineIndex,
     literals: impl IntoIterator<Item = LiteralTokens<'a>>,
 ) -> Vec<lsp_types::SemanticToken> {
@@ -160,9 +160,6 @@ struct LineCursor<'a> {
     breaks: &'a [LineBreak],
 }
 
-// `lsp_semantic_tokens` is generic, so the crate that calls it compiles the
-// loop over the tokens. The `#[inline]` attributes let that crate inline these
-// methods into the loop.
 impl<'a> LineCursor<'a> {
     fn new(index: &'a LineIndex) -> Self {
         Self {
