@@ -24,6 +24,8 @@ Keep a trivial, behavior-preserving function extraction in the same PR as the ch
 
 Every PR description explains what changes and why. Write it for a reviewer who has read neither the chat nor the rest of the stack.
 
+- Start with one classification. A `behavior-preserving refactor` reorganizes existing code. A `behavior-preserving addition` introduces code that existing paths do not use yet. A change that affects an existing path or enables a feature is `not behavior-preserving`. For a mixed PR, use the last category and identify what changes.
+- Give each new abstraction one sentence that explains why it exists. Name the type, function, module or other abstraction and the constraint it enforces or the problem it solves.
 - Under `What`, describe the behavior before and after the change. Use a small example when the difference would be hard to see from the diff. If behavior stays the same, say which responsibility moves and what stays unchanged.
 - Under `Why`, describe the failure, unnecessary dependency or other concrete problem and explain how the change addresses it.
 - When the PR belongs to a larger change, explain how the pieces fit together. Name the relevant prerequisite or follow-up, link the related PR when available and make clear what this PR delivers on its own.
