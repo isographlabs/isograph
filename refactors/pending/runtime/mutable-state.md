@@ -1,6 +1,6 @@
 # Field getters and setters
 
-Clicking Favorite on the nameplate adds a medal to the portrait. The favorite survives a reload. Clicking the portrait zooms in and updates the magnification on the nameplate. Reopening the gallery resets the zoom.
+Clicking Favorite on the nameplate adds a medal to the portrait. The favorite survives a reload. The − and + buttons on the portrait change the magnification. The × button resets it. Reopening the gallery resets the zoom.
 
 ## What does the app write?
 
@@ -30,20 +30,26 @@ export const isFavorite = iso(`
   return createStoredValue(`presidents:favorite:${self.name}`, 'false');
 });
 
+export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
+
 export const zoom = iso(`
   field President.zoom
   "Reopening the portrait restores its original size."
 `)(({ self }) => {
   log('constructing', `President(${self.number}).zoom`);
-  return createValue<1 | 2>(1);
+  return createValue<(typeof zoomLevels)[number]>(1);
 });
 ```
 
-`Nameplate` selects `NameplateControls`, which reads both fields. `ZoomablePortrait` selects `zoom` and `Portrait`. The portrait reads `isFavorite` so cards can show the medal without subscribing to zoom.
+`NameplateControls` and `Portrait` both select `isFavorite`. Only the large portrait has zoom controls. `ZoomablePortrait` and `ZoomControls` each select `zoom`.
 
 ```tsx
 // from demos/presidents/src/application/components/NameplateControls.tsx
     const favorite = useValue(data.isFavorite) === 'true';
+```
+
+```tsx
+// from demos/presidents/src/application/components/ZoomablePortrait.tsx
     const zoom = useValue(data.zoom);
 ```
 

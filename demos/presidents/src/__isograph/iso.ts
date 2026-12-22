@@ -13,6 +13,7 @@ import type { President__Nameplate__param } from './President/fields/Nameplate/p
 import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
 import type { President__TabTitle__param } from './President/fields/TabTitle/param_type';
+import type { President__ZoomControls__param } from './President/fields/ZoomControls/param_type';
 import type { President__ZoomablePortrait__param } from './President/fields/ZoomablePortrait/param_type';
 import type { President__isFavorite__param } from './President/fields/isFavorite/param_type';
 import type { President__name__param } from './President/fields/name/param_type';
@@ -78,6 +79,9 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.TabTitle', T>,
 ): DisposableIdentityWithInput<President__TabTitle__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field President.ZoomControls', T>,
+): IdentityWithInput<President__ZoomControls__param>;
 export function iso<T>(
   literal:
     & T

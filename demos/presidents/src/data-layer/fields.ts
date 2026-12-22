@@ -21,12 +21,14 @@ export const isFavorite = iso(`
   return createStoredValue(`presidents:favorite:${self.name}`, 'false');
 });
 
+export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
+
 export const zoom = iso(`
   field President.zoom
   "Reopening the portrait restores its original size."
 `)(({ self }) => {
   log('constructing', `President(${self.number}).zoom`);
-  return createValue<1 | 2>(1);
+  return createValue<(typeof zoomLevels)[number]>(1);
 });
 
 export const number = iso(`

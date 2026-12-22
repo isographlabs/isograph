@@ -6,7 +6,7 @@ The [presidents demo](pathname:///demos/presidents/) is a React app that shows p
 
 The demo has three views.
 
-- The Gallery shows the selected president between his predecessor and successor. Select a smaller portrait, use Previous and Next, or press the left and right arrow keys to change presidents. Click the large portrait to zoom. Choose Favorite on the nameplate to add a medal to the portrait.
+- The Gallery shows the selected president between his predecessor and successor. Select a smaller portrait, use Previous and Next, or press the left and right arrow keys to change presidents. The − and + buttons on the large portrait change the zoom in half steps from 1× to 3×. The × button restores the original size. Choose Favorite on the nameplate to add a medal to the portrait.
 - Lineage lists the selected president and his predecessors back to Washington.
 - Mount Rushmore shows the four presidents carved on the mountain. Selecting a face opens that president in the Gallery.
 
@@ -38,10 +38,10 @@ The declaration `struct Name(String)` gives a president's name a distinct type. 
 
 ## How components share a value
 
-[`NameplateControls`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/NameplateControls.tsx) selects `isFavorite` and `zoom`. Each field returns a value that components read with `useValue` from `@isograph/react`. Calling `set` updates every component subscribed to that value.
+Each mutable field returns a value that components read with `useValue` from `@isograph/react`. Calling `set` updates every component subscribed to that value.
 
-- `Portrait` and `NameplateControls` share `President.isFavorite`. The Favorite button writes `'true'` or `'false'` to local storage. The medal appears on the large portrait and on cards, even after a reload. [`storage.ts`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/storage.ts) creates one listener for changes in other tabs. The app removes it on unmount.
-- [`ZoomablePortrait`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/ZoomablePortrait.tsx) selects `Portrait` and `zoom`. Clicking the large portrait changes the magnification on the nameplate. Reset zoom calls `data.zoom.set(1)`. The field holds the zoom level in memory, so returning to the gallery creates a fresh value at 1×.
+- `Portrait` and [`NameplateControls`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/NameplateControls.tsx) share `President.isFavorite`. The Favorite button writes `'true'` or `'false'` to local storage. The medal appears on the large portrait and on cards, even after a reload. [`storage.ts`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/storage.ts) creates one listener for changes in other tabs. The app removes it on unmount.
+- [`ZoomablePortrait`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/ZoomablePortrait.tsx) selects `Portrait`, `zoom` and `ZoomControls`. Both components read `President.zoom`. When the controls change the zoom level, the portrait scales and the controls disable the buttons that have reached their limits. The field holds the zoom level in memory, so returning to the gallery creates a fresh value at 1×.
 
 ## What to look for in the log
 
