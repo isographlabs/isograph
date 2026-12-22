@@ -16,7 +16,9 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, info, warn};
 
 use crate::Filesystem;
-use crate::event::{DiskChanged, DiskFileChanged, FolderRemoved, IsographEvent, Presence};
+use crate::event::{
+    DiskChanged, DiskFileChanged, DiskScanEvent, FolderRemoved, IsographEvent, Presence,
+};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
@@ -141,6 +143,7 @@ pub fn start<TProfile: CompilationProfile>(
 pub fn apply<TProfile: CompilationProfile>(
     event_tx: &UnboundedSender<IsographEvent>,
     config_directory: &Path,
+    config_path: &Path,
     events: Vec<SourceFileEvent>,
     globs: &ProjectGlobs,
 ) {
@@ -157,7 +160,7 @@ pub fn apply<TProfile: CompilationProfile>(
             },
             ChangedFileKind::Folder => match kind {
                 SourceEventKind::CreateOrModify(folder) => {
-                    scan_folder::<TProfile>(event_tx, config_directory, globs, folder.reference());
+                    rescan::<TProfile>(event_tx, config_directory, config_path, globs, folder);
                 }
                 SourceEventKind::Remove(path) => {
                     post_folder_removed(event_tx, path.reference());
@@ -508,24 +511,56 @@ fn visit_files(
     });
 }
 
-fn scan_folder<TProfile: CompilationProfile>(
+fn rescan<TProfile: CompilationProfile>(
     event_tx: &UnboundedSender<IsographEvent>,
     config_directory: &Path,
+    config_path: &Path,
     globs: &ProjectGlobs,
-    folder: &Path,
+    path: PathBuf,
 ) {
-    visit_files(
-        folder,
-        config_directory,
-        globs,
-        Symlinks::Follow,
-        &mut |entry| match entry {
-            Ok(entry) => {
-                post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference());
+    let mut scan = DiskScanEvent {
+        complete_subtree: path.clone().wrap_some(),
+        files: Vec::new(),
+    };
+    let mut read = |entry: Result<PathBuf, ReadFileError>| {
+        let file = match entry {
+            Ok(file) => file,
+            Err(error) => {
+                warn!(%error, "walk");
+                scan.complete_subtree = None;
+                return;
             }
-            Err(error) => warn!(%error, "walk"),
-        },
-    );
+        };
+        if file == config_path {
+            return;
+        }
+        match read_source_file::<TProfile>(config_directory, globs, file.reference()) {
+            Ok(Some((path, text))) => scan.files.push((path, text.wrap_some())),
+            Ok(None) | Err(ReadFileError::NotFound(_)) => {}
+            Err(ReadFileError::Unreadable(error)) => {
+                if error.path.is_file() {
+                    scan.files.push((error.path.clone(), None));
+                } else {
+                    scan.complete_subtree = None;
+                }
+                warn_unreadable(error);
+            }
+        }
+    };
+    if path.is_dir() {
+        visit_files(
+            path.reference(),
+            config_directory,
+            globs,
+            Symlinks::Follow,
+            &mut |entry| {
+                read(entry.map(|entry| entry.path()));
+            },
+        );
+    } else {
+        read(path.wrap_ok());
+    }
+    let _ = event_tx.send(scan.to());
 }
 
 fn post_file<TProfile: CompilationProfile>(
@@ -834,6 +869,7 @@ mod tests {
             apply::<InHostProfile>(
                 self.event_tx.reference(),
                 self.config_directory.reference(),
+                self.config_path.reference(),
                 events,
                 self.globs.reference(),
             );
@@ -849,6 +885,7 @@ mod tests {
             apply::<InHostProfile>(
                 self.event_tx.reference(),
                 self.config_directory.reference(),
+                self.config_path.reference(),
                 events,
                 self.globs.reference(),
             );
@@ -1180,6 +1217,10 @@ mod tests {
     fn need_rescan_rewalks_the_config_directory() {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
+        h.write("src/stale.in", "old");
+        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src/stale.in")));
+        assert!(contents(h.state.reference(), "src/stale.in").is_some());
+        std::fs::remove_file(h.abs("src/stale.in")).expect("the test wrote src/stale.in");
         let event =
             notify::Event::new(notify::EventKind::Other).set_flag(notify::event::Flag::Rescan);
         let debounced = notify_debouncer_full::DebouncedEvent::new(event, Instant::now());
@@ -1190,9 +1231,32 @@ mod tests {
         )
         .expect("rescan produces a walk");
         h.ingest(events);
+        assert!(contents(h.state.reference(), "src/stale.in").is_none());
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
+        );
+    }
+
+    #[test]
+    fn an_unreadable_file_does_not_hide_a_deleted_sibling() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("src/a.in", "old");
+        h.write("src/deleted.in", "gone");
+        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
+        assert!(contents(h.state.reference(), "src/deleted.in").is_some());
+        std::fs::remove_file(h.abs("src/deleted.in")).expect("the test wrote src/deleted.in");
+        std::fs::write(h.abs("src/a.in"), [0xff]).expect("the test created src/a.in");
+        h.write("src/b.in", "new");
+        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
+        assert!(contents(h.state.reference(), "src/deleted.in").is_none());
+        assert_eq!(
+            contents(h.state.reference(), "src/a.in").as_deref(),
+            "old".wrap_some()
+        );
+        assert_eq!(
+            contents(h.state.reference(), "src/b.in").as_deref(),
+            "new".wrap_some()
         );
     }
 

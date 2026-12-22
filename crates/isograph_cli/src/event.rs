@@ -143,9 +143,19 @@ pub enum IsographEvent {
     #[from]
     Internal(InternalEvent),
     #[from]
+    DiskScan(DiskScanEvent),
+    #[from]
     ClientConnection(ClientConnectionEvent),
     #[from]
     Timer(freddie_timer::TimerFired<TimerPayload>),
+}
+
+#[derive(Clone, Debug)]
+pub struct DiskScanEvent {
+    /// Only a complete walk proves that unlisted files disappeared.
+    pub complete_subtree: Option<PathBuf>,
+    /// A file we could list but not read has no new text.
+    pub files: Vec<(PathBuf, Option<String>)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]

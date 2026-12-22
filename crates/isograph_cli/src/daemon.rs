@@ -117,6 +117,7 @@ async fn serve<TProfile: CompilationProfile>(
     crate::watch::apply::<TProfile>(
         event_tx.reference(),
         config_directory.reference(),
+        config_path.reference(),
         boot,
         globs.reference(),
     );
@@ -169,6 +170,7 @@ async fn serve<TProfile: CompilationProfile>(
             watch_rx,
             event_tx,
             config_directory,
+            config_path,
             globs,
         ) => {}
     }
@@ -183,12 +185,14 @@ async fn run_filesystem_watcher<TProfile: CompilationProfile>(
     mut watch_rx: UnboundedReceiver<Vec<SourceFileEvent>>,
     event_tx: UnboundedSender<IsographEvent>,
     config_directory: PathBuf,
+    config_path: PathBuf,
     globs: ProjectGlobs,
 ) {
     while let Some(events) = watch_rx.recv().await {
         crate::watch::apply::<TProfile>(
             event_tx.reference(),
             config_directory.reference(),
+            config_path.reference(),
             events,
             globs.reference(),
         );

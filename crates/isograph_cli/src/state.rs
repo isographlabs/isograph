@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::Path;
 
@@ -7,14 +8,15 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, CompilerConfig};
+use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, CompilerConfig, DiskFile};
 use isograph_config::IsographProjectConfig;
 use pico::Database;
 use prelude::Postfix;
 
 use crate::effect::{IsographEffect, no_effects};
 use crate::event::{
-    ClientConnectionEvent, DiskChanged, InternalEvent, IsographEvent, LiveSessions, Presence,
+    ClientConnectionEvent, DiskChanged, DiskScanEvent, InternalEvent, IsographEvent, LiveSessions,
+    Presence,
 };
 use crate::timer::TimerPayload;
 use crate::watch::ProjectGlobs;
@@ -149,6 +151,10 @@ pub fn handle<TProfile: CompilationProfile>(
     match event {
         IsographEvent::Lsp(lsp) => dispatch_lsp(state, lsp),
         IsographEvent::Internal(internal) => handle_internal_event(state, internal),
+        IsographEvent::DiskScan(scan) => apply_disk_scan(state, scan).unwrap_or_else(|error| {
+            tracing::warn!(%error, "disk scan");
+            no_effects()
+        }),
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
     }
@@ -423,6 +429,65 @@ fn relative_path_to_source_file(
     })
 }
 
+fn apply_disk_scan<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    scan: DiskScanEvent,
+) -> Result<Vec<IsographEffect>, DiskChangedPathError> {
+    let db = &mut state.db;
+    let root = scan
+        .complete_subtree
+        .as_deref()
+        .map(|path| relative_path_to_source_file(db, path))
+        .transpose()?;
+    let files = scan
+        .files
+        .into_iter()
+        .map(|(path, contents)| {
+            let relative = relative_path_to_source_file(db, path.reference())?;
+            let updated = contents.filter(|text| {
+                db.try_get(DiskFile::id_for_key(relative.reference()))
+                    .is_none_or(|old| old.contents != *text)
+            });
+            (relative, updated).wrap_ok()
+        })
+        .collect::<Result<BTreeMap<_, _>, DiskChangedPathError>>()?;
+    let removed = match root {
+        Some(root) => db
+            .get_disk_file_map()
+            .tracked()
+            .0
+            .keys()
+            .copied()
+            .filter(|path| path.as_ref().starts_with(root.as_ref()) && !files.contains_key(path))
+            .collect::<Vec<_>>(),
+        None => Vec::new(),
+    };
+    let mut writes = files
+        .into_iter()
+        .filter_map(|(path, contents)| contents.map(|text| (path, text)))
+        .peekable();
+    if removed.is_empty() && writes.peek().is_none() {
+        return no_effects().wrap_ok();
+    }
+    for path in removed {
+        db.remove_disk_file(path);
+    }
+    for (path, contents) in writes {
+        let membership = state.globs.membership::<TProfile>(path.as_ref());
+        db.insert_disk_file(path, membership, contents);
+    }
+    schedule_diagnostics_and_compile(state).wrap_ok()
+}
+
+fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+) -> Vec<IsographEffect> {
+    crate::diagnostics::arm_diagnostics_debounce(state)
+        .into_iter()
+        .chain(crate::compile::arm_compile_debounce(state))
+        .collect()
+}
+
 fn handle_disk_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: DiskChanged,
@@ -432,12 +497,7 @@ fn handle_disk_changed<TProfile: CompilationProfile>(
             tracing::warn!(%error, "DiskChanged path");
             no_effects()
         },
-        |()| {
-            crate::diagnostics::arm_diagnostics_debounce(state)
-                .into_iter()
-                .chain(crate::compile::arm_compile_debounce(state))
-                .collect()
-        },
+        |()| schedule_diagnostics_and_compile(state),
     )
 }
 
