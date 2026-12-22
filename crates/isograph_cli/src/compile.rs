@@ -13,6 +13,7 @@ use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
 use crate::effect::{ArtifactChanges, IsographEffect, WriteArtifactsEffect, no_effects};
+use crate::excerpt::Excerpt;
 use crate::state::{ArtifactFiles, IsographState};
 use crate::timer::TimerPayload;
 
@@ -25,6 +26,7 @@ pub struct CompilerErrorReport {
     /// Lines are 0-based, and columns count UTF-16 code units, as in LSP.
     pub range: lsp_types::Range,
     pub message: String,
+    pub excerpt: Excerpt,
 }
 
 pub(crate) enum IsographErrorsRequest {}
@@ -55,6 +57,8 @@ pub(crate) enum ProjectErrorsError {
     MissingWorkingDirectory(MissingWorkingDirectory),
     #[error("{} is a listed source file but has no text", .0.lookup())]
     ListedPathWithoutText(RelativePathToSourceFile),
+    #[error("a diagnostic points outside the source text of {}", .0.lookup())]
+    SpanOutsideText(RelativePathToSourceFile),
 }
 
 /// Assigning the new guard drops the previous guard, which cancels the pending
@@ -144,20 +148,16 @@ impl ArtifactFiles {
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
-    let per_file = source_file_paths(input.db, input.client)
+    let mut reports = Vec::new();
+    source_file_paths(input.db, input.client)
         .iter()
         .copied()
-        .map(|path| {
+        .try_for_each(|path| {
             let errors = compiler_errors_in_file(input.db, input.client, path)
                 .as_ref()
                 .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
-            file_reports(input.db, input.client, path, errors)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut reports = per_file
-        .into_iter()
-        .flatten()
-        .collect::<Vec<CompilerErrorReport>>();
+            file_reports(input.db, input.client, path, errors, &mut reports)
+        })?;
     reports.sort_by(|a, b| {
         a.path
             .cmp(b.path.reference())
@@ -166,32 +166,33 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
     reports.wrap_ok()
 }
 
-fn file_reports<'a, TProfile: CompilationProfile, TError: std::fmt::Display>(
-    db: &'a IsographDb<TProfile>,
+fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
+    db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-    errors: &'a [WithFileSpan<TError>],
-) -> Result<impl Iterator<Item = CompilerErrorReport> + 'a, ProjectErrorsError> {
-    let located = if errors.is_empty() {
-        None
-    } else {
-        let line_index = isograph_lsp::iso_literal_line_index(db, client, path)
-            .as_ref()
-            .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
-        let absolute = crate::adapter::absolute_path(db, path)
-            .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
-        (line_index, absolute).wrap_some()
-    };
-    located
-        .into_iter()
-        .flat_map(move |(line_index, absolute)| {
-            errors.iter().map(move |error| CompilerErrorReport {
-                path: absolute.clone(),
-                range: line_index.range(error.location),
-                message: error.item.to_string(),
-            })
-        })
-        .wrap_ok()
+    errors: &[WithFileSpan<TError>],
+    reports: &mut Vec<CompilerErrorReport>,
+) -> Result<(), ProjectErrorsError> {
+    if errors.is_empty() {
+        return ().wrap_ok();
+    }
+    let text = isograph_compiler::file_contents(db, client, path)
+        .as_deref()
+        .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
+    let line_index = isograph_lsp::LineIndex::new(text);
+    let absolute = crate::adapter::absolute_path(db, path)
+        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
+    errors.iter().try_for_each(|error| {
+        let excerpt = Excerpt::new(text, line_index.reference(), error.location)
+            .ok_or(ProjectErrorsError::SpanOutsideText(path))?;
+        reports.push(CompilerErrorReport {
+            path: absolute.clone(),
+            range: line_index.range(error.location),
+            message: error.item.to_string(),
+            excerpt,
+        });
+        ().wrap_ok()
+    })
 }
 
 #[cfg(test)]
@@ -376,6 +377,15 @@ mod tests {
                     lsp_types::Position::new(0, start),
                     lsp_types::Position::new(0, start + 4)
                 ),
+                excerpt: crate::excerpt::Excerpt {
+                    lines_before: vec![],
+                    spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
+                        before: UNDEFINED_FIELD[..start as usize].to_owned(),
+                        highlight: "nope".to_owned(),
+                        after: UNDEFINED_FIELD[start as usize + 4..].to_owned(),
+                    }),
+                    lines_after: vec![],
+                },
                 message: "Field `Query.nope` is not defined.".to_owned(),
             }
             .wrap_vec()
@@ -397,6 +407,15 @@ mod tests {
                     lsp_types::Position::new(0, start),
                     lsp_types::Position::new(0, start + 7)
                 ),
+                excerpt: crate::excerpt::Excerpt {
+                    lines_before: vec![],
+                    spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
+                        before: UNDECLARED_VARIABLE[..start as usize].to_owned(),
+                        highlight: "missing".to_owned(),
+                        after: UNDECLARED_VARIABLE[start as usize + 7..].to_owned(),
+                    }),
+                    lines_after: vec![],
+                },
                 message: "Undeclared variable `missing` in `Query.Page`.".to_owned(),
             }
             .wrap_vec()
@@ -418,6 +437,15 @@ mod tests {
                     lsp_types::Position::new(0, start),
                     lsp_types::Position::new(0, start + 9)
                 ),
+                excerpt: crate::excerpt::Excerpt {
+                    lines_before: vec![],
+                    spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
+                        before: text[..start as usize].to_owned(),
+                        highlight: "HomeRoute".to_owned(),
+                        after: text[start as usize + 9..].to_owned(),
+                    }),
+                    lines_after: vec![],
+                },
                 message: "This isograph field literal must be exported as a named export, for example as `export const HomeRoute`".to_owned(),
             }
             .wrap_vec()

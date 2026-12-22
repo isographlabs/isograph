@@ -9,6 +9,7 @@ clap = { workspace = true }
 crossbeam = { workspace = true }
 derive_more = { workspace = true }
 globset = "0.3"
+nonempty = { workspace = true, features = ["serialize"] }
 notify = { workspace = true }
 notify-debouncer-full = { workspace = true }
 pathdiff = { workspace = true }

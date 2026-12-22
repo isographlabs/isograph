@@ -15,6 +15,7 @@ mod discover;
 mod effect;
 mod errors;
 mod event;
+mod excerpt;
 mod format;
 mod lsp_client;
 mod lsp_frame;
