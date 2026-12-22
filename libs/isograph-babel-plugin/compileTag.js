@@ -17,6 +17,22 @@ function compileTag(t, path, config) {
     callee.name === 'iso' &&
     path.node.arguments != null
   ) {
+    const binding = path.scope.getBinding('iso')?.path;
+    if (binding != null) {
+      if (
+        !binding.isImportSpecifier() ||
+        binding.node.importKind === 'type' ||
+        binding.parentPath.isImportDeclaration({ importKind: 'type' })
+      ) {
+        return;
+      }
+      const imported = binding.node.imported;
+      if (
+        (t.isIdentifier(imported) ? imported.name : imported.value) !== 'iso'
+      ) {
+        return;
+      }
+    }
     const { keyword, parentObjectEntityName, selectableName } =
       getParentObjectEntityNameAndSelectableName(path);
     if (keyword === 'entrypoint') {

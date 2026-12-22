@@ -1,3 +1,4 @@
+import { iso } from "@iso";
 export const HomeRoute = iso(`
   field Query.HomeRoute @component {
     pets {
@@ -9,6 +10,6 @@ export const HomeRoute = iso(`
   const { fragmentReference, loadFragmentReference } = useImperativeReference(
     iso(`entrypoint Query.PetFavoritePhrase`),
   );
-  
-  return "Render";
+
+  return labels.map(iso => iso("Render"));
 });

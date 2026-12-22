@@ -126,29 +126,60 @@ impl Fold for IsoLiteralPass<'_> {
     noop_fold_type!();
 
     fn fold_module(&mut self, module: Module) -> Module {
-        module.fold_with(&mut self.visitor(ArtifactReference::Import(vec![])))
+        let iso_ctxt = iso_import_context(module.reference()).unwrap_or(self.unresolved_ctxt);
+        module.fold_with(&mut self.visitor(ArtifactReference::Import(vec![]), iso_ctxt))
     }
 
     fn fold_script(&mut self, script: Script) -> Script {
-        script.fold_with(&mut self.visitor(ArtifactReference::Require))
+        script.fold_with(&mut self.visitor(
+            ArtifactReference::Require(self.unresolved_ctxt),
+            self.unresolved_ctxt,
+        ))
     }
 }
 
+fn iso_import_context(module: &Module) -> Option<SyntaxContext> {
+    module.body.iter().find_map(|item| {
+        let import = item.as_module_decl()?.as_import()?;
+        if import.type_only {
+            return None;
+        }
+        import.specifiers.iter().find_map(|specifier| {
+            let named = specifier.as_named()?;
+            if !named.is_type_only
+                && named.local.sym == "iso"
+                && named
+                    .imported
+                    .as_ref()
+                    .is_none_or(|name| name.atom().as_ref() == "iso")
+            {
+                named.local.ctxt.wrap_some()
+            } else {
+                None
+            }
+        })
+    })
+}
+
 impl<'a> IsoLiteralPass<'a> {
-    fn visitor(&self, artifact_reference: ArtifactReference) -> IsoLiteralCompilerVisitor<'a> {
+    fn visitor(
+        &self,
+        artifact_reference: ArtifactReference,
+        iso_ctxt: SyntaxContext,
+    ) -> IsoLiteralCompilerVisitor<'a> {
         IsoLiteralCompilerVisitor {
             root_dir: self.root_dir,
             config: self.config,
             filepath: self.filepath,
             artifact_reference,
-            unresolved_ctxt: self.unresolved_ctxt,
+            iso_ctxt,
         }
     }
 }
 
 enum ArtifactReference {
     Import(Vec<IsographImport>),
-    Require,
+    Require(SyntaxContext),
 }
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
@@ -316,7 +347,7 @@ struct IsoLiteralCompilerVisitor<'a> {
     config: &'a IsographProjectConfig,
     filepath: &'a Path,
     artifact_reference: ArtifactReference,
-    unresolved_ctxt: SyntaxContext,
+    iso_ctxt: SyntaxContext,
 }
 
 #[swc_trace]
@@ -358,10 +389,10 @@ impl IsoLiteralCompilerVisitor<'_> {
             iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir)?;
 
         match &mut self.artifact_reference {
-            ArtifactReference::Require => {
+            ArtifactReference::Require(unresolved_ctxt) => {
                 ValidIsographTemplateLiteral::build_require_expr_from_path(
                     &file_to_artifact.display().to_string(),
-                    self.unresolved_ctxt,
+                    unresolved_ctxt.dereference(),
                 )
             }
             ArtifactReference::Import(imports) => {
@@ -432,7 +463,7 @@ struct IsoCall<'a> {
     span: Span,
 }
 
-fn iso_call(expr: &Expr) -> Option<IsoCall<'_>> {
+fn iso_call(expr: &Expr, iso_ctxt: SyntaxContext) -> Option<IsoCall<'_>> {
     let Expr::Call(call) = expr else {
         return None;
     };
@@ -440,7 +471,7 @@ fn iso_call(expr: &Expr) -> Option<IsoCall<'_>> {
         return None;
     };
     match (**callee).reference() {
-        Expr::Ident(ident) if ident.sym == "iso" => IsoCall {
+        Expr::Ident(ident) if ident.sym == "iso" && ident.ctxt == iso_ctxt => IsoCall {
             iso_args: call.args.as_slice(),
             outer_call: None,
             span: call.span,
@@ -452,7 +483,7 @@ fn iso_call(expr: &Expr) -> Option<IsoCall<'_>> {
             span: iso_span,
             ..
         }) => match (**inner_callee).reference() {
-            Expr::Ident(ident) if ident.sym == "iso" => IsoCall {
+            Expr::Ident(ident) if ident.sym == "iso" && ident.ctxt == iso_ctxt => IsoCall {
                 iso_args,
                 outer_call: call.wrap_some(),
                 span: iso_span.dereference(),
@@ -472,7 +503,7 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
             iso_args,
             outer_call,
             span,
-        }) = iso_call(&expr)
+        }) = iso_call(expr.reference(), self.iso_ctxt)
         {
             return match self.compile_iso_call_statement(iso_args, outer_call) {
                 Ok(build_expr) => build_expr.fold_with(self),

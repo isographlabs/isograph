@@ -59,22 +59,24 @@ describe('Babel plugin Isograph', () => {
 
   test('should preserve function call when iso applied', () => {
     const code = `
+      import { iso } from '@iso';
       export const HomeRoute = iso(\`
           field Query.HomeRoute @component {
             pets {
               id
             }
           }
-        \`)(function HomeRouteComponent() {
-        return 'Render';
+        \`)(function HomeRouteComponent(iso) {
+        return iso('Render');
       });
       `;
 
     const result = transform(code, transformerOpts) ?? { code: '' };
 
     expect(result.code).toMatchInlineSnapshot(`
-        "export const HomeRoute = function HomeRouteComponent() {
-          return 'Render';
+        "import { iso } from '@iso';
+        export const HomeRoute = function HomeRouteComponent(iso) {
+          return iso('Render');
         };"
       `);
   });

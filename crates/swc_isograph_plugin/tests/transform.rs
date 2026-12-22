@@ -3,7 +3,10 @@ use std::{
     fs::read_to_string,
     path::{Path, PathBuf},
 };
-use swc_core::common::SyntaxContext;
+use swc_core::{
+    common::{Mark, SyntaxContext},
+    ecma::transforms::base::resolver,
+};
 use swc_ecma_parser::{EsSyntax, Syntax};
 use swc_ecma_transforms_testing::{FixtureTestConfig, test_fixture};
 use swc_isograph_plugin::compile_iso_literal_visitor;
@@ -23,11 +26,15 @@ fn run(input: PathBuf) {
             ..Default::default()
         }),
         &|_| {
-            compile_iso_literal_visitor(
-                &config,
-                Path::new(&filename),
-                Path::new(root_dir),
-                SyntaxContext::empty(),
+            let unresolved = Mark::new();
+            (
+                resolver(unresolved, Mark::new(), false),
+                compile_iso_literal_visitor(
+                    &config,
+                    Path::new(&filename),
+                    Path::new(root_dir),
+                    SyntaxContext::empty().apply_mark(unresolved),
+                ),
             )
         },
         &input,
