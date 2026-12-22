@@ -1,115 +1,16 @@
-# Cells in the pagination prototype
+# Pagination in Presidents
 
-[PR #1194](https://github.com/isographlabs/isograph/pull/1194) demonstrates pagination in Presidents on a separate branch. The snippets describe that prototype. The [mutable state proposal](mutable-state.md#who-owns-pagination) describes the lifetime of an independent list.
+[PR #1194](https://github.com/isographlabs/isograph/pull/1194) demonstrates pagination in Presidents on a separate branch. The snippets describe that prototype. The [cell API](cells.md) lets the list publish new rows to its readers.
 
 The prototype needs a cleanup fix before use. A saved `fetchMore` or `retry` callback can start a request after disposal. Both callbacks must check that their list still owns the operation, and the list must discard late responses.
 
-## The cell
+## Who owns pagination?
 
-```tsx
-// from demos/presidents/src/cell.ts
-import { useCallback, useSyncExternalStore } from 'react';
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/loadable-hooks/useConnectionSpecPagination.ts#L204-L258) keeps page references in the pagination hook. In i2 each list should own its pages, cursor, pending requests, retries and row cleanups. A component owns the list if unmounting should reset it. A route owns it if navigating back should restore it.
 
-/** A value that changes, and the listeners to call when it changes. */
-class Cell<T> {
-  #value: T;
-  readonly #listeners = new Set<() => void>();
+Loading page three in Gallery should leave a picker on page one. A request cache could share a page fetch without sharing the scroll position. Sharing an edit between independently constructed rows would require a shared owner for that value.
 
-  constructor(initial: T) {
-    this.#value = initial;
-  }
-
-  static read<T>(cell: Cell<T>): T {
-    return cell.#value;
-  }
-
-  static write<T>(cell: Cell<T>, value: T): void {
-    cell.#value = value;
-    cell.#listeners.forEach((listener) => listener());
-  }
-
-  static subscribe<T>(cell: Cell<T>, listener: () => void): () => void {
-    cell.#listeners.add(listener);
-    return () => {
-      cell.#listeners.delete(listener);
-    };
-  }
-}
-
-/** A value computed from another cell. It cannot be written. */
-class MappedCell<T> {
-  readonly #read: () => T;
-  readonly #subscribe: (listener: () => void) => () => void;
-
-  constructor(read: () => T, subscribe: (listener: () => void) => () => void) {
-    this.#read = read;
-    this.#subscribe = subscribe;
-  }
-
-  static read<T>(cell: MappedCell<T>): T {
-    return cell.#read();
-  }
-
-  static subscribe<T>(cell: MappedCell<T>, listener: () => void): () => void {
-    return cell.#subscribe(listener);
-  }
-}
-
-export type { Cell };
-
-export type ReadonlyCell<T> = Cell<T> | MappedCell<T>;
-
-export const createCell = <T>(initial: T): Cell<T> => new Cell(initial);
-
-export const writeCell = Cell.write;
-
-export const readCell = <T>(cell: ReadonlyCell<T>): T =>
-  cell instanceof Cell ? Cell.read(cell) : MappedCell.read(cell);
-
-export const subscribeCell = <T>(
-  cell: ReadonlyCell<T>,
-  listener: () => void,
-): (() => void) =>
-  cell instanceof Cell
-    ? Cell.subscribe(cell, listener)
-    : MappedCell.subscribe(cell, listener);
-
-/**
- * A cell whose value is `f` of the value of `source`. Subscribing to it
- * subscribes to `source`. `f` runs again only when the value of `source` is
- * another value, so two reads with no write in between return the same value.
- */
-export function mapCell<S, T>(
-  source: ReadonlyCell<S>,
-  f: (value: S) => T,
-): ReadonlyCell<T> {
-  let last: { readonly source: S; readonly value: T } | null = null;
-  return new MappedCell(
-    () => {
-      const value = readCell(source);
-      if (last == null || last.source !== value) {
-        last = { source: value, value: f(value) };
-      }
-      return last.value;
-    },
-    (listener) => subscribeCell(source, listener),
-  );
-}
-
-/**
- * Reads `cell` during render. The component re-renders when the cell's value
- * changes.
- */
-export function useCell<T>(cell: ReadonlyCell<T>): T {
-  const subscribe = useCallback(
-    (onChange: () => void) => subscribeCell(cell, onChange),
-    [cell],
-  );
-  return useSyncExternalStore(subscribe, () => readCell(cell));
-}
-```
-
-`Cell` and `MappedCell` are not exported as values, so `createCell`, `readCell`, `writeCell`, `subscribeCell`, `mapCell` and `useCell` are the only operations. `writeCell` takes only a `Cell`, so a reader that receives a `ReadonlyCell` cannot write it.
+[The prototype](https://github.com/isographlabs/isograph/pull/1194) constructs one controller per field. Two aliases can share that controller because the compiler merges identical calls. Independent lists need separate instances. Changing filters disposes the previous list. A late response must release its resources without appending rows. A retry uses the failed page’s cursor.
 
 ## How the pagination prototype works
 

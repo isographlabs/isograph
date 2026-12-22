@@ -1,8 +1,10 @@
-# Mutable state
+# Field getters and setters
 
 In v0 each photo owns one review decision. Clicking Reject changes that decision immediately. The preview and the thumbnail both display “Out of focus”. Clicking Keep replaces the decision and clears the reason in the same write.
 
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record through a setter on an `@updatable` selection. In i2, [the executor](../../../libs/isograph-runtime/src/executionPlan.ts#L266-L282) constructs a field once and [copies its result](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L329) into each reader. The two components can share one object with a getter, a setter and a subscription. The app supplies that object.
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record through a setter on an `@updatable` selection. In i2, [the executor](../../../libs/isograph-runtime/src/executionPlan.ts#L266-L282) constructs a field once and [copies its result](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L329) into each reader. Both components select `Photo.review`. If the field returned the decision itself, the two components would keep the value they received at construction.
+
+The field returns one object per construction. Its `get()` reads the current decision. Its `set(next)` replaces the decision immediately. Its `subscribe(notify)` lets React schedule a render and returns the unsubscribe function. The app implements all three operations. A [cell](cells.md) is one way to hold the value and listeners. The example uses a closure.
 
 ## What does the author write?
 
@@ -70,16 +72,13 @@ The sheet constructs one record per photo. Switching the preview only changes wh
 
 Two independently constructed photos with the same ID have separate decisions. The [record cache](record-cache.md) concerns sharing a field construction on one parent. Sharing an edit across independent paths would require the app to supply the same object or look it up by ID. V0 needs neither a record cache nor a store.
 
+## Could the author assign to the field directly?
+
+The [earlier proposal](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#could-isograph-supply-the-getter-and-setter) lets a field declare `@mutable` and a selection request `@updatable`. A getter on `data.review` could read the latest decision. A setter could replace it. Both operations would still need a subscription to update the UI.
+
+The [Card resolver](../../../demos/presidents/src/application/components/Card.tsx#L8-L32) receives its data before React renders the component. Destructuring `review` there would invoke a property getter once and capture a stale decision. In v0 the resolver captures the object and React calls `review.get` during render. This works with the current compiler and runtime.
+
 ## What did we defer?
 
 - A batch could stage writes by object identity, let the callback read its pending writes and publish all changes before notifying subscribers. That would work without normalization, but arbitrary setters can perform irreversible work. The demo needs a single assignment.
 - The [earlier local storage example](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#what-happens-on-save) covers persistence failures, cross-tab changes and sharing by ID. Independent writes to storage can fail partway through a batch.
-- The [framework getter proposal](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#could-isograph-supply-the-getter-and-setter) would require a way to subscribe React components automatically. The explicit subscription above works with ordinary fields.
-
-## Who owns pagination?
-
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/loadable-hooks/useConnectionSpecPagination.ts#L204-L258) keeps page references in the pagination hook. In i2 each list should own its pages, cursor, pending requests, retries and row cleanups. A component owns the list if unmounting should reset it. A route owns it if navigating back should restore it.
-
-Loading page three in Gallery should leave a picker on page one. A request cache could share a page fetch without sharing the scroll position. Sharing an edit between independently constructed rows would require a shared owner for that value.
-
-[The prototype](https://github.com/isographlabs/isograph/pull/1194) constructs one controller per field. Two aliases can share that controller because the compiler merges identical calls. Independent lists need separate instances. Changing filters disposes the previous list. A late response must release its resources without appending rows. A retry uses the failed page’s cursor.
