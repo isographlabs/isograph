@@ -1,4 +1,4 @@
-import type { ItemCleanupPair } from '@isograph/disposable-types';
+import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
 import {
   mapPromiseWrapper,
   type PromiseWrapper,
@@ -14,4 +14,20 @@ export const promisedRecord = <R>(wrapper: PromiseWrapper<R>) => ({
     constructed: PromiseWrapper<C>,
     read: (record: C) => T,
   ) => mapPromiseWrapper(constructed, read),
+});
+
+export const promisedRecords = <R>(
+  wrapper: PromiseWrapper<ReadonlyArray<R>>,
+) => ({
+  noSelectionSet: () => wrapper,
+  mergedSelectionSet: <C>(construct: (record: R) => ItemCleanupPair<C>) =>
+    transpose(
+      mapPromiseWrapper(wrapper, (rows) =>
+        joinCleanups(...rows.map(construct)),
+      ),
+    ),
+  readerSelectionSet: <C, T extends object>(
+    constructed: PromiseWrapper<ReadonlyArray<C>>,
+    read: (record: C) => T,
+  ) => mapPromiseWrapper(constructed, (rows) => rows.map(read)),
 });

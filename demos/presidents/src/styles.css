@@ -252,9 +252,9 @@ button {
   text-align: center;
 }
 
-/* The gallery wall: striped paper under a picture rail. The Gallery and
-   the Lineage hang their portraits on it. */
+/* Striped paper under a picture rail. */
 .wall,
+.favorites,
 .lineage {
   border-top: 0.4rem solid var(--rail);
   background: repeating-linear-gradient(
@@ -739,6 +739,16 @@ button {
   padding-left: 0;
   color: var(--wall-ink);
   font-style: italic;
+}
+
+.favorites {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 2rem 1.5rem;
+  margin: 1rem 0 0;
+  padding: 2rem 1.5rem;
+  list-style: none;
+  --frame-width: min(100%, 8.5rem);
 }
 
 /* Mount Rushmore: a sky, a granite bluff, and four faces in the stone. */

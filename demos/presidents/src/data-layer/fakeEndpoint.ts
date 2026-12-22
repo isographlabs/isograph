@@ -1,5 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { type PromiseWrapper, wrapPromise } from '@isograph/runtime';
+import { brand, type PromiseWrapper, wrapPromise } from '@isograph/runtime';
+import type { PresidentId } from '../__isograph/types';
 import { log } from '../log';
 import washington from './portraits/01-washington.webp';
 import adams from './portraits/02-adams.webp';
@@ -38,8 +39,10 @@ import kennedy from './portraits/35-kennedy.webp';
 import lyndonJohnson from './portraits/36-lyndon-johnson.webp';
 import nixon from './portraits/37-nixon.webp';
 
-type FakePresident = {
+export type FakePresident = {
   readonly number: number;
+  // These IDs preserve the original storage keys even if a name changes.
+  readonly id: PresidentId;
   readonly name: string;
   readonly term: { readonly start: number; readonly end: number };
   readonly portraitUrl: string;
@@ -47,6 +50,7 @@ type FakePresident = {
 };
 
 const groverCleveland = {
+  id: brand<PresidentId>('Grover Cleveland'),
   name: 'Grover Cleveland',
   portraitUrl: cleveland,
   portraitCredit: 'Painted by Eastman Johnson in 1884',
@@ -56,6 +60,7 @@ const groverCleveland = {
 const presidents: ReadonlyArray<FakePresident> = [
   {
     number: 1,
+    id: brand<PresidentId>('George Washington'),
     name: 'George Washington',
     term: { start: 1789, end: 1797 },
     portraitUrl: washington,
@@ -63,6 +68,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 2,
+    id: brand<PresidentId>('John Adams'),
     name: 'John Adams',
     term: { start: 1797, end: 1801 },
     portraitUrl: adams,
@@ -70,6 +76,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 3,
+    id: brand<PresidentId>('Thomas Jefferson'),
     name: 'Thomas Jefferson',
     term: { start: 1801, end: 1809 },
     portraitUrl: jefferson,
@@ -77,6 +84,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 4,
+    id: brand<PresidentId>('James Madison'),
     name: 'James Madison',
     term: { start: 1809, end: 1817 },
     portraitUrl: madison,
@@ -84,6 +92,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 5,
+    id: brand<PresidentId>('James Monroe'),
     name: 'James Monroe',
     term: { start: 1817, end: 1825 },
     portraitUrl: monroe,
@@ -91,6 +100,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 6,
+    id: brand<PresidentId>('John Quincy Adams'),
     name: 'John Quincy Adams',
     term: { start: 1825, end: 1829 },
     portraitUrl: quincyAdams,
@@ -98,6 +108,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 7,
+    id: brand<PresidentId>('Andrew Jackson'),
     name: 'Andrew Jackson',
     term: { start: 1829, end: 1837 },
     portraitUrl: jackson,
@@ -105,6 +116,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 8,
+    id: brand<PresidentId>('Martin Van Buren'),
     name: 'Martin Van Buren',
     term: { start: 1837, end: 1841 },
     portraitUrl: vanBuren,
@@ -112,6 +124,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 9,
+    id: brand<PresidentId>('William Henry Harrison'),
     name: 'William Henry Harrison',
     term: { start: 1841, end: 1841 },
     portraitUrl: harrison,
@@ -119,6 +132,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 10,
+    id: brand<PresidentId>('John Tyler'),
     name: 'John Tyler',
     term: { start: 1841, end: 1845 },
     portraitUrl: tyler,
@@ -126,6 +140,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 11,
+    id: brand<PresidentId>('James K. Polk'),
     name: 'James K. Polk',
     term: { start: 1845, end: 1849 },
     portraitUrl: polk,
@@ -134,6 +149,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 12,
+    id: brand<PresidentId>('Zachary Taylor'),
     name: 'Zachary Taylor',
     term: { start: 1849, end: 1850 },
     portraitUrl: taylor,
@@ -141,6 +157,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 13,
+    id: brand<PresidentId>('Millard Fillmore'),
     name: 'Millard Fillmore',
     term: { start: 1850, end: 1853 },
     portraitUrl: fillmore,
@@ -148,6 +165,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 14,
+    id: brand<PresidentId>('Franklin Pierce'),
     name: 'Franklin Pierce',
     term: { start: 1853, end: 1857 },
     portraitUrl: pierce,
@@ -155,6 +173,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 15,
+    id: brand<PresidentId>('James Buchanan'),
     name: 'James Buchanan',
     term: { start: 1857, end: 1861 },
     portraitUrl: buchanan,
@@ -162,6 +181,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 16,
+    id: brand<PresidentId>('Abraham Lincoln'),
     name: 'Abraham Lincoln',
     term: { start: 1861, end: 1865 },
     portraitUrl: lincoln,
@@ -169,6 +189,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 17,
+    id: brand<PresidentId>('Andrew Johnson'),
     name: 'Andrew Johnson',
     term: { start: 1865, end: 1869 },
     portraitUrl: johnson,
@@ -176,6 +197,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 18,
+    id: brand<PresidentId>('Ulysses S. Grant'),
     name: 'Ulysses S. Grant',
     term: { start: 1869, end: 1877 },
     portraitUrl: grant,
@@ -183,6 +205,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 19,
+    id: brand<PresidentId>('Rutherford B. Hayes'),
     name: 'Rutherford B. Hayes',
     term: { start: 1877, end: 1881 },
     portraitUrl: hayes,
@@ -190,6 +213,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 20,
+    id: brand<PresidentId>('James A. Garfield'),
     name: 'James A. Garfield',
     term: { start: 1881, end: 1881 },
     portraitUrl: garfield,
@@ -197,6 +221,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 21,
+    id: brand<PresidentId>('Chester A. Arthur'),
     name: 'Chester A. Arthur',
     term: { start: 1881, end: 1885 },
     portraitUrl: arthur,
@@ -209,6 +234,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 23,
+    id: brand<PresidentId>('Benjamin Harrison'),
     name: 'Benjamin Harrison',
     term: { start: 1889, end: 1893 },
     portraitUrl: benjaminHarrison,
@@ -221,6 +247,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 25,
+    id: brand<PresidentId>('William McKinley'),
     name: 'William McKinley',
     term: { start: 1897, end: 1901 },
     portraitUrl: mckinley,
@@ -228,6 +255,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 26,
+    id: brand<PresidentId>('Theodore Roosevelt'),
     name: 'Theodore Roosevelt',
     term: { start: 1901, end: 1909 },
     portraitUrl: roosevelt,
@@ -235,6 +263,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 27,
+    id: brand<PresidentId>('William Howard Taft'),
     name: 'William Howard Taft',
     term: { start: 1909, end: 1913 },
     portraitUrl: taft,
@@ -242,6 +271,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 28,
+    id: brand<PresidentId>('Woodrow Wilson'),
     name: 'Woodrow Wilson',
     term: { start: 1913, end: 1921 },
     portraitUrl: wilson,
@@ -249,6 +279,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 29,
+    id: brand<PresidentId>('Warren G. Harding'),
     name: 'Warren G. Harding',
     term: { start: 1921, end: 1923 },
     portraitUrl: harding,
@@ -256,6 +287,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 30,
+    id: brand<PresidentId>('Calvin Coolidge'),
     name: 'Calvin Coolidge',
     term: { start: 1923, end: 1929 },
     portraitUrl: coolidge,
@@ -263,6 +295,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 31,
+    id: brand<PresidentId>('Herbert Hoover'),
     name: 'Herbert Hoover',
     term: { start: 1929, end: 1933 },
     portraitUrl: hoover,
@@ -270,6 +303,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 32,
+    id: brand<PresidentId>('Franklin D. Roosevelt'),
     name: 'Franklin D. Roosevelt',
     term: { start: 1933, end: 1945 },
     portraitUrl: franklinRoosevelt,
@@ -277,6 +311,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 33,
+    id: brand<PresidentId>('Harry S. Truman'),
     name: 'Harry S. Truman',
     term: { start: 1945, end: 1953 },
     portraitUrl: truman,
@@ -284,6 +319,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 34,
+    id: brand<PresidentId>('Dwight D. Eisenhower'),
     name: 'Dwight D. Eisenhower',
     term: { start: 1953, end: 1961 },
     portraitUrl: eisenhower,
@@ -291,6 +327,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 35,
+    id: brand<PresidentId>('John F. Kennedy'),
     name: 'John F. Kennedy',
     term: { start: 1961, end: 1963 },
     portraitUrl: kennedy,
@@ -298,6 +335,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 36,
+    id: brand<PresidentId>('Lyndon B. Johnson'),
     name: 'Lyndon B. Johnson',
     term: { start: 1963, end: 1969 },
     portraitUrl: lyndonJohnson,
@@ -305,6 +343,7 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 37,
+    id: brand<PresidentId>('Richard Nixon'),
     name: 'Richard Nixon',
     term: { start: 1969, end: 1974 },
     portraitUrl: nixon,
@@ -346,18 +385,32 @@ function respond(url: string): FakePresident | null {
 
 const randomDelayMs = (): number => Math.random() * 1300;
 
+export function fetchDisposable(url: string) {
+  return request(url, () => respond(url));
+}
+
+export function fetchPresidents(ids: ReadonlyArray<PresidentId>) {
+  const query = new URLSearchParams();
+  ids.forEach((id) => query.append('id', id));
+  return request(`/presidents?${query}`, () => {
+    const remaining = new Set(ids);
+    return presidents.filter(({ id }) => remaining.delete(id));
+  });
+}
+
 /** The wrapper of a cancelled request never settles. */
-export function fetchDisposable(
+function request<T>(
   url: string,
-): ItemCleanupPair<PromiseWrapper<FakePresident | null>> {
+  respond: () => T,
+): ItemCleanupPair<PromiseWrapper<T>> {
   log('request-start', url);
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const promise = new Promise<FakePresident | null>((resolve, reject) => {
+  const promise = new Promise<T>((resolve, reject) => {
     timer = setTimeout(() => {
       ended = true;
       try {
-        const body = respond(url);
+        const body = respond();
         log('request-end', url);
         resolve(body);
       } catch (error) {

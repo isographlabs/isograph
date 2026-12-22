@@ -6,6 +6,11 @@ export const Root = iso(`
 `)<null>();
 
 iso(`
+  struct PresidentId(String)
+  "A president keeps the same ID across terms and changes to the display name."
+`);
+
+iso(`
   struct Name(String)
   "The name includes middle initials, as in James A. Garfield."
 `);
@@ -32,6 +37,7 @@ iso(`
 
 iso(`
   struct President {
+    id: PresidentId
     name: Name
     portraitUrl: String
     portraitCredit: String

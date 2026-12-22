@@ -27,11 +27,15 @@ export type Option<T> =
     readonly [nominal]: readonly ['Option', (value: T) => T];
   };
 export type President = {
+  readonly id: PresidentId;
   readonly name: Name;
   readonly portraitCredit: string;
   readonly portraitUrl: string;
 } & {
   readonly [nominal]: readonly ['President'];
+};
+export type PresidentId = string & {
+  readonly [nominal]: readonly ['PresidentId'];
 };
 export type Result<$T, E> =
   & ({
