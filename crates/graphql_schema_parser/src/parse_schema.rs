@@ -1003,10 +1003,10 @@ mod tests {
     /// Prints the annotation as SDL.
     fn shape(annotation: &TypeAnnotation) -> String {
         match annotation {
-            TypeAnnotation::Named(named) => named.0.item.0.to_string(),
+            TypeAnnotation::Named(named) => named.0.0.to_string(),
             TypeAnnotation::List(list) => format!("[{}]", shape(list.0.item.reference())),
             TypeAnnotation::NonNull(non_null) => match non_null.0.item.reference() {
-                NullableTypeAnnotation::Named(named) => format!("{}!", named.0.item.0),
+                NullableTypeAnnotation::Named(named) => format!("{}!", named.0.0),
                 NullableTypeAnnotation::List(list) => {
                     format!("[{}]!", shape(list.0.item.reference()))
                 }

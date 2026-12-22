@@ -23,8 +23,8 @@ pub enum NullableTypeAnnotation {
 }
 
 /// Spec 2.12 `NamedType`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NamedTypeAnnotation(pub WithSpan<EntityNameWrapper>);
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct NamedTypeAnnotation(pub EntityNameWrapper);
 
 /// Spec 2.12 `ListType : [ Type ]`. The span includes the brackets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,10 +56,8 @@ fn parse_nullable_type_annotation(
 ) -> Result<WithSpan<NullableTypeAnnotation>, WithSpan<ParseError>> {
     cursor.spanning(|cursor| {
         if let Some(name) = cursor.consume_token_if(GraphQLTokenKind::Identifier) {
-            return NullableTypeAnnotation::Named(NamedTypeAnnotation(
-                name.interned().map(EntityNameWrapper),
-            ))
-            .wrap_ok();
+            let name = EntityNameWrapper(name.interned().item);
+            return NullableTypeAnnotation::Named(NamedTypeAnnotation(name)).wrap_ok();
         }
         if cursor
             .consume_token_if(GraphQLTokenKind::OpenBracket)
@@ -110,8 +108,7 @@ mod tests {
         let TypeAnnotation::Named(name) = parsed.item else {
             panic!("the fixture is a named type");
         };
-        assert_eq!(name.0.item.0, "String");
-        assert_eq!(name.0.location, Span::new(0, 6));
+        assert_eq!(name.0.0, "String");
     }
 
     #[test]
@@ -125,7 +122,7 @@ mod tests {
         let NullableTypeAnnotation::Named(name) = inner.item else {
             panic!("the fixture wraps a named type");
         };
-        assert_eq!(name.0.item.0, "String");
+        assert_eq!(name.0.0, "String");
     }
 
     #[test]
@@ -139,7 +136,7 @@ mod tests {
         let TypeAnnotation::Named(name) = inner.item else {
             panic!("the fixture lists a named type");
         };
-        assert_eq!(name.0.item.0, "String");
+        assert_eq!(name.0.0, "String");
     }
 
     #[test]
@@ -157,7 +154,7 @@ mod tests {
         let NullableTypeAnnotation::Named(name) = inner.item else {
             panic!("the non-null type wraps a named type");
         };
-        assert_eq!(name.0.item.0, "String");
+        assert_eq!(name.0.0, "String");
     }
 
     #[test]
@@ -171,7 +168,7 @@ mod tests {
         let TypeAnnotation::Named(name) = inner.0.item else {
             panic!("the inner list holds a named type");
         };
-        assert_eq!(name.0.item.0, "Int");
+        assert_eq!(name.0.0, "Int");
     }
 
     #[test]
