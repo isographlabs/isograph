@@ -198,6 +198,11 @@ fn start_session(
             ..Default::default()
         }
         .wrap_some(),
+        rename_provider: lsp_types::OneOf::Right(lsp_types::RenameOptions {
+            prepare_provider: true.wrap_some(),
+            work_done_progress_options: Default::default(),
+        })
+        .wrap_some(),
         references_provider: lsp_types::OneOf::Left(true).wrap_some(),
         text_document_sync: lsp_types::TextDocumentSyncCapability::Options(
             lsp_types::TextDocumentSyncOptions {
@@ -784,7 +789,7 @@ mod tests {
             &mut writer,
             Message::Request(Request {
                 id: RequestId::from(2),
-                method: "textDocument/rename".to_owned(),
+                method: "textDocument/unsupported".to_owned(),
                 params: serde_json::json!({}),
             }),
         );
@@ -1346,7 +1351,7 @@ mod tests {
             &mut writer,
             Message::Request(Request {
                 id: RequestId::from(2),
-                method: "textDocument/rename".to_owned(),
+                method: "textDocument/unsupported".to_owned(),
                 params: serde_json::json!({}),
             }),
         );
@@ -1618,7 +1623,7 @@ mod tests {
             &mut writer2,
             Message::Request(Request {
                 id: RequestId::from(2),
-                method: "textDocument/rename".to_owned(),
+                method: "textDocument/unsupported".to_owned(),
                 params: serde_json::json!({}),
             }),
         );

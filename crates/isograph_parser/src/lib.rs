@@ -15,6 +15,7 @@ mod standalone;
 mod string_value;
 mod token_kind;
 mod tokenize;
+pub use tokenize::identifier;
 mod types;
 mod variables;
 

@@ -206,6 +206,12 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .on_request_sync::<crate::compile::IsographErrorsRequest>(
                 crate::compile::errors_response::<TProfile>,
             )?
+            .on_request_sync::<lsp_types::request::PrepareRenameRequest>(
+                crate::adapter::prepare_rename_response::<TProfile>,
+            )?
+            .on_request_sync::<lsp_types::request::Rename>(
+                crate::adapter::rename_response::<TProfile>,
+            )?
             .request();
         ControlFlow::Continue(request)
     };
@@ -619,7 +625,7 @@ mod tests {
             lsp_request(
                 client,
                 id.clone(),
-                "textDocument/rename",
+                "textDocument/unsupported",
                 serde_json::json!({}),
             ),
         );
@@ -648,7 +654,7 @@ mod tests {
         assert_eq!(error.code, lsp_server::ErrorCode::MethodNotFound as i32);
         assert_eq!(
             error.message,
-            "No handler registered for method 'textDocument/rename'"
+            "No handler registered for method 'textDocument/unsupported'"
         );
         assert!(
             state
@@ -756,7 +762,7 @@ mod tests {
         );
     }
 
-    const REQUEST_METHODS: [&str; 8] = [
+    const REQUEST_METHODS: [&str; 10] = [
         lsp_types::request::SemanticTokensFullRequest::METHOD,
         lsp_types::request::Formatting::METHOD,
         lsp_types::request::WillSaveWaitUntil::METHOD,
@@ -765,6 +771,8 @@ mod tests {
         lsp_types::request::DocumentHighlightRequest::METHOD,
         lsp_types::request::Completion::METHOD,
         lsp_types::request::References::METHOD,
+        lsp_types::request::PrepareRenameRequest::METHOD,
+        lsp_types::request::Rename::METHOD,
     ];
 
     #[test]

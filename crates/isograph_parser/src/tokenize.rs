@@ -14,6 +14,15 @@ pub(crate) fn tokenize(literal: &str) -> impl Iterator<Item = WithSpan<IsographL
     })
 }
 
+pub fn identifier(text: &str) -> Option<intern::string_key::StringKey> {
+    use intern::string_key::Intern;
+    let token = tokenize(text).next()?;
+    (token.item == IsographLangTokenKind::Identifier
+        && token.location.as_usize_range() == (0..text.len()))
+        .to_option()
+        .map(|()| text.intern())
+}
+
 #[cfg(test)]
 mod tests {
     use super::tokenize;

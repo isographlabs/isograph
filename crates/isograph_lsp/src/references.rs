@@ -73,7 +73,7 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
     entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor.0)?.reference())
 }
 
-fn type_parameter_references<TProfile: CompilationProfile>(
+pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
     parameter: LiteralSpan,

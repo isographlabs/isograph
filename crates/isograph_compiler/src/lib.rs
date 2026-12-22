@@ -97,5 +97,5 @@ pub use validation::{
     SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
     VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType,
-    iso_literal_validation_errors_in_file,
+    iso_literal_validation_errors_in_file, variable_name_error,
 };

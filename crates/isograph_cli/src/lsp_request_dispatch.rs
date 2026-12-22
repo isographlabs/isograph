@@ -52,6 +52,12 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
 pub(crate) fn runtime_error_body(error: LSPRuntimeError) -> ResponseBody {
     match error {
         LSPRuntimeError::ExpectedError => Value::Null.wrap_ok(),
+        LSPRuntimeError::RequestFailed(message) => ResponseError {
+            code: ErrorCode::RequestFailed as i32,
+            message,
+            data: None,
+        }
+        .wrap_err(),
         LSPRuntimeError::UnexpectedError(message) => ResponseError {
             code: ErrorCode::UnknownErrorCode as i32,
             message,
