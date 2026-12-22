@@ -28,7 +28,7 @@ impl<T> Deref for WithSerialize<T> {
 
 struct HasherWrite<'a, H: Hasher>(&'a mut H);
 
-impl<'a, H: Hasher> Write for HasherWrite<'a, H> {
+impl<H: Hasher> Write for HasherWrite<'_, H> {
     #[inline]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.0.write(buf);

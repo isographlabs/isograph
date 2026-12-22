@@ -428,10 +428,10 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     problems.into_iter()
 }
 
-fn duplicate_argument_definition_errors<'a>(
+fn duplicate_argument_definition_errors(
     field: SelectableKey,
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    variables: Option<&WithSpan<VariableDeclarationList>>,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
@@ -451,9 +451,9 @@ fn duplicate_argument_definition_errors<'a>(
         .flatten()
 }
 
-fn literal_argument_name_errors<'a>(
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+fn literal_argument_name_errors(
+    variables: Option<&WithSpan<VariableDeclarationList>>,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
