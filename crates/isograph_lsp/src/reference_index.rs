@@ -1,15 +1,14 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, SelectableKey,
-    WithFileSpan, parsed_iso_literals_in_file, type_parameter_for_path, variable_for_path,
+    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, ResolvedPath,
+    SelectableKey, WithFileSpan, for_each_resolved_path, parsed_iso_literals_in_file,
+    type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, ParsedIsoLiteral, SelectionNameWrapperParent,
-    VariableNameWrapperParent,
+    IsographResolutionNode as Node, ParsedIsoLiteral, VariableNameWrapperParent,
 };
 use pico_macros::memo;
 use prelude::Postfix;
-use span::WithSpan;
 
 use crate::entity_or_selectable::{
     NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
@@ -32,12 +31,12 @@ pub(crate) fn references_in_file<TProfile: CompilationProfile>(
     let mut references = Vec::new();
     for (extraction, parsed) in literals {
         let start = extraction.iso_literal_start_index;
-        parsed.for_each_path(|path| {
-            if let Some(target) = schema_reference(db, client, path.reference()) {
-                references.push(
-                    path.map(|_| target)
-                        .map_location(|span| LiteralSpan(span).in_file(start)),
-                );
+        for_each_resolved_path(db, client, parsed, |path| {
+            if let Some(target) = schema_reference(db, client, path.item) {
+                references.push(WithFileSpan {
+                    item: target,
+                    location: LiteralSpan(path.location).in_file(start),
+                });
             }
         });
     }
@@ -47,24 +46,18 @@ pub(crate) fn references_in_file<TProfile: CompilationProfile>(
 fn schema_reference<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    path: &WithSpan<Node<'_>>,
+    path: ResolvedPath<'_>,
 ) -> Option<ReferenceTarget> {
-    if schema_declaration_name(path.item.reference()).is_some() {
-        return None;
-    }
-    match path.item.reference() {
-        Node::TypeParameterNameWrapper(_) | Node::VariableNameWrapper(_) => return None,
-        Node::SelectionNameWrapper(name) => {
-            let SelectionNameWrapperParent::Selection(field) = name.parent.reference() else {
-                return None;
-            };
-            if field.inner.name.location != path.location {
-                return None;
-            }
+    let target = match path {
+        ResolvedPath::Field(key) => return ReferenceTarget::Selectable(key).wrap_some(),
+        ResolvedPath::Variant((entity, name)) => NavigationTarget::variant(entity, name),
+        ResolvedPath::Syntax(Node::TypeParameterNameWrapper(_) | Node::VariableNameWrapper(_)) => {
+            return None;
         }
-        _ => {}
-    }
-    match entity_or_selectable_of_node(db, client, path.item.reference())? {
+        ResolvedPath::Syntax(node) if schema_declaration_name(node).is_some() => return None,
+        ResolvedPath::Syntax(node) => entity_or_selectable_of_node(db, client, node)?,
+    };
+    match target {
         NavigationTarget::Schema(target) => target.wrap_some(),
         NavigationTarget::Parameter(_) => None,
     }
@@ -247,6 +240,29 @@ mod tests {
                 named(selectable("Pet", "id"), "id"),
                 named(entity("Gone"), "Gone"),
                 named(selectable("Gone", "z"), "z"),
+            ]
+        );
+    }
+
+    #[test]
+    fn variant_aliases_are_not_references_and_siblings_use_their_own_payloads() {
+        let contents = "iso(`field Result<String, Number>.page { left: as Ok { item }, right: as Err { item } }`)";
+        let arm = |name: &str| {
+            ReferenceTarget::Member(isograph_compiler::EntityMember {
+                entity: "Result".intern().to(),
+                member: isograph_compiler::MemberName::Variant(name.intern().to()),
+            })
+        };
+        assert_eq!(
+            references_beside(&[], contents),
+            vec![
+                named(entity("Result"), "Result"),
+                named(entity("String"), "String"),
+                named(entity("Number"), "Number"),
+                named(arm("Ok"), "Ok"),
+                named(selectable("String", "item"), "item"),
+                named(arm("Err"), "Err"),
+                named(selectable("Number", "item"), "item"),
             ]
         );
     }

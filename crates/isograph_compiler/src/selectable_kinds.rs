@@ -1,14 +1,12 @@
-use isograph_parser::{
-    IsoLiteralItem, SelectableDeclaration, SelectionItem, SelectionSet, items_that_parsed,
-};
+use isograph_parser::IsographResolutionNode as Node;
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::selectable_kind_of_declaration;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKind, SelectionParent, parsed_iso_literal,
-    selectable_kind,
+    ClientId, CompilationProfile, IsographDb, ResolvedPath, SelectableKind, for_each_resolved_path,
+    parsed_iso_literal, selectable_kind,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -21,80 +19,17 @@ pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
 ) -> Vec<WithSpan<SelectableKind>> {
     let parsed = parsed_iso_literal(db, iso_literal_text);
     let mut kinds = Vec::new();
-    if let Ok(parse) = parsed.item.reference() {
-        item_selectable_kinds(db, client, parse.item.item.item.reference(), &mut |kind| {
-            kinds.push(kind);
-        });
-    }
-    kinds
-}
-
-fn item_selectable_kinds<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    item: &IsoLiteralItem,
-    push: &mut impl FnMut(WithSpan<SelectableKind>),
-) {
-    match item {
-        IsoLiteralItem::Entity(_) => {}
-        IsoLiteralItem::Entrypoint(declaration) => {
-            let parent = SelectionParent::of_entrypoint(db, client, declaration);
-            if let Ok(key) = parent.key(db, client, declaration.name.item.0)
-                && let Ok(kind) = selectable_kind(db, client, key)
-            {
-                push(kind.dereference().with_span(declaration.name.location));
+    for_each_resolved_path(db, client, parsed, |path| match path.item {
+        ResolvedPath::Syntax(Node::SelectableDeclaration(field)) => kinds
+            .push(selectable_kind_of_declaration(field.inner).with_span(field.inner.name.location)),
+        ResolvedPath::Field(key) => {
+            if let Ok(kind) = selectable_kind(db, client, key) {
+                kinds.push(kind.dereference().with_span(path.location));
             }
         }
-        IsoLiteralItem::Selectable(declaration) => {
-            push(selectable_kind_of_declaration(declaration).with_span(declaration.name.location));
-            if let Some(selection_set) = declaration.selection_set.as_ref() {
-                selection_set_kinds(
-                    db,
-                    client,
-                    declaration,
-                    SelectionParent::of_declaration(db, client, declaration),
-                    selection_set.item.reference(),
-                    push,
-                );
-            }
-        }
-    }
-}
-
-fn selection_set_kinds<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: &SelectableDeclaration,
-    parent: SelectionParent,
-    selection_set: &SelectionSet,
-    push: &mut impl FnMut(WithSpan<SelectableKind>),
-) {
-    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
-        let selection = match selection.item.reference() {
-            SelectionItem::Field(field) => field,
-            SelectionItem::Variant(variant) => {
-                if let Ok(nested) = variant.selection_set.as_ref()
-                    && let Some(payload) = parent.variant_payload(db, client, variant.name.item.0)
-                {
-                    selection_set_kinds(db, client, field, payload, nested.item.reference(), push);
-                }
-                return;
-            }
-        };
-        let Ok(lookup) = parent.lookup(db, client, selection.name.item.0.unchecked_conversion())
-        else {
-            return;
-        };
-        let Ok(kind) = selectable_kind(db, client, lookup.key()) else {
-            return;
-        };
-        push(kind.dereference().with_span(selection.name.location));
-        if let Some(nested) = selection.selection_set.as_ref()
-            && let Ok(target) = lookup.nested(db, client, field, selection)
-        {
-            selection_set_kinds(db, client, field, target, nested.item.reference(), push);
-        }
+        ResolvedPath::Variant(_) | ResolvedPath::Syntax(_) => {}
     });
+    kinds
 }
 
 #[cfg(test)]
@@ -159,6 +94,21 @@ mod tests {
             vec![
                 (SelectableKind::Opaque, "x"),
                 (to("President"), "featuredPresident"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_payload_keeps_its_parent_after_a_broken_nested_selection() {
+        assert_eq!(
+            kinds(
+                "field Option<President>.card { as Some { name { 1, text: asString }, number }, as None {} }"
+            ),
+            vec![
+                (SelectableKind::Opaque, "card"),
+                (to("Name"), "name"),
+                (to("String"), "asString"),
+                (to("Int"), "number"),
             ]
         );
     }

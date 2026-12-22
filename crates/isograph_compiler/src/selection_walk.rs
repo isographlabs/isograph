@@ -1,0 +1,121 @@
+use std::collections::HashMap;
+
+use common_lang_types::{EntityName, VariantName};
+use isograph_parser::{
+    IsoLiteralItem, IsographResolutionNode as Node, ParsedIsoLiteral, SelectableNameWrapperParent,
+    SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
+};
+use prelude::Postfix;
+use span::{Span, WithSpan, WithSpanPostfix};
+
+use crate::{
+    ClientId, CompilationProfile, IsographDb, SelectableKey, SelectionParent,
+    selectable_for_selectable_name_path,
+};
+
+/// A selected name resolved on its parent, or another syntax path.
+pub enum ResolvedPath<'a> {
+    Field(SelectableKey),
+    Variant((EntityName, VariantName)),
+    Syntax(&'a Node<'a>),
+}
+
+// Only brace-delimited groups index the map. Each consumes a distinct
+// opening brace, even if the closing brace is missing.
+fn set_span(set: &SelectionSetPath<'_>) -> Option<Span> {
+    let group = match set.parent.reference() {
+        SelectionSetParent::SelectableDeclaration(field) => field.inner.selection_set.as_ref()?,
+        SelectionSetParent::Selection(field) => field.inner.selection_set.as_ref()?,
+        SelectionSetParent::VariantSelection(variant) => {
+            variant.inner.selection_set.as_ref().ok()?
+        }
+    };
+    group.location.wrap_some()
+}
+
+pub fn for_each_resolved_path<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parsed: &ParsedIsoLiteral,
+    mut visit: impl FnMut(WithSpan<ResolvedPath<'_>>),
+) {
+    let mut parents = HashMap::new();
+    parsed.for_each_path(|path| {
+        if let Some(resolved) = resolve_path(db, client, parsed, path.reference(), &mut parents) {
+            visit(resolved);
+        }
+    });
+}
+
+fn resolve_path<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parsed: &ParsedIsoLiteral,
+    path: &'a WithSpan<Node<'a>>,
+    parents: &mut HashMap<Span, SelectionParent>,
+) -> Option<WithSpan<ResolvedPath<'a>>> {
+    let parent_of = |set: &SelectionSetPath<'_>| parents.get(set_span(set)?.reference());
+    let node = path.item.reference();
+    match node {
+        Node::SelectableDeclaration(field) => {
+            if let Some(set) = field.inner.selection_set.as_ref() {
+                parents.insert(
+                    set.location,
+                    SelectionParent::of_declaration(db, client, field.inner),
+                );
+            }
+        }
+        Node::SelectableNameWrapper(name)
+            if matches!(
+                name.parent,
+                SelectableNameWrapperParent::EntrypointDeclaration(_)
+            ) =>
+        {
+            let key = selectable_for_selectable_name_path(db, client, name).ok()?;
+            return ResolvedPath::Field(key)
+                .with_span(path.location)
+                .wrap_some();
+        }
+        Node::Selection(selection) => {
+            let parent = parent_of(selection.parent.parent.reference())?;
+            let name = selection.inner.name;
+            let lookup = parent
+                .lookup(db, client, name.item.0.unchecked_conversion())
+                .ok()?;
+            let key = lookup.key();
+            if let Some(set) = selection.inner.selection_set.as_ref()
+                && let Ok(parse) = parsed.item.as_ref()
+                && let IsoLiteralItem::Selectable(field) = parse.item.item.item.reference()
+                && let Ok(nested) = lookup.nested(db, client, field, selection.inner)
+            {
+                parents.insert(set.location, nested);
+            }
+            return ResolvedPath::Field(key)
+                .with_span(name.location)
+                .wrap_some();
+        }
+        Node::VariantSelection(variant) => {
+            let parent = parent_of(variant.parent.parent.reference())?;
+            let entity = parent.entity_name()?;
+            let name = variant.inner.name;
+            if let Ok(set) = variant.inner.selection_set.as_ref()
+                && let Some(payload) = parent.variant_payload(db, client, name.item.0)
+            {
+                parents.insert(set.location, payload);
+            }
+            return ResolvedPath::Variant((entity, name.item.0))
+                .with_span(name.location)
+                .wrap_some();
+        }
+        Node::SelectionNameWrapper(_) => return None,
+        Node::VariantNameWrapper(name)
+            if matches!(name.parent, VariantNameWrapperParent::Selection(_)) =>
+        {
+            return None;
+        }
+        _ => {}
+    }
+    ResolvedPath::Syntax(node)
+        .with_span(path.location)
+        .wrap_some()
+}
