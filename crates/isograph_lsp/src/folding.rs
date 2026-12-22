@@ -70,3 +70,35 @@ fn folding_range(
     }
     .wrap_some()
 }
+
+#[cfg(test)]
+mod tests {
+    use intern::string_key::Intern;
+    use isograph_compiler::ClientId;
+    use lsp_types::FoldingRangeClientCapabilities;
+    use prelude::Postfix;
+
+    use super::folding_ranges;
+    use crate::test_profile::db_with;
+
+    #[test]
+    fn line_only_folding_keeps_the_outer_range_and_leaves_its_closing_line_visible() {
+        let path = "src/page.ts";
+        let db = db_with(&[(path, "iso(`field Root.Page { pet {\n  name\n}\n}`)")]);
+        let capabilities = FoldingRangeClientCapabilities {
+            line_folding_only: true.wrap_some(),
+            ..Default::default()
+        };
+        let ranges = folding_ranges(
+            db.reference(),
+            ClientId(1),
+            path.intern().to(),
+            capabilities.reference().wrap_some(),
+        )
+        .expect("the fixture provides the source file");
+        assert_eq!(ranges.len(), 1);
+        let fold = ranges[0].reference();
+        assert_eq!((fold.start_line, fold.end_line), (0, 2));
+        assert_eq!((fold.start_character, fold.end_character), (None, None));
+    }
+}
