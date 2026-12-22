@@ -62,9 +62,9 @@ pub use file_span::{
 };
 pub use host_language::*;
 pub use iso_literals::{
-    StandaloneDeclarationError, extract_iso_literals, iso_literal_host_errors_in_file,
-    iso_literal_parse_errors_in_file, parsed_iso_literal, parsed_iso_literals_in_file,
-    standalone_declaration_error,
+    StandaloneDeclarationError, editable_calls, extract_iso_literals,
+    iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
+    parsed_iso_literals_in_file, standalone_declaration_error,
 };
 pub use iso_types::{IsoType, ParentKeyKind};
 pub use iso_value_check::NotFinite;

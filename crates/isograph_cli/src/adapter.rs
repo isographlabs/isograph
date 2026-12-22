@@ -221,6 +221,16 @@ fn file_lsp_locations<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
+pub(crate) fn code_action_response<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    params: lsp_types::CodeActionParams,
+) -> LSPRuntimeResult<<lsp_types::request::CodeActionRequest as lsp_types::request::Request>::Result>
+{
+    let path = relative_from_uri(db, params.text_document.uri.reference()).map_err(lsp_error)?;
+    isograph_lsp::code_actions_for_range(db, client, path, params.reference()).wrap_ok()
+}
+
 pub(crate) fn completion_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

@@ -188,6 +188,12 @@ fn start_session(
         hover_provider: lsp_types::HoverProviderCapability::Simple(true).wrap_some(),
         definition_provider: lsp_types::OneOf::Left(true).wrap_some(),
         document_highlight_provider: lsp_types::OneOf::Left(true).wrap_some(),
+        code_action_provider: lsp_types::CodeActionOptions {
+            code_action_kinds: lsp_types::CodeActionKind::QUICKFIX.wrap_vec().wrap_some(),
+            ..Default::default()
+        }
+        .to::<lsp_types::CodeActionProviderCapability>()
+        .wrap_some(),
         completion_provider: lsp_types::CompletionOptions {
             trigger_characters: ('a'..='z')
                 .chain('A'..='Z')

@@ -1,14 +1,12 @@
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage, EntityMember, FileOffset,
-    FileSpan, HostLanguage, IsoSourceKind, IsoType, IsographDb, LiteralSpan, MemberName,
-    SelectableKey, SelectionParent, SelectionTarget, WithFileSpan, document_language,
-    entity_definitions, entity_name_error, extract_iso_literals, field_parent, file_contents,
-    member_definitions, overlapping_field_definitions, parsed_iso_literals_in_file,
+    ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
+    HostLanguage, IsoType, IsographDb, LiteralSpan, MemberName, SelectableKey, SelectionParent,
+    SelectionTarget, WithFileSpan, editable_calls, entity_definitions, entity_name_error,
+    field_parent, member_definitions, overlapping_field_definitions, parsed_iso_literals_in_file,
     selectable_named, selection_context, source_file_paths, variable_name_error,
     variant_name_error,
 };
@@ -114,34 +112,6 @@ pub fn rename<TProfile: CompilationProfile>(
         .or_default()
         .push(index.range(definition.span));
     references.references.wrap_ok()
-}
-
-#[memo]
-fn editable_calls<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-) -> Option<Vec<FileSpan>> {
-    if matches!(
-        document_language(db, client, path),
-        DocumentLanguage::Markdown
-    ) {
-        return Vec::new().wrap_some();
-    }
-    let file = Path::new(path.lookup());
-    match IsoSourceKind::of_path(file) {
-        IsoSourceKind::Standalone => extract_iso_literals(db, client, path)
-            .as_ref()?
-            .iter()
-            .map(|literal| literal.span())
-            .collect::<Vec<_>>()
-            .wrap_some(),
-        IsoSourceKind::Embedded => TProfile::HostLanguage::extract_iso_literals_for_formatting(
-            file,
-            file_contents(db, client, path).as_deref()?,
-        )
-        .ok(),
-    }
 }
 
 fn project_references<TProfile: CompilationProfile>(

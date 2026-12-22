@@ -197,6 +197,9 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .on_request_sync::<lsp_types::request::DocumentHighlightRequest>(
                 crate::adapter::document_highlight_response::<TProfile>,
             )?
+            .on_request_sync::<lsp_types::request::CodeActionRequest>(
+                crate::adapter::code_action_response::<TProfile>,
+            )?
             .on_request_sync::<lsp_types::request::Completion>(
                 crate::adapter::completion_response::<TProfile>,
             )?
@@ -420,7 +423,9 @@ fn apply_disk_changed<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
+    mod code_actions;
     mod lsp_fixtures;
+
     use std::path::{Path, PathBuf};
 
     use intern::Lookup;
@@ -762,13 +767,14 @@ mod tests {
         );
     }
 
-    const REQUEST_METHODS: [&str; 10] = [
+    const REQUEST_METHODS: [&str; 11] = [
         lsp_types::request::SemanticTokensFullRequest::METHOD,
         lsp_types::request::Formatting::METHOD,
         lsp_types::request::WillSaveWaitUntil::METHOD,
         lsp_types::request::HoverRequest::METHOD,
         lsp_types::request::GotoDefinition::METHOD,
         lsp_types::request::DocumentHighlightRequest::METHOD,
+        lsp_types::request::CodeActionRequest::METHOD,
         lsp_types::request::Completion::METHOD,
         lsp_types::request::References::METHOD,
         lsp_types::request::PrepareRenameRequest::METHOD,

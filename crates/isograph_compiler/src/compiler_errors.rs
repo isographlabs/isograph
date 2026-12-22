@@ -6,8 +6,8 @@ use prelude::Postfix;
 
 use crate::{
     AddressedPlanError, ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb,
-    ValidationError, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-    iso_literal_validation_errors_in_file, plan_errors_in_file,
+    ValidationError, editable_calls, iso_literal_host_errors_in_file,
+    iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file, plan_errors_in_file,
 };
 
 pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan, QuickFix>;
@@ -19,6 +19,26 @@ pub struct QuickFix {
     pub replacement: StringKey,
     pub(crate) call: LiteralSite,
     pub(crate) declaration: LiteralSite,
+}
+
+impl QuickFix {
+    // Recovered host syntax can support diagnostics without being safe to edit.
+    pub fn editable_span<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> Option<FileSpan> {
+        [self.call, self.declaration]
+            .into_iter()
+            .try_for_each(|site| {
+                editable_calls(db, client, site.path)
+                    .as_ref()?
+                    .binary_search_by_key(site.span.0.reference(), |range| range.0)
+                    .ok()
+                    .map(|_| ())
+            })?;
+        self.span.wrap_some()
+    }
 }
 
 /// The literal that holds an item.
