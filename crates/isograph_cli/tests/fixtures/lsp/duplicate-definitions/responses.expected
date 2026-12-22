@@ -1,0 +1,5 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Entity `Key` is defined more than once.","range":{"end":{"character":15,"line":0},"start":{"character":12,"line":0}},"relatedInformation":[{"location":{"range":{"end":{"character":10,"line":0},"start":{"character":7,"line":0}},"uri":"file:///tmp/proj/src/a.iso"},"message":"The earlier declaration."}],"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/b.ts"}}
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":10,"line":0},"start":{"character":7,"line":0}},"uri":"file:///tmp/proj/src/a.iso"},{"range":{"end":{"character":15,"line":0},"start":{"character":12,"line":0}},"uri":"file:///tmp/proj/src/b.ts"}]}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"struct **Key**"},"range":{"end":{"character":59,"line":1},"start":{"character":58,"line":1}}}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///tmp/proj/src/b.ts"}}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":15,"line":0},"start":{"character":12,"line":0}},"uri":"file:///tmp/proj/src/b.ts"}]}

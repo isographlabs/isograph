@@ -1,0 +1,5 @@
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/blank.iso"}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/blank.iso"},"position":{"line":0,"character":0}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/blank.iso","version":2},"contentChanges":[{"text":"struct Item(String)\n"}]}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/blank.iso"},"position":{"line":0,"character":7}}}

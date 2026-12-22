@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":9,"line":0},"start":{"character":5,"line":0}},"uri":"file:///tmp/proj/src/tree.iso"},{"range":{"end":{"character":19,"line":2},"start":{"character":15,"line":2}},"uri":"file:///tmp/proj/src/tree.iso"},{"range":{"end":{"character":33,"line":4},"start":{"character":29,"line":4}},"uri":"file:///tmp/proj/src/tree.iso"}]}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":9,"line":0},"start":{"character":5,"line":0}},"uri":"file:///tmp/proj/src/tree.iso"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"kind":1,"range":{"end":{"character":21,"line":2},"start":{"character":20,"line":2}}}]}
+{"id":4,"jsonrpc":"2.0","result":[{"endCharacter":0,"endLine":3,"startCharacter":14,"startLine":0}]}

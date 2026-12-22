@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","result":[{"kind":5,"label":"text"}]}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **Array.head**: **Option<String>**\n\n`T` is `String`"},"range":{"end":{"character":53,"line":3},"start":{"character":52,"line":3}}}}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":47,"line":0},"start":{"character":43,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}

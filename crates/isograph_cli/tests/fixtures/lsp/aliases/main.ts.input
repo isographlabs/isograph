@@ -1,0 +1,12 @@
+export const slice = iso(`field String.slice(start: Number, end: Number)`)(sliceText);
+export const parts = iso(`
+  field String.parts(middle: Number) {
+    left: slice(0, middle)
+    right: slice(middle, 10)
+  }
+`)(join);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":4}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":11}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":39},"context":{"includeDeclaration":false}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":19}}}

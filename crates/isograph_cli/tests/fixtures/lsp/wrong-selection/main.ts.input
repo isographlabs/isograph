@@ -1,0 +1,7 @@
+export const count = iso(`field String.count`)(size);
+export const page = iso(`field String.page { count { value }, missing }`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":53}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":45}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":62}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const count = iso(`field String.count`)(size);\nexport const page = iso(`field String.page { count }`)(read);\n"}]}}

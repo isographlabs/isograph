@@ -1,0 +1,6 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Expected a variant, like 'Compact' or 'Between(Range)', found unterminated string.","range":{"end":{"character":19,"line":2},"start":{"character":2,"line":2}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/message.iso"}}
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"enum **Event**"},"range":{"end":{"character":6,"line":0},"start":{"character":5,"line":0}}}}
+{"id":2,"jsonrpc":"2.0","result":[{"endCharacter":0,"endLine":4,"startCharacter":12,"startLine":0}]}
+{"id":3,"jsonrpc":"2.0","result":null}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///tmp/proj/src/message.iso"}}
+{"id":4,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Start** of `Event`\n\nThe clock starts"},"range":{"end":{"character":3,"line":1},"start":{"character":2,"line":1}}}}

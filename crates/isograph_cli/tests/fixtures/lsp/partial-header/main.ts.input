@@ -1,0 +1,9 @@
+export const Item = iso(`entity Item stray`)<number>();
+export const title = iso(`field Item.title`)(read);
+iso(`entrypoint Item.`);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":32}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":32}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":21}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const Item = iso(`entity Item`)<number>();\nexport const title = iso(`field Item.title`)(read);\niso(`entrypoint Item.title`);\n"}]}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":21}}}

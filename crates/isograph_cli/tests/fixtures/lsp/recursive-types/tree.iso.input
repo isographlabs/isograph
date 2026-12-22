@@ -1,0 +1,10 @@
+enum Tree<T> {
+  Leaf(T)
+  Branch(Array<Tree<T>>)
+}
+struct Forest { roots: Array<Tree<String>> }
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/tree.iso"},"position":{"line":0,"character":5},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/tree.iso"},"position":{"line":2,"character":15}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/tree.iso"},"position":{"line":2,"character":20}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///tmp/proj/src/tree.iso"}}}

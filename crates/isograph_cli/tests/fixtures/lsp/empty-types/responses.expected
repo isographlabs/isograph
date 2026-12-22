@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"enum **Empty**"},"range":{"end":{"character":6,"line":0},"start":{"character":5,"line":0}}}}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"struct **Unit**"},"range":{"end":{"character":8,"line":2},"start":{"character":7,"line":2}}}}
+{"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"enum **Never**\n\nThe built-in enum without variants, which has no values."},"range":{"end":{"character":16,"line":1},"start":{"character":15,"line":1}}}}
+{"id":4,"jsonrpc":"2.0","result":[{"newText":"enum Empty {\n}\n\nstruct Nothing(Never)\n\nstruct Unit {\n}\n\nstruct Slot<T>(Option<T>)\n","range":{"end":{"character":0,"line":4},"start":{"character":0,"line":0}}}]}

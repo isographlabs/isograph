@@ -1,0 +1,14 @@
+struct Token {
+  struct: String
+  field: Number
+}
+enum Keyword {
+  enum
+  entity
+  entrypoint
+}
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/language.iso"}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/language.iso"},"position":{"line":2,"character":2}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/language.iso"},"position":{"line":6,"character":2}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///tmp/proj/src/language.iso"}}}

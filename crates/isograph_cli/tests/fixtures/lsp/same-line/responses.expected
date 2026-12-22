@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":15,"line":0},"start":{"character":12,"line":0}},"uri":"file:///tmp/proj/src/main.js"}]}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":15,"line":0},"start":{"character":12,"line":0}},"uri":"file:///tmp/proj/src/main.js"},{"range":{"end":{"character":52,"line":0},"start":{"character":49,"line":0}},"uri":"file:///tmp/proj/src/main.js"},{"range":{"end":{"character":60,"line":0},"start":{"character":57,"line":0}},"uri":"file:///tmp/proj/src/main.js"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"kind":1,"range":{"end":{"character":52,"line":0},"start":{"character":49,"line":0}}}]}
+{"id":4,"jsonrpc":"2.0","result":[{"newText":"\n  struct Tag(String)\n","range":{"end":{"character":23,"line":0},"start":{"character":5,"line":0}}},{"newText":"\n  struct Pair {\n    a: Tag\n    b: Tag\n  }\n","range":{"end":{"character":62,"line":0},"start":{"character":32,"line":0}}}]}

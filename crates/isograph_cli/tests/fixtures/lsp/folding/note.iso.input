@@ -1,0 +1,17 @@
+enum Note {
+  Line(String)
+  """
+  The first line is the subject.
+  The rest is the message.
+  """
+  Blank
+}
+struct Inbox {
+  notes: Array<
+    Option<Note>
+  >
+}
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///tmp/proj/src/note.iso"}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/note.iso"},"position":{"line":1,"character":2}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/note.iso"},"reason":1}}

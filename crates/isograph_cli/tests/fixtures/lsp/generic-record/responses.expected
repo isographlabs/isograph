@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":20,"line":0},"start":{"character":16,"line":0}},"uri":"file:///tmp/proj/src/box.iso"}]}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":11,"line":1},"start":{"character":7,"line":1}},"uri":"file:///tmp/proj/src/box.iso"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":47,"line":1},"start":{"character":43,"line":1}},"uri":"file:///tmp/proj/src/box.ts"}]}
+{"id":4,"jsonrpc":"2.0","result":[{"range":{"end":{"character":20,"line":0},"start":{"character":16,"line":0}},"uri":"file:///tmp/proj/src/box.iso"},{"range":{"end":{"character":82,"line":1},"start":{"character":78,"line":1}},"uri":"file:///tmp/proj/src/box.ts"}]}

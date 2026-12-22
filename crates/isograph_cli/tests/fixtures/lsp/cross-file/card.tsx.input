@@ -1,0 +1,14 @@
+export const title = iso(`field Book.title`)(({ self }) => self.title);
+export const Card = iso(`
+  field Catalog.Card(id: Number) {
+    selected: book(id) { title }
+  }
+`)(renderCard);
+iso(`entrypoint Catalog.Card`)(null, 7);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/card.tsx"},"position":{"line":3,"character":14}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/card.tsx"},"position":{"line":3,"character":14}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/card.tsx"},"position":{"line":0,"character":32}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/catalog.ts"},"position":{"line":1,"character":39},"context":{"includeDeclaration":false}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/card.tsx"},"position":{"line":3,"character":25}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/card.tsx"},"position":{"line":2,"character":16},"context":{"includeDeclaration":true}}}

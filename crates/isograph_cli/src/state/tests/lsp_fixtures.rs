@@ -1,0 +1,149 @@
+use std::fmt::Write;
+use std::fs;
+use std::path::Path;
+
+use lsp_server::Message;
+use prelude::Postfix;
+use serde_json::{Value, json};
+
+use super::{
+    did_open_with_language, document_notification, fire, handle, lsp_request, only_response,
+    perform_all, start_with_capabilities, with_config,
+};
+
+#[test]
+fn lsp_fixtures() -> std::fmt::Result {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lsp");
+    let mut changed = Vec::new();
+    let mut cases = fs::read_dir(root)
+        .expect("the fixture root exists")
+        .map(|entry| entry.expect("the fixture entry is readable").path())
+        .filter(|path| path.is_dir())
+        .collect::<Vec<_>>();
+    assert!(!cases.is_empty());
+    cases.sort();
+    for case in cases {
+        let actual = responses(case.as_path())?;
+        let output = case.join("responses.expected");
+        if std::env::var("UPDATE_ISOGRAPH_LSP_FIXTURES").is_ok_and(|value| value == "1") {
+            fs::write(output, actual).expect("the fixture directory is writable");
+        } else if fs::read_to_string(output.as_path()).as_deref().ok()
+            != actual.as_str().wrap_some()
+        {
+            changed.push(output.display().to_string());
+        }
+    }
+    assert!(
+        changed.is_empty(),
+        "LSP responses changed. Run scripts/regenerate-lsp-fixtures.sh and review the diff.\n{}",
+        changed.join("\n")
+    );
+    ().wrap_ok()
+}
+
+fn responses(case: &Path) -> Result<String, std::fmt::Error> {
+    let mut state = with_config();
+    let (client, rx) = start_with_capabilities(
+        &mut state,
+        serde_json::from_value(json!({
+            "textDocument": {"publishDiagnostics": {"relatedInformation": true}}
+        }))
+        .expect("the fixture client supports related locations"),
+    );
+    let documents = documents(case);
+    let mut script = None;
+    let armed = documents
+        .iter()
+        .map(|(uri, text)| {
+            let source = match text
+                .split_once("--- requests\n")
+                .or_else(|| text.split_once("--- requests\r\n"))
+            {
+                Some((source, events)) => {
+                    assert!(source.is_empty() || source.ends_with(['\n', '\r']), "{uri}");
+                    assert!(script.replace(events).is_none(), "two scripts in {case:?}");
+                    source
+                }
+                None => text,
+            };
+            let language = if uri.ends_with(".md") {
+                "markdown"
+            } else {
+                "typescript"
+            };
+            handle(
+                &mut state,
+                did_open_with_language(client, uri, language, source),
+            )
+        })
+        .reduce(|_, last| last)
+        .expect("each fixture has a document");
+    let mut output = String::new();
+    let diagnostics = |state: &mut _, armed, output: &mut String| {
+        perform_all(fire(state, armed));
+        rx.try_iter()
+            .try_for_each(|message| record(output, message))
+    };
+    diagnostics(&mut state, armed, &mut output)?;
+
+    let script = script
+        .filter(|events| !events.is_empty())
+        .unwrap_or_else(|| panic!("no requests in {case:?}"));
+    for line in script.lines() {
+        let event: Value =
+            serde_json::from_str(line).unwrap_or_else(|error| panic!("{case:?} {line}: {error}"));
+        assert_eq!(event["jsonrpc"], "2.0", "{case:?} {line}");
+        match serde_json::from_value(event)
+            .unwrap_or_else(|error| panic!("{case:?} {line}: {error}"))
+        {
+            Message::Request(request) => {
+                let event = lsp_request(
+                    client,
+                    request.id.clone(),
+                    request.method.as_str(),
+                    request.params,
+                );
+                let response = only_response(handle(&mut state, event), rx.reference());
+                assert_eq!(response.id, request.id);
+                assert!(
+                    response.error.is_none(),
+                    "{case:?} {line}: {:?}",
+                    response.error
+                );
+                record(&mut output, Message::Response(response))?;
+            }
+            Message::Notification(notification) => {
+                let event = document_notification(
+                    client,
+                    notification.method.as_str(),
+                    notification.params,
+                );
+                let armed = handle(&mut state, event);
+                diagnostics(&mut state, armed, &mut output)?;
+            }
+            Message::Response(_) => panic!("expected a client event in {case:?}: {line}"),
+        }
+    }
+    output.wrap_ok()
+}
+
+fn documents(case: &Path) -> Vec<(String, String)> {
+    let mut documents = fs::read_dir(case)
+        .expect("the fixture exists")
+        .filter_map(|entry| {
+            let path = entry.expect("the input is readable").path();
+            let name = path.file_name()?.to_str()?.strip_suffix(".input")?;
+            let text = fs::read_to_string(path.as_path()).expect("the input is UTF-8");
+            (format!("file:///tmp/proj/src/{name}"), text).wrap_some()
+        })
+        .collect::<Vec<_>>();
+    documents.sort();
+    documents
+}
+
+fn record(output: &mut String, message: Message) -> std::fmt::Result {
+    let mut body = json!(message);
+    body["jsonrpc"] = json!("2.0");
+    body.sort_all_objects();
+    writeln!(output, "{body}")
+}

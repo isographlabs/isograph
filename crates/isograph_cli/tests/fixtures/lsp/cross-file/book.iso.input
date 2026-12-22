@@ -1,0 +1,2 @@
+struct Book { title: String }
+"The publisher supplies the title."

@@ -1,0 +1,23 @@
+# Language server fixtures
+
+Each directory contains one project. The test opens every `*.input` file in filename order in a fresh session. For example, `model.iso.input` and `view.ts.input` become `file:///tmp/proj/src/model.iso` and `file:///tmp/proj/src/view.ts`.
+
+One input per project includes a line containing `--- requests`. Everything before the separator, including line endings, is source text. Each subsequent line contains one JSON-RPC message from the client. Positions use zero-based lines and UTF-16 columns.
+
+```text
+enum Empty {}
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/empty.iso"},"position":{"line":0,"character":5}}}
+```
+
+The test sends those messages in order. The server publishes changed diagnostics after the initial opens and after each `didChange`, `didClose` or `didOpen`. A `didChange` supplies the full replacement text. A formatting request returns edits. The document changes only when the client sends an update.
+
+Each line of `responses.expected` contains a server message. A reply carries the request ID. A notification has no ID. The test preserves message and array order and sorts JSON object keys.
+
+```sh
+cargo test -p isograph_cli --lib lsp_fixtures
+scripts/regenerate-lsp-fixtures.sh
+git diff -- crates/isograph_cli/tests/fixtures/lsp
+```
+
+The first command checks the fixtures. The second rewrites only the expected messages. The diff shows the behavior changes.

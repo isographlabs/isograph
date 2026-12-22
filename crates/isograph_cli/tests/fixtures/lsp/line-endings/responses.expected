@@ -1,0 +1,5 @@
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":12,"line":0},"start":{"character":7,"line":0}},"uri":"file:///tmp/proj/src/crlf.iso"}]}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":12,"line":0},"start":{"character":7,"line":0}},"uri":"file:///tmp/proj/src/crlf.iso"},{"range":{"end":{"character":46,"line":1},"start":{"character":41,"line":1}},"uri":"file:///tmp/proj/src/cr.ts"}]}
+{"id":3,"jsonrpc":"2.0","result":{"data":[0,25,6,0,0,0,7,4,1,16,1,22,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,1,2,16,0,1,1,8,0,0,1,4,3,16,0,4,1,8,0,0,2,5,1,0,0,5,1,8,0]}}
+{"id":4,"jsonrpc":"2.0","result":[{"newText":"\r  entity Root\r","range":{"end":{"character":36,"line":0},"start":{"character":25,"line":0}}},{"newText":"\r  field Root.f(home: Place)\r","range":{"end":{"character":47,"line":1},"start":{"character":22,"line":1}}}]}
+{"id":5,"jsonrpc":"2.0","result":null}

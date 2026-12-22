@@ -1,0 +1,10 @@
+export const card = iso(`field String.card`)(({ self }) => <b>{self}</b>);
+function open(value: string) {
+  return iso(`
+    entrypoint String . card
+  `)(value);
+}
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"options":{"tabSize":2,"insertSpaces":true}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"reason":1}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"position":{"line":3,"character":24}}}

@@ -1,0 +1,9 @@
+struct Place {
+  city: String
+}
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/cr.ts"},"position":{"line":1,"character":41}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/crlf.iso"},"position":{"line":0,"character":7},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/cr.ts"}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/cr.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/crlf.iso"},"options":{"tabSize":2,"insertSpaces":true}}}

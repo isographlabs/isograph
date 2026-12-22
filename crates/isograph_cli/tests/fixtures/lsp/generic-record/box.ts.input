@@ -1,0 +1,7 @@
+export const useBox = iso(`field String.useBox(box: Box<Name>)`)(read);
+export const pack = iso(`field String.pack(text: String) { useBox(Box<Name> { item: Name(text) }) }`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/box.ts"},"position":{"line":1,"character":78}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/box.ts"},"position":{"line":1,"character":84}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/box.ts"},"position":{"line":1,"character":89}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/box.iso"},"position":{"line":0,"character":16},"context":{"includeDeclaration":true}}}

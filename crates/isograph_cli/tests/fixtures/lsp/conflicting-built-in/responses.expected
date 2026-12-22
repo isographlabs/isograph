@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Entity `String` is defined more than once.","range":{"end":{"character":13,"line":0},"start":{"character":7,"line":0}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/types.iso"}}
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"entity **String**\n\nThe built-in type of text."},"range":{"end":{"character":8,"line":0},"start":{"character":7,"line":0}}}}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":13,"line":0},"start":{"character":7,"line":0}},"uri":"file:///tmp/proj/src/types.iso"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":18,"line":1},"start":{"character":12,"line":1}},"uri":"file:///tmp/proj/src/types.iso"}]}

@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","result":{"data":[]}}
+{"id":2,"jsonrpc":"2.0","result":null}
+{"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"struct **Item**"},"range":{"end":{"character":8,"line":0},"start":{"character":7,"line":0}}}}

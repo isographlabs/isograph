@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **Number.square**"},"range":{"end":{"character":64,"line":2},"start":{"character":63,"line":2}}}}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":46,"line":1},"start":{"character":40,"line":1}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"`field String.echo<T>(value: T) to Number`\n\n`T` is `Number`"},"range":{"end":{"character":46,"line":2},"start":{"character":45,"line":2}}}}
+{"id":4,"jsonrpc":"2.0","result":[{"kind":5,"label":"square"}]}

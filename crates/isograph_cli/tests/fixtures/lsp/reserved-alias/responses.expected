@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"TypeScript selections cannot use `__proto__` as an output name. Use a different alias.","range":{"end":{"character":54,"line":1},"start":{"character":45,"line":1}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":42,"line":0},"start":{"character":38,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **String.size**"},"range":{"end":{"character":46,"line":1},"start":{"character":45,"line":1}}}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///tmp/proj/src/main.ts"}}

@@ -1,0 +1,7 @@
+iso(`enum Mode { Off, Delay(Number) }`);
+export const set = iso(`field String.set(mode: Mode)`)(apply);
+export const plan = iso(`field String.plan { a: set(Mode.Off(1)), b: set(Mode.Delay) }`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":57}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":78}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":22},"context":{"includeDeclaration":true}}}
