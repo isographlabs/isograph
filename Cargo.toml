@@ -9,6 +9,8 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
+anstream = "1"
+anstyle = "1"
 bincode = { version = "2", features = ["serde"] }
 boxcar = "0.2.8"
 clap = { version = "4.5.18", features = ["derive"] }

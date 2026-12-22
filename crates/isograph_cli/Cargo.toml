@@ -5,6 +5,8 @@ edition = { workspace = true }
 license = { workspace = true }
 
 [dependencies]
+anstream = { workspace = true }
+anstyle = { workspace = true }
 clap = { workspace = true }
 crossbeam = { workspace = true }
 derive_more = { workspace = true }

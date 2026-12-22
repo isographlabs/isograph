@@ -1132,6 +1132,8 @@ dependencies = [
 name = "isograph_cli"
 version = "0.5.3"
 dependencies = [
+ "anstream",
+ "anstyle",
  "clap",
  "common_lang_types",
  "crossbeam",
