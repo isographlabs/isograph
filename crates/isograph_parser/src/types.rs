@@ -23,7 +23,7 @@ pub struct TypeAnnotation {
     #[parent_variant(TypeAnnotation)]
     pub name: WithSpan<EntityNameWrapper>,
     #[resolve_field(ok)]
-    #[parent_variant(TypeAnnotation)]
+    #[parent_variant(TypeAnnotation, recursive)]
     pub arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
 }
 

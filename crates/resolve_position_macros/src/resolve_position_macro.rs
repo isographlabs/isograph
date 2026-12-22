@@ -133,22 +133,17 @@ fn emit_one_impl(
         field_infos,
     }: EmitImpl<'_>,
 ) -> proc_macro2::TokenStream {
-    let attributes_to_resolve = field_infos
+    let (attributes_to_resolve, children): (Vec<_>, Vec<_>) = field_infos
         .iter()
-        .map(
-            |ResolveFieldInfo {
-                 field_accessor,
-                 field_type,
-                 parent_construction,
-             }| {
-                generate_resolve_code(
-                    field_accessor.reference(),
-                    field_type.reference(),
-                    parent_construction.reference(),
-                )
-            },
-        )
-        .collect::<Vec<_>>();
+        .map(|info| {
+            let accessor = info.field_accessor.reference();
+            generate_resolve_code(
+                info.field_type.reference(),
+                info.parent_construction.reference(),
+                quote!(self.#accessor).reference(),
+            )
+        })
+        .unzip();
 
     let has_transparent = field_infos
         .iter()
@@ -167,35 +162,42 @@ fn emit_one_impl(
         ty_generics.reference(),
     );
 
-    // A transparent field always answers; the container is not a path segment.
-    let unmatched = if has_transparent {
-        quote!()
-    } else {
-        match on_unmatched_span {
-            None => quote! {
-                return Self::ResolvedNode::#struct_name(self.path(parent).to());
-            },
-            Some(ident) if ident == "struct_name" => quote! {
-                return Self::ResolvedNode::#struct_name(self.path(parent).to());
-            },
-            Some(ident) if ident == "from_path" => {
-                resolved_node_predicates.push(from_path_predicate(
-                    resolved_node,
-                    struct_name,
-                    ty_generics.reference(),
-                    parent_type,
-                ));
-                quote! {
-                    return self.path(parent).to();
-                }
-            }
-            Some(ident) => Error::new_spanned(
+    let node = match on_unmatched_span {
+        None => quote!(Self::ResolvedNode::#struct_name(self.path(parent).to())),
+        Some(ident) if ident == "struct_name" => {
+            quote!(Self::ResolvedNode::#struct_name(self.path(parent).to()))
+        }
+        Some(ident) if ident == "from_path" => {
+            resolved_node_predicates.push(from_path_predicate(
+                resolved_node,
+                struct_name,
+                ty_generics.reference(),
+                parent_type,
+            ));
+            quote!(self.path(parent).to())
+        }
+        Some(ident) => {
+            return Error::new_spanned(
                 ident,
                 "expected `on_unmatched_span = from_path` or `struct_name`",
             )
-            .to_compile_error(),
+            .to_compile_error();
         }
     };
+    let (unmatched, visit_self) = if has_transparent {
+        (quote!(), quote!())
+    } else {
+        (
+            quote!(#node),
+            quote! {
+                {
+                    let parent = parent();
+                    visit(::span::WithSpanPostfix::with_span(#node, span));
+                }
+            },
+        )
+    };
+    let walk = emit_walk(quote! { #visit_self #(#children)* });
 
     quote! {
         impl #impl_generics ::resolve_position::ResolvePosition for #struct_name #ty_generics #where_clause {
@@ -217,6 +219,21 @@ fn emit_one_impl(
 
                 #unmatched
             }
+
+            #walk
+        }
+    }
+}
+
+fn emit_walk(body: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+    quote! {
+        fn for_each_path<'a>(
+            &'a self,
+            parent: &dyn Fn() -> Self::Parent<'a>,
+            span: ::span::Span,
+            visit: &mut impl for<'p> FnMut(::span::WithSpan<Self::ResolvedNode<'p>>),
+        ) where Self: 'static {
+            #body
         }
     }
 }
@@ -363,13 +380,13 @@ fn handle_data_enum(
                         (Some(payload), None) => {
                             generate_enum_arm(enum_name, variant_name, payload)
                         }
-                        _ => single_payload_error(variant),
+                        _ => single_payload_error(variant).wrap_err(),
                     }
                 }
-                _ => single_payload_error(variant),
+                _ => single_payload_error(variant).wrap_err(),
             }
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, _>>()?;
 
     match args.parent_type.reference() {
         ParentType::Container(parent_type) => {
@@ -416,8 +433,11 @@ fn emit_one_enum_impl(
     impl_generics: &proc_macro2::TokenStream,
     ty_generics: &proc_macro2::TokenStream,
     where_clause: &proc_macro2::TokenStream,
-    match_arms: &[proc_macro2::TokenStream],
+    match_arms: &[(proc_macro2::TokenStream, proc_macro2::TokenStream)],
 ) -> proc_macro2::TokenStream {
+    let resolve_arms = match_arms.iter().map(|(arm, _)| arm);
+    let walk_arms = match_arms.iter().map(|(_, arm)| arm);
+    let walk = emit_walk(quote! { match self { #(#walk_arms),* } });
     quote! {
         impl #impl_generics ::resolve_position::ResolvePosition for #enum_name #ty_generics #where_clause {
             type Parent<'a>
@@ -435,9 +455,11 @@ fn emit_one_enum_impl(
                 position: ::span::Span
             ) -> Self::ResolvedNode<'a> {
                 match self {
-                    #(#match_arms),*
+                    #(#resolve_arms),*
                 }
             }
+
+            #walk
         }
     }
 }
@@ -446,67 +468,43 @@ fn generate_enum_arm(
     enum_name: &syn::Ident,
     variant_name: &syn::Ident,
     payload: &syn::Field,
-) -> proc_macro2::TokenStream {
+) -> Result<(proc_macro2::TokenStream, proc_macro2::TokenStream), proc_macro2::TokenStream> {
     let FieldAttributes {
         resolve_field,
         parent_variant,
         parent_from,
-    } = match collect_field_attributes(payload.attrs.reference()) {
-        Ok(attrs) => attrs,
-        Err(e) => return e,
+    } = collect_field_attributes(payload.attrs.reference())?;
+    if let Some(attr) = resolve_field {
+        return Error::new_spanned(attr, "an enum payload always forwards to its child")
+            .to_compile_error()
+            .wrap_err();
+    }
+    let converted = match (parent_variant, parent_from) {
+        (None, None) => quote!(parent),
+        (Some(attr), None) => {
+            let variant = parse_parent_variant(attr)?;
+            let payload_type = payload.ty.reference();
+            quote!(<#payload_type as ::resolve_position::ResolvePosition>::Parent::#variant(parent.into()))
+        }
+        (None, Some(attr)) => {
+            parse_parent_from(attr)?;
+            quote!(::std::convert::From::from(parent))
+        }
+        (Some(_), Some(attr)) => {
+            return Error::new_spanned(attr, "cannot combine parent_variant and parent_from")
+                .to_compile_error()
+                .wrap_err();
+        }
     };
-
-    if let Some(resolve_field) = resolve_field {
-        return match parse_resolve_field_form(resolve_field) {
-            Ok(ResolveFieldForm::Transparent) => Error::new_spanned(
-                resolve_field,
-                "`#[resolve_field(transparent)]` is a struct-field attribute; an unmarked payload already forwards `parent`",
-            )
-            .to_compile_error(),
-            Ok(ResolveFieldForm::Spanned(_)) => Error::new_spanned(
-                resolve_field,
-                "an enum payload always resolves and passes the parent through; annotate only to construct the parent: `#[parent_variant(SomeVariant)]` or `#[parent_from]`",
-            )
-            .to_compile_error(),
-            Err(e) => e,
-        };
-    }
-
-    // An unannotated payload delegates with the parent unchanged, which
-    // requires the payload's Parent type to equal the enum's. The payload
-    // implements ResolvePosition itself; a located wrapper delegates through
-    // the blanket impl in resolve_position.
-    match (parent_variant, parent_from) {
-        (None, None) => quote! {
-            #enum_name::#variant_name(inner) => inner.resolve(parent, position)
-        },
-        (Some(attr), None) => parse_parent_variant(attr)
-            .map(|parent_variant| {
-                let payload_type = payload.ty.reference();
-                quote! {
-                    #enum_name::#variant_name(inner) => inner.resolve(
-                        <#payload_type as ::resolve_position::ResolvePosition>::Parent::#parent_variant(parent.into()),
-                        position,
-                    )
-                }
-            })
-            .unwrap_or_else(|error| error),
-        (None, Some(attr)) => parse_parent_from(attr)
-            .map(|()| {
-                quote! {
-                    #enum_name::#variant_name(inner) => inner.resolve(
-                        ::std::convert::From::from(parent),
-                        position,
-                    )
-                }
-            })
-            .unwrap_or_else(|error| error),
-        (Some(_), Some(attr)) => Error::new_spanned(
-            attr,
-            "cannot combine `#[parent_variant]` and `#[parent_from]`",
-        )
-        .to_compile_error(),
-    }
+    let pattern = quote!(#enum_name::#variant_name(inner));
+    (
+        quote!(#pattern => inner.resolve(#converted, position)),
+        quote!(#pattern => inner.for_each_path(&|| {
+            let parent = parent();
+            #converted
+        }, span, visit)),
+    )
+        .wrap_ok()
 }
 
 fn single_payload_error(variant: &syn::Variant) -> proc_macro2::TokenStream {
@@ -628,6 +626,7 @@ enum ParentConstruction {
     /// `#[parent_variant(V)]`: the child's `Parent` type is an
     /// enum, and the parent value is wrapped in its variant `V`.
     EnumVariant(syn::Ident),
+    RecursiveVariant(syn::Ident),
     /// `#[parent_from]`: the child's `Parent` is
     /// `From::from(self.path(parent))`.
     FromContainer,
@@ -934,7 +933,26 @@ fn get_resolve_field_info(
                 ParentConstruction::FromContainer
             } else {
                 match parent_variant {
-                    Some(attr) => ParentConstruction::EnumVariant(parse_parent_variant(attr)?),
+                    Some(attr) => {
+                        let args = attr.parse_args_with(
+                            syn::punctuated::Punctuated::<syn::Ident, syn::Token![,]>::parse_terminated,
+                        ).map_err(|error| error.to_compile_error())?;
+                        let mut args = args.into_iter();
+                        match (args.next(), args.next(), args.next()) {
+                            (Some(variant), None, None) => ParentConstruction::EnumVariant(variant),
+                            (Some(variant), Some(mode), None) if mode == "recursive" => {
+                                ParentConstruction::RecursiveVariant(variant)
+                            }
+                            _ => {
+                                return Error::new_spanned(
+                                    attr,
+                                    "expected a parent variant and optional recursive marker",
+                                )
+                                .to_compile_error()
+                                .wrap_err();
+                            }
+                        }
+                    }
                     None => ParentConstruction::ContainerPath,
                 }
             };
@@ -971,18 +989,6 @@ fn get_resolve_field_info(
     .wrap_ok()
 }
 
-fn generate_resolve_code(
-    field_accessor: &proc_macro2::TokenStream,
-    wrapper: &ResolveFieldInfoTypeWrapper,
-    parent_construction: &ParentConstruction,
-) -> proc_macro2::TokenStream {
-    generate_resolve_code_recursive(
-        wrapper,
-        parent_construction,
-        quote!(self.#field_accessor).reference(),
-    )
-}
-
 /// The expression passed as the child's parent. `self.path(parent)` is the
 /// container's own path. `EnumVariant` wraps it. `FromContainer` converts it
 /// with `From`.
@@ -992,7 +998,8 @@ fn new_parent_expr(
 ) -> proc_macro2::TokenStream {
     match parent_construction {
         ParentConstruction::ContainerPath => quote!(self.path(parent)),
-        ParentConstruction::EnumVariant(variant) => quote!(
+        ParentConstruction::EnumVariant(variant)
+        | ParentConstruction::RecursiveVariant(variant) => quote!(
             <#inner_type as ::resolve_position::ResolvePosition>::Parent::#variant(self.path(parent).into())
         ),
         ParentConstruction::FromContainer => {
@@ -1005,84 +1012,70 @@ fn new_parent_expr(
     }
 }
 
-fn generate_resolve_code_recursive(
+fn generate_resolve_code(
     wrapper: &ResolveFieldInfoTypeWrapper,
     parent_construction: &ParentConstruction,
-    field_expr: &proc_macro2::TokenStream,
-) -> proc_macro2::TokenStream {
-    match wrapper {
-        ResolveFieldInfoTypeWrapper::None(inner) => match (**inner).reference() {
-            ResolveFieldInfoType::WithSpan(inner_type) => {
-                let new_parent = new_parent_expr(parent_construction, inner_type);
-                quote! {
-                    if #field_expr.location.contains(position) {
-                        let new_parent = #new_parent;
-                        return #field_expr.item.resolve(new_parent, position);
-                    }
-                }
-            }
-            ResolveFieldInfoType::WithLocation(inner_type) => {
-                let new_parent = new_parent_expr(parent_construction, inner_type);
-                quote! {
-                    if let Some(span) = #field_expr.location.span() {
-                        if span.contains(position) {
-                            let new_parent = #new_parent;
-                            return #field_expr.item.resolve(new_parent, position);
-                        }
-                    }
-                }
-            }
-            ResolveFieldInfoType::WithEmbeddedLocation(inner_type) => {
-                let new_parent = new_parent_expr(parent_construction, inner_type);
-                quote! {
-                    if #field_expr.location.span.contains(position) {
-                        let new_parent = #new_parent;
-                        return #field_expr.item.resolve(new_parent, position);
-                    }
-                }
-            }
-            ResolveFieldInfoType::WithOptionalSpan(inner_type) => {
-                let new_parent = new_parent_expr(parent_construction, inner_type);
-                quote! {
-                    if let Some(span) = #field_expr.location {
-                        if span.contains(position) {
-                            let new_parent = #new_parent;
-                            return #field_expr.item.resolve(new_parent, position);
-                        }
-                    }
-                }
-            }
-            ResolveFieldInfoType::GraphQLTypeAnnotation(inner_type) => {
-                let new_parent = new_parent_expr(parent_construction, inner_type);
-                quote! {
-                    if #field_expr.span().contains(position) {
-                        let new_parent = #new_parent;
-                        return #field_expr.inner().resolve(new_parent, position);
-                    }
-                }
-            }
-        },
-
+    field: &proc_macro2::TokenStream,
+) -> (proc_macro2::TokenStream, proc_macro2::TokenStream) {
+    let inner = match wrapper {
+        ResolveFieldInfoTypeWrapper::None(inner) => inner,
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => {
-            let inner_code = generate_resolve_code_recursive(
-                inner,
-                parent_construction,
-                quote!(item).reference(),
+            let (resolve, walk) =
+                generate_resolve_code(inner, parent_construction, quote!(item).reference());
+            return (
+                quote!(for item in #field.iter() { #resolve }),
+                quote!(for item in #field.iter() { #walk }),
             );
-
-            quote! {
-                for item in #field_expr.iter() {
-                    #inner_code
-                }
-            }
         }
-
         ResolveFieldInfoTypeWrapper::Transparent => {
-            quote! {
-                return #field_expr.resolve(parent, position);
-            }
+            return (
+                quote!(return #field.resolve(parent, position);),
+                quote!(#field.for_each_path(parent, span, visit);),
+            );
         }
-    }
+    };
+    let item = quote!(#field.item);
+    let (ty, child, location) = match (**inner).reference() {
+        ResolveFieldInfoType::WithSpan(ty) => (ty, item, quote!(#field.location.wrap_some())),
+        ResolveFieldInfoType::WithLocation(ty) => (ty, item, quote!(#field.location.span())),
+        ResolveFieldInfoType::WithEmbeddedLocation(ty) => {
+            (ty, item, quote!(#field.location.span.wrap_some()))
+        }
+        ResolveFieldInfoType::WithOptionalSpan(ty) => (ty, item, quote!(#field.location)),
+        ResolveFieldInfoType::GraphQLTypeAnnotation(ty) => (
+            ty,
+            quote!(#field.inner()),
+            quote!(#field.span().wrap_some()),
+        ),
+    };
+    let new_parent = new_parent_expr(parent_construction, ty);
+    let cursor = quote! {
+        if let Some(span) = #location && span.contains(position) {
+            return #child.resolve(#new_parent, position);
+        }
+    };
+    let descend = match parent_construction {
+        ParentConstruction::RecursiveVariant(variant) => quote! {
+            let path = self.path(parent());
+            #child.for_each_path(
+                &|| <#ty as ::resolve_position::ResolvePosition>::Parent::#variant(
+                    ::resolve_position::PathLink::Borrowed(&path)
+                ),
+                span,
+                visit,
+            );
+        },
+        _ => quote! {
+            #child.for_each_path(&|| {
+                let parent = parent();
+                #new_parent
+            }, span, visit);
+        },
+    };
+    (
+        cursor,
+        quote! { if let Some(span) = #location { #descend } },
+    )
 }
 
 fn type_is_with_span(ty: &syn::Type) -> bool {
