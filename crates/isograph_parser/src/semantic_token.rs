@@ -26,6 +26,7 @@ pub enum IsographSemanticToken {
     Boolean,
     Period,
     Colon,
+    Arrow,
     Parenthesis,
     Brace,
     Content,
@@ -47,7 +48,7 @@ impl RecordedToken {
     pub fn new(item: IsographSemanticToken, span: Span) -> Self {
         use IsographSemanticToken as Token;
         let layout = match item {
-            Token::Keyword => Layout::Spaced,
+            Token::Keyword | Token::Arrow => Layout::Spaced,
             Token::Colon => Layout::SpaceAfter,
             Token::At | Token::Type(_) => Layout::SpaceBefore,
             Token::Description => Layout::OwnLine,
@@ -134,6 +135,9 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
             | NonBracketTokenKind::ErrorFloatLiteralMissingZero,
         ) => IsographSemanticToken::Error.wrap_some(),
         SplitToken::NonBracket(NonBracketTokenKind::LineBreak) => None,
+        SplitToken::NonBracket(NonBracketTokenKind::Arrow) => {
+            IsographSemanticToken::Arrow.wrap_some()
+        }
         SplitToken::NonBracket(
             NonBracketTokenKind::At
             | NonBracketTokenKind::Colon

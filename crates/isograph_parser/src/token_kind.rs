@@ -31,6 +31,9 @@ pub enum IsographLangTokenKind {
 
     #[token("]")]
     CloseBracket,
+    #[token("=>")]
+    #[display("arrow ('=>')")]
+    Arrow,
     #[token(">")]
     GreaterThan,
     #[token(")")]

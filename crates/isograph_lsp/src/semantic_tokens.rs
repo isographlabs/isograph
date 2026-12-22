@@ -382,6 +382,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         }
         IsographSemanticToken::Period
         | IsographSemanticToken::Colon
+        | IsographSemanticToken::Arrow
         | IsographSemanticToken::Parenthesis
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
