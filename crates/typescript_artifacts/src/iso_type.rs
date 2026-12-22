@@ -177,21 +177,32 @@ fn enum_type(
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     let owner = TypeOwner::Entity(name);
+    if variants.is_empty() {
+        return tagged_value(
+            name.to_string(),
+            TypeScriptType::Keyword(TypeScriptKeyword::Never),
+        )
+        .map_err(IdentifierError::from);
+    }
+    tagged_union(name, variants, |ty| typescript_type(ty, owner, imports))
+}
+
+pub(crate) fn tagged_union<V, E: From<NotIdentifierNameError>>(
+    name: EntityName,
+    variants: &BTreeMap<VariantName, Option<V>>,
+    mut payload_type: impl FnMut(&V) -> Result<TypeScriptType, E>,
+) -> Result<TypeScriptType, E> {
     let types = variants.iter().map(|(variant, payload)| {
         let tag = variant_tag(name, variant.dereference());
         let value = match payload {
             None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-            Some(ty) => typescript_type(ty, owner, imports)?,
+            Some(ty) => payload_type(ty)?,
         };
-        tagged_value(tag, value).map_err(IdentifierError::from)
+        tagged_value(tag, value).map_err(E::from)
     });
     let mut types = types.peekable();
     match types.next().transpose()? {
-        None => tagged_value(
-            name.to_string(),
-            TypeScriptType::Keyword(TypeScriptKeyword::Never),
-        )
-        .map_err(IdentifierError::from),
+        None => TypeScriptType::Keyword(TypeScriptKeyword::Never).wrap_ok(),
         Some(first) if types.peek().is_none() => first.wrap_ok(),
         Some(first) => std::iter::once(first.wrap_ok())
             .chain(types)

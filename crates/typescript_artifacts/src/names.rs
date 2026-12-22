@@ -10,9 +10,9 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{IsoType, ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, NestedSelectionSet,
-    PlanVariable, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey, SelectableKey,
-    field_declaration_diagnostic, field_type_parameters,
+    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, NestedFields,
+    PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey,
+    RecordPlanReader, SelectableKey, field_declaration_diagnostic, field_type_parameters,
 };
 use isograph_parser::Boolean;
 use prelude::{ErrClone, Postfix};
@@ -229,15 +229,44 @@ fn text_for_hash<TProfile: CompilationProfile>(
         .iter()
         .for_each(|nested_selection_set| {
             text.push('\n');
-            push_selection_set_text(&mut text, nested_selection_set.lookup(db));
+            match nested_selection_set {
+                RecordPlanReader::Fields(fields) => {
+                    push_selection_set_text(&mut text, fields.lookup(db));
+                }
+                RecordPlanReader::Match(matched) => push_match_text(&mut text, matched.lookup(db)),
+            }
         });
     text
 }
 
-fn push_nested_text(text: &mut String, nested: &NestedSelectionSet<PlanVariable, ()>) {
+fn push_field_set_text(text: &mut String, nested: &NestedFields<PlanVariable, ()>) {
     text.push('>');
     text.push_str(record_directory(nested.entity));
     push_selection_set_text(text, nested.selections.reference());
+}
+
+fn push_nested_text(
+    text: &mut String,
+    nested: &isograph_compiler::NestedSelectionSet<PlanVariable, ()>,
+) {
+    match nested {
+        ReaderBody::Fields(fields) => push_field_set_text(text, fields),
+        ReaderBody::Match(matched) => push_match_text(text, matched),
+    }
+}
+
+fn push_match_text(text: &mut String, matched: &ReaderMatch<PlanVariable, ()>) {
+    text.push_str("match ");
+    text.push_str(matched.entity.lookup());
+    text.push('{');
+    push_separated(text, matched.arms.iter(), |text, (variant, payload)| {
+        text.push_str(variant.lookup());
+        if let Some(body) = payload {
+            text.push(':');
+            push_nested_text(text, body);
+        }
+    });
+    text.push('}');
 }
 
 fn push_selection_set_text(
@@ -253,7 +282,7 @@ fn push_selection_set_text(
                 text.push_str(alias.lookup());
                 text.push_str(":as ");
                 text.push_str(variant_tag(variant.entity, variant.variant).as_str());
-                push_nested_text(text, variant.selection_set.reference());
+                push_field_set_text(text, variant.selection_set.reference());
             }
             ReaderSelectionItem::Field(selection) => {
                 let key = selection.name;

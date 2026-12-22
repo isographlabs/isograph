@@ -3,9 +3,10 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionItem, ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names,
-    field_parent, selectable_kind, selectable_reader_selection_set,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, NestedSelectionSet,
+    ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableKey,
+    SelectableKind, field_argument_names, field_parent, selectable_kind,
+    selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -140,6 +141,25 @@ fn property(
     (MemberKey::Named(PropertyName::try_from(name)?), type_).wrap_ok()
 }
 
+fn nested_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: SelectableKey,
+    nested: &NestedSelectionSet<VariableName>,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType> {
+    match nested {
+        ReaderBody::Fields(fields) => {
+            object_type(db, client, owner, fields.selections.reference(), imports)
+        }
+        ReaderBody::Match(matched) => {
+            crate::iso_type::tagged_union(matched.entity, matched.arms.reference(), |payload| {
+                nested_type(db, client, owner, payload, imports)
+            })
+        }
+    }
+}
+
 fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -161,8 +181,7 @@ fn selected_type<TProfile: CompilationProfile>(
         .map_err(Diagnostic::from),
         Some(Err(error)) => Diagnostic::new(error.to_string(), None).wrap_err(),
         Some(Ok(nested)) => {
-            let nested_type =
-                object_type(db, client, owner, nested.selections.reference(), imports)?;
+            let nested_type = nested_type(db, client, owner, nested, imports)?;
             let mut args = args;
             args.push(nested_type);
             return_type(
