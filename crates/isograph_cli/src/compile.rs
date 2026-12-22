@@ -1028,7 +1028,7 @@ mod generation_tests {
             "Root/entrypoints/GalleryPage/entrypoint.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
             "Root/entrypoints/LineagePage/entrypoint.ts",
-            "Root/fields/president/parameters_type.ts",
+            "Root/fields/term/parameters_type.ts",
             "Root/fields/neighbor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",
             "Root/entrypoints/MountRushmorePage/entrypoint.ts",

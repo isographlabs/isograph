@@ -1,0 +1,97 @@
+import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
+import { TabTitle as President__TabTitle__resolver } from '../../../application/components/TabTitle';
+import {
+  isFavorite as President__isFavorite__resolver,
+  name as President__name__resolver,
+  portraitCredit as President__portraitCredit__resolver,
+  portraitUrl as President__portraitUrl__resolver,
+} from '../../../data-layer/fields';
+
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__isFavorite__resolver,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__name__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__portraitCredit__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__portraitUrl__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__Portrait__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'isFavorite' as SelectionName,
+          valueIndex: 0,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 1,
+        },
+        {
+          alias: 'portraitCredit' as SelectionName,
+          valueIndex: 2,
+        },
+        {
+          alias: 'portraitUrl' as SelectionName,
+          valueIndex: 3,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: President__TabTitle__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 1,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    [
+      {
+        alias: 'Portrait' as SelectionName,
+        valueIndex: 4,
+      },
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 1,
+      },
+    ],
+    [
+      {
+        alias: 'TabTitle' as SelectionName,
+        valueIndex: 5,
+      },
+    ],
+  ],
+});

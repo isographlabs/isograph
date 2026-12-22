@@ -1,13 +1,13 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { LineagePage as Root__LineagePage__resolver } from '../../../../application/pages/LineagePage';
-import { president as Root__president__resolver } from '../../../../data-layer/fields';
-import Option__record_plan__9ca3fb5c933ebf91 from '../../../Option/record_plans/9ca3fb5c933ebf91';
+import { term as Root__term__resolver } from '../../../../data-layer/fields';
+import Option__record_plan__c2c652a2770b4f71 from '../../../Option/record_plans/c2c652a2770b4f71';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
-    field: Root__president__resolver,
+    field: Root__term__resolver,
     args: [
       {
         kind: 'Variable',
@@ -16,7 +16,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Option__record_plan__9ca3fb5c933ebf91,
+    nested: Option__record_plan__c2c652a2770b4f71,
   },
   {
     kind: 'ConstructOpaqueField',
@@ -29,7 +29,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: [
       {
-        alias: 'president' as SelectionName,
+        alias: 'term' as SelectionName,
         valueIndex: 0,
       },
     ],

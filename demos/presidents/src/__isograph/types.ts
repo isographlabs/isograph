@@ -28,10 +28,8 @@ export type Option<T> =
   };
 export type President = {
   readonly name: Name;
-  readonly number: number;
   readonly portraitCredit: string;
   readonly portraitUrl: string;
-  readonly term: Term;
 } & {
   readonly [nominal]: readonly ['President'];
 };
@@ -49,6 +47,8 @@ export type Result<$T, E> =
 export type Root = typeof Root__entity;
 export type Term = {
   readonly end: number;
+  readonly number: number;
+  readonly president: President;
   readonly start: number;
 } & {
   readonly [nominal]: readonly ['Term'];

@@ -12,10 +12,12 @@ iso(`
 
 iso(`
   struct Term {
+    number: Number
+    president: President
     start: Number
     end: Number
   }
-  "The first and last years in office can coincide, as they did for Garfield."
+  "A term covers one continuous stretch in office, even across elections."
 `);
 
 iso(`
@@ -30,11 +32,9 @@ iso(`
 
 iso(`
   struct President {
-    number: Number
     name: Name
-    term: Term
     portraitUrl: String
     portraitCredit: String
   }
-  "Each record covers one continuous stretch in office, even across elections."
+  "Cleveland served two separate terms. Both point to the same president."
 `);

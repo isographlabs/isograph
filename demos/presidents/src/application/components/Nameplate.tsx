@@ -3,35 +3,37 @@ import { log } from '../../log';
 import { ordinal } from '../ordinal';
 
 export const Nameplate = iso(`
-  field President.Nameplate
+  field Term.Nameplate
   "The caption shows the name, number, years in office and portrait credit."
   {
-    name {
-      asString {
-        uppercase
+    president {
+      name {
+        asString {
+          uppercase
+        }
       }
+      portraitCredit
+      NameplateControls
     }
     number
-    term {
-      yearsInOffice
-    }
-    portraitCredit
-    NameplateControls
+    yearsInOffice
   }
 `)(({ data }) => {
-  log('constructing', `President(${data.number}).Nameplate`);
+  log('constructing', `Term(${data.number}).Nameplate`);
   return function NameplateComponent() {
     return (
       <figcaption className="nameplate">
         <span className="nameplate-engraving">
-          {data.name.asString.uppercase}
+          {data.president.name.asString.uppercase}
         </span>
         <span className="nameplate-office">
           {ordinal(data.number)} President of the United States
         </span>
-        <span className="nameplate-years">{data.term.yearsInOffice}</span>
-        <span className="nameplate-credit">{data.portraitCredit}.</span>
-        <data.NameplateControls />
+        <span className="nameplate-years">{data.yearsInOffice}</span>
+        <span className="nameplate-credit">
+          {data.president.portraitCredit}.
+        </span>
+        <data.president.NameplateControls />
       </figcaption>
     );
   };

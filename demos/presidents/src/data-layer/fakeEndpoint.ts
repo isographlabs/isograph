@@ -46,6 +46,12 @@ type FakePresident = {
   readonly portraitCredit: string;
 };
 
+const groverCleveland = {
+  name: 'Grover Cleveland',
+  portraitUrl: cleveland,
+  portraitCredit: 'Painted by Eastman Johnson in 1884',
+};
+
 /** `CREDITS.md` lists the source of each portrait. */
 const presidents: ReadonlyArray<FakePresident> = [
   {
@@ -198,10 +204,8 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 22,
-    name: 'Grover Cleveland',
+    ...groverCleveland,
     term: { start: 1885, end: 1889 },
-    portraitUrl: cleveland,
-    portraitCredit: 'Painted by Eastman Johnson in 1884',
   },
   {
     number: 23,
@@ -212,10 +216,8 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
   {
     number: 24,
-    name: 'Grover Cleveland',
+    ...groverCleveland,
     term: { start: 1893, end: 1897 },
-    portraitUrl: cleveland,
-    portraitCredit: 'Painted by Eastman Johnson in 1884',
   },
   {
     number: 25,

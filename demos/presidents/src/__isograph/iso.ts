@@ -7,9 +7,6 @@ import type {
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
-import type { President__Card__param } from './President/fields/Card/param_type';
-import type { President__Lineage__param } from './President/fields/Lineage/param_type';
-import type { President__Nameplate__param } from './President/fields/Nameplate/param_type';
 import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
 import type { President__TabTitle__param } from './President/fields/TabTitle/param_type';
@@ -17,11 +14,8 @@ import type { President__ZoomControls__param } from './President/fields/ZoomCont
 import type { President__ZoomablePortrait__param } from './President/fields/ZoomablePortrait/param_type';
 import type { President__isFavorite__param } from './President/fields/isFavorite/param_type';
 import type { President__name__param } from './President/fields/name/param_type';
-import type { President__number__param } from './President/fields/number/param_type';
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
-import type { President__predecessor__param } from './President/fields/predecessor/param_type';
-import type { President__term__param } from './President/fields/term/param_type';
 import type { President__zoom__param } from './President/fields/zoom/param_type';
 import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
 import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
@@ -31,12 +25,18 @@ import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_t
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
-import type { Root__president__param } from './Root/fields/president/param_type';
+import type { Root__term__param } from './Root/fields/term/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
+import type { Term__Card__param } from './Term/fields/Card/param_type';
+import type { Term__Lineage__param } from './Term/fields/Lineage/param_type';
+import type { Term__Nameplate__param } from './Term/fields/Nameplate/param_type';
+import type { Term__number__param } from './Term/fields/number/param_type';
+import type { Term__predecessor__param } from './Term/fields/predecessor/param_type';
+import type { Term__president__param } from './Term/fields/president/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
 import type { Name, Option, President, Term } from './types';
 
-type Type0__President = ItemCleanupPair<ConstructedField<Option<President>>>;
+type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
@@ -60,19 +60,10 @@ export function iso<T>(
   field: F,
 ) => F;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.Card', T>,
-): IdentityWithInput<President__Card__param>;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.Lineage', T>,
-): IdentityWithInput<President__Lineage__param>;
-export function iso<T>(
   literal:
     & T
     & MatchesWhitespaceAndString<'field President.NameplateControls', T>,
 ): IdentityWithInput<President__NameplateControls__param>;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.Nameplate', T>,
-): IdentityWithInput<President__Nameplate__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Portrait', T>,
 ): IdentityWithInput<President__Portrait__param>;
@@ -96,11 +87,6 @@ export function iso<T>(
   field: F,
 ) => F;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.number', T>,
-): <F extends (input: President__number__param) => ConstructedField<number>>(
-  field: F,
-) => F;
-export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitCredit', T>,
 ): <
   F extends (
@@ -112,16 +98,6 @@ export function iso<T>(
 ): <
   F extends (input: President__portraitUrl__param) => ConstructedField<string>,
 >(field: F) => F;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.predecessor', T>,
-): <F extends (input: President__predecessor__param) => Type0__President>(
-  field: F,
-) => F;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.term', T>,
-): <F extends (input: President__term__param) => ConstructedField<Term>>(
-  field: F,
-) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.zoom', T>,
 ): IdentityWithInput<President__zoom__param>;
@@ -139,17 +115,35 @@ export function iso<T>(
 ): IdentityWithInput<Root__Stepper__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.neighbor', T>,
-): <F extends (input: Root__neighbor__param) => Type0__President>(
-  field: F,
-) => F;
+): <F extends (input: Root__neighbor__param) => Type0__Term>(field: F) => F;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
-): <F extends (input: Root__president__param) => Type0__President>(
-  field: F,
-) => F;
+  literal: T & MatchesWhitespaceAndString<'field Root.term', T>,
+): <F extends (input: Root__term__param) => Type0__Term>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
 ): <F extends (input: String__uppercase__param) => ConstructedField<string>>(
+  field: F,
+) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.Card', T>,
+): IdentityWithInput<Term__Card__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.Lineage', T>,
+): IdentityWithInput<Term__Lineage__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.Nameplate', T>,
+): IdentityWithInput<Term__Nameplate__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.number', T>,
+): <F extends (input: Term__number__param) => ConstructedField<number>>(
+  field: F,
+) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.predecessor', T>,
+): <F extends (input: Term__predecessor__param) => Type0__Term>(field: F) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.president', T>,
+): <F extends (input: Term__president__param) => ConstructedField<President>>(
   field: F,
 ) => F;
 export function iso<T>(

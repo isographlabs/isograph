@@ -15,7 +15,7 @@ export const Portrait = iso(`
     isFavorite
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.number}).Portrait`);
+  log('constructing', `President(${self.name}).Portrait`);
   return function PortraitComponent({ width }: { readonly width: number }) {
     const favorite = useValue(data.isFavorite) === 'true';
     // A browser paints a WebP that is still arriving from the top down. The
