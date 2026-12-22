@@ -43,7 +43,7 @@ fn rust_sources_use_postfix_constructors() {
     let root = workspace_root();
     let mut hits = Vec::new();
     for rel in RUST_ROOTS {
-        walk_rust(root.join(rel).reference(), &mut hits);
+        lint_files(root.join(rel), "rs", lint_rust_file, &mut hits);
     }
     assert!(
         hits.is_empty(),
@@ -56,12 +56,25 @@ fn rust_sources_use_postfix_constructors() {
 fn pending_docs_use_postfix_constructors() {
     let root = workspace_root();
     let mut hits = Vec::new();
-    walk_markdown(root.join("refactors/pending").reference(), &mut hits);
+    lint_files(
+        root.join("refactors/pending"),
+        "md",
+        lint_markdown_file,
+        &mut hits,
+    );
     assert!(
         hits.is_empty(),
         "use postfix wrappers, not Ok/Err/Some, Box::new, vec![x], or .into():\n{}",
         hits.join("\n")
     );
+}
+
+#[test]
+fn the_postfix_lint_reports_an_unreadable_directory() {
+    let path = workspace_root().join("Cargo.toml");
+    let mut hits = Vec::new();
+    lint_files(path, "rs", lint_rust_file, &mut hits);
+    assert!(matches!(hits.as_slice(), [error] if error.contains("Cargo.toml")));
 }
 
 #[test]
@@ -110,42 +123,35 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn walk_rust(dir: &Path, hits: &mut Vec<String>) {
-    let mut stack = dir.to_path_buf().wrap_vec();
+fn lint_files(
+    root: PathBuf,
+    extension: &str,
+    lint: fn(&Path, &mut Vec<String>),
+    hits: &mut Vec<String>,
+) {
+    let mut stack = root.wrap_vec();
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(dir.reference()) else {
+        let Ok(entries) = fs::read_dir(dir.reference())
+            .inspect_err(|e| hits.push(format!("{}: failed to read: {e}", dir.display())))
+        else {
             continue;
         };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                if matches!(name, "target") {
-                    continue;
+        for entry in entries {
+            let Ok((path, kind)) = entry
+                .and_then(|entry| entry.file_type().map(|kind| (entry.path(), kind)))
+                .inspect_err(|e| {
+                    hits.push(format!("{}: failed to read entry: {e}", dir.display()));
+                })
+            else {
+                continue;
+            };
+            if kind.is_dir() {
+                if extension != "rs" || !path.ends_with("target") {
+                    stack.push(path);
                 }
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                let skip = path.ends_with("crates/isograph_cli/src/lsp_request_dispatch.rs")
-                    || path.ends_with("crates/isograph_lsp/src/lsp_runtime_error.rs");
-                if skip {
-                    continue;
-                }
-                lint_rust_file(path.reference(), hits);
+            } else if path.extension().is_some_and(|e| e == extension) {
+                lint(path.reference(), hits);
             }
-        }
-    }
-}
-
-fn walk_markdown(dir: &Path, hits: &mut Vec<String>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            walk_markdown(path.reference(), hits);
-        } else if path.extension().is_some_and(|e| e == "md") {
-            lint_markdown_file(path.reference(), hits);
         }
     }
 }
