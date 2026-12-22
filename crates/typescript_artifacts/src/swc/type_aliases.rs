@@ -1,15 +1,18 @@
 use std::collections::{HashMap, HashSet};
 use std::mem;
 
+use common_lang_types::EntityName;
+use intern::Lookup;
 use prelude::Postfix;
 use swc_common::DUMMY_SP;
 use swc_ecma_ast::{
     BindingIdent, Decl, Id, Ident, ModuleItem, Stmt, TsEntityName, TsTupleElement, TsType,
-    TsTypeAliasDecl, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeRef,
+    TsTypeAliasDecl, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
+    TsTypeRef,
 };
 use swc_ecma_visit::{Visit, VisitMut, VisitMutWith, VisitWith};
 
-use crate::identifier::IdentifierError;
+use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::imports::{LocalName, ModuleImports};
 
 // dprint overflows on deep nesting. TypeScript's variance checker can
@@ -34,6 +37,9 @@ pub(super) fn extract_shared_types(
         item.visit_mut_with(&mut extraction);
         extraction.error.take().map_or_else(|| ().wrap_ok(), Err)
     })?;
+    if extraction.aliases.is_empty() {
+        return Vec::new().wrap_ok();
+    }
     // A repeated parent contributes one use of each child.
     let mut uses = Uses::default();
     body.visit_with(&mut uses);
@@ -43,6 +49,7 @@ pub(super) fn extract_shared_types(
         .for_each(|alias| alias.visit_with(&mut uses));
     // Children precede their parents. Each inlined body moves to its only
     // reference, whose type arguments are the original parameter names.
+    let mut entities = extraction.names.type_entities().collect::<HashMap<_, _>>();
     let mut inline = Inline::default();
     let mut aliases = Vec::new();
     for mut alias in extraction.aliases {
@@ -52,7 +59,7 @@ pub(super) fn extract_shared_types(
         if matches!(uses.0.get(&id), Some(1)) && inline.depth <= MAX_INLINE_DEPTH {
             inline.types.insert(id, (alias.type_ann, inline.depth));
         } else {
-            let name = names.identifier(LocalName::LocalType(aliases.len()))?;
+            let name = alias_name(alias.type_ann.as_ref(), aliases.len(), names, &mut entities)?;
             alias.id = super::ident(name.reference());
             inline.names.insert(id, alias.id.clone());
             aliases.push(ModuleItem::Stmt(Stmt::Decl(Decl::TsTypeAlias(
@@ -64,6 +71,59 @@ pub(super) fn extract_shared_types(
         item.visit_mut_with(&mut inline);
     }
     aliases.wrap_ok()
+}
+
+fn alias_name(
+    ty: &TsType,
+    index: usize,
+    names: &mut ModuleImports,
+    entities: &mut HashMap<&'static str, EntityName>,
+) -> Result<Identifier, IdentifierError> {
+    let mut referenced = ReferencedEntity {
+        entities,
+        entity: None,
+    };
+    ty.visit_with(&mut referenced);
+    let suffix = match (referenced.entity, ty) {
+        (Some(entity), _) => entity.lookup().wrap_some(),
+        (None, TsType::TsTypeRef(reference)) => match &reference.type_name {
+            TsEntityName::Ident(name) => name.sym.as_ref().wrap_some(),
+            TsEntityName::TsQualifiedName(name) => name.right.sym.as_ref().wrap_some(),
+        },
+        (None, _) => None,
+    };
+    let suffix = suffix.map(PropertyName::try_from).transpose()?;
+    let name = names.identifier(LocalName::LocalType((index, suffix)))?;
+    if let Some(entity) = referenced.entity {
+        entities.insert(name.as_str(), entity);
+    }
+    name.wrap_ok()
+}
+
+struct ReferencedEntity<'a> {
+    entities: &'a HashMap<&'static str, EntityName>,
+    entity: Option<EntityName>,
+}
+
+// A payload identifies the data more precisely than its wrapper.
+impl Visit for ReferencedEntity<'_> {
+    fn visit_ts_type_ref(&mut self, reference: &TsTypeRef) {
+        reference.type_params.visit_with(self);
+        reference.type_name.visit_with(self);
+    }
+
+    fn visit_ts_type_query(&mut self, query: &TsTypeQuery) {
+        query.type_args.visit_with(self);
+        query.expr_name.visit_with(self);
+    }
+
+    fn visit_ts_entity_name(&mut self, name: &TsEntityName) {
+        if self.entity.is_none()
+            && let TsEntityName::Ident(name) = name
+        {
+            self.entity = self.entities.get(name.sym.as_ref()).copied();
+        }
+    }
 }
 
 #[derive(Default)]
@@ -161,7 +221,7 @@ impl Extraction<'_> {
         params.sort_unstable_by_key(|(index, _)| index.dereference());
         let name = self
             .names
-            .identifier(LocalName::LocalType(self.aliases.len()))?;
+            .identifier(LocalName::LocalType((self.aliases.len(), None)))?;
         let (type_params, args) = if params.is_empty() {
             (None, None)
         } else {

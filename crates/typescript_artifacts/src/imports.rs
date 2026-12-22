@@ -4,13 +4,13 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathTo
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
-    entity_host_validity,
+    ArtifactPath, ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb,
+    SelectableKey, entity_host_validity,
 };
 use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
-use crate::identifier::{Identifier, IdentifierError};
+use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
@@ -39,7 +39,7 @@ pub(crate) struct ModuleImports {
 pub(crate) enum LocalName {
     Import(ImportedName),
     Generated(&'static str),
-    LocalType(usize),
+    LocalType((usize, Option<PropertyName>)),
     Alias(EntityName),
     TypeParameter((TypeOwner, TypeParameterName)),
     UnusedParameter((SelectableKey, TypeParameterName)),
@@ -106,7 +106,10 @@ impl LocalName {
     fn preferred(self) -> Result<Identifier, IdentifierError> {
         match self {
             Self::Generated(name) => Identifier::try_from(name),
-            Self::LocalType(index) => Identifier::try_from(format!("Type{index}")),
+            Self::LocalType((index, None)) => Identifier::try_from(format!("Type{index}")),
+            Self::LocalType((index, Some(subject))) => {
+                Identifier::try_from(format!("Type{index}__{}", subject.as_str()))
+            }
             Self::Alias(name) if name.lookup() == "as" => Identifier::try_from("$as"),
             Self::Alias(name) | Self::Import(ImportedName::IsoTypeAlias(name)) => {
                 type_identifier(name.lookup())
@@ -193,6 +196,29 @@ impl ModuleImports {
                 Identifier::try_from(format!("{prefix}${suffix}${}", preferred.as_str()))?
             };
         }
+    }
+
+    pub(crate) fn type_entities(&self) -> impl Iterator<Item = (&'static str, EntityName)> {
+        self.identifiers.iter().filter_map(|(&name, local)| {
+            let entity = match name {
+                LocalName::Alias(entity)
+                | LocalName::Import(
+                    ImportedName::EntityType(entity) | ImportedName::IsoTypeAlias(entity),
+                ) => entity,
+                LocalName::Import(
+                    ImportedName::Read(field)
+                    | ImportedName::NoSelectionSet(field)
+                    | ImportedName::OutputType(field)
+                    | ImportedName::ParamType(field)
+                    | ImportedName::ParametersType(field),
+                ) => match field.entity() {
+                    FieldOwner::Entity(entity) => entity,
+                    FieldOwner::EveryType => return None,
+                },
+                _ => return None,
+            };
+            (local.as_str(), entity).wrap_some()
+        })
     }
 
     pub(crate) fn nominal(&mut self) -> Result<Identifier, IdentifierError> {
