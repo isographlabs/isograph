@@ -15,7 +15,7 @@ export function createLocalStorage() {
     if (event.storageArea === localStorage) notify(event.key);
   }
 
-  function storedValue(key: string, initial: string): Value<string> {
+  function createStoredValue(key: string, initial: string): Value<string> {
     const get = () => localStorage.getItem(key) ?? initial;
     return {
       get,
@@ -42,7 +42,7 @@ export function createLocalStorage() {
 
   window.addEventListener('storage', onStorage);
   return [
-    storedValue,
+    createStoredValue,
     () => {
       window.removeEventListener('storage', onStorage);
       listeners.forEach((group) => group.clear());

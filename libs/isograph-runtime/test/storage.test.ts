@@ -27,18 +27,18 @@ test('all values share one browser listener until the adapter is disposed', () =
   vi.stubGlobal('window', events);
   const add = vi.spyOn(events, 'addEventListener');
   const remove = vi.spyOn(events, 'removeEventListener');
-  const [storedValue, dispose] = createLocalStorage();
-  storedValue('read', 'no').subscribe(vi.fn());
-  storedValue('name', '').subscribe(vi.fn());
+  const [createStoredValue, dispose] = createLocalStorage();
+  createStoredValue('read', 'no').subscribe(vi.fn());
+  createStoredValue('name', '').subscribe(vi.fn());
   expect(add).toHaveBeenCalledTimes(1);
   dispose();
   expect(remove).toHaveBeenCalledWith('storage', add.mock.calls[0]?.[1]);
 });
 
 test('a local write notifies other readers of the same key', () => {
-  const [storedValue, dispose] = openPage();
-  const first = storedValue('favorite', 'no');
-  const second = storedValue('favorite', 'no');
+  const [createStoredValue, dispose] = openPage();
+  const first = createStoredValue('favorite', 'no');
+  const second = createStoredValue('favorite', 'no');
   const read = vi.fn(() => second.get());
   const unsubscribe = second.subscribe(read);
 
@@ -53,12 +53,12 @@ test('a local write notifies other readers of the same key', () => {
 });
 
 test('changes in other tabs notify the affected key and clearing storage notifies every key', () => {
-  const [storedValue, dispose] = openPage();
-  const first = storedValue('read', 'no');
+  const [createStoredValue, dispose] = openPage();
+  const first = createStoredValue('read', 'no');
   const readFirst = vi.fn(() => first.get());
   first.subscribe(readFirst);
   const readSecond = vi.fn();
-  storedValue('starred', 'no').subscribe(readSecond);
+  createStoredValue('starred', 'no').subscribe(readSecond);
 
   localStorage.setItem('read', 'yes');
   expect(first.get()).toBe('yes');
@@ -77,8 +77,8 @@ test('changes in other tabs notify the affected key and clearing storage notifie
 });
 
 test('a failed write leaves subscribers alone', () => {
-  const [storedValue, dispose] = openPage();
-  const favorite = storedValue('read', 'no');
+  const [createStoredValue, dispose] = openPage();
+  const favorite = createStoredValue('read', 'no');
   const read = vi.fn();
   favorite.subscribe(read);
   vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
@@ -91,8 +91,8 @@ test('a failed write leaves subscribers alone', () => {
 });
 
 test('a replacement subscription starts with the next write', () => {
-  const [storedValue, dispose] = openPage();
-  const value = storedValue('read', 'no');
+  const [createStoredValue, dispose] = openPage();
+  const value = createStoredValue('read', 'no');
   let calls = 0;
   function read() {
     if (++calls === 1) {
@@ -109,8 +109,8 @@ test('a replacement subscription starts with the next write', () => {
 });
 
 test('two subscriptions to the same key can share a callback independently', () => {
-  const [storedValue, dispose] = openPage();
-  const value = storedValue('read', 'no');
+  const [createStoredValue, dispose] = openPage();
+  const value = createStoredValue('read', 'no');
   const read = vi.fn();
   const unsubscribe = value.subscribe(read);
   value.subscribe(read);
@@ -123,9 +123,9 @@ test('two subscriptions to the same key can share a callback independently', () 
 });
 
 test('clear skips removed readers and defers new readers across keys', () => {
-  const [storedValue, dispose] = openPage();
-  const first = storedValue('read', 'no');
-  const second = storedValue('starred', 'no');
+  const [createStoredValue, dispose] = openPage();
+  const first = createStoredValue('read', 'no');
+  const second = createStoredValue('starred', 'no');
   const read = vi.fn();
   first.subscribe(() => {
     unsubscribe();
@@ -140,8 +140,8 @@ test('clear skips removed readers and defers new readers across keys', () => {
 });
 
 test('a missing key uses its initial string without writing to storage', () => {
-  const [storedValue, dispose] = openPage();
-  const value = storedValue('note', 'draft');
+  const [createStoredValue, dispose] = openPage();
+  const value = createStoredValue('note', 'draft');
   const read = vi.fn();
   value.subscribe(read);
   expect(value.get()).toBe('draft');
@@ -152,11 +152,11 @@ test('a missing key uses its initial string without writing to storage', () => {
 });
 
 test('an empty string remains a stored value until the key is removed', () => {
-  const [storedValue, dispose] = openPage();
-  const note = storedValue('note', 'draft');
+  const [createStoredValue, dispose] = openPage();
+  const note = createStoredValue('note', 'draft');
   const read = vi.fn(() => note.get());
   note.subscribe(read);
-  storedValue('note', 'draft').set('');
+  createStoredValue('note', 'draft').set('');
   expect(localStorage.getItem('note')).toBe('');
   expect(read).toHaveReturnedWith('');
   localStorage.removeItem('note');
