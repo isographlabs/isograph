@@ -432,23 +432,23 @@ impl IsoLiteralCompilerVisitor<'_> {
 
         debug!("iso_template_literal: {:#?}", iso_template_literal);
 
+        let replace_iso = |reference: Expr| match outer_call {
+            Some(call) => Expr::Call(CallExpr {
+                callee: reference.as_callee(),
+                ..call.clone()
+            }),
+            None => reference,
+        };
         match iso_template_literal.artifact_type {
             ArtifactType::Entrypoint => {
                 let reference =
                     self.handle_valid_isograph_entrypoint_literal(iso_template_literal)?;
-                match outer_call {
-                    Some(call) => Expr::Call(CallExpr {
-                        callee: reference.as_callee(),
-                        ..call.clone()
-                    }),
-                    None => reference,
-                }
-                .wrap_ok()
+                replace_iso(reference).wrap_ok()
             }
             ArtifactType::Field => match outer_call.map(|call| call.args.as_slice()) {
-                Some([first]) => first.expr.as_ref().clone().wrap_ok(),
+                Some([first]) if first.spread.is_none() => first.expr.as_ref().clone().wrap_ok(),
                 Some([] | [_, _, ..]) => IsographTransformError::IsoFnCallRequiresOneArg.wrap_err(),
-                None => build_arrow_identity_expr().wrap_ok(),
+                None | Some([_]) => replace_iso(build_arrow_identity_expr()).wrap_ok(),
             },
         }
     }

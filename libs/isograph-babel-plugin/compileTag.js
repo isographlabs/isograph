@@ -47,19 +47,21 @@ function compileTag(t, path, config) {
       );
     } else if (keyword === 'field' || keyword === 'pointer') {
       if (path.parentPath.isCallExpression({ callee: path.node })) {
-        const firstArg = path.parentPath.node.arguments[0];
-        if (path.parentPath.node.arguments.length === 1 && firstArg != null) {
-          path.parentPath.replaceWith(firstArg);
-        } else {
-          throw new Error(
-            'Invalid iso tag usage. The iso function should be passed at most one argument.',
+        const args = path.parentPath.node.arguments;
+        const first = args[0];
+        if (args.length !== 1 || first == null) {
+          throw path.parentPath.buildCodeFrameError(
+            'Invalid iso tag usage. The iso function should be passed exactly one argument.',
           );
         }
-      } else {
-        path.replaceWith(
-          t.arrowFunctionExpression([t.identifier('x')], t.identifier('x')),
-        );
+        if (!t.isSpreadElement(first)) {
+          path.parentPath.replaceWith(first);
+          return;
+        }
       }
+      path.replaceWith(
+        t.arrowFunctionExpression([t.identifier('x')], t.identifier('x')),
+      );
     } else {
       throw new Error(
         "Invalid iso tag usage. Expected 'entrypoint', 'field' or 'pointer'.",

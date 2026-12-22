@@ -81,6 +81,13 @@ describe('Babel plugin Isograph', () => {
       `);
   });
 
+  test('a field call preserves the spread operator', () => {
+    const code = 'const a = iso(`field Query.HomeRoute`)(...fields);';
+    expect(transform(code, transformerOpts)?.code).toBe(
+      'const a = (x => x)(...fields);',
+    );
+  });
+
   test('an import below the source directory has a relative path', () => {
     const result = transform('iso(`entrypoint Query.HomeRoute`);', {
       ...transformerOpts,
