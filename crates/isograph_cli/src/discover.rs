@@ -663,6 +663,28 @@ mod tests {
     }
 
     #[test]
+    fn a_js_config_reads_relative_paths_from_its_own_directory() {
+        if !super::on_path("node") {
+            return;
+        }
+        let dir = temp();
+        let path = dir.path().join("isograph.config.js");
+        write_file(dir.path().join("sources.txt").reference(), "src/*.ts");
+        write_file(
+            path.reference(),
+            r#"module.exports = require("node:fs").readFileSync("sources.txt", "utf8");"#,
+        );
+        let node = super::Executor {
+            program: "node".to_owned(),
+            prefix: Vec::new(),
+            eval: super::EvalKind::DashE,
+        };
+        let json = super::run_js(node.reference(), path.reference())
+            .expect("Node can read the config and its sibling file");
+        assert_eq!(json, r#""src/*.ts""#);
+    }
+
+    #[test]
     fn config_json_stringifies_a_cjs_export() {
         let dir = temp();
         let path = dir.path().join("isograph.config.js");
