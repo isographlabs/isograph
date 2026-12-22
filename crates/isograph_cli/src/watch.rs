@@ -990,6 +990,24 @@ mod tests {
     }
 
     #[test]
+    fn renaming_a_file_out_of_the_source_glob_removes_only_the_old_path() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("src/a.in", "a");
+        let from = h.abs("src/a.in");
+        h.ingest(
+            (
+                SourceEventKind::CreateOrModify(from.clone()),
+                ChangedFileKind::File,
+            )
+                .wrap_vec(),
+        );
+        assert!(contents(h.state.reference(), "src/a.in").is_some());
+        h.rename(from, h.abs("src/a.bak"));
+        assert!(contents(h.state.reference(), "src/a.in").is_none());
+        assert!(contents(h.state.reference(), "src/a.bak").is_none());
+    }
+
+    #[test]
     fn rename_folder_is_folder_removed_then_present_of_files_under_to() {
         let mut h = Harness::new(&["**/*.in"]);
         h.write("src/a.in", "a");
