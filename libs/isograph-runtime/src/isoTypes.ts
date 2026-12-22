@@ -2,7 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 
 // The generated `iso.ts` and the generated output types use these types.
 
-type WhitespaceCharacter = ' ' | '\t' | '\n';
+type WhitespaceCharacter = ' ' | '\t' | '\n' | '\r' | '\f' | '\uFEFF';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}`
   ? Whitespace<In>
   : In;
