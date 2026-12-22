@@ -35,10 +35,28 @@ After checking `data.owner.kind === 'Option.Some'`, the component can read `data
 
 - The parser treats `match` as a keyword only before a field name. The selections `match`, `match(id)` and `match { name }` still select a field named `match`. The lexer consumes `=>` together so the bracket matcher never sees a closing angle bracket.
 - The selected field must have a `to` type that resolves to an enum after substitution. The same rules cover application enums, `Option`, `Result` and `Never`.
-- Each declared variant appears exactly once. A wildcard would hide missing arms when the author adds a variant. For an empty enum, `match impossible {}` has no arms and its reader type is `never` before wrapping.
+- Each declared variant must be covered. Named arms cannot repeat. An optional final `_` arm covers every remaining variant. Without `_`, adding a variant makes the match incomplete. For an empty enum, `match impossible {}` has no arms and its reader type is `never` before wrapping.
 - A unit variant accepts only `{}` and yields `null`. A payload arm selects fields on the substituted payload type. The compiler rejects `Some => value`, including for `Option<Number>`. Two arms can use the same alias for different fields. An empty selection on a payload yields `{}`, typed as [`Record<PropertyKey, never>`](../../../crates/typescript_artifacts/src/param_type.rs#L114-L123).
 
-The editor completes missing variants. The [resolution path](../../../crates/isograph_compiler/src/selectable_for_path.rs#L208-L229) leads from an arm to the matched selection. A hover or completion within `Some` needs only the [type of that variant](../../../crates/isograph_compiler/src/schema.rs#L297-L348). A malformed sibling must leave those requests usable. Only exhaustiveness checking needs the complete list of variants.
+The editor completes missing variants. The [resolution path](../../../crates/isograph_compiler/src/selectable_for_path.rs#L208-L229) leads from an arm to the matched selection. A hover or completion within `Some` needs only the [type of that variant](../../../crates/isograph_compiler/src/schema.rs#L297-L348). A malformed sibling must leave those requests usable. Checking coverage and expanding a wildcard require the complete list of variants.
+
+## What can the wildcard select?
+
+Suppose `Event` has a unit variant `Closed` and two variants with different payloads, `Assigned(User)` and `Moved(Project)`. The application declares [a field on every type](../../../docs-website/docs/design-docs/mental-model.md#L256), `field<T> T.describe`.
+
+```text
+// from src/Activity.tsx
+field Root.Activity {
+  match event {
+    Closed => {}
+    _ => { describe }
+  }
+}
+```
+
+The compiler checks the wildcard selection against an unconstrained `T`. Both `User` and `Project` can supply `T.describe`. A field declared separately on each type requires named arms, even if both declarations have the same name. If the wildcard covers a unit variant, only `_ => {}` is valid because that variant has no payload.
+
+The compiler expands `_` into the remaining arms before planning. The reader gets the original tag, such as `Event.Moved`. With `_ => {}`, a payload variant yields `{}` and a unit variant yields `null`. Adding a payload variant keeps the example valid. Adding a unit variant requires another explicit arm.
 
 ## What do two readers share?
 
