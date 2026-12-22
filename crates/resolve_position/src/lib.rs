@@ -181,14 +181,17 @@ mod test {
             parent: Self::Parent<'a>,
             position: Span,
         ) -> Self::ResolvedNode<'a> {
-            for child in self.children.iter() {
-                if child.span.contains(position) {
+            match self
+                .children
+                .iter()
+                .find(|child| child.span.contains(position))
+            {
+                Some(child) => {
                     let parent = <Child as ResolvePosition>::Parent::Parent(self.path(parent));
-                    return child.item.resolve(parent, position);
+                    child.item.resolve(parent, position)
                 }
+                None => Self::ResolvedNode::Parent(self.path(parent)),
             }
-
-            Self::ResolvedNode::Parent(self.path(parent))
         }
 
         fn for_each_path<'a>(
@@ -218,15 +221,18 @@ mod test {
             mut parent: Self::Parent<'a>,
             position: Span,
         ) -> Self::ResolvedNode<'a> {
-            for child in self.children.iter() {
-                if child.span.contains(position) {
+            match self
+                .children
+                .iter()
+                .find(|child| child.span.contains(position))
+            {
+                Some(child) => {
                     let parent =
                         <Child as ResolvePosition>::Parent::Child(self.path(parent).into());
-                    return child.item.resolve(parent, position);
+                    child.item.resolve(parent, position)
                 }
+                None => Self::ResolvedNode::Child(self.path(parent)),
             }
-
-            Self::ResolvedNode::Child(self.path(parent))
         }
 
         fn for_each_path<'a>(
