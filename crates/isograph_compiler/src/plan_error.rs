@@ -38,7 +38,7 @@ pub enum AddressedPlanError {
 pub enum InvalidDeclarationError {
     #[error("{0}")]
     ArgumentCount(ArgumentCountError),
-    #[error("{}", .0.0.message)]
+    #[error("{}", .0.message)]
     Lookup(Diagnostic),
 }
 
@@ -292,7 +292,7 @@ mod tests {
                 .as_ref()
                 .expect("the fixture writes src/b.ts")
                 .iter()
-                .map(|error| (error.item.to_string(), error.location))
+                .map(|error| (error.message.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
                 "Undeclared variable `missing` in `Query.Page`.".to_owned(),
@@ -331,8 +331,8 @@ mod tests {
             assert!(
                 matches!(
                     errors.as_slice(),
-                    [parse, cycle] if matches!(parse.item, CompilerError::Parse(_))
-                        && matches!(cycle.item, CompilerError::Plan(AddressedPlanError::SelfSelection(_)))
+                    [parse, cycle] if matches!(parse.message, CompilerError::Parse(_))
+                        && matches!(cycle.message, CompilerError::Plan(AddressedPlanError::SelfSelection(_)))
                         && cycle.location == span_of(contents, "page", 1)
                 ),
                 "{contents} produced {errors:?}"
@@ -355,7 +355,7 @@ mod tests {
                 .as_ref()
                 .expect("the fixture's file has text")
                 .iter()
-                .map(|error| error.item.reference())
+                .map(|error| error.message.reference())
                 .collect::<Vec<_>>()
                 .as_slice(),
             [CompilerError::Validation(

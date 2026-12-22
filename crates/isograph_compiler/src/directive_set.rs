@@ -346,7 +346,7 @@ mod tests {
         assert!(
             matches!(
                 updatable.as_ref(),
-                Err(error) if error.0.message.starts_with("Error when deserializing.")
+                Err(error) if error.message.starts_with("Error when deserializing.")
             ),
             "{updatable:?}"
         );

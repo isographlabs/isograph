@@ -31,7 +31,7 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, ValidationError)
         .map(|error| {
             (
                 contents[error.location.0.as_usize_range()].to_owned(),
-                error.item,
+                error.message,
             )
         })
         .collect()

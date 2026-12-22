@@ -81,9 +81,8 @@ fn format_project<TProfile: CompilationProfile>(
                 return report(format!("{} is outside the project", path.display()));
             }
             let Ok(Some(formatted)) =
-                format_file::<TProfile>(path.reference(), contents.as_str(), report).inspect_err(
-                    |error| report(format!("{}: {}", path.display(), error.0.message)),
-                )
+                format_file::<TProfile>(path.reference(), contents.as_str(), report)
+                    .inspect_err(|error| report(format!("{}: {}", path.display(), error.message)))
             else {
                 return;
             };
