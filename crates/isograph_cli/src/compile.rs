@@ -999,6 +999,10 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/application/pages/GalleryPage.tsx"),
             ),
             (
+                "/tmp/proj/src/application/pages/FavoritesPage.tsx",
+                include_str!("../../../demos/presidents/src/application/pages/FavoritesPage.tsx"),
+            ),
+            (
                 "/tmp/proj/src/application/pages/LineagePage.tsx",
                 include_str!("../../../demos/presidents/src/application/pages/LineagePage.tsx"),
             ),

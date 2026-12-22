@@ -9,16 +9,20 @@ import {
 import { iso } from '../__isograph/iso';
 import type { Name, Option, President, Term } from '../__isograph/types';
 import { log } from '../log';
-import { createStoredValue } from '../storage';
-import { fetchDisposable } from './fakeEndpoint';
-import { promisedRecord } from './promisedRecord';
+import { favorite } from '../storage';
+import {
+  type FakePresident,
+  fetchDisposable,
+  fetchPresidents,
+} from './fakeEndpoint';
+import { promisedRecord, promisedRecords } from './promisedRecord';
 
 export const isFavorite = iso(`
   field President.isFavorite
   "Both terms of the same president share one favorite."
 `)(({ self }) => {
   log('constructing', `President(${self.name}).isFavorite`);
-  return createStoredValue(`presidents:favorite:${self.name}`, 'false');
+  return favorite(self.id);
 });
 
 export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
@@ -97,6 +101,19 @@ export const uppercase = iso(`
   return applyDirectly(uppercased, uppercased);
 });
 
+function termFromResponse(body: FakePresident): Term {
+  return brand<Term>({
+    number: body.number,
+    ...body.term,
+    president: brand<President>({
+      id: body.id,
+      name: brand<Name>(body.name),
+      portraitUrl: body.portraitUrl,
+      portraitCredit: body.portraitCredit,
+    }),
+  });
+}
+
 function fetchPresident(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<Option<Term>>> {
@@ -107,20 +124,30 @@ function fetchPresident(
         ? brand<Option<Term>>({ kind: 'Option.None', value: null })
         : brand<Option<Term>>({
             kind: 'Option.Some',
-            value: brand<Term>({
-              number: body.number,
-              ...body.term,
-              president: brand<President>({
-                name: brand<Name>(body.name),
-                portraitUrl: body.portraitUrl,
-                portraitCredit: body.portraitCredit,
-              }),
-            }),
+            value: termFromResponse(body),
           }),
     ),
     cancel,
   ];
 }
+
+export const terms = iso(`
+  field Root.terms(ids: Array<PresidentId>) to Term @disposable
+  "One request returns each president’s first term in presidential order."
+`)(({ parameters: [ids] }) => {
+  const subject = `Root.terms([${ids.join(', ')}])`;
+  log('constructing', subject);
+  const [wrapper, cancel] = fetchPresidents(ids);
+  return [
+    promisedRecords(
+      mapPromiseWrapper(wrapper, (rows) => rows.map(termFromResponse)),
+    ),
+    function cleanup() {
+      log('destroying', subject);
+      cancel();
+    },
+  ];
+});
 
 export const term = iso(`
   field Root.term(number: Number) to Option<Term> @disposable

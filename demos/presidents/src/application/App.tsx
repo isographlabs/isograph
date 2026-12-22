@@ -1,13 +1,14 @@
 import { Suspense, useEffect, useState } from 'react';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
-import { disposeStorage } from '../storage';
+import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
 
 type Route =
   | { readonly kind: 'Gallery'; readonly number: number }
   | { readonly kind: 'Lineage'; readonly number: number }
-  | { readonly kind: 'MountRushmore' };
+  | { readonly kind: 'MountRushmore' }
+  | { readonly kind: 'Favorites' };
 
 const tabs: ReadonlyArray<{
   readonly kind: Route['kind'];
@@ -16,6 +17,7 @@ const tabs: ReadonlyArray<{
   { kind: 'Gallery', label: 'Gallery' },
   { kind: 'Lineage', label: 'Lineage' },
   { kind: 'MountRushmore', label: 'Mount Rushmore' },
+  { kind: 'Favorites', label: 'Favorites' },
 ];
 
 function load(route: Route) {
@@ -26,6 +28,8 @@ function load(route: Route) {
       return iso(`entrypoint Root.LineagePage`)(null, route.number);
     case 'MountRushmore':
       return iso(`entrypoint Root.MountRushmorePage`)(null);
+    case 'Favorites':
+      return iso(`entrypoint Root.FavoritesPage`)(null, favoriteIds());
   }
 }
 
@@ -36,6 +40,8 @@ function describe(route: Route): string {
       return `${route.kind}, No. ${route.number}`;
     case 'MountRushmore':
       return 'Mount Rushmore';
+    case 'Favorites':
+      return route.kind;
   }
 }
 
@@ -53,6 +59,8 @@ function pathOf(route: Route): string {
       return `#/lineage/${route.number}`;
     case 'MountRushmore':
       return '#/mount-rushmore';
+    case 'Favorites':
+      return '#/favorites';
   }
 }
 
@@ -60,6 +68,7 @@ const kindOfSegment: ReadonlyMap<string, Route['kind']> = new Map([
   ['gallery', 'Gallery'],
   ['lineage', 'Lineage'],
   ['mount-rushmore', 'MountRushmore'],
+  ['favorites', 'Favorites'],
 ]);
 
 function routeOf(hash: string): Route {
@@ -80,6 +89,7 @@ function routeOf(hash: string): Route {
         : initialRoute;
     }
     case 'MountRushmore':
+    case 'Favorites':
       return number == null ? { kind } : initialRoute;
   }
 }
@@ -87,13 +97,13 @@ function routeOf(hash: string): Route {
 function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
+    case 'Favorites':
       return { kind };
     case 'Gallery':
     case 'Lineage':
       return {
         kind,
-        number:
-          current.kind === 'MountRushmore' ? initialNumber : current.number,
+        number: 'number' in current ? current.number : initialNumber,
       };
   }
 }

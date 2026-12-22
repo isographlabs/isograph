@@ -17,15 +17,18 @@ import type { President__name__param } from './President/fields/name/param_type'
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
 import type { President__zoom__param } from './President/fields/zoom/param_type';
+import type entrypoint_Root__FavoritesPage from './Root/entrypoints/FavoritesPage/entrypoint';
 import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
 import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
 import type entrypoint_Root__MountRushmorePage from './Root/entrypoints/MountRushmorePage/entrypoint';
+import type { Root__FavoritesPage__param } from './Root/fields/FavoritesPage/param_type';
 import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__term__param } from './Root/fields/term/param_type';
+import type { Root__terms__param } from './Root/fields/terms/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 import type { Term__Card__param } from './Term/fields/Card/param_type';
 import type { Term__Lineage__param } from './Term/fields/Lineage/param_type';
@@ -40,6 +43,9 @@ type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'entrypoint Root.FavoritesPage', T>,
+): typeof entrypoint_Root__FavoritesPage;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entrypoint Root.GalleryPage', T>,
 ): typeof entrypoint_Root__GalleryPage;
@@ -102,6 +108,9 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.zoom', T>,
 ): IdentityWithInput<President__zoom__param>;
 export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.FavoritesPage', T>,
+): IdentityWithInput<Root__FavoritesPage__param>;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.GalleryPage', T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
 export function iso<T>(
@@ -116,6 +125,13 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.neighbor', T>,
 ): <F extends (input: Root__neighbor__param) => Type0__Term>(field: F) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.terms', T>,
+): <
+  F extends (
+    input: Root__terms__param,
+  ) => ItemCleanupPair<ConstructedField<Term>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.term', T>,
 ): <F extends (input: Root__term__param) => Type0__Term>(field: F) => F;
@@ -153,6 +169,9 @@ export function iso<T>(
 ) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct Name', T>,
+): void;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'struct PresidentId', T>,
 ): void;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct President', T>,

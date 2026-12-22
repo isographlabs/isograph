@@ -8,9 +8,17 @@ The app calls `createLocalStorage()` once at startup. All pages share one browse
 
 ```ts
 // from demos/presidents/src/storage.ts
-import { createLocalStorage } from '@isograph/runtime';
+import { brand, createLocalStorage } from '@isograph/runtime';
+import type { PresidentId } from './__isograph/types';
 
-export const [createStoredValue, disposeStorage] = createLocalStorage();
+const [createStoredValue, disposeStorage] = createLocalStorage();
+export { disposeStorage };
+
+const favoritePrefix = 'presidents:favorite:';
+
+export function favorite(id: PresidentId) {
+  return createStoredValue(favoritePrefix + id, 'false');
+}
 ```
 
 ```tsx
@@ -18,7 +26,7 @@ export const [createStoredValue, disposeStorage] = createLocalStorage();
   useEffect(() => disposeStorage, []);
 ```
 
-The fields choose where each value lives. The demo uses the president’s name as the key so both Cleveland portraits share one favorite.
+The storage key contains a `PresidentId`. Marking Cleveland as a favorite during his second term also adds the medal to his first portrait.
 
 ```ts
 // from demos/presidents/src/data-layer/fields.ts
@@ -26,8 +34,8 @@ export const isFavorite = iso(`
   field President.isFavorite
   "Both terms of the same president share one favorite."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).isFavorite`);
-  return createStoredValue(`presidents:favorite:${self.name}`, 'false');
+  log('constructing', `President(${self.name}).isFavorite`);
+  return favorite(self.id);
 });
 
 export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
@@ -36,7 +44,7 @@ export const zoom = iso(`
   field President.zoom
   "Reopening the portrait restores its original size."
 `)(({ self }) => {
-  log('constructing', `President(${self.number}).zoom`);
+  log('constructing', `President(${self.name}).zoom`);
   return createValue<(typeof zoomLevels)[number]>(1);
 });
 ```
