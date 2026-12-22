@@ -238,12 +238,13 @@ fn push_selection_set_text(
             if index > 0 {
                 text.push(' ');
             }
-            if alias.lookup() != selection.name.selectable.lookup() {
+            let key = selection.name;
+            if alias.lookup() != key.selectable.lookup() {
                 text.push_str(alias.lookup());
                 text.push(':');
             }
-            text.push_str(selection.name.to_string().as_str());
-            text.push_str(parent_suffix(selection.name).to_string().as_str());
+            let name = format!("{}.{}{}", key.entity(), key.selectable, parent_suffix(key));
+            text.push_str(name.as_str());
             if !selection.arguments.is_empty() {
                 text.push('(');
                 push_separated(text, selection.arguments.iter(), push_argument_value_text);

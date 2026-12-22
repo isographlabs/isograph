@@ -6,7 +6,7 @@ use intern::intern_struct;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{EntityName, EntityType, IsoType, TypeParameterName};
+use crate::{EntityName, EntityType, IsoType, TypeParameterName, type_arguments_text};
 
 /// Parameters in the record are rigid, even when a parent parameter has
 /// the same name.
@@ -205,13 +205,16 @@ intern_struct! {
 }
 
 /// A field parent modulo renaming of its parameters.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, strum::Display)]
 pub enum ParentKey {
+    #[strum(transparent)]
     Entity(ParentKeyEntity),
+    #[strum(to_string = "T{0}")]
     Position(usize),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
+#[display("{name}{}", type_arguments_text(arguments))]
 pub struct ParentKeyEntity {
     name: EntityName,
     arguments: Vec<ParentKey>,

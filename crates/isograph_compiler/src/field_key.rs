@@ -6,7 +6,7 @@ use iso_types::{IsoType, ParentKey, ParentKeyId, parent_key};
 use prelude::Postfix;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, derive_more::Display)]
-#[display("{}.{}", self.entity(), selectable)]
+#[display("{}.{}", self.parent(), selectable)]
 pub struct SelectableKey {
     parent: ParentKeyId,
     pub selectable: SelectableName,
