@@ -1,5 +1,5 @@
 use common_lang_types::{ConstExportName, RelativePathToSourceFile, WithEmbeddedLocation};
-use resolve_position::PositionResolutionPath;
+use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use std::fmt::Debug;
 
@@ -66,7 +66,7 @@ pub struct SelectionSet {
 
 #[derive(Debug)]
 pub enum SelectionSetParentType<'a> {
-    ObjectSelection(Box<ObjectSelectionPath<'a>>),
+    ObjectSelection(PathLink<'a, ObjectSelectionPath<'a>>),
     ClientFieldDeclaration(ClientFieldDeclarationPath<'a>),
     ClientPointerDeclaration(ClientPointerDeclarationPath<'a>),
 }
