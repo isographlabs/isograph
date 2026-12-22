@@ -447,12 +447,6 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
                 None,
             )
         };
-        if declaration.directive_set.as_ref().is_some_and(|list| {
-            list.item.0.iter().any(Result::is_err)
-                || source.bracket_errors_in(list.location).next().is_some()
-        }) {
-            return unparsed().wrap_err().wrap_some();
-        }
         let mut problem = None;
         entrypoint_resolution(
             db,
