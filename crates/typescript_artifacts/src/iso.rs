@@ -186,7 +186,8 @@ fn field_overload(
             let ty = imports.iso_type(key, target)?;
             let record = if matches!(target, IsoType::Entity(entity) if opaque_application(entity, entities).is_some())
             {
-                // Inferring the entity export requires these overloads.
+                // The conditional defers resolving the entity type until
+                // TypeScript infers the literal type parameter.
                 TypeScriptType::Conditional(
                     ConditionalType {
                         check: TypeScriptType::Keyword(TypeScriptKeyword::Never),

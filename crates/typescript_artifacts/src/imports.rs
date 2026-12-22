@@ -112,7 +112,6 @@ impl LocalName {
             Self::LocalType((index, Some(subject))) => {
                 Identifier::try_from(format!("Type{index}__{}", subject.as_str()))
             }
-            Self::Alias(name) if name.lookup() == "as" => Identifier::try_from("$as"),
             Self::Alias(name) | Self::Import(ImportedName::IsoTypeAlias(name)) => {
                 type_identifier(name.lookup())
             }
