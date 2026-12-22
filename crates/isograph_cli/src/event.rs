@@ -43,6 +43,8 @@ pub enum InternalEvent {
 pub struct LiveSession {
     pub sender: crossbeam::channel::Sender<lsp_server::Message>,
     pub capabilities: lsp_types::ClientCapabilities,
+    /// Each subscriber can receive its initial report between two compiles.
+    pub(crate) errors_subscription: Option<Vec<crate::compile::CompilerErrorReport>>,
     pub published_diagnostics: crate::diagnostics::PublishedDiagnostics,
     pub outstanding: std::collections::BTreeSet<lsp_server::RequestId>,
 }

@@ -49,7 +49,7 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
     }
 }
 
-fn runtime_error_body(error: LSPRuntimeError) -> ResponseBody {
+pub(crate) fn runtime_error_body(error: LSPRuntimeError) -> ResponseBody {
     match error {
         LSPRuntimeError::ExpectedError => Value::Null.wrap_ok(),
         LSPRuntimeError::UnexpectedError(message) => ResponseError {
@@ -92,15 +92,19 @@ impl InvalidParams {
 
 fn handler_body<TRequest: Request>(result: LSPRuntimeResult<TRequest::Result>) -> ResponseBody {
     result
-        .and_then(|handler_result| {
-            serde_json::to_value(handler_result).map_err(|error| {
-                LSPRuntimeError::UnexpectedError(format!(
-                    "could not serialize the `{}` response: {error}",
-                    TRequest::METHOD
-                ))
-            })
-        })
+        .and_then(|result| response_value::<TRequest>(result.reference()))
         .map_or_else(runtime_error_body, Value::wrap_ok)
+}
+
+pub(crate) fn response_value<TRequest: Request>(
+    result: &TRequest::Result,
+) -> LSPRuntimeResult<Value> {
+    serde_json::to_value(result).map_err(|error| {
+        LSPRuntimeError::UnexpectedError(format!(
+            "could not serialize the `{}` response: {error}",
+            TRequest::METHOD
+        ))
+    })
 }
 
 #[cfg(test)]

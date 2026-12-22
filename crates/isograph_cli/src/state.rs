@@ -162,6 +162,12 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
     {
         return shut_down(state, after);
     }
+    if incoming.request.method
+        == <crate::compile::WatchErrorsRequest as lsp_types::request::Request>::METHOD
+    {
+        let body = crate::compile::watch_errors(state, after.client(), incoming.request.params);
+        return send_lsp_response(&mut state.live_sessions, after, body);
+    }
     let get_response = || {
         let request = crate::lsp_request_dispatch::LSPRequestDispatch::new(incoming, &state.db)
             .on_request_sync::<lsp_types::request::SemanticTokensFullRequest>(
@@ -2866,6 +2872,7 @@ mod tests {
         LiveSession {
             sender,
             capabilities,
+            errors_subscription: None,
             published_diagnostics: PublishedDiagnostics::default(),
             outstanding: std::collections::BTreeSet::new(),
         }

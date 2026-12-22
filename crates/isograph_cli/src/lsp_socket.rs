@@ -218,6 +218,7 @@ fn start_session(
                 session: crate::event::LiveSession {
                     sender: connection.sender.clone(),
                     capabilities: params.capabilities,
+                    errors_subscription: None,
                     published_diagnostics: crate::diagnostics::PublishedDiagnostics::default(),
                     outstanding: std::collections::BTreeSet::new(),
                 },
