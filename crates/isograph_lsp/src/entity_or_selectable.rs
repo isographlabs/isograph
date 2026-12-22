@@ -1,12 +1,13 @@
 use crate::reference_index::ReferenceTarget;
+use common_lang_types::{EntityName, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
-    selectable_for_selectable_name_path, selectable_for_selection_path, type_parameter_for_path,
-    variable_for_path,
+    entity_for_selection_set_path, selectable_for_selectable_name_path,
+    selectable_for_selection_path, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    IsographResolutionNode, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
-    VariantNameWrapperParent, VariantNameWrapperPath,
+    IsographResolutionNode, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
+    ValueKeyNameWrapperPath, VariantNameWrapperParent, VariantSelectionPath,
 };
 use prelude::Postfix;
 
@@ -14,6 +15,15 @@ use prelude::Postfix;
 pub(crate) enum NavigationTarget {
     Schema(ReferenceTarget),
     Parameter(LiteralSpan),
+}
+
+impl NavigationTarget {
+    pub(crate) fn variant(entity: EntityName, name: VariantName) -> Self {
+        Self::Schema(ReferenceTarget::Member(EntityMember {
+            entity,
+            member: MemberName::Variant(name),
+        }))
+    }
 }
 
 pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
@@ -29,7 +39,16 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             NavigationTarget::Schema(ReferenceTarget::Entity(path.inner.0)).wrap_some()
         }
         IsographResolutionNode::VariantNameWrapper(path) => {
-            NavigationTarget::Schema(ReferenceTarget::Member(variant_member(path))).wrap_some()
+            let entity = match path.parent.reference() {
+                VariantNameWrapperParent::Declaration(variant) => {
+                    variant.parent.parent.parent.inner.name.item.0
+                }
+                VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
+                VariantNameWrapperParent::Selection(variant) => {
+                    variant_selection_entity(db, client, variant)?
+                }
+            };
+            NavigationTarget::variant(entity, path.inner.0).wrap_some()
         }
         IsographResolutionNode::ValueKeyNameWrapper(path) => {
             NavigationTarget::Schema(ReferenceTarget::Member(key_member(path))).wrap_some()
@@ -49,14 +68,18 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             )
             .wrap_some()
         }
-        IsographResolutionNode::SelectionNameWrapper(selection_name_path) => {
-            NavigationTarget::Schema(
-                selectable_for_selection_path(db, client, selection_name_path.parent.reference())
+        IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
+            SelectionNameWrapperParent::Selection(selection) => {
+                selectable_for_selection_path(db, client, selection)
+                    .ok()
                     .map(ReferenceTarget::Selectable)
-                    .ok()?,
-            )
-            .wrap_some()
-        }
+                    .map(NavigationTarget::Schema)
+            }
+            SelectionNameWrapperParent::VariantSelection(selection) => {
+                let entity = variant_selection_entity(db, client, selection)?;
+                NavigationTarget::variant(entity, selection.inner.name.item.0).wrap_some()
+            }
+        },
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
@@ -86,6 +109,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)
         | IsographResolutionNode::Selection(_)
+        | IsographResolutionNode::VariantSelection(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
@@ -115,17 +139,14 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn variant_member(path: &VariantNameWrapperPath<'_>) -> EntityMember {
-    let entity = match path.parent.reference() {
-        VariantNameWrapperParent::Declaration(variant) => {
-            variant.parent.parent.parent.inner.name.item.0
-        }
-        VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
-    };
-    EntityMember {
-        entity,
-        member: MemberName::Variant(path.inner.0),
-    }
+pub(crate) fn variant_selection_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection: &VariantSelectionPath<'_>,
+) -> Option<EntityName> {
+    entity_for_selection_set_path(db, client, selection.parent.parent.reference())
+        .ok()?
+        .entity_name()
 }
 
 pub(crate) fn key_member(path: &ValueKeyNameWrapperPath<'_>) -> EntityMember {

@@ -4,8 +4,8 @@ use span::{Span, WithSpan};
 use crate::assert_semantic_tokens::assert_semantic_tokens;
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
-    AstError, CommaWithoutItem, Expectation, IsographSemanticToken, Slot, UnparsedChunkItems,
-    chunk_level, match_brackets, tokenize,
+    AstError, CommaWithoutItem, Expectation, IsographSemanticToken, Selection, SelectionItem, Slot,
+    UnparsedChunkItems, chunk_level, match_brackets, tokenize,
 };
 
 pub(crate) type ParsedItems<P> = (
@@ -18,6 +18,15 @@ pub(crate) fn as_parsed<P>(
     slot: &Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>,
 ) -> &Slot<P, UnparsedChunkItems> {
     slot.as_ref().expect("the fixture's item parses")
+}
+
+pub(crate) fn as_selection(
+    slot: &Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>,
+) -> &Selection {
+    let SelectionItem::Field(field) = as_parsed(slot).item.item.reference() else {
+        panic!("the fixture selects a field")
+    };
+    field
 }
 
 pub(crate) fn parsed_items<P>(

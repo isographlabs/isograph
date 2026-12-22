@@ -37,6 +37,7 @@ pub enum IsographFieldDirectiveListParent<'a> {
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
     Selection(SelectionPath<'a>),
+    VariantSelection(crate::VariantSelectionPath<'a>),
 }
 
 pub type IsographFieldDirectiveListPath<'a> =

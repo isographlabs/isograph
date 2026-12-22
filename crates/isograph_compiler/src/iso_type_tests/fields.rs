@@ -5,6 +5,36 @@ use iso_types::IsoType;
 use prelude::Postfix;
 
 #[test]
+fn a_variant_requires_an_enum_parent() {
+    let db = db_with_fixture("iso(`field String.page { as Some {} }`)");
+    assert!(matches!(fixture_errors(db.reference()).as_slice(),
+        [(name, ValidationError::ExpectedEnum(_))] if name == "Some"));
+}
+
+#[test]
+fn an_unknown_variant_is_reported_on_the_name_even_with_an_alias() {
+    let db = db_with_fixture("iso(`field Option<String>.page { absent: as Empty {} }`)");
+    assert!(matches!(fixture_errors(db.reference()).as_slice(),
+        [(name, ValidationError::UnknownVariant(_))] if name == "Empty"));
+}
+
+#[test]
+fn a_unit_variant_rejects_children_at_the_selection_set() {
+    let db = db_with_fixture("iso(`field Option<String>.page { as None { name } }`)");
+    assert!(matches!(fixture_errors(db.reference()).as_slice(),
+        [(nested, ValidationError::UnitVariantSelection(_))] if nested == "{ name }"));
+}
+
+#[test]
+fn a_variant_and_a_field_share_the_response_namespace() {
+    let db = db_with_fixture(
+        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, as Some {} }`)",
+    );
+    assert!(matches!(fixture_errors(db.reference()).as_slice(),
+        [(name, ValidationError::DuplicateResponseName(_))] if name == "Some"));
+}
+
+#[test]
 fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
     let db = db_with_fixture(
         "iso(`field Array<Number>.first`) \

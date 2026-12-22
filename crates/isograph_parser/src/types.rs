@@ -150,6 +150,7 @@ pub enum WrappedTypeParent<'a> {
 pub enum VariantNameWrapperParent<'a> {
     Declaration(VariantDeclarationPath<'a>),
     Value(crate::VariantValuePath<'a>),
+    Selection(crate::VariantSelectionPath<'a>),
 }
 
 pub type TypeArgumentListPath<'a> =

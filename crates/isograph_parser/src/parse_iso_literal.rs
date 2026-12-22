@@ -504,12 +504,14 @@ mod tests {
     use crate::{
         AstError, BracketError, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD,
         Expectation, Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
-        IsographResolutionNode, NonBracketTokenKind, OpenBracket, ParseError, Selection,
-        SelectionNameWrapper, SelectionSet, SelectionSetParent, Slot, UnparsedChunkItems,
-        UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
+        IsographResolutionNode, NonBracketTokenKind, OpenBracket, ParseError, SelectionItem,
+        SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot,
+        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
         VariableNameWrapper, VariableNameWrapperParent,
-        assert_semantic_tokens::assert_semantic_tokens, chunk, match_brackets,
-        parsed_items::span_of, tokenize,
+        assert_semantic_tokens::assert_semantic_tokens,
+        chunk, match_brackets,
+        parsed_items::{as_selection, span_of},
+        tokenize,
     };
     use Expectation::EndOfDeclaration;
     use NonBracketTokenKind::{
@@ -646,7 +648,7 @@ mod tests {
 
     fn selections(
         selection_set: &WithSpan<SelectionSet>,
-    ) -> &[WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>] {
+    ) -> &[WithSpan<Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>>] {
         selection_set.item.0.reference()
     }
 
@@ -655,16 +657,6 @@ mod tests {
             .selection_set
             .as_ref()
             .expect("the fixture writes a selection set")
-    }
-
-    fn as_selection(
-        slot: &Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>,
-    ) -> &Selection {
-        slot.as_ref()
-            .expect("the fixture's selection parses")
-            .item
-            .item
-            .reference()
     }
 
     fn assert_no_declaration(
@@ -2960,12 +2952,13 @@ mod tests {
         }
         match parse.resolve((), span_of(text, "id")) {
             IsographResolutionNode::SelectionNameWrapper(name) => {
-                match name.parent.parent.parent.parent {
-                    SelectionSetParent::SelectableDeclaration(_) => {}
-                    parent @ SelectionSetParent::Selection(_) => {
-                        panic!("expected the field at the top, got {parent:?}")
-                    }
-                }
+                let SelectionNameWrapperParent::Selection(field) = name.parent else {
+                    panic!("expected a field")
+                };
+                assert!(matches!(
+                    field.parent.parent.parent,
+                    SelectionSetParent::SelectableDeclaration(_)
+                ));
             }
             node => panic!("expected the selection name leaf, got {node:?}"),
         }
@@ -3040,22 +3033,20 @@ mod tests {
         );
         match parse.resolve((), span_of(text, "name")) {
             IsographResolutionNode::SelectionNameWrapper(name) => {
-                assert_eq!(name.parent.inner.name.location, span_of(text, "name"));
-                let object = match name.parent.parent.parent.parent {
-                    SelectionSetParent::Selection(object) => object,
-                    parent @ SelectionSetParent::SelectableDeclaration(_) => {
-                        panic!("expected a nested-selection parent, got {parent:?}")
-                    }
+                let SelectionNameWrapperParent::Selection(field) = name.parent else {
+                    panic!("expected a field")
+                };
+                assert_eq!(field.inner.name.location, span_of(text, "name"));
+                let SelectionSetParent::Selection(object) = field.parent.parent.parent else {
+                    panic!("expected a nested-selection parent")
                 };
                 assert_eq!(object.inner.name.location, span_of(text, "pet"));
-                match object.parent.parent.parent {
-                    SelectionSetParent::SelectableDeclaration(declaration) => {
-                        assert_eq!(declaration.inner.name.location, span_of(text, "Foo"));
-                    }
-                    parent @ SelectionSetParent::Selection(_) => {
-                        panic!("expected the declaration at the top, got {parent:?}")
-                    }
-                }
+                let SelectionSetParent::SelectableDeclaration(declaration) =
+                    object.parent.parent.parent
+                else {
+                    panic!("expected the declaration at the top")
+                };
+                assert_eq!(declaration.inner.name.location, span_of(text, "Foo"));
             }
             node => panic!("expected the selection name leaf, got {node:?}"),
         }

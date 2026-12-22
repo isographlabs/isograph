@@ -108,6 +108,34 @@ mod tests {
     }
 
     #[test]
+    fn a_variant_alias_and_name_lead_to_the_same_member() {
+        let declaration = "iso(`enum Mode { Off, On }`)";
+        let usage = "iso(`field Mode.page { hidden: as Off {} }`)";
+        let db = db_with(&[("src/m.ts", declaration), ("src/p.ts", usage)]);
+        for name in ["hidden", "Off"] {
+            assert_eq!(
+                definition(db.reference(), "src/p.ts", position_of(usage, name)),
+                located("src/m.ts", declaration, "Off").wrap_vec()
+            );
+        }
+        let Some(ReferencesUnderCursor::Target(found)) = references_at_lsp_position(
+            db.reference(),
+            client(),
+            path("src/m.ts"),
+            position_of(declaration, "Off"),
+        ) else {
+            panic!("Off is selected in the page")
+        };
+        assert_eq!(
+            found.references[path("src/p.ts").reference()],
+            [lsp_types::Range::new(
+                position_of(usage, "Off"),
+                position_of(usage, " {}"),
+            )]
+        );
+    }
+
+    #[test]
     fn a_selection_resolves_to_a_field_declared_in_another_file() {
         let selecting = "iso(`field Pet.x { fullName }`)";
         let db = db_with(&[

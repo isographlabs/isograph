@@ -3,7 +3,7 @@ use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
     ArgumentList, ConstructorPayload, EntityBody, EntityDeclaration, EntityNameWrapper,
     EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, NonConstantValue,
-    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, TypeArgumentList,
+    SelectableDeclaration, SelectionItem, SelectionSet, TypeAnnotation, TypeArgumentList,
     TypeParameterNameWrapper, VariableNameWrapper, WrappedType, WrappedValue, items_that_parsed,
 };
 use pico_macros::memo;
@@ -299,7 +299,7 @@ fn selection_set_type_references<'a>(
         .flat_map(move |selection| {
             let selection = selection.item.reference();
             selection_argument_references(field, selection, variable).chain(
-                selection.selection_set.iter().flat_map(move |set| {
+                selection.selection_set().into_iter().flat_map(move |set| {
                     selection_set_type_references(field, set.item.reference(), variable)
                 }),
             )
@@ -332,23 +332,41 @@ fn selection_references<'a, TProfile: CompilationProfile>(
     client: ClientId,
     field: &'a SelectableDeclaration,
     parent: Option<&SelectionParent>,
-    selection: &'a Selection,
+    selection: &'a SelectionItem,
 ) -> ReferenceIter<'a> {
-    let lookup = parent.and_then(|parent| {
-        parent
-            .lookup(db, client, selection.name.item.0.unchecked_conversion())
-            .ok()
-    });
-    let key = lookup.as_ref().map(|matched| matched.key());
-    let nested = selection.selection_set.as_ref().map(|set| {
-        let target = lookup.and_then(|matched| matched.nested(db, client, field, selection).ok());
-        selection_set_references(db, client, field, target, set.item.reference())
-    });
-    key.into_iter()
-        .map(|key| {
-            NavigationTarget::Schema(ReferenceTarget::Selectable(key))
-                .with_span(selection.name.location)
-        })
+    let (reference, nested) = match selection {
+        SelectionItem::Field(selected) => {
+            let lookup = parent.and_then(|parent| {
+                parent
+                    .lookup(db, client, selected.name.item.0.unchecked_conversion())
+                    .ok()
+            });
+            let reference = lookup.as_ref().map(|matched| {
+                NavigationTarget::Schema(ReferenceTarget::Selectable(matched.key()))
+                    .with_span(selected.name.location)
+            });
+            let nested = selected.selection_set.as_ref().map(|set| {
+                let target =
+                    lookup.and_then(|matched| matched.nested(db, client, field, selected).ok());
+                selection_set_references(db, client, field, target, set.item.reference())
+            });
+            (reference, nested)
+        }
+        SelectionItem::Variant(variant) => {
+            let name = variant.name;
+            let reference = parent.and_then(SelectionParent::entity_name).map(|entity| {
+                NavigationTarget::variant(entity, name.item.0).with_span(name.location)
+            });
+            let nested = variant.selection_set.as_ref().ok().map(|set| {
+                let target =
+                    parent.and_then(|parent| parent.variant_payload(db, client, name.item.0));
+                selection_set_references(db, client, field, target, set.item.reference())
+            });
+            (reference, nested)
+        }
+    };
+    reference
+        .into_iter()
         .chain(selection_argument_references(field, selection, None))
         .chain(nested.into_iter().flatten())
         .boxed()
@@ -356,24 +374,36 @@ fn selection_references<'a, TProfile: CompilationProfile>(
 
 fn selection_argument_references<'a>(
     field: &'a SelectableDeclaration,
-    selection: &'a Selection,
+    selection: &'a SelectionItem,
     variable: Option<WithSpan<VariableNameWrapper>>,
 ) -> impl Iterator<Item = WithSpan<NavigationTarget>> {
-    selection
-        .type_arguments
-        .iter()
-        .flatten()
+    let (types, arguments) = match selection {
+        SelectionItem::Field(selected) => (
+            selected
+                .type_arguments
+                .as_ref()
+                .and_then(|list| list.as_ref().ok()),
+            selected.arguments.as_ref(),
+        ),
+        SelectionItem::Variant(_) => (None, None),
+    };
+    types
+        .into_iter()
         .flat_map(|list| type_argument_references(list.item.reference()))
         .map(field_reference(field))
         .chain(
-            selection
-                .arguments
-                .iter()
+            arguments
+                .into_iter()
                 .flat_map(move |args| argument_references(args, field_reference(field), variable)),
         )
-        .chain(selection.directive_set.iter().flat_map(move |directives| {
-            directive_references(directives, field_reference(field), variable)
-        }))
+        .chain(
+            selection
+                .directive_set()
+                .into_iter()
+                .flat_map(move |directives| {
+                    directive_references(directives, field_reference(field), variable)
+                }),
+        )
 }
 
 fn directive_references<'a>(
@@ -435,11 +465,8 @@ fn value_references<'a>(
         }
         NonConstantValue::Variant(variant) => {
             let member = variant.variant.iter().map(|name| {
-                NavigationTarget::Schema(ReferenceTarget::Member(EntityMember {
-                    entity: variant.entity.item.name.item.0,
-                    member: MemberName::Variant(name.item.0),
-                }))
-                .with_span(name.location)
+                NavigationTarget::variant(variant.entity.item.name.item.0, name.item.0)
+                    .with_span(name.location)
             });
             constructor_references(variant.entity.item.reference(), resolve)
                 .chain(member)

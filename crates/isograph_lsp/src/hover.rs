@@ -15,13 +15,13 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     EntityDeclaration, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
-    SelectableNameWrapperPath, ValueKeyNameWrapperParent, VariantNameWrapperParent,
-    canonical_entity_name, canonical_header, canonical_parameters, canonical_type,
-    items_that_parsed, resolve_offset,
+    SelectableNameWrapperPath, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
+    VariantNameWrapperParent, canonical_entity_name, canonical_header, canonical_parameters,
+    canonical_type, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{key_member, variant_member};
+use crate::entity_or_selectable::{key_member, variant_selection_entity};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{
     LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
@@ -91,10 +91,17 @@ fn hover_markdown<TProfile: CompilationProfile>(
         IsographResolutionNode::SelectableNameWrapper(name) => {
             selectable_name_hover(db, client, parsed, name)
         }
-        IsographResolutionNode::SelectionNameWrapper(name) => {
-            let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
-            field_hover_markdown(db, client, selectable, details).wrap_some()
-        }
+        IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
+            SelectionNameWrapperParent::Selection(selection) => {
+                let (selectable, details) = selection_hover(db, client, selection)?;
+                field_hover_markdown(db, client, selectable, details).wrap_some()
+            }
+            SelectionNameWrapperParent::VariantSelection(selection) => {
+                let entity = variant_selection_entity(db, client, selection)?;
+                let name = selection.inner.name.item.0;
+                variant_hover_markdown(name, variant_signature(db, client, entity, name).as_ref()?).wrap_some()
+            }
+        },
         IsographResolutionNode::EntityNameWrapper(name) => {
             if let Some(parameter) = isograph_compiler::type_parameter_for_path(name) {
                 return type_parameter_hover_markdown(parameter.item.0).wrap_some();
@@ -106,22 +113,21 @@ fn hover_markdown<TProfile: CompilationProfile>(
             member_hover(db, client, key_member(name))
         }
         IsographResolutionNode::VariantNameWrapper(name) => {
-            let (parent, payload, description) = match name.parent.reference() {
+            let signature = match name.parent.reference() {
                 VariantNameWrapperParent::Declaration(variant) => &variant_signature_of_declaration(
                     variant.parent.parent.parent.inner,
                     variant.inner,
                     parsed.errors.as_slice(),
                 ),
-                VariantNameWrapperParent::Value(_) => {
-                    variant_signature(db, client, variant_member(name).entity, name.inner.0).as_ref()?
+                VariantNameWrapperParent::Value(value) => {
+                    variant_signature(db, client, value.inner.entity.item.name.item.0, name.inner.0).as_ref()?
+                }
+                VariantNameWrapperParent::Selection(selection) => {
+                    let entity = variant_selection_entity(db, client, selection)?;
+                    variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
             };
-            let header = variant_hover_markdown(name.inner.0, parent, payload.as_ref());
-            match description {
-                Some(description) => format!("{header}\n\n{description}"),
-                None => header,
-            }
-            .wrap_some()
+            variant_hover_markdown(name.inner.0, signature).wrap_some()
         }
         IsographResolutionNode::VariableNameWrapper(name) => {
             let parameter = variable_for_path(name)?;
@@ -166,6 +172,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)
         | IsographResolutionNode::Selection(_)
+        | IsographResolutionNode::VariantSelection(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
         | IsographResolutionNode::EntityValue(_)
@@ -263,12 +270,15 @@ fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display)
 
 fn variant_hover_markdown(
     name: VariantName,
-    parent: impl Display,
-    payload: Option<impl Display>,
+    (parent, payload, description): &(String, Option<String>, Option<DescriptionValue>),
 ) -> String {
-    match payload {
+    let header = match payload {
         Some(ty) => format!("variant **{name}** of `{parent}`, with a payload of type `{ty}`"),
         None => format!("variant **{name}** of `{parent}`"),
+    };
+    match description {
+        Some(description) => format!("{header}\n\n{description}"),
+        None => header,
     }
 }
 
