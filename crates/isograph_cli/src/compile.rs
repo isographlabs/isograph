@@ -8,6 +8,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, WithFileSpan,
     compiler_errors_in_file, source_file_paths,
 };
+use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
@@ -17,13 +18,30 @@ use crate::timer::TimerPayload;
 
 pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompilerErrorReport {
     /// This path is the config directory joined with the source path.
     pub path: PathBuf,
     /// Lines are 0-based, and columns count UTF-16 code units, as in LSP.
     pub range: lsp_types::Range,
     pub message: String,
+}
+
+pub(crate) enum IsographErrorsRequest {}
+
+impl lsp_types::request::Request for IsographErrorsRequest {
+    type Params = ();
+    type Result = Vec<CompilerErrorReport>;
+    const METHOD: &'static str = "isograph/errors";
+}
+
+pub(crate) fn errors_response<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    _params: (),
+) -> LSPRuntimeResult<Vec<CompilerErrorReport>> {
+    project_errors(CompileInput { db, client }.reference())
+        .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))
 }
 
 pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
