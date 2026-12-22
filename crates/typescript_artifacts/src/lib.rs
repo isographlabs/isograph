@@ -113,11 +113,12 @@ fn tsconfig_artifact<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
+fn printed(mut module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
+    let printed = swc::print(&mut module)?;
     let text = format::formatted(
         format::configuration().reference(),
         module.path.reference(),
-        swc::print(module.reference())?,
+        printed,
     )?;
     (module.path, text).wrap_ok()
 }

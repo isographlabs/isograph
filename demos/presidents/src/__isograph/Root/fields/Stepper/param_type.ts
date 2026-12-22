@@ -4,30 +4,17 @@ import type { Root__neighbor__read } from '../../../Root/fields/neighbor/output_
 import type { Root } from '../../../types';
 import type { Root__Stepper__parameters } from './parameters_type';
 
+type Type0 = {
+  readonly asSome: ReturnType<
+    typeof Option__asSome$President__read<{
+      readonly number: ReturnType<typeof President__number__no_selection_set>;
+    }>
+  >;
+};
 export type Root__Stepper__param = {
   readonly data: {
-    readonly next: ReturnType<
-      typeof Root__neighbor__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly number: ReturnType<
-              typeof President__number__no_selection_set
-            >;
-          }>
-        >;
-      }>
-    >;
-    readonly previous: ReturnType<
-      typeof Root__neighbor__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly number: ReturnType<
-              typeof President__number__no_selection_set
-            >;
-          }>
-        >;
-      }>
-    >;
+    readonly next: ReturnType<typeof Root__neighbor__read<Type0>>;
+    readonly previous: ReturnType<typeof Root__neighbor__read<Type0>>;
   };
   readonly parameters: Root__Stepper__parameters;
   readonly self: Root;

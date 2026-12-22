@@ -373,12 +373,12 @@ mod tests {
     fn printed(value: &ArgumentValue<PlanVariable>) -> String {
         let expression = argument_value_expression(value)
             .expect("the plan property names are valid identifiers");
-        let module = TypeScriptModule {
+        let mut module = TypeScriptModule {
             path: ArtifactPath::try_from("plan.ts".to_owned()).expect("plan.ts is a file name"),
-            imports: Vec::new(),
+            imports: crate::imports::ResolvedImports::default(),
             items: TypeScriptItem::ExportDefault(expression).wrap_vec(),
         };
-        swc::print(module.reference())
+        swc::print(&mut module)
             .expect("the expression is a valid default export")
             .split_whitespace()
             .collect::<String>()

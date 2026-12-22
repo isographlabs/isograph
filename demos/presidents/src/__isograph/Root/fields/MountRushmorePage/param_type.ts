@@ -3,44 +3,19 @@ import type { President__Card__output_type } from '../../../President/fields/Car
 import type { Root__president__read } from '../../../Root/fields/president/output_type';
 import type { Root } from '../../../types';
 
+type Type0 = {
+  readonly asSome: ReturnType<
+    typeof Option__asSome$President__read<{
+      readonly Card: President__Card__output_type;
+    }>
+  >;
+};
 export type Root__MountRushmorePage__param = {
   readonly data: {
-    readonly jefferson: ReturnType<
-      typeof Root__president__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly Card: President__Card__output_type;
-          }>
-        >;
-      }>
-    >;
-    readonly lincoln: ReturnType<
-      typeof Root__president__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly Card: President__Card__output_type;
-          }>
-        >;
-      }>
-    >;
-    readonly roosevelt: ReturnType<
-      typeof Root__president__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly Card: President__Card__output_type;
-          }>
-        >;
-      }>
-    >;
-    readonly washington: ReturnType<
-      typeof Root__president__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly Card: President__Card__output_type;
-          }>
-        >;
-      }>
-    >;
+    readonly jefferson: ReturnType<typeof Root__president__read<Type0>>;
+    readonly lincoln: ReturnType<typeof Root__president__read<Type0>>;
+    readonly roosevelt: ReturnType<typeof Root__president__read<Type0>>;
+    readonly washington: ReturnType<typeof Root__president__read<Type0>>;
   };
   readonly parameters: readonly [];
   readonly self: Root;

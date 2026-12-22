@@ -2772,6 +2772,7 @@ dependencies = [
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_codegen",
+ "swc_ecma_visit",
  "thiserror 1.0.69",
  "tracing",
 ]

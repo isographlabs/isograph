@@ -4,11 +4,11 @@ use common_lang_types::NumberLiteralText;
 use isograph_compiler::ArtifactPath;
 
 use crate::identifier::{Identifier, PropertyName};
+use crate::imports::ResolvedImports;
 
-#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeScriptModule {
     pub path: ArtifactPath,
-    pub imports: Vec<Import>,
+    pub imports: ResolvedImports,
     pub items: Vec<TypeScriptItem>,
 }
 
