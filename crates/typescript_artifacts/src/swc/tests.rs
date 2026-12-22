@@ -7,7 +7,8 @@ use super::print;
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ResolvedImports};
 use crate::module::{
-    FunctionType, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
+    AsExpression, Expression, FunctionSignature, FunctionType, Import, ImportClause, ImportKind,
+    MemberKey, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
     TypeScriptModule, TypeScriptType, TypedName,
 };
 
@@ -23,13 +24,22 @@ fn apply(name: &str, argument: TypeScriptType) -> TypeScriptType {
     TypeScriptType::generic(id(name), argument.wrap_vec())
 }
 
+fn empty_module() -> TypeScriptModule {
+    TypeScriptModule {
+        path: ArtifactPath::try_from("types.ts".to_owned()).expect("types.ts is a file name"),
+        imports: ResolvedImports::default(),
+        items: vec![],
+    }
+}
+
 fn module(
     name: &'static str,
     type_params: Vec<TypeParam>,
     aliased: TypeScriptType,
 ) -> TypeScriptModule {
-    let mut imports = ResolvedImports::default();
-    let name = imports
+    let mut module = empty_module();
+    let name = module
+        .imports
         .names
         .identifier(LocalName::Generated(name))
         .expect("the fixture exports a legal identifier");
@@ -38,11 +48,8 @@ fn module(
         type_params,
         aliased,
     });
-    TypeScriptModule {
-        path: ArtifactPath::try_from("types.ts".to_owned()).expect("types.ts is a file name"),
-        imports,
-        items: alias.wrap_vec(),
-    }
+    module.items.push(alias);
+    module
 }
 
 fn printed(name: &'static str, type_params: Vec<TypeParam>, types: Vec<TypeScriptType>) -> String {
@@ -191,4 +198,104 @@ fn a_private_alias_cannot_take_the_exported_name() {
     assert_eq!(output.matches("type Type0__A =").count(), 1);
     assert!(output.contains("export type Type0__A ="));
     assert_eq!(output.matches("$Type0__A").count(), 3);
+}
+
+#[test]
+fn a_shared_return_type_precedes_the_whole_overload_group() {
+    let signature = |parameter, return_type| FunctionSignature {
+        name: id("iso"),
+        type_params: vec![],
+        params: TypedName {
+            name: id("input"),
+            type_: TypeScriptType::Keyword(parameter),
+        }
+        .wrap_vec(),
+        return_type,
+    };
+    let shared = apply("Promise", apply("Array", named("Date")));
+    let mut module = empty_module();
+    module.items = vec![
+        TypeScriptItem::ExportedFunctionOverload(signature(
+            TypeScriptKeyword::String,
+            shared.clone(),
+        )),
+        TypeScriptItem::ExportedFunctionOverload(signature(TypeScriptKeyword::Number, shared)),
+        TypeScriptItem::ExportedThrowingFunction(ThrowingFunction {
+            error: id("Error"),
+            signature: signature(
+                TypeScriptKeyword::Unknown,
+                TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+            ),
+            message: String::new(),
+        }),
+    ];
+    let output = print(&mut module).expect("the overloads have a compatible implementation");
+    let (aliases, functions) = output
+        .split_once("export function iso(")
+        .expect("the fixture exports iso");
+
+    assert!(aliases.contains("type Type0__Promise = Promise<Array<Date>>;"));
+    assert_eq!(functions.matches("): Type0__Promise;").count(), 2);
+    assert!(functions.contains("export function iso(input: unknown): unknown {"));
+    assert!(!functions.contains("type "));
+}
+
+#[test]
+fn a_declaration_and_an_assertion_share_a_type_and_keep_the_asserted_value() {
+    let ty = apply("Promise", apply("Array", named("Date")));
+    let mut module = empty_module();
+    module.items = vec![
+        TypeScriptItem::DeclaredConst(TypedName {
+            name: id("items"),
+            type_: ty.clone(),
+        }),
+        TypeScriptItem::ExportDefault(Expression::As(
+            AsExpression {
+                expression: Expression::Identifier(id("items")),
+                type_: ty,
+            }
+            .boxed(),
+        )),
+    ];
+    let output = print(&mut module).expect("the assertion uses the declared type");
+
+    assert!(output.contains("type Type0__Promise = Promise<Array<Date>>;"));
+    assert!(output.contains("declare const items: Type0__Promise;"));
+    assert!(output.contains("export default items as Type0__Promise;"));
+}
+
+#[test]
+fn a_recursive_alias_keeps_its_outer_constructor_when_another_alias_has_the_same_body() {
+    let body = apply("ReadonlyArray", apply("ReadonlyArray", named("Node")));
+    let mut module = module("Node", vec![], body.clone());
+    module
+        .items
+        .push(TypeScriptItem::ExportedTypeAlias(TypeAlias {
+            name: id("Nodes"),
+            type_params: vec![],
+            aliased: body,
+        }));
+    let output = print(&mut module).expect("the recursive type is guarded by an array");
+
+    assert!(output.contains("export type Node = ReadonlyArray<ReadonlyArray<Node>>;"));
+    assert!(output.contains("export type Nodes = ReadonlyArray<ReadonlyArray<Node>>;"));
+}
+
+#[test]
+fn a_repeated_return_type_of_an_imported_generic_function_stays_inline() {
+    let query = TypeScriptType::typeof_query(id("read"), vec![], named("T").wrap_vec());
+    let result = apply("ReturnType", query);
+    let mut module = module(
+        "Results",
+        TypeParam::unconstrained(id("T")).wrap_vec(),
+        TypeScriptType::UnlabelledTuple(vec![result.clone(), result]),
+    );
+    module.imports.statements.push(Import {
+        kind: ImportKind::Value,
+        clause: ImportClause::Default(id("read")),
+        from: "./read".to_owned(),
+    });
+    let output = print(&mut module).expect("the query applies read to T");
+
+    assert_eq!(output.matches("ReturnType<typeof read<T>>").count(), 2);
 }
