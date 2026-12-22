@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::Postfix;
+use syn::parse::Parser;
 use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::{Expr, ImplItemFn, ItemConst, ItemFn, ItemStatic, Macro, Pat, TraitItemFn};
@@ -74,6 +75,25 @@ fn the_postfix_lint_reports_an_unreadable_directory() {
     let mut hits = Vec::new();
     lint_files(path, "rs", lint_rust_file, &mut hits);
     assert!(matches!(hits.as_slice(), [error] if error.contains("Cargo.toml")));
+}
+
+#[test]
+fn a_statement_reports_its_line_in_the_markdown_file() {
+    let mut hits = Vec::new();
+    lint_rust_snippet("doc.md", 4, "let a = 1;\nlet b = Some(a);", &mut hits);
+    assert_eq!(hits, ["doc.md:5: Some( constructor"]);
+}
+
+#[test]
+fn inner_attributes_do_not_hide_constructors_in_a_statement() {
+    let mut hits = Vec::new();
+    lint_rust_snippet(
+        "doc.md",
+        1,
+        "#![allow(unused)]\nlet a = Box::new(1);",
+        &mut hits,
+    );
+    assert_eq!(hits, ["doc.md:2: Box::new"]);
 }
 
 #[test]
@@ -200,12 +220,13 @@ fn lint_rust_file(path: &Path, hits: &mut Vec<String>) {
     else {
         return;
     };
-    let mut collector = Collector {
-        path: path.display().to_string(),
+    Collector {
+        path: path.to_string_lossy().as_ref(),
+        start_line: 1,
         hits,
         ctor_check: CtorCheck::Lint,
-    };
-    collector.visit_file(file.reference());
+    }
+    .visit_file(file.reference());
 }
 
 fn lint_markdown_file(path: &Path, hits: &mut Vec<String>) {
@@ -251,64 +272,25 @@ fn snippet_is_external(body: &str) -> bool {
 }
 
 fn lint_rust_snippet(path: &str, start_line: usize, body: &str, hits: &mut Vec<String>) {
-    let before = hits.len();
+    let mut collector = Collector {
+        path,
+        start_line,
+        hits,
+        ctor_check: CtorCheck::Lint,
+    };
+    let parse_statements = |input: syn::parse::ParseStream| {
+        syn::Attribute::parse_inner(input)?;
+        syn::Block::parse_within(input)
+    };
     if let Ok(file) = syn::parse_file(body) {
-        let mut collector = Collector {
-            path: path.to_string(),
-            hits,
-            ctor_check: CtorCheck::Lint,
-        };
         collector.visit_file(file.reference());
-        shift_new_hits(hits, before, path, start_line.saturating_sub(1));
-        return;
-    }
-    if let Ok(item) = syn::parse_str::<syn::Item>(body) {
-        let mut collector = Collector {
-            path: path.to_string(),
-            hits,
-            ctor_check: CtorCheck::Lint,
-        };
-        collector.visit_item(item.reference());
-        shift_new_hits(hits, before, path, start_line.saturating_sub(1));
-        return;
-    }
-    if let Ok(expr) = syn::parse_str::<Expr>(body) {
-        let mut collector = Collector {
-            path: path.to_string(),
-            hits,
-            ctor_check: CtorCheck::Lint,
-        };
-        collector.visit_expr(expr.reference());
-        shift_new_hits(hits, before, path, start_line.saturating_sub(1));
-        return;
-    }
-    let wrapped = format!("fn __postfix_wrap() {{\n{body}\n}}");
-    if let Ok(file) = syn::parse_file(wrapped.reference()) {
-        let mut collector = Collector {
-            path: path.to_string(),
-            hits,
-            ctor_check: CtorCheck::Lint,
-        };
-        collector.visit_file(file.reference());
-        shift_new_hits(hits, before, path, start_line.saturating_sub(1));
-        return;
-    }
-    scan_snippet_lines(path, start_line, body, hits);
-}
-
-fn shift_new_hits(hits: &mut [String], before: usize, path: &str, delta: usize) {
-    for hit in hits.iter_mut().skip(before) {
-        if let Some(adjusted) = shift_hit_line(hit, path, delta) {
-            *hit = adjusted;
+    } else if let Ok(statements) = parse_statements.parse_str(body) {
+        for statement in statements {
+            collector.visit_stmt(statement.reference());
         }
+    } else {
+        scan_snippet_lines(path, start_line, body, hits);
     }
-}
-
-fn shift_hit_line(hit: &str, path: &str, delta: usize) -> Option<String> {
-    let rest = hit.strip_prefix(format!("{path}:").reference())?;
-    let (line, msg) = rest.split_once(": ")?;
-    let n: usize = line.parse().ok()?;
-    format!("{path}:{}: {msg}", n + delta).wrap_some()
 }
 
 fn scan_snippet_lines(path: &str, start_line: usize, body: &str, hits: &mut Vec<String>) {
@@ -338,7 +320,8 @@ fn is_pattern_line(trimmed: &str) -> bool {
 }
 
 struct Collector<'a> {
-    path: String,
+    path: &'a str,
+    start_line: usize,
     hits: &'a mut Vec<String>,
     ctor_check: CtorCheck,
 }
@@ -364,13 +347,15 @@ impl Collector<'_> {
     }
 
     fn record(&mut self, span: proc_macro2::Span, what: &str) {
-        let line = span.start().line;
-        let where_ = if line == 0 {
-            self.path.clone()
+        let path = self.path;
+        let local_line = span.start().line;
+        let hit = if local_line == 0 {
+            format!("{path}: {what}")
         } else {
-            format!("{}:{line}", self.path)
+            let line = self.start_line + local_line - 1;
+            format!("{path}:{line}: {what}")
         };
-        self.hits.push(format!("{where_}: {what}"));
+        self.hits.push(hit);
     }
 }
 
