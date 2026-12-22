@@ -75,10 +75,15 @@ function routeOf(hash: string): Route {
   }
   switch (kind) {
     case 'Gallery':
-    case 'Lineage':
-      return number != null && /^[1-9][0-9]*$/.test(number)
-        ? { kind, number: Number(number) }
+    case 'Lineage': {
+      if (number == null || !/^[1-9][0-9]*$/.test(number)) {
+        return initialRoute;
+      }
+      const parsed = Number(number);
+      return Number.isSafeInteger(parsed)
+        ? { kind, number: parsed }
         : initialRoute;
+    }
     case 'MountRushmore':
       return number == null ? { kind } : initialRoute;
   }
