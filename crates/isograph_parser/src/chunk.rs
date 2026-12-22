@@ -367,8 +367,8 @@ fn record_leftover_span(
     }
 }
 
-pub(crate) fn parse_stream<'a, P>(
-    stream: &mut ChunkStream<'a>,
+pub(crate) fn parse_stream<P>(
+    stream: &mut ChunkStream<'_>,
     leftover: Expectation,
     parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
     failed_extra: impl FnOnce() -> NonEmpty<WithSpan<ChunkContentItem>>,

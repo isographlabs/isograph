@@ -465,10 +465,7 @@ mod tests {
         )
     }
 
-    fn without_kinds<'a>(
-        start: IsoLiteralStartIndex,
-        tokens: &'a [RecordedToken],
-    ) -> LiteralTokens<'a> {
+    fn without_kinds(start: IsoLiteralStartIndex, tokens: &[RecordedToken]) -> LiteralTokens<'_> {
         LiteralTokens {
             start,
             tokens,

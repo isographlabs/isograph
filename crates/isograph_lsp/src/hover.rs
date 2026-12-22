@@ -395,12 +395,12 @@ fn selectable_hover_markdown(
     format!("field **{parent}.{name}**{target}{description}")
 }
 
-pub(crate) fn resolved_position_at_lsp_position<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
+pub(crate) fn resolved_position_at_lsp_position<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<(LiteralId, IsographResolutionNode<'db>, LiteralSpan)> {
+) -> Option<(LiteralId, IsographResolutionNode<'_>, LiteralSpan)> {
     let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
     (literal_id, resolve_offset(parsed, cursor.0)?, cursor).wrap_some()
 }
