@@ -1,8 +1,10 @@
 # Isograph VSCode extension
 
-Colors `iso(\`...\`)`literals in JavaScript and TypeScript via LSP semantic tokens from`isograph lsp`.
+The extension starts the Isograph language server for `.iso`, JavaScript, TypeScript and Markdown files. The server highlights embedded `iso` calls in JavaScript and TypeScript.
 
-In Markdown files, it colors the content of ` ```iso ` code blocks and the `iso` literals in ` ```ts ` and ` ```js ` code blocks.
+To define types in a standalone file, include `src/**/*.iso` in the project’s `source_files` and open `src/photos.iso`. VS Code should show `Isograph` as the language. A file can contain several structs and enums. The language server provides highlighting, diagnostics, navigation and formatting.
+
+In Markdown files, the server colors the content of ` ```iso ` code blocks and the `iso` literals in ` ```ts ` and ` ```js ` code blocks.
 
 ## How to develop locally
 
@@ -16,7 +18,7 @@ npm run esbuild
 
 Set `isograph.pathToIsograph` in the workspace settings of the project that contains `isograph.config.json` to the absolute path of `target/debug/isograph`.
 
-Open the i2 repo in VS Code. Run and Debug: `Isograph VS Code extension`. In the Extension Development Host, open the project that has the config. Open a `.ts` / `.tsx` / `.js` / `.jsx` file.
+Open the i2 repo in VS Code. Run and Debug: `Isograph VS Code extension`. In the Extension Development Host, open the project that has the config. Open a `.iso`, `.ts`, `.tsx`, `.js` or `.jsx` file.
 
 Output channels: `Isograph` (extension) and `Isograph LSP Logs` (the language client and the `isograph lsp` stdio proxy).
 

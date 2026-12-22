@@ -1,6 +1,6 @@
 # Isograph Zed extension
 
-This extension tells Zed to start `isograph lsp` for JavaScript, TypeScript, TSX and Markdown files. Zed's JavaScript language includes `.jsx` files. The extension defines no language and no grammar. Hover, completion, go to definition, references, formatting, diagnostics and the coloring of `iso` literals all come from the language server.
+The extension starts `isograph lsp` for `.iso`, JavaScript, TypeScript, TSX and Markdown files. Zed's JavaScript language includes `.jsx` files. The server provides hover, completion, go to definition, references, formatting, diagnostics and highlighting.
 
 ## Install from this folder
 
@@ -9,7 +9,11 @@ Zed compiles the extension with `cargo`, so Rust must be installed through rustu
 1. In Zed, run `zed: install dev extension` from the command palette.
 2. Pick this folder, `zed-extension`.
 
-Zed writes `extension.wasm` and `target/` into this folder. After a change to `src/lib.rs` or `extension.toml`, run `zed: rebuild dev extension`.
+Zed writes `extension.wasm` and `target/` into this folder. After a change to `src/lib.rs`, `extension.toml` or `languages/isograph/config.toml`, run `zed: rebuild dev extension`.
+
+## Standalone files
+
+Include `src/**/*.iso` in the project’s `source_files` and open `src/photos.iso`. Zed should show `Isograph` as the language. Each file can contain several structs and enums. The extension registers the file suffix without a grammar. Zed needs [semantic tokens](#coloring-of-iso-literals) to highlight the file.
 
 ## Running the Presidents demo
 
@@ -107,11 +111,12 @@ The extension does not run when `binary.path` is set, so `pathToConfig` has no e
 
 ## Coloring of iso literals
 
-The server colors `iso` literals with LSP semantic tokens. Zed does not request semantic tokens unless `semantic_tokens` is `combined` or `full` for the language, and an extension cannot change that setting:
+The server colors `.iso` files and embedded `iso` literals with LSP semantic tokens. Zed does not request semantic tokens unless `semantic_tokens` is `combined` or `full` for the language, and an extension cannot change that setting:
 
 ```json
 {
   "languages": {
+    "Isograph": { "semantic_tokens": "full" },
     "JavaScript": { "semantic_tokens": "combined" },
     "TypeScript": { "semantic_tokens": "combined" },
     "TSX": { "semantic_tokens": "combined" },
