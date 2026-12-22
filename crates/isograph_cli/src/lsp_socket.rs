@@ -8,7 +8,7 @@ use std::{
 use crossbeam::channel::{Receiver, Sender, bounded};
 use lsp_server::Message;
 use lsp_types::notification::{Exit, Initialized, Notification};
-use lsp_types::request::{Initialize, Request};
+use lsp_types::request::{Initialize, Request, Shutdown};
 use prelude::Postfix;
 use tracing::{Dispatch, debug, dispatcher, warn};
 
@@ -337,6 +337,10 @@ fn forward_messages(
     client: isograph_compiler::ClientId,
 ) {
     for message in &connection.receiver {
+        let shutdown = matches!(
+            message.reference(),
+            Message::Request(request) if request.method == Shutdown::METHOD
+        );
         let event = match message {
             lsp_server::Message::Request(request) => {
                 debug!(
@@ -366,6 +370,24 @@ fn forward_messages(
             }
         };
         let _ = event_tx.send(event.to());
+        if shutdown {
+            break;
+        }
+    }
+
+    // Shutdown removes the live session. Only the socket can still reply.
+    for message in &connection.receiver {
+        let Message::Request(request) = message else {
+            continue;
+        };
+        let response = lsp_server::Response::new_err(
+            request.id,
+            lsp_server::ErrorCode::InvalidRequest as i32,
+            "This session has shut down.".to_owned(),
+        );
+        if connection.sender.send(response.to()).is_err() {
+            break;
+        }
     }
 }
 
@@ -376,10 +398,10 @@ mod tests {
     use std::path::PathBuf;
 
     use lsp_server::{ErrorCode, Message, Request, RequestId};
-    use lsp_types::notification::{Initialized, Notification};
+    use lsp_types::notification::{Exit, Initialized, Notification};
     use lsp_types::request::{
-        Formatting, Initialize, Request as LspRequest, SemanticTokensFullRequest, Shutdown,
-        WillSaveWaitUntil,
+        Formatting, HoverRequest, Initialize, Request as LspRequest, SemanticTokensFullRequest,
+        Shutdown, WillSaveWaitUntil,
     };
     use prelude::Postfix;
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -829,13 +851,43 @@ mod tests {
         };
         assert!(response.error.is_none(), "{response:?}");
         assert_eq!(response.result, None, "a null result decodes as None");
+        take_started(&mut event_rx).await;
+        notify_and_await(port, &mut event_rx, InternalEvent::HelloWorld).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn requests_after_shutdown_are_rejected_until_exit() {
+        let (port, mut events) = listen_and_reply().await;
+        let (mut writer, mut reader) = split(connect(port));
+        initialize(&mut writer, &mut reader);
+        take_started(&mut events).await;
+        let response = request_response(
+            &mut writer,
+            &mut reader,
+            2,
+            Shutdown::METHOD,
+            serde_json::Value::Null,
+        );
+        assert!(response.error.is_none(), "{response:?}");
         write_message(&mut writer, Message::Notification(hello_world()));
-        let _started = take_started(&mut event_rx).await;
-        assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
-            InternalEvent::HelloWorld
-        ));
-        assert!(event_rx.try_recv().is_err(), "shutdown is not Quit");
+        for (id, method) in [(3, HoverRequest::METHOD), (4, Shutdown::METHOD)] {
+            write_message(
+                &mut writer,
+                Request::new(id.to(), method.to_owned(), ()).to(),
+            );
+        }
+        write_message(
+            &mut writer,
+            lsp_server::Notification::new(Exit::METHOD.to_owned(), ()).to(),
+        );
+        for id in [3, 4] {
+            assert!(matches!(
+                read_message(&mut reader),
+                Message::Response(lsp_server::Response { id: actual, result: None, error: Some(error) })
+                    if actual == RequestId::from(id) && error.code == ErrorCode::InvalidRequest as i32
+            ));
+        }
+        take_gone(&mut events).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
