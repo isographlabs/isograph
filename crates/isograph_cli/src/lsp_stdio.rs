@@ -1,32 +1,16 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::ops::ControlFlow;
-use std::process::{Command, ExitCode, ExitStatus, Stdio};
+use std::process::{ExitCode, ExitStatus};
 use std::thread;
 
 use crossbeam::channel::{Receiver, Sender};
 use prelude::Postfix;
 
 use crate::LspArgs;
-use crate::discover::DiscoverError;
+use crate::lsp_client::{LspError, connect};
 use crate::lsp_frame::Frame;
 use crate::lsp_proxy::{Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle};
-
-#[derive(Debug, thiserror::Error)]
-enum LspError {
-    #[error("{0}")]
-    Discover(#[from] DiscoverError),
-    #[error("could not find this executable: {0}")]
-    CurrentExe(io::Error),
-    #[error("could not spawn isograph start: {0}")]
-    Spawn(io::Error),
-    #[error("isograph start failed: {0}")]
-    Start(ExitStatus),
-    #[error("{0}")]
-    Port(#[from] crate::discover::PortError),
-    #[error("could not clone the stream: {0}")]
-    Clone(io::Error),
-}
 
 /// The streams the proxy writes to, and what a reconnect needs.
 struct ProxyIo<'a> {
@@ -38,7 +22,7 @@ struct ProxyIo<'a> {
 
 #[expect(clippy::print_stderr)]
 pub fn run(args: &LspArgs) -> ExitCode {
-    let (daemon, from_daemon) = match connect(args) {
+    let (daemon, from_daemon) = match connect(args.id.config.as_deref()) {
         Ok(pair) => pair,
         Err(LspError::Start(status)) => return exit_from_status(status),
         Err(e) => {
@@ -65,39 +49,6 @@ pub fn run(args: &LspArgs) -> ExitCode {
             daemon,
         },
     )
-}
-
-/// Runs `isograph start` and connects to the daemon it reports. Returns the
-/// stream to write to and the stream to read from.
-fn connect(args: &LspArgs) -> Result<(TcpStream, TcpStream), LspError> {
-    let status = start_daemon(args)?;
-    if !status.success() {
-        return LspError::Start(status).wrap_err();
-    }
-    connect_pair(args)
-}
-
-fn start_daemon(args: &LspArgs) -> Result<ExitStatus, LspError> {
-    let _ = crate::discover::instance_for_config_path(args.id.config.as_deref())?;
-    let exe = std::env::current_exe().map_err(LspError::CurrentExe)?;
-    let mut command = Command::new(exe);
-    command
-        .arg("start")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit());
-    if let Some(config) = args.id.config.as_deref() {
-        command.arg("--config").arg(config);
-    }
-    command.status().map_err(LspError::Spawn)
-}
-
-fn connect_pair(args: &LspArgs) -> Result<(TcpStream, TcpStream), LspError> {
-    let (_, instance) = crate::discover::instance_for_config_path(args.id.config.as_deref())?;
-    let stream =
-        crate::discover::connect_to_daemon(&crate::discover::port_file(instance.lock_file()))?;
-    let to_daemon = stream.try_clone().map_err(LspError::Clone)?;
-    (to_daemon, stream).wrap_ok()
 }
 
 fn exit_from_status(status: ExitStatus) -> ExitCode {
@@ -178,7 +129,7 @@ fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
             let _ = write(&mut io.daemon, outgoing);
             ControlFlow::Continue(())
         }
-        ProxyEffect::Reconnect => match connect(io.args) {
+        ProxyEffect::Reconnect => match connect(io.args.id.config.as_deref()) {
             Ok((daemon, from_daemon)) => {
                 spawn_daemon_reader(from_daemon, io.events.clone());
                 io.daemon = daemon;
