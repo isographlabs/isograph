@@ -524,16 +524,15 @@ mod tests {
         db: &IsographDb<TestProfile>,
         path: RelativePathToSourceFile,
         position: Position,
-    ) -> Option<Option<lsp_types::Range>> {
-        hover_for_position(db, client(), path, position).map(|hover| hover.range)
+    ) -> Option<lsp_types::Range> {
+        hover_for_position(db, client(), path, position).and_then(|hover| hover.range)
     }
 
-    fn char_range(line: u32, start: u32, end: u32) -> Option<Option<lsp_types::Range>> {
+    fn char_range(line: u32, start: u32, end: u32) -> Option<lsp_types::Range> {
         lsp_types::Range {
             start: at(line, start),
             end: at(line, end),
         }
-        .wrap_some()
         .wrap_some()
     }
 
@@ -773,7 +772,13 @@ mod tests {
         let closing = contents
             .rfind('`')
             .expect("the fixture has a closing backtick") as u32;
-        assert_eq!(hover_range(&db, path, at(0, 0)), None);
-        assert_eq!(hover_range(&db, path, at(0, closing)), None);
+        assert_eq!(
+            hover_for_position(db.reference(), client(), path, at(0, 0)),
+            None
+        );
+        assert_eq!(
+            hover_for_position(db.reference(), client(), path, at(0, closing)),
+            None
+        );
     }
 }

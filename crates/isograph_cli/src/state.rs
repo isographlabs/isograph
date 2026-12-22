@@ -1968,15 +1968,11 @@ mod tests {
 
     /// Returns the range of client 1's hover at `line:character` of `src/x.ts`,
     /// whose text on disk is `text`.
-    fn hover_range_on_disk(
-        text: &str,
-        line: u32,
-        character: u32,
-    ) -> Option<Option<lsp_types::Range>> {
-        disk_hover(text, line, character).map(|hover| hover.range)
+    fn hover_range_on_disk(text: &str, line: u32, character: u32) -> Option<lsp_types::Range> {
+        disk_hover(text, line, character).and_then(|hover| hover.range)
     }
 
-    fn hover_char_range(line: u32, start: u32, end: u32) -> Option<Option<lsp_types::Range>> {
+    fn hover_char_range(line: u32, start: u32, end: u32) -> Option<lsp_types::Range> {
         lsp_types::Range {
             start: lsp_types::Position {
                 line,
@@ -1987,7 +1983,6 @@ mod tests {
                 character: end,
             },
         }
-        .wrap_some()
         .wrap_some()
     }
 
@@ -2440,7 +2435,7 @@ mod tests {
                 "numeric argument of {text:?}"
             );
             assert_eq!(
-                buffer_hover(text, "iso(`", "2", 0).map(|hover| hover.range),
+                buffer_hover(text, "iso(`", "2", 0).and_then(|hover| hover.range),
                 expected,
                 "numeric argument of the buffer {text:?}"
             );
