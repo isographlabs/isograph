@@ -613,6 +613,31 @@ describe('executeEntrypoint', () => {
       ]);
     });
 
+    test('a nested field receives an entrypoint variable its parent does not use', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: () => applyDirectly(null, 'user'),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: () => ({
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: ({ parameters }: Input) => parameters[0],
+                args: [{ kind: 'Variable', index: 0 }],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('language', 0)]],
+          }),
+        },
+      ];
+      const [value] = executeEntrypoint(plan, ['en'], null);
+      expect(value).toEqual({ language: 'en' });
+    });
+
     test("a nested field reads its own braces from its own record's values", () => {
       let friendData: unknown = null;
       const plan: ExecutionPlan = [
