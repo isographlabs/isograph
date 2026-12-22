@@ -1,6 +1,6 @@
 # When should equal field arguments share one construction?
 
-This is a design discussion. The proposed scope is one construction of one record. The [photo review example](mutable-state.md#how-long-does-an-edit-last) explains when two readers share an edit and when they get independent values.
+This is a design discussion. The proposed scope is one construction of one record. The [photo review example](mutable-state.md#how-long-does-an-edit-last) shows how two independent readers can share an edit through local storage even when the runtime constructs the field twice.
 
 ## What should a reader observe?
 

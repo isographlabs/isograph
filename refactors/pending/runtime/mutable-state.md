@@ -17,6 +17,7 @@ export const review = iso(`field Photo.review`)(
 export const Preview = iso(`field Photo.Preview { review }`)(
   ({ data: { review } }) => function PreviewView() {
     const decision = useValue(review);
+    if (decision == null) return <span>Review unavailable</span>;
     return (
       <button onClick={() => review.set({ kind: 'Decision.Keep', value: null })}>
         {decision.kind === 'Decision.Keep' ? 'Kept' : 'Keep'}
@@ -28,7 +29,7 @@ export const Preview = iso(`field Photo.Preview { review }`)(
 export const Thumbnail = iso(`field Photo.Thumbnail { review }`)(
   ({ data: { review } }) => function ThumbnailView() {
     const decision = useValue(review);
-    return decision.kind === 'Decision.Reject' ? <span>{decision.value}</span> : null;
+    return decision?.kind === 'Decision.Reject' ? <span>{decision.value}</span> : null;
   },
 );
 ```
@@ -64,44 +65,15 @@ iso(`
 
 ## How does a review work?
 
-Each read checks local storage. [React requires a stable snapshot](https://react.dev/reference/react/useSyncExternalStore), so equal strings reuse the same decoded object. Only `set` writes a decision. If the write fails, the caller receives the error and subscribers receive no notification.
+The photo ID determines the storage key. A missing key means the photographer has yet to review the photo.
 
 ```ts
 // from src/reviews.ts
 import type { Decision, PhotoId } from './__isograph/types';
+import { storedValue } from './storage';
 
 export function createReview(id: PhotoId) {
-  const key = `isograph:photo-review:${id}`;
-  let snapshot:
-    | { readonly text: string | null; readonly decision: Decision }
-    | undefined;
-
-  return {
-    get() {
-      const text = localStorage.getItem(key);
-      if (snapshot?.text !== text) {
-        snapshot = { text, decision: readDecision(text) };
-      }
-      return snapshot.decision;
-    },
-    set(next: Decision) {
-      localStorage.setItem(key, JSON.stringify(next));
-      window.dispatchEvent(new Event(key));
-    },
-    subscribe(notify: () => void) {
-      function changed(event: StorageEvent) {
-        if (event.storageArea !== localStorage) return;
-        if (event.key === key || event.key == null) notify();
-      }
-
-      window.addEventListener(key, notify);
-      window.addEventListener('storage', changed);
-      return () => {
-        window.removeEventListener(key, notify);
-        window.removeEventListener('storage', changed);
-      };
-    },
-  };
+  return storedValue(`isograph:photo-review:${id}`, readDecision);
 }
 
 function readDecision(text: string | null): Decision {
@@ -127,11 +99,67 @@ function readDecision(text: string | null): Decision {
 }
 ```
 
-The browser sends a [storage event](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event) to other documents on the same origin. The writer dispatches a local event for its own tab. An unrelated call to `localStorage.setItem` in the same tab cannot trigger a render there. The next `get()` still reads that change.
+## How long does an edit last?
+
+A decision survives a reload. Two independent entrypoints for the same photo read the same key. The browser sends a [storage event](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event) to other tabs on the same origin. The writer calls the subscribers for that key directly. An unrelated call to `localStorage.setItem` in the same tab sends no event to that tab.
 
 ## Who cleans up?
 
-`createReview` installs no listeners. Every call to `subscribe` returns a function that removes both listeners. React calls it when the component switches reviews or unmounts. The field needs no `@disposable` annotation. If construction opened a resource, the field would return its cleanup with the value.
+The first subscriber installs one browser listener. The last unsubscribe removes it. Clearing storage in another tab invalidates every key. `createReview` acquires no resources, so the field needs no `@disposable` annotation.
+
+Each read checks local storage. [React requires a stable snapshot](https://react.dev/reference/react/useSyncExternalStore), so equal strings reuse the same decoded object. A blocked read or corrupt entry returns `null`. A failed write throws before any subscriber receives a notification.
+
+```ts
+// from src/storage.ts
+const readers = new Map<string, Set<() => void>>();
+
+function notify(key: string) {
+  readers.get(key)?.forEach((read) => read());
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.storageArea !== localStorage) return;
+  if (event.key == null) readers.forEach((_, key) => notify(key));
+  else notify(event.key);
+}
+
+function subscribe(key: string, read: () => void) {
+  if (readers.size === 0) window.addEventListener('storage', onStorage);
+  const group = readers.get(key) ?? new Set<() => void>();
+  readers.set(key, group);
+  group.add(read);
+  return () => {
+    group.delete(read);
+    if (group.size === 0) readers.delete(key);
+    if (readers.size === 0) window.removeEventListener('storage', onStorage);
+  };
+}
+
+export function storedValue<T>(
+  key: string,
+  decode: (text: string | null) => T,
+) {
+  let snapshot: { readonly text: string | null; readonly value: T } | undefined;
+  return {
+    get() {
+      try {
+        const text = localStorage.getItem(key);
+        if (snapshot?.text !== text) snapshot = { text, value: decode(text) };
+        return snapshot.value;
+      } catch {
+        return null;
+      }
+    },
+    set(value: T) {
+      localStorage.setItem(key, JSON.stringify(value));
+      notify(key);
+    },
+    subscribe: (read: () => void) => subscribe(key, read),
+  };
+}
+```
+
+React unsubscribes when a reader unmounts or changes photos.
 
 ```ts
 // from src/value.ts
@@ -169,7 +197,4 @@ export function createValue<T>(initial: T) {
 }
 ```
 
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes through a property setter on a normalized record. In i2 the resolver receives `data` once. A component reads the current value during render through `useValue`. Two independently constructed reviews for the same photo share a storage key without a normalized store or [record cache](record-cache.md).
-```
-
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes through a property setter on a normalized record. In i2 the resolver receives `data` once. A component reads the current value during render through `useValue`. Two independently constructed reviews for the same photo share a storage key without a normalized store or [record cache](record-cache.md).
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes through a property setter on a normalized record. In i2 the resolver receives `data` once. The component reads the current value during render through `useValue`.
