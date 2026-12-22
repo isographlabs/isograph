@@ -26,13 +26,14 @@ use crate::resolve_selection::{entrypoint_resolution, field_key, resolve_selecti
 use crate::schema::{DefinitionLocation, DuplicateSelectableError, entity_named};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
-    SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
-    parsed_iso_literals_in_file,
+    SelectableDeclarationDirectiveSet, WithFileSpan, directive_set, parsed_iso_literals_in_file,
 };
 use crate::{ParentMismatch, SelectionTypeArgumentCountError, fields_named};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
+    #[error("{0}")]
+    Standalone(crate::StandaloneDeclarationError),
     #[error("{0}")]
     LiteralMismatch(LiteralMismatch),
     #[error("{0}")]
@@ -200,24 +201,20 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
         .iter()
         .flat_map(|(extraction, parsed)| {
             let start = extraction.iso_literal_start_index;
-            parsed
-                .item
-                .as_ref()
-                .into_iter()
-                .flat_map(move |parse| {
+            let errors: ValidationErrors<'_> = match extraction.declaration(parsed) {
+                Err(error) => std::iter::once(error.map(ValidationError::Standalone)).boxed(),
+                Ok(None) => std::iter::empty().boxed(),
+                Ok(Some(item)) => {
                     let site = LiteralSite {
                         path,
                         literal_start: start,
                     };
-                    item_validation_errors(
-                        db,
-                        client,
-                        site,
-                        parse.item.item.item.reference(),
-                        parsed.errors.as_slice(),
-                    )
-                })
-                .map(move |error| error.map_location(|location| location.in_file(start)))
+                    item_validation_errors(db, client, site, item, parsed.errors.as_slice())
+                }
+            };
+            errors.map(move |error| {
+                error.map_location(|location| LiteralSpan(location).in_file(start))
+            })
         })
         .collect::<Vec<_>>()
         .wrap_some()
@@ -238,8 +235,8 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     site: LiteralSite,
     item: &'a IsoLiteralItem,
     parse_errors: &'a [WithSpan<ParseError>],
-) -> impl Iterator<Item = WithLiteralSpan<ValidationError>> + 'a {
-    let errors: ValidationErrors<'a> = match item {
+) -> ValidationErrors<'a> {
+    match item {
         IsoLiteralItem::Entity(declaration) => {
             duplicate_entity_error(db, client, site, declaration.name)
                 .map_or_else(
@@ -278,8 +275,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 ))
                 .boxed()
         }
-    };
-    errors.map(|error| error.map_location(LiteralSpan))
+    }
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
