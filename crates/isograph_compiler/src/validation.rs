@@ -63,8 +63,6 @@ pub enum ValidationError {
     UnknownVariant(QualifiedVariant),
     #[error("A variant selection requires an enum, but the record has type `{0}`.")]
     ExpectedEnum(IsoType),
-    #[error("This version of the compiler cannot generate a reader for a match.")]
-    UnsupportedMatch,
     #[error("This match needs an arm for `{0}`.")]
     MissingMatchArm(VariantName),
     #[error("This match already has an arm for `{0}`.")]
@@ -598,11 +596,6 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                     ),
                 ),
                 Some(target) => {
-                    if matches!(nested.item, SelectionBody::Match(_)) {
-                        report(site.diagnostic(
-                            ValidationError::UnsupportedMatch.with_span(nested.location),
-                        ));
-                    }
                     validate_body(db, client, scope, target.reference(), nested, report);
                 }
             }
@@ -610,7 +603,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     });
 }
 
-fn validate_body<TProfile: CompilationProfile>(
+pub(crate) fn validate_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,

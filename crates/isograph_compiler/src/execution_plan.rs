@@ -1736,6 +1736,58 @@ mod tests {
     }
 
     #[test]
+    fn matches_with_different_aliases_share_one_payload_call() {
+        let db = page_db(
+            "iso(`entity Query`) iso(`field Query.choice to Option<String>`) \
+             iso(`field String.at(i: Number)`) \
+             iso(`field Query.Page(i: Number) { \
+                a: match choice { None => {}, Some => { x: at(i) } }, \
+                b: match choice { Some => { y: at(i) }, None => {} } \
+             }`)",
+        );
+        let page = page_plan_in(db.reference());
+        let option = nested_under(
+            db.reference(),
+            step(page.reference(), key("Query", "choice")),
+        );
+        let [PlanStep::Variant(_), PlanStep::Variant(some)] = option.steps.0.as_slice() else {
+            panic!("the option has two variants");
+        };
+        let payload = nested_record_plan(db.reference(), CLIENT, some.nested.clone())
+            .clone_err()
+            .expect("String.at is declared");
+        assert_eq!(payload.steps.0.len(), 1);
+        assert_eq!(
+            step(payload.steps.reference(), key("String", "at")).arguments,
+            [ArgumentValue::Variable(PlanVariable(0))]
+        );
+        assert_eq!(
+            payload.selection_sets,
+            [
+                field_reader(vec![select("x", 0)]),
+                field_reader(vec![select("y", 0)]),
+            ]
+        );
+        let indices = option
+            .selection_sets
+            .iter()
+            .map(|reader| {
+                let PlanReader::Match(projection) = reader else {
+                    panic!("both readers match the option");
+                };
+                projection.arms[some.variant.reference()]
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            indices,
+            [
+                super::ArmProjection::Selected(ValueIndex(1)),
+                super::ArmProjection::Selected(ValueIndex(2))
+            ]
+        );
+    }
+
+    #[test]
     fn a_generic_payload_and_a_concrete_payload_share_one_parent_reader() {
         let db = page_db(
             "iso(`entity Query`) iso(`field Query.choice<T> to Option<T>`) \

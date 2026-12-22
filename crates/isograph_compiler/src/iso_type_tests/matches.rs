@@ -7,9 +7,6 @@ fn errors(declarations: &str, target: &str, arms: &str) -> Vec<(String, Validati
         "{declarations} iso(`field String.choice to {target}`) iso(`field String.page {{ match choice {{ {arms} }} }}`)"
     ).as_str());
     fixture_errors(db.reference())
-        .into_iter()
-        .filter(|(_, error)| !matches!(error, ValidationError::UnsupportedMatch))
-        .collect()
 }
 
 #[test]
