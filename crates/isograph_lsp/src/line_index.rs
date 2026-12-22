@@ -1,4 +1,4 @@
-use std::ops::ControlFlow;
+use std::ops::{ControlFlow, Range};
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
@@ -73,11 +73,9 @@ impl LineIndex {
         }
     }
 
-    /// Returns `None` when the line is past the last line, when the column is
-    /// past the end of the line, or when the column falls between the two code
-    /// units of a surrogate pair.
-    pub fn byte_offset(&self, position: lsp_types::Position) -> Option<FileOffset> {
-        let line = position.line as usize;
+    /// The byte range of a zero-based line, excluding its terminator.
+    pub fn line_range(&self, line: u32) -> Option<Range<u32>> {
+        let line = line as usize;
         let line_start = match line {
             0 => 0,
             n => self.breaks.get(n - 1)?.after,
@@ -86,6 +84,17 @@ impl LineIndex {
             .breaks
             .get(line)
             .map_or(self.len, |line_break| line_break.start);
+        (line_start..line_end).wrap_some()
+    }
+
+    /// Returns `None` when the line is past the last line, when the column is
+    /// past the end of the line, or when the column falls between the two code
+    /// units of a surrogate pair.
+    pub fn byte_offset(&self, position: lsp_types::Position) -> Option<FileOffset> {
+        let Range {
+            start: line_start,
+            end: line_end,
+        } = self.line_range(position.line)?;
         let first = self
             .wide_chars
             .partition_point(|wide| wide.start < line_start);
