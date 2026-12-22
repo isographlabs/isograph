@@ -177,13 +177,21 @@ pub enum SelectionBodyParent<'a> {
 }
 ```
 
-The compiler resolves the target and the variant payloads before the planner erases type arguments. In [`NestedSelectionSet`](../../../crates/isograph_compiler/src/field_declaration.rs#L152-L196), `selections` currently holds a `ReaderSelectionSet`, keyed by alias. The new alternative holds all the arms keyed by variant. A payload with an unresolved generic type still has a payload even though its outer entity is unknown. Unit arms have no payload.
+The compiler resolves targets and payloads before erasing type arguments. [`NestedSelectionSet`](../../../crates/isograph_compiler/src/field_declaration.rs#L152-L196) currently stores a selection set and the outer entity of its target. Only a field selection or a payload arm can contain a match. An `as` selection always holds `NestedFields`. For a match the target is always a known enum, so only `ReaderMatch` stores its name.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs
-pub enum ReaderBody<V, A = Vec<IsoType>> {
-    Fields(ReaderSelectionSet<V, A>),
-    Match(ReaderMatch<V, A>),
+pub enum ReaderBody<F, M> {
+    Fields(F),
+    Match(M),
+}
+
+pub type NestedSelectionSet<V, A = Vec<IsoType>> =
+    ReaderBody<NestedFields<V, A>, ReaderMatch<V, A>>;
+
+pub struct NestedFields<V, A = Vec<IsoType>> {
+    pub selections: ReaderSelectionSet<V, A>,
+    pub entity: Option<EntityName>,
 }
 
 pub struct ReaderMatch<V, A = Vec<IsoType>> {
@@ -192,7 +200,45 @@ pub struct ReaderMatch<V, A = Vec<IsoType>> {
 }
 ```
 
-The [record plan key](../../../crates/isograph_compiler/src/execution_plan.rs#L117-L134) includes each resolved body in canonical order. The [step key](../../../crates/isograph_compiler/src/execution_plan.rs#L82-L98) still consists of the field and its arguments. Reordering arms changes no generated file. A diagnostic address through a match identifies the arm in addition to the enclosing aliases. Errors in an expanded wildcard point to the source wildcard body.
+A unit arm has no payload. A payload arm can point to a type parameter whose outer entity is unknown. The compiler expands each wildcard against the actual remaining variants. No wildcard parameter enters the plan.
+
+The [record plan key](../../../crates/isograph_compiler/src/execution_plan.rs#L117-L134) interns the reader without the surrounding field's target name. Two readers of ordinary fields still share one projection when their targets differ. The [step key](../../../crates/isograph_compiler/src/execution_plan.rs#L82-L98) still consists of the field and its arguments. Only matches add data to the file hash. Reordering arms changes no generated file.
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+pub type RecordPlanReader = ReaderBody<
+    MemoRef<ReaderSelectionSet<PlanVariable, ()>>,
+    MemoRef<ReaderMatch<PlanVariable, ()>>,
+>;
+
+pub type PlanReader = ReaderBody<PlanSelectionSet, MatchProjection>;
+
+pub struct MatchProjection {
+    pub entity: EntityName,
+    pub arms: BTreeMap<VariantName, ArmProjection>,
+}
+
+pub enum ArmProjection {
+    Unit(ValueIndex),
+    Selected(ValueIndex),
+}
+```
+
+A [selection address](../../../crates/isograph_compiler/src/plan_error.rs#L55) currently stores the aliases of the enclosing selections. A field inside a match also needs the variant that led to it. When the source has no named arm for that variant, a diagnostic points into the wildcard body.
+
+```rust
+// from crates/isograph_compiler/src/plan_error.rs
+pub struct SelectionAddress {
+    pub field: SelectableKey,
+    pub parents: Vec<SelectionStep>,
+    pub alias: SelectionName,
+}
+
+pub enum SelectionStep {
+    Alias(SelectionName),
+    Arm(VariantName),
+}
+```
 
 ## How does the runtime read a match?
 
