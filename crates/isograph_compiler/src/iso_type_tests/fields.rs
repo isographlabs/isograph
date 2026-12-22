@@ -5,17 +5,6 @@ use iso_types::{CommonRecord, IsoType};
 use prelude::Postfix;
 
 #[test]
-fn match_cannot_be_compiled_as_a_field_without_a_selection_set() {
-    let db = db_with_fixture(
-        "iso(`field String.choice to Option<Number>`) iso(`field String.page { match choice { _ => {} } }`)",
-    );
-    assert_eq!(
-        fixture_errors(db.reference()),
-        ("{ _ => {} }".to_owned(), ValidationError::UnsupportedMatch).wrap_vec(),
-    );
-}
-
-#[test]
 fn each_match_arm_checks_its_own_aliases_and_directives() {
     let db = db_with_fixture(
         "iso(`field String.page { match missing { A => match { B => { x, x } }, _ => { x @bad } } }`)",

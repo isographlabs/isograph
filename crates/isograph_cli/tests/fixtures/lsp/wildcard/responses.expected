@@ -1,4 +1,3 @@
-{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"This version of the compiler cannot generate a reader for a match.","range":{"end":{"character":5,"line":8},"start":{"character":17,"line":5}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/view.ts"}}
 {"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **T.describe**\n\n`T` is `the wildcard payload`"},"range":{"end":{"character":16,"line":7},"start":{"character":15,"line":7}}}}
 {"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":48,"line":1},"start":{"character":40,"line":1}},"uri":"file:///tmp/proj/src/view.ts"}]}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":48,"line":1},"start":{"character":40,"line":1}},"uri":"file:///tmp/proj/src/view.ts"},{"range":{"end":{"character":21,"line":7},"start":{"character":13,"line":7}},"uri":"file:///tmp/proj/src/view.ts"}]}

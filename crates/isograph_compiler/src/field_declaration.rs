@@ -14,8 +14,8 @@ use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    ParseError, SelectableDeclaration, Selection, SelectionItem, SelectionSet, Slot,
-    TypeAnnotation, TypeParameterList, UnparsedChunkItems, VariableDeclaration,
+    ArmPattern, ParseError, SelectableDeclaration, Selection, SelectionBody, SelectionItem,
+    SelectionSet, Slot, TypeAnnotation, TypeParameterList, UnparsedChunkItems, VariableDeclaration,
     VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
@@ -27,7 +27,10 @@ use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, check_type_parameter,
     parse_error_in,
 };
-use crate::resolve_selection::{field_of_key, record_type, resolve_field_type, resolve_selection};
+use crate::resolve_selection::{
+    enum_variants, field_of_key, record_type, resolve_field_type, resolve_selection,
+    resolve_variant,
+};
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
 use crate::validation::{SelectableKey, UnparsedSelectionError};
 use crate::{
@@ -604,9 +607,8 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                     SelectionItem::Variant(variant) => {
                         let nested = variant.selection_set.as_ref().map_err(|()| unparsed())?;
                         let name = variant.name.item.0;
-                        let (entity, payload) =
-                            crate::resolve_selection::resolve_variant(db, client, parent, name)
-                                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+                        let (entity, payload) = resolve_variant(db, client, parent, name)
+                            .map_err(|error| Diagnostic::new(error.to_string(), None))?;
                         let selection_set = match payload {
                             Some(ty) => nested_selection_set(
                                 db,
@@ -657,6 +659,83 @@ fn nested_selection_set<TProfile: CompilationProfile>(
         selections: reader_selection_set(db, client, scope, target, nested)?,
     }
     .wrap_ok()
+}
+
+fn checked_reader_body<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    target: &IsoType,
+    nested: &WithSpan<SelectionBody>,
+) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
+    if matches!(nested.item, SelectionBody::Match(_)) {
+        if parse_error_in(nested.location, scope.parse_errors).is_some() {
+            return Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None)
+                .wrap_err();
+        }
+        // A field may exist on every concrete payload without being declared
+        // on an unconstrained parameter. Expansion loses that distinction.
+        let mut error = None;
+        crate::validation::validate_body(db, client, scope, target, nested, &mut |problem| {
+            error.get_or_insert(problem.message);
+        });
+        if let Some(problem) = error {
+            return Diagnostic::new(problem.to_string(), None).wrap_err();
+        }
+    }
+    reader_body(db, client, scope, target, nested.item.reference())
+}
+
+fn reader_body<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    target: &IsoType,
+    body: &SelectionBody,
+) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
+    let arms = match body {
+        SelectionBody::Fields(fields) => {
+            return nested_selection_set(db, client, scope, target, fields).map(ReaderBody::Fields);
+        }
+        SelectionBody::Match(arms) => arms,
+    };
+    let invalid = || Diagnostic::new(UnresolvedSelectionError(scope.field).to_string(), None);
+    let entity = target.entity_name().ok_or_else(invalid)?;
+    let iso_value_check::MemberNames::Complete(variants) = enum_variants(db, client, target)
+        .map_err(|error| Diagnostic::new(error.to_string(), None))?
+    else {
+        return invalid().wrap_err();
+    };
+    let mut named = BTreeMap::new();
+    let wildcard = items_that_parsed(arms.0.reference()).find_map(|arm| {
+        match arm.item.pattern.item.reference() {
+            ArmPattern::Variant(name) => {
+                named.insert(name.0, arm);
+                None
+            }
+            ArmPattern::Wildcard(_) => arm.wrap_some(),
+        }
+    });
+    let arms = variants
+        .keys()
+        .copied()
+        .map(|name| {
+            let arm = named
+                .get(name.reference())
+                .copied()
+                .or(wildcard)
+                .ok_or_else(invalid)?;
+            let nested = arm.item.body.as_ref().map_err(|()| invalid())?;
+            let (_, payload) = resolve_variant(db, client, target, name)
+                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+            let nested = payload
+                .as_ref()
+                .map(|ty| reader_body(db, client, scope, ty, nested.item.reference()))
+                .transpose()?;
+            (name, nested).wrap_ok()
+        })
+        .collect::<DiagnosticResult<_>>()?;
+    ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
 }
 
 fn reader_selection<TProfile: CompilationProfile>(
@@ -714,17 +793,7 @@ fn reader_selection<TProfile: CompilationProfile>(
                         .wrap_ok();
                 };
                 let nested = nested.as_ref().map_err(|()| unchecked())?;
-                match nested.item.reference() {
-                    isograph_parser::SelectionBody::Fields(fields) => {
-                        nested_selection_set(db, client, scope, target, fields)
-                            .map(ReaderBody::Fields)
-                            .map(Ok)
-                    }
-                    isograph_parser::SelectionBody::Match(_) => {
-                        Diagnostic::new(ValidationError::UnsupportedMatch.to_string(), None)
-                            .wrap_err()
-                    }
-                }
+                checked_reader_body(db, client, scope, target, nested).map(Ok)
             })
             .transpose()?,
     }
@@ -963,6 +1032,24 @@ mod tests {
             a,
             declaration_selection_set_of(db.reference(), key("Query", "B"))
         );
+    }
+
+    #[test]
+    fn invalid_matches_do_not_produce_partial_readers() {
+        for arms in [
+            "Some => {}",
+            "None => {}, _ => { length }",
+            "None => {}, Some =>",
+        ] {
+            let source = format!(
+                "iso(`field String.lookup to Option<String>`) iso(`field String.length`) iso(`field String.page {{ match lookup {{ {arms} }} }}`)"
+            );
+            let db = db_with(&[("src/a.ts", source.as_str())]);
+            assert!(
+                declaration_selection_set_of(db.reference(), key("String", "page")).is_err(),
+                "{arms}"
+            );
+        }
     }
 
     #[test]

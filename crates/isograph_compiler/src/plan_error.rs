@@ -374,6 +374,16 @@ mod tests {
     }
 
     #[test]
+    fn a_growing_argument_in_an_expanded_wildcard_points_to_its_source_variable() {
+        let contents = "iso(`field<T> T.next to Option<T>`) iso(`field<T> T.walk(ids: Array<Number>, id: Number) { match next { None => {}, _ => { walk([id], id) } } }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        assert_eq!(
+            spans_in(db.reference(), "src/a.ts"),
+            span_of(contents, "id", 2).wrap_vec()
+        );
+    }
+
+    #[test]
     fn a_self_selection_is_at_the_name_of_the_selection() {
         let contents = "iso(`entity Query`) iso(`field Query.Page { Second }`) iso(`field Query.Second { Second }`) iso(`entrypoint Query.Page`)";
         let db = db_with(&[("src/a.ts", contents)]);

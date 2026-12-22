@@ -1,4 +1,3 @@
-{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"This version of the compiler cannot generate a reader for a match.","range":{"end":{"character":5,"line":10},"start":{"character":17,"line":4}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/view.ts"}}
 {"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Item** of `Choice<T>`, with a payload of type `T`"},"range":{"end":{"character":9,"line":6},"start":{"character":8,"line":6}}}}
 {"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}},"uri":"file:///tmp/proj/src/model.iso"}]}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}},"uri":"file:///tmp/proj/src/model.iso"},{"range":{"end":{"character":12,"line":6},"start":{"character":8,"line":6}},"uri":"file:///tmp/proj/src/view.ts"}]}

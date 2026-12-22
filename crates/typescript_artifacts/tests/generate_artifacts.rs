@@ -1030,3 +1030,128 @@ fn a_field_accepts_a_standalone_struct_but_only_embedded_structs_get_overloads()
     assert!(iso.contains("'struct Page'"), "{iso}");
     assert!(!iso.contains("'struct Cursor'"), "{iso}");
 }
+
+#[test]
+fn a_nested_match_wraps_the_selected_tagged_union_once() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        export const lookup = iso(`field String.lookup to Option<Result<String, Number>>`)(fetch);
+        export const label = iso(`field String.label`)(read);
+        export const page = iso(`field String.page {
+            owner: match lookup {
+                Some => match { Ok => { label }, Err => {} }
+                None => {}
+            }
+        }`)(render);
+        iso(`entrypoint String.page`);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "String/fields/page/param_type.ts",
+    ));
+    assert!(
+        params.contains("readonlyowner:ReturnType<typeofString__lookup__read<"),
+        "{params}"
+    );
+    for expected in [
+        "readonlykind:'Option.None';readonlyvalue:null;",
+        "readonlykind:'Option.Some';readonlyvalue:",
+        "readonlykind:'Result.Err';readonlyvalue:Record<PropertyKey,never>;",
+        "readonlykind:'Result.Ok';readonlyvalue:{readonlylabel:String__label__output_type;};",
+    ] {
+        assert!(params.contains(expected), "{params}");
+    }
+    for name in ["Option", "Result"] {
+        let (_, plan) = artifacts
+            .iter()
+            .find(|(path, _)| {
+                path.as_str()
+                    .starts_with(format!("{name}/record_plans/").as_str())
+            })
+            .expect("the fixture matches both Option and Result");
+        let plan = without_whitespace(plan);
+        assert!(plan.contains("selectionSets:[readMatch(["), "{plan}");
+    }
+}
+
+#[test]
+fn wildcard_arms_use_concrete_tags_and_generic_fields() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`enum Event { Closed, Moved(Number), Assigned(String) }`);
+        export const event = iso(`field String.event to Event`)(fetch);
+        export const describe = iso(`field<T> T.describe`)(read);
+        export const page = iso(`field String.page {
+            match event { Closed => {}, _ => { describe } }
+        }`)(render);
+        iso(`entrypoint String.page`);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "String/fields/page/param_type.ts",
+    ));
+    assert!(
+        params.contains("readonlykind:'Event.Closed';readonlyvalue:null;"),
+        "{params}"
+    );
+    for variant in ["Moved", "Assigned"] {
+        assert!(
+            params.contains(
+                format!("readonlykind:'Event.{variant}';readonlyvalue:{{readonlydescribe:")
+                    .as_str()
+            ),
+            "{params}"
+        );
+    }
+    assert!(
+        !artifacts
+            .iter()
+            .any(|(_, text)| text.contains("the wildcard payload"))
+    );
+}
+
+#[test]
+fn a_match_on_an_empty_enum_returns_never_inside_the_reader() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        export const impossible = iso(`field String.impossible to Never`)(fetch);
+        export const page = iso(`field String.page { match impossible {} }`)(render);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "String/fields/page/param_type.ts",
+    ));
+    assert!(
+        params.contains("String__impossible__read<never>"),
+        "{params}"
+    );
+}
+
+#[test]
+fn arm_order_does_not_change_record_plan_files() {
+    let plans = |arms: &str| {
+        generated(&[(
+            HOME_PAGE,
+            format!(
+                "
+            export const lookup = iso(`field String.lookup to Option<String>`)(fetch);
+            export const page = iso(`field String.page {{ match lookup {{ {arms} }} }}`)(read);
+            iso(`entrypoint String.page`);
+        "
+            )
+            .as_str(),
+        )])
+        .into_iter()
+        .filter(|(path, _)| path.as_str().contains("/record_plans/"))
+        .collect::<Vec<_>>()
+    };
+    let original = plans("None => {}, Some => {}");
+    assert!(!original.is_empty());
+    assert_eq!(original, plans("Some => {}, None => {}"));
+}
