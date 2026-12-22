@@ -65,7 +65,7 @@ pub(crate) fn replace_generics_in_type(
 }
 
 pub(crate) fn validate_and_map_generics(
-    input_generics: syn::Generics,
+    input_generics: &syn::Generics,
     self_type_generics: Option<syn::AngleBracketedGenericArguments>,
 ) -> Result<HashMap<syn::Ident, syn::GenericArgument>, proc_macro2::TokenStream> {
     // Extract the struct's generic parameters
