@@ -40,6 +40,12 @@ pub struct Selection {
     pub selection_set: Option<WithSpan<SelectionSet>>,
 }
 
+impl Selection {
+    pub fn response_name(&self) -> &WithSpan<SelectionNameWrapper> {
+        self.reader_alias.as_ref().unwrap_or(self.name.reference())
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectionNameWrapper(pub common_lang_types::SelectionName);

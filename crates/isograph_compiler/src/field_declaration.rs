@@ -550,10 +550,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
             {
                 return unparsed().wrap_err();
             }
-            let alias = selection
-                .reader_alias
-                .as_ref()
-                .map_or(selection.name.item.0, |alias| alias.item.0);
+            let alias = selection.response_name().item.0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
                 entry.insert(reader_selection(db, client, scope, parent, selection)?);
             }
