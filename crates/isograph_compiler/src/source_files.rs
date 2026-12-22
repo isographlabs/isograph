@@ -65,14 +65,6 @@ fn handle_update_schema<TCompilationProfile: CompilationProfile>(
         SourceEventKind::CreateOrModify(_) => {
             db.get_standard_sources_mut().tracked().schema_source_id = read_schema(db, &schema)?;
         }
-        SourceEventKind::Rename((_, target_path)) => {
-            if schema.absolute_path != *target_path {
-                db.remove(db.get_standard_sources().untracked().schema_source_id);
-                db.get_standard_sources_mut().tracked().schema_source_id = SourceId::default();
-
-                return schema_not_found_diagnostic().wrap_err();
-            }
-        }
         SourceEventKind::Remove(_) => {
             db.remove(db.get_standard_sources().untracked().schema_source_id);
             db.get_standard_sources_mut().tracked().schema_source_id = SourceId::default();
@@ -90,22 +82,6 @@ fn handle_update_schema_extensions<TCompilationProfile: CompilationProfile>(
     match event_kind {
         SourceEventKind::CreateOrModify(path) => {
             create_or_update_schema_extension(db, path)?;
-        }
-        SourceEventKind::Rename((source_path, target_path)) => {
-            if db
-                .get_isograph_config()
-                .schema_extensions
-                .iter()
-                .any(|x| x.absolute_path == *target_path)
-            {
-                create_or_update_schema_extension(db, target_path)?;
-            } else {
-                let interned_file_path = relative_path_from_absolute_and_working_directory(
-                    db.get_current_working_directory(),
-                    source_path,
-                );
-                db.remove_schema_extension(interned_file_path);
-            }
         }
         SourceEventKind::Remove(path) => {
             let interned_file_path = relative_path_from_absolute_and_working_directory(
@@ -140,15 +116,6 @@ fn handle_update_source_file<TCompilationProfile: CompilationProfile>(
         SourceEventKind::CreateOrModify(path) => {
             create_or_update_iso_literals(db, path)?;
         }
-        SourceEventKind::Rename((source_path, target_path)) => {
-            let source_file_path = relative_path_from_absolute_and_working_directory(
-                db.get_current_working_directory(),
-                source_path,
-            );
-            if db.remove_iso_literal(source_file_path).is_some() {
-                create_or_update_iso_literals(db, target_path)?
-            }
-        }
         SourceEventKind::Remove(path) => {
             let interned_file_path = relative_path_from_absolute_and_working_directory(
                 db.get_current_working_directory(),
@@ -178,10 +145,6 @@ fn handle_update_source_folder<TCompilationProfile: CompilationProfile>(
     match event_kind {
         SourceEventKind::CreateOrModify(folder) => {
             read_iso_literals_from_folder(db, folder)?;
-        }
-        SourceEventKind::Rename((source_path, target_path)) => {
-            remove_iso_literals_from_folder(db, source_path);
-            read_iso_literals_from_folder(db, target_path)?;
         }
         SourceEventKind::Remove(path) => {
             remove_iso_literals_from_folder(db, path);

@@ -12,7 +12,7 @@ use notify_debouncer_full::{
     DebounceEventResult, DebouncedEvent, Debouncer, RecommendedCache, new_debouncer,
 };
 use prelude::Postfix;
-use std::{path::PathBuf, time::Duration};
+use std::{fs::Metadata, path::PathBuf, time::Duration};
 use tokio::{runtime::Handle, sync::mpsc::Receiver};
 use tracing::{info, warn};
 
@@ -84,23 +84,23 @@ fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     config: &CompilerConfig,
 ) -> Option<Vec<SourceFileEvent>> {
-    let mut source_file_events = vec![];
-    for event in events {
-        if let Some(source_file_event) = match event.kind {
-            EventKind::Create(create_kind) => {
-                process_create_event(config, create_kind, &event.paths)
-            }
-            EventKind::Modify(modify_kind) => {
-                process_modify_event(config, modify_kind, &event.paths)
-            }
-            EventKind::Remove(remove_kind) => {
-                process_remove_event(config, remove_kind, &event.paths)
-            }
-            _ => None,
-        } {
-            source_file_events.push(source_file_event);
-        }
-    }
+    let source_file_events = events
+        .iter()
+        .flat_map(|event| {
+            let paths = event.paths.as_slice();
+            let change = match event.kind {
+                EventKind::Modify(ModifyKind::Name(mode)) => {
+                    return rename_events(config, mode, paths);
+                }
+                EventKind::Create(kind) => process_create_event(config, kind, paths),
+                EventKind::Modify(kind) => process_modify_event(config, kind, paths),
+                EventKind::Remove(kind) => process_remove_event(config, kind, paths),
+                _ => None,
+            };
+            [change, None]
+        })
+        .flatten()
+        .collect::<Vec<_>>();
     if source_file_events.is_empty() {
         None
     } else {
@@ -153,49 +153,39 @@ fn process_modify_event(
                 None
             }
         }
-        ModifyKind::Name(rename_mode) => {
-            match rename_mode {
-                // This event could be fired once on delete or twice on rename
-                RenameMode::Any => {
-                    if paths.len() != 1 {
-                        panic!(
-                            "File rename event should contain exactly one file. \
-                            This is indicative of a bug in Isograph."
-                        )
-                    }
-                    categorize_changed_file_and_filter_changes_in_artifact_directory(
-                        config, &paths[0],
-                    )
-                    .map(|file_kind| {
-                        if paths[0].exists() {
-                            (SourceEventKind::CreateOrModify(paths[0].clone()), file_kind)
-                        } else {
-                            (SourceEventKind::Remove(paths[0].clone()), file_kind)
-                        }
-                    })
-                }
-                RenameMode::Both => {
-                    if paths.len() != 2 {
-                        panic!(
-                            "Rename event should contain exactly two paths. \
-                            This is indicative of a bug in Isograph."
-                        )
-                    }
-                    categorize_changed_file_and_filter_changes_in_artifact_directory(
-                        config, &paths[1],
-                    )
-                    .map(|file_kind| {
-                        (
-                            SourceEventKind::Rename((paths[0].clone(), paths[1].clone())),
-                            file_kind,
-                        )
-                    })
-                }
-                _ => None,
-            }
-        }
         _ => None,
     }
+}
+
+fn rename_events(
+    config: &CompilerConfig,
+    mode: RenameMode,
+    paths: &[PathBuf],
+) -> [Option<SourceFileEvent>; 2] {
+    let (from, to) = match (mode, paths) {
+        (RenameMode::Both, [from, to]) => (from.wrap_some(), to.wrap_some()),
+        (RenameMode::From, [from]) => (from.wrap_some(), None),
+        (RenameMode::To, [to]) => (None, to.wrap_some()),
+        (RenameMode::Any, [path]) if path.exists() => (None, path.wrap_some()),
+        (RenameMode::Any, [path]) => (path.wrap_some(), None),
+        _ => return [None, None],
+    };
+    // The old path may already hold a replacement of a different type.
+    let metadata = to.and_then(|path| path.metadata().ok());
+    let removed = from.and_then(|path| {
+        let kind = categorize_path(config, path, metadata.as_ref())?;
+        match kind {
+            // The watcher reloads the config on arrival at its configured path.
+            ChangedFileKind::Config => None,
+            ChangedFileKind::Schema | ChangedFileKind::SchemaExtension if path.is_file() => None,
+            _ => (SourceEventKind::Remove(path.clone()), kind).wrap_some(),
+        }
+    });
+    let added = to.filter(|_| metadata.is_some()).and_then(|path| {
+        let kind = categorize_path(config, path, metadata.as_ref())?;
+        (SourceEventKind::CreateOrModify(path.clone()), kind).wrap_some()
+    });
+    [removed, added]
 }
 
 fn process_remove_event(
@@ -223,9 +213,17 @@ fn categorize_changed_file_and_filter_changes_in_artifact_directory(
     config: &CompilerConfig,
     path: &PathBuf,
 ) -> Option<ChangedFileKind> {
+    categorize_path(config, path, path.metadata().ok().as_ref())
+}
+
+fn categorize_path(
+    config: &CompilerConfig,
+    path: &PathBuf,
+    metadata: Option<&Metadata>,
+) -> Option<ChangedFileKind> {
     if !path.starts_with(&config.artifact_directory.absolute_path) {
         if path.starts_with(&config.project_root) {
-            if path.is_file() {
+            if metadata.is_some_and(Metadata::is_file) {
                 // Ignore files that cannot contain iso literals (for example vim's
                 // `.Foo.tsx.swp`), instead of failing to read them as UTF-8.
                 if !is_javascript_source_file(path) {
@@ -304,7 +302,6 @@ pub fn create_debounced_file_watcher(
 #[derive(Debug, Clone)]
 pub enum SourceEventKind {
     CreateOrModify(PathBuf),
-    Rename((PathBuf, PathBuf)),
     Remove(PathBuf),
 }
 
