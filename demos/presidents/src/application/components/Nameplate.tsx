@@ -27,13 +27,8 @@ export const Nameplate = iso(`
           Assassination => {
             assassin
           }
-          ReportedPneumonia => {
-          }
-          Gastroenteritis => {
-          }
-          HeartAttack => {
-          }
-          CerebralHemorrhage => {
+          Medical => {
+            reason
           }
         }
       }
@@ -58,14 +53,8 @@ export const Nameplate = iso(`
         switch (reason.kind) {
           case 'DeathReason.Assassination':
             return note(`Assassinated by ${reason.value.assassin}`);
-          case 'DeathReason.ReportedPneumonia':
-            return note('His doctors diagnosed pneumonia');
-          case 'DeathReason.Gastroenteritis':
-            return note('His doctors diagnosed acute gastroenteritis');
-          case 'DeathReason.HeartAttack':
-            return note('Likely a heart attack');
-          case 'DeathReason.CerebralHemorrhage':
-            return note('Cerebral hemorrhage');
+          case 'DeathReason.Medical':
+            return note(reason.value.reason);
         }
       }
       case 'TermEnd.Resigned':

@@ -10,6 +10,7 @@ import type { Assassination__assassin__param } from './Assassination/fields/assa
 import type { Death__date__param } from './Death/fields/date/param_type';
 import type { Death__reason__param } from './Death/fields/reason/param_type';
 import type { Death__successorName__param } from './Death/fields/successorName/param_type';
+import type { Medical__reason__param } from './Medical/fields/reason/param_type';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
@@ -90,6 +91,11 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Death.successorName', T>,
 ): <F extends (input: Death__successorName__param) => ConstructedField<Name>>(
+  field: F,
+) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Medical.reason', T>,
+): <F extends (input: Medical__reason__param) => ConstructedField<string>>(
   field: F,
 ) => F;
 export function iso<T>(

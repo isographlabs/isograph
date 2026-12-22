@@ -39,14 +39,8 @@ struct Death {
 enum DeathReason {
   Assassination(Assassination)
   "For Lincoln, the assassin was John Wilkes Booth."
-  ReportedPneumonia
-  "Harrison’s doctors diagnosed pneumonia. Later researchers dispute the diagnosis."
-  Gastroenteritis
-  "Taylor’s doctors diagnosed acute gastroenteritis. The exact cause remains uncertain."
-  HeartAttack
-  "Doctors who reviewed Harding’s records later suspect a heart attack."
-  CerebralHemorrhage
-  "Roosevelt died at Warm Springs, Georgia, in April 1945."
+  Medical(Medical)
+  "Harrison’s doctors diagnosed pneumonia, but the diagnosis is disputed."
 }
 "Why the president died in office."
 
@@ -54,6 +48,11 @@ struct Assassination {
   assassin: Name
 }
 "Four presidents in the collection were assassinated."
+
+struct Medical {
+  reason: String
+}
+"The recorded or suspected cause of death."
 
 struct Resignation {
   effectiveDate: String

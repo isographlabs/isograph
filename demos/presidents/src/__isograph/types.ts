@@ -17,17 +17,13 @@ export type DeathReason = {
   readonly kind: 'DeathReason.Assassination';
   readonly value: Assassination;
 } | {
-  readonly kind: 'DeathReason.CerebralHemorrhage';
-  readonly value: null;
-} | {
-  readonly kind: 'DeathReason.Gastroenteritis';
-  readonly value: null;
-} | {
-  readonly kind: 'DeathReason.HeartAttack';
-  readonly value: null;
-} | {
-  readonly kind: 'DeathReason.ReportedPneumonia';
-  readonly value: null;
+  readonly kind: 'DeathReason.Medical';
+  readonly value: Medical;
+};
+export type Medical = {
+  readonly reason: string;
+} & {
+  readonly [nominal]: readonly ['Medical'];
 };
 export type Name = string & {
   readonly [nominal]: readonly ['Name'];

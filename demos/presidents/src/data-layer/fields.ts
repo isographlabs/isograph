@@ -115,6 +115,14 @@ export const assassin = iso(`
   return applyDirectly(self.assassin, self.assassin);
 });
 
+export const medicalReason = iso(`
+  field Medical.reason to String
+  "Harding’s cause of death appears as “Likely a heart attack”."
+`)(({ self }) => {
+  log('constructing', `Medical(${self.reason}).reason`);
+  return applyDirectly(self.reason, self.reason);
+});
+
 export const effectiveDate = iso(`
   field Resignation.effectiveDate to String
   "The resignation took effect the day after Nixon announced it."

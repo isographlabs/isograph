@@ -2,6 +2,7 @@ import type { Assassination__assassin__no_selection_set } from '../../../Assassi
 import type { Death__date__no_selection_set } from '../../../Death/fields/date/output_type';
 import type { Death__reason__read } from '../../../Death/fields/reason/output_type';
 import type { Death__successorName__no_selection_set } from '../../../Death/fields/successorName/output_type';
+import type { Medical__reason__no_selection_set } from '../../../Medical/fields/reason/output_type';
 import type { Name__asString__read } from '../../../Name/fields/asString/output_type';
 import type { President__NameplateControls__output_type } from '../../../President/fields/NameplateControls/output_type';
 import type { President__name__read } from '../../../President/fields/name/output_type';
@@ -55,17 +56,12 @@ type Type0__Term = {
                   >;
                 };
               } | {
-                readonly kind: 'DeathReason.CerebralHemorrhage';
-                readonly value: null;
-              } | {
-                readonly kind: 'DeathReason.Gastroenteritis';
-                readonly value: null;
-              } | {
-                readonly kind: 'DeathReason.HeartAttack';
-                readonly value: null;
-              } | {
-                readonly kind: 'DeathReason.ReportedPneumonia';
-                readonly value: null;
+                readonly kind: 'DeathReason.Medical';
+                readonly value: {
+                  readonly reason: ReturnType<
+                    typeof Medical__reason__no_selection_set
+                  >;
+                };
               }
             >
           >;

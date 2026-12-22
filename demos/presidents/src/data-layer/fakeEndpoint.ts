@@ -4,6 +4,7 @@ import type {
   Assassination,
   Death,
   DeathReason,
+  Medical,
   Name,
   PresidentId,
   Resignation,
@@ -67,6 +68,13 @@ function assassination(assassin: string): DeathReason {
   return {
     kind: 'DeathReason.Assassination',
     value: brand<Assassination>({ assassin: brand<Name>(assassin) }),
+  };
+}
+
+function medical(reason: string): DeathReason {
+  return {
+    kind: 'DeathReason.Medical',
+    value: brand<Medical>({ reason }),
   };
 }
 
@@ -174,10 +182,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1841,
       end: 1841,
-      outcome: diedInOffice('April 4, 1841', 'John Tyler', {
-        kind: 'DeathReason.ReportedPneumonia',
-        value: null,
-      }),
+      outcome: diedInOffice(
+        'April 4, 1841',
+        'John Tyler',
+        medical('His doctors diagnosed pneumonia'),
+      ),
     },
     portraitUrl: harrison,
     portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
@@ -206,10 +215,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1849,
       end: 1850,
-      outcome: diedInOffice('July 9, 1850', 'Millard Fillmore', {
-        kind: 'DeathReason.Gastroenteritis',
-        value: null,
-      }),
+      outcome: diedInOffice(
+        'July 9, 1850',
+        'Millard Fillmore',
+        medical('His doctors diagnosed acute gastroenteritis'),
+      ),
     },
     portraitUrl: taylor,
     portraitCredit: 'Painted by Joseph Henry Bush in 1848',
@@ -367,10 +377,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1921,
       end: 1923,
-      outcome: diedInOffice('August 2, 1923', 'Calvin Coolidge', {
-        kind: 'DeathReason.HeartAttack',
-        value: null,
-      }),
+      outcome: diedInOffice(
+        'August 2, 1923',
+        'Calvin Coolidge',
+        medical('Likely a heart attack'),
+      ),
     },
     portraitUrl: harding,
     portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
@@ -398,10 +409,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     term: {
       start: 1933,
       end: 1945,
-      outcome: diedInOffice('April 12, 1945', 'Harry S. Truman', {
-        kind: 'DeathReason.CerebralHemorrhage',
-        value: null,
-      }),
+      outcome: diedInOffice(
+        'April 12, 1945',
+        'Harry S. Truman',
+        medical('Cerebral hemorrhage'),
+      ),
     },
     portraitUrl: franklinRoosevelt,
     portraitCredit: 'Painted by Douglas Chandor in 1945',
