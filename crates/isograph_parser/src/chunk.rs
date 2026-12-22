@@ -344,6 +344,7 @@ pub(crate) fn parse_stream<'a, P>(
                     if !matches!(
                         remaining.first().item,
                         ChunkContentItem::Group(ChunkedGroup { closing: None, .. })
+                            | ChunkContentItem::UnclosedAngle(_)
                     ) {
                         stream.cursor().report_error(
                             AstError::expected(
