@@ -9,10 +9,14 @@ export const Stepper = iso(`
   "The left and right arrow keys do the same thing as Previous and Next."
   {
     previous: neighbor(number, Neighbor.Predecessor) {
-      number
+      asSome {
+        number
+      }
     }
     next: neighbor(number, Neighbor.Successor) {
-      number
+      asSome {
+        number
+      }
     }
   }
 `)(({ data, parameters: [number] }) => {
@@ -22,7 +26,7 @@ export const Stepper = iso(`
       <div className="stepper">
         <Suspense fallback={<StepButton direction="previous" step={null} />}>
           <ReadPromiseWrapper wrapper={data.previous}>
-            {(previous) => (
+            {({ asSome: previous }) => (
               <StepButton
                 direction="previous"
                 step={previous == null ? null : () => onSelect(previous.number)}
@@ -33,7 +37,7 @@ export const Stepper = iso(`
         <span className="stepper-hint">or the ← and → keys</span>
         <Suspense fallback={<StepButton direction="next" step={null} />}>
           <ReadPromiseWrapper wrapper={data.next}>
-            {(next) => (
+            {({ asSome: next }) => (
               <StepButton
                 direction="next"
                 step={next == null ? null : () => onSelect(next.number)}

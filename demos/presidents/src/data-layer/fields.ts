@@ -6,7 +6,7 @@ import {
   type PromiseWrapper,
 } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { Name, President, Term } from '../__isograph/types';
+import type { Name, Option, President, Term } from '../__isograph/types';
 import { log } from '../log';
 import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord } from './promisedRecord';
@@ -68,18 +68,40 @@ export const uppercase = iso(`
   return applyDirectly(uppercased, uppercased);
 });
 
+export const asSome = iso(`
+  field Option<President>.asSome to President
+  "Only a successful lookup has a president to select fields on."
+`)(({ self }) => {
+  const president = self.value;
+  log('constructing', `Option(${president?.number ?? 'None'}).asSome`);
+  return {
+    noSelectionSet: () => president,
+    mergedSelectionSet: <C>(
+      construct: (record: President) => ItemCleanupPair<C>,
+    ): ItemCleanupPair<C | null> =>
+      president == null ? [null, () => {}] : construct(president),
+    readerSelectionSet: <C, T extends object>(
+      constructed: C | null,
+      read: (record: C) => T,
+    ) => (constructed == null ? null : read(constructed)),
+  };
+});
+
 function fetchPresident(
   url: string,
-): ItemCleanupPair<PromiseWrapper<President | null>> {
+): ItemCleanupPair<PromiseWrapper<Option<President>>> {
   const [wrapper, cancel] = fetchDisposable(url);
   return [
     mapPromiseWrapper(wrapper, (body) =>
       body == null
-        ? null
-        : brand<President>({
-            ...body,
-            name: brand<Name>(body.name),
-            term: brand<Term>(body.term),
+        ? brand<Option<President>>({ kind: 'Option.None', value: null })
+        : brand<Option<President>>({
+            kind: 'Option.Some',
+            value: brand<President>({
+              ...body,
+              name: brand<Name>(body.name),
+              term: brand<Term>(body.term),
+            }),
           }),
     ),
     cancel,
@@ -87,8 +109,8 @@ function fetchPresident(
 }
 
 export const president = iso(`
-  field Root.president(number: Number) to President @disposable
-  "The demo ends with Nixon (37). Looking up 38 returns null."
+  field Root.president(number: Number) to Option<President> @disposable
+  "The demo ends with Nixon (37). Looking up 38 returns None."
 `)(({ parameters: [number] }) => {
   const subject = `Root.president(${number})`;
   log('constructing', subject);
@@ -103,8 +125,11 @@ export const president = iso(`
 });
 
 export const neighbor = iso(`
-  field Root.neighbor(number: Number, side: Neighbor) to President @disposable
-  "The demo returns null before Washington and after Nixon."
+  field Root.neighbor(
+    number: Number
+    side: Neighbor
+  ) to Option<President> @disposable
+  "The demo returns None before Washington and after Nixon."
 `)(({ parameters: [number, side] }) => {
   const subject = `Root.neighbor(${number}, ${side.kind})`;
   log('constructing', subject);
@@ -121,8 +146,8 @@ export const neighbor = iso(`
 });
 
 export const predecessor = iso(`
-  field President.predecessor to President @disposable
-  "Washington has no predecessor, so the lookup returns null."
+  field President.predecessor to Option<President> @disposable
+  "Washington has no predecessor, so the lookup returns None."
   {
     number
   }

@@ -10,7 +10,7 @@ import {
   predecessor as President__predecessor__resolver,
   term as President__term__resolver,
 } from '../../../data-layer/fields';
-import President__record_plan__9a2377e193abafd8 from './9a2377e193abafd8';
+import Option__record_plan__4e702f6e8a8631cb from '../../Option/record_plans/4e702f6e8a8631cb';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -108,7 +108,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       selectedWithoutSelectionSet: false,
-      nested: President__record_plan__9a2377e193abafd8,
+      nested: Option__record_plan__4e702f6e8a8631cb,
     },
     {
       kind: 'ConstructOpaqueField',

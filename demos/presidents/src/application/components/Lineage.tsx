@@ -14,7 +14,9 @@ export const Lineage = iso(`
   {
     Card
     predecessor {
-      Lineage
+      asSome {
+        Lineage
+      }
     }
   }
 `)(({ data, self }): Component<SelectProps> => {
@@ -27,7 +29,7 @@ export const Lineage = iso(`
         </li>
         <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
           <ReadPromiseWrapper wrapper={data.predecessor}>
-            {(predecessor) =>
+            {({ asSome: predecessor }) =>
               predecessor == null ? (
                 <li className="lineage-end">
                   <NoPredecessor />

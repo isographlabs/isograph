@@ -7,6 +7,7 @@ import type {
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
+import type { Option__asSome$President__param } from './Option/fields/asSome$President/param_type';
 import type { President__Card__param } from './President/fields/Card/param_type';
 import type { President__Lineage__param } from './President/fields/Lineage/param_type';
 import type { President__Nameplate__param } from './President/fields/Nameplate/param_type';
@@ -28,7 +29,7 @@ import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__president__param } from './Root/fields/president/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
-import type { Name, President, Term } from './types';
+import type { Name, Option, President, Term } from './types';
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
@@ -52,6 +53,13 @@ export function iso<T>(
 ): <F extends (input: Name__asString__param) => ConstructedField<string>>(
   field: F,
 ) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Option<President>.asSome', T>,
+): <
+  F extends (
+    input: Option__asSome$President__param,
+  ) => ConstructedField<President>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Card', T>,
 ): IdentityWithInput<President__Card__param>;
@@ -94,7 +102,7 @@ export function iso<T>(
 ): <
   F extends (
     input: President__predecessor__param,
-  ) => ItemCleanupPair<ConstructedField<President>>,
+  ) => ItemCleanupPair<ConstructedField<Option<President>>>,
 >(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.term', T>,
@@ -118,14 +126,14 @@ export function iso<T>(
 ): <
   F extends (
     input: Root__neighbor__param,
-  ) => ItemCleanupPair<ConstructedField<President>>,
+  ) => ItemCleanupPair<ConstructedField<Option<President>>>,
 >(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
 ): <
   F extends (
     input: Root__president__param,
-  ) => ItemCleanupPair<ConstructedField<President>>,
+  ) => ItemCleanupPair<ConstructedField<Option<President>>>,
 >(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,

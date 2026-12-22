@@ -1,7 +1,7 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../../../application/pages/MountRushmorePage';
 import { president as Root__president__resolver } from '../../../../data-layer/fields';
-import President__record_plan__423ee615b9c8c836 from '../../../President/record_plans/423ee615b9c8c836';
+import Option__record_plan__43d91eee760d7b74 from '../../../Option/record_plans/43d91eee760d7b74';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
@@ -16,7 +16,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__423ee615b9c8c836,
+    nested: Option__record_plan__43d91eee760d7b74,
   },
   {
     kind: 'ConstructDisposableField',
@@ -29,7 +29,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__423ee615b9c8c836,
+    nested: Option__record_plan__43d91eee760d7b74,
   },
   {
     kind: 'ConstructDisposableField',
@@ -42,7 +42,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__423ee615b9c8c836,
+    nested: Option__record_plan__43d91eee760d7b74,
   },
   {
     kind: 'ConstructDisposableField',
@@ -55,7 +55,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__423ee615b9c8c836,
+    nested: Option__record_plan__43d91eee760d7b74,
   },
   {
     kind: 'ConstructOpaqueField',

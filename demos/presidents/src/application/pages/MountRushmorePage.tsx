@@ -9,16 +9,24 @@ export const MountRushmorePage = iso(`
   "Each of the four portraits appears as soon as its request finishes."
   {
     washington: president(1) {
-      Card
+      asSome {
+        Card
+      }
     }
     jefferson: president(3) {
-      Card
+      asSome {
+        Card
+      }
     }
     roosevelt: president(26) {
-      Card
+      asSome {
+        Card
+      }
     }
     lincoln: president(16) {
-      Card
+      asSome {
+        Card
+      }
     }
   }
 `)(({ data }) => {
@@ -41,7 +49,7 @@ export const MountRushmorePage = iso(`
                   fallback={<span className="face-pending">Loading…</span>}
                 >
                   <ReadPromiseWrapper wrapper={face}>
-                    {(president) =>
+                    {({ asSome: president }) =>
                       president == null ? (
                         <span className="face-pending">No such president.</span>
                       ) : (

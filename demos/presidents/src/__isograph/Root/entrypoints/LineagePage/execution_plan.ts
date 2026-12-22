@@ -1,7 +1,7 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { LineagePage as Root__LineagePage__resolver } from '../../../../application/pages/LineagePage';
 import { president as Root__president__resolver } from '../../../../data-layer/fields';
-import President__record_plan__033f0937453fa9ec from '../../../President/record_plans/033f0937453fa9ec';
+import Option__record_plan__249a7f97a57ce0e8 from '../../../Option/record_plans/249a7f97a57ce0e8';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
@@ -16,7 +16,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__033f0937453fa9ec,
+    nested: Option__record_plan__249a7f97a57ce0e8,
   },
   {
     kind: 'ConstructOpaqueField',
