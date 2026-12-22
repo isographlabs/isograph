@@ -16,11 +16,21 @@ iso(`
 `);
 
 iso(`
+  struct TermNumber(Number)
+  "Cleveland served as both the 22nd and the 24th president."
+`);
+
+iso(`
+  struct Year(Number)
+  "A calendar year, such as 1789."
+`);
+
+iso(`
   struct Term {
-    number: Number
+    number: TermNumber
     president: President
-    start: Number
-    end: Number
+    start: Year
+    end: Year
   }
   "A term covers one continuous stretch in office, even across elections."
 `);

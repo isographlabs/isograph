@@ -1,1 +1,3 @@
-export type Root__GalleryPage__parameters = readonly [number: number];
+import type { TermNumber } from '../../../types';
+
+export type Root__GalleryPage__parameters = readonly [number: TermNumber];

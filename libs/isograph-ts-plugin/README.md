@@ -4,7 +4,7 @@ In the Presidents demo, Zed combines reference locations from two independent se
 
 In [GalleryPage.tsx](../../demos/presidents/src/application/pages/GalleryPage.tsx), place the cursor on `number` in `term(number)`.
 
-- For Find All References, Isograph returns four uses and, when requested, the declaration in `Root.GalleryPage(number: Number)`. The plugin returns an empty list from TypeScript’s `findReferences` so the entire template does not appear as an extra match.
+- For Find All References, Isograph returns four uses and, when requested, the declaration in `Root.GalleryPage(number: TermNumber)`. The plugin returns an empty list from TypeScript’s `findReferences` so the entire template does not appear as an extra match.
 - For cursor highlighting, the plugin uses TypeScript’s scanner to return just `number` from `getDocumentHighlights`. Whitespace and commas get no highlight.
 
 The `number` in the TypeScript callback below the literal is a separate binding. TypeScript handles its references and highlights as usual. Isograph’s Rust server supplies the semantic tokens that color the literal, even when the cursor is elsewhere.

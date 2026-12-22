@@ -37,7 +37,7 @@ import type { Term__number__param } from './Term/fields/number/param_type';
 import type { Term__predecessor__param } from './Term/fields/predecessor/param_type';
 import type { Term__president__param } from './Term/fields/president/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
-import type { Name, Option, President, Term } from './types';
+import type { Name, Option, President, Term, TermNumber } from './types';
 
 type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
 export function iso<T>(
@@ -151,7 +151,7 @@ export function iso<T>(
 ): IdentityWithInput<Term__Nameplate__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Term.number', T>,
-): <F extends (input: Term__number__param) => ConstructedField<number>>(
+): <F extends (input: Term__number__param) => ConstructedField<TermNumber>>(
   field: F,
 ) => F;
 export function iso<T>(
@@ -177,7 +177,13 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct President', T>,
 ): void;
 export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'struct TermNumber', T>,
+): void;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct Term', T>,
+): void;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'struct Year', T>,
 ): void;
 export function iso(_literal: string): never {
   throw new Error(

@@ -7,7 +7,7 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(number: Number)
+  field Root.GalleryPage(number: TermNumber)
   "The previous and next presidents flank the selected portrait."
   {
     term(number) {

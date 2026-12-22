@@ -1,1 +1,3 @@
-export type Root__Stepper__parameters = readonly [number: number];
+import type { TermNumber } from '../../../types';
+
+export type Root__Stepper__parameters = readonly [number: TermNumber];

@@ -5,7 +5,7 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const LineagePage = iso(`
-  field Root.LineagePage(number: Number)
+  field Root.LineagePage(number: TermNumber)
   "The list starts with the selected president and ends with Washington."
   {
     term(number) {

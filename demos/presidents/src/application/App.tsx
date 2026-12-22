@@ -1,12 +1,14 @@
 import { Suspense, useEffect, useState } from 'react';
+import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
+import type { TermNumber } from '../__isograph/types';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
 
 type Route =
-  | { readonly kind: 'Gallery'; readonly number: number }
-  | { readonly kind: 'Lineage'; readonly number: number }
+  | { readonly kind: 'Gallery'; readonly number: TermNumber }
+  | { readonly kind: 'Lineage'; readonly number: TermNumber }
   | { readonly kind: 'MountRushmore' }
   | { readonly kind: 'Favorites' };
 
@@ -45,7 +47,7 @@ function describe(route: Route): string {
   }
 }
 
-const initialNumber = 3;
+const initialNumber = brand<TermNumber>(3);
 
 const initialRoute: Route = { kind: 'Gallery', number: initialNumber };
 
@@ -85,7 +87,7 @@ function routeOf(hash: string): Route {
       }
       const parsed = Number(number);
       return Number.isSafeInteger(parsed)
-        ? { kind, number: parsed }
+        ? { kind, number: brand<TermNumber>(parsed) }
         : initialRoute;
     }
     case 'MountRushmore':

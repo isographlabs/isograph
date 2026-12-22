@@ -8,22 +8,22 @@ export const MountRushmorePage = iso(`
   field Root.MountRushmorePage
   "Each of the four portraits appears as soon as its request finishes."
   {
-    washington: term(1) {
+    washington: term(TermNumber(1)) {
       as Some {
         Card
       }
     }
-    jefferson: term(3) {
+    jefferson: term(TermNumber(3)) {
       as Some {
         Card
       }
     }
-    roosevelt: term(26) {
+    roosevelt: term(TermNumber(26)) {
       as Some {
         Card
       }
     }
-    lincoln: term(16) {
+    lincoln: term(TermNumber(16)) {
       as Some {
         Card
       }

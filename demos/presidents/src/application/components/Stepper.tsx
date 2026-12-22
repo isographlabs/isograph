@@ -5,7 +5,7 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
-  field Root.Stepper(number: Number)
+  field Root.Stepper(number: TermNumber)
   "The left and right arrow keys do the same thing as Previous and Next."
   {
     previous: neighbor(number, Neighbor.Predecessor) {

@@ -7,7 +7,14 @@ import {
   type PromiseWrapper,
 } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { Name, Option, President, Term } from '../__isograph/types';
+import type {
+  Name,
+  Option,
+  President,
+  Term,
+  TermNumber,
+  Year,
+} from '../__isograph/types';
 import { log } from '../log';
 import { favorite } from '../storage';
 import {
@@ -36,7 +43,7 @@ export const zoom = iso(`
 });
 
 export const number = iso(`
-  field Term.number to Number
+  field Term.number to TermNumber
   "Washington is 1. The two Cleveland presidencies are 22 and 24."
 `)(({ self }) => {
   log('constructing', `Term(${self.number}).number`);
@@ -103,8 +110,9 @@ export const uppercase = iso(`
 
 function termFromResponse(body: FakePresident): Term {
   return brand<Term>({
-    number: body.number,
-    ...body.term,
+    number: brand<TermNumber>(body.number),
+    start: brand<Year>(body.term.start),
+    end: brand<Year>(body.term.end),
     president: brand<President>({
       id: body.id,
       name: brand<Name>(body.name),
@@ -150,7 +158,7 @@ export const terms = iso(`
 });
 
 export const term = iso(`
-  field Root.term(number: Number) to Option<Term> @disposable
+  field Root.term(number: TermNumber) to Option<Term> @disposable
   "The demo ends with Nixon (37). Looking up 38 returns None."
 `)(({ parameters: [number] }) => {
   const subject = `Root.term(${number})`;
@@ -167,7 +175,7 @@ export const term = iso(`
 
 export const neighbor = iso(`
   field Root.neighbor(
-    number: Number
+    number: TermNumber
     side: Neighbor
   ) to Option<Term> @disposable
   "The demo returns None before Washington and after Nixon."

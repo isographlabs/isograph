@@ -50,10 +50,16 @@ export type Result<$T, E> =
   };
 export type Root = typeof Root__entity;
 export type Term = {
-  readonly end: number;
-  readonly number: number;
+  readonly end: Year;
+  readonly number: TermNumber;
   readonly president: President;
-  readonly start: number;
+  readonly start: Year;
 } & {
   readonly [nominal]: readonly ['Term'];
+};
+export type TermNumber = number & {
+  readonly [nominal]: readonly ['TermNumber'];
+};
+export type Year = number & {
+  readonly [nominal]: readonly ['Year'];
 };
