@@ -48,12 +48,14 @@ pub fn field_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<FieldDeclaration<LiteralContextOf<TProfile>>> {
-    field_literal(db, client, field).map(|source| FieldDeclaration {
+    let source = field_literal(db, client, field)?;
+    FieldDeclaration {
         path: source.path,
         literal_start: source.extraction.iso_literal_start_index,
-        context: source.extraction.context.clone(),
+        context: source.extraction.context.clone()?,
         declaration: source.item.clone(),
-    })
+    }
+    .wrap_some()
 }
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(

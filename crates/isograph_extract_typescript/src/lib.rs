@@ -77,7 +77,8 @@ impl HostLanguage for TypeScriptHostLanguage {
                             Some(_) => AssociatedJsFunction::Present,
                             None => AssociatedJsFunction::Absent,
                         },
-                    },
+                    }
+                    .wrap_some(),
                 }
                 .wrap_some()
             })
@@ -109,8 +110,11 @@ impl HostLanguage for TypeScriptHostLanguage {
         extraction: &IsoLiteralExtraction<Self>,
         parsed: &ParsedIsoLiteral,
     ) -> Vec<WithFileSpan<TypeScriptHostError>> {
+        let Some(context) = extraction.context else {
+            return Vec::new();
+        };
         let span = extraction.span();
-        let missing_parentheses = match extraction.context.call {
+        let missing_parentheses = match context.call {
             IsoCall::TaggedTemplate => {
                 WithFileSpan::new(TypeScriptHostError::MissingParentheses, span).wrap_some()
             }
@@ -122,7 +126,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                 LiteralSpan(name).in_file(extraction.iso_literal_start_index),
             )
         };
-        let unless_exported = |error, name| match extraction.context.const_export_name {
+        let unless_exported = |error, name| match context.const_export_name {
             None => at(error, name).wrap_some(),
             Some(_) => None,
         };
@@ -136,7 +140,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                     },
                     selectable.name.location,
                 ));
-                if let AssociatedJsFunction::Absent = extraction.context.associated_js_function {
+                if let AssociatedJsFunction::Absent = context.associated_js_function {
                     errors.push(WithFileSpan::new(
                         TypeScriptHostError::MissingAssociatedFunction,
                         span,
@@ -178,6 +182,11 @@ fn validate_selections(set: &SelectionSet, report: &mut impl FnMut(TypeScriptHos
 
 fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
     parse.item.item.item.reference()
+}
+
+#[cfg(test)]
+fn context(extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>) -> TypeScriptLiteralContext {
+    extraction.context.expect("the fixture embeds an iso call")
 }
 
 #[cfg(test)]
@@ -224,7 +233,7 @@ mod tests {
             IsoLiteralStartIndex(start)
         );
         assert_eq!(
-            extracted[0].context,
+            super::context(&extracted[0]),
             TypeScriptLiteralContext {
                 const_export_name: interned_export("fullName").wrap_some(),
                 call: IsoCall::FunctionCall,
@@ -243,11 +252,11 @@ mod tests {
         let source = "iso(`entrypoint Query.HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].context.const_export_name, None);
+        assert_eq!(super::context(&extracted[0]).const_export_name, None);
         assert_eq!(extracted[0].iso_literal_text, "entrypoint Query.HomeRoute");
-        assert_eq!(extracted[0].context.call, IsoCall::FunctionCall);
+        assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
         assert_eq!(
-            extracted[0].context.associated_js_function,
+            super::context(&extracted[0]).associated_js_function,
             AssociatedJsFunction::Absent
         );
         assert_eq!(
@@ -262,9 +271,9 @@ mod tests {
         let source = "iso`entrypoint Query.HomeRoute`";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].context.call, IsoCall::TaggedTemplate);
+        assert_eq!(super::context(&extracted[0]).call, IsoCall::TaggedTemplate);
         assert_eq!(
-            extracted[0].context.associated_js_function,
+            super::context(&extracted[0]).associated_js_function,
             AssociatedJsFunction::Absent
         );
         assert_eq!(extracted[0].iso_literal_text, "entrypoint Query.HomeRoute");
@@ -284,7 +293,7 @@ export const Bar = iso(`field Pet.bar { id }`)(";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(
-            extracted[0].context.const_export_name,
+            super::context(&extracted[0]).const_export_name,
             interned_export("Bar").wrap_some()
         );
         assert_eq!(extracted[0].iso_literal_text, "field Pet.bar { id }");
@@ -298,10 +307,10 @@ iso(`entrypoint Query.HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 2);
         assert_eq!(
-            extracted[0].context.const_export_name,
+            super::context(&extracted[0]).const_export_name,
             interned_export("fullName").wrap_some()
         );
-        assert_eq!(extracted[1].context.const_export_name, None);
+        assert_eq!(super::context(&extracted[1]).const_export_name, None);
         assert_eq!(extracted[1].iso_literal_text, "entrypoint Query.HomeRoute");
     }
 
@@ -320,20 +329,20 @@ export const HomeRoute = iso(`
         let extracted = extract(source);
         assert_eq!(extracted.len(), 2);
         assert_eq!(
-            extracted[0].context.const_export_name,
+            super::context(&extracted[0]).const_export_name,
             interned_export("HomeRoute").wrap_some()
         );
         assert_eq!(
-            extracted[0].context.associated_js_function,
+            super::context(&extracted[0]).associated_js_function,
             AssociatedJsFunction::Present
         );
-        assert_eq!(extracted[1].context.const_export_name, None);
+        assert_eq!(super::context(&extracted[1]).const_export_name, None);
         assert_eq!(
             extracted[1].iso_literal_text,
             "entrypoint Query.PetFavoritePhrase"
         );
         assert_eq!(
-            extracted[1].context.associated_js_function,
+            super::context(&extracted[1]).associated_js_function,
             AssociatedJsFunction::Absent
         );
     }
@@ -348,7 +357,7 @@ export const HomeRoute = iso(`
         let source = "const Foo = iso(`entrypoint Query.HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].context.const_export_name, None);
+        assert_eq!(super::context(&extracted[0]).const_export_name, None);
     }
 
     #[test]
@@ -356,7 +365,7 @@ export const HomeRoute = iso(`
         let source = "export const Foo  = iso(`entrypoint Query.HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].context.const_export_name, None);
+        assert_eq!(super::context(&extracted[0]).const_export_name, None);
     }
 
     #[test]
@@ -364,7 +373,7 @@ export const HomeRoute = iso(`
         let source = "export const Foo =iso(`entrypoint Query.HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].context.const_export_name, None);
+        assert_eq!(super::context(&extracted[0]).const_export_name, None);
     }
 
     #[test]
@@ -373,7 +382,7 @@ export const HomeRoute = iso(`
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(extracted[0].iso_literal_text, "entrypoint Query.HomeRoute");
-        assert_eq!(extracted[0].context.call, IsoCall::FunctionCall);
+        assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
     }
 
     #[test]
@@ -381,9 +390,9 @@ export const HomeRoute = iso(`
         let source = "iso(`entrypoint Query.HomeRoute`";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].context.call, IsoCall::FunctionCall);
+        assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
         assert_eq!(
-            extracted[0].context.associated_js_function,
+            super::context(&extracted[0]).associated_js_function,
             AssociatedJsFunction::Absent
         );
     }
@@ -576,7 +585,7 @@ mod memo_tests {
             IsoLiteralStartIndex(start)
         );
         assert_eq!(
-            extracted[0].context,
+            super::context(&extracted[0]),
             TypeScriptLiteralContext {
                 const_export_name: interned_export("fullName").wrap_some(),
                 call: IsoCall::FunctionCall,
@@ -633,7 +642,7 @@ iso(`entrypoint Query.HomeRoute`)";
             .expect("the test interned this path");
         assert_eq!(extracted.len(), 1);
         assert_eq!(extracted[0].iso_literal_text, "entrypoint Query.HomeRoute");
-        assert!(extracted[0].context.const_export_name.is_none());
+        assert!(super::context(&extracted[0]).const_export_name.is_none());
     }
 
     #[test]
@@ -1177,8 +1186,8 @@ iso(`entrypoint Query.HomeRoute`)";
             .clone();
         assert_ne!(extract_before, extract_after);
         assert_ne!(
-            extract_before[0].context.const_export_name,
-            extract_after[0].context.const_export_name
+            super::context(&extract_before[0]).const_export_name,
+            super::context(&extract_after[0]).const_export_name
         );
         assert_ne!(before, after);
         assert_eq!(
