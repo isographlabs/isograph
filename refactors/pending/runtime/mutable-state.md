@@ -1,105 +1,166 @@
 # Field getters and setters
 
-## What does the user write?
+Clicking Favorite on the nameplate adds a medal to the portrait. The favorite survives a reload. Clicking the portrait zooms in and updates the magnification on the nameplate. Reopening the gallery resets the zoom.
 
-A component selects `Photo.review`, reads `useValue(review)` during render and calls `review.set('keep')` on click. Outside React, `review.get()` reads the decision.
+## What does the app write?
+
+The app calls `createLocalStorage()` once at startup. All pages share one browser listener. The app removes it on unmount.
 
 ```ts
-// from src/review.ts
-import { iso } from './__isograph/iso';
-import { createLocalStorage } from './storage';
+// from demos/presidents/src/storage.ts
+import { createLocalStorage } from '@isograph/runtime';
 
-export const storage = iso(`field Album.storage @disposable`)(createLocalStorage);
-
-export const review = iso(`field Photo.review`)(
-  ({ self }) => self.storage.storedValue(`review:${self.row.id}`, 'unreviewed'),
-);
+export const [createStoredValue, disposeStorage] = createLocalStorage();
 ```
 
-## What does Isograph do?
-
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. In i2 the [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L208-L316) constructs `Photo.review` once per photo record and passes the result to both readers. When the source signals a change, React reads the value again without rerunning the field.
-
-## What needs to be implemented?
-
-The core package defines `Value<T>`. Until the value changes, repeated calls to `get()` must return [the same value under `Object.is`](https://react.dev/reference/react/useSyncExternalStore). An object update replaces the object.
-
-```ts
-// from src/value.ts
-export type Value<T> = {
-  readonly get: () => T;
-  readonly set: (next: T) => void;
-  readonly subscribe: (notify: () => void) => () => void;
-};
+```tsx
+// from demos/presidents/src/application/App.tsx
+  useEffect(() => disposeStorage, []);
 ```
 
-The React package needs one hook. React unsubscribes when the component unmounts or switches to another value.
+The fields choose where each value lives. The demo uses the president’s name as the key so both Cleveland portraits share one favorite.
 
 ```ts
-// from src/useValue.ts
+// from demos/presidents/src/data-layer/fields.ts
+export const isFavorite = iso(`
+  field President.isFavorite
+  "Both terms of the same president share one favorite."
+`)(({ self }) => {
+  log('constructing', `President(${self.number}).isFavorite`);
+  return createStoredValue(`presidents:favorite:${self.name}`, 'false');
+});
+
+export const zoom = iso(`
+  field President.zoom
+  "Reopening the portrait restores its original size."
+`)(({ self }) => {
+  log('constructing', `President(${self.number}).zoom`);
+  return createValue<1 | 2>(1);
+});
+```
+
+`Nameplate` selects `NameplateControls`, which reads both fields. `ZoomablePortrait` selects `zoom` and `Portrait`. The portrait reads `isFavorite` so cards can show the medal without subscribing to zoom.
+
+```tsx
+// from demos/presidents/src/application/components/NameplateControls.tsx
+    const favorite = useValue(data.isFavorite) === 'true';
+    const zoom = useValue(data.zoom);
+```
+
+The Favorite button calls `data.isFavorite.set(favorite ? 'false' : 'true')`. Reset zoom calls `data.zoom.set(1)`. Outside React, `data.zoom.get()` reads the current magnification.
+
+## How do both components update?
+
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. In i2 the [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L237-L308) constructs each field once per record and passes the same value to both readers. Each component subscribes independently. React reads the value again when the field signals a change.
+
+```ts
+// from libs/isograph-react/src/index.ts
 import { useSyncExternalStore } from 'react';
-import type { Value } from './value';
+import type { Value } from '@isograph/runtime';
 
 export function useValue<T>(value: Value<T>): T {
   return useSyncExternalStore(value.subscribe, value.get);
 }
 ```
 
-With [Pico](../../../libs/pico-js/docs/contracts.md#L40-L49), a component could subscribe to `decision === 'keep'`. Changing `'unreviewed'` to `'reject'` leaves that result `false`, so Pico can skip the callback. The source still has to report changes to Pico.
+<details>
+<summary>How does the runtime keep zoom in memory?</summary>
 
-## How does the app implement a persistent value?
-
-`createLocalStorage()` returns a storage adapter and a cleanup function. The app creates one adapter per entrypoint and passes it to each record that needs storage. The adapter owns one browser listener and a set of callbacks per key.
-
-`storedValue(key, initial)` reads the string from local storage on each `get()`. A missing key returns `initial` without writing it. Structured data can be parsed after the read. Parsing an object on every `get()` would break React’s snapshot identity check.
-
-The [browser excludes the window that wrote the value](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event). After a successful write, `set` calls `notify(key)` in that window. In other windows, the browser’s `storage` event calls the same function. Both tell readers to call `get()` again. A direct `localStorage.setItem` outside this API skips the local notification.
+The field owns the current value and its subscribers. Reopening the gallery creates a new field.
 
 ```ts
-// from src/storage.ts
+// from libs/isograph-runtime/src/value.ts
+export type Value<T> = {
+  readonly get: () => T;
+  readonly set: (next: T) => void;
+  readonly subscribe: (notify: () => void) => () => void;
+};
+
+export function createValue<T>(initial: T): Value<T> {
+  let current = initial;
+  const listeners = new Set<() => void>();
+
+  return {
+    get: () => current,
+    set(next) {
+      if (Object.is(current, next)) return;
+      current = next;
+      [...listeners].forEach((notify) => notify());
+    },
+    subscribe(notify) {
+      const listener = () => {
+        if (listeners.has(listener)) notify();
+      };
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+```
+
+</details>
+
+<details>
+<summary>How does the runtime store a favorite?</summary>
+
+`get()` reads directly from local storage. A missing key returns the initial string. The [browser sends storage events to other windows](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event), so `set()` also notifies readers in the writing window after a successful write. A direct call to `localStorage.setItem` skips that local notification.
+
+Each notification starts with the current subscribers. A reader can unsubscribe and subscribe again during a callback without getting called twice for the same write.
+
+```ts
+// from libs/isograph-runtime/src/storage.ts
 import type { Value } from './value';
 
 export function createLocalStorage() {
   const listeners = new Map<string, Set<() => void>>();
 
-  function notify(key: string) {
-    listeners.get(key)?.forEach(read => read());
+  function notify(key: string | null) {
+    const pending =
+      key == null
+        ? [...listeners.values()].flatMap((group) => [...group])
+        : [...(listeners.get(key) ?? [])];
+    pending.forEach((read) => read());
   }
 
   function onStorage(event: StorageEvent) {
-    if (event.storageArea !== localStorage) return;
-    if (event.key === null) listeners.forEach((_, key) => notify(key));
-    else notify(event.key);
+    if (event.storageArea === localStorage) notify(event.key);
   }
 
-  function storedValue(key: string, initial: string): Value<string> {
+  function createStoredValue(key: string, initial: string): Value<string> {
     const get = () => localStorage.getItem(key) ?? initial;
     return {
       get,
       set(next) {
         if (get() === next) return;
-        // setItem can throw. A failed write must leave subscribers alone.
         localStorage.setItem(key, next);
-        // The browser sends storage events only to other windows, so
-        // subscribers in this window need a direct notification.
+        // The writing window gets no storage event. Notify its readers only
+        // after setItem succeeds. A failed write leaves storage unchanged.
         notify(key);
       },
       subscribe(read) {
         const group = listeners.get(key) ?? new Set<() => void>();
         listeners.set(key, group);
-        group.add(read);
+        const listener = () => {
+          if (group.has(listener)) read();
+        };
+        group.add(listener);
         return () => {
-          group.delete(read);
-          if (group.size === 0) listeners.delete(key);
+          if (group.delete(listener) && group.size === 0) listeners.delete(key);
         };
       },
     };
   }
 
   window.addEventListener('storage', onStorage);
-  return [{ storedValue }, () => {
-    window.removeEventListener('storage', onStorage);
-    listeners.clear();
-  }] as const;
+  return [
+    createStoredValue,
+    () => {
+      window.removeEventListener('storage', onStorage);
+      listeners.forEach((group) => group.clear());
+      listeners.clear();
+    },
+  ] as const;
 }
 ```
+
+</details>
