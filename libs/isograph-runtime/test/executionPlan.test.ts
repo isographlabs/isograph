@@ -1744,6 +1744,39 @@ describe('executeEntrypoint', () => {
       expect(log).toEqual(before);
     });
 
+    const disposableName = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructDisposableOpaqueField',
+          field: disposableOpaque('name', ({ self }) => self),
+          args: [],
+          data: null,
+        },
+      ],
+      selectionSets: [[select('name', 0)]],
+    });
+
+    test('a failed reader releases its nested records before its field', () => {
+      const error = new Error('reader failed');
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructDisposableField',
+          field: disposable('user', () => ({
+            ...applyDirectly(null, null),
+            readerSelectionSet() {
+              throw error;
+            },
+          })),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: disposableName,
+        },
+      ];
+      expect(() => executeEntrypoint(plan, [], null)).toThrow(error);
+      expect(log).toEqual(['construct name', 'dispose name', 'dispose user']);
+    });
+
     test('what is constructed under a field is disposed before the field', () => {
       const plan: ExecutionPlan = [
         {
@@ -1755,17 +1788,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: () => ({
-            steps: [
-              {
-                kind: 'ConstructDisposableOpaqueField',
-                field: disposableOpaque('name', ({ self }) => self),
-                args: [],
-                data: null,
-              },
-            ],
-            selectionSets: [[select('name', 0)]],
-          }),
+          nested: disposableName,
         },
         {
           kind: 'ConstructDisposableOpaqueField',
@@ -1791,17 +1814,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: () => ({
-            steps: [
-              {
-                kind: 'ConstructDisposableOpaqueField',
-                field: disposableOpaque('name', ({ self }) => self),
-                args: [],
-                data: null,
-              },
-            ],
-            selectionSets: [[select('name', 0)]],
-          }),
+          nested: disposableName,
         },
       ];
       const [, cleanup] = executeEntrypoint(plan, [], null);
@@ -1816,17 +1829,7 @@ describe('executeEntrypoint', () => {
         args: [],
         data: null,
         selectedWithoutSelectionSet: false,
-        nested: () => ({
-          steps: [
-            {
-              kind: 'ConstructDisposableOpaqueField',
-              field: disposableOpaque('name', ({ self }) => self),
-              args: [],
-              data: null,
-            },
-          ],
-          selectionSets: [[select('name', 0)]],
-        }),
+        nested: disposableName,
       },
     ];
 

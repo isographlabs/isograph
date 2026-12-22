@@ -238,8 +238,23 @@ function runPlan(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<ReadonlyArray<unknown>> {
-  const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
+  const dispose = () => disposeInReverse(cleanups);
+  try {
+    return [constructValues(plan, variables, record, cleanups), dispose];
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}
+
+function constructValues(
+  plan: ExecutionPlan,
+  variables: Variables,
+  record: unknown,
+  mutableCleanups: Array<CleanupFn>,
+): ReadonlyArray<unknown> {
+  const values: Array<unknown> = [];
   for (const step of plan) {
     const input: FieldInput = {
       data: step.data == null ? null : selectionData(step.data, values),
@@ -255,13 +270,12 @@ function runPlan(
           values.push(constructedField.noSelectionSet());
         }
         if (step.nested != null) {
-          cleanups.push(
-            pushSelectionSetResults(
-              values,
-              constructedField,
-              step.nested,
-              variables,
-            ),
+          pushSelectionSetResults(
+            values,
+            mutableCleanups,
+            constructedField,
+            step.nested,
+            variables,
           );
         }
         break;
@@ -270,18 +284,17 @@ function runPlan(
         const [constructedField, cleanup] = (
           step.field as DisposableFieldFn<FieldInput, unknown>
         )(input);
-        cleanups.push(cleanup);
+        mutableCleanups.push(cleanup);
         if (step.selectedWithoutSelectionSet) {
           values.push(constructedField.noSelectionSet());
         }
         if (step.nested != null) {
-          cleanups.push(
-            pushSelectionSetResults(
-              values,
-              constructedField,
-              step.nested,
-              variables,
-            ),
+          pushSelectionSetResults(
+            values,
+            mutableCleanups,
+            constructedField,
+            step.nested,
+            variables,
           );
         }
         break;
@@ -294,35 +307,27 @@ function runPlan(
         const [value, cleanup] = (
           step.field as DisposableOpaqueFieldFn<FieldInput>
         )(input);
-        cleanups.push(cleanup);
+        mutableCleanups.push(cleanup);
         values.push(value);
         break;
       }
     }
   }
-  return [
-    values,
-    function dispose() {
-      disposeInReverse(cleanups);
-    },
-  ];
+  return values;
 }
 
-/**
- * Calls `mergedSelectionSet`, which constructs the selected fields on each
- * record that the field points to, and appends one result per selection set to
- * `mutableValues`. Returns the cleanup of the constructed fields.
- */
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
+  mutableCleanups: Array<CleanupFn>,
   constructedField: ConstructedField<unknown, unknown>,
   nested: () => NestedPlan,
   variables: Variables,
-): CleanupFn {
+): void {
   const { steps, selectionSets } = nested();
   const [constructed, disposeConstructed] = constructedField.mergedSelectionSet(
     (record) => runPlan(steps, variables, record),
   );
+  mutableCleanups.push(disposeConstructed);
   for (const selectionSet of selectionSets) {
     mutableValues.push(
       constructedField.readerSelectionSet(
@@ -333,7 +338,6 @@ function pushSelectionSetResults(
       ),
     );
   }
-  return disposeConstructed;
 }
 
 function selectionData(
