@@ -248,7 +248,7 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::{InvalidDeclarationError, PlanError, plan_errors_in_file};
+    use super::{AddressedPlanError, InvalidDeclarationError, PlanError, plan_errors_in_file};
     use crate::test_profile::{CLIENT, TestProfile, db_with};
     use crate::{
         CompilerError, FileSpan, IsographDb, ValidationError, compiler_errors_in_file, plan_errors,
@@ -311,6 +311,28 @@ mod tests {
             spans_in(db.reference(), "src/a.ts"),
             span_of(contents, "Second", 2).wrap_vec()
         );
+    }
+
+    #[test]
+    fn an_incomplete_directive_does_not_hide_a_self_selection() {
+        for contents in [
+            "iso(`field String.page { page @ }`) iso(`entrypoint String.page`)",
+            "iso(`field String.page { page }`) iso(`entrypoint String.page @`)",
+        ] {
+            let db = db_with(&[("src/a.ts", contents)]);
+            let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
+                .as_ref()
+                .expect("the fixture writes src/a.ts");
+            assert!(
+                matches!(
+                    errors.as_slice(),
+                    [parse, cycle] if matches!(parse.item, CompilerError::Parse(_))
+                        && matches!(cycle.item, CompilerError::Plan(AddressedPlanError::SelfSelection(_)))
+                        && cycle.location == span_of(contents, "page", 1)
+                ),
+                "{contents} produced {errors:?}"
+            );
+        }
     }
 
     #[test]

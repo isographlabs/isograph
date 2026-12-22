@@ -545,13 +545,6 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .item
                 .item
                 .reference();
-            if selection
-                .directive_set
-                .as_ref()
-                .is_some_and(|list| list.item.0.iter().any(Result::is_err))
-            {
-                return unparsed().wrap_err();
-            }
             let alias = selection.response_name().item.0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
                 entry.insert(reader_selection(db, client, scope, parent, selection)?);
