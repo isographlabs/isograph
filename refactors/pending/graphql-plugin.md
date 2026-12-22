@@ -6,7 +6,7 @@ I propose that the plugin provide `field Root.query to Query @disposable`. The e
 
 ## What gets sent?
 
-Suppose the schema has `Query.user(id: ID!): User!`, `Query.viewer: User!` and four fields on `User` called `id`, `name`, `greeting(locale: String!)` and `bio`. The plugin supplies those fields. The app defines `Card` and `Profile`.
+Suppose the schema has `Query.user(id: ID!): User!`, `Query.viewer: User!` and three fields on `User` called `id: ID!`, `name: String!` and `greeting(locale: String!): String!`. The plugin supplies those fields. The app defines `Card` and `Profile`.
 
 ```text
 // from src/Profile.tsx, the iso literals
@@ -21,7 +21,6 @@ field Root.Profile(id: ID, theme: String, locale: String) {
     person: user(id) {
       Card(locale, theme)
       english: greeting("en")
-      bio @loadable
     }
     heading: user(id) { name }
   }
@@ -65,11 +64,17 @@ fn compile_query<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<GeneratedResolver>
 ```
 
+The provider supplies its schema definitions and registers a resolver generator for `Root.query`. The host calls the registered generator when it emits a step with a nested plan. The core needs no GraphQL operation type. [i2 still needs a way for a provider to register those definitions](../../docs-website/docs/design-docs/mental-model.md#L72-L83).
+
 The input is the existing [merged record plan](../../crates/isograph_compiler/src/execution_plan.rs#L461-L497). The plugin looks up each `SelectableKey` in its schema. A local field like `Card` contributes no GraphQL field. Its dependencies already appear on that record.
 
-The plugin follows nested plans only through GraphQL links. It visits a shared plan under each link and reports a cycle on the current path. If a local resolver computes a different user, the plugin cannot infer how to fetch that user’s fields. A reader that needs missing server data there needs an explicit fetch.
+The plugin follows nested plans only through GraphQL links. It visits a shared plan under each link and reports a cycle on the current path. If a local resolver computes a different user, the plugin cannot infer how to fetch that user’s fields. The plugin reports an unsupported path if a selection there would read missing server data. The author can supply an explicit fetch field.
 
-The plugin returns a module that default-exports the resolver and a `variables` list containing just slots 0 and 2. The generator imports the resolver and writes those slots into the step’s private argument list. [The executor](../../libs/isograph-runtime/src/executionPlan.ts#L225-L269) passes `[id, locale]` as `parameters`. The resolver binds them to `$v0` and `$v2`. `Card` still receives `theme`.
+The schema gives each argument its GraphQL input type. The plugin groups variable uses by entrypoint slot and GraphQL input type. If one slot supplies two input types, the resolver binds two GraphQL variables from that slot using the respective encoders. It imports the slot once.
+
+The plugin returns a module that default-exports the resolver. The accompanying `variables` list contains only slots 0 and 2. The generator imports the resolver and writes those slots into the step’s private argument list. [The executor](../../libs/isograph-runtime/src/executionPlan.ts#L225-L269) passes `[id, locale]` as `parameters`. The resolver binds them to `$v0` and `$v2`. `Card` still receives `theme`.
+
+[Resolver imports](../../crates/typescript_artifacts/src/imports.rs#L195-L208) currently depend only on the field. A second entrypoint reading `query { viewer { name } }` needs a different operation from `Profile`. The host emits each generated module once alongside its record plan and imports it by artifact path. The path includes the field and [record plan identity](../../crates/typescript_artifacts/src/names.rs#L210-L226). With only local dependencies the resolver supplies a query record without sending a request. With no nested plan the ordinary resolver handles the bare field without a request.
 
 ## What is the normalization AST?
 
@@ -87,12 +92,16 @@ Query.viewer        ← link to v
 v.name              ← data.viewer.name
 ```
 
-If both response IDs are `"42"`, both links point to the same record. The store keys fields by [argument values](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/cache.ts#L462-L508), so both greetings write the same field when the locale is `"en"`. The plugin normalizes the payload before calling `constructRecord` on the query record. The plugin's field resolvers read the resulting records. Disposing `Root.query` releases the request. Sharing normalized data across requests is separate from [sharing a field construction](runtime/record-cache.md#L3-L17).
+The example assumes `User.id` uniquely and permanently identifies a user. The `id` field reads that key. Both links point to the same record when both IDs are `"42"`. For a type without an identity key the plugin keeps the object under its parent and makes no attempt to share it across paths.
+
+The store keys fields by [argument values](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/cache.ts#L462-L508), so both greetings write the same field when the locale is `"en"`. Sharing normalized data across requests is separate from [sharing a field construction](runtime/record-cache.md#L3-L17).
+
+`Profile` gets a pending `PromiseWrapper` in `data.query`. On success the resolver normalizes the response, calls `constructRecord` on the query record and resolves the wrapper with the reader’s projection. Early cleanup cancels the request and ignores late results. Cleanup after construction releases the nested fields.
 
 ## Where does the query stop?
 
-The [`@loadable` proposal](language/loadable.md#L13-L18) gives `bio` a separate plan. The first version stops there, before expanding its dependencies. An ordinary synchronous `bio` reader cannot fetch missing data on click.
+Suppose the schema also provides `User.bio` and the author adds `bio @loadable` under `person`. The [`@loadable` proposal](language/loadable.md#L13-L18) gives that selection a separate plan. The initial operation stops there, before following dependencies. A synchronous `bio` resolver cannot fetch missing data on click. Until the provider can generate a second operation, it must diagnose this use at build time.
 
-To support that click, the provider would generate a separate `user(id: $id) { id bio }` operation bound to the user’s ID. The loader would return a `PromiseWrapper` and cleanup. Until the provider supports that operation, the author needs an explicit fetch field.
+To support that click, the provider would generate a separate `user(id: $id) { id bio }` operation bound to the user’s ID. The loader would return a `PromiseWrapper` and cleanup. An explicit fetch field can do that today without a plugin.
 
 [GraphQL `@defer`](https://github.com/graphql/graphql-wg/blob/main/rfcs/DeferStream.md) requests a fragment in the original operation. The server can send its data later even if the user never clicks. A lazy bio must stay out of that operation.
