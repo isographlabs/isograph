@@ -1,14 +1,12 @@
 # Field getters and setters
 
-The photographer rejects Lake, closes the sheet and reloads the page. Lake still says “Out of focus” in both the preview and the thumbnail. Clicking Keep clears the reason in the same write.
+Each photo has one live decision. The thumbnail and preview both read it with `useValue(review)`. Only `review.set(next)` changes it.
 
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record through a setter on an `@updatable` selection. In i2, [the executor](../../../libs/isograph-runtime/src/executionPlan.ts#L266-L282) constructs a field once and [copies its result](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L329) into each reader. Both components select `Photo.review`. If the field returned the decision itself, the two components would keep the value they received at construction.
-
-The app creates one observable value with `createValue(initial)`. Components read it with `useValue(review)`. A button calls `review.set(next)`. Other callers can read `review.get()` between renders or register a listener with `review.subscribe(notify)`.
+Local storage holds a saved copy for the next visit. The app reads that copy once when it creates the field. If the photographer rejects Lake, the app saves the rejection, updates the live decision and notifies both views. Reloading the page restores the rejection. Choosing Keep replaces the entire decision, including the reason.
 
 ## What does the field author write?
 
-The demo saves one decision per stable `PhotoId` in [local storage](https://html.spec.whatwg.org/multipage/webstorage.html#the-localstorage-attribute). The field loads the decision once and wraps the setter to save each change.
+The field supplies an initial value to `createValue` and wraps its setter. [Local storage is synchronous](https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API#concepts_and_usage), so the setter knows whether the save succeeded before it publishes the change. Rendering reads only memory.
 
 ```tsx
 // from refactors/pending/runtime/mutable-state.md
@@ -120,9 +118,9 @@ A missing key means the photo is unreviewed. If the browser blocks access or the
 
 ## How long does an edit last?
 
-The demo constructs each photo once per sheet. Switching previews unsubscribes the old preview. The thumbnail still reads the same decision. The field owns no external subscription and needs no destructor. A new execution creates a new field and reads the saved decision for that ID. Clearing the site’s data removes the saved decisions.
+The demo constructs each photo once per sheet. Switching previews unsubscribes the old preview. The thumbnail keeps its subscription. The field owns no external resource and needs no destructor.
 
-Two independent constructions with the same ID read the same key. Each has its own snapshot and listeners. An edit in another tab or another live construction becomes visible on reconstruction. The last successful write wins. V0 has no live synchronization across constructions, batching or normalized store. The [record cache](record-cache.md) concerns sharing construction work on one parent.
+Two open sheets have independent decisions. Each loads the last successful save when it opens. If both edit the same photo, the last successful write wins. The [record cache](record-cache.md) only shares work within one construction.
 
 ## How does the app read a saved decision?
 
@@ -150,7 +148,7 @@ function loadDecision(key: string): Decision | 'unavailable' {
 
 ## Could the author assign to the field directly?
 
-The [earlier proposal](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#could-isograph-supply-the-getter-and-setter) lets a field declare `@mutable` and a selection request `@updatable`. A getter on `data.review` could read the latest decision. A setter could replace it. Both operations would still need a subscription to update the UI.
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. The [i2 executor](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L329) copies a field’s result into each reader once. The [earlier proposal](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#could-isograph-supply-the-getter-and-setter) lets a field declare `@mutable` and a selection request `@updatable`. A getter on `data.review` could read the latest decision. A setter could replace it. Both operations would still need a subscription to update the UI.
 
 The [Card resolver](../../../demos/presidents/src/application/components/Card.tsx#L8-L32) receives its data before React renders the component. Destructuring `review` there would invoke a property getter once and capture a stale decision. In v0 the resolver captures the object and React calls `review.get` during render. This works with the current compiler and runtime.
 
