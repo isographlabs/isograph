@@ -751,7 +751,7 @@ pub(crate) mod tests {
     fn a_first_literal_that_shrinks_formats_the_second() {
         assert_formats_to(
             "const a = iso(`\n\n  field Query.x {\n\n    id,\n\n\n    name,\n\n  }\n\n`)(() => 1);\nconst b = 1;\nconst c = iso(`field Query.y{id}`);\nexport default c;\n",
-            TWO_LITERALS_PRETTY,
+            "const a = iso(`\n  field Query.x {\n    id\n\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Query.y {\n    id\n  }\n`);\nexport default c;\n",
         );
     }
 
@@ -776,6 +776,10 @@ pub(crate) mod tests {
         assert_formats_to(
             "const a = iso(`field Query.x{id,name}`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Query.y {\r\n\r\n    id,\r\n  }\r\n`);\r\nexport default c;\r\n",
             "const a = iso(`\r\n  field Query.x {\r\n    id\r\n    name\r\n  }\r\n`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Query.y {\r\n    id\r\n  }\r\n`);\r\nexport default c;\r\n",
+        );
+        assert_formats_to(
+            "const a = iso(`field Query.x { user { id\r\n\r\nname }\r\ncount }`);\r\n",
+            "const a = iso(`\r\n  field Query.x {\r\n    user {\r\n      id\r\n\r\n      name\r\n    }\r\n    count\r\n  }\r\n`);\r\n",
         );
     }
 

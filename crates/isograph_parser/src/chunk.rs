@@ -87,6 +87,12 @@ pub struct ChunkedGroup {
 pub struct ChunkSeparator(pub NonEmpty<WithSpan<SeparatorToken>>);
 
 impl ChunkSeparator {
+    fn has_blank_line(&self) -> bool {
+        self.0.iter().zip(self.0.tail()).any(|(left, right)| {
+            left.item == SeparatorToken::LineBreak && right.item == SeparatorToken::LineBreak
+        })
+    }
+
     fn only_line_breaks(&self) -> bool {
         self.0
             .iter()
@@ -132,6 +138,11 @@ pub type CloseBracketPath<'a> = PositionResolutionPath<&'a CloseBracket, Chunked
 
 type LevelItems<'a> = SafePeekable<std::slice::Iter<'a, WithSpan<BracketItem>>>;
 
+pub(crate) enum BlankLines {
+    Remove,
+    PreserveOne,
+}
+
 impl ChunkedLevel {
     pub(crate) fn parse_each_chunk<P>(
         &self,
@@ -139,7 +150,13 @@ impl ChunkedLevel {
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
-        self.parse_chunks_with_continuation(parent, leftover, parse_item, |_| false)
+        self.parse_chunks_with_continuation(
+            parent,
+            leftover,
+            parse_item,
+            |_| false,
+            BlankLines::Remove,
+        )
     }
 
     pub(crate) fn parse_chunks_with_continuation<P>(
@@ -148,6 +165,7 @@ impl ChunkedLevel {
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
         continues_line: impl Fn(&ChunkContentItem) -> bool,
+        blank_lines: BlankLines,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         let mut chunks = self.0.iter().peekable();
         let mut slots = Vec::with_capacity(self.0.len());
@@ -161,7 +179,9 @@ impl ChunkedLevel {
                             .as_ref()
                             .is_some_and(|separator| separator.item.only_line_breaks())
                 })
-                .map(|next| next.item.contents.reference());
+                .map(|next| next.item.reference());
+            let separator = continuation.unwrap_or(chunk).trailing_separator.as_ref();
+            let continuation = continuation.map(|next| next.contents.reference());
             let slot = parse_stream(
                 &mut parent.stream_chunk(chunk.contents.reference(), continuation),
                 leftover,
@@ -173,7 +193,14 @@ impl ChunkedLevel {
                 },
             );
             if slot.item.is_ok() && chunks.peek().is_some() {
-                parent.tokens().push(RecordedToken::separator());
+                let token = if matches!(blank_lines, BlankLines::PreserveOne)
+                    && separator.is_some_and(|separator| separator.item.has_blank_line())
+                {
+                    RecordedToken::blank_line()
+                } else {
+                    RecordedToken::separator()
+                };
+                parent.tokens().push(token);
             }
             slots.push(slot);
         }

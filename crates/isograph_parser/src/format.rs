@@ -169,14 +169,15 @@ mod tests {
 
     #[test]
     fn two_selections_are_separated_by_a_line_break() {
-        assert_eq!(
-            formatted("field Query.x { id, name }"),
-            "\n  field Query.x {\n    id\n    name\n  }\n"
-        );
-        assert_eq!(
-            formatted("field Query.x { id, name, }"),
-            "\n  field Query.x {\n    id\n    name\n  }\n"
-        );
+        let adjacent = "\n  field Query.x {\n    id\n    name\n  }\n";
+        assert_eq!(formatted("field Query.x { id, name }"), adjacent);
+        assert_eq!(formatted("field Query.x { id, name, }"), adjacent);
+        assert_eq!(formatted("field Query.x { id\nname }"), adjacent);
+        assert_eq!(formatted("field Query.x { id\n,\nname }"), adjacent);
+
+        let separated = "\n  field Query.x {\n    id\n\n    name\n  }\n";
+        assert_eq!(formatted("field Query.x { id\n\nname }"), separated);
+        assert_eq!(formatted("field Query.x { id,\n  \n\nname }"), separated);
     }
 
     #[test]
