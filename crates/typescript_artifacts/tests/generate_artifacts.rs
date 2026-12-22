@@ -917,3 +917,25 @@ fn an_enum_literal_has_an_overload_keyed_by_its_header_that_returns_void() {
         "{iso}"
     );
 }
+
+#[test]
+fn a_field_accepts_a_standalone_struct_but_only_embedded_structs_get_overloads() {
+    let artifacts = generated(&[
+        ("src/types.iso", "struct Cursor(String)"),
+        (
+            HOME_PAGE,
+            "
+                iso(`struct Page(Number)`);
+                export const next = iso(`field Page.next(after: Cursor)`)(() => null);
+            ",
+        ),
+    ]);
+    let parameters = text_at(artifacts.as_slice(), "Page/fields/next/parameters_type.ts");
+    assert!(
+        without_whitespace(parameters).contains("readonly[after:Cursor]"),
+        "{parameters}"
+    );
+    let iso = text_at(artifacts.as_slice(), "iso.ts");
+    assert!(iso.contains("'struct Page'"), "{iso}");
+    assert!(!iso.contains("'struct Cursor'"), "{iso}");
+}
