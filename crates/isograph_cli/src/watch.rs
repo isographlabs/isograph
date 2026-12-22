@@ -691,7 +691,7 @@ mod tests {
         categorize_folder, start,
     };
     use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, IsographEvent, Presence};
-    use crate::state::{IsographState, handle, intern_config_directory};
+    use crate::state::{IsographState, handle};
 
     #[derive(Clone, Debug, PartialEq, Eq, Error)]
     #[error("in host")]
@@ -769,28 +769,26 @@ mod tests {
         globs: ProjectGlobs,
     }
 
-    fn owned(globs: &[&str]) -> Vec<String> {
-        globs.iter().map(|s| (*s).to_owned()).collect()
-    }
-
     impl Harness {
         fn new(source_files: &[&str]) -> Self {
             Self::with_output(source_files, None)
         }
 
         fn with_output(source_files: &[&str], output_directory: Option<&Path>) -> Self {
-            let globs = ProjectGlobs::parse(owned(source_files).as_slice(), output_directory)
-                .expect("the test globs are valid");
             let dir = tempfile::tempdir().expect("a test can create a temp directory");
             let config_path = dir.path().join("isograph.config.json");
             std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
             let config_path = config_path.canonicalize().expect("the config exists");
-            let mut state = IsographState::<InHostProfile>::new(globs.clone(), None);
-            intern_config_directory(&mut state.db, config_path.reference());
             let config_directory = config_path
                 .parent()
                 .expect("a config file path has a parent directory")
                 .to_owned();
+            let state = IsographState::<InHostProfile>::for_test(
+                config_directory.reference(),
+                source_files,
+                output_directory,
+            );
+            let globs = state.globs.clone();
             let (event_tx, event_rx) = unbounded_channel();
             Self {
                 _dir: dir,

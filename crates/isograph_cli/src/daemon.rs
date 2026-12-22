@@ -1,12 +1,9 @@
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
-use common_lang_types::RelativePathToArtifactFolder;
 use freddie_timer::TimerEffect;
-use intern::string_key::Intern;
-use isograph_compiler::{CompilationProfile, CompilerConfig};
+use isograph_compiler::CompilationProfile;
 use isograph_config::IsographProjectConfig;
-use pico::Database;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
@@ -14,7 +11,7 @@ use tokio::sync::oneshot::error::TryRecvError;
 use crate::Filesystem;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::IsographEvent;
-use crate::state::{IsographState, handle, intern_config_directory};
+use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{ProjectGlobs, SourceFileEvent};
 
@@ -74,44 +71,18 @@ async fn serve<TProfile: CompilationProfile>(
         tracing::error!("the bound lsp socket has port 0");
         return;
     };
-    let globs = match ProjectGlobs::parse(
-        config.source_files.as_slice(),
-        config.output_directory.as_deref(),
-    ) {
-        Ok(globs) => globs,
-        Err(e) => {
-            tracing::error!(error = %e, "invalid config globs");
-            return;
-        }
-    };
     let config_directory = config_path
         .parent()
         .expect("a config file path has a parent directory")
         .to_owned();
-    let artifact_folder = config.output_directory.as_ref().map(|output_directory| {
-        crate::state::ArtifactFolder(
-            config_directory.join(output_directory.join(isograph_config::ISOGRAPH_FOLDER)),
-        )
-    });
-    let mut state = IsographState::<TProfile>::new(globs.clone(), artifact_folder.clone());
-    intern_config_directory(&mut state.db, config_path.reference());
-    let relative_artifact_folder = match config.output_directory {
-        Some(_) => {
-            let Some(relative) = globs.artifact_folder().to_str() else {
-                tracing::error!("the artifact folder's path is not UTF-8");
-                return;
-            };
-            relative
-                .intern()
-                .to::<RelativePathToArtifactFolder>()
-                .wrap_some()
+    let state = match IsographState::<TProfile>::new(config_directory.reference(), config) {
+        Ok(state) => state,
+        Err(error) => {
+            tracing::error!(%error, "invalid config");
+            return;
         }
-        None => None,
     };
-    state.db.set(CompilerConfig {
-        source_files: config.source_files,
-        artifact_folder: relative_artifact_folder,
-    });
+    let globs = state.globs.clone();
 
     let port_file = crate::discover::PortFile {
         port: nonzero_port,
@@ -149,10 +120,10 @@ async fn serve<TProfile: CompilationProfile>(
         boot,
         globs.reference(),
     );
-    if let Some(folder) = artifact_folder.as_ref() {
+    if let Some(folder) = state.artifact_folder() {
         let _ = event_tx.send(
             crate::event::InternalEvent::ArtifactFilesRead(
-                crate::write_artifacts::read_artifact_files(folder),
+                crate::write_artifacts::read_artifact_files(folder.reference()),
             )
             .to(),
         );
@@ -353,11 +324,7 @@ mod tests {
     use tokio::sync::mpsc::unbounded_channel;
 
     fn empty_state() -> IsographState<TestProfile> {
-        IsographState::new(
-            crate::watch::ProjectGlobs::parse(&["src/**".to_owned()], None)
-                .expect("the test glob is valid"),
-            None,
-        )
+        IsographState::for_test(std::path::Path::new("/tmp/proj"), &["src/**"], None)
     }
 
     #[tokio::test]

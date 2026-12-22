@@ -441,14 +441,10 @@ mod tests {
                 .enable_all()
                 .build()
                 .expect("a test can start a tokio runtime");
-            let mut state = IsographState::<TestProfile>::new(
-                crate::watch::ProjectGlobs::parse(&["src/**".to_owned()], None)
-                    .expect("the test glob is valid"),
+            let state = IsographState::<TestProfile>::for_test(
+                std::path::Path::new("/tmp/proj"),
+                &["src/**"],
                 None,
-            );
-            crate::state::intern_config_directory(
-                &mut state.db,
-                std::path::Path::new("/tmp/proj/isograph.config.json"),
             );
             runtime.block_on(async {
                 tokio::select! {

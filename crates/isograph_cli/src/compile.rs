@@ -166,7 +166,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
-    let Some(folder) = state.artifact_folder.clone() else {
+    let Some(folder) = state.artifact_folder() else {
         return no_effects();
     };
     let client = state.compile_input().client;
@@ -285,9 +285,9 @@ mod tests {
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
         LiveSession, Presence,
     };
-    use crate::state::{IsographState, handle, intern_config_directory};
+    use crate::state::{IsographState, handle};
     use crate::test_profile::TestProfile;
-    use crate::watch::ProjectGlobs;
+    use pico::Database;
 
     const BROKEN: &str = "iso(`entrypoint`)";
     const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
@@ -299,13 +299,7 @@ mod tests {
     };
 
     fn state_with(source_files: &[&str]) -> IsographState<TestProfile> {
-        let owned = |globs: &[&str]| globs.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>();
-        let mut state = IsographState::new(
-            ProjectGlobs::parse(&owned(source_files), None).expect("the test globs are valid"),
-            None,
-        );
-        intern_config_directory(&mut state.db, Path::new("/tmp/proj/isograph.config.json"));
-        state
+        IsographState::for_test(Path::new("/tmp/proj"), source_files, None)
     }
 
     fn state() -> IsographState<TestProfile> {
@@ -602,10 +596,10 @@ mod tests {
 
     #[test]
     fn project_errors_without_a_working_directory_is_missing_working_directory() {
-        let mut state = IsographState::<TestProfile>::new(
-            ProjectGlobs::parse(&["src/**".to_owned()], None).expect("the test glob is valid"),
-            None,
-        );
+        let mut state = state();
+        state
+            .db
+            .remove_singleton::<common_lang_types::CurrentWorkingDirectory>();
         state
             .db
             .insert_disk_file(path("src/a.ts"), SOURCE_FILE, BROKEN.to_owned());
@@ -632,18 +626,13 @@ mod generation_tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
-    use intern::string_key::Intern;
-    use isograph_compiler::{ArtifactPath, CompilationProfile, CompilerConfig};
-    use pico::Database;
+    use isograph_compiler::{ArtifactPath, CompilationProfile};
     use prelude::Postfix;
 
     use crate::effect::{ArtifactChanges, IsographEffect};
     use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, Presence};
-    use crate::state::{
-        ArtifactFiles, ArtifactFolder, IsographState, handle, intern_config_directory,
-    };
+    use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, handle};
     use crate::test_profile::TestProfile;
-    use crate::watch::ProjectGlobs;
 
     const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
@@ -664,28 +653,12 @@ mod generation_tests {
         ArtifactFolder(PathBuf::from("/tmp/proj/src/__isograph"))
     }
 
-    fn state_of<TProfile: CompilationProfile>(
-        artifact_folder: Option<ArtifactFolder>,
-    ) -> IsographState<TProfile> {
-        let mut state = IsographState::new(
-            ProjectGlobs::parse(&["src/**".to_owned()], Path::new("src").wrap_some())
-                .expect("the test glob is valid"),
-            artifact_folder,
-        );
-        intern_config_directory(&mut state.db, Path::new("/tmp/proj/isograph.config.json"));
-        let artifact_folder = state
-            .artifact_folder
-            .as_ref()
-            .map(|_| "src/__isograph".intern().to());
-        state.db.set(CompilerConfig {
-            source_files: "src/**".to_owned().wrap_vec(),
-            artifact_folder,
-        });
-        state
-    }
-
     fn state() -> IsographState<TestProfile> {
-        state_of(folder().wrap_some())
+        IsographState::for_test(
+            Path::new("/tmp/proj"),
+            &["src/**"],
+            Path::new("src").wrap_some(),
+        )
     }
 
     fn disk_changed<TProfile: CompilationProfile>(
@@ -787,7 +760,8 @@ mod generation_tests {
 
     #[test]
     fn without_an_artifact_folder_the_fire_writes_nothing() {
-        let mut state = state_of::<TestProfile>(None);
+        let mut state =
+            IsographState::<TestProfile>::for_test(Path::new("/tmp/proj"), &["src/**"], None);
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         assert!(fire(&mut state).is_empty());
     }
