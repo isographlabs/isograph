@@ -46,9 +46,9 @@ Once Isograph uses [Pico](../../../libs/pico-js/docs/contracts.md#L40-L49), a co
 
 ## How does the app implement a persistent value?
 
-Local storage owns the decision. `get` reads it, `set` writes it and the browser’s `storage` event calls the subscribers. One disposable `Album.storage` owns the listener and shares it across all reviews in the album.
+Local storage owns the decision. `get()` reads it directly. One disposable `Album.storage` owns the browser listener and the callbacks for each photo ID.
 
-The [browser excludes the window that wrote the value](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event). Other tabs update automatically. In the writing window, `get()` reads the new value immediately, but the write alone triggers no render.
+The [browser excludes the window that wrote the value](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event). After a successful write, `set` calls `notify(key)` in that window. In other windows, the browser’s `storage` event calls the same function. Both tell readers to call `get()` again. A direct `localStorage.setItem` outside this API skips the local notification.
 
 ```ts
 // from src/storage.ts
@@ -79,7 +79,9 @@ export const storage = iso(`field Album.storage @disposable`)(() => {
     return {
       get,
       set(next) {
+        if (get() === next) return;
         localStorage.setItem(key, next);
+        notify(key);
       },
       subscribe(read) {
         const group = listeners.get(key) ?? new Set<() => void>();
