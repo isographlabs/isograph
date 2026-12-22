@@ -8,23 +8,59 @@ use crate::types::consume_type_argument_list;
 use crate::{
     ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, consume_argument_list,
-    consume_directives,
+    NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper,
+    consume_argument_list, consume_directives, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSetParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectionSet(
     #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub  Vec<WithSpan<Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum SelectionItem {
+    Field(Selection),
+    Variant(VariantSelection),
+}
+
+impl SelectionItem {
+    pub fn response_name(&self) -> WithSpan<SelectionNameWrapper> {
+        match self {
+            Self::Field(field) => field.reader_alias.unwrap_or(field.name),
+            Self::Variant(variant) => variant.reader_alias.unwrap_or_else(|| {
+                variant
+                    .name
+                    .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
+            }),
+        }
+    }
+
+    pub fn selection_set(&self) -> Option<&WithSpan<SelectionSet>> {
+        match self {
+            Self::Field(field) => field.selection_set.as_ref(),
+            Self::Variant(variant) => variant.selection_set.as_ref().ok(),
+        }
+    }
+
+    pub fn directive_set(&self) -> Option<&WithSpan<IsographFieldDirectiveList>> {
+        match self {
+            Self::Field(field) => field.directive_set.as_ref(),
+            Self::Variant(variant) => variant.directive_set.as_ref(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Selection {
     #[resolve_field]
+    #[parent_variant(Selection)]
     pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
     #[resolve_field]
+    #[parent_variant(Selection)]
     pub name: WithSpan<SelectionNameWrapper>,
     #[resolve_field(ok)]
     #[parent_variant(Selection)]
@@ -40,31 +76,52 @@ pub struct Selection {
     pub selection_set: Option<WithSpan<SelectionSet>>,
 }
 
-impl Selection {
-    pub fn response_name(&self) -> &WithSpan<SelectionNameWrapper> {
-        self.reader_alias.as_ref().unwrap_or(self.name.reference())
-    }
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct VariantSelection {
+    #[resolve_field]
+    #[parent_variant(VariantSelection)]
+    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
+    #[resolve_field]
+    #[parent_variant(Selection)]
+    pub name: WithSpan<VariantNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(VariantSelection)]
+    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+    #[resolve_field(ok)]
+    #[parent_variant(VariantSelection)]
+    pub selection_set: Result<WithSpan<SelectionSet>, ()>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = SelectionNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectionNameWrapper(pub common_lang_types::SelectionName);
 
 #[derive(Debug)]
 pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
     Selection(Box<SelectionPath<'a>>),
+    VariantSelection(Box<VariantSelectionPath<'a>>),
+}
+
+#[derive(Debug)]
+pub enum SelectionNameWrapperParent<'a> {
+    Selection(SelectionPath<'a>),
+    VariantSelection(VariantSelectionPath<'a>),
 }
 
 pub type SelectionSetPath<'a> = PositionResolutionPath<&'a SelectionSet, SelectionSetParent<'a>>;
 
 pub type SelectionSlotPath<'a> =
-    PositionResolutionPath<&'a Slot<Selection, UnparsedChunkItems>, SelectionSetPath<'a>>;
+    PositionResolutionPath<&'a Slot<SelectionItem, UnparsedChunkItems>, SelectionSetPath<'a>>;
 
 pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, SelectionSlotPath<'a>>;
 
+pub type VariantSelectionPath<'a> =
+    PositionResolutionPath<&'a VariantSelection, SelectionSlotPath<'a>>;
+
 pub type SelectionNameWrapperPath<'a> =
-    PositionResolutionPath<&'a SelectionNameWrapper, SelectionPath<'a>>;
+    PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
     cursor.consume_group_if(GroupKind::Brace, |cursor, children| {
@@ -76,49 +133,65 @@ pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithS
     })
 }
 
-fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<Selection, WithSpan<AstError>> {
-    let first_role = match cursor.peek_kind_after_next() {
+fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpan<AstError>> {
+    let (reader_alias, expected_name) = match cursor.peek_kind_after_next() {
         Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
-            DeclarationOrReference::Declaration
+            let alias = require_interned_identifier(
+                cursor,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                Expectation::Selection,
+            )?;
+            cursor
+                .require_token(NonBracketTokenKind::Colon, IsographSemanticToken::Colon)
+                .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Colon)))?;
+            (
+                alias.map(SelectionNameWrapper).wrap_some(),
+                Expectation::Token(NonBracketTokenKind::Identifier),
+            )
         }
-        _ => DeclarationOrReference::Reference,
+        _ => (None, Expectation::Selection),
     };
-    let first = cursor
-        .require_token(
-            NonBracketTokenKind::Identifier,
-            IsographSemanticToken::FieldName(first_role),
-        )
-        .map_err(|()| cursor.expected(Expectation::Selection))?;
-    let (reader_alias, name) =
-        match cursor.consume_token_if(NonBracketTokenKind::Colon, IsographSemanticToken::Colon) {
-            Some(_) => {
-                let name = cursor
-                    .require_token(
-                        NonBracketTokenKind::Identifier,
-                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    )
-                    .map_err(|()| {
-                        cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier))
-                    })?;
-                (
-                    first.interned().map(SelectionNameWrapper).wrap_some(),
-                    name.interned().map(SelectionNameWrapper),
-                )
-            }
-            None => (None, first.interned().map(SelectionNameWrapper)),
-        };
-    let type_arguments = consume_type_argument_list(cursor);
-    let arguments = consume_argument_list(cursor);
-    let directive_set = consume_directives(cursor);
-    let selection_set = consume_selection_set(cursor);
-    Selection {
+    if matches!(
+        cursor.peek_kind_after_next(),
+        Some(ChunkContentItem::NonBracket(NonBracketToken(
+            NonBracketTokenKind::Identifier
+        )))
+    ) && cursor
+        .consume_keyword("as", IsographSemanticToken::Keyword)
+        .is_some()
+    {
+        let name = require_interned_identifier(
+            cursor,
+            IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+            Expectation::Variant,
+        )?
+        .map(VariantNameWrapper);
+        let directive_set = consume_directives(cursor);
+        let selection_set = consume_selection_set(cursor)
+            .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
+            .map_err(|error| cursor.report_error(error));
+        return SelectionItem::Variant(VariantSelection {
+            reader_alias,
+            name,
+            directive_set,
+            selection_set,
+        })
+        .wrap_ok();
+    }
+    let name = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+        expected_name,
+    )?
+    .map(SelectionNameWrapper);
+    SelectionItem::Field(Selection {
         reader_alias,
         name,
-        type_arguments,
-        arguments,
-        directive_set,
-        selection_set,
-    }
+        type_arguments: consume_type_argument_list(cursor),
+        arguments: consume_argument_list(cursor),
+        directive_set: consume_directives(cursor),
+        selection_set: consume_selection_set(cursor),
+    })
     .wrap_ok()
 }
 
@@ -132,11 +205,11 @@ mod tests {
     use crate::{
         AstError, DeclarationOrReference, Found, IsographSemanticToken, NonBracketTokenKind,
         OpenBracket,
-        parsed_items::{as_parsed, parsed_items, span_of},
+        parsed_items::{as_parsed, as_selection, parsed_items, span_of},
     };
 
     type ParsedSelections = (
-        Vec<WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>>,
+        Vec<WithSpan<Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
         Vec<WithSpan<AstError>>,
     );
 
@@ -154,14 +227,52 @@ mod tests {
         (items, errors)
     }
 
-    fn as_selection(
-        slot: &Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>,
-    ) -> &Selection {
-        slot.as_ref()
-            .expect("the fixture's selection parses")
-            .item
-            .item
-            .reference()
+    #[test]
+    fn as_is_a_keyword_only_before_a_variant_in_the_same_selection() {
+        let (_, errors) = parsed_selections(
+            "as\nas Some {}",
+            &[
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "as",
+                ),
+                (IsographSemanticToken::Keyword, "as"),
+                (
+                    IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+                    "Some",
+                ),
+                (IsographSemanticToken::Brace, "{"),
+                (IsographSemanticToken::Brace, "}"),
+            ],
+        );
+        assert!(errors.is_empty());
+    }
+
+    #[test]
+    fn a_missing_variant_selection_set_leaves_the_next_field_intact() {
+        let (items, errors) = parsed_selections(
+            "as Some, label",
+            &[
+                (IsographSemanticToken::Keyword, "as"),
+                (
+                    IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+                    "Some",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "label",
+                ),
+            ],
+        );
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].item,
+            AstError::expected(Expectation::SelectionSet, Found::EndOfChunk)
+        );
+        assert_eq!(
+            as_selection(items[1].item.reference()).name.item,
+            SelectionNameWrapper("label".intern().to())
+        );
     }
 
     #[test]

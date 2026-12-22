@@ -1,4 +1,6 @@
-use isograph_parser::{IsoLiteralItem, SelectableDeclaration, SelectionSet, items_that_parsed};
+use isograph_parser::{
+    IsoLiteralItem, SelectableDeclaration, SelectionItem, SelectionSet, items_that_parsed,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -68,7 +70,17 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
     push: &mut impl FnMut(WithSpan<SelectableKind>),
 ) {
     items_that_parsed(selection_set.0.reference()).for_each(|selection| {
-        let selection = selection.item.reference();
+        let selection = match selection.item.reference() {
+            SelectionItem::Field(field) => field,
+            SelectionItem::Variant(variant) => {
+                if let Ok(nested) = variant.selection_set.as_ref()
+                    && let Some(payload) = parent.variant_payload(db, client, variant.name.item.0)
+                {
+                    selection_set_kinds(db, client, field, payload, nested.item.reference(), push);
+                }
+                return;
+            }
+        };
         let Ok(lookup) = parent.lookup(db, client, selection.name.item.0.unchecked_conversion())
         else {
             return;

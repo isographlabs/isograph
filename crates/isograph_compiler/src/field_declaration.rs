@@ -13,9 +13,9 @@ use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    ParseError, SelectableDeclaration, Selection, SelectionSet, Slot, TypeAnnotation,
-    TypeParameterList, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList,
-    items_that_parsed,
+    ParseError, SelectableDeclaration, Selection, SelectionItem, SelectionSet, Slot,
+    TypeAnnotation, TypeParameterList, UnparsedChunkItems, VariableDeclaration,
+    VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -568,9 +568,44 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .reference();
             let alias = selection.response_name().item.0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                entry.insert(ReaderSelectionItem::Field(reader_selection(
-                    db, client, scope, parent, selection,
-                )?));
+                let value = match selection {
+                    SelectionItem::Field(field) => ReaderSelectionItem::Field(reader_selection(
+                        db, client, scope, parent, field,
+                    )?),
+                    SelectionItem::Variant(variant) => {
+                        let nested = variant.selection_set.as_ref().map_err(|()| unparsed())?;
+                        let name = variant.name.item.0;
+                        let (entity, payload) =
+                            crate::resolve_selection::resolve_variant(db, client, parent, name)
+                                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+                        let selection_set = match payload {
+                            Some(ty) => nested_selection_set(
+                                db,
+                                client,
+                                scope,
+                                ty.reference(),
+                                nested.item.reference(),
+                            )?,
+                            None if nested.item.0.is_empty() => NestedSelectionSet {
+                                entity: None,
+                                selections: ReaderSelectionSet(BTreeMap::new()),
+                            },
+                            None => {
+                                return Diagnostic::new(
+                                    ValidationError::UnitVariantSelection(name).to_string(),
+                                    None,
+                                )
+                                .wrap_err();
+                            }
+                        };
+                        ReaderSelectionItem::Variant(ReaderVariant {
+                            entity,
+                            variant: name,
+                            selection_set,
+                        })
+                    }
+                };
+                entry.insert(value);
             }
             selections.wrap_ok()
         })
@@ -580,6 +615,20 @@ fn reader_selection_set<TProfile: CompilationProfile>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A selection in the declaration of `{0}` could not be resolved.")]
 pub(crate) struct UnresolvedSelectionError(pub SelectableKey);
+
+fn nested_selection_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    target: &IsoType,
+    nested: &SelectionSet,
+) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
+    NestedSelectionSet {
+        entity: target.entity_name(),
+        selections: reader_selection_set(db, client, scope, target, nested)?,
+    }
+    .wrap_ok()
+}
 
 fn reader_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -635,12 +684,7 @@ fn reader_selection<TProfile: CompilationProfile>(
                         .wrap_err()
                         .wrap_ok();
                 };
-                reader_selection_set(db, client, scope, target, nested.item.reference())
-                    .map(|selections| NestedSelectionSet {
-                        selections,
-                        entity: target.entity_name(),
-                    })
-                    .map(Ok)
+                nested_selection_set(db, client, scope, target, nested.item.reference()).map(Ok)
             })
             .transpose()?,
     }

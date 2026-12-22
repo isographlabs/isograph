@@ -48,6 +48,7 @@ pub enum Expectation {
     OneOf(&'static [Expectation]),
     EndOfDeclaration,
     Selection,
+    SelectionSet,
     Separator(BracketKind),
     Value,
     Constructor,
@@ -70,6 +71,7 @@ impl fmt::Display for Expectation {
             Expectation::OneOf(items) => write_one_of(f, items),
             Expectation::EndOfDeclaration => write!(f, "the end of the declaration"),
             Expectation::Selection => write!(f, "a selection"),
+            Expectation::SelectionSet => write!(f, "a selection set, like '{{ name }}' or '{{}}'"),
             Expectation::Separator(kind) => {
                 write!(f, "a comma, a line break, or {}", kind.closing())
             }

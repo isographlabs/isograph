@@ -12,7 +12,7 @@ use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList, ParseError,
-    SelectableDeclaration, SelectionSet, VariableDeclarationList, items_that_parsed,
+    SelectableDeclaration, SelectionItem, SelectionSet, VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -44,6 +44,10 @@ pub enum ValidationError {
     WrittenTypeMismatch(WrittenTypeMismatch),
     #[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
     UnknownVariant(QualifiedVariant),
+    #[error("An `as` selection requires an enum, but the record has type `{0}`.")]
+    ExpectedEnum(IsoType),
+    #[error("`{0}` has no payload. Its selection set must be empty.")]
+    UnitVariantSelection(common_lang_types::VariantName),
     #[error("{0}")]
     ConstructorShape(ConstructorShapeMismatch),
     #[error("This record does not write the key `{0}`.")]
@@ -426,12 +430,15 @@ fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErr
     duplicates
         .chain(selections().flat_map(move |item| {
             let selection = item.item.reference();
-            directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
+            directive_set_error::<EmptyDirectiveSet>(selection.directive_set())
                 .into_iter()
                 .chain(
-                    selection.selection_set.iter().flat_map(move |children| {
-                        selection_syntax_errors(children.item.reference())
-                    }),
+                    selection
+                        .selection_set()
+                        .into_iter()
+                        .flat_map(move |children| {
+                            selection_syntax_errors(children.item.reference())
+                        }),
                 )
         }))
         .boxed()
@@ -446,7 +453,36 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) {
     items_that_parsed(selection_set.0.reference()).for_each(|item| {
-        let selection = item.item.reference();
+        let selection = match item.item.reference() {
+            SelectionItem::Field(field) => field,
+            SelectionItem::Variant(variant) => {
+                let name = variant.name;
+                match crate::resolve_selection::resolve_variant(db, client, parent, name.item.0) {
+                    Err(error) => report(error.with_span(name.location)),
+                    Ok((_, payload)) => {
+                        let Ok(nested) = variant.selection_set.as_ref() else {
+                            return;
+                        };
+                        match payload {
+                            Some(target) => validate_selection_set(
+                                db,
+                                client,
+                                scope,
+                                target.reference(),
+                                nested.item.reference(),
+                                report,
+                            ),
+                            None if nested.item.0.is_empty() => {}
+                            None => report(
+                                ValidationError::UnitVariantSelection(name.item.0)
+                                    .with_span(nested.location),
+                            ),
+                        }
+                    }
+                }
+                return;
+            }
+        };
         let Some(resolved) = resolve_selection(
             db,
             client,

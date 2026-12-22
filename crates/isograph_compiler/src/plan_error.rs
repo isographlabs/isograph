@@ -1,7 +1,7 @@
 use common_lang_types::{Diagnostic, RelativePathToSourceFile, SelectionName, ValueKeyName};
 use isograph_parser::{
-    ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
-    WrappedValue, items_that_parsed,
+    ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionItem,
+    SelectionSet, WrappedValue, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -150,15 +150,20 @@ fn parsed_selection<'a>(
         declaration.selection_set.as_ref()?.item.reference(),
         |selection_set, parent| {
             selection_with_alias(selection_set, parent.dereference())?
-                .selection_set
-                .as_ref()
+                .selection_set()
                 .map(|nested| nested.item.reference())
         },
     )?;
-    selection_with_alias(selection_set, address.alias)
+    match selection_with_alias(selection_set, address.alias)? {
+        SelectionItem::Field(field) => field.wrap_some(),
+        SelectionItem::Variant(_) => None,
+    }
 }
 
-fn selection_with_alias(selection_set: &SelectionSet, alias: SelectionName) -> Option<&Selection> {
+fn selection_with_alias(
+    selection_set: &SelectionSet,
+    alias: SelectionName,
+) -> Option<&SelectionItem> {
     items_that_parsed(selection_set.0.reference())
         .map(|selection| selection.item.reference())
         .find(|selection| selection.response_name().item.0 == alias)

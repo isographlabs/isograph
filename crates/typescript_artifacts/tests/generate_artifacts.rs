@@ -402,6 +402,64 @@ fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file
 }
 
 #[test]
+fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`enum Mode { Off }`);
+        export const page = iso(`field Mode.page { hidden: as Off {} }`)(read);
+        iso(`entrypoint Mode.page`);
+    ",
+    )]);
+    let plan = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Mode/entrypoints/page/execution_plan.ts",
+    ));
+    assert!(
+        plan.contains("import{selectVariant}from'@isograph/runtime'"),
+        "{plan}"
+    );
+    assert!(plan.contains("field:selectVariant('Mode.Off')"), "{plan}");
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Mode/fields/page/param_type.ts",
+    ));
+    assert!(
+        params.contains("readonlyhidden:Record<PropertyKey,never>|null"),
+        "{params}"
+    );
+}
+
+#[test]
+fn option_plans_keep_distinct_payload_imports_for_the_same_empty_reader() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        export const get = iso(`field String.get<T> to Option<T>`)(getRecord);
+        export const a = iso(`field String.a { get<Number> { as Some {} } }`)(read);
+        export const b = iso(`field String.b { get<String> { as Some {} } }`)(read);
+        iso(`entrypoint String.a`);
+        iso(`entrypoint String.b`);
+    ",
+    )]);
+    let imports = artifacts
+        .iter()
+        .filter(|(path, _)| path.as_str().starts_with("Option/record_plans/"))
+        .map(|(_, text)| text)
+        .collect::<Vec<_>>();
+    assert_eq!(imports.len(), 2);
+    for target in [
+        "nested: Number__record_plan__",
+        "nested: String__record_plan__",
+    ] {
+        assert!(
+            imports.iter().any(|text| text.contains(target)),
+            "{imports:?}"
+        );
+    }
+}
+
+#[test]
 fn plans_importing_distinct_nested_targets_have_different_paths() {
     let artifacts = generated(&[(
         HOME_PAGE,

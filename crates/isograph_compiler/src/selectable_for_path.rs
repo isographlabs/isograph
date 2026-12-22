@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
 use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
@@ -31,7 +31,54 @@ pub enum SelectionParent {
     Incomplete(EntityName),
 }
 
+fn concrete_entity(ty: &IsoType) -> Option<&iso_types::EntityType> {
+    let IsoType::Entity(entity) = ty else {
+        return None;
+    };
+    entity
+        .arguments()
+        .iter()
+        .try_for_each(|argument| concrete_entity(argument).map(|_| ()))?;
+    entity.wrap_some()
+}
+
 impl SelectionParent {
+    pub fn entity_name(&self) -> Option<EntityName> {
+        match self {
+            Self::Typed(ty) => ty.entity_name(),
+            Self::Written(name) | Self::Incomplete(name) => name.dereference().wrap_some(),
+        }
+    }
+
+    pub fn variant_payload<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        variant: VariantName,
+    ) -> Option<Self> {
+        if let Self::Typed(parent) = self {
+            let (_, payload) =
+                crate::resolve_selection::resolve_variant(db, client, parent, variant).ok()?;
+            return payload.map(Self::Typed);
+        }
+        let member = crate::EntityMember {
+            entity: self.entity_name()?,
+            member: crate::MemberName::Variant(variant),
+        };
+        let (_, crate::MemberType::Variant((_, Some(ty)))) =
+            crate::member_type(db, client, member).as_ref()?
+        else {
+            return None;
+        };
+        let IsoType::Entity(record) = ty else {
+            return None;
+        };
+        if let Some(concrete) = concrete_entity(ty) {
+            return Self::Typed(IsoType::Entity(concrete.clone())).wrap_some();
+        }
+        Self::Incomplete(record.name()).wrap_some()
+    }
+
     pub fn of_declaration<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -216,6 +263,15 @@ fn selection_context<'a, TProfile: CompilationProfile>(
             SelectionParent::of_declaration(db, client, declaration.inner),
         )
             .wrap_ok(),
+        SelectionSetParent::VariantSelection(selection) => {
+            let (field, parent) =
+                selection_context(db, client, selection.parent.parent.reference())?;
+            let name = selection.inner.name.item.0;
+            let payload = parent.variant_payload(db, client, name).ok_or_else(|| {
+                Diagnostic::new(format!("Cannot resolve the payload of `{name}`."), None)
+            })?;
+            (field, payload).wrap_ok()
+        }
         SelectionSetParent::Selection(selection) => {
             let (field, parent) =
                 selection_context(db, client, selection.parent.parent.reference())?;
@@ -320,8 +376,12 @@ mod tests {
         let IsographResolutionNode::SelectionNameWrapper(selection_name_path) = node else {
             panic!("expected {needle:?} to resolve to a selection name, got {node}");
         };
-        let key =
-            selectable_for_selection_path(db, CLIENT, selection_name_path.parent.reference())?;
+        let isograph_parser::SelectionNameWrapperParent::Selection(selection) =
+            selection_name_path.parent
+        else {
+            panic!("the fixture selects a field");
+        };
+        let key = selectable_for_selection_path(db, CLIENT, selection.reference())?;
         selectable_named(db, CLIENT, key).clone()
     }
 

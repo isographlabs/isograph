@@ -5,7 +5,10 @@ use isograph_compiler::{
     ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralSpan, SelectionParent,
     entity_for_selection_set_path, selectables_for_entity, selectables_for_record,
 };
-use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
+use isograph_parser::{
+    IsographResolutionNode, SelectionItem, SelectionNameWrapperParent, items_that_parsed,
+    resolve_offset,
+};
 use prelude::Postfix;
 
 use crate::line_index::byte_offset_at_lsp_position;
@@ -62,11 +65,14 @@ fn completion_items<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let (selection_set_path, under_caret) = match node.reference() {
         IsographResolutionNode::SelectionSet(selection_set_path) => (selection_set_path, None),
-        IsographResolutionNode::SelectionNameWrapper(selection_name_path) => (
-            selection_name_path.parent.parent.parent.reference(),
-            selection_name_path.parent.inner.wrap_some(),
-        ),
-        IsographResolutionNode::IsoLiteralSlot(_)
+        IsographResolutionNode::SelectionNameWrapper(name) => {
+            let SelectionNameWrapperParent::Selection(field) = name.parent.reference() else {
+                return None;
+            };
+            (field.parent.parent.reference(), field.inner.wrap_some())
+        }
+        IsographResolutionNode::VariantSelection(_)
+        | IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::EntrypointDeclaration(_)
@@ -129,11 +135,16 @@ fn completion_items<TProfile: CompilationProfile>(
     };
     let parent = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
     let selected = items_that_parsed(selection_set_path.inner.0.reference())
-        .filter(|selection| {
-            under_caret
-                .is_none_or(|under_caret| selection.item.name.location != under_caret.name.location)
+        .filter_map(|selection| match selection.item.reference() {
+            SelectionItem::Field(field) => under_caret
+                .is_none_or(|under_caret| field.name.location != under_caret.name.location)
+                .to_option()
+                .map(|()| field.name.item.0.unchecked_conversion()),
+            SelectionItem::Variant(_) => under_caret
+                .is_none_or(|field| field.reader_alias.is_none())
+                .to_option()
+                .map(|()| selection.item.response_name().item.0.unchecked_conversion()),
         })
-        .map(|selection| selection.item.name.item.0.unchecked_conversion())
         .collect::<BTreeSet<SelectableName>>();
     match parent {
         SelectionParent::Typed(record) => selectables_for_record(db, client, record),

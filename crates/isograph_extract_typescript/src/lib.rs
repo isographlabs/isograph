@@ -174,7 +174,7 @@ fn validate_selections(set: &SelectionSet, report: &mut impl FnMut(TypeScriptHos
         if name.item.0.lookup() == "__proto__" {
             report(TypeScriptHostError::ReservedSelectionName, name.location);
         }
-        if let Some(children) = selection.item.selection_set.as_ref() {
+        if let Some(children) = selection.item.selection_set() {
             validate_selections(children.item.reference(), report);
         }
     });

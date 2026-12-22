@@ -1,7 +1,7 @@
 use common_lang_types::{TypeParameterName, VariableName};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
-    IsographFieldDirectiveListParent, NonConstantValueParent, SelectableDeclaration, SelectionPath,
+    IsographFieldDirectiveListParent, NonConstantValueParent, SelectableDeclaration,
     SelectionSetParent, TypeAnnotationParent, TypeArgumentListParent, TypeParameterList,
     TypeParameterNameWrapper, VariableDeclaration, VariableNameWrapperParent,
     VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, items_that_parsed,
@@ -74,9 +74,10 @@ fn parameter_in<'a>(
             TypeArgumentListParent::TypeAnnotation(annotation) => {
                 parameter_in(annotation.parent.reference(), name)
             }
-            TypeArgumentListParent::Selection(selection) => {
-                field_type_parameter(enclosing_field(selection), name)
-            }
+            TypeArgumentListParent::Selection(selection) => field_type_parameter(
+                enclosing_field(selection.parent.parent.parent.reference()),
+                name,
+            ),
             TypeArgumentListParent::EntrypointDeclaration(_) => None,
         },
         TypeAnnotationParent::Entity(value) => {
@@ -125,10 +126,15 @@ pub fn field_type_parameter(
     })
 }
 
-fn enclosing_field<'a>(selection: &SelectionPath<'a>) -> &'a SelectableDeclaration {
-    match selection.parent.parent.parent.reference() {
+fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> &'a SelectableDeclaration {
+    match parent {
         SelectionSetParent::SelectableDeclaration(field) => field.inner,
-        SelectionSetParent::Selection(parent) => enclosing_field(parent),
+        SelectionSetParent::Selection(parent) => {
+            enclosing_field(parent.parent.parent.parent.reference())
+        }
+        SelectionSetParent::VariantSelection(parent) => {
+            enclosing_field(parent.parent.parent.parent.reference())
+        }
     }
 }
 
@@ -150,14 +156,19 @@ fn field_of_value<'a>(parent: &NonConstantValueParent<'a>) -> Option<&'a Selecta
 
 fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<&'a SelectableDeclaration> {
     match parent {
-        ArgumentListParent::Selection(selection) => enclosing_field(selection).wrap_some(),
+        ArgumentListParent::Selection(selection) => {
+            enclosing_field(selection.parent.parent.parent.reference()).wrap_some()
+        }
         ArgumentListParent::IsographFieldDirective(directive) => {
             match directive.parent.parent.reference() {
                 IsographFieldDirectiveListParent::SelectableDeclaration(field) => {
                     field.inner.wrap_some()
                 }
+                IsographFieldDirectiveListParent::VariantSelection(selection) => {
+                    enclosing_field(selection.parent.parent.parent.reference()).wrap_some()
+                }
                 IsographFieldDirectiveListParent::Selection(selection) => {
-                    enclosing_field(selection).wrap_some()
+                    enclosing_field(selection.parent.parent.parent.reference()).wrap_some()
                 }
                 IsographFieldDirectiveListParent::EntityDeclaration(_)
                 | IsographFieldDirectiveListParent::EntrypointDeclaration(_) => None,

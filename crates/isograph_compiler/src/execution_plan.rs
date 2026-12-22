@@ -1489,6 +1489,76 @@ mod tests {
     }
 
     #[test]
+    fn different_projections_of_one_tag_share_the_payload_and_forward_arguments() {
+        let db = page_db(
+            "iso(`entity Query`) iso(`field Query.choice to Option<String>`) \
+             iso(`field String.at(i: Number)`) iso(`field String.size`) \
+             iso(`field Option<String>.Badge(i: Number) { as Some { at(i) } }`) \
+             iso(`field Query.Page(i: Number) { choice { Badge(i), as Some { at(i) }, card: as Some { at(i), size } } }`)",
+        );
+        let page = page_plan_in(db.reference());
+        let option = nested_under(
+            db.reference(),
+            step(page.reference(), key("Query", "choice")),
+        );
+        let [PlanStep::Variant(some), PlanStep::Field(badge)] = option.steps.0.as_slice() else {
+            panic!("the shared variant precedes Badge");
+        };
+        assert_eq!(badge.data, selections(vec![select("Some", 0)]).wrap_some());
+        assert_eq!(
+            some.nested.entity,
+            "String".intern().to::<EntityName>().wrap_some()
+        );
+        let payload = nested_record_plan(db.reference(), CLIENT, some.nested.clone())
+            .clone_err()
+            .expect("both fields are declared on String");
+        assert_eq!(
+            fields(payload.steps.reference()).collect::<Vec<_>>(),
+            [key("String", "at"), key("String", "size")]
+        );
+        assert_eq!(
+            step(payload.steps.reference(), key("String", "at")).arguments,
+            [ArgumentValue::Variable(PlanVariable(0))]
+        );
+        assert_eq!(
+            payload.selection_sets,
+            [
+                selections(vec![select("at", 0)]),
+                selections(vec![select("at", 0), select("size", 1)])
+            ]
+        );
+        assert_eq!(
+            option.selection_sets,
+            [selections(vec![
+                select("Some", 0),
+                select("card", 1),
+                select("Badge", 2)
+            ])]
+        );
+    }
+
+    #[test]
+    fn a_generic_payload_and_a_concrete_payload_share_one_parent_reader() {
+        let db = page_db(
+            "iso(`entity Query`) iso(`field Query.choice<T> to Option<T>`) \
+             iso(`field Query.Page<U>(x: U) { a: choice<U> { as Some {} }, b: choice<Number> { as Some {} } }`)",
+        );
+        let page = page_plan_in(db.reference());
+        let option = nested_under(
+            db.reference(),
+            step(page.reference(), key("Query", "choice")),
+        );
+        assert_eq!(option.selection_sets.len(), 1);
+        let [PlanStep::Variant(some)] = option.steps.0.as_slice() else {
+            panic!("the shared option must dispatch once");
+        };
+        assert_eq!(
+            some.nested.entity,
+            "Number".intern().to::<EntityName>().wrap_some()
+        );
+    }
+
+    #[test]
     fn a_box_value_uses_its_resolved_type_even_with_only_a_universal_child() {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.value to T`) \
@@ -2189,6 +2259,24 @@ mod tests {
                 parents: Vec::new(),
                 alias: selection_name("Second"),
             })
+        );
+    }
+
+    #[test]
+    fn a_recursive_argument_under_a_variant_keeps_the_alias_in_its_address() {
+        let db = page_db(
+            "iso(`field String.next to Option<String>`) \
+             iso(`field String.walk(ids: Array<Number>, id: Number) { next { child: as Some { walk([id], id) } } }`)",
+        );
+        let error = growing_argument_check(db.reference(), CLIENT)
+            .as_ref()
+            .expect_err("walk wraps id in a list");
+        let PlanErrorAddress::Argument(argument) = error.location.reference() else {
+            panic!("the wrapped variable occurs in an argument");
+        };
+        assert_eq!(
+            argument.selection.parents,
+            [selection_name("next"), selection_name("child")]
         );
     }
 

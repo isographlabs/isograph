@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName, match_parent};
+use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntrypointDeclaration, IsoLiteralItem, ParseError, Selection, TypeAnnotation, TypeArgumentList,
 };
@@ -12,8 +13,8 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::declaration::{
-    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, resolve_type_arguments,
-    resolve_type_with,
+    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, constructor_shape,
+    resolve_type_arguments, resolve_type_with,
 };
 use crate::field_declaration::{parameters_parsed, parent_parameters};
 use crate::schema::source_iso_literal_items;
@@ -25,6 +26,52 @@ use crate::{
 };
 
 pub(crate) use crate::field_key::field_key;
+
+pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &IsoType,
+    variant: VariantName,
+) -> Result<(common_lang_types::EntityName, Option<IsoType>), ValidationError> {
+    let IsoType::Entity(record) = parent else {
+        return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
+    };
+    let entity = record.name();
+    let invalid = || ValidationError::InvalidDeclaration(entity);
+    let member = crate::EntityMember {
+        entity,
+        member: crate::MemberName::Variant(variant),
+    };
+    let Some((declared, crate::MemberType::Variant((_, payload)))) =
+        crate::member_type(db, client, member).as_ref()
+    else {
+        let named = constructor_shape(db, client, entity)
+            .as_ref()
+            .map_err(|error| error.validation_error())?;
+        let ConstructorShape::Enum(variants) = named.shape.reference() else {
+            return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
+        };
+        if let MemberNames::Complete(names) = variants
+            && !names.contains_key(variant.reference())
+        {
+            return ValidationError::UnknownVariant(crate::QualifiedVariant {
+                entity: crate::WrittenValueType::Applied(record.clone()),
+                variant,
+            })
+            .wrap_err();
+        }
+        return invalid().wrap_err();
+    };
+    let applied = payload
+        .as_ref()
+        .map(|ty| {
+            let bindings = match_parent(IsoType::Entity(declared.clone()).reference(), parent)
+                .ok_or_else(invalid)?;
+            ty.substitute(bindings.reference()).wrap_ok()
+        })
+        .transpose()?;
+    (entity, applied).wrap_ok()
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FieldOfName {
