@@ -180,6 +180,24 @@ export const applyDirectly = <V, R>(
   readerSelectionSet: (constructed, read) => read(constructed),
 });
 
+const noRecords: ItemCleanupPair<null> = [null, () => {}];
+
+const inactiveVariant: ConstructedField<never> = {
+  noSelectionSet: () => null,
+  mergedSelectionSet: () => noRecords,
+  readerSelectionSet: () => null,
+};
+
+/** An active unit variant has a null payload and an empty reader object. */
+export function selectVariant(kind: `${string}.${string}`) {
+  return ({
+    self,
+  }: {
+    readonly self: { readonly kind: string; readonly value: unknown };
+  }): ConstructedField<unknown> =>
+    self.kind === kind ? applyDirectly(null, self.value) : inactiveVariant;
+}
+
 // A step stores its field as one of these types with `never` as the input type,
 // because every field's function is assignable to that type. The executor calls
 // the field through the same type with `FieldInput` as the input type. For a
