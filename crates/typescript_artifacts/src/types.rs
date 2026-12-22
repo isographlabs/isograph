@@ -1,4 +1,4 @@
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{Diagnostic, DiagnosticResult};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entity_host_shape,
     entity_names,
@@ -25,11 +25,12 @@ where
         .iter()
         .copied()
         .filter(|name| form(name.dereference()) == TypeScriptForm::Alias)
-        .filter_map(|name| {
-            let entity = entity_host_shape(db, client, name).ok()?;
-            iso_type_alias(name, entity, &mut imports).wrap_some()
+        .map(|name| {
+            let entity = entity_host_shape(db, client, name)
+                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+            iso_type_alias(name, entity, &mut imports).map_err(Diagnostic::from)
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<DiagnosticResult<Vec<_>>>()?;
     let path = ArtifactPath::try_from("types.ts".to_owned())?;
     printed(TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
