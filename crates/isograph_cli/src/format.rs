@@ -1,0 +1,151 @@
+use std::io::{self, Write};
+use std::path::Path;
+use std::process::ExitCode;
+
+use isograph_compiler::{CompilationProfile, HostLanguage, IsoLiteralStartIndex, LiteralSpan};
+use isograph_lsp::LineIndex;
+use isograph_parser::{LineEnding, format_recorded, parse_iso_literal};
+use prelude::Postfix;
+use tempfile::NamedTempFile;
+
+use crate::ConfigFlag;
+use crate::discover::{self, DiscoverError};
+use crate::watch::{self, InvalidGlob, ProjectGlobs};
+
+#[derive(clap::Args)]
+pub(crate) struct FormatArgs {
+    #[command(flatten)]
+    id: ConfigFlag,
+    /// Report unformatted files and exit with failure without writing changes.
+    #[arg(long)]
+    check: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum FormatError {
+    #[error("{0}")]
+    Discover(#[from] DiscoverError),
+    #[error("the config path has no parent directory")]
+    NoConfigDirectory,
+    #[error("{0}")]
+    Globs(#[from] InvalidGlob),
+}
+
+#[expect(clippy::print_stderr)]
+pub(crate) fn run<TProfile: CompilationProfile>(args: FormatArgs) -> ExitCode {
+    let mut status = ExitCode::SUCCESS;
+    let mut report = |message: String| {
+        eprintln!("{message}");
+        status = ExitCode::FAILURE;
+    };
+    if let Err(error) = format_project::<TProfile>(args, &mut report) {
+        report(error.to_string());
+    }
+    status
+}
+
+fn format_project<TProfile: CompilationProfile>(
+    args: FormatArgs,
+    report: &mut impl FnMut(String),
+) -> Result<(), FormatError> {
+    let config_path = discover::config_path(args.id.config.as_deref())?;
+    let config = discover::load_config(config_path.reference()).map_err(DiscoverError::Load)?;
+    let directory = config_path.parent().ok_or(FormatError::NoConfigDirectory)?;
+    let globs = ProjectGlobs::parse(
+        config.source_files.as_slice(),
+        config.output_directory.as_deref(),
+    )?;
+    watch::visit_source_paths(
+        config_path.reference(),
+        directory,
+        globs.reference(),
+        watch::Symlinks::Skip,
+        |file| {
+            let source = file.and_then(|path| {
+                watch::read_source_file::<TProfile>(directory, globs.reference(), path.reference())
+            });
+            let (path, contents) = match source {
+                Ok(Some(file)) => file,
+                Ok(None) => return,
+                Err(error) => return report(error.to_string()),
+            };
+            if !path.starts_with(directory) {
+                return report(format!("{} is outside the project", path.display()));
+            }
+            let Some(formatted) =
+                format_file::<TProfile>(path.reference(), contents.as_str(), report)
+            else {
+                return;
+            };
+            if args.check {
+                report(format!("{} needs formatting", path.display()));
+            } else if let Err(error) =
+                write_file(path.reference(), contents.as_str(), formatted.as_str())
+            {
+                report(format!("could not format {}: {error}", path.display()));
+            }
+        },
+    );
+    ().wrap_ok()
+}
+
+fn format_file<TProfile: CompilationProfile>(
+    path: &Path,
+    contents: &str,
+    report: &mut impl FnMut(String),
+) -> Option<String> {
+    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
+        .inspect_err(|error| report(format!("{}: {}", path.display(), error.0.message)))
+        .ok()?;
+    let line_ending = LineEnding::of_file(contents);
+    let mut index = None;
+    let mut out = String::new();
+    let mut cursor = 0;
+    for span in ranges {
+        let range = span.0.as_usize_range();
+        let text = &contents[range.clone()];
+        let parsed = parse_iso_literal(text);
+        if !parsed.errors.is_empty() {
+            let index = index.get_or_insert_with(|| LineIndex::new(contents));
+            parsed.errors.iter().for_each(|error| {
+                let span = LiteralSpan(error.location).in_file(IsoLiteralStartIndex(range.start));
+                let start = index.range(span).start;
+                report(format!(
+                    "{}:{}:{}: {}",
+                    path.display(),
+                    start.line + 1,
+                    start.character + 1,
+                    error.item
+                ));
+            });
+            continue;
+        }
+        let formatted = format_recorded(text, parsed.tokens.as_slice(), line_ending);
+        if formatted != text {
+            out.push_str(&contents[cursor..range.start]);
+            out.push_str(formatted.as_str());
+            cursor = range.end;
+        }
+    }
+    if cursor == 0 {
+        return None;
+    }
+    out.push_str(&contents[cursor..]);
+    out.wrap_some()
+}
+
+fn write_file(path: &Path, original: &str, formatted: &str) -> io::Result<()> {
+    let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let permissions = path.metadata()?.permissions();
+    if permissions.readonly() {
+        return io::ErrorKind::PermissionDenied.to::<io::Error>().wrap_err();
+    }
+    let mut temp = NamedTempFile::new_in(directory)?;
+    temp.write_all(formatted.as_bytes())?;
+    temp.as_file().set_permissions(permissions)?;
+    if std::fs::read_to_string(path)? != original {
+        return io::Error::other("the file changed during formatting").wrap_err();
+    }
+    temp.persist(path)?;
+    ().wrap_ok()
+}

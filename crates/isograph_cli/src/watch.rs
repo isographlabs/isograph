@@ -122,6 +122,7 @@ pub fn start<TProfile: CompilationProfile>(
         config_path,
         config_directory.reference(),
         globs.reference(),
+        Symlinks::Follow,
         |entry| match entry {
             Ok(path) => boot.push((SourceEventKind::CreateOrModify(path), ChangedFileKind::File)),
             Err(error) => warn!(%error, "walk"),
@@ -470,13 +471,20 @@ fn categorize_folder(
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Symlinks {
+    Follow,
+    Skip,
+}
+
 pub(crate) fn visit_source_paths(
     config_path: &Path,
     directory: &Path,
     globs: &ProjectGlobs,
+    symlinks: Symlinks,
     mut visit: impl FnMut(Result<PathBuf, ReadFileError>),
 ) {
-    visit_files(directory, directory, globs, &mut |result| {
+    visit_files(directory, directory, globs, symlinks, &mut |result| {
         let path = match result {
             Ok(entry) => entry.path(),
             Err(error) => return visit(error.wrap_err()),
@@ -491,6 +499,7 @@ fn visit_files(
     dir: &Path,
     config_directory: &Path,
     globs: &ProjectGlobs,
+    symlinks: Symlinks,
     visit: &mut dyn FnMut(Result<std::fs::DirEntry, ReadFileError>),
 ) {
     let entries = match std::fs::read_dir(dir) {
@@ -503,10 +512,13 @@ fn visit_files(
             Err(error) => return visit(read_file_error(dir, error).wrap_err()),
         };
         let path = entry.path();
+        if matches!(symlinks, Symlinks::Skip) && path.is_symlink() {
+            return;
+        }
         if !path.is_dir() {
             visit(entry.wrap_ok());
         } else if !globs.is_in_artifact_folder(path.reference(), config_directory) {
-            visit_files(path.reference(), config_directory, globs, visit);
+            visit_files(path.reference(), config_directory, globs, symlinks, visit);
         }
     });
 }
@@ -517,12 +529,18 @@ fn scan_folder<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     folder: &Path,
 ) {
-    visit_files(folder, config_directory, globs, &mut |entry| match entry {
-        Ok(entry) => {
-            post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference())
-        }
-        Err(error) => warn!(%error, "walk"),
-    });
+    visit_files(
+        folder,
+        config_directory,
+        globs,
+        Symlinks::Follow,
+        &mut |entry| match entry {
+            Ok(entry) => {
+                post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference())
+            }
+            Err(error) => warn!(%error, "walk"),
+        },
+    );
 }
 
 fn post_file<TProfile: CompilationProfile>(

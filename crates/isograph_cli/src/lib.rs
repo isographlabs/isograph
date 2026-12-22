@@ -14,6 +14,7 @@ mod diagnostics;
 mod discover;
 mod effect;
 mod event;
+mod format;
 mod lsp_frame;
 mod lsp_notification_dispatch;
 mod lsp_proxy;
@@ -47,6 +48,7 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
                 freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches.reference())
             }
         },
+        Some(CliVerb::Format(args)) => format::run::<TProfile>(args),
         Some(CliVerb::Send(args)) => send::run(args.reference()),
         Some(CliVerb::ConfigPath(id)) => config_path::run(id.reference()),
         Some(CliVerb::Lsp(args)) => lsp_stdio::run(args.reference()),
@@ -68,6 +70,9 @@ struct Cli<TProfile: CompilationProfile> {
 enum CliVerb<TProfile: CompilationProfile> {
     #[command(flatten)]
     Lifecycle(freddie_cli::Verb<Isograph<TProfile>>),
+
+    /// Format iso literals in configured source files on disk.
+    Format(format::FormatArgs),
 
     /// Encode one IsographEvent as an LSP notification to the running daemon.
     #[command(hide = true)]
