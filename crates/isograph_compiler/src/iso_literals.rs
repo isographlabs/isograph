@@ -1,9 +1,16 @@
+use std::path::Path;
+
 use common_lang_types::RelativePathToSourceFile;
-use isograph_parser::{ParseError, ParsedIsoLiteral, parse_iso_literal};
+use intern::Lookup;
+use isograph_parser::{
+    DeclarationKeyword, IsoLiteralItem, ParseError, ParsedIsoLiteral, declaration_keyword,
+    parse_iso_literal, standalone_declarations,
+};
 use pico_macros::memo;
 use prelude::Postfix;
+use span::{WithSpan, WithSpanPostfix};
 
-use crate::host_language::{CompilationProfile, HostLanguage, IsoLiteralExtraction};
+use crate::host_language::{CompilationProfile, HostLanguage, IsoLiteralExtraction, IsoSourceKind};
 use crate::{ClientId, IsographDb, LiteralSpan, WithFileSpan, file_contents};
 
 #[memo]
@@ -21,7 +28,59 @@ pub fn extract_iso_literals<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<IsoLiteralExtraction<TProfile::HostLanguage>>> {
     let contents = file_contents(db, client, path).as_ref()?;
-    TProfile::HostLanguage::extract_iso_literals_from_text(contents).wrap_some()
+    match IsoSourceKind::of_path(Path::new(path.lookup())) {
+        IsoSourceKind::Embedded => TProfile::HostLanguage::extract_iso_literals_from_text(contents),
+        IsoSourceKind::Standalone => standalone_declarations(contents)
+            .map(|range| IsoLiteralExtraction {
+                iso_literal_start_index: crate::IsoLiteralStartIndex(range.start),
+                iso_literal_text: contents[range].to_owned(),
+                context: None,
+            })
+            .collect(),
+    }
+    .wrap_some()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum StandaloneDeclarationError {
+    #[error("An opaque entity needs a host type. Declare it in an embedded iso call.")]
+    Entity,
+    #[error("A field needs a resolver. Declare it in an embedded iso call.")]
+    Field,
+    #[error(
+        "An entrypoint needs a host expression to expose its plan. Declare it in an embedded iso call."
+    )]
+    Entrypoint,
+}
+
+pub fn standalone_declaration_error(text: &str) -> Option<WithSpan<StandaloneDeclarationError>> {
+    let keyword = declaration_keyword(text)?;
+    let error = match keyword.item {
+        DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
+        DeclarationKeyword::Entity => StandaloneDeclarationError::Entity,
+        DeclarationKeyword::Field => StandaloneDeclarationError::Field,
+        DeclarationKeyword::Entrypoint => StandaloneDeclarationError::Entrypoint,
+    };
+    error.with_span(keyword.location).wrap_some()
+}
+
+impl<THost: HostLanguage> IsoLiteralExtraction<THost> {
+    pub(crate) fn declaration<'a>(
+        &self,
+        parsed: &'a ParsedIsoLiteral,
+    ) -> Result<Option<&'a IsoLiteralItem>, WithSpan<StandaloneDeclarationError>> {
+        if self.context.is_none()
+            && let Some(error) = standalone_declaration_error(self.iso_literal_text.as_str())
+        {
+            return error.wrap_err();
+        }
+        parsed
+            .item
+            .as_ref()
+            .ok()
+            .map(|slot| slot.item.item.item.reference())
+            .wrap_ok()
+    }
 }
 
 #[memo]

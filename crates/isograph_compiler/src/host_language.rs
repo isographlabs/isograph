@@ -6,6 +6,21 @@ use isograph_parser::ParsedIsoLiteral;
 
 use crate::{ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, WithFileSpan};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IsoSourceKind {
+    Standalone,
+    Embedded,
+}
+
+impl IsoSourceKind {
+    pub fn of_path(path: &Path) -> Self {
+        match path.extension().and_then(std::ffi::OsStr::to_str) {
+            Some("iso") => Self::Standalone,
+            _ => Self::Embedded,
+        }
+    }
+}
+
 /// The byte offset of the iso literal's text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteralStartIndex(pub usize);

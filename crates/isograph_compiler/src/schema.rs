@@ -826,7 +826,7 @@ fn source_iso_literal_items_in_file<TProfile: CompilationProfile>(
                 path,
                 extraction,
                 parsed,
-                item: parsed.item.as_ref().ok()?.item.item.item.reference(),
+                item: extraction.declaration(parsed).ok()??,
             }
             .wrap_some()
         })
