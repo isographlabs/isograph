@@ -416,7 +416,7 @@ mod tests {
         state.insert_disk_file(path, SOURCE_FILE, String::new());
         assert_eq!(
             read(state.reference(), ClientId(1), path),
-            "".to_owned().wrap_some()
+            String::new().wrap_some()
         );
     }
 
