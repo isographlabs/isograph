@@ -124,7 +124,7 @@ fn client_diagnostics<TProfile: CompilationProfile>(
         .into_iter()
         .chain(markdown_paths)
         .filter_map(|path| {
-            let errors = document_diagnostics(db, client, path).as_ref()?;
+            let errors = document_diagnostics(db, client, path)?;
             if errors.is_empty() {
                 return None;
             }
@@ -142,13 +142,14 @@ fn document_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> &Option<Vec<isograph_lsp::FileDiagnostic>> {
+) -> Option<&[isograph_lsp::FileDiagnostic]> {
     match document_language(db, client, path) {
         DocumentLanguage::Markdown => {
             isograph_lsp::lsp_diagnostics_for_markdown_file(db, client, path)
         }
         DocumentLanguage::HostLanguage => isograph_lsp::lsp_diagnostics_for_file(db, client, path),
     }
+    .as_deref()
 }
 
 /// Returns each path whose `current` list differs from `published`, and an

@@ -607,7 +607,7 @@ pub fn named_type_head<TProfile: CompilationProfile>(
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
     "Field `{key}` is defined more than once{}.",
-    common_record_text(record)
+    common_record_text(record.as_ref())
 )]
 pub struct DuplicateSelectableError {
     pub key: SelectableKey,
@@ -615,7 +615,7 @@ pub struct DuplicateSelectableError {
     pub record: Option<iso_types::CommonRecord>,
 }
 
-fn common_record_text(record: &Option<iso_types::CommonRecord>) -> impl std::fmt::Display + '_ {
+fn common_record_text(record: Option<&iso_types::CommonRecord>) -> impl std::fmt::Display + '_ {
     std::fmt::from_fn(move |f| match record {
         None => ().wrap_ok(),
         Some(iso_types::CommonRecord::Exact(record)) => write!(
