@@ -9,10 +9,13 @@ use isograph_compiler::{
     compiler_errors_in_file, source_file_paths,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
+use lsp_types::notification::Notification;
 use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
-use crate::effect::{ArtifactChanges, IsographEffect, WriteArtifactsEffect, no_effects};
+use crate::effect::{
+    ArtifactChanges, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects,
+};
 use crate::excerpt::Excerpt;
 use crate::state::{ArtifactFiles, IsographState};
 use crate::timer::TimerPayload;
@@ -44,6 +47,67 @@ pub(crate) fn errors_response<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<Vec<CompilerErrorReport>> {
     project_errors(CompileInput { db, client }.reference())
         .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))
+}
+
+pub(crate) enum WatchErrorsRequest {}
+
+impl lsp_types::request::Request for WatchErrorsRequest {
+    type Params = ();
+    type Result = Vec<CompilerErrorReport>;
+    const METHOD: &'static str = "isograph/watchErrors";
+}
+
+pub(crate) enum ErrorsChangedNotification {}
+
+impl Notification for ErrorsChangedNotification {
+    type Params = Vec<CompilerErrorReport>;
+    const METHOD: &'static str = "isograph/errorsChanged";
+}
+
+pub(crate) fn watch_errors<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    client: ClientId,
+    params: serde_json::Value,
+) -> crate::lsp_request_dispatch::ResponseBody {
+    use crate::lsp_request_dispatch::{request_params, response_value, runtime_error_body};
+
+    request_params::<WatchErrorsRequest>(params)?;
+    let input = state.compile_input();
+    errors_response(input.db, input.client, ())
+        .and_then(|reports| {
+            let body = response_value::<WatchErrorsRequest>(reports.reference())?;
+            if let Some(session) = state.live_sessions.0.get_mut(client.reference()) {
+                session.errors_subscription = reports.wrap_some();
+            }
+            body.wrap_ok()
+        })
+        .map_or_else(runtime_error_body, serde_json::Value::wrap_ok)
+}
+
+fn notify_subscriber(
+    session: &mut crate::event::LiveSession,
+    reports: &[CompilerErrorReport],
+) -> Option<IsographEffect> {
+    let sent = session.errors_subscription.as_mut()?;
+    if sent == reports {
+        return None;
+    }
+    let params = serde_json::to_value(reports)
+        .map_err(|error| tracing::warn!(%error, "errorsChanged"))
+        .ok()?;
+    reports.clone_into(sent);
+    let notification = lsp_server::Notification {
+        method: ErrorsChangedNotification::METHOD.to_owned(),
+        params,
+    };
+    IsographEffect::PublishDiagnostics(
+        PublishDiagnosticsEffect {
+            sender: session.sender.clone(),
+            notifications: notification.wrap_vec(),
+        }
+        .boxed(),
+    )
+    .wrap_some()
 }
 
 pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
@@ -82,11 +146,19 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
         }
         Ok(reports) => {
             tracing::info!(errors = reports.len(), "compiled");
-            if reports.is_empty() {
+            let mut effects = if reports.is_empty() {
                 generate_artifacts(state)
             } else {
                 no_effects()
-            }
+            };
+            effects.extend(
+                state
+                    .live_sessions
+                    .0
+                    .values_mut()
+                    .filter_map(|session| notify_subscriber(session, reports.as_slice())),
+            );
+            effects
         }
     }
 }
@@ -257,6 +329,7 @@ mod tests {
                 session: LiveSession {
                     sender,
                     capabilities: lsp_types::ClientCapabilities::default(),
+                    errors_subscription: None,
                     published_diagnostics: Default::default(),
                     outstanding: Default::default(),
                 },
