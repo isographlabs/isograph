@@ -358,7 +358,7 @@ A directive takes arguments in the same way. `@name(true)` passes `true` to the 
 
 ## Selection
 
-A selection is a use of a selectable in a selection set. A selection writes one type argument for each of the selectable's own type parameters, and passes arguments to it.
+A selection either reads a selectable or selects on an enum variant. A field selection writes one type argument for each of the selectable's own type parameters, and passes arguments to it.
 
 ```rust
 struct Selection {
@@ -371,19 +371,36 @@ struct Selection {
 
 `name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id)` is a selection of `Root.user` with one argument, the variable `id`. `printId<User>(id)` is a selection of `Root.printId` whose own type parameter is `User`.
 
+### Variant selections
+
+For an `Option<User>` record, the reader can select a field on the option and fields on its payload together.
+
+```text
+// from src/Profile.tsx
+field Option<User>.Profile {
+  displayName
+  as Some { name }
+  missing: as None {}
+}
+```
+
+The reader always gets all three keys. With `Option.Some`, `Some` contains the selected fields of the user and `missing` is `null`. With `Option.None`, `Some` is `null` and `missing` is `{}`. Only the active variant constructs fields. The reader gets the selected object even when the selection set is empty. A variant without a payload requires an empty selection set.
+
+The parser recognizes `as` before a variant name in the same selection. A field can still be named `as`. The variant name supplies the default alias. A field and a variant can have the same name if the reader gives them different aliases.
+
 ## SelectionSet
 
-A selection set is a namespace of aliases. Each selection in it has an alias, which is the name under which the reader reads the value of the selection. The alias is the one that the selection writes, as `friend` in `friend: bestFriend`, or else the name of the selectable. No two selections of one selection set have the same alias, so a selection set is a map from alias to selection.
+A selection set is a namespace of aliases. Each selection in it has an alias, which is the name under which the reader reads the value of the selection. The alias is the one that the selection writes, as `friend` in `friend: bestFriend`, or else the name of the selectable or variant. No two selections of one selection set have the same alias, so a selection set is a map from alias to selection.
 
 ```rust
 struct SelectionSet {
-    selections: BTreeMap<SelectionName, Selection>,
+    selections: BTreeMap<SelectionName, SelectionItem>,
 }
 ```
 
 The order in which a literal writes its selections has no meaning. `{ b, a }` and `{ a, b }` are the same selection set, and everything that the compiler writes is a function of this map.
 
-In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelection`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error. The reader keeps the first selection of each alias, and validation reports each later one.
+In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelectionItem`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error. The reader keeps the first selection of each alias, and validation reports each later one.
 
 A selectable declaration may have a selection set on its parent type. A selection may have a nested selection set on the type after `to` of its selectable, with the type parameters replaced.
 

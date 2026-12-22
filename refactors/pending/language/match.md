@@ -1,6 +1,6 @@
 # Exhaustive matches on enum fields
 
-[Upstream generates a nullable field for each concrete type](https://github.com/isographlabs/isograph/blob/262ee53df/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs#L362-L406). With separate `asSome` and `asNone` fields, TypeScript would allow both to be absent. In i2 every enum value carries [one tag and one payload](../../../docs-website/docs/design-docs/mental-model.md#L353). A match keeps that relationship when the reader selects fields on the payload.
+[Upstream generates a nullable field for each concrete type](https://github.com/isographlabs/isograph/blob/262ee53df/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs#L362-L406). The [`as Variant` selection](../../../docs-website/docs/design-docs/mental-model.md#variant-selections) gives each selected variant an independently nullable property. TypeScript cannot infer that `Some` is present when `None` is null. In i2 every enum value carries [one tag and one payload](../../../docs-website/docs/design-docs/mental-model.md#L353). A match keeps that relationship when the reader selects fields on the payload.
 
 ## What does the reader get?
 
