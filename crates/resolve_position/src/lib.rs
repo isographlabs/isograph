@@ -71,6 +71,30 @@ pub struct PositionResolutionPath<Inner, Parent> {
     pub parent: Parent,
 }
 
+/// A recursive parent owned by a cursor result or borrowed during a walk.
+#[derive(Debug)]
+pub enum PathLink<'a, T> {
+    Owned(Box<T>),
+    Borrowed(&'a T),
+}
+
+impl<T> From<T> for PathLink<'_, T> {
+    fn from(path: T) -> Self {
+        Self::Owned(Box::new(path))
+    }
+}
+
+impl<T> std::ops::Deref for PathLink<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        match self {
+            Self::Owned(path) => path,
+            Self::Borrowed(path) => path,
+        }
+    }
+}
+
 pub trait ResolvePosition: Sized {
     type Parent<'a>
     where
