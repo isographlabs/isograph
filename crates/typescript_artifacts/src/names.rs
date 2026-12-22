@@ -8,8 +8,8 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{IsoType, ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, FieldOwner, IsographDb,
-    PlanVariable, ReaderSelectionSet, RecordPlanKey, SelectableKey, field_declaration_diagnostic,
+    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, PlanVariable,
+    ReaderSelectionSet, RecordPlanKey, SelectableKey, field_declaration_diagnostic,
     field_type_parameters,
 };
 use isograph_parser::Boolean;
@@ -186,10 +186,14 @@ pub(crate) fn artifact_path(key: SelectableKey, artifact: FieldArtifact) -> Stri
     format!("{}.ts", artifact_module(key, artifact))
 }
 
+fn record_directory(entity: Option<EntityName>) -> &'static str {
+    entity.map_or("$any", |name| name.lookup())
+}
+
 /// The file of one record plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RecordPlanFile {
-    pub entity: FieldOwner,
+    pub entity: Option<EntityName>,
     /// The first 8 bytes of the SHA-256 of the text of the key, most
     /// significant byte first.
     pub hash: u64,
@@ -214,7 +218,7 @@ fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &RecordPlanKey,
 ) -> String {
-    let mut text = key.entity.to_string();
+    let mut text = record_directory(key.entity).to_owned();
     key.nested_selection_sets
         .iter()
         .for_each(|nested_selection_set| {
@@ -250,7 +254,11 @@ fn push_selection_set_text(
                 text.push(')');
             }
             match selection.selection_set.as_ref() {
-                Some(Ok(nested)) => push_selection_set_text(text, nested),
+                Some(Ok(nested)) => {
+                    text.push('>');
+                    text.push_str(record_directory(nested.entity));
+                    push_selection_set_text(text, nested.selections.reference());
+                }
                 Some(Err(_)) => text.push('!'),
                 None => {}
             }
@@ -323,11 +331,19 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
 /// The path is relative to the artifact folder and has no `.ts` extension. The
 /// name of the file is the hash as 16 hexadecimal digits.
 pub(crate) fn record_plan_module_path(file: RecordPlanFile) -> String {
-    format!("{}/record_plans/{:016x}", file.entity, file.hash)
+    format!(
+        "{}/record_plans/{:016x}",
+        record_directory(file.entity),
+        file.hash
+    )
 }
 
 pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
-    format!("{}__record_plan__{:016x}", file.entity, file.hash)
+    format!(
+        "{}__record_plan__{:016x}",
+        record_directory(file.entity),
+        file.hash
+    )
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension.

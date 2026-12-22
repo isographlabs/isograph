@@ -61,12 +61,3 @@ pub enum FieldOwner {
     #[display("$any")]
     EveryType,
 }
-
-impl FieldOwner {
-    pub fn of(ty: &IsoType) -> Self {
-        match ty {
-            IsoType::Entity(entity) => Self::Entity(entity.name()),
-            IsoType::Parameter(_) => Self::EveryType,
-        }
-    }
-}

@@ -87,6 +87,13 @@ impl EntityType {
 }
 
 impl IsoType {
+    pub fn entity_name(&self) -> Option<EntityName> {
+        match self {
+            Self::Entity(entity) => entity.name().wrap_some(),
+            Self::Parameter(_) => None,
+        }
+    }
+
     pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Self {
         self.substitute_with(&|name| substitution.get(name))
     }

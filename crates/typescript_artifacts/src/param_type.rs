@@ -150,7 +150,8 @@ fn selected_type<TProfile: CompilationProfile>(
         .map_err(Diagnostic::from),
         Some(Err(error)) => Diagnostic::new(error.to_string(), None).wrap_err(),
         Some(Ok(nested)) => {
-            let nested_type = object_type(db, client, owner, nested, imports)?;
+            let nested_type =
+                object_type(db, client, owner, nested.selections.reference(), imports)?;
             let mut args = args;
             args.push(nested_type);
             return_type(

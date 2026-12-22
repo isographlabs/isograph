@@ -169,10 +169,18 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
     pub arguments: Vec<ArgumentValue<TVariable>>,
     pub selection_set: Option<
         Result<
-            ReaderSelectionSet<TVariable, TTypeArguments>,
+            NestedSelectionSet<TVariable, TTypeArguments>,
             crate::SelectionSetOnFieldWithoutTargetError,
         >,
     >,
+}
+
+/// A selection set on the resolved target of a field.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NestedSelectionSet<TVariable, TTypeArguments> {
+    pub selections: ReaderSelectionSet<TVariable, TTypeArguments>,
+    /// A type parameter has no outer entity until it is instantiated.
+    pub entity: Option<EntityName>,
 }
 
 /// A position in the arguments of the entrypoint whose plan holds the
@@ -619,7 +627,12 @@ fn reader_selection<TProfile: CompilationProfile>(
                         .wrap_err()
                         .wrap_ok();
                 };
-                reader_selection_set(db, client, scope, target, nested.item.reference()).map(Ok)
+                reader_selection_set(db, client, scope, target, nested.item.reference())
+                    .map(|selections| NestedSelectionSet {
+                        selections,
+                        entity: target.entity_name(),
+                    })
+                    .map(Ok)
             })
             .transpose()?,
     }
