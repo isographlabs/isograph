@@ -539,8 +539,12 @@ button {
 }
 
 .card:focus-visible {
-  outline-color: var(--frame-light);
-  outline-offset: 4px;
+  outline: none;
+}
+
+.card:focus-visible .frame {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
 }
 
 .card-name {
@@ -834,10 +838,6 @@ button {
 
 .faces .card-meta {
   color: var(--stone-ink);
-}
-
-.faces .card:focus-visible {
-  outline-color: var(--accent);
 }
 
 .face-pending {
