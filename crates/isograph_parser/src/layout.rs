@@ -1,3 +1,5 @@
+use prelude::Postfix;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
     Plain,
@@ -54,23 +56,27 @@ impl LineEnding {
             _ => Self::Lf,
         }
     }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lf => "\n",
+            Self::CrLf => "\r\n",
+            Self::Cr => "\r",
+        }
+    }
 }
 
 pub(crate) fn render<'a>(
     mut tokens: impl Iterator<Item = (Layout, &'a str)> + Clone,
     width: usize,
     line_ending: LineEnding,
-    initial_indent: &str,
+    embedded_indent: Option<&str>,
 ) -> String {
-    let newline = match line_ending {
-        LineEnding::Lf => "\n",
-        LineEnding::CrLf => "\r\n",
-        LineEnding::Cr => "\r",
-    };
+    let newline = line_ending.as_str();
     let mut out = String::new();
     let mut groups = Vec::new();
-    let mut indent = 1;
-    let mut previous = Layout::OwnLine;
+    let mut indent = usize::from(embedded_indent.is_some());
+    let mut previous = embedded_indent.map(|_| Layout::OwnLine);
     while let Some((layout, text)) = tokens.next() {
         let parent = groups.last().copied().unwrap_or(Group::Block);
         if matches!(layout, Layout::Close)
@@ -78,11 +84,11 @@ pub(crate) fn render<'a>(
         {
             indent -= 1;
         }
-        match gap(previous, layout, parent) {
+        match previous.map_or(Gap::Inline(""), |previous| gap(previous, layout, parent)) {
             Gap::Inline(separator) => out.push_str(separator),
             Gap::Line => {
                 out.push_str(newline);
-                out.push_str(initial_indent);
+                out.push_str(embedded_indent.unwrap_or_default());
                 (0..indent).for_each(|_| out.push_str("  "));
             }
         }
@@ -102,10 +108,12 @@ pub(crate) fn render<'a>(
             }
             groups.push(group);
         }
-        previous = layout;
+        previous = layout.wrap_some();
     }
-    out.push_str(newline);
-    out.push_str(initial_indent);
+    if let Some(indent) = embedded_indent {
+        out.push_str(newline);
+        out.push_str(indent);
+    }
     out
 }
 
