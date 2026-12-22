@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::EntityName;
 use indexmap::{IndexSet, set::Slice};
+use intern::Lookup;
 use iso_types::{
     EntityType, IsoType, NamedEntity, Payload, Shape, TypeArgumentCountError, TypeParameterName,
     built_in,
@@ -375,6 +376,10 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     parse_errors: &[WithSpan<ParseError>],
 ) -> Vec<WithSpan<ValidationError>> {
     let mut errors = Vec::new();
+    let name = declaration.name;
+    if !name.item.0.lookup().starts_with(char::is_uppercase) {
+        errors.push(ValidationError::EntityNameInitial(name.item.0).with_span(name.location));
+    }
     let parameters = type_parameters(db, client, declaration, |error| errors.push(error));
     let Some(Ok(body)) = declaration.body.as_ref() else {
         return errors;
@@ -423,6 +428,11 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             let mut names = BTreeSet::new();
             items_that_parsed(variants.0.reference()).for_each(|variant| {
                 let name = variant.item.name;
+                if !name.item.0.lookup().starts_with(char::is_uppercase) {
+                    errors.push(
+                        ValidationError::VariantNameInitial(name.item.0).with_span(name.location),
+                    );
+                }
                 if let Err(DuplicateKey(duplicate)) =
                     insert_into_set_if_unique(&mut names, name.item.0)
                 {

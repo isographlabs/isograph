@@ -74,6 +74,10 @@ pub enum ValidationError {
     DuplicateTypeParameter(TypeParameterName),
     #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
     WrappedTypeCount,
+    #[error("The type name `{0}` must start with an uppercase letter.")]
+    EntityNameInitial(EntityName),
+    #[error("The variant name `{0}` must start with an uppercase letter.")]
+    VariantNameInitial(iso_types::VariantName),
     #[error("This record declares the key `{0}` more than once.")]
     DuplicateRecordKey(ValueKeyName),
     #[error("This enum declares the variant `{0}` more than once.")]
