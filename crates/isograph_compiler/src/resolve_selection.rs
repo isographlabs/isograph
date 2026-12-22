@@ -98,7 +98,7 @@ fn keyed_field(name: SelectableName, parent: IsoType, earlier: &[FieldOfName]) -
             if !first.overlaps.is_empty() {
                 return None;
             }
-            let record = if first.parent == parent {
+            let record = if first.key == key {
                 None
             } else {
                 iso_types::common_record(first.parent.reference(), parent.reference())?.wrap_some()
