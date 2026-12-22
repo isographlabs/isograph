@@ -8,8 +8,9 @@ use isograph_compiler::{
     selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
-    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItem, SelectionNameWrapperParent,
-    SelectionSetPath, VariantNameWrapperParent, items_that_parsed, resolve_offset,
+    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionBodyParent, SelectionItem,
+    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -81,6 +82,28 @@ fn completion_items<TProfile: CompilationProfile>(
             if field.name.location.as_usize_range().end == end && field.name.item.0.lookup() == "as")
     };
     let (selection_set_path, under_caret) = match node.reference() {
+        IsographResolutionNode::SelectionSet(SelectionSetPath {
+            parent: SelectionSetParent::Selection(body),
+            ..
+        })
+        | IsographResolutionNode::MatchArms(MatchArmsPath { parent: body, .. })
+            if before.ends_with('}') =>
+        {
+            match body {
+                SelectionBodyParent::Field(field) => (field.parent.parent.reference(), None),
+                SelectionBodyParent::MatchArm(arm) => {
+                    return match_items(db, client, arm.parent.parent.reference(), before.len());
+                }
+            }
+        }
+        IsographResolutionNode::SelectionSet(SelectionSetPath {
+            parent: SelectionSetParent::VariantSelection(variant),
+            ..
+        }) if before.ends_with('}') => (variant.parent.parent.reference(), None),
+        IsographResolutionNode::SelectionSet(SelectionSetPath {
+            parent: SelectionSetParent::SelectableDeclaration(_),
+            ..
+        }) if before.ends_with('}') => return None,
         IsographResolutionNode::SelectionSet(set) => {
             if end < before.len()
                 && let Some(item) =
@@ -372,9 +395,9 @@ mod tests {
 
     #[test]
     fn match_completion_excludes_other_named_arms() {
-        for arm in ["|", "So|me => {}"] {
+        for arm in ["|", ", |", ", So|me => {}"] {
             let source = format!(
-                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card {{ match result {{ None => {{}}, {arm} }} }}`)"
+                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card {{ match result {{ None => {{}}{arm} }} }}`)"
             );
             assert_eq!(labels_at(source.as_str()), labels(&["Some"]));
         }
@@ -505,10 +528,13 @@ mod tests {
             labels_at("iso(`field Pet.card { n: name, | }`)"),
             labels(&["card", "owner", "plain"])
         );
-        assert_eq!(
-            labels_at("iso(`field Pet.card { owner { name }, | }`)"),
-            labels(&["card", "name", "plain"])
-        );
+        for marked in [
+            "iso(`field Pet.card { owner { name }, | }`)",
+            "iso(`field Pet.card { owner { name }| }`)",
+            "iso(`field Pet.card { owner { name }|`)",
+        ] {
+            assert_eq!(labels_at(marked), labels(&["card", "name", "plain"]));
+        }
     }
 
     #[test]
@@ -524,6 +550,7 @@ mod tests {
             "iso(`field Pet.card { name(1|) }`)",
             "iso(`|field Pet.card { }`)",
             "iso(`field Pet.card|`)",
+            "iso(`field Pet.card { name }|`)",
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked:?}");
         }
