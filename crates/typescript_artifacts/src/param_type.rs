@@ -4,8 +4,8 @@ use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names, field_parent,
-    selectable_kind, selectable_reader_selection_set,
+    ReaderSelectionItem, ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names,
+    field_parent, selectable_kind, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -100,11 +100,22 @@ fn object_type<TProfile: CompilationProfile>(
             .0
             .iter()
             .map(|(alias, selection)| {
-                property(
-                    alias.lookup(),
-                    selected_type(db, client, owner, selection, imports)?,
-                )
-                .map_err(Diagnostic::from)
+                let type_ = match selection {
+                    ReaderSelectionItem::Field(field) => {
+                        selected_type(db, client, owner, field, imports)?
+                    }
+                    ReaderSelectionItem::Variant(variant) => TypeScriptType::Union(vec![
+                        object_type(
+                            db,
+                            client,
+                            owner,
+                            variant.selection_set.selections.reference(),
+                            imports,
+                        )?,
+                        TypeScriptType::Keyword(TypeScriptKeyword::Null),
+                    ]),
+                };
+                property(alias.lookup(), type_).map_err(Diagnostic::from)
             })
             .collect::<DiagnosticResult<BTreeMap<_, _>>>()?,
     )
