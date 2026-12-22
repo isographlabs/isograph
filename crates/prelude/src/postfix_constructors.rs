@@ -241,10 +241,7 @@ fn lint_markdown_file(path: &Path, hits: &mut Vec<String>) {
     while let Some(start) = rest.find("```") {
         line += rest[..start].bytes().filter(|&b| b == b'\n').count();
         rest = &rest[start + 3..];
-        let nl = match rest.find('\n') {
-            Some(i) => i,
-            None => break,
-        };
+        let Some(nl) = rest.find('\n') else { break };
         let info = rest[..nl].trim();
         let lang = info
             .split(|c: char| c == ',' || c.is_whitespace())
@@ -252,10 +249,7 @@ fn lint_markdown_file(path: &Path, hits: &mut Vec<String>) {
             .unwrap_or("");
         rest = &rest[nl + 1..];
         line += 1;
-        let end = match rest.find("```") {
-            Some(i) => i,
-            None => break,
-        };
+        let Some(end) = rest.find("```") else { break };
         let body = &rest[..end];
         if matches!(lang, "rust" | "rs") && !snippet_is_external(body) {
             lint_rust_snippet(display.reference(), line, body, hits);
