@@ -15,6 +15,7 @@ mod discover;
 mod effect;
 mod event;
 mod format;
+mod lsp_client;
 mod lsp_frame;
 mod lsp_notification_dispatch;
 mod lsp_proxy;

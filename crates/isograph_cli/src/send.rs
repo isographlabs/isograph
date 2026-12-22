@@ -3,8 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use lsp_types::notification::{Initialized, Notification};
-use lsp_types::request::{Initialize, Request};
+use lsp_types::notification::Notification;
 use prelude::Postfix;
 
 use crate::SendArgs;
@@ -40,12 +39,8 @@ pub(crate) enum SendError {
     Clone(io::Error),
     #[error("could not write the frame: {0}")]
     Write(io::Error),
-    #[error("could not read the frame: {0}")]
-    Read(io::Error),
-    #[error("the lsp connection closed")]
-    Closed,
     #[error("{0}")]
-    Lsp(String),
+    Client(#[from] crate::lsp_client::LspClientError),
 }
 
 #[expect(clippy::print_stderr)]
@@ -80,23 +75,7 @@ fn run_inner(args: &SendArgs) -> Result<(), SendError> {
 pub(crate) fn notify(stream: std::net::TcpStream, event: InternalEvent) -> Result<(), SendError> {
     let mut writer = stream.try_clone().map_err(SendError::Clone)?;
     let mut reader = std::io::BufReader::new(stream);
-    // JSON-RPC ids are per connection. This client has one outstanding request.
-    // A second send is another connection.
-    let id = lsp_server::RequestId::from(1);
-    lsp_server::Message::Request(lsp_server::Request {
-        id: id.clone(),
-        method: Initialize::METHOD.to_owned(),
-        params: serde_json::json!({ "capabilities": {} }),
-    })
-    .write(&mut writer)
-    .map_err(SendError::Write)?;
-    wait_for_initialize_result(&mut reader, id.reference())?;
-    lsp_server::Message::Notification(lsp_server::Notification {
-        method: Initialized::METHOD.to_owned(),
-        params: serde_json::json!({}),
-    })
-    .write(&mut writer)
-    .map_err(SendError::Write)?;
+    crate::lsp_client::initialize(&mut writer, &mut reader)?;
     let params = serde_json::to_value(&event).map_err(SendError::Encode)?;
     lsp_server::Message::Notification(lsp_server::Notification {
         method: IsographEventNotification::METHOD.to_owned(),
@@ -105,32 +84,6 @@ pub(crate) fn notify(stream: std::net::TcpStream, event: InternalEvent) -> Resul
     .write(&mut writer)
     .map_err(SendError::Write)?;
     ().wrap_ok()
-}
-
-fn wait_for_initialize_result(
-    reader: &mut impl std::io::BufRead,
-    expected: &lsp_server::RequestId,
-) -> Result<(), SendError> {
-    loop {
-        let message = lsp_server::Message::read(reader).map_err(SendError::Read)?;
-        let Some(message) = message else {
-            return SendError::Closed.wrap_err();
-        };
-        let lsp_server::Message::Response(response) = message else {
-            continue;
-        };
-        if &response.id != expected {
-            return SendError::Lsp(format!(
-                "initialize response id {} wanted {}",
-                response.id, expected
-            ))
-            .wrap_err();
-        }
-        match response.error {
-            None => return ().wrap_ok(),
-            Some(error) => return SendError::Lsp(error.message).wrap_err(),
-        }
-    }
 }
 
 fn require_running(lock: &Path) -> Result<(), SendError> {
