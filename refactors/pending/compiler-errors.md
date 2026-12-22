@@ -1,8 +1,8 @@
-# The daemon compiles continuously; `isograph errors` shows the errors
+# Compiler diagnostics in the terminal
 
-The compiler is not a separate process. It is work the daemon does while it runs. Every applied `DiskChanged` arms a compile debounce. When the debounce fires, `handle` computes the errors of every source file through the same memos the LSP uses, as read by the compiler's own `ClientId`, which never has an editor buffer, so it reads the disk view. The source files are the paths `source_file_paths(db, client)` lists from `source_path_map`; `handle` classified each path once, with `ProjectGlobs::membership`, when it applied the `DiskChanged` or the `didOpen`. Nothing is stored beyond memo results. After the errors, the same compile fire generates artifacts (refactors/past/artifact-generation.md).
+`isograph errors` prints the current diagnostics and exits. `isograph errors --watch` prints the same disk diagnostics and stays connected for changes. Both commands start the daemon if needed and use its LSP port.
 
-`isograph errors` is a CLI verb. It starts the daemon if needed, connects to the LSP port like `isograph send`, performs the LSP initialize handshake, sends the custom request `isograph/errors`, prints one line per error, prints a count, and exits 1 if any error exists and 0 otherwise. `handle` answers `isograph/errors` synchronously from the memos, as the requesting connection's `ClientId` reads them, so the command never waits on the debounce. The CLI connection opens no buffers, so its answer is the disk view. `isograph errors --watch` keeps the connection open and prints the errors each time they change, through a server-to-client notification that `handle` returns after each compile.
+The daemon schedules a compile after applying a disk change. It computes diagnostics through the same memos as the editor, using the compiler’s own `ClientId`. When the project has no errors, the daemon also [generates artifacts](../past/artifact-generation.md).
 
 Three prefactors make this correct. The watcher's boot scan is posted onto the event channel before the LSP port accepts, so a request on a new connection is handled after every boot `DiskChanged`. `ClientId`s are minted by `handle` from a counter on `IsographState`, so the compiler's id comes from the same source as every connection's id. The client side of the LSP handshake and the spawning of `isograph start` move to shared functions.
 
@@ -12,22 +12,11 @@ Depends on, for change 9 only: `parsed_schema_file` from refactors/past/graphql-
 
 ## What the user does
 
-The project has `src/Home.ts` containing `` export const Home = iso(` `); `` and the daemon is stopped. The user runs `isograph errors` in the project root. The command starts the daemon, waits for it to answer, and prints:
+Suppose the project has one error in `src/Home.ts`. Running `isograph errors --watch` prints the location, message, source excerpt and count. Fixing the error in an unsaved editor buffer changes nothing in the terminal. Saving the file adds a blank line and `0 errors`. Saving again with no change to the reports prints nothing. Ctrl-C ends the command.
 
-```text
-src/Home.ts:1:26: Expected a declaration. An isograph literal cannot be empty.
-1 error
-```
+The [terminal output](../../crates/isograph_cli/src/errors.rs) lists errors by path and then by position. Each heading uses `path:line:column: message`. Paths are relative to the current directory when possible. Lines and columns start at one. Columns count UTF-16 code units, as in LSP. Carets mark the affected text.
 
-It exits 1. The daemon keeps running. The user fixes the literal to `` iso(`entrypoint Query.HomeRoute`) `` and saves. About 100ms later the daemon has recompiled. The user runs `isograph errors` again. It prints `0 errors` and exits 0. A second run with no edit between answers from the memos without reparsing anything.
-
-Each line is `path:line:column: message`. `path` is relative to the directory the user ran the command in (`../other/a.ts` when the file is outside it). `line` and `column` are 1-based. `column` counts UTF-16 code units from the line start, plus one; this is the LSP column plus one, it equals the character column for text without characters outside the Basic Multilingual Plane, and it is the column VS Code and other LSP editors jump to for `path:line:column`. Lines are sorted by path, then by start position. The last line is `N errors`, or `1 error`.
-
-Errors are what the files on disk say. Unsaved edits in an editor never appear: `isograph errors` is its own connection with its own `ClientId` and opens no buffers, and the compile fire reads as `compiler_client`, which has no buffers either. A file the config's `source_files` globs exclude, or that the host language skips, is not in `source_path_map` and has no lines. Schema files (`schema` globs) have no lines of their own until change 9; an iso literal that selects a field the schema does not define is a validation error on the source file's line.
-
-`isograph errors` with the daemon already running dials it and does not restart it. `isograph errors` with no config, a broken config, or a daemon that cannot start prints the reason to stderr and exits 2. Exit 2 means the command could not obtain the errors; exit 1 means it obtained them and there is at least one.
-
-`isograph errors --watch` prints the current errors and the count, then stays connected. Each time a compile produces a different list, it prints a blank line, then the new list and its count. A compile whose list is equal to the last one printed prints nothing. Ctrl-C ends it. If the daemon stops, it prints `the daemon closed the connection` to stderr and exits 2.
+The one-shot command exits with code 0 for a clean project and 1 for compiler errors. Both commands print failures to stderr and exit with code 2. For example, if a running daemon does not recognize `isograph/watchErrors`, the CLI prints the request error and exits. If the daemon closes an established subscription, the CLI prints `the daemon closed the connection`.
 
 `isograph logs` shows `compiled errors=N` after each compile.
 
@@ -56,13 +45,11 @@ The alternative of the session minting its own id and `handle` remapping it need
 
 Change 1 removes this. `start` returns the boot batch instead of sending it, and `serve` calls `crate::watch::apply` on it before `select!`. `apply` posts every boot `DiskChanged` onto `event_tx` synchronously. `accept_loop` is not polled until `select!`, so every session event is behind every boot `DiskChanged` on the one FIFO channel. Connections the kernel queued in the listen backlog during the scan are accepted after it.
 
-### `isograph/errors` computes the requesting client's errors
+### Whose files does the daemon read?
 
-`errors_response` is one more arm of the existing request dispatch chain over `&IsographDb`. It receives the requesting connection's `ClientId`, like every other request handler, and returns `project_errors` as that client reads the files: the source files `source_file_paths(db, client)` lists, each read through `file_contents(db, client, path)`. A connection with no editor buffers, which is every `isograph errors` connection, reads disk. An editor connection that sent the request would see its own buffers. There is no second dispatch chain, and the compiler's `ClientId` is not stored in the database as a singleton for the handler to read; `compiler_client` stays a field on `IsographState` that only the compile fire reads.
+The `isograph/errors` request uses the caller’s `ClientId`. An editor that sends this request sees its own unsaved buffers. The CLI opens no buffers, so it sees the files on disk. The `isograph/watchErrors` request always reads as the compiler, even on a connection with open buffers. This lets every subscriber share the disk results of a compile.
 
-### `isograph/errors` does not wait
-
-The request handler computes the errors in `handle` from the memos. It does not read a stored result and does not wait for the compile debounce. Because of change 1, every boot `DiskChanged` has been handled before the request is. If the debounce has fired, the computation is memo hits. If it has not, the request does the work and the later fire is memo hits. Either way the answer reflects every `DiskChanged` handled so far. Nothing polls.
+Both requests use the disk changes the daemon has processed so far, including the boot scan. Neither waits for the compile debounce.
 
 ## Changes
 
@@ -797,7 +784,7 @@ pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
 }
 ```
 
-`compile_input` builds it with `client: compiler_client`. Change 5's `errors_response` and change 7's subscriber notifications build it with the requesting or subscribed connection's `ClientId`.
+`compile_input` uses `compiler_client` for a compile and for the initial `isograph/watchErrors` response. The one-shot `isograph/errors` request passes the requesting client to `errors_response`.
 
 ### `TimerPayload`
 
@@ -1249,7 +1236,7 @@ After:
     };
 ```
 
-The rest of `dispatch_lsp_request` is unchanged: `before_compute`, the one chain, and `method_not_found` for a leftover.
+The one-shot request only reads the database. [Request dispatch](../../crates/isograph_cli/src/state.rs) handles `isograph/watchErrors` separately because it also updates the requesting session.
 
 ### Tests
 
@@ -1269,6 +1256,8 @@ The rest of `dispatch_lsp_request` is unchanged: `before_compute`, the one chain
 `crates/isograph_cli/src/lsp_socket.rs`: `errors_request_over_the_socket_returns_the_reports` with `listen_and_reply`. On one connection, initialize, write an `isograph/event` notification of a broken `DiskChanged`, then the `isograph/errors` request. One connection's messages are posted in order, so the response lists the file. No `SETTLE`.
 
 ## Change 6: the `isograph errors` verb
+
+The code below describes the original one-shot command. Both modes now use the same [client and output functions](../../crates/isograph_cli/src/errors.rs).
 
 ### CLI
 
@@ -1436,320 +1425,25 @@ fn count_line(count: usize) -> String {
 
 `crates/ts_graphql_react_isograph_cli/tests/cli.rs` (new helper `daemon_with_config(config: &str) -> Daemon` writes the config and does not start; the config is `{"source_files":["src/**"]}`):
 
-- `errors_with_the_daemon_stopped_starts_it_and_prints_the_error`: `src/a.ts` is `` export const a = iso(` `); ``; `isograph errors` exits 1; stdout is two lines; the first starts with `src/a.ts:1:` and ends with `: Expected a declaration. An isograph literal cannot be empty.`; the second is `1 error`; `isograph status` then succeeds.
+- With the daemon stopped, a run on a file with an empty iso literal starts the daemon, prints the diagnostic and excerpt followed by `1 error`, and exits 1. The daemon keeps running.
 - `errors_of_a_clean_project_prints_0_errors_and_exits_0`.
 - `errors_of_an_empty_project_prints_0_errors_and_exits_0`: no files.
 - `errors_with_the_daemon_running_dials_it`: `Daemon::start_watch(config)`, `isograph errors` twice with equal stdout; `isograph status` stdout equals before.
-- `errors_are_sorted_by_path_then_line`: `src/b.ts` and `src/a.ts` broken, `a.ts` with two broken literals on lines 1 and 3; each broken literal is `` iso(` `) ``, which has exactly one error; four lines in order `a.ts:1`, `a.ts:3`, `b.ts:1`, then `3 errors`.
+- When `src/a.ts` has errors on lines 1 and 3 and `src/b.ts` has an error on line 1, the command prints the two errors in `a.ts` in line order, then the error in `b.ts` and the count `3 errors`.
 - `errors_of_a_file_outside_the_source_globs_is_not_printed`.
 - `errors_of_a_bad_selection_prints_the_validation_message`: config `{"source_files":["src/**"],"schema":["schema/**"]}`, `schema/schema.graphql` is `type Query { a: String }`, `src/a.ts` is `` export const x = iso(`field Query.x { nope }`); ``; exit 1; the first line starts with `src/a.ts:1:` and ends with ``: Field `Query.nope` is not defined.``.
 - `errors_with_no_config_exits_2`.
 - `errors_is_in_help`.
 
-## Change 7: `isograph errors --watch`
+## Change 7. Watching disk diagnostics
 
-### Notifications
+Clap maps the `--watch` flag to `ErrorsArgs.watch`. After initialization, the [CLI](../../crates/isograph_cli/src/errors.rs) sends one request with null parameters. It chooses `isograph/watchErrors` for `--watch` and `isograph/errors` otherwise. Both return the current list of `CompilerErrorReport` values. Each report includes the source excerpt from the same revision as the error. The client uses [`read_response`](../../crates/isograph_cli/src/lsp_client.rs#L84-L105) to check the response ID and surface server errors before it waits for any notifications.
 
-```rust
-// from crates/isograph_cli/src/compile.rs
-/// Client to daemon: send `isograph/errorsChanged` now and after each compile that changes the errors.
-#[derive(Debug)]
-pub enum WatchErrorsNotification {}
+[The daemon](../../crates/isograph_cli/src/compile.rs) validates the watch request, computes the disk reports and serializes the response. It then stores the list on the requesting [`LiveSession`](../../crates/isograph_cli/src/event.rs) in the same event. No compile can run between the initial read and registration. Invalid parameters or a failure to produce the initial response return an error without changing the subscription. A successful empty list means the session is watching a clean project. [Closing the session](../../crates/isograph_cli/src/state.rs) drops its subscription.
 
-impl lsp_types::notification::Notification for WatchErrorsNotification {
-    type Params = ();
-    const METHOD: &'static str = "isograph/watchErrors";
-}
+Each compile calls `project_errors` once for the compiler’s source paths. It compares that sorted list, including excerpts, with each subscriber’s last list. Each subscriber whose reports changed receives the full replacement list in an `isograph/errorsChanged` notification through the existing `PublishDiagnostics` effect. If the compiler cannot produce a list, the daemon logs the failure and keeps each session’s previous list.
 
-/// Daemon to client: the compiler's current errors.
-#[derive(Debug)]
-pub enum ErrorsChangedNotification {}
-
-impl lsp_types::notification::Notification for ErrorsChangedNotification {
-    type Params = Vec<CompilerErrorReport>;
-    const METHOD: &'static str = "isograph/errorsChanged";
-}
-```
-
-### `ErrorsSubscription` on `LiveSession`
-
-```rust
-// from crates/isograph_cli/src/compile.rs
-/// Whether a session watches the errors, and the list it was last sent.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum ErrorsSubscription {
-    #[default]
-    Unsubscribed,
-    Subscribed(Vec<CompilerErrorReport>),
-}
-```
-
-```rust
-// from crates/isograph_cli/src/event.rs
-#[derive(Clone, Debug)]
-pub struct LiveSession {
-    pub sender: crossbeam::channel::Sender<lsp_server::Message>,
-    pub capabilities: lsp_types::ClientCapabilities,
-    pub published_diagnostics: crate::diagnostics::PublishedDiagnostics,
-    pub errors_subscription: crate::compile::ErrorsSubscription,
-    pub outstanding: std::collections::HashSet<lsp_server::RequestId>,
-}
-```
-
-Like `PublishedDiagnostics`, it is outbound I/O state on the session. `Gone` drops it with the session. `start_session` builds it as `ErrorsSubscription::Unsubscribed`.
-
-### `PublishErrorsEffect`
-
-```rust
-// from crates/isograph_cli/src/effect.rs
-/// One `isograph/errorsChanged` notification for one session.
-#[derive(Debug)]
-pub struct PublishErrorsEffect {
-    pub sender: crossbeam::channel::Sender<lsp_server::Message>,
-    pub notification: lsp_server::Notification,
-}
-```
-
-`IsographEffect` gains `PublishErrors(Box<PublishErrorsEffect>)` after `PublishDiagnostics`. `perform`:
-
-```rust
-// from crates/isograph_cli/src/daemon.rs
-        IsographEffect::PublishErrors(publish) => {
-            let PublishErrorsEffect {
-                sender,
-                notification,
-            } = *publish;
-            sender
-                .send(lsp_server::Message::Notification(notification))
-                .unwrap_or_else(|_| tracing::debug!("errorsChanged to a closed session"));
-            ControlFlow::Continue(())
-        }
-```
-
-### Subscribing, and notifying after compile
-
-```rust
-// from crates/isograph_cli/src/compile.rs
-pub(crate) fn on_watch_errors<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    client: ClientId,
-    _params: (),
-) -> Vec<IsographEffect> {
-    let Ok(reports) = project_errors(
-        CompileInput {
-            db: state.db.reference(),
-            client,
-        }
-        .reference(),
-    )
-    .map_err(|error| tracing::error!(%error, "watchErrors")) else {
-        return no_effects();
-    };
-    let Some(session) = state.live_sessions.0.get_mut(&client) else {
-        return no_effects();
-    };
-    send_errors(session, reports).into_iter().collect()
-}
-
-/// Computes every source file's errors and logs the count, sends each subscribed session
-/// whose errors differ from its last list, then generates the artifacts.
-pub(crate) fn compile<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-) -> Vec<IsographEffect> {
-    project_errors(state.compile_input().reference()).map_or_else(
-        |error| tracing::error!(%error, "compile"),
-        |reports| tracing::info!(errors = reports.len(), "compiled"),
-    );
-    notify_subscribers(state)
-        .into_iter()
-        .chain(generate_artifacts(state))
-        .collect()
-}
-
-/// One `errorsChanged` per subscribed session whose errors, as that session's client reads
-/// them, differ from the list it was last sent.
-fn notify_subscribers<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-) -> Vec<IsographEffect> {
-    let db = state.db.reference();
-    state
-        .live_sessions
-        .0
-        .iter_mut()
-        .filter_map(|(client, session)| notify_subscriber(db, client.dereference(), session))
-        .collect()
-}
-
-fn notify_subscriber<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    session: &mut LiveSession,
-) -> Option<IsographEffect> {
-    let ErrorsSubscription::Subscribed(sent) = session.errors_subscription.reference() else {
-        return None;
-    };
-    let reports = project_errors(CompileInput { db, client }.reference())
-        .map_err(|error| tracing::error!(%error, "errorsChanged"))
-        .ok()?;
-    if sent.as_slice() == reports.as_slice() {
-        return None;
-    }
-    send_errors(session, reports)
-}
-
-/// Records `reports` as sent and returns the notification that sends them.
-fn send_errors(session: &mut LiveSession, reports: Vec<CompilerErrorReport>) -> Option<IsographEffect> {
-    let params = serde_json::to_value(reports.reference())
-        .map_err(|error| tracing::warn!(%error, "errorsChanged"))
-        .ok()?;
-    session.errors_subscription = ErrorsSubscription::Subscribed(reports);
-    IsographEffect::PublishErrors(
-        PublishErrorsEffect {
-            sender: session.sender.clone(),
-            notification: lsp_server::Notification {
-                method: ErrorsChangedNotification::METHOD.to_owned(),
-                params,
-            },
-        }
-        .boxed(),
-    )
-    .wrap_some()
-}
-```
-
-`compile` already takes `&mut IsographState`. `notify_subscribers` borrows `state.db` and `state.live_sessions` as two disjoint fields. Each subscriber's errors are computed as its own client reads them, the same view `isograph/errors` answers with, and compared with the list that session was last sent. The `--watch` connection opens no buffers, so its errors change only when the disk changes, and every applied `DiskChanged` arms the compile debounce, so the subscriber is notified of every change without polling. A subscriber that has editor buffers is not notified on `didChange`, which does not arm the compile debounce; its next notification follows the next compile fire. A second `watchErrors` from a subscribed session resends the current list. The `compiled errors=N` log line stays the `compiler_client` count.
-
-`dispatch_lsp_notification` registers `.on_notification_sync::<crate::compile::WatchErrorsNotification>(crate::compile::on_watch_errors::<TProfile>)?` after `DidCloseTextDocument`.
-
-### CLI
-
-```rust
-// from crates/isograph_cli/src/lib.rs
-#[derive(clap::Args, Debug)]
-struct ErrorsArgs {
-    #[command(flatten)]
-    pub id: ConfigFlag,
-
-    /// Stay connected and print the errors each time they change.
-    #[arg(long)]
-    pub watch: bool,
-}
-```
-
-`watch` is a `bool` because a clap flag is one (Open decisions, `--watch`). `errors::run` branches on it once:
-
-```rust
-// from crates/isograph_cli/src/errors.rs
-pub fn run(args: &ErrorsArgs) -> ExitCode {
-    if args.watch {
-        run_watch(args)
-    } else {
-        run_once(args)
-    }
-}
-```
-
-`run_once` is change 6's `run`. `run_watch` and its helpers:
-
-```rust
-// from crates/isograph_cli/src/errors.rs
-/// Whether a printed block is the first of the session.
-#[derive(Clone, Copy, Debug)]
-enum ErrorsBlock {
-    First,
-    Later,
-}
-
-#[expect(clippy::print_stdout, clippy::print_stderr)]
-fn run_watch(args: &ErrorsArgs) -> ExitCode {
-    let error = subscribe(args).map_or_else(
-        |error| error,
-        |(reader, cwd)| {
-            print_changes(reader, |reports, block| {
-                if let ErrorsBlock::Later = block {
-                    println!();
-                }
-                report_lines(reports, cwd.as_path()).for_each(|line| println!("{line}"));
-                println!("{}", count_line(reports.len()));
-            })
-        },
-    );
-    eprintln!("{error}");
-    ExitCode::from(FAILED)
-}
-
-/// Starts the daemon if needed, sends `isograph/watchErrors`, and reads the canonical current directory.
-fn subscribe(args: &ErrorsArgs) -> Result<(BufReader<TcpStream>, PathBuf), ErrorsCommandError> {
-    let (mut writer, reader) = connect_initialized(args)?;
-    lsp_server::Message::Notification(lsp_server::Notification {
-        method: WatchErrorsNotification::METHOD.to_owned(),
-        params: serde_json::Value::Null,
-    })
-    .write(&mut writer)
-    .map_err(ErrorsCommandError::Write)?;
-    (reader, canonical_cwd()?).wrap_ok()
-}
-
-/// Calls `print` for each `isograph/errorsChanged` until reading fails, and returns that failure.
-fn print_changes(
-    mut reader: BufReader<TcpStream>,
-    mut print: impl FnMut(&[CompilerErrorReport], ErrorsBlock),
-) -> ErrorsCommandError {
-    let mut block = ErrorsBlock::First;
-    loop {
-        match read_errors_changed(&mut reader) {
-            Ok(reports) => {
-                print(reports.as_slice(), block);
-                block = ErrorsBlock::Later;
-            }
-            Err(error) => return error,
-        }
-    }
-}
-
-/// The params of the next `isograph/errorsChanged`, skipping every other message.
-fn read_errors_changed(
-    reader: &mut impl BufRead,
-) -> Result<Vec<CompilerErrorReport>, ErrorsCommandError> {
-    loop {
-        let message = lsp_server::Message::read(reader)
-            .map_err(|e| ErrorsCommandError::Client(crate::lsp_client::LspClientError::Read(e)))?
-            .ok_or(ErrorsCommandError::Closed)?;
-        let lsp_server::Message::Notification(notification) = message else {
-            continue;
-        };
-        if notification.method != ErrorsChangedNotification::METHOD {
-            continue;
-        }
-        return serde_json::from_value(notification.params).map_err(ErrorsCommandError::Decode);
-    }
-}
-```
-
-`ErrorsCommandError` gains `#[error("the daemon closed the connection")] Closed`. The process ends on Ctrl-C (default SIGINT) or when the daemon closes the connection. The loop is a state machine over a blocking socket read; each iteration blocks in `Message::read` until the daemon writes. Nothing polls.
-
-`print_changes` returns `ErrorsCommandError`, not a `Result`: it ends only when reading fails, so its return type is that failure.
-
-### Tests
-
-`crates/isograph_cli/src/state.rs` (through `handle`):
-
-- `watch_errors_sends_the_current_list_once`: one `PublishErrors` effect whose params deserialize to `project_errors`; the session is `Subscribed` with that list.
-- `watch_errors_of_a_clean_project_sends_an_empty_list`.
-- `a_compile_that_changes_the_errors_notifies_each_subscriber`: two subscribed sessions and one unsubscribed; `DiskChanged` of a broken file, fire; two effects, to the two subscribers' senders.
-- `a_compile_with_equal_errors_notifies_nobody`: subscribed, then a `DiskChanged` of an unrelated clean file, fire; no effects.
-- `a_compile_with_no_subscribers_returns_no_effects`: no `PublishErrors` effect; with no `output_directory` the fire returns no effects.
-- `a_subscriber_is_notified_of_its_own_view`: a subscribed session has `src/a.ts` open as `BROKEN` while disk is `CLEAN`; the list it is sent at subscribe time is non-empty, while `project_errors` of `compile_input()` is empty.
-- `a_second_watch_errors_resends_the_current_list`.
-- `gone_drops_the_subscription`: subscribe, `Gone`, `DiskChanged`, fire; no effects.
-- `watch_errors_from_a_client_that_never_started_returns_no_effects`.
-
-`crates/isograph_cli/src/errors.rs`: `read_errors_changed_skips_other_messages`; `read_errors_changed_at_eof_is_closed`; both over a `Cursor`.
-
-`crates/ts_graphql_react_isograph_cli/tests/cli.rs` (new `Daemon::start_injected_with(config: &str)`, config `{"source_files":["src/**"]}`):
-
-- `errors_watch_prints_each_change`: spawn `isograph errors --watch` with piped stdout; read lines until `0 errors`; `send_json` a `present` of `src/a.ts` with `` iso(` `) ``; read until the next count line: a blank line, one `src/a.ts:1:` line, `1 error`; `send_json` an `absent` of it; read: a blank line, `0 errors`. Reads block on the child's stdout; Rust's stdout is line-buffered, so each `println!` arrives. Kill the child at the end.
-- `errors_watch_exits_2_when_the_daemon_stops`: spawn, read until `0 errors`, `isograph stop`, the child exits with 2 and stderr contains `the daemon closed the connection`.
+For example, one terminal starts when the project has an error. The daemon processes a fix, then a second terminal starts before the next compile. The second terminal immediately prints `0 errors`. The compile sends the empty list only to the first terminal. One shared previous list would miss that distinction.
 
 ## Change 8: validation errors are compiler errors (landed)
 
@@ -1853,7 +1547,7 @@ Landed as refactors/past/validation.md change 4: `NetworkProtocol::schema_file_e
 
 ## Panics
 
-No new panic. `ProjectErrorsError::ListedPathWithoutText` is the one broken invariant this doc adds (a path `source_file_paths(db, client)` listed has no text for `client`), and it is an error value that `isograph/errors` returns as `LSPRuntimeError::UnexpectedError` and `compile` logs.
+If a listed file has no text, the working directory is missing or a diagnostic points outside the text, both requests return an error. A scheduled compile logs the failure.
 
 ## Shared state
 
@@ -1861,25 +1555,19 @@ No new `Arc`, `Mutex`, atomic, `static`, or `thread_local!`. The `ClientId` coun
 
 ## Wake on events
 
-The session thread blocks on `recv` of its id. `isograph errors` blocks on the socket read of its response. `isograph errors --watch` blocks on the socket read of the next notification. The daemon notifies a watcher when a compile fires, and a compile fires only after a `DiskChanged`. `isograph errors` on a stopped daemon runs `isograph start`, whose `wait_until_listening` (`crates/isograph_cli/src/start.rs`) sleeps 10ms between connect attempts. That loop predates this doc and is not changed here.
+The session thread blocks until it receives its client ID. Both commands block on the initial response. After a successful watch response, the CLI blocks on the socket for the next `isograph/errorsChanged` notification.
 
 ## Known risks
 
-- `isograph/errors` and the compile fire run in `handle`, on the event loop. A cold compile of a large project blocks every other event for its duration. After boot the compile debounce warms the memos, so later requests are mostly memo hits.
-- The compiler client doubles the derived nodes of extraction per disk file (one set for the compiler, one per LSP client that reads disk). `parsed_iso_literal` is keyed by text and is shared. i2 never runs pico garbage collection, so these live for the process.
-- Every `isograph errors` run is a new connection with a new `ClientId`, and the per-file memos (`file_contents`, extraction, `compiler_errors_in_file`, `line_index`) are keyed by client. The first request of each run re-derives those nodes for every source file, even though the text is the disk text `compiler_client` already read; only `parsed_iso_literal` (keyed by text) is shared. Each run's nodes stay after it disconnects. This is the cost of answering with the requester's view.
+- Both requests and compilation run in `handle`. Computing diagnostics for a large project with cold memos blocks other events until the computation finishes.
+- The compiler and each LSP client that reads disk have separate extraction memos. `parsed_iso_literal` is keyed by text and is shared. i2 never runs pico garbage collection, so these live for the process.
+- Each one-shot request uses a new client ID for client-specific memos. Watch requests reuse the compiler’s disk memos. Each subscribed session keeps its own last report list until it disconnects.
 - A notify batch that arrives during the boot scan is applied after the boot batch; this is today's order too.
 
 ## Open decisions
 
-Each has a held position. Implementation follows the held position unless the user picks otherwise.
-
-1. Output format beyond `path:line:column: message`. Held: plain lines plus a final count line (`1 error`, `N errors`); no colors, no severity column, no summary other than the count. `--watch` prints a blank line between blocks and does not clear the screen.
-2. JSON output (`--json`). Held: later. The response is already `Vec<CompilerErrorReport>` as JSON, so `--json` would print it verbatim.
-3. Whether the errors include schema files' parse errors. Held: yes, once schema integration change 2 lands, through the same command (change 9).
-4. Exit code when the errors cannot be obtained. Held: 2, distinct from 1 (errors exist). clap's own usage errors also exit 2.
-5. Column unit. Held: UTF-16 code units plus one, the LSP column. Alternatives: Unicode scalar values plus one (rustc's convention), or bytes plus one (gcc's). They differ only on lines with non-ASCII text before the error.
-6. `--watch` is `watch: bool` on `ErrorsArgs` (AGENTS.md Booleans). The two cases are print once and exit, and print on every change until disconnected. Held: `bool`, because clap derives a flag from a `bool` field (the same as `LspArgs.stdio`), and `errors::run` branches on it exactly once. The alternative is an `ErrorsMode` value enum, which would make the CLI `--mode watch`.
+- JSON output (`--json`) can follow separately. The response already contains a JSON array of reports.
+- Schema file diagnostics depend on the integration described in change 9.
 
 ## Docs this doc amends
 
@@ -1890,7 +1578,7 @@ docs-website/docs/design-docs/event-model.md, in the change that makes each stat
 - Change 3, Inner: the `IsographState` field list gains `compile_debounce`, `client_ids`, and `compiler_client`; add "An applied `DiskChanged` arms the compile debounce. `handle` of that `TimerFired` computes every source file's errors as `compiler_client` reads them." State: replace "Artifact generation will read through `file_contents` as its own client with no `EditorBuffer`; how it gets its `ClientId` is not designed yet." with "The compiler reads through `file_contents` as its own client, `compiler_client`, which `IsographState::new` mints first. No `LiveSession` and no `EditorBuffer` has it, so it reads disk. Artifact generation will be an effect `handle` returns after compile."
 - Change 5, Outer, LSP port bullet: add "`isograph/errors` is a request arm. Its result is every compiler error of every source file as the requesting client reads it; a connection with no editor buffers reads disk."
 - Change 6, Outer: add "`isograph errors` starts the daemon if needed, sends `isograph/errors`, prints the result, and exits 0, 1, or 2."
-- Change 7, Effect: the listing gains `PublishErrors(Box<PublishErrorsEffect>)`. Outer, LSP port bullet: add "`isograph/watchErrors` subscribes a session; after each compile fire, `handle` computes each subscriber's errors as its client reads them and returns `isograph/errorsChanged` to each subscriber whose errors differ from what it was last sent."
+- Change 7 documents the initial `isograph/watchErrors` request and subsequent `isograph/errorsChanged` notifications in the [event model](../../docs-website/docs/design-docs/event-model.md).
 
 docs-website/docs/design-docs/pico.md:
 
