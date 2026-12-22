@@ -9,7 +9,7 @@ import {
   portraitUrl as President__portraitUrl__resolver,
   term as President__term__resolver,
 } from '../../../data-layer/fields';
-import Name__record_plan__0de4190de4c39a8b from '../../Name/record_plans/0de4190de4c39a8b';
+import Name__record_plan__11a01b0949fd2786 from '../../Name/record_plans/11a01b0949fd2786';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -20,7 +20,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       selectedWithoutSelectionSet: true,
-      nested: Name__record_plan__0de4190de4c39a8b,
+      nested: Name__record_plan__11a01b0949fd2786,
     },
     {
       kind: 'ConstructField',

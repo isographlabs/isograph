@@ -1,7 +1,8 @@
+use std::cmp::Ordering;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use common_lang_types::{DiagnosticResult, SelectionName, VariableName};
+use common_lang_types::{DiagnosticResult, EntityName, SelectionName, VariableName};
 use indexmap::{IndexMap, IndexSet};
 use pico::MemoRef;
 use pico_macros::memo;
@@ -20,7 +21,7 @@ use crate::plan_error::{
 use crate::schema::{declared_field_keys, entrypoint_keys};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, IsographDb, SelectableDeclarationDirectiveSet,
+    ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +35,7 @@ pub struct DeclaredField {
 pub enum DeclaredFieldTarget {
     /// The field is declared without `to`.
     Opaque,
-    To(FieldOwner),
+    To,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +59,15 @@ struct StepKey<'db> {
     arguments: &'db [ArgumentValue<PlanVariable>],
 }
 
+impl<'db> StepKey<'db> {
+    fn of(selection: &'db ReaderSelection<PlanVariable, ()>) -> Self {
+        Self {
+            field: selection.name,
+            arguments: selection.arguments.as_slice(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExecutionPlanStepTarget {
     Opaque,
@@ -74,11 +84,12 @@ pub struct ToStep {
     pub nested: Option<RecordPlanKey>,
 }
 
-/// Steps with the same target owner and nested selections share one plan.
+/// Steps with the same target entity and nested selections share one plan.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RecordPlanKey {
-    pub entity: FieldOwner,
-    /// Each once, in the order of `ReaderSelectionSet`'s `Ord`.
+    /// The one known outer entity, if all concrete targets agree.
+    pub entity: Option<EntityName>,
+    /// Each once, in reader order with resolved targets breaking ties.
     pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet<PlanVariable, ()>>>,
 }
 
@@ -208,7 +219,7 @@ fn compose_selection_set(
 }
 
 impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
-    fn nested_for_plan(&self) -> Option<&ReaderSelectionSet<TVariable, TTypeArguments>> {
+    fn nested_for_plan(&self) -> Option<&NestedSelectionSet<TVariable, TTypeArguments>> {
         self.selection_set
             .as_ref()
             .and_then(|nested| nested.as_ref().ok())
@@ -230,7 +241,10 @@ fn compose_selection(
         selection_set: selection.selection_set.as_ref().map(|nested| {
             nested
                 .as_ref()
-                .map(|set| compose_selection_set(received, set))
+                .map(|set| NestedSelectionSet {
+                    selections: compose_selection_set(received, set.selections.reference()),
+                    entity: set.entity,
+                })
                 .map_err(|error| error.dereference())
         }),
     }
@@ -291,7 +305,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
     key: StepKey<'db>,
-    nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
+    nested_selection_set: Option<NestedSelections<'db>>,
 ) -> Result<(), PlanError> {
     if let Some(field) = step_order.get_mut(key.reference()) {
         field.selected.add_selection(nested_selection_set);
@@ -333,7 +347,7 @@ pub fn declared_field<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<DeclaredField> {
     let target = match field_target(db, client, field).clone_err()? {
         None => DeclaredFieldTarget::Opaque,
-        Some(target) => DeclaredFieldTarget::To(FieldOwner::of(target)),
+        Some(_) => DeclaredFieldTarget::To,
     };
     let directive_set = field_directive_set(db, client, field)
         .clone_err()?
@@ -354,10 +368,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
 ) -> Result<(), PlanError> {
     selection_set.0.iter().try_for_each(|(alias, selection)| {
-        let step_key = StepKey {
-            field: selection.name,
-            arguments: selection.arguments.as_slice(),
-        };
+        let step_key = StepKey::of(selection);
         if !step_order.contains_key(step_key.reference())
             && let Some(error) = self_selection(entered, selection.name, alias.dereference())
         {
@@ -369,7 +380,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             step_order,
             entered,
             step_key,
-            selection.nested_for_plan(),
+            selection.nested_for_plan().map(NestedSelections),
         )
     })
 }
@@ -440,17 +451,7 @@ fn to_step<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, to: ToSelect
     let nested = if to.nested_selection_sets.is_empty() {
         None
     } else {
-        RecordPlanKey {
-            entity: to.target,
-            nested_selection_sets: to
-                .nested_selection_sets
-                .iter()
-                .map(|nested_selection_set| {
-                    pico::intern_ref(db, nested_selection_set.dereference())
-                })
-                .collect::<Vec<_>>(),
-        }
-        .wrap_some()
+        record_plan_key(db, to.nested_selection_sets).wrap_some()
     };
     ToStep {
         selected_without_selection_set: to.selected_without_selection_set,
@@ -458,9 +459,50 @@ fn to_step<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, to: ToSelect
     }
 }
 
-/// Returns the plan for one record of the entity of `key`, and each selection
-/// set of `key` with its selections converted to indices into the values of
-/// that plan.
+/// A resolved target must never change the order of sibling fields.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct NestedSelections<'db>(&'db NestedSelectionSet<PlanVariable, ()>);
+
+impl<'db> NestedSelections<'db> {
+    fn reader(self) -> Reader<'db> {
+        Reader(self.0.selections.reference())
+    }
+}
+
+impl Ord for NestedSelections<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.reader(), self.0).cmp((other.reader(), other.0).reference())
+    }
+}
+
+impl PartialOrd for NestedSelections<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn record_plan_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    sets: BTreeSet<NestedSelections<'_>>,
+) -> RecordPlanKey {
+    let mut targets = sets.iter().filter_map(|set| set.0.entity);
+    let entity = targets
+        .next()
+        .filter(|first| targets.all(|name| name == first.dereference()));
+    let mut nested_selection_sets = sets
+        .into_iter()
+        .map(|set| pico::intern_ref(db, set.0.selections.reference()))
+        .collect::<Vec<_>>();
+    // NestedSelectionSet sorts by selections first, then by entity.
+    nested_selection_sets.dedup();
+    RecordPlanKey {
+        entity,
+        nested_selection_sets,
+    }
+}
+
+/// Each distinct runtime reader gets one projection into the values computed
+/// for this record, even if several resolved targets share that reader.
 #[memo]
 pub fn nested_record_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -489,9 +531,8 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     let positions = ValuePositions::of(step_order.reference());
     NestedPlan {
         steps: steps(db, step_order, positions.reference()),
-        selection_sets: nested_selection_sets
-            .iter()
-            .map(|nested_selection_set| positions.plan_selection_set(nested_selection_set))
+        selection_sets: distinct_readers(nested_selection_sets.into_iter().map(Reader))
+            .map(|reader| positions.plan_selection_set(reader.0))
             .collect(),
     }
     .wrap_ok()
@@ -691,7 +732,7 @@ fn push_field_selections(
         });
         if let Some(nested) = selection.nested_for_plan() {
             parents.push(alias.dereference());
-            push_field_selections(field, parents, nested, selections);
+            push_field_selections(field, parents, nested.selections.reference(), selections);
             parents.pop();
         }
     });
@@ -805,9 +846,8 @@ enum Selected<'db> {
 }
 
 struct ToSelected<'db> {
-    target: FieldOwner,
     selected_without_selection_set: bool,
-    nested_selection_sets: BTreeSet<&'db ReaderSelectionSet<PlanVariable, ()>>,
+    nested_selection_sets: BTreeSet<NestedSelections<'db>>,
 }
 
 impl<'db> Selected<'db> {
@@ -815,22 +855,18 @@ impl<'db> Selected<'db> {
     /// Such a selection reads the one value of the field.
     fn first_selection(
         target: DeclaredFieldTarget,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
+        nested_selection_set: Option<NestedSelections<'db>>,
     ) -> Self {
         match target {
             DeclaredFieldTarget::Opaque => Selected::Opaque,
-            DeclaredFieldTarget::To(target) => Selected::To(ToSelected {
-                target,
+            DeclaredFieldTarget::To => Selected::To(ToSelected {
                 selected_without_selection_set: nested_selection_set.is_none(),
                 nested_selection_sets: nested_selection_set.into_iter().collect(),
             }),
         }
     }
 
-    fn add_selection(
-        &mut self,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
-    ) {
+    fn add_selection(&mut self, nested_selection_set: Option<NestedSelections<'db>>) {
         match self {
             Selected::Opaque => {}
             Selected::To(to) => to.add_selection(nested_selection_set),
@@ -839,10 +875,7 @@ impl<'db> Selected<'db> {
 }
 
 impl<'db> ToSelected<'db> {
-    fn add_selection(
-        &mut self,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
-    ) {
+    fn add_selection(&mut self, nested_selection_set: Option<NestedSelections<'db>>) {
         match nested_selection_set {
             None => self.selected_without_selection_set = true,
             Some(nested_selection_set) => {
@@ -855,27 +888,67 @@ impl<'db> ToSelected<'db> {
     /// in order. `None` stands for the value of the field without a selection
     /// set, and `Some` stands for the value read through that nested selection
     /// set.
-    fn values(
-        &self,
-    ) -> impl Iterator<Item = Option<&'db ReaderSelectionSet<PlanVariable, ()>>> + '_ {
+    fn values(&self) -> impl Iterator<Item = Option<Reader<'db>>> + '_ {
         let without_selection_set = if self.selected_without_selection_set {
             None.wrap_some()
         } else {
             None
         };
         without_selection_set.into_iter().chain(
-            self.nested_selection_sets
-                .iter()
-                .map(|nested_selection_set| nested_selection_set.dereference().wrap_some()),
+            distinct_readers(self.nested_selection_sets.iter().map(|set| set.reader())).map(Some),
         )
     }
+}
+
+/// A reader depends on aliases and runtime calls. Two readers can agree
+/// at every depth even if their calls point to different plan directories.
+#[derive(Clone, Copy)]
+struct Reader<'db>(&'db ReaderSelectionSet<PlanVariable, ()>);
+
+impl<'db> Reader<'db> {
+    fn fields(self) -> impl Iterator<Item = (SelectionName, StepKey<'db>, Option<Self>)> {
+        self.0.0.iter().map(|(alias, selection)| {
+            let key = StepKey::of(selection);
+            let nested = selection
+                .nested_for_plan()
+                .map(|set| Self(set.selections.reference()));
+            (alias.dereference(), key, nested)
+        })
+    }
+}
+
+impl Ord for Reader<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.fields().cmp(other.fields())
+    }
+}
+
+impl PartialOrd for Reader<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Reader<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Reader<'_> {}
+
+fn distinct_readers<'db>(
+    readers: impl Iterator<Item = Reader<'db>>,
+) -> impl Iterator<Item = Reader<'db>> {
+    let mut previous = None;
+    readers.filter(move |&reader| previous.replace(reader) != reader.wrap_some())
 }
 
 /// The positions of the values that the step of one field appends.
 enum FieldPositions<'db> {
     Opaque(ValueIndex),
     /// `None` is the key of the value of the field without a selection set.
-    To(BTreeMap<Option<&'db ReaderSelectionSet<PlanVariable, ()>>, ValueIndex>),
+    To(BTreeMap<Option<Reader<'db>>, ValueIndex>),
 }
 
 struct ValuePositions<'db>(BTreeMap<StepKey<'db>, FieldPositions<'db>>);
@@ -920,14 +993,14 @@ impl<'db> ValuePositions<'db> {
                 .0
                 .iter()
                 .map(|(alias, selection)| {
-                    let key = StepKey {
-                        field: selection.name,
-                        arguments: selection.arguments.as_slice(),
-                    };
+                    let key = StepKey::of(selection);
                     let value_index = match self.0[key.reference()].reference() {
                         FieldPositions::Opaque(value_index) => value_index.dereference(),
                         FieldPositions::To(positions) => {
-                            positions[selection.nested_for_plan().reference()]
+                            positions[selection
+                                .nested_for_plan()
+                                .map(|set| Reader(set.selections.reference()))
+                                .reference()]
                         }
                     };
                     (alias.dereference(), value_index)
@@ -939,7 +1012,7 @@ impl<'db> ValuePositions<'db> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::SelectionName;
+    use common_lang_types::{EntityName, SelectionName};
     use intern::string_key::Intern;
     use prelude::{ErrClone, Postfix};
 
@@ -958,7 +1031,7 @@ mod tests {
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-        FieldOwner, FileMembership, IncludeFile, IsographDb, SelectableDeclarationDirectiveSet,
+        FileMembership, IncludeFile, IsographDb, SelectableDeclarationDirectiveSet,
     };
 
     const CLIENT: ClientId = ClientId(1);
@@ -1131,7 +1204,7 @@ mod tests {
         nested_selection_sets: &[&ReaderSelectionSet<PlanVariable, ()>],
     ) -> RecordPlanKey {
         RecordPlanKey {
-            entity: FieldOwner::Entity(entity.intern().to()),
+            entity: entity.intern().to::<EntityName>().wrap_some(),
             nested_selection_sets: nested_selection_sets
                 .iter()
                 .map(|nested_selection_set| {
@@ -1279,6 +1352,113 @@ mod tests {
         assert_eq!(
             fields(nested_under(db.reference(), predecessor).steps.reference()).collect::<Vec<_>>(),
             [key("President", "name")]
+        );
+    }
+
+    #[test]
+    fn a_box_value_uses_its_resolved_type_even_with_only_a_universal_child() {
+        let db = page_db(
+            "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.value to T`) \
+             iso(`field<T> T.label`) iso(`field Box<String>.Page { value { label } }`) \
+             iso(`entrypoint Box<String>.Page`)",
+        );
+        let keys = keys_of(db.reference()).expect("the box has a value");
+        assert_eq!(keys.len(), 1);
+        assert_eq!(
+            keys[0].entity,
+            "String".intern().to::<EntityName>().wrap_some()
+        );
+    }
+
+    #[test]
+    fn recursive_type_arguments_do_not_grow_the_plan() {
+        let db = page_db(
+            "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.next to Box<Option<T>>`) \
+             iso(`field<T> Box<T>.List { next { List } }`) iso(`entrypoint Box<String>.List`)",
+        );
+        let keys = keys_of(db.reference()).expect("the list recurses on a new box");
+        assert_eq!(keys.len(), 1);
+        assert_eq!(
+            keys[0].entity,
+            "Box".intern().to::<EntityName>().wrap_some()
+        );
+    }
+
+    #[test]
+    fn an_empty_reader_keeps_the_outer_entity_and_erases_its_arguments() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`field Query.source<T> to T`) \
+             iso(`field Query.Page { a: source<Option<String>> {}, b: source<Option<Number>> {} }`)",
+        ).expect("the page selects two instantiations of source");
+        let nested = nested_key(step(plan.reference(), key("Query", "source")));
+        assert_eq!(
+            nested.entity,
+            "Option".intern().to::<EntityName>().wrap_some()
+        );
+        assert_eq!(nested.nested_selection_sets.len(), 1);
+    }
+
+    #[test]
+    fn a_parameter_does_not_hide_the_concrete_target_of_a_shared_step() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`field Query.source<T> to T`) \
+             iso(`field Query.Page<U>(x: U) { a: source<U> {}, b: source<Number> {} }`)",
+        )
+        .expect("the generic page selects an unresolved and a concrete target");
+        let nested = nested_key(step(plan.reference(), key("Query", "source")));
+        assert_eq!(
+            nested.entity,
+            "Number".intern().to::<EntityName>().wrap_some()
+        );
+        assert_eq!(nested.nested_selection_sets.len(), 1);
+    }
+
+    #[test]
+    fn conflicting_targets_share_one_step_and_one_reader_at_each_depth() {
+        let db = page_db(
+            "iso(`entity Query`) iso(`field Query.parent to String`) \
+             iso(`field String.source<T> to T`) \
+             iso(`field Query.Page { a: parent { source<Number> {} }, b: parent { source<String> {} } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        assert_eq!(
+            step(plan.reference(), key("Query", "Page")).data,
+            selections(vec![select("a", 0), select("b", 0)]).wrap_some()
+        );
+        let parent = nested_under(
+            db.reference(),
+            step(plan.reference(), key("Query", "parent")),
+        );
+        assert_eq!(parent.selection_sets.len(), 1);
+        assert_eq!(parent.steps.0.len(), 1);
+        let nested = nested_key(step(parent.steps.reference(), key("String", "source")));
+        assert_eq!(nested.entity, None);
+        assert_eq!(nested.nested_selection_sets.len(), 1);
+    }
+
+    #[test]
+    fn resolved_targets_do_not_reorder_readers_or_steps() {
+        let db = page_db(
+            "iso(`entity Query`) iso(`field Query.parent to String`) \
+             iso(`field String.source<T> to T`) iso(`field String.title`) iso(`field String.year`) \
+             iso(`field Query.Page { a: parent { source<Number> {}, year }, b: parent { source<String> {}, title } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        assert_eq!(
+            step(plan.reference(), key("Query", "Page")).data,
+            selections(vec![select("a", 1), select("b", 0)]).wrap_some()
+        );
+        let parent = nested_under(
+            db.reference(),
+            step(plan.reference(), key("Query", "parent")),
+        );
+        assert_eq!(
+            fields(parent.steps.reference()).collect::<Vec<_>>(),
+            [
+                key("String", "source"),
+                key("String", "title"),
+                key("String", "year"),
+            ]
         );
     }
 

@@ -45,12 +45,12 @@ pub use execution_plan::{
     record_plan_keys,
 };
 pub use field_declaration::{
-    ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, ObjectArgumentValue,
-    ParameterTypeError, PlanVariable, ReaderSelection, ReaderSelectionSet, TargetTypeError,
-    VariantArgumentValue, WrapperArgumentValue, field_argument_definitions, field_argument_names,
-    field_declaration, field_declaration_diagnostic, field_header, field_parent, field_target,
-    field_type_parameters, field_value_parameters, selectable_reader_selection_set,
-    target_detail_of_declaration,
+    ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedSelectionSet,
+    ObjectArgumentValue, ParameterTypeError, PlanVariable, ReaderSelection, ReaderSelectionSet,
+    TargetTypeError, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
+    field_argument_names, field_declaration, field_declaration_diagnostic, field_header,
+    field_parent, field_target, field_type_parameters, field_value_parameters,
+    selectable_reader_selection_set, target_detail_of_declaration,
 };
 use field_declaration::{FieldValidity, field_validity};
 pub use field_key::FieldOwner;

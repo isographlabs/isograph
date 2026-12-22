@@ -357,6 +357,26 @@ fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file
 }
 
 #[test]
+fn plans_importing_distinct_nested_targets_have_different_paths() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const start = iso(`field Boolean.start to String`)(go);
+            export const source = iso(`field String.source<T> to T`)(get);
+            export const a = iso(`field Boolean.a { start { source<Number> {} } }`)(read);
+            export const b = iso(`field Boolean.b { start { source<Boolean> {} } }`)(read);
+            iso(`entrypoint Boolean.a`);
+            iso(`entrypoint Boolean.b`);
+        ",
+    )]);
+    let paths = record_plan_paths(artifacts.as_slice());
+    let mut parents = paths.iter().filter(|path| path.starts_with("String/"));
+    let first = parents.next().expect("the first page selects start");
+    let second = parents.next().expect("the second page selects start");
+    assert_ne!(first, second);
+}
+
+#[test]
 fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_export() {
     let artifacts = generated(&[(
         HOME_PAGE,
