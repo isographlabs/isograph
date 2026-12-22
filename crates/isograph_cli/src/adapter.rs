@@ -413,21 +413,20 @@ fn format_iso_literals<TProfile: CompilationProfile>(
         Path::new(path.lookup()),
         contents,
     )?;
-    let mut format_literal = crate::format::literal_formatter(contents);
+    let literals = ranges.into_iter().filter_map(|span| {
+        let text = &contents[span.0.as_usize_range()];
+        let parsed = isograph_compiler::parsed_iso_literal(db, text.to_owned());
+        parsed
+            .errors
+            .is_empty()
+            .to_option()
+            .map(|()| (span, parsed))
+    });
     let line_index = isograph_lsp::LineIndex::new(contents);
-    ranges
-        .into_iter()
-        .filter_map(|span| {
-            let text = &contents[span.0.as_usize_range()];
-            let parsed = isograph_compiler::parsed_iso_literal(db, text.to_owned());
-            if !parsed.errors.is_empty() {
-                return None;
-            }
-            lsp_types::TextEdit {
-                range: line_index.range(span),
-                new_text: format_literal(span, parsed.tokens.as_slice()),
-            }
-            .wrap_some()
+    crate::format::format_literals(contents, literals)
+        .map(|(span, new_text)| lsp_types::TextEdit {
+            range: line_index.range(span),
+            new_text,
         })
         .collect::<Vec<_>>()
         .wrap_some()

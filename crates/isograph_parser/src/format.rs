@@ -1,9 +1,10 @@
 use intern::Lookup;
 use prelude::Postfix;
 
+use crate::layout::Layout;
 use crate::{
-    EntityDeclaration, LineEnding, RecordedToken, SelectableDeclaration, TypeAnnotation,
-    TypeParameterList, VariableDeclarationList, items_that_parsed,
+    EntityDeclaration, LineEnding, ParsedIsoLiteral, RecordedToken, SelectableDeclaration,
+    TypeAnnotation, TypeParameterList, VariableDeclarationList, items_that_parsed,
 };
 
 /// The formatted prefix through the field name.
@@ -100,11 +101,16 @@ fn push_angle_list<T>(
 
 pub fn format_recorded(
     text: &str,
-    tokens: &[RecordedToken],
+    parsed: &ParsedIsoLiteral,
     line_ending: LineEnding,
     initial_indent: &str,
+    host_width: Option<usize>,
 ) -> String {
-    render(text, tokens, line_ending, initial_indent.wrap_some())
+    let group = Layout::Open(parsed.outer_group());
+    let instructions = std::iter::once((group, ""))
+        .chain(instructions(text, parsed.tokens.as_slice()))
+        .chain(std::iter::once((Layout::Close, "")));
+    crate::layout::render(instructions, 80, line_ending, initial_indent, host_width)
 }
 
 pub fn format_standalone_declaration(
@@ -112,33 +118,37 @@ pub fn format_standalone_declaration(
     tokens: &[RecordedToken],
     line_ending: LineEnding,
 ) -> String {
-    render(text, tokens, line_ending, None)
+    crate::layout::render(
+        instructions(text, tokens),
+        80,
+        line_ending,
+        "",
+        0.wrap_some(),
+    )
 }
 
-fn render(
-    text: &str,
-    tokens: &[RecordedToken],
-    line_ending: LineEnding,
-    embedded_indent: Option<&str>,
-) -> String {
-    let instructions = tokens.iter().map(|token| {
+fn instructions<'a>(
+    text: &'a str,
+    tokens: &'a [RecordedToken],
+) -> impl Iterator<Item = (Layout, &'a str)> + Clone {
+    tokens.iter().map(|token| {
         let lexeme = token
             .location
             .map_or("", |span| &text[span.as_usize_range()]);
         (token.layout, lexeme)
-    });
-    crate::layout::render(instructions, 80, line_ending, embedded_indent)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::format_recorded;
     use crate::{LineEnding, parse_iso_literal};
+    use prelude::Postfix;
 
     fn formatted(text: &str) -> String {
         let parsed = parse_iso_literal(text);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        format_recorded(text, parsed.tokens.as_slice(), LineEnding::Lf, "")
+        format_recorded(text, parsed.reference(), LineEnding::Lf, "", 0.wrap_some())
     }
 
     #[test]
@@ -199,10 +209,10 @@ mod tests {
     }
 
     #[test]
-    fn entrypoint_is_on_its_own_indented_line() {
+    fn a_short_entrypoint_stays_inline() {
         assert_eq!(
             formatted("entrypoint Option < Number > . map < String >"),
-            "\n  entrypoint Option<Number>.map<String>\n"
+            "entrypoint Option<Number>.map<String>"
         );
     }
 
@@ -270,7 +280,16 @@ mod tests {
 
     #[test]
     fn no_tokens_is_a_newline() {
-        assert_eq!(format_recorded("", &[], LineEnding::Lf, ""), "\n");
+        assert_eq!(
+            format_recorded(
+                "",
+                parse_iso_literal("").reference(),
+                LineEnding::Lf,
+                "",
+                0.wrap_some()
+            ),
+            "\n"
+        );
     }
 
     #[test]

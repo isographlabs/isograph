@@ -6,6 +6,7 @@ use resolve_position_macros::ResolvePosition;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
+use crate::layout::Group;
 use crate::types::consume_type_argument_list;
 use crate::{
     AstError, BracketError, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference, Expectation,
@@ -179,6 +180,19 @@ pub struct ParsedIsoLiteral {
     pub item: Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
     pub errors: Vec<WithSpan<ParseError>>,
     pub tokens: Vec<RecordedToken>,
+}
+
+impl ParsedIsoLiteral {
+    pub(crate) fn outer_group(&self) -> Group {
+        match self
+            .item
+            .as_ref()
+            .map(|parsed| parsed.item.item.item.reference())
+        {
+            Ok(IsoLiteralItem::Entrypoint(_)) => Group::Compact,
+            Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_)) | Err(_) => Group::Block,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

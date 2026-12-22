@@ -53,7 +53,7 @@ pub use format::{
     format_standalone_declaration,
 };
 pub use isograph_resolution_node::IsographResolutionNode;
-pub use layout::LineEnding;
+pub use layout::{LineEnding, line_width};
 pub use matched_brackets::{BracketError, CloseBracket, NonBracketToken, OpenBracket};
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};
 pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError, parse_error_in};
