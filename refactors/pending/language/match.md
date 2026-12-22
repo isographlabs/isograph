@@ -29,6 +29,35 @@ type Owner =
 
 After checking `data.owner.kind === 'Option.Some'`, the component can read `data.owner.value.name`. A field that wraps reads in `PromiseWrapper` wraps the whole union. If the field never supplies a record, no arm runs. That differs from supplying `Option.None`, which produces the `None` result.
 
+## Where does the Presidents demo use each form?
+
+The [nameplate](../../../demos/presidents/src/application/components/Nameplate.tsx) shows how the president left office. The [demo data](../../../demos/presidents/src/data-layer/fakeEndpoint.ts) records one outcome for each continuous stretch in office. Reelection during that stretch does not end it.
+
+```text
+// from demos/presidents/src/data-layer/entities.ts
+enum TermEnd {
+  Completed
+  DiedInOffice(Death)
+  Resigned(Resignation)
+}
+```
+
+```text
+// from demos/presidents/src/application/components/Nameplate.tsx
+field President.Nameplate {
+  term
+  match termEnd {
+    Completed => {}
+    DiedInOffice => { date, successorName }
+    Resigned => { effectiveDate, letterUrl }
+  }
+}
+```
+
+The nameplate already has the last year in office. For a completed term it needs no additional data. For a death it shows when the president died and who took office. For a resignation it links to the letter and shows the effective date. The component switches on `data.termEnd.kind`. Only the resignation arm can read `letterUrl`.
+
+[Stepper](../../../demos/presidents/src/application/components/Stepper.tsx) keeps `as Some { number }` on each neighbor. It needs only the number for the button. A missing number disables the button.
+
 ## Which matches compile?
 
 [Upstream parses an alias, a field, its arguments and an optional selection set](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L436-L485). A match uses the same field syntax, including i2 type arguments. The alias names the result. Without an alias, the reader uses the field name.
