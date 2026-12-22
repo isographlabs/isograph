@@ -99,10 +99,7 @@ type Selection = {
   readonly valueIndex: number;
 };
 
-/**
- * The `index` of a `Variable` is a position in the arguments that
- * `executeEntrypoint` receives.
- */
+/** A variable index refers to the entrypoint's variables array. */
 type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: number }
   | {
@@ -239,6 +236,11 @@ type DisposableOpaqueFieldFn<TInput> = (
   input: TInput,
 ) => ItemCleanupPair<unknown>;
 
+/**
+ * The caller must run the returned cleanup exactly once. A field or reader
+ * that throws during construction prevents the caller from receiving the
+ * cleanup for earlier steps. A cleanup that throws stops the reverse walk.
+ */
 export function executeEntrypoint(
   plan: ExecutionPlan,
   variables: Variables,

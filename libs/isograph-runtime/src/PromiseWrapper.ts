@@ -11,8 +11,8 @@ export type Result<T, E> =
     };
 
 /**
- * When `result` is non-null, `promise` settles with it. When a callback that is
- * attached to `promise` after the wrapper exists runs, `result` is non-null.
+ * When `promise` settles, `result` records the value or error before any
+ * callbacks attached after construction run.
  */
 export type PromiseWrapper<T, E = unknown> = {
   readonly promise: Promise<T>;
@@ -53,6 +53,10 @@ function wrapPromiseWithResult<T>(
   return wrapper;
 }
 
+/**
+ * The value must be non-thenable. A promise adopts a thenable's eventual
+ * result, but a synchronous read returns the object itself.
+ */
 export function wrapResolvedValue<T>(value: T): PromiseWrapperOk<T, never> {
   return {
     promise: Promise.resolve(value),
@@ -96,10 +100,10 @@ export function getPromiseState<T, E>(
 }
 
 /**
- * A wrapper that settles as `wrapper` does, with `f` of its value. A wrapper
- * that already resolved maps to a resolved wrapper, so reading it does not
- * suspend. A wrapper that already rejected maps to a wrapper that holds the
- * same error.
+ * The mapper must return a non-thenable value. It runs synchronously when the
+ * value is available, so a read does not suspend. A mapper exception escapes
+ * immediately in that case and rejects the mapped promise in the pending case.
+ * A rejected wrapper keeps its original error.
  */
 export function mapPromiseWrapper<T, U>(
   wrapper: PromiseWrapper<T>,
