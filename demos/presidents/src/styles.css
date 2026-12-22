@@ -603,6 +603,15 @@ button {
   line-height: 1.3;
 }
 
+.nameplate-outcome {
+  font-size: 0.875rem;
+  text-wrap: balance;
+}
+
+.nameplate-outcome a {
+  color: var(--frame-light);
+}
+
 .nameplate-credit {
   color: var(--wall-ink-soft);
   font-size: 0.8125rem;

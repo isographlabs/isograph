@@ -1,0 +1,40 @@
+import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { readFields } from '@isograph/runtime';
+import {
+  date as Death__date__resolver,
+  successorName as Death__successorName__resolver,
+} from '../../../data-layer/fields';
+
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Death__date__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: Death__successorName__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'date' as SelectionName,
+        valueIndex: 0,
+      },
+      {
+        alias: 'successorName' as SelectionName,
+        valueIndex: 1,
+      },
+    ]),
+  ],
+});

@@ -4,7 +4,7 @@ import { ordinal } from '../ordinal';
 
 export const Nameplate = iso(`
   field Term.Nameplate
-  "The caption shows the name, number, years in office and portrait credit."
+  "The caption shows who held office, when and how the term ended."
   {
     president {
       name {
@@ -17,9 +17,41 @@ export const Nameplate = iso(`
     }
     number
     yearsInOffice
+    match termEnd {
+      Completed => {
+      }
+      DiedInOffice => {
+        date
+        successorName
+      }
+      Resigned => {
+        effectiveDate
+        letterUrl
+      }
+    }
   }
 `)(({ data }) => {
   log('constructing', `Term(${data.number}).Nameplate`);
+
+  function termEndNote() {
+    const { termEnd } = data;
+    switch (termEnd.kind) {
+      case 'TermEnd.Completed':
+        return 'Completed the term.';
+      case 'TermEnd.DiedInOffice':
+        return `Died in office on ${termEnd.value.date}. ${termEnd.value.successorName} succeeded him.`;
+      case 'TermEnd.Resigned':
+        return (
+          <>
+            Resigned on {termEnd.value.effectiveDate}.{' '}
+            <a href={termEnd.value.letterUrl} target="_blank" rel="noreferrer">
+              Resignation letter
+            </a>
+          </>
+        );
+    }
+  }
+
   return function NameplateComponent() {
     return (
       <figcaption className="nameplate">
@@ -30,6 +62,7 @@ export const Nameplate = iso(`
           {ordinal(data.number)} President of the United States
         </span>
         <span className="nameplate-years">{data.yearsInOffice}</span>
+        <span className="nameplate-outcome">{termEndNote()}</span>
         <span className="nameplate-credit">
           {data.president.portraitCredit}.
         </span>
