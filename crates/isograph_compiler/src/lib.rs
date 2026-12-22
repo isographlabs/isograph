@@ -80,7 +80,7 @@ pub use schema::{
     entity_literal_context, entity_named, entity_names, entrypoint_keys, member_definitions,
     member_type, named_type_head, selectable_definitions, selectable_kind, selectable_named,
     selectables_for_entity, selectables_for_record, variant_signature,
-    variant_signature_of_declaration,
+    variant_signature_of_declaration, variants_for_entity,
 };
 pub use selectable_for_path::{
     SelectionParent, entity_for_selection_set_path, entrypoint_hover,
