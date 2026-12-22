@@ -413,16 +413,15 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     };
     let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
                           errors: &mut Vec<WithSpan<ValidationError>>| {
-        check_parsed_annotations(annotation, parse_errors, &mut |parsed| {
-            let _ = resolve_type_with(
-                db,
-                client,
-                parameters.as_slice(),
-                parsed,
-                &mut check,
-                &mut |error| errors.push(error),
-            );
-        });
+        let _ = check_parsed_annotations(
+            db,
+            client,
+            parameters.as_slice(),
+            annotation,
+            parse_errors,
+            &mut check,
+            &mut |error| errors.push(error),
+        );
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
@@ -488,25 +487,49 @@ fn check_wrapper(
     items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
 }
 
-pub(crate) fn check_parsed_annotations(
+fn scoped_type_parameter(
+    type_parameters: &Slice<TypeParameterName>,
+    name: EntityName,
+) -> Option<TypeParameterName> {
+    let parameter = name.unchecked_conversion::<TypeParameterName>();
+    type_parameters
+        .iter()
+        .copied()
+        .find(|key| key == parameter.reference())
+}
+
+pub(crate) fn check_parsed_annotations<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     parse_errors: &[WithSpan<ParseError>],
-    check: &mut impl FnMut(&WithSpan<TypeAnnotation>),
-) {
+    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Result<IsoType, TypeResolutionError> {
     if annotation_is_unparsed(annotation, parse_errors).is_none() {
-        check(annotation);
-        return;
+        return resolve_type_with(db, client, type_parameters, annotation, check, report);
     }
-    let Some(Ok(arguments)) = annotation.item.arguments.as_ref() else {
-        return;
-    };
-    arguments
-        .item
-        .0
-        .iter()
-        .filter_map(|slot| slot.item.as_ref().ok())
-        .filter(|slot| slot.extra.is_none())
-        .for_each(|slot| check_parsed_annotations(slot.item.reference(), parse_errors, check));
+    let name = annotation.item.name;
+    if scoped_type_parameter(type_parameters, name.item.0).is_none()
+        && let Err(problem) = check(name.item.0)
+    {
+        report(problem.validation_error().with_span(name.location));
+    }
+    if let Some(Ok(arguments)) = annotation.item.arguments.as_ref() {
+        items_that_parsed(arguments.item.0.reference()).for_each(|argument| {
+            let _ = check_parsed_annotations(
+                db,
+                client,
+                type_parameters,
+                argument,
+                parse_errors,
+                check,
+                report,
+            );
+        });
+    }
+    TypeResolutionError::Unparsed.wrap_err()
 }
 
 pub(crate) fn annotation_is_unparsed(
@@ -551,11 +574,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Result<IsoType, TypeResolutionError> {
     let name = annotation.item.name.item.0;
-    let parameter = name.unchecked_conversion::<TypeParameterName>();
-    if type_parameters
-        .iter()
-        .any(|key| key == parameter.reference())
-    {
+    if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
         if let Some(arguments) = annotation.item.arguments.as_ref() {
             let arguments = arguments
                 .as_ref()

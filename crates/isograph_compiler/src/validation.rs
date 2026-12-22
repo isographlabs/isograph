@@ -31,7 +31,6 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
-use crate::declaration::check_parsed_annotations;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
 use crate::resolve_selection::{
@@ -406,12 +405,16 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     duplicate_argument_definition_errors(key, declaration.variable_definitions.as_ref()).for_each(
         |(error, annotation)| {
             problems.push(site.diagnostic(error));
-            check_parsed_annotations(annotation, parse_errors, &mut |parsed| {
-                let _ =
-                    resolve_field_type(db, client, parameters.as_slice(), parsed, &mut |error| {
-                        problems.push(site.diagnostic(error));
-                    });
-            });
+            let _ = resolve_field_type(
+                db,
+                client,
+                parameters.as_slice(),
+                annotation,
+                parse_errors,
+                &mut |error| {
+                    problems.push(site.diagnostic(error));
+                },
+            );
         },
     );
     problems.extend(

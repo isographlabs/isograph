@@ -1,7 +1,5 @@
 use crate::compiler_errors::LiteralSite;
-use crate::declaration::{
-    annotation_is_unparsed, check_parsed_annotations, constructor_shape, resolve_type_with,
-};
+use crate::declaration::{annotation_is_unparsed, constructor_shape, resolve_type_with};
 use crate::resolve_selection::resolve_field_type;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb,
@@ -91,9 +89,14 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
         WrittenValueType::Name(name.item.0)
     } else {
         if annotation_is_unparsed(written, scope.parse_errors).is_some() {
-            check_parsed_annotations(written, scope.parse_errors, &mut |parsed| {
-                let _ = resolve_field_type(db, client, scope.type_parameters, parsed, report);
-            });
+            let _ = resolve_field_type(
+                db,
+                client,
+                scope.type_parameters,
+                written,
+                scope.parse_errors,
+                report,
+            );
             return None;
         }
         let IsoType::Entity(applied) = resolve_type_with(

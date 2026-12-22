@@ -7,6 +7,7 @@ use iso_types::{IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntrypointDeclaration, IsoLiteralItem, ParseError, Selection, TypeAnnotation, TypeArgumentList,
+    items_that_parsed,
 };
 use nonempty::NonEmpty;
 use pico_macros::memo;
@@ -255,13 +256,15 @@ pub(crate) fn resolve_field_type<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
+    parse_errors: &[WithSpan<ParseError>],
     report: &mut impl FnMut(WithSpan<crate::ValidationError>),
 ) -> Result<IsoType, TypeResolutionError> {
-    resolve_type_with(
+    check_parsed_annotations(
         db,
         client,
         type_parameters,
         annotation,
+        parse_errors,
         &mut |name| entity_validity(db, client, name).dereference(),
         report,
     )
@@ -368,20 +371,13 @@ fn written_arguments<TProfile: CompilationProfile>(
     };
     let list = list.as_ref().ok()?;
     if parse_error_in(list.location, errors).is_some() {
-        list.item
-            .0
-            .iter()
-            .filter_map(|slot| slot.item.as_ref().ok())
-            .filter(|slot| slot.extra.is_none())
-            .for_each(|slot| {
-                check_parsed_annotations(slot.item.reference(), errors, &mut |annotation| {
-                    let _ = resolve_field_type(db, client, scope, annotation, report);
-                });
-            });
+        items_that_parsed(list.item.0.reference()).for_each(|argument| {
+            let _ = resolve_field_type(db, client, scope, argument, errors, report);
+        });
         return None;
     }
     resolve_type_arguments(list.item.as_ref(), |annotation| {
-        resolve_field_type(db, client, scope, annotation, report)
+        resolve_field_type(db, client, scope, annotation, errors, report)
     })
     .ok()
 }
@@ -563,9 +559,7 @@ pub(crate) fn entrypoint_resolution<TProfile: CompilationProfile>(
     );
     let parent = declaration.parent_type.reference();
     if annotation_is_unparsed(parent, errors).is_some() {
-        check_parsed_annotations(parent, errors, &mut |annotation| {
-            let _ = crate::declaration::resolve_type(db, client, annotation, report);
-        });
+        let _ = resolve_field_type(db, client, Slice::new(), parent, errors, report);
         return None;
     }
     let record = crate::declaration::resolve_type(db, client, parent, report).ok()?;

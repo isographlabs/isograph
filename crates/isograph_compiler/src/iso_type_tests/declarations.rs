@@ -360,3 +360,25 @@ fn a_bare_option_in_a_variant_needs_a_type_argument() {
             .wrap_vec()
     );
 }
+
+#[test]
+fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
+    for source in [
+        "iso(`struct Box(Missing<>)`)",
+        "iso(`struct Box(Array<Missing<> extra, 5>)`)",
+        "iso(`field String.x(a: Missing<> extra)`)",
+        "iso(`field String.use<T> to T`) iso(`field String.page { use<Missing<> extra, 5> }`)",
+        "iso(`field String.x(a: Missing<>)`)",
+        "iso(`field String.x<T>(a: T<>, b: Missing<5>)`)",
+        "iso(`field Missing<>.x`)",
+        "iso(`field String.x to Array<Missing<>>`)",
+        "iso(`entrypoint Missing<>.x`)",
+    ] {
+        let db = db_with_fixture(source);
+        assert_eq!(
+            fixture_errors(db.reference()),
+            ("Missing".to_owned(), unknown("Missing")).wrap_vec(),
+            "{source}"
+        );
+    }
+}

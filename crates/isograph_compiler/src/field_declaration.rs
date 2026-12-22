@@ -24,8 +24,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::declaration::{
-    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, check_type_parameter,
-    parse_error_in,
+    TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
 };
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_field_type, resolve_selection,
@@ -35,7 +34,6 @@ use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_de
 use crate::validation::{SelectableKey, UnparsedSelectionError};
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsographDb, ValidationError,
-    entity_validity,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -337,11 +335,9 @@ fn header_types(
     declaration
         .variable_definitions
         .iter()
-        .flat_map(|list| list.item.0.iter())
-        .filter_map(|slot| slot.item.as_ref().ok())
-        .filter(move |slot| seen.insert(slot.item.item.name.item.0))
-        .filter(|slot| slot.extra.is_none())
-        .map(|slot| slot.item.item.type_.reference())
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .filter(move |parameter| seen.insert(parameter.item.name.item.0))
+        .map(|parameter| parameter.item.type_.reference())
         .chain(declaration.target_type.iter().flatten())
 }
 
@@ -363,20 +359,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
             );
         }
     });
-    let parent = if annotation_is_unparsed(annotation, errors).is_some() {
-        let name = declaration.parent_name();
-        if !scope.contains(&name.item.0.unchecked_conversion::<TypeParameterName>())
-            && let Err(problem) = entity_validity(db, client, name.item.0)
-        {
-            report(problem.validation_error().with_span(name.location));
-        }
-        check_parsed_annotations(annotation, errors, &mut |parsed| {
-            let _ = resolve_field_type(db, client, scope.as_slice(), parsed, report);
-        });
-        None
-    } else {
-        resolve_field_type(db, client, scope.as_slice(), annotation, report).ok()
-    };
+    let parent = resolve_field_type(db, client, scope.as_slice(), annotation, errors, report).ok();
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, &mut scope, parameter, report);
         if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
@@ -387,9 +370,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
         }
     });
     header_types(declaration).for_each(|annotation| {
-        check_parsed_annotations(annotation, errors, &mut |parsed| {
-            let _ = resolve_field_type(db, client, scope.as_slice(), parsed, report);
-        });
+        let _ = resolve_field_type(db, client, scope.as_slice(), annotation, errors, report);
     });
     (parent, scope)
 }
