@@ -15,8 +15,31 @@ struct Term {
   president: President
   start: Year
   end: Year
+  termEnd: TermEnd
 }
 "A term covers one continuous stretch in office, even across elections."
+
+enum TermEnd {
+  Completed
+  "The president served until the scheduled end of the term."
+  DiedInOffice(Death)
+  "Eight presidents died in office, from Harrison to Kennedy."
+  Resigned(Resignation)
+  "Nixon resigned on August 9, 1974."
+}
+"How the president left office."
+
+struct Death {
+  date: String
+  successorName: Name
+}
+"The date of death and the name of the next president."
+
+struct Resignation {
+  effectiveDate: String
+  letterUrl: String
+}
+"The effective date and the signed resignation letter."
 
 enum Neighbor {
   Predecessor

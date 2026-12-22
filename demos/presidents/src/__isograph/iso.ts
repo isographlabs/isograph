@@ -6,6 +6,8 @@ import type {
   IdentityWithInput,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
+import type { Death__date__param } from './Death/fields/date/param_type';
+import type { Death__successorName__param } from './Death/fields/successorName/param_type';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
@@ -17,6 +19,8 @@ import type { President__name__param } from './President/fields/name/param_type'
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
 import type { President__zoom__param } from './President/fields/zoom/param_type';
+import type { Resignation__effectiveDate__param } from './Resignation/fields/effectiveDate/param_type';
+import type { Resignation__letterUrl__param } from './Resignation/fields/letterUrl/param_type';
 import type entrypoint_Root__FavoritesPage from './Root/entrypoints/FavoritesPage/entrypoint';
 import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
 import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
@@ -36,8 +40,16 @@ import type { Term__Nameplate__param } from './Term/fields/Nameplate/param_type'
 import type { Term__number__param } from './Term/fields/number/param_type';
 import type { Term__predecessor__param } from './Term/fields/predecessor/param_type';
 import type { Term__president__param } from './Term/fields/president/param_type';
+import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
-import type { Name, Option, President, Term, TermNumber } from './types';
+import type {
+  Name,
+  Option,
+  President,
+  Term,
+  TermEnd,
+  TermNumber,
+} from './types';
 
 type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
 export function iso<T>(
@@ -57,6 +69,16 @@ export function iso<T>(
     & T
     & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
 ): typeof entrypoint_Root__MountRushmorePage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Death.date', T>,
+): <F extends (input: Death__date__param) => ConstructedField<string>>(
+  field: F,
+) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Death.successorName', T>,
+): <F extends (input: Death__successorName__param) => ConstructedField<Name>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
 ): <F extends (input: Name__asString__param) => ConstructedField<string>>(
@@ -104,6 +126,18 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.zoom', T>,
 ): IdentityWithInput<President__zoom__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Resignation.effectiveDate', T>,
+): <
+  F extends (
+    input: Resignation__effectiveDate__param,
+  ) => ConstructedField<string>,
+>(field: F) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Resignation.letterUrl', T>,
+): <
+  F extends (input: Resignation__letterUrl__param) => ConstructedField<string>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.FavoritesPage', T>,
 ): IdentityWithInput<Root__FavoritesPage__param>;
@@ -157,6 +191,11 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Term.president', T>,
 ): <F extends (input: Term__president__param) => ConstructedField<President>>(
+  field: F,
+) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.termEnd', T>,
+): <F extends (input: Term__termEnd__param) => ConstructedField<TermEnd>>(
   field: F,
 ) => F;
 export function iso<T>(

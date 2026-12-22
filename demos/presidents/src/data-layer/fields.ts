@@ -75,6 +75,46 @@ export const yearsInOffice = iso(`
   return applyDirectly(years, years);
 });
 
+export const termEnd = iso(`
+  field Term.termEnd to TermEnd
+  "Winning reelection continues the same term in this collection."
+`)(({ self }) => {
+  log('constructing', `Term(${self.number}).termEnd`);
+  return applyDirectly(self.termEnd, self.termEnd);
+});
+
+export const date = iso(`
+  field Death.date to String
+  "Garfield died on September 19, 1881. Arthur took office the next day."
+`)(({ self }) => {
+  log('constructing', `Death(${self.date}).date`);
+  return applyDirectly(self.date, self.date);
+});
+
+export const successorName = iso(`
+  field Death.successorName to Name
+  "The vice president who took office."
+`)(({ self }) => {
+  log('constructing', `Death(${self.date}).successorName`);
+  return applyDirectly(self.successorName, self.successorName);
+});
+
+export const effectiveDate = iso(`
+  field Resignation.effectiveDate to String
+  "The resignation took effect the day after Nixon announced it."
+`)(({ self }) => {
+  log('constructing', `Resignation(${self.effectiveDate}).effectiveDate`);
+  return applyDirectly(self.effectiveDate, self.effectiveDate);
+});
+
+export const letterUrl = iso(`
+  field Resignation.letterUrl to String
+  "The National Archives hosts a scan of the signed letter."
+`)(({ self }) => {
+  log('constructing', `Resignation(${self.effectiveDate}).letterUrl`);
+  return applyDirectly(self.letterUrl, self.letterUrl);
+});
+
 export const portraitUrl = iso(`
   field President.portraitUrl to String
   "The URL points to the WebP portrait bundled with the demo."
@@ -113,6 +153,7 @@ function termFromResponse(body: FakePresident): Term {
     number: brand<TermNumber>(body.number),
     start: brand<Year>(body.term.start),
     end: brand<Year>(body.term.end),
+    termEnd: body.term.outcome,
     president: brand<President>({
       id: body.id,
       name: brand<Name>(body.name),

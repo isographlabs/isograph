@@ -1,6 +1,12 @@
 import type { nominal } from '@isograph/runtime';
 import type { Root as Root__entity } from '../data-layer/entities';
 
+export type Death = {
+  readonly date: string;
+  readonly successorName: Name;
+} & {
+  readonly [nominal]: readonly ['Death'];
+};
 export type Name = string & {
   readonly [nominal]: readonly ['Name'];
 };
@@ -37,6 +43,12 @@ export type President = {
 export type PresidentId = string & {
   readonly [nominal]: readonly ['PresidentId'];
 };
+export type Resignation = {
+  readonly effectiveDate: string;
+  readonly letterUrl: string;
+} & {
+  readonly [nominal]: readonly ['Resignation'];
+};
 export type Result<$T, E> =
   & ({
     readonly kind: 'Result.Err';
@@ -54,8 +66,19 @@ export type Term = {
   readonly number: TermNumber;
   readonly president: President;
   readonly start: Year;
+  readonly termEnd: TermEnd;
 } & {
   readonly [nominal]: readonly ['Term'];
+};
+export type TermEnd = {
+  readonly kind: 'TermEnd.Completed';
+  readonly value: null;
+} | {
+  readonly kind: 'TermEnd.DiedInOffice';
+  readonly value: Death;
+} | {
+  readonly kind: 'TermEnd.Resigned';
+  readonly value: Resignation;
 };
 export type TermNumber = number & {
   readonly [nominal]: readonly ['TermNumber'];

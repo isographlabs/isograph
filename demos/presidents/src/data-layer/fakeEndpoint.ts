@@ -1,6 +1,12 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { brand, type PromiseWrapper, wrapPromise } from '@isograph/runtime';
-import type { PresidentId } from '../__isograph/types';
+import type {
+  Death,
+  Name,
+  PresidentId,
+  Resignation,
+  TermEnd,
+} from '../__isograph/types';
 import { log } from '../log';
 import washington from './portraits/01-washington.webp';
 import adams from './portraits/02-adams.webp';
@@ -44,9 +50,31 @@ export type FakePresident = {
   // These IDs preserve the original storage keys even if a name changes.
   readonly id: PresidentId;
   readonly name: string;
-  readonly term: { readonly start: number; readonly end: number };
+  readonly term: {
+    readonly start: number;
+    readonly end: number;
+    readonly outcome: TermEnd;
+  };
   readonly portraitUrl: string;
   readonly portraitCredit: string;
+};
+
+const completed: TermEnd = { kind: 'TermEnd.Completed', value: null };
+
+function diedInOffice(date: string, successorName: string): TermEnd {
+  return {
+    kind: 'TermEnd.DiedInOffice',
+    value: brand<Death>({ date, successorName: brand<Name>(successorName) }),
+  };
+}
+
+const nixonResignation: TermEnd = {
+  kind: 'TermEnd.Resigned',
+  value: brand<Resignation>({
+    effectiveDate: 'August 9, 1974',
+    letterUrl:
+      'https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf',
+  }),
 };
 
 const groverCleveland = {
@@ -62,7 +90,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 1,
     id: brand<PresidentId>('George Washington'),
     name: 'George Washington',
-    term: { start: 1789, end: 1797 },
+    term: { start: 1789, end: 1797, outcome: completed },
     portraitUrl: washington,
     portraitCredit: 'Painted by Gilbert Stuart in 1803',
   },
@@ -70,7 +98,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 2,
     id: brand<PresidentId>('John Adams'),
     name: 'John Adams',
-    term: { start: 1797, end: 1801 },
+    term: { start: 1797, end: 1801, outcome: completed },
     portraitUrl: adams,
     portraitCredit: 'Painted by Gilbert Stuart, about 1800 to 1815',
   },
@@ -78,7 +106,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 3,
     id: brand<PresidentId>('Thomas Jefferson'),
     name: 'Thomas Jefferson',
-    term: { start: 1801, end: 1809 },
+    term: { start: 1801, end: 1809, outcome: completed },
     portraitUrl: jefferson,
     portraitCredit: 'Painted by Rembrandt Peale in 1800',
   },
@@ -86,7 +114,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 4,
     id: brand<PresidentId>('James Madison'),
     name: 'James Madison',
-    term: { start: 1809, end: 1817 },
+    term: { start: 1809, end: 1817, outcome: completed },
     portraitUrl: madison,
     portraitCredit: 'Painted by John Vanderlyn in 1816',
   },
@@ -94,7 +122,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 5,
     id: brand<PresidentId>('James Monroe'),
     name: 'James Monroe',
-    term: { start: 1817, end: 1825 },
+    term: { start: 1817, end: 1825, outcome: completed },
     portraitUrl: monroe,
     portraitCredit: 'Painted by Samuel F. B. Morse, about 1819',
   },
@@ -102,7 +130,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 6,
     id: brand<PresidentId>('John Quincy Adams'),
     name: 'John Quincy Adams',
-    term: { start: 1825, end: 1829 },
+    term: { start: 1825, end: 1829, outcome: completed },
     portraitUrl: quincyAdams,
     portraitCredit: 'Painted by George P. A. Healy in 1858',
   },
@@ -110,7 +138,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 7,
     id: brand<PresidentId>('Andrew Jackson'),
     name: 'Andrew Jackson',
-    term: { start: 1829, end: 1837 },
+    term: { start: 1829, end: 1837, outcome: completed },
     portraitUrl: jackson,
     portraitCredit: 'Painted by Ralph E. W. Earl',
   },
@@ -118,7 +146,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 8,
     id: brand<PresidentId>('Martin Van Buren'),
     name: 'Martin Van Buren',
-    term: { start: 1837, end: 1841 },
+    term: { start: 1837, end: 1841, outcome: completed },
     portraitUrl: vanBuren,
     portraitCredit: 'Painted by George P. A. Healy in 1858',
   },
@@ -126,7 +154,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 9,
     id: brand<PresidentId>('William Henry Harrison'),
     name: 'William Henry Harrison',
-    term: { start: 1841, end: 1841 },
+    term: {
+      start: 1841,
+      end: 1841,
+      outcome: diedInOffice('April 4, 1841', 'John Tyler'),
+    },
     portraitUrl: harrison,
     portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
   },
@@ -134,7 +166,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 10,
     id: brand<PresidentId>('John Tyler'),
     name: 'John Tyler',
-    term: { start: 1841, end: 1845 },
+    term: { start: 1841, end: 1845, outcome: completed },
     portraitUrl: tyler,
     portraitCredit: 'Painted by George P. A. Healy in 1859',
   },
@@ -142,7 +174,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 11,
     id: brand<PresidentId>('James K. Polk'),
     name: 'James K. Polk',
-    term: { start: 1845, end: 1849 },
+    term: { start: 1845, end: 1849, outcome: completed },
     portraitUrl: polk,
     portraitCredit:
       'Painted by George P. A. Healy in January and February 1846',
@@ -151,7 +183,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 12,
     id: brand<PresidentId>('Zachary Taylor'),
     name: 'Zachary Taylor',
-    term: { start: 1849, end: 1850 },
+    term: {
+      start: 1849,
+      end: 1850,
+      outcome: diedInOffice('July 9, 1850', 'Millard Fillmore'),
+    },
     portraitUrl: taylor,
     portraitCredit: 'Painted by Joseph Henry Bush in 1848',
   },
@@ -159,7 +195,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 13,
     id: brand<PresidentId>('Millard Fillmore'),
     name: 'Millard Fillmore',
-    term: { start: 1850, end: 1853 },
+    term: { start: 1850, end: 1853, outcome: completed },
     portraitUrl: fillmore,
     portraitCredit: 'Painted by George P. A. Healy in 1857',
   },
@@ -167,7 +203,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 14,
     id: brand<PresidentId>('Franklin Pierce'),
     name: 'Franklin Pierce',
-    term: { start: 1853, end: 1857 },
+    term: { start: 1853, end: 1857, outcome: completed },
     portraitUrl: pierce,
     portraitCredit: 'Painted by George P. A. Healy in 1858',
   },
@@ -175,7 +211,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 15,
     id: brand<PresidentId>('James Buchanan'),
     name: 'James Buchanan',
-    term: { start: 1857, end: 1861 },
+    term: { start: 1857, end: 1861, outcome: completed },
     portraitUrl: buchanan,
     portraitCredit: 'Painted by George P. A. Healy in 1859',
   },
@@ -183,7 +219,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 16,
     id: brand<PresidentId>('Abraham Lincoln'),
     name: 'Abraham Lincoln',
-    term: { start: 1861, end: 1865 },
+    term: {
+      start: 1861,
+      end: 1865,
+      outcome: diedInOffice('April 15, 1865', 'Andrew Johnson'),
+    },
     portraitUrl: lincoln,
     portraitCredit: 'Painted by George P. A. Healy in 1869',
   },
@@ -191,7 +231,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 17,
     id: brand<PresidentId>('Andrew Johnson'),
     name: 'Andrew Johnson',
-    term: { start: 1865, end: 1869 },
+    term: { start: 1865, end: 1869, outcome: completed },
     portraitUrl: johnson,
     portraitCredit: 'Painted by Washington Bogart Cooper, after 1866',
   },
@@ -199,7 +239,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 18,
     id: brand<PresidentId>('Ulysses S. Grant'),
     name: 'Ulysses S. Grant',
-    term: { start: 1869, end: 1877 },
+    term: { start: 1869, end: 1877, outcome: completed },
     portraitUrl: grant,
     portraitCredit: 'Painted by Thomas Le Clear, between 1875 and 1885',
   },
@@ -207,7 +247,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 19,
     id: brand<PresidentId>('Rutherford B. Hayes'),
     name: 'Rutherford B. Hayes',
-    term: { start: 1877, end: 1881 },
+    term: { start: 1877, end: 1881, outcome: completed },
     portraitUrl: hayes,
     portraitCredit: 'Painted by Daniel Huntington in 1884',
   },
@@ -215,7 +255,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 20,
     id: brand<PresidentId>('James A. Garfield'),
     name: 'James A. Garfield',
-    term: { start: 1881, end: 1881 },
+    term: {
+      start: 1881,
+      end: 1881,
+      outcome: diedInOffice('September 19, 1881', 'Chester A. Arthur'),
+    },
     portraitUrl: garfield,
     portraitCredit: 'Painted by Calvin Curtis in 1881',
   },
@@ -223,33 +267,37 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 21,
     id: brand<PresidentId>('Chester A. Arthur'),
     name: 'Chester A. Arthur',
-    term: { start: 1881, end: 1885 },
+    term: { start: 1881, end: 1885, outcome: completed },
     portraitUrl: arthur,
     portraitCredit: 'Painted by Daniel Huntington in 1885',
   },
   {
     number: 22,
     ...groverCleveland,
-    term: { start: 1885, end: 1889 },
+    term: { start: 1885, end: 1889, outcome: completed },
   },
   {
     number: 23,
     id: brand<PresidentId>('Benjamin Harrison'),
     name: 'Benjamin Harrison',
-    term: { start: 1889, end: 1893 },
+    term: { start: 1889, end: 1893, outcome: completed },
     portraitUrl: benjaminHarrison,
     portraitCredit: 'Painted by Eastman Johnson in 1895',
   },
   {
     number: 24,
     ...groverCleveland,
-    term: { start: 1893, end: 1897 },
+    term: { start: 1893, end: 1897, outcome: completed },
   },
   {
     number: 25,
     id: brand<PresidentId>('William McKinley'),
     name: 'William McKinley',
-    term: { start: 1897, end: 1901 },
+    term: {
+      start: 1897,
+      end: 1901,
+      outcome: diedInOffice('September 14, 1901', 'Theodore Roosevelt'),
+    },
     portraitUrl: mckinley,
     portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
   },
@@ -257,7 +305,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 26,
     id: brand<PresidentId>('Theodore Roosevelt'),
     name: 'Theodore Roosevelt',
-    term: { start: 1901, end: 1909 },
+    term: { start: 1901, end: 1909, outcome: completed },
     portraitUrl: roosevelt,
     portraitCredit: 'Painted by John Singer Sargent in 1903',
   },
@@ -265,7 +313,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 27,
     id: brand<PresidentId>('William Howard Taft'),
     name: 'William Howard Taft',
-    term: { start: 1909, end: 1913 },
+    term: { start: 1909, end: 1913, outcome: completed },
     portraitUrl: taft,
     portraitCredit: 'Painted by Anders Zorn in 1911',
   },
@@ -273,7 +321,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 28,
     id: brand<PresidentId>('Woodrow Wilson'),
     name: 'Woodrow Wilson',
-    term: { start: 1913, end: 1921 },
+    term: { start: 1913, end: 1921, outcome: completed },
     portraitUrl: wilson,
     portraitCredit: 'Painted by Frank Graham Cootes in 1913',
   },
@@ -281,7 +329,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 29,
     id: brand<PresidentId>('Warren G. Harding'),
     name: 'Warren G. Harding',
-    term: { start: 1921, end: 1923 },
+    term: {
+      start: 1921,
+      end: 1923,
+      outcome: diedInOffice('August 2, 1923', 'Calvin Coolidge'),
+    },
     portraitUrl: harding,
     portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
   },
@@ -289,7 +341,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 30,
     id: brand<PresidentId>('Calvin Coolidge'),
     name: 'Calvin Coolidge',
-    term: { start: 1923, end: 1929 },
+    term: { start: 1923, end: 1929, outcome: completed },
     portraitUrl: coolidge,
     portraitCredit: 'Painted by Philip de László in 1926',
   },
@@ -297,7 +349,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 31,
     id: brand<PresidentId>('Herbert Hoover'),
     name: 'Herbert Hoover',
-    term: { start: 1929, end: 1933 },
+    term: { start: 1929, end: 1933, outcome: completed },
     portraitUrl: hoover,
     portraitCredit: 'Painted by Edmund Charles Tarbell in 1921',
   },
@@ -305,7 +357,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 32,
     id: brand<PresidentId>('Franklin D. Roosevelt'),
     name: 'Franklin D. Roosevelt',
-    term: { start: 1933, end: 1945 },
+    term: {
+      start: 1933,
+      end: 1945,
+      outcome: diedInOffice('April 12, 1945', 'Harry S. Truman'),
+    },
     portraitUrl: franklinRoosevelt,
     portraitCredit: 'Painted by Douglas Chandor in 1945',
   },
@@ -313,7 +369,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 33,
     id: brand<PresidentId>('Harry S. Truman'),
     name: 'Harry S. Truman',
-    term: { start: 1945, end: 1953 },
+    term: { start: 1945, end: 1953, outcome: completed },
     portraitUrl: truman,
     portraitCredit: 'Painted by Greta Kempton in 1947',
   },
@@ -321,7 +377,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 34,
     id: brand<PresidentId>('Dwight D. Eisenhower'),
     name: 'Dwight D. Eisenhower',
-    term: { start: 1953, end: 1961 },
+    term: { start: 1953, end: 1961, outcome: completed },
     portraitUrl: eisenhower,
     portraitCredit: 'Painted by Thomas Edgar Stephens in 1947',
   },
@@ -329,7 +385,11 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 35,
     id: brand<PresidentId>('John F. Kennedy'),
     name: 'John F. Kennedy',
-    term: { start: 1961, end: 1963 },
+    term: {
+      start: 1961,
+      end: 1963,
+      outcome: diedInOffice('November 22, 1963', 'Lyndon B. Johnson'),
+    },
     portraitUrl: kennedy,
     portraitCredit: 'Painted by Aaron Shikler in 1970',
   },
@@ -337,7 +397,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 36,
     id: brand<PresidentId>('Lyndon B. Johnson'),
     name: 'Lyndon B. Johnson',
-    term: { start: 1963, end: 1969 },
+    term: { start: 1963, end: 1969, outcome: completed },
     portraitUrl: lyndonJohnson,
     portraitCredit: 'Painted by Elizabeth Shoumatoff in 1968',
   },
@@ -345,7 +405,7 @@ const presidents: ReadonlyArray<FakePresident> = [
     number: 37,
     id: brand<PresidentId>('Richard Nixon'),
     name: 'Richard Nixon',
-    term: { start: 1969, end: 1974 },
+    term: { start: 1969, end: 1974, outcome: nixonResignation },
     portraitUrl: nixon,
     portraitCredit: 'Painted by James Anthony Wills in 1984',
   },

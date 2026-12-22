@@ -30,6 +30,16 @@ The source is in [`demos/presidents/src`](https://github.com/isographlabs/isogra
 
 [`Card`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/Card.tsx) and [`Nameplate`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/Nameplate.tsx) both select `number` and `yearsInOffice` on `Term`. The card selects `president { Portrait name }` and passes the display width as a React prop in `<data.president.Portrait width={136} />`. The nameplate selects `president { name { asString { uppercase } } }` to display the name in capitals.
 
+## How a term ended
+
+The nameplate uses `match termEnd`. Each arm selects only the data it can display.
+
+- Jefferson (No. 3) completed his term. The `Completed` arm needs no additional fields.
+- Lincoln (No. 16) died in office. The `DiedInOffice` arm selects the date and Andrew Johnson’s name. The [House history of presidential terms](https://history.house.gov/Institution/Presidents-Coinciding/Presidents-Coinciding/) lists the dates and successors.
+- Nixon (No. 37) resigned. The `Resigned` arm selects the effective date and a link to his [letter in the National Archives](https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf).
+
+The Stepper uses `as Some { number }` because it needs only a neighbor’s number. When the neighbor is absent, the button is disabled.
+
 ## How components share a value
 
 Each mutable field returns a value that components read with `useValue` from `@isograph/react`. Calling `set` updates every component subscribed to that value.
