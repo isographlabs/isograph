@@ -1,6 +1,8 @@
 mod extra_arguments;
+mod opaque_selection;
 
 pub use extra_arguments::TooManyFieldArguments;
+pub use opaque_selection::SelectionSetOnFieldWithoutTargetError;
 
 pub use iso_value_check::{
     Constructor, ConstructorShapeMismatch, LiteralMismatch, NameMismatch, QualifiedVariant,
@@ -13,6 +15,7 @@ use common_lang_types::{
     ValueKeyName, VariableName,
 };
 use intern::Lookup;
+use intern::string_key::{Intern, StringKey};
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList, ParseError,
@@ -21,18 +24,21 @@ use isograph_parser::{
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{field_header_check, field_parameters};
 use crate::resolve_selection::{entrypoint_resolution, field_key, resolve_selection};
-use crate::schema::{DefinitionLocation, DuplicateSelectableError, entity_named};
+use crate::schema::{
+    DefinitionLocation, DuplicateSelectableError, SourceIsoLiteralItem, entity_named,
+    source_selectable_definitions,
+};
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, SelectableDeclarationDirectiveSet, directive_set,
-    parsed_iso_literals_in_file,
+    ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic, HostLanguage,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, QuickFix, SelectableDeclarationDirectiveSet,
+    directive_set, parsed_iso_literals_in_file,
 };
 use crate::{ParentMismatch, SelectionTypeArgumentCountError, fields_named};
 
@@ -186,10 +192,6 @@ pub enum DuplicateDefinitionError {
     Selectable(DuplicateSelectableError),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
-#[error("Field `{0}` has no target to select into.")]
-pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("A selection in the selection set of `{0}` did not parse.")]
 pub struct UnparsedSelectionError(pub SelectableKey);
@@ -236,6 +238,37 @@ impl LiteralSite {
             .map_location(|location| LiteralSpan(location).in_file(self.start()))
             .to()
     }
+
+    fn removal(
+        self,
+        source: SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
+        span: Span,
+        title: StringKey,
+    ) -> QuickFix {
+        QuickFix {
+            title,
+            span: LiteralSpan(span).in_file(self.start()),
+            replacement: "".intern(),
+            call: self,
+            declaration: LiteralSite {
+                path: source.path,
+                span: source.extraction.span(),
+            },
+        }
+    }
+}
+
+fn unique_declaration<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
+    let mut declarations = source_selectable_definitions(db, client, field);
+    let source = declarations.next()?;
+    if declarations.next().is_some() || source.parsed.item.as_ref().ok()?.item.extra.is_some() {
+        return None;
+    }
+    source.wrap_some()
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
@@ -548,11 +581,13 @@ fn validate_selection_set<TProfile: CompilationProfile>(
         {
             match record {
                 None => report(
-                    site.diagnostic(
-                        ValidationError::SelectionSetOnFieldWithoutTarget(
-                            SelectionSetOnFieldWithoutTargetError(resolved.field),
-                        )
-                        .with_span(nested.location),
+                    SelectionSetOnFieldWithoutTargetError(resolved.field).diagnostic(
+                        db,
+                        client,
+                        site,
+                        complete_selection,
+                        nested,
+                        scope.parse_errors,
                     ),
                 ),
                 Some(target) => validate_selection_set(

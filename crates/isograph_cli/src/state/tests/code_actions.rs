@@ -234,3 +234,35 @@ fn a_valid_call_site_cannot_be_edited_based_on_a_recovered_declaration() {
     );
     assert_eq!(result, json!([]));
 }
+
+#[test]
+fn removing_an_opaque_selection_set_preserves_the_directive_and_sibling() {
+    let buffer = "export const take = iso(`field String.take(n: Number)`)(read);\n\
+                  const clef = '𝄞'; export const page = iso(`field String.page { first: take(1) @loadable {\n\
+                  nested { name }\n\
+                  }, second: take(2) }`)(view);";
+    assert_eq!(
+        after_quick_fix(buffer, "has no target"),
+        buffer.replace(" @loadable {\nnested { name }\n}", " @loadable")
+    );
+}
+
+#[test]
+fn a_selection_set_with_a_parse_error_cannot_be_removed() {
+    let buffer = "export const name = iso(`field String.name`)(read);\n\
+                  export const page = iso(`field String.page { name { first last } }`)(view);";
+    assert!(quick_fixes(buffer, "has no target").is_empty());
+}
+
+#[test]
+fn an_unclosed_selection_set_cannot_be_removed() {
+    let buffer = "export const name = iso(`field String.name`)(read);\n\
+                  export const page = iso(`field String.page { name { first`)(view);";
+    assert!(quick_fixes(buffer, "has no target").is_empty());
+}
+
+#[test]
+fn a_unit_variant_keeps_its_required_braces() {
+    let buffer = "export const page = iso(`field Option<String>.page { as None { name } }`)(view);";
+    assert!(quick_fixes(buffer, "has no payload").is_empty());
+}
