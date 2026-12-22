@@ -7,7 +7,7 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage, IsographDb,
+    ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage, IsoSourceKind, IsographDb,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
@@ -408,22 +408,32 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::TextEdit>> {
     let contents = isograph_compiler::file_contents(db, client, path).as_deref()?;
+    let file = Path::new(path.lookup());
+    let kind = IsoSourceKind::of_path(file);
+    let parse = crate::format::parse_for_formatting(
+        kind,
+        |text| isograph_compiler::parsed_iso_literal(db, text.to_owned()),
+        |_, _| {},
+    );
+    if kind == IsoSourceKind::Standalone {
+        let formatted = crate::format::format_standalone(contents, parse);
+        return formatted.map(|new_text| {
+            let end = isograph_lsp::LineIndex::new(contents)
+                .position(isograph_compiler::FileOffset(contents.len() as u32));
+            lsp_types::TextEdit {
+                range: lsp_types::Range::new(lsp_types::Position::default(), end),
+                new_text,
+            }
+            .wrap_vec()
+        });
+    }
     let ranges = isograph_lsp::formatting_iso_literals::<TProfile::HostLanguage>(
         isograph_compiler::document_language(db, client, path).dereference(),
-        Path::new(path.lookup()),
+        file,
         contents,
     )?;
-    let literals = ranges.into_iter().filter_map(|span| {
-        let text = &contents[span.0.as_usize_range()];
-        let parsed = isograph_compiler::parsed_iso_literal(db, text.to_owned());
-        parsed
-            .errors
-            .is_empty()
-            .to_option()
-            .map(|()| (span, parsed))
-    });
     let line_index = isograph_lsp::LineIndex::new(contents);
-    crate::format::format_literals(contents, literals)
+    crate::format::format_literals(contents, ranges, parse)
         .map(|(span, new_text)| lsp_types::TextEdit {
             range: line_index.range(span),
             new_text,

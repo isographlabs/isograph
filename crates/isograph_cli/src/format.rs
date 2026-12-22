@@ -1,14 +1,18 @@
 use std::borrow::Borrow;
+use std::fmt::Display;
 use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
+use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, LiteralSpan,
+    CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
+    standalone_declaration_error,
 };
 use isograph_lsp::LineIndex;
 use isograph_parser::{
-    LineEnding, ParsedIsoLiteral, format_recorded, line_width, parse_iso_literal,
+    LineEnding, ParsedIsoLiteral, format_recorded, format_standalone_declaration, line_width,
+    parse_iso_literal, standalone_declarations,
 };
 use prelude::Postfix;
 
@@ -76,8 +80,10 @@ fn format_project<TProfile: CompilationProfile>(
             if !path.starts_with(directory) {
                 return report(format!("{} is outside the project", path.display()));
             }
-            let Some(formatted) =
-                format_file::<TProfile>(path.reference(), contents.as_str(), report)
+            let Ok(Some(formatted)) =
+                format_file::<TProfile>(path.reference(), contents.as_str(), report).inspect_err(
+                    |error| report(format!("{}: {}", path.display(), error.0.message)),
+                )
             else {
                 return;
             };
@@ -97,35 +103,26 @@ fn format_file<TProfile: CompilationProfile>(
     path: &Path,
     contents: &str,
     report: &mut impl FnMut(String),
-) -> Option<String> {
-    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
-        .inspect_err(|error| report(format!("{}: {}", path.display(), error.0.message)))
-        .ok()?;
+) -> DiagnosticResult<Option<String>> {
+    let kind = IsoSourceKind::of_path(path);
     let mut index = None;
-    let literals = ranges.into_iter().filter_map(|span| {
-        let range = span.0.as_usize_range();
-        let text = &contents[range.clone()];
-        let parsed = parse_iso_literal(text);
-        if !parsed.errors.is_empty() {
-            let index = index.get_or_insert_with(|| LineIndex::new(contents));
-            parsed.errors.iter().for_each(|error| {
-                let span = LiteralSpan(error.location).in_file(IsoLiteralStartIndex(range.start));
-                let start = index.range(span).start;
-                report(format!(
-                    "{}:{}:{}: {}",
-                    path.display(),
-                    start.line + 1,
-                    start.character + 1,
-                    error.item
-                ));
-            });
-            return None;
-        }
-        (span, parsed).wrap_some()
+    let parse = parse_for_formatting(kind, parse_iso_literal, |span, error| {
+        let index = index.get_or_insert_with(|| LineIndex::new(contents));
+        let start = index.range(span).start;
+        report(format!(
+            "{}:{}:{}: {error}",
+            path.display(),
+            start.line + 1,
+            start.character + 1
+        ));
     });
+    if kind == IsoSourceKind::Standalone {
+        return format_standalone(contents, parse).wrap_ok();
+    }
+    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)?;
     let mut out = String::new();
     let mut cursor = 0;
-    for (span, formatted) in format_literals(contents, literals) {
+    for (span, formatted) in format_literals(contents, ranges, parse) {
         let range = span.0.as_usize_range();
         if formatted != contents[range.clone()] {
             out.push_str(&contents[cursor..range.start]);
@@ -134,20 +131,96 @@ fn format_file<TProfile: CompilationProfile>(
         }
     }
     if cursor == 0 {
-        return None;
+        return None.wrap_ok();
     }
     out.push_str(&contents[cursor..]);
-    out.wrap_some()
+    out.wrap_some().wrap_ok()
+}
+
+pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
+    kind: IsoSourceKind,
+    mut parse: impl FnMut(&str) -> P,
+    mut report: impl FnMut(FileSpan, &dyn Display),
+) -> impl FnMut(IsoLiteralStartIndex, &str) -> Option<P> {
+    move |start, text| {
+        let mut diagnostic =
+            |span, error: &dyn Display| report(LiteralSpan(span).in_file(start), error);
+        if kind == IsoSourceKind::Standalone
+            && let Some(error) = standalone_declaration_error(text)
+        {
+            diagnostic(error.location, error.item.reference());
+            return None;
+        }
+        let parsed = parse(text);
+        let errors = parsed.borrow().errors.as_slice();
+        if errors.is_empty() {
+            return parsed.wrap_some();
+        }
+        for error in errors {
+            diagnostic(error.location, error.item.reference());
+        }
+        None
+    }
+}
+
+pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
+    contents: &str,
+    mut parse: impl FnMut(IsoLiteralStartIndex, &str) -> Option<P>,
+) -> Option<String> {
+    let ending = LineEnding::of_file(contents);
+    let mut out = String::with_capacity(contents.len());
+    if contents.starts_with('\u{feff}') {
+        out.push('\u{feff}');
+    }
+    let mut declarations = standalone_declarations(contents).enumerate().peekable();
+    while let Some((i, range)) = declarations.next() {
+        if i > 0 {
+            out.push_str(ending.as_str());
+        }
+        let start = IsoLiteralStartIndex(range.start);
+        let text = &contents[range];
+        match parse(start, text) {
+            Some(parsed) => out.push_str(
+                format_standalone_declaration(text, parsed.borrow().tokens.as_slice(), ending)
+                    .as_str(),
+            ),
+            // A trailing newline would become part of an unterminated string.
+            None if declarations.peek().is_none() => {
+                if i == 0 {
+                    return None;
+                }
+                out.push_str(&contents[start.0..]);
+                break;
+            }
+            None => out.push_str(text),
+        }
+        if !out.ends_with(['\r', '\n']) {
+            out.push_str(ending.as_str());
+        }
+    }
+    if out == contents {
+        None
+    } else {
+        out.wrap_some()
+    }
 }
 
 /// The host suffix ends at the next line break or the next literal.
 /// Each prefix includes the formatted width of earlier calls on the line.
 pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
-    literals: impl Iterator<Item = (FileSpan, P)>,
+    ranges: Vec<FileSpan>,
+    mut parse: impl FnMut(IsoLiteralStartIndex, &str) -> Option<P>,
 ) -> impl Iterator<Item = (FileSpan, String)> {
     let line_ending = LineEnding::of_file(contents);
-    let mut literals = literals.peekable();
+    let mut literals = ranges
+        .into_iter()
+        .filter_map(move |span| {
+            let range = span.0.as_usize_range();
+            let parsed = parse(IsoLiteralStartIndex(range.start), &contents[range])?;
+            (span, parsed).wrap_some()
+        })
+        .peekable();
     let source = contents.strip_prefix('\u{feff}').unwrap_or(contents);
     let mut previous_end = contents.len() - source.len();
     let mut indent = leading_indent(source);
