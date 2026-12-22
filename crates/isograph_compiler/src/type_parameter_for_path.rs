@@ -20,7 +20,7 @@ pub fn variable_for_path<'a>(
     }
 }
 
-pub fn field_variable(
+fn field_variable(
     field: &SelectableDeclaration,
     name: VariableName,
 ) -> Option<&VariableDeclaration> {
@@ -90,7 +90,7 @@ fn parameter_in<'a>(
     }
 }
 
-pub fn entity_type_parameter(
+fn entity_type_parameter(
     entity: &EntityDeclaration,
     name: TypeParameterName,
 ) -> Option<&WithSpan<TypeParameterNameWrapper>> {
@@ -110,14 +110,14 @@ pub(crate) fn parameters(
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
 }
 
-pub fn parent_type_parameter(
+fn parent_type_parameter(
     field: &SelectableDeclaration,
     name: TypeParameterName,
 ) -> Option<&WithSpan<TypeParameterNameWrapper>> {
     parameters(field.parent_type_parameters.as_ref()).find(|parameter| parameter.item.0 == name)
 }
 
-pub fn field_type_parameter(
+fn field_type_parameter(
     field: &SelectableDeclaration,
     name: TypeParameterName,
 ) -> Option<&WithSpan<TypeParameterNameWrapper>> {
