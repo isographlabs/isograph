@@ -1,7 +1,7 @@
 use super::{db_with_fixture, fixture_errors};
 use crate::test_profile::CLIENT;
 use crate::{DuplicateDefinitionError, ValidationError, entrypoint_keys, field_parent};
-use iso_types::IsoType;
+use iso_types::{CommonRecord, IsoType};
 use prelude::Postfix;
 
 #[test]
@@ -32,6 +32,28 @@ fn a_variant_and_a_field_share_the_response_namespace() {
     );
     assert!(matches!(fixture_errors(db.reference()).as_slice(),
         [(name, ValidationError::DuplicateResponseName(_))] if name == "Some"));
+}
+
+#[test]
+fn only_a_partial_overlap_reports_a_common_record() {
+    let db = db_with_fixture(
+        "iso(`field<T> Result<T, String>.value`) \
+         iso(`field<U> Result<U, String>.value`) \
+         iso(`field<U> Result<Number, U>.value`)",
+    );
+    let errors = fixture_errors(db.reference());
+    let [
+        (_, ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(duplicate))),
+        (_, ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(overlap))),
+    ] = errors.as_slice()
+    else {
+        panic!("expected one duplicate and one overlap, got {errors:?}");
+    };
+    assert_eq!(duplicate.record, None);
+    assert!(matches!(
+        overlap.record.as_ref(),
+        Some(CommonRecord::Exact(record)) if record.to_string() == "Result<Number, String>"
+    ));
 }
 
 #[test]
