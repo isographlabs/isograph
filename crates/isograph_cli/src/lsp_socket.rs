@@ -13,6 +13,7 @@ use prelude::Postfix;
 use tracing::{debug, warn};
 
 use crate::lsp_frame::{ReadMessageError, read_message};
+use crate::lsp_request_dispatch::request_params;
 
 #[derive(Debug)]
 pub enum IsographEventNotification {}
@@ -157,8 +158,6 @@ enum StartSessionError {
     SerializeCapabilities(serde_json::Error),
     #[error("lsp initialize: {0}")]
     Initialize(#[from] InitializeError),
-    #[error("deserializing the initialize params: {0}")]
-    DeserializeInitializeParams(serde_json::Error),
     #[error("posting the started session: {0}")]
     PostStarted(#[from] Box<tokio::sync::mpsc::error::SendError<crate::event::IsographEvent>>),
     #[error("receiving the assigned client id: {0}")]
@@ -209,8 +208,6 @@ fn start_session(
     })
     .map_err(StartSessionError::SerializeCapabilities)?;
     let params = initialize(connection, capabilities)?;
-    let params = serde_json::from_value::<lsp_types::InitializeParams>(params)
-        .map_err(StartSessionError::DeserializeInitializeParams)?;
     let (assign, assigned) = crossbeam::channel::bounded(1);
     event_tx
         .send(
@@ -242,7 +239,7 @@ enum InitializeError {
 fn initialize(
     connection: &lsp_server::Connection,
     capabilities: serde_json::Value,
-) -> Result<serde_json::Value, InitializeError> {
+) -> Result<lsp_types::InitializeParams, InitializeError> {
     let (id, params) = initialize_request(connection)?;
     connection
         .sender
@@ -267,38 +264,42 @@ fn initialize(
     }
 }
 
-/// Returns the id and params of the `initialize` request. Each earlier request
-/// is answered with `ServerNotInitialized`, and each earlier notification other
-/// than `exit` is skipped.
+/// A client can retry an invalid `initialize` on the same connection.
 fn initialize_request(
     connection: &lsp_server::Connection,
-) -> Result<(lsp_server::RequestId, serde_json::Value), InitializeError> {
+) -> Result<(lsp_server::RequestId, lsp_types::InitializeParams), InitializeError> {
     let outcome = connection
         .receiver
         .iter()
         .try_for_each(|message| match message {
-            Message::Request(request) if request.method == Initialize::METHOD => {
-                ControlFlow::Break((request.id, request.params).wrap_ok())
-            }
-            Message::Request(request) => connection
-                .sender
-                .send(
-                    lsp_server::Response {
-                        error: lsp_server::ResponseError {
-                            code: lsp_server::ErrorCode::ServerNotInitialized as i32,
-                            message: format!("expected initialize request, got {request:?}"),
-                            data: None,
-                        }
-                        .wrap_some(),
-                        id: request.id,
-                        result: None,
+            Message::Request(request) => {
+                let error = if request.method == Initialize::METHOD {
+                    match request_params::<Initialize>(request.params) {
+                        Ok(params) => return ControlFlow::Break((request.id, params).wrap_ok()),
+                        Err(error) => error,
                     }
-                    .to(),
-                )
-                .map_or_else(
-                    |_| ControlFlow::Break(InitializeError::Disconnected.wrap_err()),
-                    |()| ControlFlow::Continue(()),
-                ),
+                } else {
+                    lsp_server::ResponseError {
+                        code: lsp_server::ErrorCode::ServerNotInitialized as i32,
+                        message: format!("expected initialize request, got {request:?}"),
+                        data: None,
+                    }
+                };
+                connection
+                    .sender
+                    .send(
+                        lsp_server::Response {
+                            error: error.wrap_some(),
+                            id: request.id,
+                            result: None,
+                        }
+                        .to(),
+                    )
+                    .map_or_else(
+                        |_| ControlFlow::Break(InitializeError::Disconnected.wrap_err()),
+                        |()| ControlFlow::Continue(()),
+                    )
+            }
             Message::Notification(notification) if notification.method != Exit::METHOD => {
                 ControlFlow::Continue(())
             }
@@ -1404,7 +1405,20 @@ mod tests {
         let (port, mut event_rx) = listen_for_events().await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
-        initialize_with(&mut writer, &mut reader, serde_json::json!(null));
+        let response = request_response(
+            &mut writer,
+            &mut reader,
+            1,
+            Initialize::METHOD,
+            serde_json::Value::Null,
+        );
+        assert_eq!(
+            response
+                .error
+                .expect("null cannot be initialize params")
+                .code,
+            ErrorCode::InvalidParams as i32
+        );
         drop(writer);
         drop(reader);
         let event = first_event_after_a_second_connection(port, &mut event_rx).await;

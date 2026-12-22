@@ -244,7 +244,11 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
         Message::Response(response) => {
             state.handshake = match mem::take(&mut state.handshake) {
                 Handshake::Requested(request) if request.id == response.id => {
-                    Handshake::Answered(request.initialize)
+                    if response.error.is_some() {
+                        Handshake::NotStarted
+                    } else {
+                        Handshake::Answered(request.initialize)
+                    }
                 }
                 handshake => handshake,
             };
