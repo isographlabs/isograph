@@ -88,7 +88,7 @@ pub trait ErrClone {
     where
         Self: 'a;
 
-    fn clone_err<'a>(&'a self) -> Self::Target<'a>;
+    fn clone_err(&self) -> Self::Target<'_>;
 }
 
 impl<T, E: Clone> ErrClone for Result<T, E> {
@@ -98,7 +98,7 @@ impl<T, E: Clone> ErrClone for Result<T, E> {
         T: 'a,
         E: 'a;
 
-    fn clone_err<'a>(&'a self) -> Self::Target<'a> {
+    fn clone_err(&self) -> Self::Target<'_> {
         self.as_ref().map_err(Clone::clone)
     }
 }
