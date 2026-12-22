@@ -112,6 +112,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         IsographResolutionNode::ValueKeyNameWrapper(name) => {
             member_hover(db, client, key_member(name))
         }
+        IsographResolutionNode::Wildcard(_) => "This arm handles every variant without a named arm.".to_owned().wrap_some(),
         IsographResolutionNode::VariantNameWrapper(name) => {
             let signature = match name.parent.reference() {
                 VariantNameWrapperParent::Declaration(variant) => &variant_signature_of_declaration(
@@ -121,6 +122,10 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 ),
                 VariantNameWrapperParent::Value(value) => {
                     variant_signature(db, client, value.inner.entity.item.name.item.0, name.inner.0).as_ref()?
+                }
+                VariantNameWrapperParent::MatchArm(arm) => {
+                    let entity = isograph_compiler::entity_for_match_arms_path(db, client, arm.parent.parent.reference())?;
+                    variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
                 VariantNameWrapperParent::Selection(selection) => {
                     let entity = variant_selection_entity(db, client, selection)?;
@@ -172,6 +177,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)
         | IsographResolutionNode::Selection(_)
+        | IsographResolutionNode::MatchArms(_)
+        | IsographResolutionNode::MatchArm(_)
+        | IsographResolutionNode::MatchArmSlot(_)
         | IsographResolutionNode::VariantSelection(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)

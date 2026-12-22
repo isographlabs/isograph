@@ -2,8 +2,8 @@ use common_lang_types::{TypeParameterName, VariableName};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
     IsographFieldDirectiveListParent, NonConstantValueParent, SelectableDeclaration,
-    SelectionSetParent, TypeAnnotationParent, TypeArgumentListParent, TypeParameterList,
-    TypeParameterNameWrapper, VariableDeclaration, VariableNameWrapperParent,
+    SelectionBodyParent, SelectionSetParent, TypeAnnotationParent, TypeArgumentListParent,
+    TypeParameterList, TypeParameterNameWrapper, VariableDeclaration, VariableNameWrapperParent,
     VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, items_that_parsed,
 };
 use prelude::Postfix;
@@ -129,9 +129,7 @@ fn field_type_parameter(
 fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> &'a SelectableDeclaration {
     match parent {
         SelectionSetParent::SelectableDeclaration(field) => field.inner,
-        SelectionSetParent::Selection(parent) => {
-            enclosing_field(parent.parent.parent.parent.reference())
-        }
+        SelectionSetParent::Selection(parent) => field_of_body(parent),
         SelectionSetParent::VariantSelection(parent) => {
             enclosing_field(parent.parent.parent.parent.reference())
         }
@@ -174,5 +172,14 @@ fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<&'a Selecta
                 | IsographFieldDirectiveListParent::EntrypointDeclaration(_) => None,
             }
         }
+    }
+}
+
+fn field_of_body<'a>(parent: &SelectionBodyParent<'a>) -> &'a SelectableDeclaration {
+    match parent {
+        SelectionBodyParent::Field(selection) => {
+            enclosing_field(selection.parent.parent.parent.reference())
+        }
+        SelectionBodyParent::MatchArm(arm) => field_of_body(arm.parent.parent.parent.reference()),
     }
 }

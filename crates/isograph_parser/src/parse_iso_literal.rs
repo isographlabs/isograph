@@ -3054,7 +3054,9 @@ mod tests {
                     panic!("expected a field")
                 };
                 assert_eq!(field.inner.name.location, span_of(text, "name"));
-                let SelectionSetParent::Selection(object) = field.parent.parent.parent else {
+                let SelectionSetParent::Selection(crate::SelectionBodyParent::Field(object)) =
+                    field.parent.parent.parent
+                else {
                     panic!("expected a nested-selection parent")
                 };
                 assert_eq!(object.inner.name.location, span_of(text, "pet"));
@@ -4799,9 +4801,9 @@ mod tests {
                     SelectionSetParent::SelectableDeclaration(declaration) => {
                         declaration.inner.name.location
                     }
-                    SelectionSetParent::Selection(PathLink::Borrowed(parent)) => {
-                        parent.inner.name.location
-                    }
+                    SelectionSetParent::Selection(crate::SelectionBodyParent::Field(
+                        PathLink::Borrowed(parent),
+                    )) => parent.inner.name.location,
                     other => panic!("unexpected parent {other:?}"),
                 };
                 names.push((

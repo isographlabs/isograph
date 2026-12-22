@@ -684,7 +684,16 @@ fn reader_selection<TProfile: CompilationProfile>(
                         .wrap_err()
                         .wrap_ok();
                 };
-                nested_selection_set(db, client, scope, target, nested.item.reference()).map(Ok)
+                let nested = nested.as_ref().map_err(|()| unchecked())?;
+                match nested.item.reference() {
+                    isograph_parser::SelectionBody::Fields(fields) => {
+                        nested_selection_set(db, client, scope, target, fields).map(Ok)
+                    }
+                    isograph_parser::SelectionBody::Match(_) => {
+                        Diagnostic::new(ValidationError::UnsupportedMatch.to_string(), None)
+                            .wrap_err()
+                    }
+                }
             })
             .transpose()?,
     }

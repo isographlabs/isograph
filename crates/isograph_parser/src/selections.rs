@@ -38,13 +38,6 @@ impl SelectionItem {
         }
     }
 
-    pub fn selection_set(&self) -> Option<&WithSpan<SelectionSet>> {
-        match self {
-            Self::Field(field) => field.selection_set.as_ref(),
-            Self::Variant(variant) => variant.selection_set.as_ref().ok(),
-        }
-    }
-
     pub fn directive_set(&self) -> Option<&WithSpan<IsographFieldDirectiveList>> {
         match self {
             Self::Field(field) => field.directive_set.as_ref(),
@@ -71,10 +64,57 @@ pub struct Selection {
     #[resolve_field]
     #[parent_variant(Selection)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    #[resolve_field]
-    #[parent_variant(Selection, recursive)]
-    pub selection_set: Option<WithSpan<SelectionSet>>,
+    #[resolve_field(ok)]
+    #[parent_variant(Field, recursive)]
+    pub selection_set: Option<Result<WithSpan<SelectionBody>, ()>>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionBodyParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum SelectionBody {
+    Fields(#[parent_variant(Selection)] SelectionSet),
+    Match(MatchArms),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionBodyParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct MatchArms(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<MatchArm, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = MatchArmSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct MatchArm {
+    #[resolve_field]
+    pub pattern: WithSpan<ArmPattern>,
+    #[resolve_field(ok)]
+    #[parent_variant(MatchArm, recursive)]
+    pub body: Result<WithSpan<SelectionBody>, ()>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = MatchArmPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum ArmPattern {
+    Variant(#[parent_variant(MatchArm)] VariantNameWrapper),
+    Wildcard(Wildcard),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = MatchArmPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct Wildcard;
+
+#[derive(Debug)]
+pub enum SelectionBodyParent<'a> {
+    Field(PathLink<'a, SelectionPath<'a>>),
+    MatchArm(PathLink<'a, MatchArmPath<'a>>),
+}
+
+pub type MatchArmsPath<'a> = PositionResolutionPath<&'a MatchArms, SelectionBodyParent<'a>>;
+pub type MatchArmSlotPath<'a> =
+    PositionResolutionPath<&'a Slot<MatchArm, UnparsedChunkItems>, MatchArmsPath<'a>>;
+pub type MatchArmPath<'a> = PositionResolutionPath<&'a MatchArm, MatchArmSlotPath<'a>>;
+pub type WildcardPath<'a> = PositionResolutionPath<&'a Wildcard, MatchArmPath<'a>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -100,7 +140,7 @@ pub struct SelectionNameWrapper(pub common_lang_types::SelectionName);
 #[derive(Debug)]
 pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
-    Selection(PathLink<'a, SelectionPath<'a>>),
+    Selection(SelectionBodyParent<'a>),
     VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
 }
 
@@ -190,7 +230,8 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpa
         type_arguments: consume_type_argument_list(cursor),
         arguments: consume_argument_list(cursor),
         directive_set: consume_directives(cursor),
-        selection_set: consume_selection_set(cursor),
+        selection_set: consume_selection_set(cursor)
+            .map(|set| set.map(SelectionBody::Fields).wrap_ok()),
     })
     .wrap_ok()
 }
@@ -395,6 +436,16 @@ mod tests {
         assert_eq!(errors, vec![]);
     }
 
+    fn nested_fields(selection: &Selection) -> &SelectionSet {
+        let Some(Ok(body)) = selection.selection_set.as_ref() else {
+            panic!("the fixture selects a nested set")
+        };
+        let SelectionBody::Fields(fields) = body.item.reference() else {
+            panic!("the fixture selects ordinary fields")
+        };
+        fields
+    }
+
     #[test]
     fn selections_nest() {
         let text = "pet { name, age }";
@@ -419,13 +470,7 @@ mod tests {
         );
         let object = as_selection(items[0].item.reference());
         assert_eq!(object.name.location, span_of(text, "pet"));
-        let inner = object
-            .selection_set
-            .as_ref()
-            .expect("the fixture selects a nested set")
-            .item
-            .0
-            .reference();
+        let inner = nested_fields(object).0.reference();
         assert_eq!(inner.len(), 2);
         assert_eq!(
             as_selection(inner[0].item.reference()).name.location,
@@ -477,19 +522,10 @@ mod tests {
             .as_ref()
             .expect("the fixture selects with arguments");
         assert_eq!(outer.location, span_of(text, "(petId)"));
-        let inner = as_selection(
-            object
-                .selection_set
-                .as_ref()
-                .expect("the fixture selects a nested set")
-                .item
-                .0[0]
-                .item
-                .reference(),
-        )
-        .arguments
-        .as_ref()
-        .expect("the nested selection selects with arguments");
+        let inner = as_selection(nested_fields(object).0[0].item.reference())
+            .arguments
+            .as_ref()
+            .expect("the nested selection selects with arguments");
         assert_eq!(inner.location, span_of(text, "(true)"));
     }
 

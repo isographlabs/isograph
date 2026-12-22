@@ -4,9 +4,9 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName
 use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    EntrypointDeclaration, SelectableDeclaration, SelectableNameWrapperParent,
-    SelectableNameWrapperPath, Selection, SelectionPath, SelectionSetParent, SelectionSetPath,
-    TypeAnnotation,
+    ArmPattern, EntrypointDeclaration, MatchArmPath, MatchArmsPath, SelectableDeclaration,
+    SelectableNameWrapperParent, SelectableNameWrapperPath, Selection, SelectionBodyParent,
+    SelectionPath, SelectionSetParent, SelectionSetPath, TypeAnnotation,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -48,6 +48,30 @@ impl SelectionParent {
             Self::Typed(ty) => ty.entity_name(),
             Self::Written(name) | Self::Incomplete(name) => name.dereference().wrap_some(),
         }
+    }
+
+    fn require_payload<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: VariantName,
+    ) -> DiagnosticResult<Self> {
+        self.variant_payload(db, client, name).ok_or_else(|| {
+            Diagnostic::new(format!("Cannot resolve the payload of `{name}`."), None)
+        })
+    }
+
+    pub fn arm_payload<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        arm: &MatchArmPath<'_>,
+    ) -> DiagnosticResult<Self> {
+        let ArmPattern::Variant(name) = arm.inner.pattern.item.reference() else {
+            return Diagnostic::new("The wildcard has no single variant.".to_owned(), None)
+                .wrap_err();
+        };
+        self.require_payload(db, client, name.0)
     }
 
     pub fn variant_payload<TProfile: CompilationProfile>(
@@ -267,12 +291,37 @@ fn selection_context<'a, TProfile: CompilationProfile>(
             let (field, parent) =
                 selection_context(db, client, selection.parent.parent.reference())?;
             let name = selection.inner.name.item.0;
-            let payload = parent.variant_payload(db, client, name).ok_or_else(|| {
-                Diagnostic::new(format!("Cannot resolve the payload of `{name}`."), None)
-            })?;
+            let payload = parent.require_payload(db, client, name)?;
             (field, payload).wrap_ok()
         }
-        SelectionSetParent::Selection(selection) => {
+        SelectionSetParent::Selection(body) => selection_body_context(db, client, body),
+    }
+}
+
+pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    arms: &MatchArmsPath<'_>,
+) -> Option<EntityName> {
+    selection_body_context(db, client, arms.parent.reference())
+        .ok()?
+        .1
+        .entity_name()
+}
+
+fn selection_body_context<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    body: &SelectionBodyParent<'a>,
+) -> DiagnosticResult<(&'a SelectableDeclaration, SelectionParent)> {
+    match body {
+        SelectionBodyParent::MatchArm(arm) => {
+            let (field, parent) =
+                selection_body_context(db, client, arm.parent.parent.parent.reference())?;
+            let payload = parent.arm_payload(db, client, arm)?;
+            (field, payload).wrap_ok()
+        }
+        SelectionBodyParent::Field(selection) => {
             let (field, parent) =
                 selection_context(db, client, selection.parent.parent.reference())?;
             let lookup = parent.lookup(
