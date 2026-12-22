@@ -277,3 +277,44 @@ fn write_file(path: &Path, original: &str, formatted: &str) -> io::Result<()> {
     temp.persist(path)?;
     ().wrap_ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use prelude::Postfix;
+
+    use super::format_file;
+    use crate::test_profile::TestProfile;
+
+    #[test]
+    fn formatting_a_standalone_file_preserves_the_bom_crlf_and_an_unterminated_string() {
+        let format = |text| {
+            format_file::<TestProfile>(Path::new("types.iso"), text, &mut |_| {})
+                .expect("the fixture is a standalone file")
+        };
+        let text = "\u{feff}struct  Id( String )\r\nstruct Name(String) \"unfinished";
+        let formatted = format(text).expect("the first declaration has extra spaces");
+        assert_eq!(
+            formatted,
+            "\u{feff}struct Id(String)\r\n\r\nstruct Name(String) \"unfinished"
+        );
+        assert_eq!(format(formatted.as_str()), None);
+    }
+
+    #[test]
+    fn an_entrypoint_fits_only_if_the_indent_and_suffix_fit_too() {
+        let format = |text| {
+            format_file::<TestProfile>(Path::new("page.ts"), text, &mut |_| {})
+                .expect("the fixture is valid TypeScript")
+        };
+        let line =
+            "  const page = iso(`entrypoint Root.MountRushmorePage`)(null, initialParameters)";
+        assert_eq!(line.len(), 80);
+        assert_eq!(format(line), None);
+        assert_eq!(
+            format(format!("{line};").as_str()).as_deref(),
+            "  const page = iso(`\n    entrypoint Root.MountRushmorePage\n  `)(null, initialParameters);".wrap_some()
+        );
+    }
+}
