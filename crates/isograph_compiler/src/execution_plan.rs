@@ -1986,6 +1986,10 @@ mod tests {
                 (key("Query", "Page"), vec![]),
             ]
         );
+        assert_eq!(
+            step(plan.reference(), key("Query", "Page")).data,
+            selections(vec![select("a", 0), select("b", 0), select("c", 1)]).wrap_some()
+        );
     }
 
     #[test]
