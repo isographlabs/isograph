@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile};
+use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName};
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
@@ -11,9 +11,10 @@ use isograph_compiler::{
     variant_name_error,
 };
 use isograph_parser::{
-    DeclarationOrReference, IsographResolutionNode as Node, IsographSemanticToken as Token,
-    ParsedIsoLiteral, SelectableNameWrapperParent, SelectionNameWrapperParent, SelectionSlotPath,
-    VariantNameWrapperParent, identifier, items_that_parsed, resolve_offset,
+    EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
+    SelectableNameWrapperParent, SelectionNameWrapperParent, SelectionSlotPath,
+    VariableNameWrapperParent, VariantNameWrapperParent, identifier, items_that_parsed,
+    resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -313,18 +314,16 @@ fn rename_target<TProfile: CompilationProfile>(
         NavigationTarget::Parameter(parameter) => {
             let parsed = parsed_iso_literal_by_id(db, literal)?;
             let declaration = resolve_offset(parsed, parameter.0)?;
-            let (role, name) = match declaration {
-                Node::TypeParameterNameWrapper(path) => (
-                    Token::TypeParameter,
-                    path.inner.0.unchecked_conversion::<StringKey>(),
-                ),
-                Node::VariableNameWrapper(path) => (
-                    Token::Variable(DeclarationOrReference::Declaration),
-                    path.inner.0.unchecked_conversion::<StringKey>(),
-                ),
+            let count = match declaration {
+                Node::TypeParameterNameWrapper(path) => type_parameter_count(parsed, path.inner.0),
+                Node::VariableNameWrapper(path) => count_paths(parsed, |node| {
+                    matches!(node, Node::VariableNameWrapper(candidate)
+                        if matches!(candidate.parent, VariableNameWrapperParent::Declaration(_))
+                            && candidate.inner == path.inner)
+                }),
                 _ => return None,
             };
-            unique(names(parsed, role).filter(|candidate| candidate.dereference() == name))?;
+            (count == 1).to_option()?;
             RenameTarget::Parameter((literal, parameter))
         }
         NavigationTarget::Schema(target) => {
@@ -358,23 +357,21 @@ fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     items.next().is_none().to_option().map(|()| first)
 }
 
-fn names(parsed: &ParsedIsoLiteral, role: Token) -> impl Iterator<Item = StringKey> {
-    parsed
-        .tokens
-        .iter()
-        .filter(move |token| token.item == role)
-        .filter_map(|token| match resolve_offset(parsed, token.location?)? {
-            Node::TypeParameterNameWrapper(path) => {
-                path.inner.0.unchecked_conversion::<StringKey>().wrap_some()
-            }
-            Node::VariableNameWrapper(path) => {
-                path.inner.0.unchecked_conversion::<StringKey>().wrap_some()
-            }
-            Node::EntityNameWrapper(path) => {
-                path.inner.0.unchecked_conversion::<StringKey>().wrap_some()
-            }
-            _ => None,
-        })
+fn count_paths(parsed: &ParsedIsoLiteral, matches: impl Fn(Node<'_>) -> bool) -> usize {
+    let mut count = 0;
+    parsed.for_each_path(|path| {
+        if matches(path.item) {
+            count += 1;
+        }
+    });
+    count
+}
+
+fn type_parameter_count(parsed: &ParsedIsoLiteral, name: TypeParameterName) -> usize {
+    count_paths(
+        parsed,
+        |node| matches!(node, Node::TypeParameterNameWrapper(parameter) if parameter.inner.0 == name),
+    )
 }
 
 fn check_parameter<TProfile: CompilationProfile>(
@@ -384,18 +381,32 @@ fn check_parameter<TProfile: CompilationProfile>(
     parameter: LiteralSpan,
     name: StringKey,
 ) -> Option<()> {
-    let used = |role| names(parsed, role).any(|candidate| candidate == name);
     match resolve_offset(parsed, parameter.0)? {
         Node::TypeParameterNameWrapper(_) => {
-            (entity_definitions(db, client, name.to()).next().is_none()
-                && !used(Token::TypeParameter)
-                && !used(Token::Type(DeclarationOrReference::Reference)))
-            .to_option()
+            let entity = name.to::<EntityName>();
+            entity_definitions(db, client, entity)
+                .next()
+                .is_none()
+                .to_option()?;
+            (count_paths(parsed, |node| match node {
+                Node::TypeParameterNameWrapper(parameter) => {
+                    parameter.inner.0 == name.to::<TypeParameterName>()
+                }
+                Node::EntityNameWrapper(reference) => {
+                    matches!(reference.parent, EntityNameWrapperParent::TypeAnnotation(_))
+                        && reference.inner.0 == entity
+                }
+                _ => false,
+            }) == 0)
+                .to_option()
         }
-        Node::VariableNameWrapper(_) => (variable_name_error(name.to()).is_none()
-            && !used(Token::Variable(DeclarationOrReference::Declaration))
-            && !used(Token::Variable(DeclarationOrReference::Reference)))
-        .to_option(),
+        Node::VariableNameWrapper(_) => {
+            let variable = name.to();
+            variable_name_error(variable).is_none().to_option()?;
+            (count_paths(parsed, |node| {
+                matches!(node, Node::VariableNameWrapper(candidate) if candidate.inner.0 == variable)
+            }) == 0).to_option()
+        }
         _ => None,
     }
 }
@@ -421,9 +432,7 @@ fn check_schema_name<TProfile: CompilationProfile>(
                     parsed_iso_literals_in_file(db, client, path.dereference())
                         .iter()
                         .flatten()
-                        .all(|(_, parsed)| {
-                            !names(parsed, Token::TypeParameter).any(|parameter| parameter == name)
-                        })
+                        .all(|(_, parsed)| type_parameter_count(parsed, name.to()) == 0)
                 })
                 .to_option()
         }
