@@ -3,23 +3,23 @@ use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntrypointKey, ExecutionPlan,
     ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan,
-    PlanSelectionSet, PlanVariable, RecordPlanKey, SelectableDeclarationDirectiveSet, ToStep,
-    entrypoint_execution_plan, nested_record_plan,
+    PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, SelectableDeclarationDirectiveSet,
+    ToStep, VariantStep, entrypoint_execution_plan, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
+use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName};
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
-    ArrowFunction, AsExpression, BooleanLiteral, Expression, NullishAssign, ObjectProperty,
-    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
+    ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{
     EXECUTION_PLAN, EntrypointArtifact, RECORD_PLAN, entrypoint_artifact_path, entrypoint_file,
-    record_plan_file, record_plan_module_path,
+    record_plan_file, record_plan_module_path, variant_tag,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -144,9 +144,35 @@ fn plan_expression<TProfile: CompilationProfile>(
 ) -> Result<Expression, IdentifierError> {
     plan.0
         .iter()
-        .map(|step| step_expression(db, step, imports))
+        .map(|step| match step {
+            PlanStep::Field(field) => step_expression(db, field, imports),
+            PlanStep::Variant(variant) => variant_step_expression(db, variant, imports),
+        })
         .collect::<Result<_, _>>()
         .map(Expression::Array)
+}
+
+fn variant_step_expression<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    variant: &VariantStep,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let tag = variant_tag(variant.entity, variant.variant);
+    let field = Expression::Call(
+        CallExpression {
+            callee: imports.runtime_function(RuntimeFunctionName::SelectVariant)?,
+            args: Expression::String(tag).wrap_vec(),
+        }
+        .boxed(),
+    );
+    let nested = imports.record_plan(record_plan_file(db, variant.nested.reference()))?;
+    step_object(
+        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
+        field,
+        Vec::new(),
+        Expression::Null,
+        to_properties(BooleanLiteral::False, nested)?.wrap_some(),
+    )
 }
 
 fn step_expression<TProfile: CompilationProfile>(
@@ -154,45 +180,44 @@ fn step_expression<TProfile: CompilationProfile>(
     step: &ExecutionPlanStep,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let kind = match (step.target.reference(), step.directive_set) {
-        (ExecutionPlanStepTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
-            "ConstructOpaqueField"
-        }
-        (ExecutionPlanStepTarget::Opaque, SelectableDeclarationDirectiveSet::Disposable(_)) => {
+    let field = imports.resolver(step.field)?;
+    let args = step
+        .arguments
+        .iter()
+        .map(argument_value_expression)
+        .collect::<Result<Vec<_>, _>>()?;
+    let data = match step.data.as_ref() {
+        None => Expression::Null,
+        Some(data) => selection_set_expression(data, imports)?,
+    };
+    let to = match step.target.reference() {
+        ExecutionPlanStepTarget::Opaque => None,
+        ExecutionPlanStepTarget::To(to) => field_target_properties(db, to, imports)?.wrap_some(),
+    };
+    step_object(step.directive_set, field, args, data, to)
+}
+
+fn step_object(
+    directive_set: SelectableDeclarationDirectiveSet,
+    field: Expression,
+    args: Vec<Expression>,
+    data: Expression,
+    to: Option<[ObjectProperty; 2]>,
+) -> Result<Expression, IdentifierError> {
+    let kind = match (to.as_ref(), directive_set) {
+        (None, SelectableDeclarationDirectiveSet::None(_)) => "ConstructOpaqueField",
+        (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
             "ConstructDisposableOpaqueField"
         }
-        (ExecutionPlanStepTarget::To(_), SelectableDeclarationDirectiveSet::None(_)) => {
-            "ConstructField"
-        }
-        (ExecutionPlanStepTarget::To(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
-            "ConstructDisposableField"
-        }
+        (Some(_), SelectableDeclarationDirectiveSet::None(_)) => "ConstructField",
+        (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => "ConstructDisposableField",
     };
-    let field = imports.resolver(step.field)?;
     let common = [
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
-        property(
-            "args",
-            Expression::Array(
-                step.arguments
-                    .iter()
-                    .map(argument_value_expression)
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-        )?,
-        property(
-            "data",
-            match step.data.as_ref() {
-                None => Expression::Null,
-                Some(data) => selection_set_expression(data, imports)?,
-            },
-        )?,
+        property("args", Expression::Array(args))?,
+        property("data", data)?,
     ];
-    let to = match step.target.reference() {
-        ExecutionPlanStepTarget::Opaque => None,
-        ExecutionPlanStepTarget::To(to) => to_properties(db, to, imports)?.wrap_some(),
-    };
     Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect()).wrap_ok()
 }
 
@@ -258,7 +283,7 @@ fn argument_value_expression(
             .wrap_vec(),
         },
         ArgumentValue::Variant(variant) => {
-            let kind = format!("{}.{}", variant.entity, variant.variant);
+            let kind = variant_tag(variant.entity, variant.variant);
             let value = match variant.payload.as_ref() {
                 Some(payload) => argument_value_expression(payload)?,
                 None => literal(Expression::Null)?,
@@ -309,7 +334,7 @@ fn selection_set_expression(
         .map(Expression::Array)
 }
 
-fn to_properties<TProfile: CompilationProfile>(
+fn field_target_properties<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     to: &ToStep,
     imports: &mut ModuleImports,
@@ -323,6 +348,13 @@ fn to_properties<TProfile: CompilationProfile>(
         None => Expression::Null,
         Some(key) => imports.record_plan(record_plan_file(db, key))?,
     };
+    to_properties(selected_without_selection_set, nested)
+}
+
+fn to_properties(
+    selected_without_selection_set: BooleanLiteral,
+    nested: Expression,
+) -> Result<[ObjectProperty; 2], IdentifierError> {
     [
         property(
             "selectedWithoutSelectionSet",

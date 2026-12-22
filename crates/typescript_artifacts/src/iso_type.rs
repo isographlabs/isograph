@@ -15,6 +15,7 @@ use crate::module::{
     FunctionType, MemberKey, RenamedTypeAlias, TupleMember, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
+use crate::names::variant_tag;
 
 pub(crate) fn form(name: EntityName) -> TypeScriptForm {
     built_in(name).map_or(TypeScriptForm::Alias, typescript_form)
@@ -177,7 +178,7 @@ fn enum_type(
 ) -> Result<TypeScriptType, IdentifierError> {
     let owner = TypeOwner::Entity(name);
     let types = variants.iter().map(|(variant, payload)| {
-        let tag = format!("{name}.{variant}");
+        let tag = variant_tag(name, variant.dereference());
         let value = match payload {
             None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
             Some(ty) => typescript_type(ty, owner, imports)?,
