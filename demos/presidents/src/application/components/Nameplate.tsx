@@ -18,8 +18,7 @@ export const Nameplate = iso(`
     number
     yearsInOffice
     match termEnd {
-      Completed => {
-      }
+      Completed => {}
       DiedInOffice => {
         date
         successorName
