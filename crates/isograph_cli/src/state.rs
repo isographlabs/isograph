@@ -188,6 +188,9 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .on_request_sync::<lsp_types::request::References>(
                 crate::adapter::references_response::<TProfile>,
             )?
+            .on_request_sync::<crate::compile::IsographErrorsRequest>(
+                crate::compile::errors_response::<TProfile>,
+            )?
             .request();
         ControlFlow::Continue(request)
     };
