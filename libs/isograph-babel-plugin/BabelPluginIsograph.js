@@ -41,15 +41,15 @@ module.exports = function BabelPluginIsograph(context, options) {
     );
   }
 
-  /** @type {babel.Visitor<babel.PluginPass>} */
+  /** @type {babel.Visitor<import('./compileTag').FileContext>} */
   const visitor = {
     CallExpression: {
-      exit(path) {
+      exit(path, file) {
         const callee = path.get('callee');
         if (callee.isCallExpression()) {
-          compileTag(types, callee, config);
+          compileTag(types, callee, file);
         } else if (!path.parentPath.isCallExpression({ callee: path.node })) {
-          compileTag(types, path, config);
+          compileTag(types, path, file);
         }
       },
     },
@@ -58,7 +58,11 @@ module.exports = function BabelPluginIsograph(context, options) {
   return {
     visitor: {
       Program(path, state) {
-        path.traverse(visitor, state);
+        path.traverse(visitor, {
+          config,
+          filename: state.filename,
+          imports: new Map(),
+        });
       },
     },
   };

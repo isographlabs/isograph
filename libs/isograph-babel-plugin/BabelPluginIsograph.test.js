@@ -56,6 +56,32 @@ function transformIn(
 describe('Babel plugin Isograph', () => {
   const project = projectWithConfig({ source_files: ['src/**'] });
 
+  test('entrypoint imports do not use another plugin’s scope data', () => {
+    /** @type {import('@babel/core').PluginObj} */
+    const other = {
+      visitor: {
+        Program(path) {
+          path.scope.setData('imports', 'occupied');
+        },
+      },
+    };
+    const result = transform('iso(`entrypoint Query.HomeRoute`);', {
+      babelrc: false,
+      filename: 'Home.ts',
+      plugins: [other, [plugin, { searchFrom: project }]],
+    });
+    expect(result?.code).toContain('HomeRoute/entrypoint.ts');
+  });
+
+  test('an entrypoint import needs a source filename', () => {
+    expect(() =>
+      transform('iso(`entrypoint Query.HomeRoute`);', {
+        babelrc: false,
+        plugins: [[plugin, { searchFrom: project }]],
+      }),
+    ).toThrow('needs a filename to import an entrypoint');
+  });
+
   test('should return an identity for non called iso function', () => {
     const code = `
       export const HomeRoute = iso(\`
