@@ -174,7 +174,6 @@ impl<'a> ItemCursor<'a> {
         self.tokens
     }
 
-    /// Returns the kind of the item after the next one.
     pub(crate) fn peek_kind_after_next(&mut self) -> Option<&'a ChunkContentItem> {
         self.items
             .after_next()

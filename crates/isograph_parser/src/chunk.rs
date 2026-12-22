@@ -106,8 +106,6 @@ pub enum SeparatorToken {
     LineBreak,
 }
 
-/// A position on the comma, or on the line breaks after it, resolves to the
-/// enclosing level.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
 #[error("A comma with no item before it.")]
 pub struct CommaWithoutItem(pub Span);
@@ -222,8 +220,8 @@ impl UnparsedChunkItems {
     }
 }
 
-/// Under a `*Slot` variant, the unparsed items are the leftover after a parsed
-/// item. Under every other variant, they are a chunk that did not parse.
+/// A `*Slot` holds the suffix after a parsed item. Other variants hold
+/// unread items after a failure, or the whole chunk if none remain.
 #[derive(Debug, derive_more::From)]
 pub enum UnparsedChunkItemsParent<'a> {
     #[from(skip)]

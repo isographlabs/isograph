@@ -156,9 +156,9 @@ pub enum VariableNameWrapperParent<'a> {
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct StringLiteralValueWrapper(pub common_lang_types::StringLiteralValue);
 
+/// The original text, including the sign, fraction and exponent.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-/// The original text, including the sign, fraction and exponent.
 pub struct NumberValue(pub common_lang_types::NumberLiteralText);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
