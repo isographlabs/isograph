@@ -442,6 +442,26 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
 }
 
 #[test]
+fn an_aliased_variant_has_a_required_nullable_payload_reader() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`enum Mode { On(String) }`);
+        export const label = iso(`field String.label`)(read);
+        export const page = iso(`field Mode.page { active: as On { label } }`)(read);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Mode/fields/page/param_type.ts",
+    ));
+    assert!(
+        params.contains("readonlyactive:{readonlylabel:String__label__output_type;}|null;"),
+        "{params}"
+    );
+}
+
+#[test]
 fn option_plans_keep_distinct_payload_imports_for_the_same_empty_reader() {
     let artifacts = generated(&[(
         HOME_PAGE,

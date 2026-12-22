@@ -368,19 +368,19 @@ mod tests {
     }
 
     #[test]
-    fn an_alias_splits_from_the_name_at_the_colon() {
-        let text = "b: bar";
+    fn as_after_an_alias_can_be_a_field_name() {
+        let text = "label: as";
         let (items, errors) = parsed_selections(
             text,
             &[
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "b",
+                    "label",
                 ),
                 (IsographSemanticToken::Colon, ":"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "bar",
+                    "as",
                 ),
             ],
         );
@@ -389,13 +389,9 @@ mod tests {
             .reader_alias
             .as_ref()
             .expect("the fixture selects with an alias");
-        let alias_anchor = span_of(text, "b:");
-        assert_eq!(alias.item, SelectionNameWrapper("b".intern().to()));
-        assert_eq!(
-            alias.location,
-            Span::new(alias_anchor.start, alias_anchor.start + 1)
-        );
-        assert_eq!(scalar.name.location, span_of(text, "bar"));
+        assert_eq!(alias.item, SelectionNameWrapper("label".intern().to()));
+        assert_eq!(alias.location, span_of(text, "label"));
+        assert_eq!(scalar.name.location, span_of(text, "as"));
         assert_eq!(errors, vec![]);
     }
 

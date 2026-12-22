@@ -19,6 +19,25 @@ fn an_unknown_variant_is_reported_on_the_name_even_with_an_alias() {
 }
 
 #[test]
+fn an_incomplete_enum_cannot_rule_out_a_variant() {
+    let db = db_with_fixture("iso(`enum Mode { 5 }`) iso(`field Mode.page { as Off {} }`)");
+    assert!(matches!(fixture_errors(db.reference()).as_slice(),
+        [(_, ValidationError::InvalidDeclaration(_)), (name, ValidationError::InvalidDeclaration(_))]
+            if name == "Off"));
+}
+
+#[test]
+fn result_ok_rejects_a_field_of_the_error_type() {
+    let db = db_with_fixture(
+        "iso(`entity User`) iso(`entity Error`) iso(`field Error.message`) \
+         iso(`field Result<User, Error>.page { as Ok { message } }`)",
+    );
+    assert!(matches!(fixture_errors(db.reference()).as_slice(),
+        [(name, ValidationError::ParentMismatch(child))]
+            if name == "message" && child.record.to_string() == "User"));
+}
+
+#[test]
 fn a_unit_variant_rejects_children_at_the_selection_set() {
     let db = db_with_fixture("iso(`field Option<String>.page { as None { name } }`)");
     assert!(matches!(fixture_errors(db.reference()).as_slice(),
@@ -32,6 +51,14 @@ fn a_variant_and_a_field_share_the_response_namespace() {
     );
     assert!(matches!(fixture_errors(db.reference()).as_slice(),
         [(name, ValidationError::DuplicateResponseName(_))] if name == "Some"));
+}
+
+#[test]
+fn a_distinct_variant_alias_frees_the_variant_name_for_a_field() {
+    let db = db_with_fixture(
+        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, item: as Some {} }`)",
+    );
+    assert_eq!(fixture_errors(db.reference()), vec![]);
 }
 
 #[test]

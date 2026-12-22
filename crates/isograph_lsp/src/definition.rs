@@ -136,6 +136,17 @@ mod tests {
     }
 
     #[test]
+    fn a_variant_without_braces_still_goes_to_its_definition() {
+        let declaration = "iso(`enum Mode { Off }`)";
+        let usage = "iso(`field Mode.page { as Off }`)";
+        let db = db_with(&[("src/m.ts", declaration), ("src/p.ts", usage)]);
+        assert_eq!(
+            definition(db.reference(), "src/p.ts", position_of(usage, "Off")),
+            located("src/m.ts", declaration, "Off").wrap_vec()
+        );
+    }
+
+    #[test]
     fn a_selection_resolves_to_a_field_declared_in_another_file() {
         let selecting = "iso(`field Pet.x { fullName }`)";
         let db = db_with(&[
