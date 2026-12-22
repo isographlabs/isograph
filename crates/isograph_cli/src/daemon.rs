@@ -74,16 +74,6 @@ async fn serve<TProfile: CompilationProfile>(
         tracing::error!("the bound lsp socket has port 0");
         return;
     };
-    let port_file = crate::discover::PortFile {
-        port: nonzero_port,
-        pid: std::process::id(),
-    };
-    if let Err(e) = crate::discover::write_port_file(port_path.reference(), port_file) {
-        tracing::error!(error = %e, "could not write the port file");
-        return;
-    }
-    tracing::info!(config = %config_path.display(), port, "isograph daemon up");
-
     let globs = match ProjectGlobs::parse(
         config.source_files.as_slice(),
         config.output_directory.as_deref(),
@@ -122,6 +112,17 @@ async fn serve<TProfile: CompilationProfile>(
         source_files: config.source_files,
         artifact_folder: relative_artifact_folder,
     });
+
+    let port_file = crate::discover::PortFile {
+        port: nonzero_port,
+        pid: std::process::id(),
+    };
+    if let Err(e) = crate::discover::write_port_file(port_path.reference(), port_file) {
+        tracing::error!(error = %e, "could not write the port file");
+        return;
+    }
+    tracing::info!(config = %config_path.display(), port, "isograph daemon up");
+
     let _hold_watch = watch_tx.clone();
     let started = match crate::watch::start_if_watching::<TProfile>(
         filesystem,
@@ -132,6 +133,7 @@ async fn serve<TProfile: CompilationProfile>(
         Ok(started) => started,
         Err(e) => {
             tracing::error!(error = %e, "could not start the watcher");
+            let _ = std::fs::remove_file(port_path.reference());
             return;
         }
     };
@@ -369,6 +371,42 @@ mod tests {
         run_event_loop(empty_state(), event_rx, effect_tx).await;
         let effect = effect_rx.recv().await.expect("handle sent one effect");
         assert!(matches!(effect, IsographEffect::LogHelloWorld));
+    }
+
+    #[tokio::test]
+    async fn an_invalid_source_glob_does_not_publish_the_daemon_port() {
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let port_path = project.path().join("isograph.port");
+        super::serve::<TestProfile>(
+            project.path().join("isograph.config.json"),
+            port_path.clone(),
+            crate::Filesystem::Injected,
+            isograph_config::IsographProjectConfig {
+                json_schema: None,
+                source_files: "[".to_owned().wrap_vec(),
+                output_directory: None,
+            },
+        )
+        .await;
+        assert!(!port_path.exists());
+    }
+
+    #[tokio::test]
+    async fn a_failed_watch_registration_removes_the_published_port() {
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let port_path = project.path().join("isograph.port");
+        super::serve::<TestProfile>(
+            project.path().join("missing/isograph.config.json"),
+            port_path.clone(),
+            crate::Filesystem::Watch,
+            isograph_config::IsographProjectConfig {
+                json_schema: None,
+                source_files: Vec::new(),
+                output_directory: None,
+            },
+        )
+        .await;
+        assert!(!port_path.exists());
     }
 
     #[tokio::test]
