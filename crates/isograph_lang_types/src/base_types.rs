@@ -2,7 +2,7 @@
 
 use std::fmt::Display;
 
-use common_lang_types::{EntityName, Location, SelectableName, WithLocation};
+use common_lang_types::{EntityName, Location, SelectableName, Span, WithLocation, WithSpan};
 use intern::Lookup;
 use resolve_position::ResolvePosition;
 
@@ -311,14 +311,24 @@ impl ResolvePosition for Selection {
     where
         Self: 'a;
 
-    fn resolve<'a>(
-        &'a self,
-        parent: Self::Parent<'a>,
-        position: common_lang_types::Span,
-    ) -> Self::ResolvedNode<'a> {
+    fn resolve<'a>(&'a self, parent: Self::Parent<'a>, position: Span) -> Self::ResolvedNode<'a> {
         match self {
             SelectionType::Scalar(scalar) => scalar.resolve(parent, position),
             SelectionType::Object(object) => object.resolve(parent, position),
+        }
+    }
+
+    fn for_each_path<'a>(
+        &'a self,
+        parent: &dyn Fn() -> Self::Parent<'a>,
+        span: Span,
+        visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+    ) where
+        Self: 'static,
+    {
+        match self {
+            SelectionType::Scalar(scalar) => scalar.for_each_path(parent, span, visit),
+            SelectionType::Object(object) => object.for_each_path(parent, span, visit),
         }
     }
 }

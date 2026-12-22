@@ -83,7 +83,7 @@ impl ScalarSelection {
 pub struct ObjectSelection {
     pub name: WithEmbeddedLocation<SelectableName>,
     pub reader_alias: Option<WithEmbeddedLocation<SelectableAlias>>,
-    #[resolve_field]
+    #[resolve_field(recursive)]
     pub selection_set: WithEmbeddedLocation<SelectionSet>,
     pub arguments: Vec<WithEmbeddedLocation<SelectionFieldArgument>>,
     pub object_selection_directive_set: ObjectSelectionDirectiveSet,
