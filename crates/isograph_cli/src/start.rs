@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use clap::ArgMatches;
 use clap::error::ErrorKind;
-use freddie_cli::{App, Verb};
+use freddie_cli::Verb;
 use freddie_single_instance::{Held, LockError, Pid};
 use isograph_compiler::CompilationProfile;
 use notify::Watcher;
@@ -28,7 +28,7 @@ pub fn run<TProfile: CompilationProfile>(
             return freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches);
         }
     };
-    let instance = match Isograph::<TProfile>::instance(id) {
+    let instance = match discover::instance_for_start(id.config.as_deref()) {
         Ok(instance) => instance,
         Err(e) => clap::Error::raw(ErrorKind::ValueValidation, format!("{e}\n")).exit(),
     };

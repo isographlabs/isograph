@@ -137,7 +137,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     const NAME: &'static str = "isograph";
 
     fn instance(id: &ConfigFlag) -> Result<Instance, Box<dyn std::error::Error + Send + Sync>> {
-        let (_, instance, _) = discover::config_and_instance(id.config.as_deref())?;
+        let (_, instance) = discover::instance_for_config_path(id.config.as_deref())?;
         instance.wrap_ok()
     }
 
