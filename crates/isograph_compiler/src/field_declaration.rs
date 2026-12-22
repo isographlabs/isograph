@@ -155,8 +155,21 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
 /// writes, or else its name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>>(
-    pub BTreeMap<SelectionName, ReaderSelection<TVariable, TTypeArguments>>,
+    pub BTreeMap<SelectionName, ReaderSelectionItem<TVariable, TTypeArguments>>,
 );
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
+    Field(ReaderSelection<TVariable, TTypeArguments>),
+    Variant(ReaderVariant<TVariable, TTypeArguments>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>> {
+    pub entity: EntityName,
+    pub variant: common_lang_types::VariantName,
+    pub selection_set: NestedSelectionSet<TVariable, TTypeArguments>,
+}
 
 /// Two selection sets are compared pair by pair, alias first, and two
 /// selections are compared field by field, in the order in which the fields are
@@ -175,11 +188,11 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
     >,
 }
 
-/// A selection set on the resolved target of a field.
+/// A selection set on a field target or variant payload.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct NestedSelectionSet<TVariable, TTypeArguments> {
+pub struct NestedSelectionSet<TVariable, TTypeArguments = Vec<IsoType>> {
     pub selections: ReaderSelectionSet<TVariable, TTypeArguments>,
-    /// A type parameter has no outer entity until it is instantiated.
+    /// Unit variants and unresolved type parameters have no outer entity.
     pub entity: Option<EntityName>,
 }
 
@@ -555,7 +568,9 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .reference();
             let alias = selection.response_name().item.0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                entry.insert(reader_selection(db, client, scope, parent, selection)?);
+                entry.insert(ReaderSelectionItem::Field(reader_selection(
+                    db, client, scope, parent, selection,
+                )?));
             }
             selections.wrap_ok()
         })
@@ -643,8 +658,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ArgumentDefinition, ArgumentValue, ReaderSelection, ReaderSelectionSet,
-        field_argument_definitions, selectable_reader_selection_set,
+        ArgumentDefinition, ArgumentValue, ReaderSelection, ReaderSelectionItem,
+        ReaderSelectionSet, field_argument_definitions, selectable_reader_selection_set,
     };
     use crate::test_profile::{DEMO, TestProfile, key};
     use crate::validation::SelectableKey;
@@ -808,21 +823,21 @@ mod tests {
             ReaderSelectionSet(BTreeMap::from([
                 (
                     "user".intern().to(),
-                    ReaderSelection {
+                    ReaderSelectionItem::Field(ReaderSelection {
                         name: key("Query", "user"),
                         type_arguments: Vec::new(),
                         arguments: ArgumentValue::Number("1".intern().to()).wrap_vec(),
                         selection_set: None,
-                    },
+                    }),
                 ),
                 (
                     "other".intern().to(),
-                    ReaderSelection {
+                    ReaderSelectionItem::Field(ReaderSelection {
                         name: key("Query", "other"),
                         type_arguments: Vec::new(),
                         arguments: Vec::new(),
                         selection_set: None,
-                    },
+                    }),
                 ),
             ]))
             .wrap_some()
@@ -840,7 +855,12 @@ mod tests {
             .expect("the fixture's field has a selection set")
             .0
             .iter()
-            .map(|(alias, selection)| (alias.lookup(), selection.name.selectable.lookup()))
+            .map(|(alias, selection)| match selection {
+                ReaderSelectionItem::Field(field) => {
+                    (alias.lookup(), field.name.selectable.lookup())
+                }
+                ReaderSelectionItem::Variant(variant) => (alias.lookup(), variant.variant.lookup()),
+            })
             .collect::<Vec<_>>()
     }
 
@@ -888,12 +908,12 @@ mod tests {
             declaration_selection_set_of(db.reference(), key("Query", "A")),
             ReaderSelectionSet(BTreeMap::from([(
                 "a".intern().to(),
-                ReaderSelection {
+                ReaderSelectionItem::Field(ReaderSelection {
                     name: key("Query", "a"),
                     type_arguments: Vec::new(),
                     arguments: vec![],
                     selection_set: None,
-                },
+                }),
             )]))
             .wrap_some()
             .wrap_ok()

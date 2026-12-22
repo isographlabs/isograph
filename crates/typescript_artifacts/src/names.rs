@@ -10,9 +10,9 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{IsoType, ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, PlanVariable,
-    ReaderSelectionSet, RecordPlanKey, SelectableKey, field_declaration_diagnostic,
-    field_type_parameters,
+    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, NestedSelectionSet,
+    PlanVariable, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey, SelectableKey,
+    field_declaration_diagnostic, field_type_parameters,
 };
 use isograph_parser::Boolean;
 use prelude::{ErrClone, Postfix};
@@ -234,41 +234,48 @@ fn text_for_hash<TProfile: CompilationProfile>(
     text
 }
 
+fn push_nested_text(text: &mut String, nested: &NestedSelectionSet<PlanVariable, ()>) {
+    text.push('>');
+    text.push_str(record_directory(nested.entity));
+    push_selection_set_text(text, nested.selections.reference());
+}
+
 fn push_selection_set_text(
     text: &mut String,
     selection_set: &ReaderSelectionSet<PlanVariable, ()>,
 ) {
     text.push('{');
-    selection_set
-        .0
-        .iter()
-        .enumerate()
-        .for_each(|(index, (alias, selection))| {
-            if index > 0 {
-                text.push(' ');
-            }
-            let key = selection.name;
-            if alias.lookup() != key.selectable.lookup() {
+    push_separated(
+        text,
+        selection_set.0.iter(),
+        |text, (alias, item)| match item {
+            ReaderSelectionItem::Variant(variant) => {
                 text.push_str(alias.lookup());
-                text.push(':');
+                text.push_str(":as ");
+                text.push_str(variant_tag(variant.entity, variant.variant).as_str());
+                push_nested_text(text, variant.selection_set.reference());
             }
-            let name = format!("{}.{}{}", key.entity(), key.selectable, parent_suffix(key));
-            text.push_str(name.as_str());
-            if !selection.arguments.is_empty() {
-                text.push('(');
-                push_separated(text, selection.arguments.iter(), push_argument_value_text);
-                text.push(')');
-            }
-            match selection.selection_set.as_ref() {
-                Some(Ok(nested)) => {
-                    text.push('>');
-                    text.push_str(record_directory(nested.entity));
-                    push_selection_set_text(text, nested.selections.reference());
+            ReaderSelectionItem::Field(selection) => {
+                let key = selection.name;
+                if alias.lookup() != key.selectable.lookup() {
+                    text.push_str(alias.lookup());
+                    text.push(':');
                 }
-                Some(Err(_)) => text.push('!'),
-                None => {}
+                let name = format!("{}.{}{}", key.entity(), key.selectable, parent_suffix(key));
+                text.push_str(name.as_str());
+                if !selection.arguments.is_empty() {
+                    text.push('(');
+                    push_separated(text, selection.arguments.iter(), push_argument_value_text);
+                    text.push(')');
+                }
+                match selection.selection_set.as_ref() {
+                    Some(Ok(nested)) => push_nested_text(text, nested),
+                    Some(Err(_)) => text.push('!'),
+                    None => {}
+                }
             }
-        });
+        },
+    );
     text.push('}');
 }
 
