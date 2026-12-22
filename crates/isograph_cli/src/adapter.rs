@@ -413,6 +413,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
         Path::new(path.lookup()),
         contents,
     )?;
+    let line_ending = isograph_parser::LineEnding::of_file(contents);
     let line_index = isograph_lsp::LineIndex::new(contents);
     ranges
         .into_iter()
@@ -424,7 +425,11 @@ fn format_iso_literals<TProfile: CompilationProfile>(
             }
             lsp_types::TextEdit {
                 range: line_index.range(span),
-                new_text: isograph_parser::format_recorded(text, parsed.tokens.as_slice()),
+                new_text: isograph_parser::format_recorded(
+                    text,
+                    parsed.tokens.as_slice(),
+                    line_ending,
+                ),
             }
             .wrap_some()
         })
@@ -697,10 +702,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn crlf_line_endings_outside_the_literals_are_unchanged() {
+    fn crlf_line_endings_are_preserved_inside_and_outside_the_literals() {
         assert_formats_to(
             "const a = iso(`field Query.x{id,name}`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Query.y {\r\n\r\n    id,\r\n  }\r\n`);\r\nexport default c;\r\n",
-            "const a = iso(`\n  field Query.x {\n    id,\n    name\n  }\n`);\r\nconst b = 1;\r\nconst c = iso(`\n  field Query.y {\n    id\n  }\n`);\r\nexport default c;\r\n",
+            "const a = iso(`\r\n  field Query.x {\r\n    id,\r\n    name\r\n  }\r\n`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Query.y {\r\n    id\r\n  }\r\n`);\r\nexport default c;\r\n",
         );
     }
 

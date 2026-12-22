@@ -40,10 +40,33 @@ fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum LineEnding {
+    Lf,
+    CrLf,
+    Cr,
+}
+
+impl LineEnding {
+    pub fn of_file(text: &str) -> Self {
+        match text.find(['\r', '\n']) {
+            Some(i) if text[i..].starts_with("\r\n") => Self::CrLf,
+            Some(i) if text[i..].starts_with('\r') => Self::Cr,
+            _ => Self::Lf,
+        }
+    }
+}
+
 pub(crate) fn render<'a>(
     mut tokens: impl Iterator<Item = (Layout, &'a str)> + Clone,
     width: usize,
+    line_ending: LineEnding,
 ) -> String {
+    let newline = match line_ending {
+        LineEnding::Lf => "\n",
+        LineEnding::CrLf => "\r\n",
+        LineEnding::Cr => "\r",
+    };
     let mut out = String::new();
     let mut groups = Vec::new();
     let mut indent = 1;
@@ -59,7 +82,7 @@ pub(crate) fn render<'a>(
             Gap::None => {}
             Gap::Space => out.push(' '),
             Gap::Line => {
-                out.push('\n');
+                out.push_str(newline);
                 (0..indent).for_each(|_| out.push_str("  "));
             }
         }
@@ -81,7 +104,7 @@ pub(crate) fn render<'a>(
         }
         previous = layout;
     }
-    out.push('\n');
+    out.push_str(newline);
     out
 }
 
@@ -101,7 +124,7 @@ fn fits<'a>(
         .chars()
         .rev()
         .take(width + 1)
-        .take_while(|c| *c != '\n')
+        .take_while(|c| !matches!(c, '\r' | '\n'))
         .count();
     let mut previous = Layout::Open(first);
     let depth = groups.len();
