@@ -17,6 +17,7 @@ mod resolve_selection;
 mod schema;
 mod selectable_for_path;
 mod selectable_kinds;
+mod selection_walk;
 #[cfg(test)]
 mod test_profile;
 mod type_parameter_for_path;
@@ -91,6 +92,7 @@ pub use selectable_for_path::{
     selectable_for_selectable_name_path, selectable_for_selection_path, selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
+pub use selection_walk::{ResolvedPath, for_each_resolved_path};
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
