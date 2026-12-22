@@ -200,6 +200,24 @@ export function selectVariant(kind: `${string}.${string}`) {
     self.kind === kind ? applyDirectly(null, self.value) : inactiveVariant;
 }
 
+type MatchArm = {
+  readonly kind: `${string}.${string}`;
+  readonly valueIndex: number;
+  readonly payload: 'Unit' | 'Selected';
+};
+
+export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
+  return (values) => {
+    for (const { kind, valueIndex, payload } of arms) {
+      const selected = values[valueIndex];
+      if (selected != null) {
+        return { kind, value: payload === 'Unit' ? null : selected };
+      }
+    }
+    throw new Error('The record did not match any declared variant.');
+  };
+}
+
 // A step stores its field as one of these types with `never` as the input type,
 // because every field's function is assignable to that type. The executor calls
 // the field through the same type with `FieldInput` as the input type. For a

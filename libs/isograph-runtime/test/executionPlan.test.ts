@@ -5,6 +5,7 @@ import {
   executeEntrypoint,
   getPromiseState,
   readFields,
+  readMatch,
   selectVariant,
   transpose,
   wrapPromise,
@@ -432,6 +433,121 @@ describe('executeEntrypoint', () => {
       expect(log).toEqual(['construct child']);
       dispose();
       expect(log).toEqual(['construct child', 'dispose child']);
+    });
+  });
+
+  describe('match readers', () => {
+    const readOption = readMatch([
+      { kind: 'Option.None', valueIndex: 0, payload: 'Unit' },
+      { kind: 'Option.Some', valueIndex: 1, payload: 'Selected' },
+    ]);
+
+    const empty = (): NestedPlan => ({
+      steps: [],
+      selectionSets: [readFields([])],
+    });
+    const optionSteps = (some: () => NestedPlan): ExecutionPlan => [
+      {
+        kind: 'ConstructField',
+        field: selectVariant('Option.None'),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: false,
+        nested: empty,
+      },
+      {
+        kind: 'ConstructField',
+        field: selectVariant('Option.Some'),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: false,
+        nested: some,
+      },
+    ];
+
+    test('match and as Some share one child for each active record', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: list('options', [
+            { kind: 'Option.Some', value: 0 },
+            { kind: 'Option.None', value: null },
+          ]),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: () => ({
+            steps: optionSteps(() => ({
+              steps: [
+                {
+                  kind: 'ConstructDisposableOpaqueField',
+                  field: disposableOpaque('child', ({ self }) => self),
+                  args: [],
+                  data: null,
+                },
+              ],
+              selectionSets: [readFields([select('child', 0)])],
+            })),
+            selectionSets: [readOption, readFields([select('Some', 1)])],
+          }),
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: ({ data }: Input) => data,
+          args: [],
+          data: [select('matched', 0), select('optional', 1)],
+        },
+      ];
+      const [value, dispose] = executeEntrypoint(plan, [], null);
+      expect(value).toStrictEqual({
+        matched: [
+          { kind: 'Option.Some', value: { child: 0 } },
+          { kind: 'Option.None', value: null },
+        ],
+        optional: [{ Some: { child: 0 } }, { Some: null }],
+      });
+      dispose();
+      expect(log).toEqual([
+        'construct options',
+        'construct child',
+        'dispose child',
+      ]);
+    });
+
+    test('a nested match preserves an empty selection on a payload', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: ({ self }: Input) => applyDirectly(null, self),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: () => ({
+            steps: optionSteps(() => ({
+              steps: optionSteps(empty),
+              selectionSets: [readOption],
+            })),
+            selectionSets: [readOption],
+          }),
+        },
+      ];
+      const [value] = executeEntrypoint(plan, [], {
+        kind: 'Option.Some',
+        value: { kind: 'Option.Some', value: 42 },
+      });
+      expect(value).toStrictEqual({
+        kind: 'Option.Some',
+        value: { kind: 'Option.Some', value: {} },
+      });
+    });
+
+    test('a record without an active arm violates the closed enum contract', () => {
+      expect(() => readOption([null, null])).toThrow(
+        'The record did not match any declared variant.',
+      );
+      expect(() => readMatch([])([])).toThrow(
+        'The record did not match any declared variant.',
+      );
     });
   });
 
