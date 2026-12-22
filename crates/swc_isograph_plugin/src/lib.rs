@@ -446,6 +446,13 @@ impl IsoLiteralCompilerVisitor<'_> {
             return IsographTransformError::IsoRequiresOneArg.wrap_err();
         };
 
+        let replace_iso = |reference: Expr| match outer_call {
+            Some(call) => Expr::Call(CallExpr {
+                callee: reference.as_callee(),
+                ..call.clone()
+            }),
+            None => reference,
+        };
         match parse_iso_template_literal(first)? {
             IsoLiteral::Declaration(declaration) => match declaration {
                 Declaration::Struct => IsographTransformError::StructNotStatement.wrap_err(),
@@ -462,24 +469,12 @@ impl IsoLiteralCompilerVisitor<'_> {
             IsoLiteral::Entrypoint(iso_template_literal) => {
                 let reference =
                     self.handle_valid_isograph_entrypoint_literal(iso_template_literal)?;
-                match outer_call {
-                    // iso(...)(args): the call stays, and calls the entrypoint
-                    Some(call) => Expr::Call(CallExpr {
-                        callee: reference.as_callee(),
-                        ..call.clone()
-                    }),
-                    // iso(...)
-                    None => reference,
-                }
-                .wrap_ok()
+                replace_iso(reference).wrap_ok()
             }
             IsoLiteral::Field => match outer_call.map(|call| call.args.as_slice()) {
-                // iso(...)(first_arg)
-                Some([first]) => first.expr.as_ref().clone().wrap_ok(),
-                // iso(...)() or iso(...)(first_arg, second_arg)
+                Some([first]) if first.spread.is_none() => first.expr.as_ref().clone().wrap_ok(),
                 Some([] | [_, _, ..]) => IsographTransformError::IsoFnCallRequiresOneArg.wrap_err(),
-                // iso(...)
-                None => build_arrow_identity_expr().wrap_ok(),
+                None | Some([_]) => replace_iso(build_arrow_identity_expr()).wrap_ok(),
             },
         }
     }

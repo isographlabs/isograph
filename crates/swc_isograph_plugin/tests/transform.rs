@@ -435,6 +435,17 @@ fn a_keyword_joined_to_the_type_is_an_error() {
 }
 
 #[test]
+fn a_spread_supplies_the_field_function() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "const a = iso(`field Query.HomeRoute`)(...fields);",
+        "const a = ((x) => x)(...fields);",
+    );
+}
+
+#[test]
 fn a_field_call_without_arguments_is_an_error() {
     let errors = transform_errors(
         r#"

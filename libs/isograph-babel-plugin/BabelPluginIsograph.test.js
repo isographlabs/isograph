@@ -320,11 +320,16 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('should reject a field call with two arguments', () => {
-    const code = 'const a = iso(`field Query.HomeRoute { id }`)(f, g);';
+  test('a field call preserves the spread operator', () => {
+    const code = 'const a = iso(`field Query.HomeRoute`)(...fields);';
+    expect(transformIn(code, project)).toBe('const a = (x => x)(...fields);');
+  });
+
+  test.each(['', 'f, g'])('rejects a field call with (%s)', (args) => {
+    const code = `const a = iso(\`field Query.HomeRoute\`)(${args});`;
 
     expect(() => transformIn(code, project)).toThrow(
-      'Invalid iso tag usage. The iso function should be passed at most one argument.',
+      'Invalid iso tag usage. The iso function should be passed exactly one argument.',
     );
   });
 
