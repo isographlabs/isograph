@@ -1,6 +1,7 @@
 //! The tests of the parser of the iso syntax. Each test parses one literal: a
 //! declaration as the whole literal.
 
+use intern::Lookup;
 use intern::string_key::Intern;
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
@@ -585,6 +586,32 @@ fn enum_variants_may_be_separated_by_line_breaks() {
             variant_name(literal, "Full")
         ]
     );
+}
+
+#[test]
+fn formatting_with_carriage_returns_preserves_the_variant_and_its_block_description() {
+    let format = |text: &str| {
+        let parsed = parse_iso_literal(text);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let variants = variants_of(entity_of(parsed.reference()));
+        assert_eq!(variants[0].name, variant_name(text, "Compact"));
+        assert_eq!(
+            variants[0]
+                .description
+                .map(|description| description.item.0.lookup()),
+            "First line\n  Second line".wrap_some()
+        );
+        assert_eq!(variants[1].description, None);
+        crate::format_standalone_declaration(
+            text,
+            parsed.tokens.as_slice(),
+            crate::LineEnding::of_file(text),
+        )
+    };
+    let text = "enum Size { Compact\r\"\"\"\r  First line\r    Second line\r\"\"\"\rFull }";
+    let formatted = format(text);
+    assert!(formatted.contains("Compact\r  \"\"\""), "{formatted:?}");
+    assert_eq!(format(formatted.as_str()), formatted);
 }
 
 #[test]
