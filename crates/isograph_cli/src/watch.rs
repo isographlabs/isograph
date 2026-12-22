@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use globset::Glob;
-use isograph_compiler::{CompilationProfile, FileMembership, HostLanguage, IncludeFile};
+use isograph_compiler::{
+    CompilationProfile, FileMembership, HostLanguage, IncludeFile, IsoSourceKind,
+};
 use isograph_config::ISOGRAPH_FOLDER;
 use notify::event::{ModifyKind, RemoveKind, RenameMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
@@ -208,7 +210,10 @@ impl ProjectGlobs {
         {
             return IncludeFile::Skip;
         }
-        TProfile::HostLanguage::should_include_source_file(relative)
+        match IsoSourceKind::of_path(relative) {
+            IsoSourceKind::Standalone => IncludeFile::Include,
+            IsoSourceKind::Embedded => TProfile::HostLanguage::should_include_source_file(relative),
+        }
     }
 
     pub(crate) fn membership<TProfile: CompilationProfile>(
