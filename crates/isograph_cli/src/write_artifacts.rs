@@ -87,6 +87,18 @@ pub(crate) enum WriteArtifactsError {
 /// with the segments of an `ArtifactPath`.
 pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteArtifactsError> {
     let WriteArtifactsEffect { folder, changes } = effect;
+    // A case-only rename can refer to the same file on disk. Deleting the
+    // old path after writing the new one would remove the new artifact.
+    changes.deletes.iter().try_for_each(|path| {
+        let file = file_path(folder.reference(), path);
+        if let Err(source) = std::fs::remove_file(file.reference())
+            && source.kind() != io::ErrorKind::NotFound
+        {
+            return WriteArtifactsError::Remove(PathError { path: file, source }).wrap_err();
+        }
+        remove_empty_ancestors(folder.0.reference(), file.reference());
+        ().wrap_ok()
+    })?;
     changes.writes.iter().try_for_each(|(path, text)| {
         let file = file_path(folder.reference(), path);
         if let Some(parent) = file.parent() {
@@ -99,17 +111,6 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
         }
         std::fs::write(file.reference(), text)
             .map_err(|source| WriteArtifactsError::Write(PathError { path: file, source }))
-    })?;
-    changes.deletes.iter().try_for_each(|path| {
-        let file = file_path(folder.reference(), path);
-        std::fs::remove_file(file.reference()).map_err(|source| {
-            WriteArtifactsError::Remove(PathError {
-                path: file.clone(),
-                source,
-            })
-        })?;
-        remove_empty_ancestors(folder.0.reference(), file.reference());
-        ().wrap_ok()
     })
 }
 
@@ -136,7 +137,7 @@ mod tests {
 
     use isograph_compiler::ArtifactPath;
 
-    use super::{PathError, WriteArtifactsError, read_artifact_files, write_artifacts};
+    use super::{read_artifact_files, write_artifacts};
     use crate::effect::{ArtifactChanges, WriteArtifactsEffect};
     use crate::state::{ArtifactFiles, ArtifactFolder};
 
@@ -242,22 +243,22 @@ mod tests {
     }
 
     #[test]
-    fn removing_a_file_that_is_already_gone_names_its_path() {
+    fn a_missing_file_does_not_prevent_writing_its_replacement() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
 
-        let error = write_artifacts(WriteArtifactsEffect {
+        write_artifacts(WriteArtifactsEffect {
             folder: folder.clone(),
             changes: ArtifactChanges {
-                writes: BTreeMap::new(),
+                writes: BTreeMap::from([(path("iso.ts"), "new iso".to_owned())]),
                 deletes: BTreeSet::from([path("Gone/entrypoints/A/entrypoint.ts")]),
             },
         })
-        .expect_err("the test never wrote the file it removes");
+        .expect("the artifact to remove is already gone");
 
-        let WriteArtifactsError::Remove(PathError { path: removed, .. }) = error else {
-            panic!("the error is a remove error: {error:?}");
-        };
-        assert_eq!(removed, folder.0.join("Gone/entrypoints/A/entrypoint.ts"));
+        assert_eq!(
+            std::fs::read_to_string(folder.0.join("iso.ts")).expect("the test wrote iso.ts"),
+            "new iso"
+        );
     }
 }
