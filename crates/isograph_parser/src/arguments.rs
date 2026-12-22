@@ -279,44 +279,27 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
     })
 }
 
-/// What an identifier in value position is.
-#[derive(Copy, Clone)]
-enum IdentifierValue {
-    Boolean(Boolean),
-    Variable,
-}
-
-fn identifier_value(text: &str) -> IdentifierValue {
-    match text {
-        "true" => IdentifierValue::Boolean(Boolean::True),
-        "false" => IdentifierValue::Boolean(Boolean::False),
-        _ => IdentifierValue::Variable,
-    }
-}
-
 fn parse_identifier_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<NonConstantValue, WithSpan<AstError>> {
-    let Some(location) = cursor.peek().map(|peek| peek.view().location) else {
-        return cursor.expected(Expectation::Value).wrap_err();
-    };
-    let kind = identifier_value(&cursor.text()[location.as_usize_range()]);
-    let token = match kind {
-        IdentifierValue::Boolean(_) => IsographSemanticToken::Boolean,
-        IdentifierValue::Variable => {
-            IsographSemanticToken::Variable(DeclarationOrReference::Reference)
-        }
-    };
-    let name = cursor
-        .require_token(NonBracketTokenKind::Identifier, token)
-        .map_err(|()| cursor.expected(Expectation::Value))?;
-    match kind {
-        IdentifierValue::Boolean(boolean) => NonConstantValue::Boolean(BooleanValue(boolean)),
-        IdentifierValue::Variable => {
-            NonConstantValue::Variable(VariableNameWrapper(name.interned().item))
-        }
+    if cursor
+        .consume_keyword("true", IsographSemanticToken::Boolean)
+        .is_some()
+    {
+        return NonConstantValue::Boolean(BooleanValue(Boolean::True)).wrap_ok();
     }
-    .wrap_ok()
+    if cursor
+        .consume_keyword("false", IsographSemanticToken::Boolean)
+        .is_some()
+    {
+        return NonConstantValue::Boolean(BooleanValue(Boolean::False)).wrap_ok();
+    }
+    let name = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+        Expectation::Value,
+    )?;
+    NonConstantValue::Variable(VariableNameWrapper(name.item)).wrap_ok()
 }
 
 fn parse_list_literal_value(

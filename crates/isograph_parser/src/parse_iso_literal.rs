@@ -462,17 +462,7 @@ fn consume_field_type_parameter_list(
 }
 
 fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<TypeAnnotation>, ()>> {
-    let text = cursor.text();
-    let peek = cursor.peek()?;
-    let item = peek.view();
-    if !matches!(
-        item.item,
-        ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier))
-    ) || &text[item.location.as_usize_range()] != "to"
-    {
-        return None;
-    }
-    peek.commit(IsographSemanticToken::Keyword);
+    cursor.consume_keyword("to", IsographSemanticToken::Keyword)?;
     parse_type_annotation(cursor)
         .map_err(|error| cursor.report_error(error))
         .wrap_some()
