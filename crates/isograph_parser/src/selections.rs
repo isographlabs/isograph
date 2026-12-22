@@ -3,6 +3,7 @@ use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
+use crate::chunk::BlankLines;
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::types::consume_type_argument_list;
 use crate::{
@@ -165,10 +166,12 @@ pub type SelectionNameWrapperPath<'a> =
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
     cursor.consume_group_if(GroupKind::Brace, |cursor, children| {
-        SelectionSet(children.item.parse_each_chunk(
+        SelectionSet(children.item.parse_chunks_with_continuation(
             cursor,
             Expectation::Separator(BracketKind::Brace),
             parse_selection,
+            |_| false,
+            BlankLines::PreserveOne,
         ))
     })
 }

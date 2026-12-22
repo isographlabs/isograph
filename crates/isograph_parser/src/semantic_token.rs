@@ -86,6 +86,13 @@ impl RecordedToken {
             layout: Layout::Separator,
         }
     }
+
+    pub(crate) fn blank_line() -> Self {
+        Self {
+            layout: Layout::BlankLine,
+            ..Self::separator()
+        }
+    }
 }
 
 /// Interiors of paired delimiters and block descriptions, in closing order.

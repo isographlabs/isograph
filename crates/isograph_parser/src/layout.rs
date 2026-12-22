@@ -8,6 +8,7 @@ pub(crate) enum Layout {
     Spaced,
     OwnLine,
     Separator,
+    BlankLine,
     Open(Group),
     Close,
 }
@@ -23,12 +24,14 @@ pub(crate) enum Group {
 enum Gap {
     Inline(&'static str),
     Line,
+    BlankLine,
 }
 
 fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
-    use Layout::{Close, Open, OwnLine, Separator, SpaceAfter, SpaceBefore, Spaced};
+    use Layout::{BlankLine, Close, Open, OwnLine, Separator, SpaceAfter, SpaceBefore, Spaced};
     match (previous, next) {
-        (_, Separator) => Gap::Inline(""),
+        (_, Separator | BlankLine) => Gap::Inline(""),
+        (BlankLine, _) => Gap::BlankLine,
         (OwnLine, _) | (_, OwnLine) => Gap::Line,
         (Open(_) | Separator, _) | (_, Close) if matches!(group, Group::Block) => Gap::Line,
         (Open(_), Close) => Gap::Inline(""),
@@ -87,7 +90,10 @@ pub(crate) fn render<'a>(
         }
         match previous.map_or(Gap::Inline(""), |previous| gap(previous, layout, parent)) {
             Gap::Inline(separator) => out.push_str(separator),
-            Gap::Line => {
+            line @ (Gap::Line | Gap::BlankLine) => {
+                if matches!(line, Gap::BlankLine) {
+                    out.push_str(newline);
+                }
                 out.push_str(newline);
                 out.push_str(initial_indent);
                 (0..indent).for_each(|_| out.push_str("  "));
@@ -154,7 +160,7 @@ fn fits<'a>(
         }
         match gap(previous, layout, group) {
             Gap::Inline(separator) => column += separator.len(),
-            Gap::Line => break true,
+            Gap::Line | Gap::BlankLine => break true,
         }
         if let Some((prefix, _)) = text.split_once(['\r', '\n']) {
             break groups.len() == depth && column + line_width(prefix) <= width;
@@ -165,7 +171,7 @@ fn fits<'a>(
         }
         if groups.len() == depth {
             match layout {
-                Layout::Separator | Layout::Open(Group::Block) => break true,
+                Layout::Separator | Layout::BlankLine | Layout::Open(Group::Block) => break true,
                 Layout::Open(Group::Compact | Group::Padded)
                     if !matches!(tokens.peek(), Some((Layout::Close, _))) =>
                 {

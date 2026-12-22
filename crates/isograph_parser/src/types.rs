@@ -5,6 +5,7 @@ use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use span::{WithSpan, WithSpanPostfix};
 
+use crate::chunk::BlankLines;
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
@@ -329,6 +330,7 @@ pub(crate) fn parse_variant_list(
                 ))
             )
         },
+        BlankLines::Remove,
     ))
 }
 
