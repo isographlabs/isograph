@@ -1,0 +1,5 @@
+enum Mode<T> {
+  Off
+  On(T)
+  "The value is available."
+}

@@ -1,0 +1,8 @@
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":44,"line":0},"start":{"character":39,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":43,"line":1},"start":{"character":38,"line":1}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":3,"jsonrpc":"2.0","result":[]}
+{"id":4,"jsonrpc":"2.0","result":[{"range":{"end":{"character":58,"line":2},"start":{"character":53,"line":2}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Field `Boolean.next` is not defined.","range":{"end":{"character":50,"line":2},"start":{"character":46,"line":2}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"id":5,"jsonrpc":"2.0","result":null}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///tmp/proj/src/main.ts"}}
+{"id":6,"jsonrpc":"2.0","result":[{"range":{"end":{"character":44,"line":0},"start":{"character":39,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}

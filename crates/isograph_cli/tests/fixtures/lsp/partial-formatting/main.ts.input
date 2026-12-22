@@ -1,0 +1,8 @@
+export const label = iso(`field   String.label`)(asText);
+export const view = iso(`field String.view { label`)(render);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"reason":1}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":45}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const label = iso(`field   String.label`)(asText);\nexport const view = iso(`field String.view { label }`)(render);\n"}]}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"reason":1}}

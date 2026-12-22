@@ -1,0 +1,10 @@
+import { iso } from '../__isograph/iso';
+export const page: Resolver = iso<View<T>>(`field   String.page`)(render);
+function example(iso) { iso(`field String.other`); }
+const unfinished =
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":59}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"reason":1}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"import { iso } from '../__isograph/iso';\nexport const page: Resolver = iso<View<T>>(`field   String.page`)(render);\nfunction example(iso) { iso(`field String.other`); }\n"}]}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":42}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"reason":1}}
