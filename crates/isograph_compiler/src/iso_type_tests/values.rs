@@ -87,3 +87,116 @@ fn a_broken_variant_does_not_hide_a_mismatch_in_another_payload() {
         "use(Choice.Good(true))",
     );
 }
+
+#[test]
+fn only_the_first_wrapper_argument_has_a_declared_type() {
+    let errors = selection_errors(
+        "iso(`struct Cursor(String)`) iso(`field String.use(value: Cursor)`)",
+        "use(Cursor(true, 1))",
+    );
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [
+                (extra, ValidationError::ConstructorShape(_)),
+                (first, ValidationError::LiteralMismatch(_)),
+            ] if extra == "1" && first == "true"
+        ),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn an_extra_variant_argument_still_checks_nested_names_and_numbers() {
+    let errors = selection_errors(
+        "iso(`field String.use(value: Option<Number>)`)",
+        "use(Option.Some(1, [Unknown(missing), Option.Nope, 1e309]))",
+    );
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [
+                (_, ValidationError::ConstructorShape(_)),
+                (entity, ValidationError::UnknownEntity(_)),
+                (variable, ValidationError::UndeclaredVariable(_)),
+                (variant, ValidationError::UnknownVariant(_)),
+                (number, ValidationError::NotFinite(_)),
+            ] if entity == "Unknown" && variable == "missing" && variant == "Nope" && number == "1e309"
+        ),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn an_extra_record_argument_still_checks_its_keys() {
+    let errors = selection_errors(
+        "iso(`struct R { x: Number }`) iso(`field String.use(value: Option<R>)`)",
+        "use(Option.Some(R { x: 1 }, R { x: 2, x: 3 }))",
+    );
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [
+                (_, ValidationError::ConstructorShape(_)),
+                (key, ValidationError::DuplicateObjectKey(_)),
+            ] if key == "x"
+        ),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn an_extra_variant_argument_still_checks_whether_the_variant_needs_a_payload() {
+    let errors = selection_errors(
+        "iso(`field String.use(value: Option<Option<Number>>)`)",
+        "use(Option.Some(Option.None, Option.Some))",
+    );
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [
+                (_, ValidationError::ConstructorShape(_)),
+                (variant, ValidationError::ConstructorShape(iso_value_check::ConstructorShapeMismatch::Wrapper(_))),
+            ] if variant == "Option.Some"
+        ),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn an_extra_generic_record_checks_members_with_independent_types() {
+    let errors = selection_errors(
+        "iso(`struct R<T> { x: Number, y: T }`) iso(`field String.use(value: Option<R<String>>)`)",
+        "use(Option.Some(R { x: 1, y: \"a\" }, R { x: true, y: 1 }))",
+    );
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [
+                (_, ValidationError::ConstructorShape(_)),
+                (x, ValidationError::LiteralMismatch(_)),
+            ] if x == "true"
+        ),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_broken_payload_type_does_not_make_a_declared_argument_surplus() {
+    for (declaration, value) in [
+        ("struct Broken(Missing)", "Broken(missing)"),
+        ("enum Broken { Bad(Missing) }", "Broken.Bad(missing)"),
+    ] {
+        let errors = selection_errors(
+            &format!("iso(`{declaration}`) iso(`field String.use(value: Broken)`)"),
+            &format!("use({value})"),
+        );
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [(_, ValidationError::InvalidSelectable(_))]
+            ),
+            "{errors:?}"
+        );
+    }
+}

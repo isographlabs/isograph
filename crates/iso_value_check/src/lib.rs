@@ -19,6 +19,7 @@ pub use number::NotFinite;
 use number::finite_number;
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 pub use value_error::{
     Constructor, ConstructorShapeMismatch, LiteralMismatch, NameMismatch, QualifiedVariant,
@@ -117,7 +118,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 variables,
                 parse_errors,
                 slot.item.item.0.reference(),
-                definition.type_.as_ref().ok()?,
+                definition.type_.as_ref().ok()?.wrap_some(),
                 resolve,
                 emit,
                 report,
@@ -132,7 +133,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     variables: Option<&[ArgumentDefinition]>,
     parse_errors: &[WithSpan<ParseError>],
     value: &WithSpan<NonConstantValue>,
-    expected: &IsoType,
+    expected: Option<&IsoType>,
     resolve: &impl Fn(
         &WithSpan<ValueType>,
         &mut TReport,
@@ -140,7 +141,16 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
 ) -> Option<ArgumentValue<VariableName>> {
+    let check = |child: &WithSpan<NonConstantValue>, ty: Option<&IsoType>, report: &mut TReport| {
+        check_value(variables, parse_errors, child, ty, resolve, emit, report)
+    };
+    let visit_wrapped = |wrapped: &WrappedValue, report: &mut TReport| {
+        items_that_parsed(wrapped.0.reference()).for_each(|slot| {
+            check(slot.item.0.reference(), None, report);
+        });
+    };
     let mut literal = |found: EntityName| {
+        let expected = expected?;
         if let IsoType::Entity(entity) = expected
             && entity.name() == found
         {
@@ -169,6 +179,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 return None;
             };
             let variable_type = definition.type_.as_ref().ok()?;
+            let expected = expected?;
             if variable_type != expected {
                 emit(
                     report,
@@ -190,7 +201,9 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             ArgumentValue::String(string.0)
         }
         NonConstantValue::Number(number) => {
-            literal("Number".intern().to())?;
+            if expected.is_some() {
+                literal("Number".intern().to())?;
+            }
             if let Err(error) = finite_number(number.dereference()) {
                 emit(
                     report,
@@ -206,37 +219,52 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         }
         NonConstantValue::Entity(entity) => {
             let name = entity.entity.item.name.item.0;
-            let (named, arguments, written, member_type) = check_entity(
-                entity.entity.reference(),
+            let visit_children = |report: &mut TReport| {
+                if expected.is_none()
+                    && let Ok(payload) = entity.payload.as_ref()
+                {
+                    match payload.item.reference() {
+                        ConstructorPayload::Wrapped(wrapped) => visit_wrapped(wrapped, report),
+                        ConstructorPayload::Record(record) => {
+                            items_that_parsed(record.0.reference()).for_each(|slot| {
+                                check(slot.item.value.reference(), None, report);
+                            });
+                        }
+                    }
+                }
+            };
+            let Some((named, written, member_type)) = resolve(entity.entity.reference(), report)
+            else {
+                visit_children(report);
+                return None;
+            };
+            let arguments = check_entity(
+                entity.entity.item.name.location,
                 value.location,
                 expected,
-                resolve,
+                written.reference(),
                 emit,
                 report,
             )?;
             let payload = entity.payload.as_ref().ok()?;
             let mismatch = match (named.shape.reference(), payload.item.reference()) {
                 (ConstructorShape::Wrapper(declared), ConstructorPayload::Wrapped(wrapped)) => {
-                    let declared = declared.as_ref()?;
-                    let applied = named.applied_type(declared, arguments)?;
+                    let applied = declared
+                        .as_ref()
+                        .and_then(|ty| payload_type(named, ty, arguments));
+                    if applied.is_none() && expected.is_some() {
+                        return None;
+                    }
                     let payload = check_wrapped(
                         Constructor::Entity(written),
                         wrapped,
                         payload.location,
+                        applied.as_deref(),
                         emit,
                         report,
-                        |payload, report| {
-                            check_value(
-                                variables,
-                                parse_errors,
-                                payload,
-                                applied.reference(),
-                                resolve,
-                                emit,
-                                report,
-                            )
-                        },
+                        check,
                     )?;
+                    let declared = declared.as_ref()?;
                     return ArgumentValue::Wrapper(
                         WrapperArgumentValue {
                             entity: name,
@@ -256,17 +284,13 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                         emit,
                         report,
                         |child, key, report| {
-                            let declared = member_type(MemberName::Key(key))?;
-                            let applied = named.applied_type(declared, arguments)?;
-                            check_value(
-                                variables,
-                                parse_errors,
-                                child,
-                                applied.reference(),
-                                resolve,
-                                emit,
-                                report,
-                            )
+                            let applied = key
+                                .and_then(|key| member_type(MemberName::Key(key)))
+                                .and_then(|ty| payload_type(named, ty, arguments));
+                            if applied.is_none() && expected.is_some() {
+                                return None;
+                            }
+                            check(child, applied.as_deref(), report)
                         },
                     )?;
                     return ArgumentValue::Object(ObjectArgumentValue {
@@ -291,54 +315,83 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 report,
                 ValueError::ConstructorShape(mismatch).with_span(value.location),
             );
+            visit_children(report);
             return None;
         }
         NonConstantValue::Variant(variant) => {
-            let (named, arguments, written, member_type) = check_entity(
-                variant.entity.reference(),
+            let visit_children = |report: &mut TReport| {
+                if expected.is_none()
+                    && let Some(wrapped) = variant.payload.as_ref()
+                {
+                    visit_wrapped(wrapped.item.reference(), report);
+                }
+            };
+            let Some((named, written, member_type)) = resolve(variant.entity.reference(), report)
+            else {
+                visit_children(report);
+                return None;
+            };
+            let arguments = check_entity(
+                variant.entity.item.name.location,
                 value.location,
                 expected,
-                resolve,
+                written.reference(),
                 emit,
                 report,
             )?;
-            let checked = check_variant(
+            let Some(member) = check_variant(
                 variant.as_ref().with_span(value.location),
                 named.shape.reference(),
-                written,
+                written.reference(),
                 emit,
                 report,
-                |payload, variant, report| {
-                    let declared = member_type(MemberName::Variant(variant))?;
-                    let applied = named.applied_type(declared, arguments)?;
-                    check_value(
-                        variables,
-                        parse_errors,
-                        payload,
-                        applied.reference(),
-                        resolve,
-                        emit,
-                        report,
-                    )
-                },
-            )?;
-            ArgumentValue::Variant(checked.boxed())
+            ) else {
+                visit_children(report);
+                return None;
+            };
+            let payload = if let Some(wrapped) = variant.payload.as_ref() {
+                let applied = member_type(MemberName::Variant(member))
+                    .and_then(|ty| payload_type(named, ty, arguments));
+                check_wrapped(
+                    Constructor::Variant(QualifiedVariant {
+                        entity: written,
+                        variant: member,
+                    }),
+                    wrapped.item.reference(),
+                    wrapped.location,
+                    applied.as_deref(),
+                    emit,
+                    report,
+                    |child, ty, report| {
+                        if applied.is_none() && expected.is_some() {
+                            return None;
+                        }
+                        check(child, ty, report)
+                    },
+                )?
+                .wrap_some()
+            } else {
+                None
+            };
+            ArgumentValue::Variant(
+                VariantArgumentValue {
+                    entity: variant.entity.item.name.item.0,
+                    variant: member,
+                    payload,
+                }
+                .boxed(),
+            )
         }
         NonConstantValue::List(list) => {
-            let element = literal("Array".intern().to())?.first()?;
+            let element = match expected {
+                Some(_) => literal("Array".intern().to())?.first(),
+                None => None,
+            };
             let items = list.0.iter().fold(
-                Vec::with_capacity(list.0.len()).wrap_some(),
+                element.map(|_| Vec::with_capacity(list.0.len())),
                 |items, slot| {
                     let slot = slot.item.as_ref().ok()?;
-                    let item = check_value(
-                        variables,
-                        parse_errors,
-                        slot.item.item.value.reference(),
-                        element,
-                        resolve,
-                        emit,
-                        report,
-                    )?;
+                    let item = check(slot.item.item.value.reference(), element, report)?;
                     let mut items = items?;
                     items.push(item);
                     items.wrap_some()
@@ -350,25 +403,43 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     .wrap_some()
 }
 
-fn check_entity<'db, 'ty, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
-    written: &WithSpan<ValueType>,
+fn payload_type<'a>(
+    named: &NamedEntity<ConstructorShape>,
+    declared: &'a IsoType,
+    arguments: &[IsoType],
+) -> Option<Cow<'a, IsoType>> {
+    fn concrete(ty: &IsoType) -> Option<()> {
+        match ty {
+            IsoType::Entity(entity) => entity.arguments().iter().try_for_each(concrete),
+            IsoType::Parameter(_) => None,
+        }
+    }
+
+    if arguments.is_empty() {
+        if !named.type_parameters.is_empty() {
+            concrete(declared)?;
+        }
+        Cow::Borrowed(declared).wrap_some()
+    } else {
+        named.applied_type(declared, arguments).map(Cow::Owned)
+    }
+}
+
+fn check_entity<'ty, TReport>(
+    name: Span,
     location: Span,
-    expected: &'ty IsoType,
-    resolve: &impl Fn(
-        &WithSpan<ValueType>,
-        &mut TReport,
-    ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType, M)>,
+    expected: Option<&'ty IsoType>,
+    found: &'ty WrittenValueType,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
-) -> Option<(
-    &'db NamedEntity<ConstructorShape>,
-    &'ty [IsoType],
-    WrittenValueType,
-    M,
-)> {
-    let name = written.item.name;
-    let (named, found, member_type) = resolve(written, report)?;
-    let arguments = match (expected, found.reference()) {
+) -> Option<&'ty [IsoType]> {
+    let Some(expected) = expected else {
+        return match found {
+            WrittenValueType::Name(_) => [].as_slice().wrap_some(),
+            WrittenValueType::Applied(ty) => ty.arguments().wrap_some(),
+        };
+    };
+    let arguments = match (expected, found) {
         (IsoType::Entity(ty), WrittenValueType::Name(name)) if ty.name() == name.dereference() => {
             ty.arguments()
         }
@@ -378,12 +449,12 @@ fn check_entity<'db, 'ty, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         _ => {
             emit(
                 report,
-                match found {
+                match found.clone() {
                     WrittenValueType::Name(found) => ValueError::NameMismatch(NameMismatch {
                         found,
                         expected: expected.clone(),
                     })
-                    .with_span(name.location),
+                    .with_span(name),
                     WrittenValueType::Applied(found) => {
                         ValueError::WrittenTypeMismatch(WrittenTypeMismatch {
                             found,
@@ -396,39 +467,34 @@ fn check_entity<'db, 'ty, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             return None;
         }
     };
-    (named, arguments, found, member_type).wrap_some()
+    arguments.wrap_some()
 }
 
 fn check_variant<TReport>(
     variant: WithSpan<&VariantValue>,
     shape: &ConstructorShape,
-    written: WrittenValueType,
+    written: &WrittenValueType,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
-    mut check: impl FnMut(
-        &WithSpan<NonConstantValue>,
-        VariantName,
-        &mut TReport,
-    ) -> Option<ArgumentValue<VariableName>>,
-) -> Option<VariantArgumentValue<VariableName>> {
+) -> Option<VariantName> {
     let WithSpan {
         item: variant,
         location,
     } = variant;
     let member = variant.variant.as_ref().ok()?;
     let name = variant.entity.item.name.item.0;
-    let qualified = QualifiedVariant {
-        entity: written,
+    let qualified = || QualifiedVariant {
+        entity: written.clone(),
         variant: member.item.0,
     };
     let declared = match shape {
-        ConstructorShape::Enum(variants) => variants.get(qualified.variant.reference()).ok()?,
+        ConstructorShape::Enum(variants) => variants.get(member.item.0.reference()).ok()?,
         ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => None,
         ConstructorShape::Opaque => {
             let error = if name == "Array".intern().to::<EntityName>() {
-                ConstructorShapeMismatch::List(qualified.entity)
+                ConstructorShapeMismatch::List(written.clone())
             } else {
-                ConstructorShapeMismatch::Opaque(qualified.entity)
+                ConstructorShapeMismatch::Opaque(written.clone())
             };
             emit(
                 report,
@@ -440,66 +506,51 @@ fn check_variant<TReport>(
     let Some(declared) = declared else {
         emit(
             report,
-            ValueError::UnknownVariant(qualified).with_span(member.location),
+            ValueError::UnknownVariant(qualified()).with_span(member.location),
         );
         return None;
     };
-    let payload = match (declared, variant.payload.as_ref()) {
-        (None, None) => None,
+    match (declared, variant.payload.as_ref()) {
+        (None, None) | (Some(()), Some(_)) => member.item.0.wrap_some(),
         (None, Some(_)) => {
             emit(
                 report,
-                ValueError::ConstructorShape(ConstructorShapeMismatch::Unit(qualified))
+                ValueError::ConstructorShape(ConstructorShapeMismatch::Unit(qualified()))
                     .with_span(location),
             );
-            return None;
+            None
         }
         (Some(_), None) => {
             emit(
                 report,
                 ValueError::ConstructorShape(ConstructorShapeMismatch::Wrapper(
-                    Constructor::Variant(qualified),
+                    Constructor::Variant(qualified()),
                 ))
                 .with_span(location),
             );
-            return None;
+            None
         }
-        (Some(()), Some(wrapped)) => check_wrapped(
-            Constructor::Variant(qualified),
-            wrapped.item.reference(),
-            wrapped.location,
-            emit,
-            report,
-            |payload, report| check(payload, member.item.0, report),
-        )?
-        .wrap_some(),
-    };
-    VariantArgumentValue {
-        entity: name,
-        variant: member.item.0,
-        payload,
     }
-    .wrap_some()
 }
 
 fn check_wrapped<TReport>(
     name: Constructor,
     wrapped: &WrappedValue,
     location: Span,
+    expected: Option<&IsoType>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
-    mut check: impl FnMut(
+    check: impl Fn(
         &WithSpan<NonConstantValue>,
+        Option<&IsoType>,
         &mut TReport,
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<ArgumentValue<VariableName>> {
     let slots = wrapped.0.as_slice();
-    if let [only] = slots {
-        return check(only.item.as_ref().ok()?.item.item.0.reference(), report);
-    }
-    if slots
-        .iter()
-        .all(|slot| slot.item.as_ref().is_ok_and(|item| item.extra.is_none()))
+    if slots.len() != 1
+        && slots
+            .iter()
+            .all(|slot| slot.item.as_ref().is_ok_and(|item| item.extra.is_none()))
     {
         let location = slots.get(1).map_or(location, |second| second.location);
         emit(
@@ -508,10 +559,16 @@ fn check_wrapped<TReport>(
                 .with_span(location),
         );
     }
-    items_that_parsed(slots).for_each(|item| {
-        check(item.item.0.reference(), report);
+    let (first, extra) = slots.split_first()?;
+    let checked = first
+        .item
+        .as_ref()
+        .ok()
+        .and_then(|slot| check(slot.item.item.0.reference(), expected, report));
+    items_that_parsed(extra).for_each(|item| {
+        check(item.item.0.reference(), None, report);
     });
-    None
+    checked.filter(|_| extra.is_empty() && expected.is_some())
 }
 
 fn check_record<TReport>(
@@ -523,7 +580,7 @@ fn check_record<TReport>(
     report: &mut TReport,
     mut check: impl FnMut(
         &WithSpan<NonConstantValue>,
-        ValueKeyName,
+        Option<ValueKeyName>,
         &mut TReport,
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<BTreeMap<ValueKeyName, ArgumentValue<VariableName>>> {
@@ -533,18 +590,24 @@ fn check_record<TReport>(
         |entries, entry| {
             let name = entry.item.name;
             let key = name.item.0;
-            if insert_into_set_if_unique(&mut seen, key).is_err() {
+            let known = if insert_into_set_if_unique(&mut seen, key).is_err() {
                 emit(
                     report,
                     ValueError::DuplicateObjectKey(key).with_span(name.location),
                 );
-                return None;
-            }
-            let Some(()) = keys.get(key.reference()).ok()? else {
-                emit(report, ValueError::UnknownKey(key).with_span(name.location));
-                return None;
+                None
+            } else {
+                match keys.get(key.reference()) {
+                    Ok(Some(())) => key.wrap_some(),
+                    Ok(None) => {
+                        emit(report, ValueError::UnknownKey(key).with_span(name.location));
+                        None
+                    }
+                    Err(()) => None,
+                }
             };
-            let value = check(entry.item.value.reference(), key, report)?;
+            let value = check(entry.item.value.reference(), known, report)?;
+            known?;
             let mut entries = entries?;
             entries.insert(key, value);
             entries.wrap_some()
