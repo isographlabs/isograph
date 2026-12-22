@@ -1,5 +1,5 @@
 use prelude::Postfix;
-use span::{Span, WithGenericLocation};
+use span::{Span, WithGenericLocation, WithSpan};
 
 /// This module defines a trait [`ResolvePosition`], which is used to convert a
 /// mouse or keyboard cursor position (given by a [`Span`]) to a
@@ -110,6 +110,18 @@ pub trait ResolvePosition: Sized {
     /// .resolve().
     fn resolve<'a>(&'a self, parent: Self::Parent<'a>, position: Span) -> Self::ResolvedNode<'a>;
 
+    /// Visits each spanned node in depth-first preorder, starting with this
+    /// node. A path can borrow ancestors for the duration of one call.
+    /// The parent factory builds only the inline part of a path, up to the
+    /// nearest borrowed ancestor.
+    fn for_each_path<'a>(
+        &'a self,
+        parent: &dyn Fn() -> Self::Parent<'a>,
+        span: Span,
+        visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+    ) where
+        Self: 'static;
+
     fn path<'a, TParent: From<Self::Parent<'a>>>(
         &'a self,
         parent: Self::Parent<'a>,
@@ -137,6 +149,17 @@ impl<T: ResolvePosition, TLocation> ResolvePosition for WithGenericLocation<T, T
     fn resolve<'a>(&'a self, parent: Self::Parent<'a>, position: Span) -> Self::ResolvedNode<'a> {
         self.item.resolve(parent, position)
     }
+
+    fn for_each_path<'a>(
+        &'a self,
+        parent: &dyn Fn() -> Self::Parent<'a>,
+        span: Span,
+        visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+    ) where
+        Self: 'static,
+    {
+        self.item.for_each_path(parent, span, visit);
+    }
 }
 
 impl<T: ResolvePosition> ResolvePosition for Box<T> {
@@ -151,6 +174,17 @@ impl<T: ResolvePosition> ResolvePosition for Box<T> {
 
     fn resolve<'a>(&'a self, parent: Self::Parent<'a>, position: Span) -> Self::ResolvedNode<'a> {
         (**self).resolve(parent, position)
+    }
+
+    fn for_each_path<'a>(
+        &'a self,
+        parent: &dyn Fn() -> Self::Parent<'a>,
+        span: Span,
+        visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+    ) where
+        Self: 'static,
+    {
+        (**self).for_each_path(parent, span, visit);
     }
 }
 
@@ -178,6 +212,20 @@ where
             Err(error) => error.resolve(parent.to(), position),
         }
     }
+
+    fn for_each_path<'a>(
+        &'a self,
+        parent: &dyn Fn() -> Self::Parent<'a>,
+        span: Span,
+        visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+    ) where
+        Self: 'static,
+    {
+        match self {
+            Ok(item) => item.for_each_path(parent, span, visit),
+            Err(error) => error.for_each_path(&|| parent().to(), span, visit),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -189,7 +237,7 @@ mod test {
     use prelude::Postfix;
     use span::{Span, WithSpan, WithSpanPostfix};
 
-    use crate::{PositionResolutionPath, ResolvePosition};
+    use crate::{PathLink, PositionResolutionPath, ResolvePosition};
 
     #[derive(Debug)]
     enum TestResolvedNode<'a> {
@@ -213,10 +261,10 @@ mod test {
     #[derive(Debug)]
     enum ChildParent<'a> {
         Parent(ParentPath<'a>),
-        Child(ChildPath<'a>),
+        Child(PathLink<'a, ChildPath<'a>>),
     }
 
-    type ChildPath<'a> = PositionResolutionPath<&'a Child, Box<ChildParent<'a>>>;
+    type ChildPath<'a> = PositionResolutionPath<&'a Child, ChildParent<'a>>;
 
     #[derive(Debug)]
     struct SelfContained {}
@@ -242,6 +290,24 @@ mod test {
 
             Self::ResolvedNode::Parent(self.path(parent))
         }
+
+        fn for_each_path<'a>(
+            &'a self,
+            _parent: &dyn Fn() -> Self::Parent<'a>,
+            span: Span,
+            visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+        ) where
+            Self: 'static,
+        {
+            visit(Self::ResolvedNode::Parent(self.path(())).with_span(span));
+            self.children.iter().for_each(|child| {
+                child.item.for_each_path(
+                    &|| ChildParent::Parent(self.path(())),
+                    child.location,
+                    visit,
+                );
+            });
+        }
     }
 
     impl ResolvePosition for Child {
@@ -256,12 +322,31 @@ mod test {
         ) -> Self::ResolvedNode<'a> {
             for child in self.children.iter() {
                 if child.location.contains(position) {
-                    let parent = <Child as ResolvePosition>::Parent::Child(self.path(parent));
+                    let parent = <Child as ResolvePosition>::Parent::Child(self.path(parent).to());
                     return child.item.resolve(parent, position);
                 }
             }
 
             Self::ResolvedNode::Child(self.path(parent))
+        }
+
+        fn for_each_path<'a>(
+            &'a self,
+            parent: &dyn Fn() -> Self::Parent<'a>,
+            span: Span,
+            visit: &mut impl for<'p> FnMut(WithSpan<Self::ResolvedNode<'p>>),
+        ) where
+            Self: 'static,
+        {
+            visit(Self::ResolvedNode::Child(self.path(parent())).with_span(span));
+            let path = self.path(parent());
+            self.children.iter().for_each(|child| {
+                child.item.for_each_path(
+                    &|| ChildParent::Child(PathLink::Borrowed(path.reference())),
+                    child.location,
+                    visit,
+                );
+            });
         }
     }
 
@@ -297,7 +382,7 @@ mod test {
 
         match result {
             TestResolvedNode::Child(child) => {
-                assert!(matches!(*child.parent, ChildParent::Parent(_)));
+                assert!(matches!(child.parent, ChildParent::Parent(_)));
             }
             _ => {
                 panic!("Unexpected variant")
@@ -321,7 +406,7 @@ mod test {
 
         match result {
             TestResolvedNode::Child(child) => {
-                assert!(matches!(*child.parent, ChildParent::Child(_)));
+                assert!(matches!(child.parent, ChildParent::Child(_)));
             }
             _ => {
                 panic!("Unexpected variant")

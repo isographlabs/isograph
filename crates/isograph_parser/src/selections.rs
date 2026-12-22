@@ -72,7 +72,7 @@ pub struct Selection {
     #[parent_variant(Selection)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field]
-    #[parent_variant(Selection)]
+    #[parent_variant(Selection, recursive)]
     pub selection_set: Option<WithSpan<SelectionSet>>,
 }
 
@@ -89,7 +89,7 @@ pub struct VariantSelection {
     #[parent_variant(VariantSelection)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field(ok)]
-    #[parent_variant(VariantSelection)]
+    #[parent_variant(VariantSelection, recursive)]
     pub selection_set: Result<WithSpan<SelectionSet>, ()>,
 }
 

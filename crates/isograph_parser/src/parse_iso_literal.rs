@@ -184,6 +184,23 @@ pub struct ParsedIsoLiteral {
 }
 
 impl ParsedIsoLiteral {
+    /// Visits the root first, then each subtree in depth-first preorder.
+    /// Empty literals have no root. A failed parse exposes its recovery tree.
+    pub fn for_each_path(
+        &self,
+        mut visit: impl for<'a> FnMut(WithSpan<IsographResolutionNode<'a>>),
+    ) {
+        match self.item.reference() {
+            Ok(parse) => parse.item.for_each_path(&|| (), parse.location, &mut visit),
+            Err(UnparsedIsoLiteral::Empty) => {}
+            Err(UnparsedIsoLiteral::Tokens(tokens)) => tokens.for_each_path(
+                &|| UnparsedChunkItemsParent::IsoLiteral,
+                tokens.span(),
+                &mut visit,
+            ),
+        }
+    }
+
     pub(crate) fn outer_group(&self) -> Group {
         match self
             .item
@@ -4748,6 +4765,92 @@ mod tests {
 
     fn resolved_name(text: &str, span: Span) -> Option<String> {
         resolve_offset(parse_iso_literal(text).reference(), span).map(|node| node.to_string())
+    }
+
+    #[test]
+    fn a_walk_starts_at_the_root_and_keeps_nodes_with_equal_spans() {
+        let text = "field Root.page { user { name } }";
+        let mut names = Vec::new();
+        let mut root = None;
+        parse_iso_literal(text).for_each_path(|path| {
+            root.get_or_insert_with(|| path.item.to_string());
+            if path.location == span_of(text, "name") {
+                names.push(path.item.to_string());
+            }
+        });
+        assert_eq!(root.as_deref(), "IsoLiteralSlot".wrap_some());
+        assert_eq!(
+            names,
+            ["SelectionSlot", "Selection", "SelectionNameWrapper"]
+        );
+    }
+
+    #[test]
+    fn a_nested_walk_borrows_its_parent_and_returns_to_the_outer_set() {
+        use resolve_position::PathLink;
+
+        let text = "field Root.page { user { name }, second }";
+        let mut names = Vec::new();
+        parse_iso_literal(text).for_each_path(|path| {
+            if let IsographResolutionNode::SelectionNameWrapper(name) = path.item
+                && let SelectionNameWrapperParent::Selection(field) = name.parent
+            {
+                let owner = match field.parent.parent.parent {
+                    SelectionSetParent::SelectableDeclaration(declaration) => {
+                        declaration.inner.name.location
+                    }
+                    SelectionSetParent::Selection(PathLink::Borrowed(parent)) => {
+                        parent.inner.name.location
+                    }
+                    other => panic!("unexpected parent {other:?}"),
+                };
+                names.push((
+                    &text[path.location.as_usize_range()],
+                    &text[owner.as_usize_range()],
+                ));
+            }
+        });
+        assert_eq!(
+            names,
+            [("user", "page"), ("name", "user"), ("second", "page")]
+        );
+    }
+
+    #[test]
+    fn a_walk_keeps_unparsed_input_and_continues_into_later_siblings() {
+        let text = "field Root.page { a extra, 1, b }";
+        let mut items = Vec::new();
+        parse_iso_literal(text).for_each_path(|path| {
+            if matches!(
+                path.item,
+                IsographResolutionNode::UnparsedChunkItems(_)
+                    | IsographResolutionNode::SelectionNameWrapper(_)
+            ) {
+                items.push(&text[path.location.as_usize_range()]);
+            }
+        });
+        assert_eq!(items, ["a", "extra", "1", "b"]);
+    }
+
+    #[test]
+    fn a_failed_literal_walk_starts_with_the_recovered_span() {
+        let text = "unknown";
+        let mut items = Vec::new();
+        parse_iso_literal(text)
+            .for_each_path(|path| items.push((path.item.to_string(), path.location)));
+        let span = span_of(text, text);
+        assert_eq!(
+            items,
+            [
+                ("UnparsedChunkItems".to_owned(), span),
+                ("NonBracketToken".to_owned(), span)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_empty_literal_has_no_paths() {
+        parse_iso_literal(" ").for_each_path(|_| panic!("unexpected root"));
     }
 
     #[test]

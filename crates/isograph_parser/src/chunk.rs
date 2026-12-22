@@ -48,7 +48,7 @@ pub struct ChunkedLevel(#[resolve_field] pub Vec<WithSpan<Chunk>>);
 #[resolve_position(parent_type = ChunkedLevelPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Chunk {
     #[resolve_field]
-    #[parent_variant(Chunk)]
+    #[parent_variant(Chunk, recursive)]
     contents: NonEmpty<WithSpan<ChunkContentItem>>,
     #[resolve_field]
     trailing_separator: Option<WithSpan<ChunkSeparator>>,
@@ -187,6 +187,12 @@ pub struct UnparsedChunkItems(
     #[parent_variant(Unparsed)]
     pub NonEmpty<WithSpan<ChunkContentItem>>,
 );
+
+impl UnparsedChunkItems {
+    pub(crate) fn span(&self) -> Span {
+        Span::join(self.0.first().location, self.0.last().location)
+    }
+}
 
 /// Under a `*Slot` variant, the unparsed items are the leftover after a parsed
 /// item. Under every other variant, they are a chunk that did not parse.
@@ -342,9 +348,8 @@ pub(crate) fn parse_stream<'a, P>(
                 None => None,
                 Some(remaining) => {
                     stream.cursor().report_leftover(leftover, remaining.first());
-                    let leftover_span =
-                        Span::join(remaining.first().location, remaining.last().location);
                     let extra = UnparsedChunkItems(remaining);
+                    let leftover_span = extra.span();
                     record_leftover_extra(stream.tokens(), extra.reference());
                     extra.with_span(leftover_span).wrap_some()
                 }
@@ -365,7 +370,7 @@ pub(crate) fn parse_stream<'a, P>(
                 }
                 None => UnparsedChunkItems(failed_extra()),
             };
-            let location = Span::join(unparsed.0.first().location, unparsed.0.last().location);
+            let location = unparsed.span();
             unparsed.wrap_err().with_span(location)
         }
     }

@@ -112,3 +112,25 @@ fn an_unparsed_child_resolves_through_from_the_list_path() {
         node => panic!("expected the unparsed item, got {node:?}"),
     }
 }
+
+#[test]
+fn walking_a_transparent_wrapper_and_a_recovered_slot_preserves_their_parent() {
+    let list = List(vec![
+        Slot::<Child>::Parsed(Parsed(Child)).with_span(Span::new(0, 2)),
+        Slot::<Child>::Unparsed(Unparsed).with_span(Span::new(3, 4)),
+    ]);
+    let mut children = Vec::new();
+    list.for_each_path(&|| (), Span::new(0, 4), &mut |node| {
+        let (name, parent) = match node.item {
+            TestResolvedNode::List(_) => return,
+            TestResolvedNode::Child(child) => ("child", child.parent),
+            TestResolvedNode::Unparsed(unparsed) => {
+                let SlotUnparsedParent::List(parent) = unparsed.parent;
+                ("unparsed", parent)
+            }
+        };
+        assert!(std::ptr::eq(parent.inner, list.reference()));
+        children.push(name);
+    });
+    assert_eq!(children, ["child", "unparsed"]);
+}

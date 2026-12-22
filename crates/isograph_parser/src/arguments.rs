@@ -48,7 +48,7 @@ pub struct ListLiteral(
 #[resolve_position(parent_type = ArgumentSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Argument(
     #[resolve_field]
-    #[parent_variant(Argument)]
+    #[parent_variant(Argument, recursive)]
     pub WithSpan<NonConstantValue>,
 );
 
@@ -59,7 +59,7 @@ pub struct ObjectEntry {
     #[parent_variant(ObjectEntry)]
     pub name: WithSpan<ValueKeyNameWrapper>,
     #[resolve_field]
-    #[parent_variant(ObjectEntry)]
+    #[parent_variant(ObjectEntry, recursive)]
     pub value: WithSpan<NonConstantValue>,
 }
 
@@ -67,7 +67,7 @@ pub struct ObjectEntry {
 #[resolve_position(parent_type = ListLiteralValueSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ListLiteralValue {
     #[resolve_field]
-    #[parent_variant(List)]
+    #[parent_variant(List, recursive)]
     pub value: WithSpan<NonConstantValue>,
 }
 
@@ -113,7 +113,7 @@ pub struct WrappedValue(
 #[resolve_position(parent_type = PayloadValueSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct PayloadValue(
     #[resolve_field]
-    #[parent_variant(Payload)]
+    #[parent_variant(Payload, recursive)]
     pub WithSpan<NonConstantValue>,
 );
 

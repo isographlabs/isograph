@@ -44,3 +44,21 @@ fn a_none_location_does_not_match_a_zero_width_position() {
         node @ TestResolvedNode::Child(_) => panic!("expected the container, got {node:?}"),
     }
 }
+
+#[test]
+fn a_walk_visits_overlapping_siblings_and_skips_unlocated_children() {
+    let left = Span::new(0, 3);
+    let right = Span::new(2, 4);
+    let container = Container(vec![
+        WithGenericLocation::new(Child, left.wrap_some()),
+        WithGenericLocation::new(Child, None),
+        WithGenericLocation::new(Child, right.wrap_some()),
+    ]);
+    let mut spans = Vec::new();
+    container.for_each_path(&|| (), Span::new(0, 4), &mut |node| {
+        if let TestResolvedNode::Child(_) = node.item {
+            spans.push(node.location);
+        }
+    });
+    assert_eq!(spans, [left, right]);
+}
