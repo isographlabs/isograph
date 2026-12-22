@@ -124,23 +124,24 @@ fn process_modify_event(
     modify_kind: ModifyKind,
     paths: &[PathBuf],
 ) -> Option<SourceFileEvent> {
-    match modify_kind {
-        ModifyKind::Data(_) => {
-            if paths.len() != 1 {
-                panic!(
-                    "File modify event should contain exactly one file. \
-                    This is indicative of a bug in Isograph."
-                )
-            }
-            if paths[0].is_file() {
-                categorize_changed_file_and_filter_changes_in_artifact_directory(config, &paths[0])
-                    .map(|file_kind| (SourceEventKind::CreateOrModify(paths[0].clone()), file_kind))
-            } else {
-                None
-            }
+    let (ModifyKind::Data(_), [path]) = (modify_kind, paths) else {
+        return None;
+    };
+    let kind = match path.metadata() {
+        Ok(metadata) if metadata.is_file() => {
+            categorize_path(config, path, metadata.reference().wrap_some())?
         }
-        _ => None,
-    }
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                && path.starts_with(&config.project_root)
+                && !path.starts_with(&config.artifact_directory.absolute_path)
+                && is_javascript_source_file(path) =>
+        {
+            ChangedFileKind::JavaScriptSourceFile
+        }
+        _ => return None,
+    };
+    (SourceEventKind::CreateOrModify(path.clone()), kind).wrap_some()
 }
 
 fn rename_events(

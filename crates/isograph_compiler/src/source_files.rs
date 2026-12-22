@@ -15,7 +15,7 @@ use pico::{Database, SourceId};
 use prelude::Postfix;
 
 use crate::{
-    read_files::{read_file, read_files_in_folder},
+    read_files::{read_files_in_folder, source_text},
     watch::{ChangedFileKind, SourceEventKind, SourceFileEvent},
     write_artifacts::unable_to_do_something_at_path_diagnostic,
 };
@@ -112,30 +112,27 @@ fn handle_update_source_file<TCompilationProfile: CompilationProfile>(
     db: &mut IsographDatabase<TCompilationProfile>,
     event_kind: &SourceEventKind,
 ) -> LocationFreeDiagnosticResult<()> {
-    match event_kind {
+    let (path, contents) = match event_kind {
         SourceEventKind::CreateOrModify(path) => {
-            create_or_update_iso_literals(db, path)?;
+            let contents = match std::fs::read(path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                bytes => source_text(path, bytes)?.wrap_some(),
+            };
+            (path, contents)
         }
-        SourceEventKind::Remove(path) => {
-            let interned_file_path = relative_path_from_absolute_and_working_directory(
-                db.get_current_working_directory(),
-                path,
-            );
-            db.remove_iso_literal(interned_file_path);
-        }
+        SourceEventKind::Remove(path) => (path, None),
+    };
+    if path.to_str().is_none() {
+        return ().wrap_ok();
     }
-    Ok(())
-}
-
-fn create_or_update_iso_literals<TCompilationProfile: CompilationProfile>(
-    db: &mut IsographDatabase<TCompilationProfile>,
-    path: &Path,
-) -> LocationFreeDiagnosticResult<()> {
-    let (relative_path, content) =
-        // TODO this function should live here
-        read_file(path.to_path_buf(), db.get_current_working_directory())?;
-    db.insert_iso_literal(relative_path, content);
-    Ok(())
+    let relative_path =
+        relative_path_from_absolute_and_working_directory(db.get_current_working_directory(), path);
+    if let Some(contents) = contents {
+        db.insert_iso_literal(relative_path, contents);
+    } else {
+        db.remove_iso_literal(relative_path);
+    }
+    ().wrap_ok()
 }
 
 fn handle_update_source_folder<TCompilationProfile: CompilationProfile>(

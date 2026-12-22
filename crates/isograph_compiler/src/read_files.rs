@@ -39,25 +39,26 @@ pub fn is_javascript_source_file(path: &Path) -> bool {
     )
 }
 
-pub fn read_file(
+fn read_file(
     path: PathBuf,
     current_working_directory: CurrentWorkingDirectory,
 ) -> LocationFreeDiagnosticResult<(RelativePathToSourceFile, String)> {
-    // N.B. we have previously ensured that path is a file
-    let contents = std::fs::read(&path).map_err(|e| {
-        unable_to_do_something_at_path_diagnostic(&path, &e.to_string(), "read file")
-    })?;
-
+    let contents = source_text(&path, std::fs::read(&path))?;
     let relative_path =
         relative_path_from_absolute_and_working_directory(current_working_directory, &path);
-
-    let contents = std::str::from_utf8(&contents)
-        .map_err(|e| {
-            unable_to_do_something_at_path_diagnostic(&path, &e.to_string(), "convert file to utf8")
-        })?
-        .to_owned();
-
     (relative_path, contents).wrap_ok()
+}
+
+pub fn source_text(
+    path: &PathBuf,
+    bytes: io::Result<Vec<u8>>,
+) -> LocationFreeDiagnosticResult<String> {
+    let contents = bytes.map_err(|e| {
+        unable_to_do_something_at_path_diagnostic(path, &e.to_string(), "read file")
+    })?;
+    String::from_utf8(contents).map_err(|e| {
+        unable_to_do_something_at_path_diagnostic(path, &e.to_string(), "convert file to utf8")
+    })
 }
 
 fn read_dir_recursive(root_js_path: &Path) -> LocationFreeDiagnosticResult<Vec<PathBuf>> {
