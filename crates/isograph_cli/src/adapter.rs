@@ -134,6 +134,55 @@ pub(crate) fn references_response<TProfile: CompilationProfile>(
         .transpose()
 }
 
+pub(crate) fn prepare_rename_response<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    params: lsp_types::TextDocumentPositionParams,
+) -> LSPRuntimeResult<Option<lsp_types::PrepareRenameResponse>> {
+    let path = relative_from_uri(db, params.text_document.uri.reference()).map_err(lsp_error)?;
+    isograph_lsp::prepare_rename(db, client, path, params.position)
+        .map(lsp_types::PrepareRenameResponse::Range)
+        .wrap_ok()
+}
+
+pub(crate) fn rename_response<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    params: lsp_types::RenameParams,
+) -> LSPRuntimeResult<Option<lsp_types::WorkspaceEdit>> {
+    let position = params.text_document_position;
+    let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
+    let ranges = isograph_lsp::rename(
+        db,
+        client,
+        path,
+        position.position,
+        params.new_name.as_str(),
+    )?;
+    let changes = ranges
+        .into_iter()
+        .map(|(path, ranges)| {
+            let uri = uri_for_path(db, path)
+                .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
+            let edits = ranges
+                .into_iter()
+                .map(|range| lsp_types::TextEdit {
+                    range,
+                    new_text: params.new_name.clone(),
+                })
+                .collect();
+            (uri, edits).wrap_ok()
+        })
+        .collect::<LSPRuntimeResult<std::collections::HashMap<_, _>>>()?
+        .wrap_some();
+    lsp_types::WorkspaceEdit {
+        changes,
+        ..Default::default()
+    }
+    .wrap_some()
+    .wrap_ok()
+}
+
 /// Returns the location of `declaration` first, then the location of every
 /// reference.
 fn reference_lsp_locations<TProfile: CompilationProfile>(

@@ -413,8 +413,16 @@ fn literal_argument_name_errors<'a>(
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter(|variable| matches!(variable.item.name.item.0.lookup(), "true" | "false"))
-        .map(|variable| ValidationError::LiteralArgumentName.with_span(variable.item.name.location))
+        .filter_map(|variable| {
+            let name = variable.item.name;
+            variable_name_error(name.item.0).map(|error| error.with_span(name.location))
+        })
+}
+
+pub fn variable_name_error(name: VariableName) -> Option<ValidationError> {
+    matches!(name.lookup(), "true" | "false")
+        .to_option()
+        .map(|()| ValidationError::LiteralArgumentName)
 }
 
 fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErrors<'a> {

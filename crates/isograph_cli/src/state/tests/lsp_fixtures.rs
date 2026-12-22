@@ -106,7 +106,9 @@ fn responses(case: &Path) -> Result<String, std::fmt::Error> {
                 let response = only_response(handle(&mut state, event), rx.reference());
                 assert_eq!(response.id, request.id);
                 assert!(
-                    response.error.is_none(),
+                    response.error.as_ref().is_none_or(|error| {
+                        error.code == lsp_server::ErrorCode::RequestFailed as i32
+                    }),
                     "{case:?} {line}: {:?}",
                     response.error
                 );
