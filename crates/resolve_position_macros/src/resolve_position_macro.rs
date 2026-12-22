@@ -22,24 +22,22 @@ pub(crate) fn resolve_position_macro(item: TokenStream) -> TokenStream {
 fn derive_resolve_position(
     mut input: syn::DeriveInput,
 ) -> Result<proc_macro2::TokenStream, proc_macro2::TokenStream> {
-    let struct_name = input.ident.clone();
-
     let resolve_position_attr =
         deluxe::extract_attributes(&mut input).map_err(|error| error.into_compile_error())?;
     let resolve_position_args = ResolvePositionArgs::from_attr(resolve_position_attr)?;
 
-    match input.data {
+    match input.data.reference() {
         syn::Data::Struct(data_struct) => handle_data_struct(
-            struct_name,
-            resolve_position_args,
+            input.ident.reference(),
+            resolve_position_args.reference(),
             data_struct,
-            input.generics,
+            input.generics.reference(),
         ),
         syn::Data::Enum(data_enum) => handle_data_enum(
-            struct_name,
-            resolve_position_args,
+            input.ident.reference(),
+            resolve_position_args.reference(),
             data_enum,
-            input.generics,
+            input.generics.reference(),
         ),
         syn::Data::Union(_) => {
             Error::new(input.span(), "This derive only works on structs and enums")
@@ -50,17 +48,17 @@ fn derive_resolve_position(
 }
 
 fn handle_data_struct(
-    struct_name: syn::Ident,
-    args: ResolvePositionArgs,
-    data_struct: syn::DataStruct,
-    input_generics: syn::Generics,
+    struct_name: &syn::Ident,
+    args: &ResolvePositionArgs,
+    data_struct: &syn::DataStruct,
+    input_generics: &syn::Generics,
 ) -> Result<proc_macro2::TokenStream, proc_macro2::TokenStream> {
     match args.parent_type.reference() {
         ParentType::Container(parent_type) => {
-            let field_infos = collect_field_infos(&data_struct, &HashMap::new())?;
+            let field_infos = collect_field_infos(data_struct, &HashMap::new())?;
             let (impl_generics, ty_generics, where_clause) = input_generics.split_for_impl();
             emit_one_impl(EmitImpl {
-                struct_name: struct_name.reference(),
+                struct_name,
                 resolved_node: args.resolved_node.reference(),
                 parent_type,
                 on_unmatched_span: args.on_unmatched_span.as_ref(),
@@ -77,14 +75,12 @@ fn handle_data_struct(
                 .0
                 .iter()
                 .map(|pin| {
-                    let generics_map = validate_and_map_generics(
-                        input_generics.clone(),
-                        pin.args.clone().wrap_some(),
-                    )?;
-                    let field_infos = collect_field_infos(&data_struct, generics_map.reference())?;
+                    let generics_map =
+                        validate_and_map_generics(input_generics, pin.args.clone().wrap_some())?;
+                    let field_infos = collect_field_infos(data_struct, generics_map.reference())?;
                     let pin_args = pin.args.reference();
                     emit_one_impl(EmitImpl {
-                        struct_name: struct_name.reference(),
+                        struct_name,
                         resolved_node: args.resolved_node.reference(),
                         parent_type: pin.parent_type.reference(),
                         on_unmatched_span: args.on_unmatched_span.as_ref(),
@@ -340,10 +336,10 @@ fn from_path_predicate(
 }
 
 fn handle_data_enum(
-    enum_name: syn::Ident,
-    args: ResolvePositionArgs,
-    data_enum: syn::DataEnum,
-    input_generics: syn::Generics,
+    enum_name: &syn::Ident,
+    args: &ResolvePositionArgs,
+    data_enum: &syn::DataEnum,
+    input_generics: &syn::Generics,
 ) -> Result<proc_macro2::TokenStream, proc_macro2::TokenStream> {
     if let Some(ident) = args.on_unmatched_span.as_ref() {
         return Error::new_spanned(
@@ -365,7 +361,7 @@ fn handle_data_enum(
                     let mut payloads = fields.unnamed.iter();
                     match (payloads.next(), payloads.next()) {
                         (Some(payload), None) => {
-                            generate_enum_arm(enum_name.reference(), variant_name, payload)
+                            generate_enum_arm(enum_name, variant_name, payload)
                         }
                         _ => single_payload_error(variant),
                     }
@@ -379,12 +375,12 @@ fn handle_data_enum(
         ParentType::Container(parent_type) => {
             let (impl_generics, ty_generics, where_clause) = input_generics.split_for_impl();
             emit_one_enum_impl(
-                enum_name.reference(),
+                enum_name,
                 parent_type,
                 args.resolved_node.reference(),
-                quote!(#impl_generics),
-                quote!(#ty_generics),
-                quote!(#where_clause),
+                quote!(#impl_generics).reference(),
+                quote!(#ty_generics).reference(),
+                quote!(#where_clause).reference(),
                 match_arms.reference(),
             )
             .wrap_ok()
@@ -394,18 +390,15 @@ fn handle_data_enum(
                 .0
                 .iter()
                 .map(|pin| {
-                    validate_and_map_generics(
-                        input_generics.clone(),
-                        pin.args.clone().wrap_some(),
-                    )?;
+                    validate_and_map_generics(input_generics, pin.args.clone().wrap_some())?;
                     let pin_args = pin.args.reference();
                     emit_one_enum_impl(
-                        enum_name.reference(),
+                        enum_name,
                         pin.parent_type.reference(),
                         args.resolved_node.reference(),
-                        quote!(),
-                        quote!(#pin_args),
-                        quote!(),
+                        quote!().reference(),
+                        quote!(#pin_args).reference(),
+                        quote!().reference(),
                         match_arms.reference(),
                     )
                     .wrap_ok()
@@ -420,9 +413,9 @@ fn emit_one_enum_impl(
     enum_name: &syn::Ident,
     parent_type: &syn::Type,
     resolved_node: &syn::Type,
-    impl_generics: proc_macro2::TokenStream,
-    ty_generics: proc_macro2::TokenStream,
-    where_clause: proc_macro2::TokenStream,
+    impl_generics: &proc_macro2::TokenStream,
+    ty_generics: &proc_macro2::TokenStream,
+    where_clause: &proc_macro2::TokenStream,
     match_arms: &[proc_macro2::TokenStream],
 ) -> proc_macro2::TokenStream {
     quote! {
@@ -983,7 +976,11 @@ fn generate_resolve_code(
     wrapper: &ResolveFieldInfoTypeWrapper,
     parent_construction: &ParentConstruction,
 ) -> proc_macro2::TokenStream {
-    generate_resolve_code_recursive(wrapper, parent_construction, quote!(self.#field_accessor))
+    generate_resolve_code_recursive(
+        wrapper,
+        parent_construction,
+        quote!(self.#field_accessor).reference(),
+    )
 }
 
 /// The expression passed as the child's parent. `self.path(parent)` is the
@@ -1011,7 +1008,7 @@ fn new_parent_expr(
 fn generate_resolve_code_recursive(
     wrapper: &ResolveFieldInfoTypeWrapper,
     parent_construction: &ParentConstruction,
-    field_expr: proc_macro2::TokenStream,
+    field_expr: &proc_macro2::TokenStream,
 ) -> proc_macro2::TokenStream {
     match wrapper {
         ResolveFieldInfoTypeWrapper::None(inner) => match (**inner).reference() {
@@ -1067,8 +1064,11 @@ fn generate_resolve_code_recursive(
         },
 
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => {
-            let inner_code =
-                generate_resolve_code_recursive(inner, parent_construction, quote!(item));
+            let inner_code = generate_resolve_code_recursive(
+                inner,
+                parent_construction,
+                quote!(item).reference(),
+            );
 
             quote! {
                 for item in #field_expr.iter() {
