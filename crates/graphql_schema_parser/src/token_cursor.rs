@@ -155,18 +155,9 @@ impl<'a> TokenCursor<'a> {
         &mut self,
         parse: impl FnOnce(&mut Self) -> Result<T, E>,
     ) -> Result<WithSpan<T>, E> {
-        let start = match self.peek() {
-            Some(item) => item.location.start,
-            None => self.previous_end,
-        };
-        let before = self.previous_end;
+        let start = self.position();
         let value = parse(self)?;
-        let span = if self.previous_end == before {
-            Span::new(before, before)
-        } else {
-            Span::new(start, self.previous_end)
-        };
-        value.with_span(span).wrap_ok()
+        value.with_span(self.span_since(start)).wrap_ok()
     }
 }
 
