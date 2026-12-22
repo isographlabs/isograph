@@ -19,24 +19,23 @@ pub(crate) enum Group {
 }
 
 enum Gap {
-    None,
-    Space,
+    Inline(&'static str),
     Line,
 }
 
 fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
     use Layout::{Close, Open, OwnLine, Separator, SpaceAfter, SpaceBefore, Spaced};
     match (previous, next) {
-        (_, Separator) => Gap::None,
+        (_, Separator) => Gap::Inline(""),
         (OwnLine, _) | (_, OwnLine) => Gap::Line,
         (Open(_) | Separator, _) | (_, Close) if matches!(group, Group::Block) => Gap::Line,
-        (Open(_), Close) => Gap::None,
-        (Open(_), _) | (_, Close) if matches!(group, Group::Padded) => Gap::Space,
-        (Separator, _) => Gap::Space,
-        (Open(_), _) | (_, Close | Open(Group::Inline)) => Gap::None,
+        (Open(_), Close) => Gap::Inline(""),
+        (Open(_), _) | (_, Close) if matches!(group, Group::Padded) => Gap::Inline(" "),
+        (Separator, _) => Gap::Inline(", "),
+        (Open(_), _) | (_, Close | Open(Group::Inline)) => Gap::Inline(""),
         (Spaced | SpaceAfter, _)
-        | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded)) => Gap::Space,
-        _ => Gap::None,
+        | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded)) => Gap::Inline(" "),
+        _ => Gap::Inline(""),
     }
 }
 
@@ -79,8 +78,7 @@ pub(crate) fn render<'a>(
             indent -= 1;
         }
         match gap(previous, layout, parent) {
-            Gap::None => {}
-            Gap::Space => out.push(' '),
+            Gap::Inline(separator) => out.push_str(separator),
             Gap::Line => {
                 out.push_str(newline);
                 (0..indent).for_each(|_| out.push_str("  "));
@@ -141,8 +139,7 @@ fn fits<'a>(
             groups.pop();
         }
         match gap(previous, layout, group) {
-            Gap::None => {}
-            Gap::Space => column += 1,
+            Gap::Inline(separator) => column += separator.len(),
             Gap::Line => break true,
         }
         if let Some((prefix, _)) = text.split_once(['\r', '\n']) {

@@ -102,7 +102,7 @@ pub fn format_recorded(text: &str, tokens: &[RecordedToken], line_ending: LineEn
     let instructions = tokens.iter().map(|token| {
         let lexeme = token
             .location
-            .map_or(",", |span| &text[span.as_usize_range()]);
+            .map_or("", |span| &text[span.as_usize_range()]);
         (token.layout, lexeme)
     });
     crate::layout::render(instructions, 80, line_ending)
@@ -136,14 +136,14 @@ mod tests {
     }
 
     #[test]
-    fn two_selections_one_per_line_with_commas() {
+    fn two_selections_are_separated_by_a_line_break() {
         assert_eq!(
             formatted("field Query.x { id, name }"),
-            "\n  field Query.x {\n    id,\n    name\n  }\n"
+            "\n  field Query.x {\n    id\n    name\n  }\n"
         );
         assert_eq!(
             formatted("field Query.x { id, name, }"),
-            "\n  field Query.x {\n    id,\n    name\n  }\n"
+            "\n  field Query.x {\n    id\n    name\n  }\n"
         );
     }
 
@@ -210,7 +210,7 @@ mod tests {
     fn variants_break() {
         assert_eq!(
             formatted("enum Size { Compact, Between(Range) }"),
-            "\n  enum Size {\n    Compact,\n    Between(Range)\n  }\n"
+            "\n  enum Size {\n    Compact\n    Between(Range)\n  }\n"
         );
     }
 
