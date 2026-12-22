@@ -1,53 +1,49 @@
 # Field getters and setters
 
-Each photo has one live decision. The thumbnail and preview both read it with `useValue(review)`. Only `review.set(next)` changes it.
+Each photo has one live decision. The preview changes it with `review.set(next)`. The preview and thumbnail both read it with `useValue(review)`.
 
-Local storage holds a saved copy for the next visit. The app reads that copy once when it creates the field. If the photographer rejects Lake, the app saves the rejection, updates the live decision and notifies both views. Reloading the page restores the rejection. Choosing Keep replaces the entire decision, including the reason.
+## What does the app author write?
 
-## What does the field author write?
-
-The field supplies an initial value to `createValue` and wraps its setter. [Local storage is synchronous](https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API#concepts_and_usage), so the setter knows whether the save succeeded before it publishes the change. Rendering reads only memory.
+The simplest version keeps the decision until the sheet closes. The author defines the field and a button that reads and writes it.
 
 ```tsx
-// from refactors/pending/runtime/mutable-state.md
-import { useState, useSyncExternalStore } from 'react';
+// from src/review.tsx
 import { iso } from './__isograph/iso';
-import type { Decision, PhotoId } from './__isograph/types';
+import type { Decision } from './__isograph/types';
+import { createValue, useValue } from './value';
 
-iso(`struct PhotoId(String)`);
-iso(`struct Photo { id: PhotoId }`);
-iso(`enum Decision { Unreviewed, Keep, Reject(String) }`);
+export const review = iso(`field Photo.review`)(
+  () => createValue<Decision>({ kind: 'Decision.Unreviewed', value: null }),
+);
 
-export const review = iso(`field Photo.review`)(({ self }) => createReview(self.id));
-
-function createReview(id: PhotoId) {
-  const key = `isograph:photo-review:${id}`;
-  const value = createValue(loadDecision(key));
-  return {
-    get: value.get,
-    subscribe: value.subscribe,
-    set(next: Decision): 'saved' | 'failed' {
-      try {
-        localStorage.setItem(key, JSON.stringify(next));
-      } catch {
-        return 'failed';
-      }
-      const current = value.get();
-      if (current === 'unavailable' || current.kind !== next.kind || current.value !== next.value) {
-        value.set(next);
-      }
-      return 'saved';
-    },
-  };
-}
+export const Preview = iso(`field Photo.Preview { review }`)(
+  ({ data: { review } }) => function PreviewView() {
+    const decision = useValue(review);
+    return (
+      <button onClick={() => review.set({ kind: 'Decision.Keep', value: null })}>
+        {decision.kind === 'Decision.Keep' ? 'Kept' : 'Keep'}
+      </button>
+    );
+  },
+);
 ```
 
-An `onChange` callback that runs after a write would be too late to prevent a failed save from reaching readers. For effects that can run afterward, `subscribe` already does the job. A field with no persistence can return `createValue(initial)` directly.
+## What changes when the photo should keep its decision?
 
-## How do components use the field?
+The demo uses the following version of `src/review.tsx` in place of the one above. The field calls [`createReview(self.id)`](#who-saves-the-decision). Reading a saved decision can fail, and the setter tells the preview whether the save succeeded. Both versions use the same [constructor and hook](#what-code-does-the-app-write-once).
 
 ```tsx
-// from refactors/pending/runtime/mutable-state.md
+// from src/review.tsx
+import { useState } from 'react';
+import { iso } from './__isograph/iso';
+import type { Decision } from './__isograph/types';
+import { createReview } from './reviews';
+import { useValue } from './value';
+
+export const review = iso(`field Photo.review`)(
+  ({ self }) => createReview(self.id),
+);
+
 export const Thumbnail = iso(`field Photo.Thumbnail { review }`)(
   ({ data: { review } }) => function ThumbnailView() {
     const decision = useValue(review);
@@ -55,35 +51,63 @@ export const Thumbnail = iso(`field Photo.Thumbnail { review }`)(
     return decision.kind === 'Decision.Reject' ? <span>{decision.value}</span> : null;
   },
 );
+```
+
+The preview owns the save error. When the photographer clicks Reject, both views show “Out of focus”. Clicking Keep clears the reason in one write.
+
+```tsx
+// from src/review.tsx
+const keep: Decision = { kind: 'Decision.Keep', value: null };
+const reject: Decision = { kind: 'Decision.Reject', value: 'Out of focus' };
 
 export const Preview = iso(`field Photo.Preview { review }`)(
   ({ data: { review } }) => function PreviewView() {
     const decision = useValue(review);
-    const [save, setSave] = useState<'saved' | 'failed' | 'idle'>('idle');
+    const [result, setResult] = useState<'saved' | 'failed'>();
     if (decision === 'unavailable') return <p>Could not read this review.</p>;
+
+    function save(next: Decision) {
+      setResult(review.set(next));
+    }
+
     return (
       <section>
         {decision.kind === 'Decision.Reject' && <p>{decision.value}</p>}
-        {save === 'failed' && <p role="alert">Could not save. Try again.</p>}
-        <button onClick={() => setSave(review.set({ kind: 'Decision.Keep', value: null }))}>
-          Keep
-        </button>
-        <button onClick={() => setSave(review.set({ kind: 'Decision.Reject', value: 'Out of focus' }))}>
-          Reject
-        </button>
+        {result === 'failed' && <p role="alert">Could not save. Try again.</p>}
+        <button onClick={() => save(keep)}>Keep</button>
+        <button onClick={() => save(reject)}>Reject</button>
       </section>
     );
   },
 );
 ```
 
-## What does the constructor do?
+These examples show only the review controls. The [standalone file proposal](../language/standalone-iso.md) shows how the author could move these declarations to `photos.iso`. Today they live in TypeScript.
 
-`createValue` implements the writable part of a [cell](cells.md). The photo demo needs one value. The pagination prototype also needs read-only projections.
+```ts
+// from src/photos.ts
+import { iso } from './__isograph/iso';
 
-```tsx
-// from refactors/pending/runtime/mutable-state.md
-function createValue<T>(initial: T) {
+iso(`struct PhotoId(String)`);
+iso(`struct Photo { id: PhotoId }`);
+iso(`enum Decision { Unreviewed, Keep, Reject(String) }`);
+```
+
+## How long does an edit last?
+
+The sheet constructs each photo once. The [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L329) gives both components the same `review` object. Switching previews unsubscribes the old preview. The thumbnail keeps its subscription. The field owns no external resource and needs no destructor.
+
+Local storage holds a saved copy for the next visit. Each sheet reads the last saved decision when it opens. Two open sheets have independent live values. If both edit the same photo, the last successful write wins. A [record cache](record-cache.md) would only share work within one construction.
+
+## What code does the app write once?
+
+`createValue` holds one value. The [pagination prototype](cells.md) also needs read-only projections. The photo demo only needs a getter, a setter and a subscription.
+
+```ts
+// from src/value.ts
+import { useSyncExternalStore } from 'react';
+
+export function createValue<T>(initial: T) {
   let current = initial;
   const listeners = new Set<() => void>();
   return {
@@ -100,7 +124,7 @@ function createValue<T>(initial: T) {
   };
 }
 
-function useValue<T>(value: {
+export function useValue<T>(value: {
   readonly get: () => T;
   readonly subscribe: (notify: () => void) => () => void;
 }): T {
@@ -108,26 +132,44 @@ function useValue<T>(value: {
 }
 ```
 
-[React recommends defining hooks at module scope](https://react.dev/reference/eslint-plugin-react-hooks/lints/component-hook-factories). With `useValue(review)`, the hook stays fixed when the selected photo changes. React subscribes to the new value and unsubscribes from the old one. A caller outside React can use the same constructor.
+Outside React, `get()` reads the latest value and `subscribe(notify)` returns an unsubscribe function. [React recommends defining hooks at module scope](https://react.dev/reference/eslint-plugin-react-hooks/lints/component-hook-factories). The same `useValue` hook can read any field with those two methods.
 
-## When do readers see the change?
+## Who saves the decision?
 
-Each click writes one complete decision. If the [write fails](https://html.spec.whatwg.org/multipage/webstorage.html#dom-storage-setitem), the preview shows an error and both views keep the previous decision. After a successful write, `set` replaces the snapshot before it notifies listeners. A subsequent `get()` sees the new value immediately. [React](https://react.dev/reference/react/useSyncExternalStore) decides when to render.
+The app knows how to identify a photo and encode a decision. It reads local storage once per construction. [Storage writes are synchronous](https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API#concepts_and_usage), so the app can save before publishing. A failed write leaves both readers on the previous value. An `onChange` listener would run too late to prevent the update.
 
-A missing key means the photo is unreviewed. If the browser blocks access or the saved value is malformed, the preview shows an error and hides the controls. Opening the sheet again retries the read.
+```ts
+// from src/reviews.ts
+import type { Decision, PhotoId } from './__isograph/types';
+import { createValue } from './value';
 
-## How long does an edit last?
+export function createReview(id: PhotoId) {
+  const key = `isograph:photo-review:${id}`;
+  const value = createValue(loadDecision(key));
+  return {
+    get: value.get,
+    subscribe: value.subscribe,
+    set(next: Decision): 'saved' | 'failed' {
+      const current = value.get();
+      if (current === 'unavailable') return 'failed';
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        return 'failed';
+      }
+      if (current.kind !== next.kind || current.value !== next.value) {
+        value.set(next);
+      }
+      return 'saved';
+    },
+  };
+}
+```
 
-The demo constructs each photo once per sheet. Switching previews unsubscribes the old preview. The thumbnail keeps its subscription. The field owns no external resource and needs no destructor.
+A missing key means the photo is unreviewed. A failed read or invalid decision disables editing so a click cannot overwrite a decision the app could not read.
 
-Two open sheets have independent decisions. Each loads the last successful save when it opens. If both edit the same photo, the last successful write wins. The [record cache](record-cache.md) only shares work within one construction.
-
-## How does the app read a saved decision?
-
-The app validates the stored JSON because an older version of the demo may have written a different shape. Only the demo knows the storage format.
-
-```tsx
-// from refactors/pending/runtime/mutable-state.md
+```ts
+// from src/reviews.ts
 function loadDecision(key: string): Decision | 'unavailable' {
   try {
     const text = localStorage.getItem(key);
@@ -146,12 +188,14 @@ function loadDecision(key: string): Decision | 'unavailable' {
 }
 ```
 
-## Could the author assign to the field directly?
+## Why can’t we just subscribe to local storage?
 
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. The [i2 executor](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L329) copies a field’s result into each reader once. The [earlier proposal](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#could-isograph-supply-the-getter-and-setter) lets a field declare `@mutable` and a selection request `@updatable`. A getter on `data.review` could read the latest decision. A setter could replace it. Both operations would still need a subscription to update the UI.
+The [browser’s storage event](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event) reaches other documents that share the storage area. A call to `localStorage.setItem` in this document sends no event to this document. The demo routes every edit through `review.set` so it can notify both views immediately. A direct write elsewhere bypasses that notification.
 
-The [Card resolver](../../../demos/presidents/src/application/components/Card.tsx#L8-L32) receives its data before React renders the component. Destructuring `review` there would invoke a property getter once and capture a stale decision. In v0 the resolver captures the object and React calls `review.get` during render. This works with the current compiler and runtime.
+If multiple live copies must agree, the field could read storage directly. Its subscription would listen for browser events from other tabs and a local notification from the app’s writer. Its unsubscribe function would remove both listeners. [React needs a stable snapshot](https://react.dev/reference/react/useSyncExternalStore), so the getter could reuse the decoded decision while the stored string stays equal. Every snapshot check would then perform a synchronous storage read. Even that design cannot immediately detect arbitrary writes in the same document.
 
-## What did we defer?
+## Why does the component read an object?
 
-The [earlier note example](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#where-does-the-value-live) describes live updates across tabs and drafts that can conflict with a remote edit. A batch could stage several in-memory changes before notifying readers, but separate storage writes can fail independently. The demo only needs one write per action.
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record through a property setter. In i2 the resolver receives `data` once, before React renders the component. Destructuring a property getter there would capture a stale decision. Destructuring the object lets React read the current value on each render.
+
+The [earlier design](https://github.com/isographlabs/isograph/blob/78bc93903/refactors/pending/runtime/mutable-state.md#could-isograph-supply-the-getter-and-setter) explores direct assignment and subscriptions across tabs.
