@@ -69,3 +69,17 @@ pub fn standalone_declarations(text: &str) -> impl Iterator<Item = Range<usize>>
         current.take()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::standalone_declarations;
+
+    #[test]
+    fn declaration_keywords_can_name_record_keys_and_variants() {
+        let record = "struct Data {\n  struct: String\n}";
+        let variants = "enum Kind {\n  enum\n}";
+        let text = format!("{record}\n{variants}");
+        let declarations = standalone_declarations(text.as_str()).map(|range| &text[range]);
+        assert!(declarations.eq([record, variants]));
+    }
+}
