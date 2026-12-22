@@ -3,16 +3,6 @@ import { iso } from '../__isograph/iso';
 import { log } from '../log';
 import { Log } from './Log';
 
-const loadGalleryPage = iso(`
-  entrypoint Root.GalleryPage
-`);
-const loadLineagePage = iso(`
-  entrypoint Root.LineagePage
-`);
-const loadMountRushmorePage = iso(`
-  entrypoint Root.MountRushmorePage
-`);
-
 type Route =
   | { readonly kind: 'Gallery'; readonly number: number }
   | { readonly kind: 'Lineage'; readonly number: number }
@@ -27,30 +17,20 @@ const tabs: ReadonlyArray<{
   { kind: 'MountRushmore', label: 'Mount Rushmore' },
 ];
 
-type LoadedRoute =
-  | {
-      readonly kind: 'Gallery';
-      readonly number: number;
-      readonly entrypoint: ReturnType<typeof loadGalleryPage>;
-    }
-  | {
-      readonly kind: 'Lineage';
-      readonly number: number;
-      readonly entrypoint: ReturnType<typeof loadLineagePage>;
-    }
-  | {
-      readonly kind: 'MountRushmore';
-      readonly entrypoint: ReturnType<typeof loadMountRushmorePage>;
-    };
-
-function load(route: Route): LoadedRoute {
+function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return { ...route, entrypoint: loadGalleryPage(null, route.number) };
+      return iso(`
+  entrypoint Root.GalleryPage
+`)(null, route.number);
     case 'Lineage':
-      return { ...route, entrypoint: loadLineagePage(null, route.number) };
+      return iso(`
+  entrypoint Root.LineagePage
+`)(null, route.number);
     case 'MountRushmore':
-      return { ...route, entrypoint: loadMountRushmorePage(null) };
+      return iso(`
+  entrypoint Root.MountRushmorePage
+`)(null);
   }
 }
 
@@ -118,21 +98,22 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   }
 }
 
-function loadAddress(): LoadedRoute {
+function loadAddress() {
   const route = routeOf(window.location.hash);
   log('navigating', describe(route));
-  return load(route);
+  const [Page, cleanup] = load(route);
+  return { route, Page, cleanup };
 }
 
 const initiallyLoaded = loadAddress();
 
 export function App() {
-  const [loaded, setLoaded] = useState(initiallyLoaded);
+  const [{ route, Page, cleanup }, setLoaded] = useState(initiallyLoaded);
 
   // When the next route replaces this one, the cleanup destroys every field
   // that this route's entrypoint constructed and cancels each request still
   // in flight.
-  useEffect(() => loaded.entrypoint[1], [loaded]);
+  useEffect(() => cleanup, [cleanup]);
 
   useEffect(() => {
     const onHashChange = (): void => setLoaded(loadAddress());
@@ -143,8 +124,6 @@ export function App() {
   const navigate = (next: Route): void => {
     window.location.hash = pathOf(next);
   };
-
-  const [Page] = loaded.entrypoint;
 
   return (
     <div className="app">
@@ -180,8 +159,8 @@ export function App() {
                 key={kind}
                 type="button"
                 className="tab"
-                disabled={kind === loaded.kind}
-                onClick={() => navigate(tabRoute(kind, loaded))}
+                disabled={kind === route.kind}
+                onClick={() => navigate(tabRoute(kind, route))}
               >
                 {label}
               </button>
