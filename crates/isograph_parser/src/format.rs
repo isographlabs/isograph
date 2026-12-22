@@ -104,13 +104,30 @@ pub fn format_recorded(
     line_ending: LineEnding,
     initial_indent: &str,
 ) -> String {
+    render(text, tokens, line_ending, initial_indent.wrap_some())
+}
+
+pub fn format_standalone_declaration(
+    text: &str,
+    tokens: &[RecordedToken],
+    line_ending: LineEnding,
+) -> String {
+    render(text, tokens, line_ending, None)
+}
+
+fn render(
+    text: &str,
+    tokens: &[RecordedToken],
+    line_ending: LineEnding,
+    embedded_indent: Option<&str>,
+) -> String {
     let instructions = tokens.iter().map(|token| {
         let lexeme = token
             .location
             .map_or("", |span| &text[span.as_usize_range()]);
         (token.layout, lexeme)
     });
-    crate::layout::render(instructions, 80, line_ending, initial_indent)
+    crate::layout::render(instructions, 80, line_ending, embedded_indent)
 }
 
 #[cfg(test)]

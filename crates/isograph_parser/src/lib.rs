@@ -50,6 +50,7 @@ pub use directives::{
 };
 pub use format::{
     canonical_entity_name, canonical_header, canonical_parameters, canonical_type, format_recorded,
+    format_standalone_declaration,
 };
 pub use isograph_resolution_node::IsographResolutionNode;
 pub use layout::LineEnding;
