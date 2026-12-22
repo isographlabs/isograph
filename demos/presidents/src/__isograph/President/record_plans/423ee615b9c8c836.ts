@@ -2,6 +2,7 @@ import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { Card as President__Card__resolver } from '../../../application/components/Card';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import {
+  isFavorite as President__isFavorite__resolver,
   name as President__name__resolver,
   number as President__number__resolver,
   portraitCredit as President__portraitCredit__resolver,
@@ -12,6 +13,12 @@ import {
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__isFavorite__resolver,
+      args: [],
+      data: null,
+    },
     {
       kind: 'ConstructField',
       field: President__name__resolver,
@@ -42,16 +49,20 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: [
         {
-          alias: 'name' as SelectionName,
+          alias: 'isFavorite' as SelectionName,
           valueIndex: 0,
         },
         {
-          alias: 'portraitCredit' as SelectionName,
+          alias: 'name' as SelectionName,
           valueIndex: 1,
         },
         {
-          alias: 'portraitUrl' as SelectionName,
+          alias: 'portraitCredit' as SelectionName,
           valueIndex: 2,
+        },
+        {
+          alias: 'portraitUrl' as SelectionName,
+          valueIndex: 3,
         },
       ],
     },
@@ -78,19 +89,19 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'Portrait' as SelectionName,
-          valueIndex: 3,
-        },
-        {
-          alias: 'name' as SelectionName,
-          valueIndex: 0,
-        },
-        {
-          alias: 'number' as SelectionName,
           valueIndex: 4,
         },
         {
-          alias: 'term' as SelectionName,
+          alias: 'name' as SelectionName,
+          valueIndex: 1,
+        },
+        {
+          alias: 'number' as SelectionName,
           valueIndex: 5,
+        },
+        {
+          alias: 'term' as SelectionName,
+          valueIndex: 6,
         },
       ],
     },
@@ -99,7 +110,7 @@ export default (): NestedPlan => (recordPlan ??= {
     [
       {
         alias: 'Card' as SelectionName,
-        valueIndex: 6,
+        valueIndex: 7,
       },
     ],
   ],

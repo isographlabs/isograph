@@ -2,14 +2,32 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   applyDirectly,
   brand,
+  createValue,
   mapPromiseWrapper,
   type PromiseWrapper,
 } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Name, Option, President, Term } from '../__isograph/types';
 import { log } from '../log';
+import { createStoredValue } from '../storage';
 import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord } from './promisedRecord';
+
+export const isFavorite = iso(`
+  field President.isFavorite
+  "Both terms of the same president share one favorite."
+`)(({ self }) => {
+  log('constructing', `President(${self.number}).isFavorite`);
+  return createStoredValue(`presidents:favorite:${self.name}`, 'false');
+});
+
+export const zoom = iso(`
+  field President.zoom
+  "Reopening the portrait restores its original size."
+`)(({ self }) => {
+  log('constructing', `President(${self.number}).zoom`);
+  return createValue<1 | 2>(1);
+});
 
 export const number = iso(`
   field President.number to Number

@@ -15,6 +15,7 @@ export const Nameplate = iso(`
     number
     term
     portraitCredit
+    NameplateControls
   }
 `)(({ data }) => {
   log('constructing', `President(${data.number}).Nameplate`);
@@ -29,6 +30,7 @@ export const Nameplate = iso(`
         </span>
         <span className="nameplate-years">{yearsInOffice(data.term)}</span>
         <span className="nameplate-credit">{data.portraitCredit}.</span>
+        <data.NameplateControls />
       </figcaption>
     );
   };

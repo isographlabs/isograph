@@ -13,7 +13,7 @@ export const GalleryPage = iso(`
     president(number) {
       as Some {
         TabTitle
-        Portrait
+        ZoomablePortrait
         Nameplate
       }
     }
@@ -78,7 +78,7 @@ export const GalleryPage = iso(`
                   ) : (
                     <>
                       <Frame>
-                        <president.Portrait width={272} />
+                        <president.ZoomablePortrait />
                       </Frame>
                       <president.Nameplate />
                     </>
