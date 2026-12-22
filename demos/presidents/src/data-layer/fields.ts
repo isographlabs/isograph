@@ -53,6 +53,15 @@ export const term = iso(`
   return applyDirectly(self.term, self.term);
 });
 
+export const yearsInOffice = iso(`
+  field Term.yearsInOffice to String
+  "Washington’s term reads 1789–1797. Garfield’s reads 1881."
+`)(({ self: { start, end } }) => {
+  log('constructing', `Term(${start}, ${end}).yearsInOffice`);
+  const years = start === end ? String(start) : `${start}–${end}`;
+  return applyDirectly(years, years);
+});
+
 export const portraitUrl = iso(`
   field President.portraitUrl to String
   "The URL points to the WebP portrait bundled with the demo."

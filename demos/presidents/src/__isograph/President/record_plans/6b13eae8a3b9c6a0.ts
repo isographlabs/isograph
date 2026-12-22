@@ -14,6 +14,7 @@ import {
   zoom as President__zoom__resolver,
 } from '../../../data-layer/fields';
 import Name__record_plan__11a01b0949fd2786 from '../../Name/record_plans/11a01b0949fd2786';
+import Term__record_plan__7cd764162940cc74 from '../../Term/record_plans/7cd764162940cc74';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -74,8 +75,8 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__term__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      selectedWithoutSelectionSet: false,
+      nested: Term__record_plan__7cd764162940cc74,
     },
     {
       kind: 'ConstructOpaqueField',

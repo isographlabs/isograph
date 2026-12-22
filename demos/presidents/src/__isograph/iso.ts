@@ -32,6 +32,7 @@ import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__president__param } from './Root/fields/president/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
+import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
 import type { Name, Option, President, Term } from './types';
 
 type Type0__President = ItemCleanupPair<ConstructedField<Option<President>>>;
@@ -145,6 +146,11 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
 ): <F extends (input: String__uppercase__param) => ConstructedField<string>>(
+  field: F,
+) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Term.yearsInOffice', T>,
+): <F extends (input: Term__yearsInOffice__param) => ConstructedField<string>>(
   field: F,
 ) => F;
 export function iso<T>(

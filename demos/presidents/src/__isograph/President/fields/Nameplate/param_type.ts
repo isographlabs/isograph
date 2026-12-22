@@ -3,8 +3,9 @@ import type { President__NameplateControls__output_type } from '../../../Preside
 import type { President__name__read } from '../../../President/fields/name/output_type';
 import type { President__number__no_selection_set } from '../../../President/fields/number/output_type';
 import type { President__portraitCredit__no_selection_set } from '../../../President/fields/portraitCredit/output_type';
-import type { President__term__no_selection_set } from '../../../President/fields/term/output_type';
+import type { President__term__read } from '../../../President/fields/term/output_type';
 import type { String__uppercase__no_selection_set } from '../../../String/fields/uppercase/output_type';
+import type { Term__yearsInOffice__no_selection_set } from '../../../Term/fields/yearsInOffice/output_type';
 import type { President } from '../../../types';
 
 export type President__Nameplate__param = {
@@ -25,7 +26,13 @@ export type President__Nameplate__param = {
     readonly portraitCredit: ReturnType<
       typeof President__portraitCredit__no_selection_set
     >;
-    readonly term: ReturnType<typeof President__term__no_selection_set>;
+    readonly term: ReturnType<
+      typeof President__term__read<{
+        readonly yearsInOffice: ReturnType<
+          typeof Term__yearsInOffice__no_selection_set
+        >;
+      }>
+    >;
   };
   readonly parameters: readonly [];
   readonly self: President;

@@ -2,7 +2,6 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 import { ordinal } from '../ordinal';
-import { yearsInOffice } from '../yearsInOffice';
 import { Frame } from './Frame';
 
 export const Card = iso(`
@@ -12,7 +11,9 @@ export const Card = iso(`
     Portrait
     name
     number
-    term
+    term {
+      yearsInOffice
+    }
   }
 `)(({ data }) => {
   log('constructing', `President(${data.number}).Card`);
@@ -29,7 +30,7 @@ export const Card = iso(`
         </Frame>
         <span className="card-name">{data.name}</span>
         <span className="card-meta">
-          {ordinal(data.number)} president, {yearsInOffice(data.term)}
+          {ordinal(data.number)} president, {data.term.yearsInOffice}
         </span>
       </button>
     );
