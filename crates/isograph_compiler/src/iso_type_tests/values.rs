@@ -65,6 +65,17 @@ fn a_broken_parameter_does_not_hide_a_mismatch_in_the_next_argument() {
 }
 
 #[test]
+fn a_broken_parameter_does_not_hide_the_known_parents_of_a_field() {
+    let errors = selection_errors(
+        "iso(`field Number.use(a: Missing)`) iso(`field Boolean.use`)",
+        "use",
+    );
+    assert!(matches!(errors.as_slice(),
+        [(name, ValidationError::ParentMismatch(problem))]
+            if name == "use" && problem.parents.iter().map(ToString::to_string).eq(["Number", "Boolean"])));
+}
+
+#[test]
 fn a_broken_record_member_type_leaves_the_key_list_and_other_types_known() {
     let errors = selection_errors(
         "iso(`struct Range { start: Number, end: Missing }`) iso(`field String.use(value: Range)`)",

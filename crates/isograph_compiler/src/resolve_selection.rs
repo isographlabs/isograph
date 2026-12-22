@@ -326,19 +326,20 @@ fn unmatched<TProfile: CompilationProfile>(
             field,
         });
     }
-    let parents = candidates
+    let resolved = candidates
         .iter()
-        .map(|candidate| {
-            let keyed = candidate.parent.as_ref().ok()?;
-            if field_validity(db, client, keyed.key).dereference() == FieldValidity::Invalid
-                || !keyed.overlaps.is_empty()
-            {
-                return None;
-            }
-            keyed.parent.clone().wrap_some()
-        })
-        .collect::<Option<Vec<_>>>()
-        .and_then(NonEmpty::from_vec);
+        .filter_map(|candidate| candidate.parent.as_ref().ok());
+    if resolved.clone().any(|candidate| {
+        !candidate.overlaps.is_empty()
+            && match_parent(candidate.parent.reference(), record).is_some()
+    }) {
+        return ValidationError::InvalidSelectable(field);
+    }
+    let parents = NonEmpty::collect(
+        resolved
+            .filter(|candidate| candidate.overlaps.is_empty())
+            .map(|candidate| candidate.parent.clone()),
+    );
     match parents {
         None => ValidationError::InvalidSelectable(field),
         Some(parents) => ValidationError::ParentMismatch(
