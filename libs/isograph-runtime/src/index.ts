@@ -29,3 +29,4 @@ export {
   type nominal,
   type Unbranded,
 } from './isoTypes';
+export { createValue, type Value } from './value';
