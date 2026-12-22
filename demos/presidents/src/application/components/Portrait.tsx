@@ -8,8 +8,8 @@ export const Portrait = iso(`
   field President.Portrait
   "The image stays hidden until it has finished loading."
   {
-    name,
-    portraitUrl,
+    name
+    portraitUrl
     portraitCredit
   }
 `)(({ data }) => {

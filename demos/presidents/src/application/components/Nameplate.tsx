@@ -11,9 +11,9 @@ export const Nameplate = iso(`
       asString {
         uppercase
       }
-    },
-    number,
-    term,
+    }
+    number
+    term
     portraitCredit
   }
 `)(({ data }) => {

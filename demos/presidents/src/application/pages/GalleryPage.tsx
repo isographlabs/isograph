@@ -11,16 +11,16 @@ export const GalleryPage = iso(`
   "The previous and next presidents flank the selected portrait."
   {
     president(number) {
-      TabTitle,
-      Portrait,
+      TabTitle
+      Portrait
       Nameplate
-    },
+    }
     predecessor: neighbor(number, Neighbor.Predecessor) {
       Card
-    },
+    }
     successor: neighbor(number, Neighbor.Successor) {
       Card
-    },
+    }
     Stepper(number)
   }
 `)(({ data }) => {

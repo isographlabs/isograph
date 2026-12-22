@@ -9,9 +9,9 @@ export const Card = iso(`
   field President.Card
   "Selecting the portrait opens that president’s gallery."
   {
-    Portrait,
-    name,
-    number,
+    Portrait
+    name
+    number
     term
   }
 `)(({ data }) => {

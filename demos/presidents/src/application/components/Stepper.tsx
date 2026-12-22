@@ -10,7 +10,7 @@ export const Stepper = iso(`
   {
     previous: neighbor(number, Neighbor.Predecessor) {
       number
-    },
+    }
     next: neighbor(number, Neighbor.Successor) {
       number
     }

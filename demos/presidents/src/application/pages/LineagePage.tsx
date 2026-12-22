@@ -9,7 +9,7 @@ export const LineagePage = iso(`
   "The list starts with the selected president and ends with Washington."
   {
     president(number) {
-      TabTitle,
+      TabTitle
       Lineage
     }
   }

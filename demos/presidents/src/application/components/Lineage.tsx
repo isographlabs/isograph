@@ -12,7 +12,7 @@ export const Lineage = iso(`
   field President.Lineage
   "Each card loads its predecessor, one at a time, back to Washington."
   {
-    Card,
+    Card
     predecessor {
       Lineage
     }

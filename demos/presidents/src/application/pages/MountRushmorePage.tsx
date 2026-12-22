@@ -10,13 +10,13 @@ export const MountRushmorePage = iso(`
   {
     washington: president(1) {
       Card
-    },
+    }
     jefferson: president(3) {
       Card
-    },
+    }
     roosevelt: president(26) {
       Card
-    },
+    }
     lincoln: president(16) {
       Card
     }

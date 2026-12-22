@@ -12,7 +12,7 @@ iso(`
 
 iso(`
   struct Term {
-    start: Number,
+    start: Number
     end: Number
   }
   "The first and last years in office can coincide, as they did for Garfield."
@@ -20,7 +20,7 @@ iso(`
 
 iso(`
   enum Neighbor {
-    Predecessor "Washington has no predecessor.",
+    Predecessor "Washington has no predecessor."
     Successor "The collection ends with Nixon, so he has no successor here."
   }
   "For John Adams, Predecessor gives Washington and Successor gives Jefferson."
@@ -28,10 +28,10 @@ iso(`
 
 iso(`
   struct President {
-    number: Number,
-    name: Name,
-    term: Term,
-    portraitUrl: String,
+    number: Number
+    name: Name
+    term: Term
+    portraitUrl: String
     portraitCredit: String
   }
   "Each record covers one continuous stretch in office, even across elections."
