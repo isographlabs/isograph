@@ -10,9 +10,9 @@ use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, ObjectArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionItem,
-    ReaderSelectionSet, ReaderVariant, VariantArgumentValue, WrapperArgumentValue,
-    field_argument_names, field_target, selectable_reader_selection_set,
+    ArgumentValue, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderSelection,
+    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
+    WrapperArgumentValue, field_argument_names, field_target, selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -125,7 +125,21 @@ pub struct RecordPlanKey {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NestedPlan {
     pub steps: ExecutionPlan,
-    pub selection_sets: Vec<PlanSelectionSet>,
+    pub selection_sets: Vec<PlanReader>,
+}
+
+pub type PlanReader = ReaderBody<PlanSelectionSet, MatchProjection>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchProjection {
+    pub entity: EntityName,
+    pub arms: BTreeMap<VariantName, ArmProjection>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArmProjection {
+    Unit(ValueIndex),
+    Selected(ValueIndex),
 }
 
 /// A map from the alias of each selection to the position of its value.
@@ -612,7 +626,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     NestedPlan {
         steps,
         selection_sets: distinct_readers(nested_selection_sets.into_iter().map(Reader))
-            .map(|reader| positions.plan_selection_set(reader.0))
+            .map(|reader| PlanReader::Fields(positions.plan_selection_set(reader.0)))
             .collect(),
     }
     .wrap_ok()
@@ -1101,8 +1115,8 @@ mod tests {
 
     use super::{
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-        ExecutionPlanStepTarget, NestedPlan, PlanSelectionSet, PlanStep, RecordPlanKey, ToStep,
-        ValueIndex, composed_selection_set, declared_field, entrypoint_execution_plan,
+        ExecutionPlanStepTarget, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey,
+        ToStep, ValueIndex, composed_selection_set, declared_field, entrypoint_execution_plan,
         growing_argument_check, nested_record_plan, plan_errors, record_plan_keys,
     };
     use crate::field_declaration::{
@@ -1203,6 +1217,10 @@ mod tests {
         PlanSelectionSet(selections.into_iter().collect())
     }
 
+    fn field_reader(fields: Vec<(SelectionName, ValueIndex)>) -> PlanReader {
+        PlanReader::Fields(selections(fields))
+    }
+
     fn opaque(
         field: SelectableKey,
         directive_set: SelectableDeclarationDirectiveSet,
@@ -1232,7 +1250,7 @@ mod tests {
         }
     }
 
-    fn nested(steps: Vec<ExecutionPlanStep>, selection_sets: Vec<PlanSelectionSet>) -> NestedPlan {
+    fn nested(steps: Vec<ExecutionPlanStep>, selection_sets: Vec<PlanReader>) -> NestedPlan {
         NestedPlan {
             steps: ExecutionPlan(steps.into_iter().map(PlanStep::Field).collect()),
             selection_sets,
@@ -1340,7 +1358,7 @@ mod tests {
         assert_eq!(step.nested.entity, number.wrap_some());
         assert_eq!(
             plan.selection_sets,
-            [selections(vec![
+            [field_reader(vec![
                 select("generic", 0),
                 select("concrete", 0)
             ])]
@@ -1394,12 +1412,12 @@ mod tests {
         assert_eq!(
             president.selection_sets,
             vec![
-                selections(vec![
+                field_reader(vec![
                     select("name", 0),
                     select("othersOnMountRushmore", 2),
                     select("predecessor", 4),
                 ]),
-                selections(vec![select("name", 1), select("yearsInOffice", 5)]),
+                field_reader(vec![select("name", 1), select("yearsInOffice", 5)]),
             ]
         );
         assert_eq!(
@@ -1433,7 +1451,7 @@ mod tests {
         );
         assert_eq!(
             name_record.selection_sets,
-            selections(vec![select("asString", 0)]).wrap_vec()
+            field_reader(vec![select("asString", 0)]).wrap_vec()
         );
         let as_string = step(name_record.steps.reference(), key("Name", "asString"));
         assert!(!to_target(as_string).selected_without_selection_set);
@@ -1446,7 +1464,7 @@ mod tests {
                     None,
                     without_selection_set(),
                 )],
-                selections(vec![select("uppercase", 0)]).wrap_vec(),
+                field_reader(vec![select("uppercase", 0)]).wrap_vec(),
             )
             .reference()
         );
@@ -1523,13 +1541,13 @@ mod tests {
         assert_eq!(
             payload.selection_sets,
             [
-                selections(vec![select("at", 0)]),
-                selections(vec![select("at", 0), select("size", 1)])
+                field_reader(vec![select("at", 0)]),
+                field_reader(vec![select("at", 0), select("size", 1)])
             ]
         );
         assert_eq!(
             option.selection_sets,
-            [selections(vec![
+            [field_reader(vec![
                 select("Some", 0),
                 select("card", 1),
                 select("Badge", 2)
@@ -1726,7 +1744,7 @@ mod tests {
     fn opaque_user_name() -> NestedPlan {
         nested(
             vec![opaque(key("User", "name"), NO_DIRECTIVE, None)],
-            selections(vec![select("name", 0)]).wrap_vec(),
+            field_reader(vec![select("name", 0)]).wrap_vec(),
         )
     }
 
@@ -1775,7 +1793,7 @@ mod tests {
             .expect("the fixture's field has a selection set")
     }
 
-    fn selection_sets_under_best_friend(reader: &str) -> Vec<PlanSelectionSet> {
+    fn selection_sets_under_best_friend(reader: &str) -> Vec<PlanReader> {
         let db = db_with(&[(
             "src/a.ts",
             [USER_WITH_CARD_AND_BEST_FRIEND, reader].join(" ").as_str(),
@@ -1809,8 +1827,8 @@ mod tests {
                 "iso(`field User.Reader { A: bestFriend { name }, Card }`)"
             ),
             vec![
-                selections(vec![select("email", 0)]),
-                selections(vec![select("name", 1)]),
+                field_reader(vec![select("email", 0)]),
+                field_reader(vec![select("name", 1)]),
             ]
         );
     }
@@ -1843,8 +1861,8 @@ mod tests {
         assert_eq!(
             record.selection_sets,
             vec![
-                selections(vec![select("email", 0)]),
-                selections(vec![select("email", 0), select("name", 1)]),
+                field_reader(vec![select("email", 0)]),
+                field_reader(vec![select("email", 0), select("name", 1)]),
             ]
         );
     }
@@ -1858,7 +1876,7 @@ mod tests {
     fn selection_sets_under_user<'db>(
         db: &'db IsographDb<TestProfile>,
         plan: &ExecutionPlan,
-    ) -> &'db Vec<PlanSelectionSet> {
+    ) -> &'db Vec<PlanReader> {
         nested_under(db, step(plan, key("Query", "user")))
             .selection_sets
             .reference()
@@ -1872,7 +1890,7 @@ mod tests {
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
-            selections(vec![select("name", 0)]).wrap_vec().reference()
+            field_reader(vec![select("name", 0)]).wrap_vec().reference()
         );
         for reader in ["A", "B"] {
             assert_eq!(
@@ -1891,7 +1909,7 @@ mod tests {
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
-            selections(vec![select("email", 0), select("name", 1)])
+            field_reader(vec![select("email", 0), select("name", 1)])
                 .wrap_vec()
                 .reference()
         );
@@ -1910,7 +1928,7 @@ mod tests {
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
-            selections(vec![select("fullName", 0)])
+            field_reader(vec![select("fullName", 0)])
                 .wrap_vec()
                 .reference()
         );

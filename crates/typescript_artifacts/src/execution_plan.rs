@@ -1,10 +1,11 @@
 use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntrypointKey, ExecutionPlan,
-    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan,
-    PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, SelectableDeclarationDirectiveSet,
-    ToStep, VariantStep, entrypoint_execution_plan, nested_record_plan,
+    ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, EntrypointKey,
+    ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb,
+    MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
+    RecordPlanKey, SelectableDeclarationDirectiveSet, ToStep, VariantStep,
+    entrypoint_execution_plan, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -379,6 +380,37 @@ fn to_properties(
     .wrap_ok()
 }
 
+fn match_expression(
+    projection: &MatchProjection,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let arms = projection
+        .arms
+        .iter()
+        .map(|(variant, arm)| {
+            let (index, payload) = match arm {
+                ArmProjection::Unit(index) => (index, "Unit"),
+                ArmProjection::Selected(index) => (index, "Selected"),
+            };
+            let kind = variant_tag(projection.entity, variant.dereference());
+            Expression::Object(vec![
+                property("kind", Expression::String(kind))?,
+                property("valueIndex", Expression::Number(index.0))?,
+                property("payload", Expression::String(payload.to_owned()))?,
+            ])
+            .wrap_ok()
+        })
+        .collect::<Result<Vec<_>, IdentifierError>>()?;
+    Expression::Call(
+        CallExpression {
+            callee: imports.runtime_function(RuntimeFunctionName::ReadMatch)?,
+            args: Expression::Array(arms).wrap_vec(),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
 fn nested_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     nested: &NestedPlan,
@@ -395,7 +427,10 @@ fn nested_expression<TProfile: CompilationProfile>(
                 nested
                     .selection_sets
                     .iter()
-                    .map(|selection_set| read_fields_expression(selection_set, imports))
+                    .map(|reader| match reader {
+                        PlanReader::Fields(set) => read_fields_expression(set, imports),
+                        PlanReader::Match(projection) => match_expression(projection, imports),
+                    })
                     .collect::<Result<Vec<_>, _>>()?,
             ),
         )?,
@@ -408,17 +443,23 @@ mod tests {
     use intern::string_key::Intern;
     use iso_types::{EntityHead, IsoType};
     use isograph_compiler::{
-        ArgumentValue, ArtifactPath, PlanVariable, VariantArgumentValue, WrapperArgumentValue,
+        ArgumentValue, ArmProjection, ArtifactPath, MatchProjection, PlanVariable, ValueIndex,
+        VariantArgumentValue, WrapperArgumentValue,
     };
     use prelude::Postfix;
 
-    use super::argument_value_expression;
-    use crate::module::{TypeScriptItem, TypeScriptModule};
+    use super::{argument_value_expression, match_expression};
+    use crate::imports::ModuleImports;
+    use crate::module::{Expression, TypeScriptItem, TypeScriptModule};
     use crate::swc;
 
     fn printed(value: &ArgumentValue<PlanVariable>) -> String {
         let expression = argument_value_expression(value)
             .expect("the plan property names are valid identifiers");
+        printed_expression(expression)
+    }
+
+    fn printed_expression(expression: Expression) -> String {
         let mut module = TypeScriptModule {
             path: ArtifactPath::try_from("plan.ts".to_owned()).expect("plan.ts is a file name"),
             imports: crate::imports::ResolvedImports::default(),
@@ -428,6 +469,25 @@ mod tests {
             .expect("the expression is a valid default export")
             .split_whitespace()
             .collect::<String>()
+    }
+
+    #[test]
+    fn a_match_reads_only_the_projected_slots_of_its_arms() {
+        let projection = MatchProjection {
+            entity: "Option".intern().to(),
+            arms: [
+                ("Some".intern().to(), ArmProjection::Selected(ValueIndex(3))),
+                ("None".intern().to(), ArmProjection::Unit(ValueIndex(1))),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let expression = match_expression(projection.reference(), &mut ModuleImports::default())
+            .expect("all arm property names are valid");
+        assert_eq!(
+            printed_expression(expression),
+            r#"exportdefaultreadMatch([{kind:"Option.None",valueIndex:1,payload:"Unit"},{kind:"Option.Some",valueIndex:3,payload:"Selected"}]);"#
+        );
     }
 
     #[test]

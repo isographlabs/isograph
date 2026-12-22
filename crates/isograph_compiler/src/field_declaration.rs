@@ -188,6 +188,12 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
     >,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReaderBody<F, M> {
+    Fields(F),
+    Match(M),
+}
+
 /// A selection set on a field target or variant payload.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NestedSelectionSet<TVariable, TTypeArguments = Vec<IsoType>> {

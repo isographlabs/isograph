@@ -84,6 +84,7 @@ pub(crate) enum ImportedName {
 pub(crate) enum RuntimeFunctionName {
     ExecuteEntrypoint,
     ReadFields,
+    ReadMatch,
     SelectVariant,
 }
 
