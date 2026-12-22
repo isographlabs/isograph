@@ -260,6 +260,19 @@ fn a_failed_record_slot_invalidates_its_dependents() {
 }
 
 #[test]
+fn trailing_syntax_does_not_invalidate_an_entity_used_by_another_declaration() {
+    let db = db_with_fixture("iso(`entity User extra`) iso(`struct Account(User)`)");
+    assert_eq!(
+        iso_literal_parse_errors_in_file(db.reference(), CLIENT, fixture_path())
+            .as_ref()
+            .expect("the fixture supplies a source file")
+            .len(),
+        1
+    );
+    assert!(fixture_errors(db.reference()).is_empty());
+}
+
+#[test]
 fn a_record_depends_on_the_declarations_of_its_member_types() {
     let db = db_with_fixture("iso(`struct Age(Missing)`) iso(`struct User { age: Age }`)");
     assert_eq!(

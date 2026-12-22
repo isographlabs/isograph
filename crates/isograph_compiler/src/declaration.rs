@@ -129,15 +129,15 @@ fn resolved_declaration<TProfile: CompilationProfile>(
         .next()
         .ok_or(UnknownEntityError(name))?;
     let invalid = NameProblem::InvalidDeclaration(name);
-    if !literal.parsed.errors.is_empty() {
-        return invalid.wrap_err();
-    }
-    let type_parameters =
-        resolved_type_parameters(db, client, literal.item, literal.parsed.errors.as_slice())?;
+    let errors = literal.parsed.errors.as_slice();
+    let type_parameters = resolved_type_parameters(db, client, literal.item, errors)?;
     let shape = match literal.item.body.as_ref() {
         None => Shape::Opaque,
         Some(body) => {
             let body = body.as_ref().map_err(|_| invalid)?;
+            if parse_error_in(body.location, errors).is_some() {
+                return invalid.wrap_err();
+            }
             resolve_body(body.item.reference(), &|annotation| {
                 resolve_type_with(
                     db,
