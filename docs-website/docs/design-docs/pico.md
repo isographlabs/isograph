@@ -559,9 +559,9 @@ A tracked read of a map whose counter was never written records a dependency on 
 
 Pass a `MemoRef` as a memo argument when later work is "this declaration," not "whatever currently lives at this name." isograph interns a parsed field declaration and keys `add_client_scalar_selectable_to_entity` on `MemoRef<ClientFieldDeclaration>`.
 
-`db.intern_ref(&t)` is the same identity idea for a value that already lives in another memo's result, without cloning it into a new allocation as the identity. The `MemoRef` hashes the value, not the address. If the same value is later interned from a new allocation (the producer re-ran), pico rewrites the pointer so lookup still works after garbage collection, and leaves `time_updated` at the first intern of that value so dependents can reuse.
+`db.intern_ref(&t)` clones `t` into the database on first insertion. The caller can drop `t` immediately. Later calls with an equal value reuse the stored copy and its original `time_updated`, even across epochs. Holding a `MemoRef` alone does not keep the node alive across garbage collection.
 
-`intern_value` and `intern_ref` of the same bits are different identities. pico wraps one of them before hashing so a value and a reference to that value do not collide.
+`intern_value` and `intern_ref` use separate keys. Pico wraps the owned input before hashing so that its type ID differs from the borrowed input's type ID.
 
 ## Garbage collection
 
