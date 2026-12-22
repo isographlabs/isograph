@@ -354,11 +354,8 @@ fn process_modify_event(
     match modify_kind {
         ModifyKind::Data(_) => {
             let path = paths.first()?;
-            if path.is_file() {
-                process_create_or_modify(globs, config_path, path)
-            } else {
-                None
-            }
+            categorize_file(path, globs, config_path)
+                .map(|kind| (SourceEventKind::CreateOrModify(path.clone()), kind))
         }
         ModifyKind::Any => {
             let path = paths.first()?;
