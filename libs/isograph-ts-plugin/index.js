@@ -12,6 +12,28 @@ module.exports = ({ typescript: ts }) => {
         }
         return languageService.findReferences(fileName, position);
       };
+      service.getRenameInfo = (fileName, position, ...options) => {
+        if (isoLiteralAt(languageService, fileName, position) != null) {
+          return {
+            canRename: false,
+            localizedErrorMessage:
+              'Use Isograph to rename symbols inside an iso literal.',
+          };
+        }
+        return languageService.getRenameInfo(fileName, position, ...options);
+      };
+      service.findRenameLocations = (...args) => {
+        const [fileName, position] = args;
+        if (isoLiteralAt(languageService, fileName, position) != null) {
+          return undefined;
+        }
+        // TypeScript overloads the last argument as a flag or preferences.
+        return Reflect.apply(
+          languageService.findRenameLocations,
+          languageService,
+          args,
+        );
+      };
       service.getDocumentHighlights = (fileName, position, filesToSearch) => {
         const literal = isoLiteralAt(languageService, fileName, position);
         if (literal != null) {

@@ -29,3 +29,45 @@ test('only calls to the generated iso import suppress TypeScript references', ()
   expect(service.findReferences(file, position)).toBe(references);
   expect(findReferences).toHaveBeenCalledWith(file, position);
 });
+
+test('a field rename cannot replace the whole iso literal', () => {
+  const file = '/page.ts';
+  const text = [
+    "import { iso } from './__isograph/iso';",
+    'iso(`field Root.Page { president }`);',
+    'const term = { president: 1 }; term.president;',
+  ].join('\n');
+  const files = new Map([
+    [file, text],
+    [
+      '/__isograph/iso.ts',
+      'export declare function iso<T extends string>(literal: T): void;',
+    ],
+  ]);
+  const languageService = ts.createLanguageService({
+    getCurrentDirectory: () => '/',
+    getCompilationSettings: () => ({ noLib: true, types: [] }),
+    getScriptFileNames: () => [...files.keys()],
+    getScriptVersion: () => '1',
+    getScriptSnapshot: (name) =>
+      files.has(name)
+        ? ts.ScriptSnapshot.fromString(files.get(name))
+        : undefined,
+    getDefaultLibFileName: ts.getDefaultLibFilePath,
+    fileExists: (name) => files.has(name),
+    readFile: (name) => files.get(name),
+  });
+  const service = plugin({ typescript: ts }).create({ languageService });
+
+  const selection = text.indexOf('president');
+  expect(service.getRenameInfo(file, selection).canRename).toBe(false);
+  expect(
+    service.findRenameLocations(file, selection, false, false),
+  ).toBeUndefined();
+
+  const property = text.lastIndexOf('president');
+  expect(service.getRenameInfo(file, property).canRename).toBe(true);
+  expect(service.findRenameLocations(file, property, false, false)).toEqual(
+    languageService.findRenameLocations(file, property, false, false),
+  );
+});
