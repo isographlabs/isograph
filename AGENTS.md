@@ -153,9 +153,11 @@ Things to look out for include mixing levels of logic in a function. If a functi
 
 ## Tests
 
-No snapshot tests; they pin implementation, not behavior. Assert facts about the result. Test behavior, not implementation.
+Every core behavior change needs an automated test. Write a unit test for the behavior or extend one that covers it. A manual check cannot replace that test. The global “Build the app” instruction applies to app work. It does not prohibit tests for the compiler, runtime, language server or tooling.
 
-Fixtures are inputs only. Expected results are assertions in the test, never checked-in expected-output files.
+The language server fixture suite checks complete editor responses against checked-in outputs. Use small projects under `crates/isograph_cli/tests/fixtures/lsp`. Regenerate with `scripts/regenerate-lsp-fixtures.sh` and review the output diff. A bug fix needs an assertion or fixture that fails before the fix and passes afterward.
+
+Other fixtures are inputs only. Assert expected behavior directly in tests. Do not snapshot internal representations.
 
 `expect` is allowed with a reason that names an invariant the test itself established (a fixture it built, an env the harness sets). Production code is not a test fixture.
 
