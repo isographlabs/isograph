@@ -161,10 +161,7 @@ impl<T, TLocation> WithGenericLocation<T, TLocation> {
         WithGenericLocation { item, location }
     }
 
-    pub fn map<U>(self, map: impl FnOnce(T) -> U) -> WithGenericLocation<U, TLocation>
-    where
-        TLocation: Copy,
-    {
+    pub fn map<U>(self, map: impl FnOnce(T) -> U) -> WithGenericLocation<U, TLocation> {
         WithGenericLocation::new(map(self.item), self.location)
     }
 
@@ -175,10 +172,7 @@ impl<T, TLocation> WithGenericLocation<T, TLocation> {
     pub fn and_then<U, E>(
         self,
         map: impl FnOnce(T) -> Result<U, E>,
-    ) -> Result<WithGenericLocation<U, TLocation>, E>
-    where
-        TLocation: Copy,
-    {
+    ) -> Result<WithGenericLocation<U, TLocation>, E> {
         WithGenericLocation::new(map(self.item)?, self.location).wrap_ok()
     }
 
