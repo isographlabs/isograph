@@ -582,7 +582,7 @@ All are in `crates/typescript_artifacts/tests/generate_artifacts.rs`.
 
 These docs are idle, and each is updated when work on it starts.
 
-- `refactors/past/execution-plan-generation/05-typescript-artifacts.md`, `10-artifact-memos.md` and `04-execution-plan-model.md`, `refactors/past/execution-plan-arguments.md` and `refactors/pending/execution-plan-runtime-types.md` write `ImportSpecifier` or `ReadonlyProperty` as they were before PR 1138.
+- `refactors/past/execution-plan-generation/05-typescript-artifacts.md`, `10-artifact-memos.md` and `04-execution-plan-model.md`, `refactors/past/execution-plan-arguments.md` and `refactors/past/execution-plan-runtime-types.md` write `ImportSpecifier` or `ReadonlyProperty` as they were before PR 1138.
 - `refactors/past/execution-plan-arguments.md`, `refactors/past/execution-plan-generation/04-execution-plan-model.md`, `10-artifact-memos.md` and `refactors/past/language/load-plan-generation.md` write `ReaderSelection` with an `alias` field, which PR 1136 removed.
 - `refactors/past/artifact-generation.md`, `refactors/past/artifact-set-and-types.md`, `refactors/pending/watch-mode-fixture-tests.md` and `10-artifact-memos.md` write `ArtifactChanges` or the key memos with `Vec`s, which PR 1137 converted.
 

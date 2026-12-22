@@ -38,7 +38,7 @@ Upstream's pattern for a rule about the shape of an `iso` call is a compiler dia
 
 ## Reason
 
-Neither repo states a reason. The nearest stated fact is `refactors/pending/auto-export-fields.md:160`: "The entrypoint direction is user module imports generated file, so no export is needed." That says an export is unnecessary. It does not say an export is wrong.
+Neither repo states a reason. The nearest stated fact is `refactors/past/auto-export-fields.md:160`: "The entrypoint direction is user module imports generated file, so no export is needed." That says an export is unnecessary. It does not say an export is wrong.
 
 Technical consequences checked, none of which is a stated reason:
 

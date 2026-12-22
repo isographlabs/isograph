@@ -530,7 +530,7 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
 
 `entrypoint_execution_plan` no longer calls `with_selection` for the entrypoint's field. It does what `with_selection` does for a field not yet in the map (`declared_field`, the braces, the cycle check, the walk of the braces) and builds the entrypoint's step itself in place of inserting it into the map. The map cannot already hold the entrypoint's field: only the field's own braces add to it, and braces that reach the field are the cycle that `field_does_not_select_itself` reports. The step order and the positions of every other step are unchanged. `EntrypointStepTarget` does not hold the target entity, which nothing reads; `DeclaredFieldTarget` does and is not reused for that reason.
 
-If [execution-plan-arguments.md](../past/execution-plan-arguments.md) lands first, `EntrypointStep` gains `arguments: PlanArguments` after `field`, with the arguments that doc gives the entrypoint's step.
+If [execution-plan-arguments.md](execution-plan-arguments.md) lands first, `EntrypointStep` gains `arguments: PlanArguments` after `field`, with the arguments that doc gives the entrypoint's step.
 
 ### The printer
 
@@ -589,7 +589,7 @@ fn to_property(to: &ToStep, imports: &mut ModuleImports) -> ObjectProperty {
 
 `entrypoint_step_expression(step: &EntrypointStep, imports: &mut ModuleImports) -> Expression` writes `kind`, `field`, `args` and `data` as `step_expression` does, and no `to`. The four-way match on the target and the directive set moves out of `step_expression` into `step_kind(target: EntrypointStepTarget, directive_set: SelectableDeclarationDirectiveSet) -> &'static str`, so that the four kind strings are written once. `step_expression` passes `EntrypointStepTarget::Opaque` for `ExecutionPlanStepTarget::Opaque` and `EntrypointStepTarget::To` for `ExecutionPlanStepTarget::To(_)`.
 
-`Expression::Boolean` and `BooleanLiteral` lose their only reader, `to_properties`. They are deleted, unless [execution-plan-arguments.md](../past/execution-plan-arguments.md) has landed, whose printer writes boolean argument values with them.
+`Expression::Boolean` and `BooleanLiteral` lose their only reader, `to_properties`. They are deleted, unless [execution-plan-arguments.md](execution-plan-arguments.md) has landed, whose printer writes boolean argument values with them.
 
 ## Tests
 

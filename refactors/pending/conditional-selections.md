@@ -368,7 +368,7 @@ A field can select itself under a condition through a field with `to`, as `field
 
 A field that selects itself on the same record stays an error when the selection is under a condition. The walk does not know the result of a predicate, and the steps of one record need one order.
 
-A `@disposable` field under a condition needs no rule. A skipped step calls no function, so it has no cleanup, and a step that runs adds its cleanup as today. The arguments of an execution never change ([runtime/parameters.md](runtime/parameters.md), "A change of variables or context is a new load"), so a guard has one result for the life of an execution. No step is constructed or cleaned up because a condition changed.
+A `@disposable` field under a condition needs no rule. A skipped step calls no function, so it has no cleanup, and a step that runs adds its cleanup as today. The arguments of an execution never change ([runtime/parameters.md](../past/runtime/parameters.md), "A change of variables or context is a new load"), so a guard has one result for the life of an execution. No step is constructed or cleaned up because a condition changed.
 
 ## 8. What this needs from positional-arguments.md
 
