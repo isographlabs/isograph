@@ -310,12 +310,13 @@ describe('executeEntrypoint', () => {
       expect(value).toBe(record);
     });
 
-    test('a field receives its arguments with variables substituted', () => {
+    test('a field receives variables in argument order', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
           field: opaque('a', ({ parameters }) => parameters),
           args: [
+            { kind: 'Variable', index: 1 },
             { kind: 'Variable', index: 0 },
             { kind: 'Literal', value: 3 },
             { kind: 'Literal', value: 'text' },
@@ -323,13 +324,13 @@ describe('executeEntrypoint', () => {
               kind: 'Object',
               value: [['key', { kind: 'Variable', index: 0 }]],
             },
-            { kind: 'List', value: [{ kind: 'Variable', index: 0 }] },
+            { kind: 'List', value: [{ kind: 'Variable', index: 1 }] },
           ],
           data: null,
         },
       ];
-      const [value] = executeEntrypoint(plan, ['value'], null);
-      expect(value).toEqual(['value', 3, 'text', { key: 'value' }, ['value']]);
+      const [value] = executeEntrypoint(plan, ['a', 'b'], null);
+      expect(value).toEqual(['b', 'a', 3, 'text', { key: 'a' }, ['b']]);
     });
 
     test('a field of a step without arguments receives empty parameters', () => {
