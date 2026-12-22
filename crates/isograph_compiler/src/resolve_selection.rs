@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
+use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -42,6 +43,20 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
         return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
     };
     variants.wrap_ok()
+}
+
+pub(crate) fn wildcard_payload(
+    variants: &BTreeMap<VariantName, Option<()>>,
+    named: &BTreeSet<VariantName>,
+) -> Result<IsoType, VariantName> {
+    if let Some((unit, _)) = variants
+        .iter()
+        .find(|(name, payload)| payload.is_none() && !named.contains(*name))
+    {
+        return unit.dereference().wrap_err();
+    }
+    // A field's type arguments cannot name the payload of any wildcard.
+    IsoType::Parameter("the wildcard payload".intern().to()).wrap_ok()
 }
 
 pub(crate) fn resolve_variant<TProfile: CompilationProfile>(

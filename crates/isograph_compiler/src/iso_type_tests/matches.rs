@@ -111,3 +111,56 @@ fn a_broken_variant_name_prevents_coverage_checks_but_preserves_known_payloads()
         |(span, error)| span == "amount" && matches!(error, ValidationError::ParentMismatch(_))
     ));
 }
+
+#[test]
+fn a_wildcard_requires_a_field_declared_on_every_type() {
+    assert!(
+        errors(
+            "iso(`field<T> T.describe`)",
+            "Result<String, Number>",
+            "_ => { describe }"
+        )
+        .is_empty()
+    );
+    assert!(matches!(errors(
+        "iso(`field String.describe`) iso(`field Number.describe`)",
+        "Result<String, Number>",
+        "_ => { describe }",
+    ).as_slice(), [(name, ValidationError::ParentMismatch(_))] if name == "describe"));
+}
+
+#[test]
+fn an_explicit_unit_arm_leaves_only_payloads_for_the_wildcard() {
+    assert!(
+        errors(
+            "iso(`field<T> T.describe`)",
+            "Option<String>",
+            "None => {}, _ => { describe }",
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn wildcard_payloads_do_not_shadow_declared_parameters() {
+    let db = db_with_fixture(
+        "iso(`field<T> T.accept(value: T)`) \
+         iso(`field<T> T.wrap to Option<T>`) \
+         iso(`field<T> T.page<T1>(first: T, second: T1) { \
+            match wrap { None => {}, _ => { \
+              accept(first), match wrap { None => {}, _ => { accept(second) } } \
+            } } \
+         }`)",
+    );
+    let wrong_types = fixture_errors(db.reference())
+        .into_iter()
+        .filter_map(|(span, error)| match error {
+            ValidationError::VariableTypeMismatch(mismatch) => {
+                assert_ne!(mismatch.variable_type, mismatch.expected);
+                span.wrap_some()
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(wrong_types, ["first", "second"]);
+}

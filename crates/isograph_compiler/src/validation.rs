@@ -34,6 +34,7 @@ use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{field_header_check, field_parameters};
 use crate::resolve_selection::{
     entrypoint_resolution, enum_variants, field_key, resolve_selection, resolve_variant,
+    wildcard_payload,
 };
 use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, SourceIsoLiteralItem, entity_named,
@@ -655,12 +656,14 @@ fn validate_body<TProfile: CompilationProfile>(
             }
         }
     });
-    check_coverage(
+    if let Some((target, nested)) = check_coverage(
         arms.with_span(body.location),
         variants,
         seen.reference(),
         &mut |error| report(scope.site.diagnostic(error)),
-    );
+    ) {
+        validate_body(db, client, scope, target.reference(), nested, report);
+    }
 }
 
 fn validate_unit_arm(
@@ -673,12 +676,12 @@ fn validate_unit_arm(
     }
 }
 
-fn check_coverage(
-    arms: WithSpan<&MatchArms>,
+fn check_coverage<'a>(
+    arms: WithSpan<&'a MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
     seen: &BTreeSet<VariantName>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) {
+) -> Option<(IsoType, &'a WithSpan<SelectionBody>)> {
     let slots = arms.item.0.as_slice();
     let (prefix, last) = slots.split_at(slots.len().saturating_sub(1));
     let misplaced = items_that_parsed(prefix)
@@ -690,21 +693,28 @@ fn check_coverage(
     let wildcard = items_that_parsed(last)
         .find(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)));
     let MemberNames::Complete(names) = variants else {
-        return;
+        return None;
     };
     if slots.iter().any(|slot| slot.item.is_err()) {
-        return;
+        return None;
     }
-    let mut uncovered = names.iter().filter(|(variant, _)| !seen.contains(*variant));
-    if let Some(arm) = wildcard {
-        if let Ok(body) = arm.item.body.as_ref()
-            && let Some((variant, _)) = uncovered.find(|(_, payload)| payload.is_none())
-        {
-            validate_unit_arm(*variant, body, report);
+    let Some(arm) = wildcard else {
+        if misplaced != 0 {
+            return None;
         }
-    } else if misplaced == 0 {
-        uncovered.for_each(|(variant, _)| {
-            report(ValidationError::MissingMatchArm(*variant).with_span(arms.location));
-        });
-    }
+        names
+            .keys()
+            .filter(|name| !seen.contains(*name))
+            .for_each(|variant| {
+                report(ValidationError::MissingMatchArm(*variant).with_span(arms.location));
+            });
+        return None;
+    };
+    let body = arm.item.body.as_ref().ok()?;
+    let target = wildcard_payload(names, seen)
+        .inspect_err(|unit| {
+            validate_unit_arm(unit.dereference(), body, report);
+        })
+        .ok()?;
+    (target, body).wrap_some()
 }
