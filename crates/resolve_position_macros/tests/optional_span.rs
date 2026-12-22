@@ -32,7 +32,7 @@ fn a_none_location_is_not_entered() {
     ]);
     match container.resolve((), Span::new(1, 2)) {
         TestResolvedNode::Child(_) => {}
-        node => panic!("expected the spanned child, got {node:?}"),
+        node @ TestResolvedNode::Container(_) => panic!("expected the spanned child, got {node:?}"),
     }
 }
 
@@ -41,6 +41,6 @@ fn a_none_location_does_not_match_a_zero_width_position() {
     let container = Container(WithGenericLocation::new(Child, None).wrap_vec());
     match container.resolve((), Span::new(0, 0)) {
         TestResolvedNode::Container(_) => {}
-        node => panic!("expected the container, got {node:?}"),
+        node @ TestResolvedNode::Child(_) => panic!("expected the container, got {node:?}"),
     }
 }

@@ -103,7 +103,7 @@ fn leftover_parent_is_the_slot_path_through_from() {
             ExtraParent::SlotA(slot) => {
                 assert!(std::ptr::eq(slot.inner, list.0[0].item.reference()));
             }
-            parent => panic!("expected ExtraParent::SlotA, got {parent:?}"),
+            parent @ ExtraParent::SlotB(_) => panic!("expected ExtraParent::SlotA, got {parent:?}"),
         },
         node => panic!("expected Extra, got {node:?}"),
     }

@@ -2956,7 +2956,9 @@ mod tests {
                         span_of(text, "Owner").wrap_some(),
                     );
                 }
-                parent => panic!("expected a field parent, got {parent:?}"),
+                parent @ SelectableNameWrapperParent::EntrypointDeclaration(_) => {
+                    panic!("expected a field parent, got {parent:?}")
+                }
             },
             node => panic!("expected the field name leaf, got {node:?}"),
         }
@@ -2966,7 +2968,9 @@ mod tests {
                     annotation.parent,
                     crate::TypeAnnotationParent::SelectableDeclaration(_)
                 )),
-                parent => panic!("expected the field as type parent, got {parent:?}"),
+                parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+                    panic!("expected the field as type parent, got {parent:?}")
+                }
             },
             node => panic!("expected the type name leaf, got {node:?}"),
         }
@@ -2974,7 +2978,9 @@ mod tests {
             IsographResolutionNode::SelectionNameWrapper(name) => {
                 match name.parent.parent.parent.parent {
                     SelectionSetParent::SelectableDeclaration(_) => {}
-                    parent => panic!("expected the field at the top, got {parent:?}"),
+                    parent @ SelectionSetParent::Selection(_) => {
+                        panic!("expected the field at the top, got {parent:?}")
+                    }
                 }
             }
             node => panic!("expected the selection name leaf, got {node:?}"),
@@ -3053,14 +3059,18 @@ mod tests {
                 assert_eq!(name.parent.inner.name.location, span_of(text, "name"));
                 let object = match name.parent.parent.parent.parent {
                     SelectionSetParent::Selection(object) => object,
-                    parent => panic!("expected a nested-selection parent, got {parent:?}"),
+                    parent @ SelectionSetParent::SelectableDeclaration(_) => {
+                        panic!("expected a nested-selection parent, got {parent:?}")
+                    }
                 };
                 assert_eq!(object.inner.name.location, span_of(text, "pet"));
                 match object.parent.parent.parent {
                     SelectionSetParent::SelectableDeclaration(declaration) => {
                         assert_eq!(declaration.inner.name.location, span_of(text, "Foo"));
                     }
-                    parent => panic!("expected the declaration at the top, got {parent:?}"),
+                    parent @ SelectionSetParent::Selection(_) => {
+                        panic!("expected the declaration at the top, got {parent:?}")
+                    }
                 }
             }
             node => panic!("expected the selection name leaf, got {node:?}"),
@@ -3677,7 +3687,9 @@ mod tests {
                     };
                     assert_eq!(variable.inner.name.location, span_of(text, "pets"));
                 }
-                parent => panic!("expected the declared variable, got {parent:?}"),
+                parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+                    panic!("expected the declared variable, got {parent:?}")
+                }
             },
             node => panic!("expected the type name leaf, got {node:?}"),
         }
@@ -5202,7 +5214,9 @@ mod tests {
                     EntityNameWrapperParent::EntityDeclaration(declaration) => {
                         assert_eq!(declaration.inner.name.location, span_of(text, "Pet"));
                     }
-                    parent => panic!("expected an entity declaration parent, got {parent:?}"),
+                    parent @ EntityNameWrapperParent::TypeAnnotation(_) => {
+                        panic!("expected an entity declaration parent, got {parent:?}")
+                    }
                 }
             }
             node => panic!("expected the entity name leaf, got {node:?}"),
