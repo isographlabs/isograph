@@ -9,10 +9,15 @@ pub(crate) fn intern_block_string_value(interior: &str) -> DescriptionValue {
 }
 
 fn clean_block_string(source: &str) -> String {
-    let common_indent = get_common_indent(source);
+    let lines = source.lines().flat_map(|line| line.split('\r'));
+    let common_indent = lines
+        .clone()
+        .skip(1)
+        .filter_map(|line| line.find(is_not_whitespace))
+        .min()
+        .unwrap_or(0);
 
-    let mut formatted_lines = source
-        .lines()
+    let mut formatted_lines = lines
         .enumerate()
         .map(|(i, line)| {
             if i == 0 {
@@ -37,15 +42,6 @@ fn clean_block_string(source: &str) -> String {
     }
 
     formatted_lines.make_contiguous().join("\n")
-}
-
-fn get_common_indent(source: &str) -> usize {
-    source
-        .lines()
-        .skip(1)
-        .filter_map(|line| line.find(is_not_whitespace))
-        .min()
-        .unwrap_or(0)
 }
 
 fn line_is_whitespace(line: &str) -> bool {
