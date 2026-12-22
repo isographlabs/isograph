@@ -276,7 +276,10 @@ mod tests {
     use isograph_compiler::ClientId;
     use prelude::Postfix;
 
-    use super::{CompilerErrorReport, ProjectErrorsError, project_errors};
+    use super::{
+        CompilerErrorReport, ProjectErrorsError, compile, errors_response, project_errors,
+        watch_errors,
+    };
     use crate::effect::IsographEffect;
     use crate::event::{
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
@@ -394,14 +397,52 @@ mod tests {
     }
 
     #[test]
-    fn project_errors_read_disk_when_a_client_has_a_clean_buffer() {
+    fn watch_reports_disk_errors_while_a_one_shot_request_reads_the_clean_buffer() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/a.ts", BROKEN);
         let client = started(&mut state);
         state
             .db
             .set_editor_buffer(client, path("src/a.ts"), SOURCE_FILE, CLEAN.to_owned());
-        assert!(!errors(state.reference()).is_empty());
+        let initial = watch_errors(&mut state, client, serde_json::Value::Null)
+            .expect("the watch request has unit parameters and a config directory");
+        let disk = errors(state.reference());
+        assert!(!disk.is_empty());
+        assert_eq!(initial, serde_json::json!(disk));
+        assert!(
+            errors_response(state.db.reference(), client, ())
+                .expect("the config directory is set")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn only_the_subscriber_receives_one_notification_when_disk_errors_clear() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/a.ts", BROKEN);
+        let subscriber = started(&mut state);
+        started(&mut state);
+        watch_errors(&mut state, subscriber, serde_json::Value::Null)
+            .expect("the watch request has unit parameters and a config directory");
+        assert!(compile(&mut state).is_empty());
+
+        present(&mut state, "/tmp/proj/src/a.ts", CLEAN);
+        let effects = compile(&mut state);
+        let [IsographEffect::PublishDiagnostics(publish)] = effects.as_slice() else {
+            panic!("expected a single notification, got {effects:?}");
+        };
+        assert!(
+            publish.sender.same_channel(
+                state.live_sessions.0[subscriber.reference()]
+                    .sender
+                    .reference()
+            )
+        );
+        assert_eq!(publish.notifications.len(), 1);
+        let notification = publish.notifications[0].reference();
+        assert_eq!(notification.method, "isograph/errorsChanged");
+        assert_eq!(notification.params, serde_json::json!([]));
+        assert!(compile(&mut state).is_empty());
     }
 
     #[test]
