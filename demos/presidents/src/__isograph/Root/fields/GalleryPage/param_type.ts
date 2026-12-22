@@ -9,18 +9,17 @@ import type { Root__president__read } from '../../../Root/fields/president/outpu
 import type { Root } from '../../../types';
 import type { Root__GalleryPage__parameters } from './parameters_type';
 
+type Type0 = {
+  readonly asSome: ReturnType<
+    typeof Option__asSome$President__read<{
+      readonly Card: President__Card__output_type;
+    }>
+  >;
+};
 export type Root__GalleryPage__param = {
   readonly data: {
     readonly Stepper: Root__Stepper__output_type;
-    readonly predecessor: ReturnType<
-      typeof Root__neighbor__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly Card: President__Card__output_type;
-          }>
-        >;
-      }>
-    >;
+    readonly predecessor: ReturnType<typeof Root__neighbor__read<Type0>>;
     readonly president: ReturnType<
       typeof Root__president__read<{
         readonly asSome: ReturnType<
@@ -32,15 +31,7 @@ export type Root__GalleryPage__param = {
         >;
       }>
     >;
-    readonly successor: ReturnType<
-      typeof Root__neighbor__read<{
-        readonly asSome: ReturnType<
-          typeof Option__asSome$President__read<{
-            readonly Card: President__Card__output_type;
-          }>
-        >;
-      }>
-    >;
+    readonly successor: ReturnType<typeof Root__neighbor__read<Type0>>;
   };
   readonly parameters: Root__GalleryPage__parameters;
   readonly self: Root;

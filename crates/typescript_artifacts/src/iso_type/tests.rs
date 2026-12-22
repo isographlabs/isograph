@@ -12,12 +12,12 @@ use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
 use crate::swc;
 
 fn printed(item: TypeScriptItem) -> String {
-    let module = TypeScriptModule {
+    let mut module = TypeScriptModule {
         path: ArtifactPath::try_from("types.ts".to_owned()).expect("types.ts is a file name"),
         items: item.wrap_vec(),
-        imports: Vec::new(),
+        imports: crate::imports::ResolvedImports::default(),
     };
-    swc::print(module.reference())
+    swc::print(&mut module)
         .expect("the fixture is a valid module")
         .split_whitespace()
         .collect::<Vec<_>>()

@@ -1,5 +1,9 @@
 //! This is the only module that builds the swc AST and prints it.
 
+#[cfg(test)]
+mod tests;
+mod type_aliases;
+
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use intern::Lookup;
 use prelude::Postfix;
@@ -30,14 +34,23 @@ use crate::module::{
     TypeScriptType, TypedName,
 };
 
-pub(crate) fn print(module: &TypeScriptModule) -> DiagnosticResult<String> {
+pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
+    let mut body = module
+        .items
+        .iter()
+        .flat_map(module_item)
+        .collect::<Vec<_>>();
+    let aliases =
+        type_aliases::extract_shared_types(body.as_mut_slice(), &mut module.imports.names)?;
     let swc_module = Module {
         span: DUMMY_SP,
         body: module
             .imports
+            .statements
             .iter()
             .map(import)
-            .chain(module.items.iter().flat_map(module_item))
+            .chain(aliases)
+            .chain(body)
             .collect(),
         shebang: None,
     };

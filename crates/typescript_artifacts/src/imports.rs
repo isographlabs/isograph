@@ -24,6 +24,12 @@ use crate::names::{
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
 #[derive(Default)]
+pub(crate) struct ResolvedImports {
+    pub statements: Vec<Import>,
+    pub names: ModuleImports,
+}
+
+#[derive(Default)]
 pub(crate) struct ModuleImports {
     identifiers: BTreeMap<LocalName, Identifier>,
     occupied: BTreeMap<Identifier, usize>,
@@ -33,6 +39,7 @@ pub(crate) struct ModuleImports {
 pub(crate) enum LocalName {
     Import(ImportedName),
     Generated(&'static str),
+    LocalType(usize),
     Alias(EntityName),
     TypeParameter((TypeOwner, TypeParameterName)),
     UnusedParameter((SelectableKey, TypeParameterName)),
@@ -98,6 +105,7 @@ impl LocalName {
     fn preferred(self) -> Result<Identifier, IdentifierError> {
         match self {
             Self::Generated(name) => Identifier::try_from(name),
+            Self::LocalType(index) => Identifier::try_from(format!("Type{index}")),
             Self::Alias(name) if name.lookup() == "as" => Identifier::try_from("$as"),
             Self::Alias(name) | Self::Import(ImportedName::IsoTypeAlias(name)) => {
                 type_identifier(name.lookup())
@@ -393,13 +401,14 @@ impl ModuleImports {
         db: &IsographDb<TProfile>,
         client: ClientId,
         importer: &ArtifactPath,
-    ) -> DiagnosticResult<Vec<Import>>
+    ) -> DiagnosticResult<ResolvedImports>
     where
         TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
     {
-        self.identifiers
-            .into_iter()
-            .filter_map(|(name, local)| match name {
+        let statements = self
+            .identifiers
+            .iter()
+            .filter_map(|(&name, &local)| match name {
                 LocalName::Import(import) => {
                     imported_binding(db, client, importer, import, local).wrap_some()
                 }
@@ -445,8 +454,12 @@ impl ModuleImports {
                         from: from.clone(),
                     })
             })
-            .collect::<Vec<_>>()
-            .wrap_ok()
+            .collect();
+        ResolvedImports {
+            statements,
+            names: self,
+        }
+        .wrap_ok()
     }
 }
 
