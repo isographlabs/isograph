@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":{"end":{"character":63,"line":1},"start":{"character":59,"line":1}}}
+{"id":2,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"label","range":{"end":{"character":20,"line":0},"start":{"character":16,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"label","range":{"end":{"character":63,"line":1},"start":{"character":59,"line":1}}}]}}}
+{"id":3,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Author","range":{"end":{"character":13,"line":0},"start":{"character":7,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Author","range":{"end":{"character":57,"line":0},"start":{"character":51,"line":0}}},{"newText":"Author","range":{"end":{"character":56,"line":1},"start":{"character":50,"line":1}}}]}}}
+{"error":{"code":-32803,"message":"Renaming to `String` would conflict with another name in this scope."},"id":4,"jsonrpc":"2.0"}

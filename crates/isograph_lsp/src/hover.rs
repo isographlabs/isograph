@@ -6,8 +6,8 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileSpan,
-    IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
+    ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileOffset,
+    FileSpan, IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
     document_language, entity_named, entrypoint_hover, field_header, field_target,
     field_type_parameters, field_value_parameters, member_type, parse_error_in, selection_hover,
     target_detail_of_declaration, variable_for_path, variant_signature,
@@ -438,6 +438,15 @@ pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<(LiteralId, LiteralSpan)> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
+    iso_literal_at_file_offset(db, client, path, offset)
+}
+
+pub(crate) fn iso_literal_at_file_offset<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+    offset: FileOffset,
+) -> Option<(LiteralId, LiteralSpan)> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
     literals.iter().enumerate().find_map(|(index, literal)| {
         let character = offset

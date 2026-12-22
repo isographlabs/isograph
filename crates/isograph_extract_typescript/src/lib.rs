@@ -103,6 +103,12 @@ impl HostLanguage for TypeScriptHostLanguage {
         }
     }
 
+    fn selection_name_error(name: &str) -> Option<Self::Error> {
+        (name == "__proto__")
+            .to_option()
+            .map(|()| TypeScriptHostError::ReservedSelectionName)
+    }
+
     fn literal_errors(
         extraction: &IsoLiteralExtraction<Self>,
         parsed: &ParsedIsoLiteral,
@@ -168,8 +174,8 @@ impl HostLanguage for TypeScriptHostLanguage {
 fn validate_selections(set: &SelectionSet, report: &mut impl FnMut(TypeScriptHostError, Span)) {
     items_that_parsed(set.0.reference()).for_each(|selection| {
         let name = selection.item.response_name();
-        if name.item.0.lookup() == "__proto__" {
-            report(TypeScriptHostError::ReservedSelectionName, name.location);
+        if let Some(error) = TypeScriptHostLanguage::selection_name_error(name.item.0.lookup()) {
+            report(error, name.location);
         }
         if let Some(children) = selection.item.selection_set() {
             validate_selections(children.item.reference(), report);
