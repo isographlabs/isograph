@@ -30,11 +30,10 @@ pub enum WatchError {
     Watch(WatchRoot),
     #[error("could not start the notify watcher: {0}")]
     Notify(notify::Error),
-    #[error("invalid source_files glob {}: {}", .0.glob, .0.source)]
-    SourceFilesGlob(InvalidGlob),
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("invalid source_files glob {glob}: {source}")]
 pub struct InvalidGlob {
     pub glob: String,
     pub source: globset::Error,
@@ -119,18 +118,13 @@ pub fn start<TProfile: CompilationProfile>(
             })
         })?;
     let mut boot = Vec::new();
-    visit_dirs_skipping_isograph_from(
-        config_directory.reference(),
+    visit_source_paths(
+        config_path,
         config_directory.reference(),
         globs.reference(),
-        &mut |entry| {
-            let path = entry.path();
-            match categorize_file(path.reference(), globs.reference(), config_path) {
-                Some(ChangedFileKind::File) => {
-                    boot.push((SourceEventKind::CreateOrModify(path), ChangedFileKind::File));
-                }
-                Some(ChangedFileKind::Config | ChangedFileKind::Folder) | None => {}
-            }
+        |entry| match entry {
+            Ok(path) => boot.push((SourceEventKind::CreateOrModify(path), ChangedFileKind::File)),
+            Err(error) => warn!(%error, "walk"),
         },
     );
     info!(n = boot.len(), "scan finished");
@@ -184,9 +178,9 @@ impl ProjectGlobs {
     pub(crate) fn parse(
         source_files: &[String],
         output_directory: Option<&Path>,
-    ) -> Result<Self, WatchError> {
+    ) -> Result<Self, InvalidGlob> {
         ProjectGlobs {
-            source_files: Globs::parse(source_files).map_err(WatchError::SourceFilesGlob)?,
+            source_files: Globs::parse(source_files)?,
             artifact_folder: output_directory
                 .unwrap_or(Path::new(""))
                 .join(ISOGRAPH_FOLDER),
@@ -476,35 +470,45 @@ fn categorize_folder(
     }
 }
 
-fn visit_dirs_skipping_isograph_from(
+pub(crate) fn visit_source_paths(
+    config_path: &Path,
+    directory: &Path,
+    globs: &ProjectGlobs,
+    mut visit: impl FnMut(Result<PathBuf, ReadFileError>),
+) {
+    visit_files(directory, directory, globs, &mut |result| {
+        let path = match result {
+            Ok(entry) => entry.path(),
+            Err(error) => return visit(error.wrap_err()),
+        };
+        if let Some(ChangedFileKind::File) = categorize_file(path.reference(), globs, config_path) {
+            visit(path.wrap_ok());
+        }
+    });
+}
+
+fn visit_files(
     dir: &Path,
     config_directory: &Path,
     globs: &ProjectGlobs,
-    cb: &mut dyn FnMut(&std::fs::DirEntry),
+    visit: &mut dyn FnMut(Result<std::fs::DirEntry, ReadFileError>),
 ) {
-    std::fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(|entry| {
-                    entry
-                        .inspect_err(|error| warn!(%error, path = %dir.display(), "walk"))
-                        .ok()
-                })
-                .for_each(|entry| {
-                    let path = entry.path();
-                    if !path.is_dir() {
-                        cb(entry.reference());
-                    } else if !globs.is_in_artifact_folder(path.reference(), config_directory) {
-                        visit_dirs_skipping_isograph_from(
-                            path.reference(),
-                            config_directory,
-                            globs,
-                            cb,
-                        );
-                    }
-                })
-        })
-        .unwrap_or_else(|error| warn!(%error, path = %dir.display(), "walk"));
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => return visit(read_file_error(dir, error).wrap_err()),
+    };
+    entries.for_each(|entry| {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => return visit(read_file_error(dir, error).wrap_err()),
+        };
+        let path = entry.path();
+        if !path.is_dir() {
+            visit(entry.wrap_ok());
+        } else if !globs.is_in_artifact_folder(path.reference(), config_directory) {
+            visit_files(path.reference(), config_directory, globs, visit);
+        }
+    });
 }
 
 fn scan_folder<TProfile: CompilationProfile>(
@@ -513,8 +517,11 @@ fn scan_folder<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     folder: &Path,
 ) {
-    visit_dirs_skipping_isograph_from(folder, config_directory, globs, &mut |entry| {
-        post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference());
+    visit_files(folder, config_directory, globs, &mut |entry| match entry {
+        Ok(entry) => {
+            post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference())
+        }
+        Err(error) => warn!(%error, "walk"),
     });
 }
 
@@ -542,7 +549,7 @@ fn post_file<TProfile: CompilationProfile>(
 }
 
 #[derive(Debug, thiserror::Error)]
-enum ReadFileError {
+pub(crate) enum ReadFileError {
     #[error("{} does not exist", .0.display())]
     NotFound(PathBuf),
     #[error("{0}")]
@@ -553,7 +560,7 @@ enum ReadFileError {
 /// exists at the path.
 #[derive(Debug, thiserror::Error)]
 #[error("could not read {}: {error}", .path.display())]
-struct UnreadableFileError {
+pub(crate) struct UnreadableFileError {
     path: PathBuf,
     error: std::io::Error,
 }
@@ -577,7 +584,7 @@ fn warn_unreadable(error: UnreadableFileError) {
 }
 
 /// Returns `None` when `path` is not a source file.
-fn read_source_file<TProfile: CompilationProfile>(
+pub(crate) fn read_source_file<TProfile: CompilationProfile>(
     config_directory: &Path,
     globs: &ProjectGlobs,
     path: &Path,
