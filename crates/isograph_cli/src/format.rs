@@ -1,5 +1,5 @@
 use std::borrow::Borrow;
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -11,7 +11,6 @@ use isograph_parser::{
     LineEnding, ParsedIsoLiteral, format_recorded, line_width, parse_iso_literal,
 };
 use prelude::Postfix;
-use tempfile::NamedTempFile;
 
 use crate::ConfigFlag;
 use crate::discover::{self, DiscoverError};
@@ -198,14 +197,7 @@ fn leading_indent(line: &str) -> &str {
 }
 
 fn write_file(path: &Path, original: &str, formatted: &str) -> io::Result<()> {
-    let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let permissions = path.metadata()?.permissions();
-    if permissions.readonly() {
-        return io::ErrorKind::PermissionDenied.to::<io::Error>().wrap_err();
-    }
-    let mut temp = NamedTempFile::new_in(directory)?;
-    temp.write_all(formatted.as_bytes())?;
-    temp.as_file().set_permissions(permissions)?;
+    let temp = crate::write_file::stage_file(path, formatted)?;
     if std::fs::read_to_string(path)? != original {
         return io::Error::other("the file changed during formatting").wrap_err();
     }

@@ -109,7 +109,8 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
                 })
             })?;
         }
-        std::fs::write(file.reference(), text)
+        crate::write_file::stage_file(file.reference(), text)
+            .and_then(|temp| temp.persist(file.reference()).map_err(io::Error::from))
             .map_err(|source| WriteArtifactsError::Write(PathError { path: file, source }))
     })
 }
