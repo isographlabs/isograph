@@ -405,7 +405,7 @@ pub(crate) fn resolved_position_at_lsp_position<'db, TProfile: CompilationProfil
     (literal_id, resolve_offset(parsed, cursor.0)?, cursor).wrap_some()
 }
 
-fn ast_at_lsp_position<TProfile: CompilationProfile>(
+pub(crate) fn ast_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
