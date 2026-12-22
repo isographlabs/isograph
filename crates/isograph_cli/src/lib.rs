@@ -13,6 +13,7 @@ mod daemon;
 mod diagnostics;
 mod discover;
 mod effect;
+mod errors;
 mod event;
 mod format;
 mod lsp_client;
@@ -49,6 +50,7 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
                 freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches.reference())
             }
         },
+        Some(CliVerb::Errors(args)) => errors::run(args.reference()),
         Some(CliVerb::Format(args)) => format::run::<TProfile>(args),
         Some(CliVerb::Send(args)) => send::run(args.reference()),
         Some(CliVerb::ConfigPath(id)) => config_path::run(id.reference()),
@@ -71,6 +73,9 @@ struct Cli<TProfile: CompilationProfile> {
 enum CliVerb<TProfile: CompilationProfile> {
     #[command(flatten)]
     Lifecycle(freddie_cli::Verb<Isograph<TProfile>>),
+
+    /// Print compiler errors for files on disk. Starts the daemon if needed.
+    Errors(errors::ErrorsArgs),
 
     /// Format iso literals in configured source files on disk.
     Format(format::FormatArgs),
