@@ -11,7 +11,6 @@ pub enum NonBracketTokenKind {
     ErrorUnterminatedBlockString,
     At,
     Colon,
-    EndOfFile,
     Identifier,
     NumberLiteral,
     LineBreak,
@@ -104,9 +103,6 @@ impl From<IsographLangTokenKind> for SplitToken {
             }
             IsographLangTokenKind::At => SplitToken::NonBracket(NonBracketTokenKind::At),
             IsographLangTokenKind::Colon => SplitToken::NonBracket(NonBracketTokenKind::Colon),
-            IsographLangTokenKind::EndOfFile => {
-                SplitToken::NonBracket(NonBracketTokenKind::EndOfFile)
-            }
             IsographLangTokenKind::Identifier => {
                 SplitToken::NonBracket(NonBracketTokenKind::Identifier)
             }
@@ -152,7 +148,6 @@ impl From<NonBracketTokenKind> for IsographLangTokenKind {
             }
             NonBracketTokenKind::At => IsographLangTokenKind::At,
             NonBracketTokenKind::Colon => IsographLangTokenKind::Colon,
-            NonBracketTokenKind::EndOfFile => IsographLangTokenKind::EndOfFile,
             NonBracketTokenKind::Identifier => IsographLangTokenKind::Identifier,
             NonBracketTokenKind::NumberLiteral => IsographLangTokenKind::NumberLiteral,
             NonBracketTokenKind::LineBreak => IsographLangTokenKind::LineBreak,

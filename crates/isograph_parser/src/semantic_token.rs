@@ -104,9 +104,7 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
             | NonBracketTokenKind::ErrorNumberLiteralTrailingInvalid
             | NonBracketTokenKind::ErrorFloatLiteralMissingZero,
         ) => IsographSemanticToken::Error.wrap_some(),
-        SplitToken::NonBracket(NonBracketTokenKind::LineBreak | NonBracketTokenKind::EndOfFile) => {
-            None
-        }
+        SplitToken::NonBracket(NonBracketTokenKind::LineBreak) => None,
         SplitToken::NonBracket(
             NonBracketTokenKind::At
             | NonBracketTokenKind::Colon

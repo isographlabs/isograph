@@ -38,8 +38,6 @@ pub enum IsographLangTokenKind {
     #[token(":")]
     #[display("colon (':')")]
     Colon,
-    #[display("end of file")]
-    EndOfFile,
 
     #[regex("[a-zA-Z_][a-zA-Z0-9_]*")]
     #[display("identifier (e.g. 'x' or 'Foo')")]
