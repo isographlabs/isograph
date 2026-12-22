@@ -11,7 +11,29 @@ The [pagination prototype](pagination-prototype.md) appends a page after the fie
 - `mapCell(cell, project)` exposes a read-only view. It subscribes to the source and computes the projection when a reader asks for it. The prototype reuses the last result while the source compares equal with `===`. Mutating an array in place would leave a cached projection stale.
 - `useCell(cell)` reads the snapshot during render and subscribes through React. The component keeps reading the same cell as pages arrive.
 
-The [photo review field](mutable-state.md) exposes a getter and setter directly. An app could use a cell internally to hold the decision. The field would still decide which writes to accept and whether to skip an unchanged decision.
+## How can a field keep its own value in memory?
+
+The core package can provide `createValue(initial)` for an edit that lasts until the field is disposed. The [persistent review](mutable-state.md) uses the same interface and reads from local storage instead.
+
+```ts
+// from src/value.ts
+export function createValue<T>(initial: T): Value<T> {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    set(next) {
+      if (Object.is(current, next)) return;
+      current = next;
+      listeners.forEach(notify => notify());
+    },
+    subscribe(notify) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+  };
+}
+```
 
 ## What does the prototype implement?
 

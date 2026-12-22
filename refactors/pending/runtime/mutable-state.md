@@ -2,7 +2,7 @@
 
 ## What does the user write?
 
-The preview and thumbnail both select `Photo.review`. Each component calls `useValue(review)` during render. The preview's click handler calls `review.set('keep')`, and both components update. Outside React, `review.get()` reads the decision.
+A component selects `Photo.review`, reads `useValue(review)` during render and calls `review.set('keep')` on click. Outside React, `review.get()` reads the decision.
 
 ```ts
 // from src/review.ts
@@ -15,11 +15,11 @@ export const review = iso(`field Photo.review`)(
 
 ## What does Isograph do?
 
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. In i2 the [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L208-L316) constructs `Photo.review` once per photo record and passes the result to both readers. A change takes effect immediately. The setter notifies subscribers synchronously. React reads the value again without rerunning the field.
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. In i2 the [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L208-L316) constructs `Photo.review` once per photo record and passes the result to both readers. When the source signals a change, React reads the value again without rerunning the field.
 
 ## What needs to be implemented?
 
-The core package needs `Value<T>` and `createValue(initial)` for in-memory edits. Until the value changes, repeated calls to `get()` must return [the same value under `Object.is`](https://react.dev/reference/react/useSyncExternalStore). An object update replaces the object.
+The core package defines `Value<T>`. Until the value changes, repeated calls to `get()` must return [the same value under `Object.is`](https://react.dev/reference/react/useSyncExternalStore). An object update replaces the object.
 
 ```ts
 // from src/value.ts
@@ -28,23 +28,6 @@ export type Value<T> = {
   readonly set: (next: T) => void;
   readonly subscribe: (notify: () => void) => () => void;
 };
-
-export function createValue<T>(initial: T): Value<T> {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  return {
-    get: () => current,
-    set(next) {
-      if (Object.is(current, next)) return;
-      current = next;
-      listeners.forEach(notify => notify());
-    },
-    subscribe(notify) {
-      listeners.add(notify);
-      return () => { listeners.delete(notify); };
-    },
-  };
-}
 ```
 
 The React package needs one hook. React unsubscribes when the component unmounts or switches to another value.
@@ -63,9 +46,9 @@ Once Isograph uses [Pico](../../../libs/pico-js/docs/contracts.md#L40-L49), a co
 
 ## How does the app implement a persistent value?
 
-An in-memory field can return `createValue<Decision>('unreviewed')` and start over on the next construction. The app's `createReview` reads every decision directly from local storage, so the decision survives a reload.
+Local storage owns the decision. `get` reads it, `set` writes it and the browser’s `storage` event calls the subscribers. One disposable `Album.storage` owns the listener and shares it across all reviews in the album.
 
-One album entrypoint owns `Album.storage`. Each photo receives that same object as `self.storage`. Two reviews with the same photo ID share notifications even if Isograph constructs them separately. The browser sends [storage events](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event) to other tabs. In the writing tab, all edits must go through `review.set` so readers hear about them.
+The [browser excludes the window that wrote the value](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event). Other tabs update automatically. In the writing window, `get()` reads the new value immediately, but the write alone triggers no render.
 
 ```ts
 // from src/storage.ts
@@ -96,9 +79,7 @@ export const storage = iso(`field Album.storage @disposable`)(() => {
     return {
       get,
       set(next) {
-        if (get() === next) return;
         localStorage.setItem(key, next);
-        notify(key);
       },
       subscribe(read) {
         const group = listeners.get(key) ?? new Set<() => void>();
