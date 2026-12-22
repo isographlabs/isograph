@@ -4,7 +4,7 @@ use iso_types::TypeArgumentCountError;
 use prelude::Postfix;
 
 use super::{db_with_fixture, fixture_errors, fixture_path};
-use crate::test_profile::CLIENT;
+use crate::test_profile::{CLIENT, db_with};
 use crate::{
     FileSpan, WithFileSpan, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file,
 };
@@ -21,6 +21,53 @@ fn unknown(text: &str) -> ValidationError {
 
 fn invalid(text: &str) -> ValidationError {
     ValidationError::InvalidDeclaration(name(text))
+}
+
+#[test]
+fn type_and_variant_names_must_start_with_an_uppercase_letter() {
+    use ValidationError::{EntityNameInitial, VariantNameInitial};
+
+    let db = db_with_fixture(
+        "iso(`entity person`) iso(`struct _Id(String)`) iso(`enum status { _, ready, Done }`)",
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        vec![
+            ("person".to_owned(), EntityNameInitial(name("person"))),
+            ("_Id".to_owned(), EntityNameInitial(name("_Id"))),
+            ("status".to_owned(), EntityNameInitial(name("status"))),
+            ("_".to_owned(), VariantNameInitial("_".intern().to())),
+            (
+                "ready".to_owned(),
+                VariantNameInitial("ready".intern().to())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
+    let path = "src/types.iso".intern().to();
+    let text = "enum Status { Broken extra, _ }";
+    let db = db_with(&[("src/types.iso", text)]);
+    let errors = iso_literal_validation_errors_in_file(db.reference(), CLIENT, path)
+        .as_ref()
+        .expect("the fixture includes src/types.iso");
+    assert!(matches!(errors.as_slice(), [error]
+        if error.item == ValidationError::VariantNameInitial("_".intern().to())
+            && &text[error.location.0.as_usize_range()] == "_"));
+}
+
+#[test]
+fn lowercase_and_underscore_initials_remain_valid_outside_type_and_variant_names() {
+    let db = db_with_fixture(
+        "iso(`struct Box<t> { _value: t }`) iso(`field String._format(value: Number)`) \
+         iso(`field String.label(_n: Number) { _result: _format(_n) }`)",
+    );
+    assert_eq!(
+        crate::compiler_errors_in_file(db.reference(), CLIENT, fixture_path()).as_deref(),
+        [].as_slice().wrap_some(),
+    );
 }
 
 #[test]
