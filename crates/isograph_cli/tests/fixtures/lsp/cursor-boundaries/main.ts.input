@@ -1,0 +1,8 @@
+const marker = "𐐀"; iso(`struct Photo { title: String, id: Number }`);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":41}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":41},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":54}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":54},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":6}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":6},"context":{"includeDeclaration":true}}}
