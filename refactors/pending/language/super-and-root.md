@@ -1,6 +1,6 @@
 # Selecting fields on an enclosing record
 
-[Upstream looks up a field on the current record and writes its result under an alias](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L177-L213). I propose two ways to change the record where lookup starts. Both return an object containing just the selected fields.
+[Upstream looks up a field on the current record and writes its result under an alias](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L177-L213). I propose one rule for `$super` and `$root`. Each chooses an enclosing record and returns an object containing only the fields selected on it.
 
 ```text
 // from src/Library.tsx
@@ -17,7 +17,7 @@ field Library.Page {
 
 Suppose `Library.album` points to an `Album`, `Album.cover` points to a `Photo`, and both use direct readers. The component reads `data.album.cover.caption` from the photo, `data.album.cover.collection.title` from the album and `data.album.cover.site.language` from the library.
 
-The author can already select `title` beside `cover` and `language` beside `album`. The reason to select upward is to hand a component just `data.album.cover` with everything it needs.
+The author can already select `title` beside `cover` and `language` beside `album`. Selecting upward lets the page pass just `data.album.cover` to a component that needs all three values.
 
 ## Which names can collide?
 
@@ -31,7 +31,7 @@ collection: $super { title }
 site: $root { language }
 ```
 
-- `super` and `root` always select ordinary fields on `Photo`. Only `$super` and `$root` change records. They take braces and never expose a raw record.
+- `super` and `root` always select ordinary fields on `Photo`. `$super` and `$root` require braces and never expose a raw record. A future [dotted selection](dotted-selections.md) such as `super.title` would still call the field named `super`.
 - Without an alias, `$root { language }` produces a property called `root`. Selecting `root` alongside it produces the [ordinary duplicate alias error](../../../docs-website/docs/design-docs/mental-model.md#selectionset). An alias such as `site` resolves the collision. Writing `root: $super { title }` is legal if the result key `root` is free.
 - Names inside the braces resolve as fields on the chosen record. If the album also selects `heading: title`, the photo still writes `$super { title }`. The [field argument proposal](field-arguments.md#can-an-argument-use-a-sibling-result) uses `%` to refer to a reader alias.
 
@@ -42,14 +42,14 @@ site: $root { language }
 - `$super` goes up one record in the current declaration. Inside `cover`, it selects on the album. Inside `album`, it selects on the library. At the outermost level the compiler reports that there is no enclosing record.
 - `$root` goes to the first record in the same declaration. Inside `Library.Page` it always means the library. Inside a separately declared `Photo.Card` it means the photo, even when `Page` selects `Card`. An [entrypoint](../../../docs-website/docs/design-docs/mental-model.md#entrypoint) can start on any type. Using its record would make the type of `Card` depend on its callers.
 - Inside `$super { … }` lookup resumes at the chosen record. In the example, `$super { $super { language } }` reaches the library. Aliases and braces alone introduce no records.
-- Inside a [match arm](match.md), `$super` returns to the record that selected the matched field. In `field Album.Card { match cover { Some => { $super { title } }, None => {} } }`, the parent of the photo is the album. The enum contributes no fields.
+- Inside a [match arm](match.md), `$super` returns to the record that selected the matched field. If `Album.thumbnail` points to `Option<Photo>`, the parent of the photo is the album. The enum contributes no fields.
 - Completion and hover use the chosen record’s substituted type. Go-to-definition on `$super` visits the selection that introduced the enclosing record, or the declaration’s parent type if that record is the root. On `$root` it visits that parent type. Renaming an ordinary field called `root` leaves `$root` alone.
 
 ## When do fields run?
 
 [Upstream reads from a store](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L147-L166). In i2, a field can start work during construction. I propose treating a selection on an ancestor as a dependency of the step that enters the child.
 
-The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L322) schedules `Library.language` before `Library.album`, and `Album.title` before `Album.cover`. An ordinary selection of the same field with the same arguments on that record shares the construction. The compiler passes only the needed results down by index. A nested plan keeps the indices, and each execution supplies its own values. The [reader](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) keeps the enclosing field’s wrapper. The ancestor owns cleanup and releases the child first.
+The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L322) schedules `Library.language` before `Library.album`, and `Album.title` before `Album.cover`. An ordinary selection of the same field with the same arguments on that record shares the construction. The compiler resolves both references before merging readers. It passes the requested results down by index, without adding properties to the outer reader. A nested plan keeps the indices, and each execution supplies its own values. The [reader](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) keeps the enclosing field’s wrapper. The ancestor owns cleanup and releases the child first.
 
 This means `title` runs even if `cover` never supplies a photo. That is the cost of requesting an album field. An author who needs a request to start only when a photo arrives should put that request on the photo.
 
@@ -59,4 +59,19 @@ The compiler checks for cycles after merging selections. In `cover { $super { co
 
 A match promises to run only the chosen arm. Suppose the page always selects `viewer { name }` and only `Some` requests `$root { viewer { history } }`. Merging both requests eagerly could load the history for `None`. Waiting until `Some` runs would require extending the viewer’s [already constructed selection set](../../../libs/isograph-runtime/src/executionPlan.ts#L125-L145).
 
-For v0 I would let an arm reuse an ancestor result already requested outside the match in the same declaration. The compiler would reject a new dependency across that boundary and point to the selection that would run early. In the album example the author would select `title` alongside `match cover` to make the unconditional read explicit. A separate [loadable execution](loadable.md#L13-L18) has its own cleanup. Borrowing results across that boundary would require a lifetime rule before we could support it.
+For v0 I would allow a reference across an arm boundary only when the same declaration already requests that exact result unconditionally on the ancestor. The field, arguments and nested selection must agree. The outer alias is irrelevant.
+
+```text
+// from src/Album.tsx
+field Album.Card {
+  heading: title
+  match thumbnail {
+    Some => { caption, album: $super { title } }
+    None => {}
+  }
+}
+```
+
+Removing `heading: title` would produce an error at the inner `title`. Adding a different reader that selects `title` cannot change whether `Card` compiles.
+
+A separate [loadable execution](loadable.md#L13-L18) has its own cleanup. Borrowing results across that boundary would require a lifetime rule before we could support it.
