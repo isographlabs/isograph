@@ -75,7 +75,7 @@ pub use resolve_selection::{
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
     EntityKeyword, EntityMember, LiteralContextOf, MemberName, MemberType, Selectable,
-    SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
+    SelectableKind, declared_field_keys, embedded_entity_names, entity_definitions,
     entity_literal_context, entity_named, entity_names, entrypoint_keys, member_definitions,
     member_type, named_type_head, selectable_definitions, selectable_kind, selectable_named,
     selectables_for_entity, selectables_for_record, variant_signature,

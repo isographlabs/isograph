@@ -5,8 +5,8 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
 use iso_types::{EntityType, IsoType, type_arguments_text};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, EntrypointKey, HostLanguage,
-    IsographDb, SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names,
-    declared_field_keys, entrypoint_keys, field_directive_set, field_header, field_target,
+    IsographDb, SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys,
+    embedded_entity_names, entrypoint_keys, field_directive_set, field_header, field_target,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -39,9 +39,7 @@ where
     printed(iso_module(db, client)?)
 }
 
-/// The module `iso.ts` declares one overload of `iso` for each `entity`
-/// literal, `field` literal and entrypoint, followed by an implementation that
-/// throws.
+/// Each embedded declaration has an overload of `iso`.
 pub(crate) fn iso_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -53,7 +51,7 @@ where
     let iso = imports.identifier(LocalName::Generated(ISO))?;
     let implementation_parameter = imports.identifier(LocalName::Generated("_literal"))?;
     let error = imports.identifier(LocalName::Generated("Error"))?;
-    let entities = declared_entity_names(db, client);
+    let entities = embedded_entity_names(db, client);
     let mut overloads = declared_field_keys(db, client)
         .checked()?
         .iter()
@@ -70,7 +68,7 @@ where
                 type_params,
                 directives.dereference(),
                 target.as_ref(),
-                entities.reference(),
+                entities,
                 &mut imports,
             )?;
             Overload { literal, returns }.wrap_ok()

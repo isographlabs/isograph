@@ -507,18 +507,20 @@ fn field_names<TProfile: CompilationProfile>(
 }
 
 #[memo]
-pub fn declared_entity_names<TProfile: CompilationProfile>(
+pub fn embedded_entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<EntityName, EntityKeyword> {
     let mut names = BTreeMap::new();
-    source_iso_literal_items(db, client).for_each(|source| {
-        if let IsoLiteralItem::Entity(declaration) = source.item {
-            names
-                .entry(declaration.name.item.0)
-                .or_insert_with(|| keyword_of(declaration));
-        }
-    });
+    source_iso_literal_items(db, client)
+        .filter(|source| source.extraction.context.is_some())
+        .for_each(|source| {
+            if let IsoLiteralItem::Entity(declaration) = source.item {
+                names
+                    .entry(declaration.name.item.0)
+                    .or_insert_with(|| keyword_of(declaration));
+            }
+        });
     names
 }
 
@@ -530,7 +532,12 @@ pub fn entity_names<TProfile: CompilationProfile>(
     BUILT_INS
         .iter()
         .map(|entry| entry.name)
-        .chain(declared_entity_names(db, client).keys().copied())
+        .chain(source_iso_literal_items(db, client).filter_map(|source| {
+            let IsoLiteralItem::Entity(declaration) = source.item else {
+                return None;
+            };
+            declaration.name.item.0.wrap_some()
+        }))
         .collect()
 }
 
@@ -869,7 +876,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        EntityKeyword, SelectableKind, declared_entity_names, declared_field_keys,
+        EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
         entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, entrypoint, key};
@@ -1035,7 +1042,7 @@ mod tests {
     #[test]
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
-        let entities = declared_entity_names(db.reference(), CLIENT);
+        let entities = embedded_entity_names(db.reference(), CLIENT);
         for entity in ["Query", "President", "Int", "Name"] {
             assert!(
                 entities.contains_key(entity.intern().to::<EntityName>().reference()),
@@ -1084,7 +1091,7 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            declared_entity_names(db.reference(), CLIENT),
+            embedded_entity_names(db.reference(), CLIENT),
             &BTreeMap::from([
                 ("Query".intern().to::<EntityName>(), EntityKeyword::Entity),
                 ("User".intern().to::<EntityName>(), EntityKeyword::Entity),
@@ -1102,7 +1109,7 @@ mod tests {
     fn an_empty_project_has_three_empty_sets() {
         let db = db_with(&[]);
         assert_eq!(
-            declared_entity_names(db.reference(), CLIENT),
+            embedded_entity_names(db.reference(), CLIENT),
             &BTreeMap::new()
         );
         assert_eq!(
