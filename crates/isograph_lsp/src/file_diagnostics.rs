@@ -19,16 +19,22 @@ pub struct FileDiagnostic {
     related_definition: Option<DefinitionLocation>,
 }
 
+pub(crate) fn diagnostic(range: lsp_types::Range, message: String) -> lsp_types::Diagnostic {
+    lsp_types::Diagnostic {
+        range,
+        severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
+        source: DIAGNOSTIC_SOURCE.to_owned().wrap_some(),
+        message,
+        ..Default::default()
+    }
+}
+
 impl FileDiagnostic {
     pub fn into_lsp(
         self,
         location: impl FnOnce(DefinitionLocation) -> Option<lsp_types::Location>,
     ) -> lsp_types::Diagnostic {
         lsp_types::Diagnostic {
-            range: self.range,
-            severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
-            source: DIAGNOSTIC_SOURCE.to_owned().wrap_some(),
-            message: self.message,
             related_information: self.related_definition.and_then(location).map(|location| {
                 lsp_types::DiagnosticRelatedInformation {
                     location,
@@ -36,7 +42,7 @@ impl FileDiagnostic {
                 }
                 .wrap_vec()
             }),
-            ..Default::default()
+            ..diagnostic(self.range, self.message)
         }
     }
 }

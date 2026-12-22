@@ -1,3 +1,4 @@
+mod code_action;
 mod completion;
 mod definition;
 mod document_highlight;
@@ -16,6 +17,7 @@ mod semantic_tokens;
 #[cfg(test)]
 mod test_profile;
 
+pub use code_action::code_actions_for_range;
 pub use completion::completion_at_lsp_position;
 pub use definition::definition_at_lsp_position;
 pub use document_highlight::{TokenUnderCursor, token_range_at_lsp_position};

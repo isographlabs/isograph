@@ -11,7 +11,10 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::host_language::{CompilationProfile, HostLanguage, IsoLiteralExtraction, IsoSourceKind};
-use crate::{ClientId, IsographDb, LiteralSpan, WithFileSpan, file_contents};
+use crate::{
+    ClientId, DocumentLanguage, FileSpan, IsographDb, LiteralSpan, WithFileSpan, document_language,
+    file_contents,
+};
 
 #[memo]
 pub fn parsed_iso_literal<TProfile: CompilationProfile>(
@@ -42,6 +45,34 @@ pub fn extract_iso_literals<TProfile: CompilationProfile>(
             .collect(),
     }
     .wrap_some()
+}
+
+#[memo]
+pub fn editable_calls<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<Vec<FileSpan>> {
+    if matches!(
+        document_language(db, client, path),
+        DocumentLanguage::Markdown
+    ) {
+        return Vec::new().wrap_some();
+    }
+    let file = Path::new(path.lookup());
+    match IsoSourceKind::of_path(file) {
+        IsoSourceKind::Standalone => extract_iso_literals(db, client, path)
+            .as_ref()?
+            .iter()
+            .map(|literal| literal.span())
+            .collect::<Vec<_>>()
+            .wrap_some(),
+        IsoSourceKind::Embedded => TProfile::HostLanguage::extract_iso_literals_for_formatting(
+            file,
+            file_contents(db, client, path).as_deref()?,
+        )
+        .ok(),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
