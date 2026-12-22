@@ -184,9 +184,9 @@ fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = Doc
             .wrap_some(),
             Vec::new(),
         ),
-        FencedCodeBlockLanguage::TypeScript(_) => (
+        FencedCodeBlockLanguage::TypeScript(path) => (
             None,
-            TypeScriptHostLanguage::extract_iso_literals_from_text(block.content),
+            TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new(path), block.content),
         ),
     };
     whole_content

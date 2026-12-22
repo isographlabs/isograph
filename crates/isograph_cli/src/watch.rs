@@ -703,7 +703,10 @@ mod tests {
         type Error = InHostError;
         type LiteralContext = ();
 
-        fn extract_iso_literals_from_text(_contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
+        fn extract_iso_literals_from_text(
+            _path: &Path,
+            _contents: &str,
+        ) -> Vec<IsoLiteralExtraction<Self>> {
             Vec::new()
         }
 

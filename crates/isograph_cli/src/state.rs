@@ -2303,7 +2303,7 @@ mod tests {
         }
     }
 
-    const PET_MULTILINE: &str = "const iso: any = null;\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(123, qux)\n    {\n        id\n    }\n`);\n";
+    const PET_MULTILINE: &str = "import { iso } from '@iso';\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(123, qux)\n    {\n        id\n    }\n`);\n";
     const PET_ONE_LINE: &str =
         "export const fullName = iso(`field Pet.fullName @foo(123, qux) { id, name }`);\n";
 

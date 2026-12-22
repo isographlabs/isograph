@@ -23,7 +23,10 @@ impl HostLanguage for TestHostLanguage {
     type LiteralContext = ();
 
     /// Extracts the text between each `` iso(` `` and the next `` ` ``.
-    fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
+    fn extract_iso_literals_from_text(
+        _path: &Path,
+        contents: &str,
+    ) -> Vec<IsoLiteralExtraction<Self>> {
         const OPEN: &str = "iso(`";
         contents
             .match_indices(OPEN)
@@ -41,10 +44,10 @@ impl HostLanguage for TestHostLanguage {
     }
 
     fn extract_iso_literals_for_formatting(
-        _path: &Path,
+        path: &Path,
         contents: &str,
     ) -> DiagnosticResult<Vec<crate::FileSpan>> {
-        Self::extract_iso_literals_from_text(contents)
+        Self::extract_iso_literals_from_text(path, contents)
             .iter()
             .map(IsoLiteralExtraction::span)
             .collect::<Vec<_>>()

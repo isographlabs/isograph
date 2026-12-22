@@ -79,7 +79,10 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     type Error: std::fmt::Display + std::error::Error + Clone + PartialEq + Eq + 'static;
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
 
-    fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>>;
+    fn extract_iso_literals_from_text(
+        path: &Path,
+        contents: &str,
+    ) -> Vec<IsoLiteralExtraction<Self>>;
 
     /// Non-overlapping literal interiors in source order, safe to replace.
     fn extract_iso_literals_for_formatting(

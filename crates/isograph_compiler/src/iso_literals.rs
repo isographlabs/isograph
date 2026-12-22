@@ -28,8 +28,11 @@ pub fn extract_iso_literals<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<IsoLiteralExtraction<TProfile::HostLanguage>>> {
     let contents = file_contents(db, client, path).as_ref()?;
-    match IsoSourceKind::of_path(Path::new(path.lookup())) {
-        IsoSourceKind::Embedded => TProfile::HostLanguage::extract_iso_literals_from_text(contents),
+    let path = Path::new(path.lookup());
+    match IsoSourceKind::of_path(path) {
+        IsoSourceKind::Embedded => {
+            TProfile::HostLanguage::extract_iso_literals_from_text(path, contents)
+        }
         IsoSourceKind::Standalone => standalone_declarations(contents)
             .map(|range| IsoLiteralExtraction {
                 iso_literal_start_index: crate::IsoLiteralStartIndex(range.start),
