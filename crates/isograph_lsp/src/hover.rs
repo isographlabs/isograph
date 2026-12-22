@@ -237,7 +237,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
         return generic_field_hover_markdown(
             canonical_header(field).as_str(),
             own,
-            arguments.as_deref().unwrap_or_default(),
+            arguments.as_deref(),
             target,
             description,
         )
@@ -304,7 +304,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
         generic_field_hover_markdown(
             header,
             parameters.into_iter().flat_map(|p| p.own.iter().copied()),
-            arguments.as_deref().unwrap_or_default(),
+            arguments.as_deref(),
             target,
             selectable.description,
         )
@@ -357,7 +357,7 @@ fn entity_hover_markdown(
 fn generic_field_hover_markdown(
     header: &str,
     own: impl Iterator<Item = TypeParameterName>,
-    arguments: &str,
+    arguments: Option<&str>,
     target: Option<String>,
     description: Option<DescriptionValue>,
 ) -> String {
@@ -376,6 +376,7 @@ fn generic_field_hover_markdown(
     let description = description
         .map(|description| format!("\n\n{description}"))
         .unwrap_or_default();
+    let arguments = arguments.unwrap_or_default();
     format!("`{header}{own}{arguments}{target}`{description}")
 }
 
