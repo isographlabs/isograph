@@ -201,7 +201,7 @@ impl ArtifactFiles {
             .0
             .keys()
             .filter(|path| !next_paths.contains(path))
-            .cloned()
+            .copied()
             .collect::<BTreeSet<ArtifactPath>>();
         if writes.is_empty() && deletes.is_empty() {
             return None;

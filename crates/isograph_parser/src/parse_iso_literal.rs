@@ -3646,7 +3646,10 @@ mod tests {
         as_declared(variables.item.0[3].item.reference());
         assert_eq!(errors.len(), 3);
         assert_eq!(errors[0].location, span_of(text, "Int"));
-        assert!(errors[1].item == expected(Expectation::TypeAnnotation, Found::EndOfChunk));
+        assert_eq!(
+            errors[1].item,
+            expected(Expectation::TypeAnnotation, Found::EndOfChunk)
+        );
         assert_eq!(errors[2].location, span_of(text, "42"));
     }
 

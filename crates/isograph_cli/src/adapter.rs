@@ -630,7 +630,7 @@ pub(crate) mod tests {
                 )
             })
             .collect::<Vec<(usize, usize)>>();
-        ranges.sort();
+        ranges.sort_unstable();
         ranges.windows(2).for_each(|pair| {
             assert!(pair[0].1 <= pair[1].0, "{pair:?} overlap in {source:?}");
         });

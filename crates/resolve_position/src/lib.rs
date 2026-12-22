@@ -393,7 +393,7 @@ mod test {
             _ => {
                 panic!("Unexpected variant")
             }
-        };
+        }
     }
 
     #[test]
@@ -417,6 +417,6 @@ mod test {
             _ => {
                 panic!("Unexpected variant")
             }
-        };
+        }
     }
 }

@@ -245,14 +245,11 @@ impl<'a> LineCursor<'a> {
         let len = index.len();
         assert!(
             offset <= len,
-            "byte {} is out of range for a document of length {}",
-            offset,
-            len,
+            "byte {offset} is out of range for a document of length {len}",
         );
         assert!(
             index.is_char_boundary(offset),
-            "byte {} is not a char boundary",
-            offset,
+            "byte {offset} is not a char boundary",
         );
         let at_offset = self.advance_to(offset);
         if let Some(line_break) = at_offset.current_line_break() {
