@@ -44,8 +44,8 @@ enum TermEnd {
 
 ```text
 // from demos/presidents/src/application/components/Nameplate.tsx
-field President.Nameplate {
-  term
+field Term.Nameplate {
+  yearsInOffice
   match termEnd {
     Completed => {}
     DiedInOffice => { date, successorName }
@@ -54,7 +54,7 @@ field President.Nameplate {
 }
 ```
 
-The nameplate already has the last year in office. For a completed term it needs no additional data. For a death it shows when the president died and who took office. For a resignation it links to the letter and shows the effective date. The component switches on `data.termEnd.kind`. Only the resignation arm can read `letterUrl`.
+The outcome belongs to a term. Two terms can refer to the same president by `PresidentId` and have different outcomes. The nameplate already has the last year in office. For a completed term it needs no additional data. For a death it shows when the president died and who took office. For a resignation it links to the letter and shows the effective date. The component switches on `data.termEnd.kind`. Only the resignation arm can read `letterUrl`.
 
 [Stepper](../../../demos/presidents/src/application/components/Stepper.tsx) keeps `as Some { number }` on each neighbor. It needs only the number for the button. A missing number disables the button.
 
@@ -99,6 +99,8 @@ type Lookup =
 ```
 
 The editor completes missing variants. The [resolution path](../../../crates/isograph_compiler/src/selectable_for_path.rs#L208-L229) leads from an arm to the matched selection. A hover or completion within `Some` needs only the [type of that variant](../../../crates/isograph_compiler/src/schema.rs#L297-L348). A malformed sibling must leave those requests usable. Checking coverage and expanding a wildcard require the complete list of variants.
+
+The compiler uses `constructor_shape` to read the declared names and payload presence. For each named arm it calls `resolve_variant` with the same parent and variant that an `as` reader would use. An unknown variant reports an error on the name. A duplicate reports an error on the repeated name. A wildcard before another arm reports an error on `_`. Each missing variant reports an error on the group. If the declaration or the arm list has an unreadable name, the compiler skips the missing-variant check and still checks the other payload selections.
 
 ## What can the wildcard select?
 
@@ -211,7 +213,7 @@ function readMatch(arms: ReadonlyArray<MatchArm>): (values: ReadonlyArray<unknow
   return (values) => {
     for (const { kind, valueIndex, payload } of arms) {
       const selected = values[valueIndex];
-      if (selected !== null) {
+      if (selected != null) {
         return { kind, value: payload === 'Unit' ? null : selected };
       }
     }
@@ -238,7 +240,7 @@ const selectionSets = [
 
 An inactive variant returns `null` without constructing any fields on its payload. The active variant always returns an object. For a unit the active slot holds `{}` and the match returns `value: null`. For an empty selection on a payload the active slot also holds `{}` and the match returns `value: {}`. A nested match returns its own tagged object. The outer field may wrap the whole result in a promise, a list or another type. Only `selectVariant` supplies the slots that `readMatch` checks.
 
-If host code supplies an unknown tag, every slot is null. The proposed error reports a violation of the closed enum contract. The executor currently provides no cleanup guarantee when a reader throws. Even a wildcard covers only declared variants.
+If host code supplies an unknown tag, every slot is null. The error reports a violation of the closed enum contract. If a reader throws synchronously, the executor disposes the pairs it already owns in reverse order. A field owns the records it constructs until it returns its pair. Even a wildcard covers only declared variants.
 
 ## In what order does the work ship?
 
