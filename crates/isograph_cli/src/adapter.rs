@@ -523,7 +523,7 @@ pub(crate) mod tests {
         PathUriError, UriPathError, definition_lsp_location, file_path, format_iso_literals,
         relative_from_uri, uri_for_path,
     };
-    use crate::state::intern_config_directory;
+    use pico::Database;
 
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,
@@ -532,11 +532,7 @@ pub(crate) mod tests {
     const PRETTY: &str = "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) {\n    id\n  }\n`);\n";
 
     fn db_with(contents: String) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
-        intern_config_directory(
-            &mut db,
-            std::path::Path::new("/tmp/proj/isograph.config.json"),
-        );
+        let mut db = config_db();
         db.insert_disk_file("src/Pet.ts".intern().to(), SOURCE_FILE, contents);
         db
     }
@@ -802,9 +798,10 @@ pub(crate) mod tests {
 
     fn config_db() -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
-        intern_config_directory(
-            &mut db,
-            std::path::Path::new("/tmp/proj/isograph.config.json"),
+        db.set(
+            "/tmp/proj"
+                .intern()
+                .to::<common_lang_types::CurrentWorkingDirectory>(),
         );
         db
     }
