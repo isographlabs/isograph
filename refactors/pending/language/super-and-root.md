@@ -19,6 +19,31 @@ Suppose `Library.album` points to an `Album`, `Album.cover` points to a `Photo`,
 
 The author can already select `title` beside `cover` and `language` beside `album`. Selecting upward lets the page pass just `data.album.cover` to a component that needs all three values.
 
+## How can a reader select on a value?
+
+[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L445-L454) and [i2](../../../crates/isograph_parser/src/selections.rs#L79-L121) already parse `User(self) { Card }` as a call to a field named `User`. A [parameter named `self`](../../../crates/isograph_compiler/src/validation.rs#L402-L410) is legal. Trying the field first and then the type would let adding a field change an existing program.
+
+I propose `on User($self) { Card }`. The word `on` puts `User` in the type namespace. The dollar sign distinguishes the declaring field’s record from a parameter.
+
+```text
+// from src/User.tsx
+field User.Page(self: User) {
+  photo {
+    viaField: User(self) { Card }
+    owner: on User($self) { Card }
+    guest: on User(self) { Card }
+  }
+}
+```
+
+- `viaField` calls `Photo.User` with the parameter and selects `Card` on its target.
+- `owner` selects `User.Card` on the user that owns `Page`. This is the same read as `owner: $root { Card }`.
+- `guest` selects `User.Card` on the user passed as the parameter. The two users have the same type. The value identifies the record, so the compiler never searches for a matching ancestor type.
+
+Like [`match`](match.md#which-matches-compile), `on` has special meaning only before another identifier in the same selection. A field named `on` still works. The alias occupies the normal result namespace. Without an alias the result key is `User`, so the two `on` selections above would collide. The shorter `$User(self)` would compete with `$root` and `$super` for names.
+
+The planner knows where to place `owner` because `$self` identifies a record in this declaration. For `guest`, an arbitrary parameter supplies a value without a path back to a record plan. The type alone cannot justify sharing a construction or merging a [GraphQL read](../graphql-plugin.md#can-an-upward-selection-cause-a-network-waterfall). Supporting arbitrary values would require settling who constructs and releases their fields. The namespace proposal leaves that runtime decision open.
+
 ## Which names can collide?
 
 [Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L484-L507) and [i2](../../../crates/isograph_parser/src/selections.rs#L43-L46) use the written alias or the field name as the result key. I would keep that rule. The [lexer](../../../crates/isograph_parser/src/token_kind.rs#L26-L43) excludes `$` from identifiers.
