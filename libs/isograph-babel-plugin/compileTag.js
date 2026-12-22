@@ -13,6 +13,22 @@ const os = require('os');
 function compileTag(t, path, config) {
   const callee = path.node.callee;
   if (t.isIdentifier(callee) && callee.name === 'iso') {
+    const binding = path.scope.getBinding('iso')?.path;
+    if (binding != null) {
+      if (
+        !binding.isImportSpecifier() ||
+        binding.node.importKind === 'type' ||
+        binding.parentPath.isImportDeclaration({ importKind: 'type' })
+      ) {
+        return;
+      }
+      const imported = binding.node.imported;
+      if (
+        (t.isIdentifier(imported) ? imported.name : imported.value) !== 'iso'
+      ) {
+        return;
+      }
+    }
     const literal = parseIsoLiteral(path);
     if (literal.kind === 'declaration') {
       const statement = path.parentPath;

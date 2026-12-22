@@ -2,11 +2,11 @@ use std::path::{Path, PathBuf};
 
 use prelude::Postfix;
 use swc_core::{
-    common::{FileName, SyntaxContext, errors::HANDLER},
+    common::{FileName, Mark, SyntaxContext, errors::HANDLER},
     ecma::{
         ast::{EsVersion, Program},
         parser::{EsSyntax, Syntax, TsSyntax, parse_file_as_module},
-        transforms::testing::test_transform,
+        transforms::{base::resolver, testing::test_transform},
     },
     testing::Tester,
 };
@@ -59,11 +59,15 @@ fn assert_transform_with_syntax(
         syntax,
         is_module.wrap_some(),
         |_| {
-            compile_iso_literal_visitor(
-                config,
-                Path::new(file),
-                Path::new(ROOT_DIR),
-                SyntaxContext::empty(),
+            let unresolved = Mark::new();
+            (
+                resolver(unresolved, Mark::new(), true),
+                compile_iso_literal_visitor(
+                    config,
+                    Path::new(file),
+                    Path::new(ROOT_DIR),
+                    SyntaxContext::empty().apply_mark(unresolved),
+                ),
             )
         },
         input,
@@ -138,19 +142,21 @@ fn a_called_field_literal_becomes_its_argument() {
         FILE,
         SourceType::Module,
         r#"
+import { iso } from "@iso";
 export const HomeRoute = iso(`
   field Query.HomeRoute @component {
     pets {
       id
     }
   }
-`)(function HomeRouteComponent({ data }) {
-  return "Render";
+`)(function HomeRouteComponent(iso) {
+  return iso("Render");
 });
 "#,
         r#"
-export const HomeRoute = function HomeRouteComponent({ data }) {
-  return "Render";
+import { iso } from "@iso";
+export const HomeRoute = function HomeRouteComponent(iso) {
+  return iso("Render");
 };
 "#,
     );
