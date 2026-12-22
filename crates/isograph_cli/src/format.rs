@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -6,7 +7,9 @@ use isograph_compiler::{
     CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, LiteralSpan,
 };
 use isograph_lsp::LineIndex;
-use isograph_parser::{LineEnding, RecordedToken, format_recorded, parse_iso_literal};
+use isograph_parser::{
+    LineEnding, ParsedIsoLiteral, format_recorded, line_width, parse_iso_literal,
+};
 use prelude::Postfix;
 use tempfile::NamedTempFile;
 
@@ -99,11 +102,8 @@ fn format_file<TProfile: CompilationProfile>(
     let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
         .inspect_err(|error| report(format!("{}: {}", path.display(), error.0.message)))
         .ok()?;
-    let mut format_literal = literal_formatter(contents);
     let mut index = None;
-    let mut out = String::new();
-    let mut cursor = 0;
-    for span in ranges {
+    let literals = ranges.into_iter().filter_map(|span| {
         let range = span.0.as_usize_range();
         let text = &contents[range.clone()];
         let parsed = parse_iso_literal(text);
@@ -120,10 +120,15 @@ fn format_file<TProfile: CompilationProfile>(
                     error.item
                 ));
             });
-            continue;
+            return None;
         }
-        let formatted = format_literal(span, parsed.tokens.as_slice());
-        if formatted != text {
+        (span, parsed).wrap_some()
+    });
+    let mut out = String::new();
+    let mut cursor = 0;
+    for (span, formatted) in format_literals(contents, literals) {
+        let range = span.0.as_usize_range();
+        if formatted != contents[range.clone()] {
             out.push_str(&contents[cursor..range.start]);
             out.push_str(formatted.as_str());
             cursor = range.end;
@@ -136,23 +141,53 @@ fn format_file<TProfile: CompilationProfile>(
     out.wrap_some()
 }
 
-/// Formats literals in source order. When two calls share a line, the second
-/// inherits the first call's indentation even if its closing quote moved.
-pub(crate) fn literal_formatter(
+/// The host suffix ends at the next line break or the next literal.
+/// Each prefix includes the formatted width of earlier calls on the line.
+pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
-) -> impl FnMut(FileSpan, &[RecordedToken]) -> String {
+    literals: impl Iterator<Item = (FileSpan, P)>,
+) -> impl Iterator<Item = (FileSpan, String)> {
     let line_ending = LineEnding::of_file(contents);
-    let mut previous_end = 0;
-    let mut indent = leading_indent(contents.strip_prefix('\u{feff}').unwrap_or(contents));
-    move |span, tokens| {
+    let mut literals = literals.peekable();
+    let source = contents.strip_prefix('\u{feff}').unwrap_or(contents);
+    let mut previous_end = contents.len() - source.len();
+    let mut indent = leading_indent(source);
+    let mut column = 0;
+    std::iter::from_fn(move || {
+        let (span, parsed) = literals.next()?;
         let range = span.0.as_usize_range();
         let between = &contents[previous_end..range.start];
-        if let Some((_, line)) = between.rsplit_once(['\r', '\n']) {
+        let prefix = if let Some((_, line)) = between.rsplit_once(['\r', '\n']) {
             indent = leading_indent(line);
-        }
+            line_width(line)
+        } else {
+            column + line_width(between)
+        };
+        let end = literals
+            .peek()
+            .map_or(contents.len(), |(next, _)| next.0.as_usize_range().start);
+        let suffix = &contents[range.end..end];
+        let suffix = suffix
+            .split_once(['\r', '\n'])
+            .map_or(suffix, |(line, _)| line);
+        // A standalone block needs its final newline before the closing fence.
+        let host_width = (prefix > line_width(indent))
+            .to_option()
+            .map(|()| prefix + line_width(suffix));
         previous_end = range.end;
-        format_recorded(&contents[range], tokens, line_ending, indent)
-    }
+        let formatted = format_recorded(
+            &contents[range],
+            parsed.borrow(),
+            line_ending,
+            indent,
+            host_width,
+        );
+        column = formatted.rsplit_once(['\r', '\n']).map_or_else(
+            || prefix + line_width(formatted.as_str()),
+            |(_, last)| line_width(last),
+        );
+        (span, formatted).wrap_some()
+    })
 }
 
 fn leading_indent(line: &str) -> &str {

@@ -20,17 +20,11 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`
-        entrypoint Root.GalleryPage
-      `)(null, route.number);
+      return iso(`entrypoint Root.GalleryPage`)(null, route.number);
     case 'Lineage':
-      return iso(`
-        entrypoint Root.LineagePage
-      `)(null, route.number);
+      return iso(`entrypoint Root.LineagePage`)(null, route.number);
     case 'MountRushmore':
-      return iso(`
-        entrypoint Root.MountRushmorePage
-      `)(null);
+      return iso(`entrypoint Root.MountRushmorePage`)(null);
   }
 }
 

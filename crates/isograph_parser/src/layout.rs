@@ -70,13 +70,14 @@ pub(crate) fn render<'a>(
     mut tokens: impl Iterator<Item = (Layout, &'a str)> + Clone,
     width: usize,
     line_ending: LineEnding,
-    embedded_indent: Option<&str>,
+    initial_indent: &str,
+    host_width: Option<usize>,
 ) -> String {
     let newline = line_ending.as_str();
     let mut out = String::new();
     let mut groups = Vec::new();
-    let mut indent = usize::from(embedded_indent.is_some());
-    let mut previous = embedded_indent.map(|_| Layout::OwnLine);
+    let mut indent = 0;
+    let mut previous = None;
     while let Some((layout, text)) = tokens.next() {
         let parent = groups.last().copied().unwrap_or(Group::Block);
         if matches!(layout, Layout::Close)
@@ -88,16 +89,21 @@ pub(crate) fn render<'a>(
             Gap::Inline(separator) => out.push_str(separator),
             Gap::Line => {
                 out.push_str(newline);
-                out.push_str(embedded_indent.unwrap_or_default());
+                out.push_str(initial_indent);
                 (0..indent).for_each(|_| out.push_str("  "));
             }
         }
         out.push_str(text);
         if let Layout::Open(style) = layout {
+            let available = if groups.is_empty() {
+                host_width.map_or(0, |host| width.saturating_sub(host))
+            } else {
+                width
+            };
             let group = match style {
                 Group::Compact | Group::Padded
                     if matches!(parent, Group::Block)
-                        && !fits(out.as_str(), width, style, tokens.clone(), &mut groups) =>
+                        && !fits(out.as_str(), available, style, tokens.clone(), &mut groups) =>
                 {
                     Group::Block
                 }
@@ -109,10 +115,6 @@ pub(crate) fn render<'a>(
             groups.push(group);
         }
         previous = layout.wrap_some();
-    }
-    if let Some(indent) = embedded_indent {
-        out.push_str(newline);
-        out.push_str(indent);
     }
     out
 }
@@ -155,10 +157,9 @@ fn fits<'a>(
             Gap::Line => break true,
         }
         if let Some((prefix, _)) = text.split_once(['\r', '\n']) {
-            break groups.len() == depth
-                && column + prefix.chars().map(char_width).sum::<usize>() <= width;
+            break groups.len() == depth && column + line_width(prefix) <= width;
         }
-        column += text.chars().map(char_width).sum::<usize>();
+        column += line_width(text);
         if column > width {
             break false;
         }
@@ -180,6 +181,10 @@ fn fits<'a>(
     };
     groups.truncate(depth);
     fits
+}
+
+pub fn line_width(line: &str) -> usize {
+    line.chars().map(char_width).sum()
 }
 
 fn char_width(c: char) -> usize {
