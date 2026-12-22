@@ -98,7 +98,7 @@ pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-fn references_to<TProfile: CompilationProfile>(
+pub(crate) fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     target: ReferenceTarget,

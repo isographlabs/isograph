@@ -16,7 +16,7 @@ use isograph_compiler::{
     field_variable, parent_type_parameter, parsed_iso_literals_in_file,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ReferenceTarget {
     Entity(EntityName),
     Selectable(SelectableKey),

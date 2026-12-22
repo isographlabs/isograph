@@ -249,13 +249,19 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     client: ClientId,
     selection_set_path: &SelectionSetPath<'_>,
 ) -> DiagnosticResult<SelectionParent> {
-    selection_context(db, client, selection_set_path).map(|(_, parent)| parent)
+    selection_context(db, client, selection_set_path, &mut |_, _| {}).map(|(_, parent)| parent)
 }
 
-fn selection_context<'a, TProfile: CompilationProfile>(
+pub enum SelectionTarget {
+    Field(SelectableKey),
+    Variant(VariantName),
+}
+
+pub fn selection_context<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selection_set_path: &SelectionSetPath<'a>,
+    visit: &mut impl FnMut(&SelectionParent, SelectionTarget),
 ) -> DiagnosticResult<(&'a SelectableDeclaration, SelectionParent)> {
     match selection_set_path.parent.reference() {
         SelectionSetParent::SelectableDeclaration(declaration) => (
@@ -265,8 +271,9 @@ fn selection_context<'a, TProfile: CompilationProfile>(
             .wrap_ok(),
         SelectionSetParent::VariantSelection(selection) => {
             let (field, parent) =
-                selection_context(db, client, selection.parent.parent.reference())?;
+                selection_context(db, client, selection.parent.parent.reference(), visit)?;
             let name = selection.inner.name.item.0;
+            visit(parent.reference(), SelectionTarget::Variant(name));
             let payload = parent.variant_payload(db, client, name).ok_or_else(|| {
                 Diagnostic::new(format!("Cannot resolve the payload of `{name}`."), None)
             })?;
@@ -274,12 +281,13 @@ fn selection_context<'a, TProfile: CompilationProfile>(
         }
         SelectionSetParent::Selection(selection) => {
             let (field, parent) =
-                selection_context(db, client, selection.parent.parent.reference())?;
+                selection_context(db, client, selection.parent.parent.reference(), visit)?;
             let lookup = parent.lookup(
                 db,
                 client,
                 selection.inner.name.item.0.unchecked_conversion(),
             )?;
+            visit(parent.reference(), SelectionTarget::Field(lookup.key()));
             (field, lookup.nested(db, client, field, selection.inner)?).wrap_ok()
         }
     }
@@ -290,7 +298,8 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
     client: ClientId,
     path: &SelectionPath<'_>,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
-    let (field, parent) = selection_context(db, client, path.parent.parent.reference()).ok()?;
+    let (field, parent) =
+        selection_context(db, client, path.parent.parent.reference(), &mut |_, _| {}).ok()?;
     let lookup = parent
         .lookup(db, client, path.inner.name.item.0.unchecked_conversion())
         .ok()?;

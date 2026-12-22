@@ -3977,6 +3977,56 @@ mod tests {
     }
 
     #[test]
+    fn rename_resolves_a_nested_selection_from_the_buffer_and_ignores_host_strings() {
+        let definitions = r#"const text = "iso(`field String.parent to String`)";
+            iso(`field String.parent to Number`);
+            iso(`field Number.name`);
+            iso(`field String.name`);"#;
+        let page = "/* 𐐀 */ iso (`field String.page { parent { label: name } }`)";
+        let mut state = with_config();
+        disk_changed(&mut state, "/tmp/proj/src/x.ts", definitions);
+        disk_changed(
+            &mut state,
+            "/tmp/proj/src/y.ts",
+            "iso(`field String.page { name }`)",
+        );
+        let client = live_client(&mut state);
+        handle(&mut state, did_open(client.client, Y_URI, page));
+        let range = |text, after| {
+            let (line, start) = position_of(text, after, "name", 0);
+            lsp_types::Range::new(
+                lsp_types::Position::new(line, start),
+                lsp_types::Position::new(line, start + 4),
+            )
+        };
+        let usage = range(page, "label");
+        let mut params = hover_params(Y_URI, 0, usage.start.character);
+        let prepared = request_result(
+            &mut state,
+            &client,
+            lsp_types::request::PrepareRenameRequest::METHOD,
+            params.clone(),
+        );
+        assert_eq!(prepared, serde_json::json!(usage));
+        params["newName"] = serde_json::json!("title");
+        let edit = request_result(
+            &mut state,
+            &client,
+            lsp_types::request::Rename::METHOD,
+            params,
+        );
+        assert_eq!(
+            edit,
+            serde_json::json!({
+                "changes": {
+                    (X_URI): [{"range": range(definitions, "Number.name"), "newText": "title"}],
+                    (Y_URI): [{"range": usage, "newText": "title"}]
+                }
+            })
+        );
+    }
+
+    #[test]
     fn references_to_an_entity_come_from_field_parents_and_to_across_files() {
         let mut state = with_config();
         disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);

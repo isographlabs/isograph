@@ -30,7 +30,8 @@ pub use database::{
     source_file_paths,
 };
 pub use declaration::{
-    NameProblem, entity_host_shape, entity_host_validity, entity_validity, parse_error_in,
+    NameProblem, entity_host_shape, entity_host_validity, entity_name_error, entity_validity,
+    parse_error_in, variant_name_error,
 };
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -63,7 +64,7 @@ pub use iso_literals::{
     iso_literal_parse_errors_in_file, parsed_iso_literal, parsed_iso_literals_in_file,
     standalone_declaration_error,
 };
-pub use iso_types::ParentKeyKind;
+pub use iso_types::{IsoType, ParentKeyKind};
 pub use iso_value_check::NotFinite;
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -72,6 +73,7 @@ pub use plan_error::{
 use resolve_selection::fields_named;
 pub use resolve_selection::{
     EntrypointKey, ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,
+    overlapping_field_definitions,
 };
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
@@ -83,8 +85,9 @@ pub use schema::{
     variant_signature_of_declaration, variants_for_entity,
 };
 pub use selectable_for_path::{
-    SelectionParent, entity_for_selection_set_path, entrypoint_hover,
-    selectable_for_selectable_name_path, selectable_for_selection_path, selection_hover,
+    SelectionParent, SelectionTarget, entity_for_selection_set_path, entrypoint_hover,
+    selectable_for_selectable_name_path, selectable_for_selection_path, selection_context,
+    selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{

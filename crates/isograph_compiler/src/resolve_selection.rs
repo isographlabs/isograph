@@ -176,6 +176,22 @@ pub(crate) fn field_of_key<TProfile: CompilationProfile>(
         .find(|candidate| candidate.key == key)
 }
 
+pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+    name: SelectableName,
+) -> impl Iterator<Item = DefinitionLocation> {
+    let parent = field_of_key(db, client, key).map(|field| field.parent.reference());
+    fields_named(db, client, name)
+        .iter()
+        .filter_map(move |field| {
+            let other = field.parent.as_ref().ok()?;
+            iso_types::common_record(parent?, other.parent.reference())?;
+            field.definition.wrap_some()
+        })
+}
+
 pub(crate) fn selected_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

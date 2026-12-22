@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::RelativePathToSourceFile;
 use intern::string_key::Intern;
 use isograph_compiler::ClientId;
@@ -110,4 +112,451 @@ fn renaming_a_parameter_cannot_capture_a_name_or_change_its_token_kind() {
             "{name} to {replacement}"
         );
     }
+}
+
+#[test]
+fn rename_rejects_type_and_variant_names_without_an_uppercase_initial() {
+    for (text, name, replacement) in [
+        ("iso(`entity User`)", "User", "person"),
+        ("iso(`struct Id(Number)`)", "Id", "_Id"),
+        ("iso(`enum Choice { Small }`)", "Choice", "choice"),
+        ("iso(`enum Choice { Small }`)", "Small", "_"),
+    ] {
+        let db = db_with(&[(FIELD, text)]);
+        let cursor = occurrence(text, name, 0).start;
+        assert!(
+            matches!(
+                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                Err(LSPRuntimeError::RequestFailed(message)) if message.contains("uppercase")
+            ),
+            "{name} to {replacement}"
+        );
+    }
+}
+
+#[test]
+fn standalone_types_and_members_rename_their_uses_in_constructors() {
+    let model = "src/model.iso";
+    for (declaration, name, value, replacement) in [
+        ("struct Box(Number)", "Box", "Box(1)", "Parcel"),
+        (
+            "struct Box { size: Number }",
+            "size",
+            "Box { size: 1 }",
+            "length",
+        ),
+        ("enum Choice { Small }", "Small", "Choice.Small", "Tiny"),
+    ] {
+        let page = format!("iso(`field String.page {{ use({value}) }}`)");
+        let db = db_with(&[(model, declaration), (FIELD, page.as_str())]);
+        let usage = occurrence(page.as_str(), name, 0);
+        let edits = rename(
+            db.reference(),
+            CLIENT,
+            path(FIELD),
+            usage.start,
+            replacement,
+        )
+        .expect("the constructor and its declaration are editable");
+        assert_eq!(
+            edits,
+            BTreeMap::from([
+                (path(model), occurrence(declaration, name, 0).wrap_vec()),
+                (path(FIELD), usage.wrap_vec()),
+            ])
+        );
+    }
+}
+
+#[test]
+fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
+    let model = "enum Choice { Small, Large }";
+    let page =
+        "iso(`field Choice.page { size: as Small {}, Taken: as Large {}, use(Choice.Small) }`)";
+    let db = db_with(&[("src/model.iso", model), (FIELD, page)]);
+    let selection = occurrence(page, "Small", 0);
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, path(FIELD), selection.start),
+        selection.wrap_some()
+    );
+    let edits = rename(
+        db.reference(),
+        CLIENT,
+        path(FIELD),
+        selection.start,
+        "Taken",
+    )
+    .expect("the alias keeps the response name distinct");
+    assert_eq!(
+        edits,
+        BTreeMap::from([
+            (
+                path("src/model.iso"),
+                occurrence(model, "Small", 0).wrap_vec()
+            ),
+            (path(FIELD), vec![selection, occurrence(page, "Small", 1)]),
+        ])
+    );
+}
+
+#[test]
+fn fields_and_variants_share_response_names() {
+    let page = "iso(`field Choice.Label`); iso(`field Choice.page { as Small {}, Label }`)";
+    let db = db_with(&[("src/model.iso", "enum Choice { Small }"), (FIELD, page)]);
+    for (name, replacement) in [("Small", "Label"), ("Label", "Small")] {
+        let cursor = occurrence(page, name, 0).start;
+        assert!(
+            matches!(
+                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                Err(LSPRuntimeError::RequestFailed(_))
+            ),
+            "{name} to {replacement}"
+        );
+    }
+}
+
+#[test]
+fn a_field_rename_below_a_builtin_variant_uses_the_instantiated_payload() {
+    let fields = "iso(`field String.name`); iso(`field Number.name`)";
+    let page = "iso(`field Option<String>.page { as Some { name } }`)";
+    let db = db_with(&[("src/fields.ts", fields), (FIELD, page)]);
+    let usage = occurrence(page, "name", 0);
+    let edits = rename(db.reference(), CLIENT, path(FIELD), usage.start, "label")
+        .expect("the Some payload is String");
+    assert_eq!(
+        edits,
+        BTreeMap::from([
+            (
+                path("src/fields.ts"),
+                occurrence(fields, "name", 0).wrap_vec()
+            ),
+            (path(FIELD), usage.wrap_vec()),
+        ])
+    );
+}
+
+#[test]
+fn an_ambiguous_variant_cannot_determine_the_field_to_rename() {
+    let page = "iso(`field Choice.page { as Item { name } }`)";
+    let db = db_with(&[
+        (
+            "src/model.iso",
+            "enum Choice { Item(String), Item(Number) }",
+        ),
+        (
+            "src/names.ts",
+            "iso(`field String.name`); iso(`field Number.name`)",
+        ),
+        (FIELD, page),
+    ]);
+    let cursor = occurrence(page, "name", 0).start;
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        None
+    );
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice.Item")
+    ));
+}
+
+#[test]
+fn an_incomplete_parent_cannot_hide_an_ambiguous_enum() {
+    let page = "iso(`field Choice<Number>.page { as Item { name } }`)";
+    let db = db_with(&[
+        ("src/model.iso", "enum Choice { Item(String) }"),
+        ("src/other.iso", "enum Choice { Other }"),
+        ("src/name.ts", "iso(`field String.name`)"),
+        (FIELD, page),
+    ]);
+    let cursor = occurrence(page, "name", 0).start;
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        None
+    );
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice")
+    ));
+}
+
+#[test]
+fn a_variant_rename_requires_a_verified_parent_field() {
+    let page = "iso(`field String.page { next { as Item {} } }`)";
+    let db = db_with(&[
+        ("src/model.iso", "enum Choice { Item }"),
+        (
+            "src/other.ts",
+            "import { iso } from 'other'; iso(`field String.next to Choice`)",
+        ),
+        (FIELD, page),
+    ]);
+    let cursor = occurrence(page, "Item", 0).start;
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        None
+    );
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "Other"),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
+    ));
+}
+
+#[test]
+fn a_rejected_declaration_cannot_rename_a_definition_in_another_file() {
+    let rejected = "entity User";
+    let valid = "struct User(Number)";
+    let db = db_with(&[("src/bad.iso", rejected), ("src/valid.iso", valid)]);
+    let bad = path("src/bad.iso");
+    let cursor = occurrence(rejected, "User", 0).start;
+    assert_eq!(prepare_rename(db.reference(), CLIENT, bad, cursor), None);
+    assert_eq!(
+        rename(db.reference(), CLIENT, bad, cursor, "Person"),
+        LSPRuntimeError::ExpectedError.wrap_err()
+    );
+    let model = path("src/valid.iso");
+    let name = occurrence(valid, "User", 0);
+    assert_eq!(
+        rename(db.reference(), CLIENT, model, name.start, "Person"),
+        BTreeMap::from([(model, name.wrap_vec())]).wrap_ok()
+    );
+}
+
+#[test]
+fn aliases_builtins_and_ambiguous_declarations_have_no_rename_target() {
+    for (text, name) in [
+        (
+            "iso(`field String.name`); iso(`field String.page { label: name }`)",
+            "label",
+        ),
+        ("iso(`field String.page`)", "String"),
+        ("iso(`field Option<String>.page { as Some {} }`)", "Some"),
+        (
+            "iso(`enum Choice { Small }`); iso(`field Choice.page { label: as Small {} }`)",
+            "label",
+        ),
+        ("iso(`field String.page`); iso(`field String.page`)", "page"),
+        (
+            "import { iso } from 'other'; iso(`field String.page`)",
+            "page",
+        ),
+    ] {
+        let db = db_with(&[(FIELD, text)]);
+        let cursor = occurrence(text, name, 0).start;
+        assert_eq!(
+            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            None,
+            "{text}"
+        );
+        assert_eq!(
+            rename(db.reference(), CLIENT, path(FIELD), cursor, "other"),
+            LSPRuntimeError::ExpectedError.wrap_err(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
+    let text = "iso(`field String.name`); iso(`field String.page { label: name, name }`)";
+    let db = db_with(&[(FIELD, text)]);
+    let cursor = occurrence(text, "name", 0).start;
+    for replacement in ["label", "__proto__"] {
+        assert!(
+            matches!(
+                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                Err(LSPRuntimeError::RequestFailed(_))
+            ),
+            "{replacement}"
+        );
+    }
+}
+
+#[test]
+fn a_field_rename_cannot_overlap_a_generic_field_or_capture_an_unknown_selection() {
+    let text = "iso(`field Option<String>.name`); iso(`field<T> Option<T>.label`); iso(`field Option<String>.page { missing }`)";
+    let db = db_with(&[(FIELD, text)]);
+    let cursor = occurrence(text, "name", 0).start;
+    for replacement in ["label", "missing"] {
+        assert!(
+            matches!(
+                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                Err(LSPRuntimeError::RequestFailed(_))
+            ),
+            "{replacement}"
+        );
+    }
+}
+
+#[test]
+fn an_entity_rename_cannot_capture_a_type_parameter_in_another_file() {
+    let model = "src/model.iso";
+    let declaration = "struct Box(Number)";
+    let db = db_with(&[
+        (model, declaration),
+        (FIELD, "iso(`field String.a<T>(arg: T) to Box`)"),
+    ]);
+    let cursor = occurrence(declaration, "Box", 0).start;
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(model), cursor, "T"),
+        Err(LSPRuntimeError::RequestFailed(_))
+    ));
+}
+
+#[test]
+fn a_nested_selection_requires_a_unique_parent_field() {
+    let page = "iso(`field String.page { next { name } }`)";
+    let cursor = occurrence(page, "name", 0).start;
+    for (first, second) in [("String", "Number"), ("Number", "String")] {
+        let parents =
+            format!("iso(`field String.next to {first}`); iso(`field String.next to {second}`)");
+        let db = db_with(&[
+            (FIELD, page),
+            ("src/parents.ts", parents.as_str()),
+            (
+                "src/names.ts",
+                "iso(`field String.name`); iso(`field Number.name`)",
+            ),
+        ]);
+        assert_eq!(
+            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            None
+        );
+        assert!(matches!(
+            rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
+            Err(LSPRuntimeError::RequestFailed(message)) if message.contains("String.next")
+        ));
+    }
+}
+
+#[test]
+fn a_nested_selection_cannot_be_renamed_through_an_unverified_parent() {
+    let direct = "iso(`field String.page { next { name } }`)";
+    let indirect =
+        "iso(`field String.page { next { friend { name } } }`); iso(`field User.friend to User`)";
+    let foreign = "import { iso } from 'other'; iso(`field String.next to User`)";
+    for (page, untrusted) in [
+        (direct, foreign),
+        (indirect, foreign),
+        (
+            "iso(`field String.page { next { as Some { name } } }`)",
+            "import { iso } from 'other'; iso(`field String.next to Option<User>`)",
+        ),
+        (
+            direct,
+            "function other(iso) { iso(`field String.next to User`);",
+        ),
+    ] {
+        let cursor = occurrence(page, "name", 0).start;
+        let db = db_with(&[
+            (FIELD, page),
+            ("src/user.ts", "iso(`entity User`); iso(`field User.name`)"),
+            ("src/other.ts", untrusted),
+        ]);
+        assert_eq!(
+            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            None
+        );
+        assert!(
+            matches!(
+                rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
+                Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
+            ),
+            "{untrusted}"
+        );
+    }
+}
+
+#[test]
+fn a_field_rename_requires_a_unique_parent_type() {
+    let text = "iso(`field User.name`)";
+    let db = db_with(&[
+        (FIELD, text),
+        (
+            "src/user.ts",
+            "iso(`entity User`); iso(`struct User(Number)`)",
+        ),
+    ]);
+    let cursor = occurrence(text, "name", 0).start;
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        None
+    );
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("User")
+    ));
+}
+
+#[test]
+fn a_field_on_a_generic_parent_requires_verified_type_arguments() {
+    let text = "iso(`field Option<User>.name`)";
+    let db = db_with(&[
+        (FIELD, text),
+        (
+            "src/other.ts",
+            "import { iso } from 'other'; iso(`entity User`)",
+        ),
+    ]);
+    let cursor = occurrence(text, "name", 0).start;
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        None
+    );
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
+    ));
+}
+
+#[test]
+fn an_unrelated_unverified_literal_does_not_block_a_schema_rename() {
+    let text = "struct Box(Number)";
+    let db = db_with(&[
+        ("src/box.iso", text),
+        (
+            "src/other.ts",
+            "import { iso } from 'other'; iso(`entity Unrelated`)",
+        ),
+    ]);
+    let model = path("src/box.iso");
+    let name = occurrence(text, "Box", 0);
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, model, name.start),
+        name.wrap_some()
+    );
+    assert_eq!(
+        rename(db.reference(), CLIENT, model, name.start, "Parcel"),
+        BTreeMap::from([(model, name.wrap_vec())]).wrap_ok()
+    );
+}
+
+#[test]
+fn unrelated_host_errors_do_not_block_a_schema_rename() {
+    let text = "iso(`field String.name`)";
+    let db = db_with(&[
+        (FIELD, text),
+        (
+            "src/other.ts",
+            "const message = `unfinished`; const other = ;",
+        ),
+    ]);
+    let name = occurrence(text, "name", 0);
+    let edits = rename(db.reference(), CLIENT, path(FIELD), name.start, "title")
+        .expect("the other file contains no Isograph declarations");
+    assert_eq!(edits, BTreeMap::from([(path(FIELD), name.wrap_vec())]));
+}
+
+#[test]
+fn an_incomplete_host_file_cannot_produce_a_partial_schema_rename() {
+    let text = "iso(`field String.name`)";
+    let db = db_with(&[
+        (FIELD, text),
+        ("src/other.ts", "iso(`field String.page { name }`"),
+    ]);
+    let cursor = occurrence(text, "name", 0).start;
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "label"),
+        Err(LSPRuntimeError::RequestFailed(_))
+    ));
 }
