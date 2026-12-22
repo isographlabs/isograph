@@ -87,6 +87,35 @@ impl RecordedToken {
     }
 }
 
+/// Interiors of paired delimiters and block descriptions, in closing order.
+pub fn delimited_spans<'a>(
+    text: &'a str,
+    tokens: &'a [RecordedToken],
+) -> impl Iterator<Item = Span> + 'a {
+    let mut openings = Vec::new();
+    tokens.iter().filter_map(move |token| {
+        let span = token.location?;
+        match token.layout {
+            Layout::Open(_) => openings.push((token.item, span.end)),
+            Layout::Close => {
+                // An unmatched inner opener can precede an outer close.
+                while let Some((kind, start)) = openings.pop() {
+                    if kind == token.item {
+                        return Span::new(start, span.start).wrap_some();
+                    }
+                }
+            }
+            _ if token.item == IsographSemanticToken::Description
+                && text.get(span.as_usize_range())?.starts_with("\"\"\"") =>
+            {
+                return Span::new(span.start + 3, span.end - 3).wrap_some();
+            }
+            _ => {}
+        }
+        None
+    })
+}
+
 pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> {
     match kind {
         SplitToken::NonBracket(NonBracketTokenKind::NumberLiteral) => {

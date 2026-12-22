@@ -71,7 +71,9 @@ pub use selections::{
     SelectionSetParent, SelectionSetPath, SelectionSlotPath,
 };
 pub(crate) use semantic_token::leftover_token;
-pub use semantic_token::{DeclarationOrReference, IsographSemanticToken, RecordedToken};
+pub use semantic_token::{
+    DeclarationOrReference, IsographSemanticToken, RecordedToken, delimited_spans,
+};
 pub use standalone::{DeclarationKeyword, declaration_keyword, standalone_declarations};
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
