@@ -12,7 +12,6 @@ isograph_parser = { path = "../isograph_parser" }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
-regex = { workspace = true }
 span = { path = "../span" }
 swc_common = { version = "=27.0.0", default-features = false }
 swc_ecma_ast = { version = "=30.0.2", default-features = false }

@@ -1,10 +1,10 @@
 mod formatting;
 
 use std::path::Path;
-use std::sync::LazyLock;
 
 use common_lang_types::DiagnosticResult;
-use intern::{Lookup, string_key::Intern};
+use formatting::IsoImports;
+use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile,
     IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
@@ -14,7 +14,6 @@ use isograph_parser::{
     SelectionSet, items_that_parsed,
 };
 use prelude::Postfix;
-use regex::Regex;
 use span::Span;
 use thiserror::Error;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
@@ -44,52 +43,50 @@ pub enum TypeScriptHostError {
     ReservedSelectionName,
 }
 
-const EXTRACT_ISO_LITERAL_PATTERN: &str = r"(?<comment>// )?(export const (?<export_name>[^ ]+) =\s+)?iso(?<open_paren>\()?\s*`(?<literal>[^`]+)`,?\s*(?<close_paren>\))?(?<associated>\()?";
-
-static EXTRACT_ISO_LITERAL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(EXTRACT_ISO_LITERAL_PATTERN).expect("EXTRACT_ISO_LITERAL_PATTERN is a valid regex")
-});
-
 impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
     type Error = TypeScriptHostError;
 
-    fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
-        EXTRACT_ISO_LITERAL
-            .captures_iter(contents)
-            .filter_map(|captures| {
-                if captures.name("comment").is_some() {
-                    return None;
-                }
-                let literal = captures.name("literal")?;
-                IsoLiteralExtraction {
-                    iso_literal_text: literal.as_str().to_owned(),
-                    iso_literal_start_index: IsoLiteralStartIndex(literal.start()),
-                    context: TypeScriptLiteralContext {
-                        const_export_name: captures
-                            .name("export_name")
-                            .map(|m| m.as_str().intern().to()),
-                        call: match captures.name("open_paren") {
-                            Some(_) => IsoCall::FunctionCall,
-                            None => IsoCall::TaggedTemplate,
-                        },
-                        associated_js_function: match captures.name("associated") {
-                            Some(_) => AssociatedJsFunction::Present,
-                            None => AssociatedJsFunction::Absent,
-                        },
-                    }
-                    .wrap_some(),
-                }
-                .wrap_some()
-            })
-            .collect()
+    fn extract_iso_literals_from_text(
+        path: &Path,
+        contents: &str,
+    ) -> Vec<IsoLiteralExtraction<Self>> {
+        let mut literals = Vec::new();
+        let mut collect = |span: FileSpan, context: TypeScriptLiteralContext| {
+            let range = span.0.as_usize_range();
+            if !range.is_empty() {
+                literals.push(IsoLiteralExtraction {
+                    iso_literal_start_index: IsoLiteralStartIndex(range.start),
+                    iso_literal_text: contents[range].to_owned(),
+                    context: context.wrap_some(),
+                });
+            }
+        };
+        if formatting::visit_iso_calls(path, contents, IsoImports::AnySource, &mut collect).is_err()
+        {
+            formatting::recover_iso_calls(path, contents, collect);
+        }
+        literals.sort_unstable_by_key(|literal| literal.iso_literal_start_index.0);
+        literals
     }
 
     fn extract_iso_literals_for_formatting(
         path: &Path,
         contents: &str,
     ) -> DiagnosticResult<Vec<FileSpan>> {
-        formatting::iso_call_ranges(path, contents)
+        let mut spans = Vec::new();
+        formatting::visit_iso_calls(
+            path,
+            contents,
+            IsoImports::GeneratedOnly,
+            |span, context| {
+                if let IsoCall::FunctionCall = context.call {
+                    spans.push(span);
+                }
+            },
+        )?;
+        spans.sort_unstable_by_key(|span| span.0.start);
+        spans.wrap_ok()
     }
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
@@ -191,8 +188,10 @@ fn context(extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>) -> TypeScr
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use intern::string_key::Intern;
-    use isograph_compiler::{HostLanguage, IsoLiteralExtraction, IsoLiteralStartIndex};
+    use isograph_compiler::{FileSpan, HostLanguage, IsoLiteralExtraction, IsoLiteralStartIndex};
     use prelude::Postfix;
 
     use super::{
@@ -201,7 +200,12 @@ mod tests {
     };
 
     fn extract(source: &str) -> Vec<IsoLiteralExtraction<TypeScriptHostLanguage>> {
-        TypeScriptHostLanguage::extract_iso_literals_from_text(source)
+        TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source)
+    }
+
+    fn editable(source: &str) -> Vec<FileSpan> {
+        TypeScriptHostLanguage::extract_iso_literals_for_formatting(Path::new("source.ts"), source)
+            .expect("the fixture is valid TypeScript")
     }
 
     fn interned_export(name: &str) -> common_lang_types::ConstExportName {
@@ -269,6 +273,7 @@ mod tests {
     #[test]
     fn tagged_template() {
         let source = "iso`entrypoint Query.HomeRoute`";
+        assert!(editable(source).is_empty());
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).call, IsoCall::TaggedTemplate);
@@ -277,6 +282,127 @@ mod tests {
             AssociatedJsFunction::Absent
         );
         assert_eq!(extracted[0].iso_literal_text, "entrypoint Query.HomeRoute");
+    }
+
+    #[test]
+    fn a_typed_call_with_comments_and_an_assertion_keeps_its_export() {
+        for assertion in ["as Resolver", "satisfies Resolver"] {
+            let source = format!(
+                "import {{ iso }} from '@iso'; export const page = (iso<T> (/* tag */ `field Pet.page`)(read)) {assertion};"
+            );
+            let literals = extract(source.as_str());
+            assert_eq!(literals.len(), 1);
+            let literal = literals[0].reference();
+            assert_eq!(literal.iso_literal_text, "field Pet.page");
+            assert_eq!(
+                super::context(literal).const_export_name,
+                interned_export("page").wrap_some()
+            );
+            assert_eq!(
+                super::context(literal).associated_js_function,
+                AssociatedJsFunction::Present
+            );
+            assert_eq!(editable(source.as_str()), [literal.span()]);
+        }
+    }
+
+    #[test]
+    fn an_export_inside_a_namespace_is_not_a_module_export() {
+        let source = "namespace N { export const page = iso(`field Pet.page`)(read); }";
+        let literals = extract(source);
+        assert_eq!(literals.len(), 1);
+        assert_eq!(super::context(&literals[0]).const_export_name, None);
+    }
+
+    #[test]
+    fn a_host_syntax_error_preserves_a_typed_export_but_prevents_edits() {
+        let field = "export const page: Resolver = iso<Pet<T>>(`field Pet.page`)(read);";
+        for source in [format!("{field} const unfinished ="), format!("}} {field}")] {
+            let literals = extract(source.as_str());
+            assert_eq!(literals.len(), 1);
+            assert_eq!(literals[0].iso_literal_text, "field Pet.page");
+            assert_eq!(
+                super::context(&literals[0]).const_export_name,
+                interned_export("page").wrap_some()
+            );
+            assert!(
+                TypeScriptHostLanguage::extract_iso_literals_for_formatting(
+                    Path::new("source.ts"),
+                    source.as_str()
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn a_shadowing_parameter_hides_only_the_calls_in_its_scope() {
+        let source = "import { iso } from '../__isograph/iso'; \
+                      function other(iso) { iso(`entity Hidden`); } \
+                      iso (`entity Visible`);";
+        let literals = extract(source);
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, "entity Visible");
+        assert_eq!(editable(source), [literals[0].span()]);
+        assert_eq!(extract(format!("{source} const x =").as_str()), literals);
+    }
+
+    #[test]
+    fn an_iso_import_from_an_unrelated_package_is_discovered_but_never_edited() {
+        let source = "import { iso } from 'another-package'; iso(`entity Pet`);";
+        let literals = extract(source);
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, "entity Pet");
+        assert!(editable(source).is_empty());
+    }
+
+    #[test]
+    fn another_binding_named_iso_is_not_the_generated_function() {
+        for binding in [
+            "import { other as iso } from '@iso';",
+            "import iso from '@iso';",
+            "const iso = fn;",
+        ] {
+            let source = format!("{binding} iso(`entity Pet`);");
+            assert!(extract(source.as_str()).is_empty(), "{binding}");
+            assert!(editable(source.as_str()).is_empty(), "{binding}");
+        }
+    }
+
+    #[test]
+    fn only_an_iso_call_on_a_single_static_template_is_editable() {
+        let source = r#"
+            import { iso } from '@iso';
+            /* iso(`entity Block`) */
+            // const text = iso(`entity Line`)
+            const text = "iso(`entity Text`)";
+            const pattern = /iso(`entity Regex`)/;
+            aniso(`entity Suffix`);
+            other.iso(`entity Method`);
+            iso(`entity ${name}`);
+            iso(`entity Extra`, options);
+        "#;
+        assert!(extract(source).is_empty());
+        assert!(editable(source).is_empty());
+    }
+
+    #[test]
+    fn recovery_skips_comments_and_strings_and_disallows_edits() {
+        let source = r#"
+            /* iso(`entity Block`) */
+            const text = "iso(`entity Text`)";
+            iso(`entity Visible`
+        "#;
+        let literals = extract(source);
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, "entity Visible");
+        assert!(
+            TypeScriptHostLanguage::extract_iso_literals_for_formatting(
+                Path::new("source.ts"),
+                source
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -361,19 +487,25 @@ export const HomeRoute = iso(`
     }
 
     #[test]
-    fn extra_space_before_equals_drops_the_export_name() {
+    fn extra_space_before_equals_preserves_the_export_name() {
         let source = "export const Foo  = iso(`entrypoint Query.HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(super::context(&extracted[0]).const_export_name, None);
+        assert_eq!(
+            super::context(&extracted[0]).const_export_name,
+            interned_export("Foo").wrap_some()
+        );
     }
 
     #[test]
-    fn no_space_after_equals_drops_the_export_name() {
+    fn no_space_after_equals_preserves_the_export_name() {
         let source = "export const Foo =iso(`entrypoint Query.HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(super::context(&extracted[0]).const_export_name, None);
+        assert_eq!(
+            super::context(&extracted[0]).const_export_name,
+            interned_export("Foo").wrap_some()
+        );
     }
 
     #[test]
@@ -427,11 +559,9 @@ export const HomeRoute = iso(`
     }
 
     #[test]
-    fn double_slash_without_space_does_not_count_as_comment() {
+    fn double_slash_without_space_starts_a_comment() {
         let source = "//iso(`entrypoint Query.HomeRoute`)";
-        let extracted = extract(source);
-        assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "entrypoint Query.HomeRoute");
+        assert_eq!(extract(source), vec![]);
     }
 
     #[test]

@@ -1208,7 +1208,6 @@ dependencies = [
  "pico",
  "pico_macros",
  "prelude",
- "regex 1.13.1",
  "span",
  "swc_common",
  "swc_ecma_ast",
