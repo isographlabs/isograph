@@ -793,9 +793,7 @@ button {
 
 .log-entries {
   display: grid;
-  /* Wide enough for "999999 ms", so the column does not widen as the
-     times grow. */
-  grid-template-columns: 9ch minmax(0, 1fr);
+  grid-template-columns: minmax(9ch, max-content) minmax(0, 1fr);
   align-content: start;
   column-gap: 0.5rem;
   flex: 1;
