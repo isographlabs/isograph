@@ -78,7 +78,10 @@ export function createLocalStorage() {
       get,
       set(next) {
         if (get() === next) return;
+        // setItem can throw. A failed write must leave subscribers alone.
         localStorage.setItem(key, next);
+        // The browser sends storage events only to other windows, so
+        // subscribers in this window need a direct notification.
         notify(key);
       },
       subscribe(read) {
