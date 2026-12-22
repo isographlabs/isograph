@@ -10,11 +10,10 @@ use isograph_compiler::{
     IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
-    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
-    SelectionSet, items_that_parsed,
+    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node,
+    ParsedIsoLiteral, SelectableNameWrapper,
 };
 use prelude::Postfix;
-use span::Span;
 use thiserror::Error;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
@@ -149,9 +148,15 @@ impl HostLanguage for TypeScriptHostLanguage {
                         span,
                     ));
                 }
-                if let Some(set) = selectable.selection_set.as_ref() {
-                    validate_selections(set.item.reference(), &mut |error, location| {
-                        errors.push(at(error, location));
+                if selectable.selection_set.is_some() {
+                    parsed.for_each_path(|path| {
+                        let Node::SelectionSlot(slot) = path.item else {
+                            return;
+                        };
+                        let name = slot.inner.item.item.response_name();
+                        if let Some(error) = Self::selection_name_error(name.item.0.lookup()) {
+                            errors.push(at(error, name.location));
+                        }
                     });
                 }
             }
@@ -169,18 +174,6 @@ impl HostLanguage for TypeScriptHostLanguage {
         }
         errors
     }
-}
-
-fn validate_selections(set: &SelectionSet, report: &mut impl FnMut(TypeScriptHostError, Span)) {
-    items_that_parsed(set.0.reference()).for_each(|selection| {
-        let name = selection.item.response_name();
-        if let Some(error) = TypeScriptHostLanguage::selection_name_error(name.item.0.lookup()) {
-            report(error, name.location);
-        }
-        if let Some(children) = selection.item.selection_set() {
-            validate_selections(children.item.reference(), report);
-        }
-    });
 }
 
 fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
@@ -883,6 +876,21 @@ iso(`entrypoint Query.HomeRoute`)";
                     suggested_name: SelectableNameWrapper("fullName".intern().to()),
                 },
                 name_span(&extraction, "fullName")
+            )
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_nested_selection_checks_the_output_name_after_an_unparsed_sibling() {
+        let (_, _, extraction, parsed) = one_literal(
+            "export const Page = iso(`field Option<Pet>.Page { as Some { 1, __proto__: id, safe: __proto__ } }`)(",
+        );
+        assert_eq!(
+            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
+            WithFileSpan::new(
+                TypeScriptHostError::ReservedSelectionName,
+                name_span(&extraction, "__proto__"),
             )
             .wrap_vec()
         );
