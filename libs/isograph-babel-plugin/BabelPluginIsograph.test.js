@@ -1,4 +1,4 @@
-import { transform } from '@babel/core';
+import { transform, types } from '@babel/core';
 import { describe, expect, test, vi } from 'vitest';
 import plugin from './BabelPluginIsograph';
 
@@ -21,13 +21,13 @@ vi.hoisted(
   () =>
     // @ts-ignore
     void mock('cosmiconfig', (path) => () => ({
-      searchSync: () => ({
+      searchSync: (searchFrom = '.') => ({
         config: {
           project_root: './src/components',
           schema: './backend/schema.graphql',
           schema_extensions: ['./backend/schema-extension.graphql'],
         },
-        filepath: `${path.resolve('.')}/isograph.config.json`,
+        filepath: `${path.resolve(searchFrom)}/isograph.config.json`,
       }),
     })),
 );
@@ -38,6 +38,44 @@ describe('Babel plugin Isograph', () => {
     filename: './src/components/Home/Header/File.ts',
     plugins: [[plugin, {}]],
   };
+
+  test('each plugin instance keeps its own project directory', () => {
+    const first = plugin({ types }, { searchFrom: 'first' });
+    plugin({ types }, { searchFrom: 'second' });
+
+    const result = transform('iso(`entrypoint Query.HomeRoute`);', {
+      babelrc: false,
+      filename: 'Home.ts',
+      plugins: [first],
+    });
+    expect(result?.code).toContain('first/src/components/__isograph/');
+  });
+
+  test('entrypoint imports do not use another plugin’s scope data', () => {
+    /** @type {import('@babel/core').PluginObj} */
+    const other = {
+      visitor: {
+        Program(path) {
+          path.scope.setData('imports', 'occupied');
+        },
+      },
+    };
+    const result = transform('iso(`entrypoint Query.HomeRoute`);', {
+      babelrc: false,
+      filename: 'Home.ts',
+      plugins: [other, [plugin, {}]],
+    });
+    expect(result?.code).toContain('HomeRoute/entrypoint.ts');
+  });
+
+  test('an entrypoint import needs a source filename', () => {
+    expect(() =>
+      transform('iso(`entrypoint Query.HomeRoute`);', {
+        babelrc: false,
+        plugins: [[plugin, {}]],
+      }),
+    ).toThrow('needs a filename to import an entrypoint');
+  });
 
   test('should return an identity for non called iso function', () => {
     const code = `

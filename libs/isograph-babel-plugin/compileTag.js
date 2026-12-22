@@ -6,11 +6,18 @@ const os = require('os');
 
 /**
  * @typedef {import("@babel/core")} babel
+ * @typedef {Object} FileContext
+ * @property {NonNullable<import("cosmiconfig").CosmiconfigResult>} config
+ * @property {string | undefined} filename
+ * @property {Map<string, string>} imports
+ */
+
+/**
  * @param {typeof babel.types} t
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @param {NonNullable<import("cosmiconfig").CosmiconfigResult>} config
+ * @param {FileContext} file
  */
-function compileTag(t, path, config) {
+function compileTag(t, path, file) {
   const callee = path.node.callee;
   if (
     t.isIdentifier(callee) &&
@@ -43,7 +50,7 @@ function compileTag(t, path, config) {
         parentObjectEntityName,
         selectableName,
         'entrypoint',
-        config,
+        file,
       );
     } else if (keyword === 'field' || keyword === 'pointer') {
       if (path.parentPath.isCallExpression({ callee: path.node })) {
@@ -127,10 +134,15 @@ function getParentObjectEntityNameAndSelectableName(path) {
  * @param {string} type
  * @param {string} field
  * @param {string} artifactType
- * @param {NonNullable<import("cosmiconfig").CosmiconfigResult>} config
+ * @param {FileContext} file
  */
-function compileImportStatement(t, path, type, field, artifactType, config) {
-  const filename = path.state.filename;
+function compileImportStatement(t, path, type, field, artifactType, file) {
+  const { config, filename, imports } = file;
+  if (filename == null) {
+    throw path.buildCodeFrameError(
+      'The Isograph Babel plugin needs a filename to import an entrypoint.',
+    );
+  }
   const folder = pathModule.dirname(filename);
   const cwd = pathModule.dirname(config.filepath);
   const artifactDirectory = pathModule.join(
@@ -155,11 +167,6 @@ function compileImportStatement(t, path, type, field, artifactType, config) {
 
   const programNode = path.scope.getProgramParent().path.node;
   if (t.isProgram(programNode) && programNode.sourceType === 'module') {
-    const program = path.scope.getProgramParent();
-    const imports = /** @type {Map<string, string>} */ (
-      program.data['imports'] ??= new Map()
-    );
-
     let id = imports.get(fileToArtifact);
     if (id == null) {
       id = addDefault(path, fileToArtifact, { nameHint: field }).name;

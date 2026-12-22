@@ -9,8 +9,6 @@ const configExplorer = cosmiconfig('isograph', {
     '.json': cosmiconfig.loadJson,
   },
 });
-/** @type {NonNullable<import("cosmiconfig").CosmiconfigResult>} */
-let IsographConfig;
 
 /** @typedef {import("@babel/core")} babel*/
 
@@ -29,10 +27,8 @@ let IsographConfig;
  * @param {Options} options
  * @returns {babel.PluginObj} */
 module.exports = function BabelPluginIsograph(context, options) {
-  const result = configExplorer.searchSync(options.searchFrom);
-  if (result != null) {
-    IsographConfig = result;
-  } else {
+  const config = configExplorer.searchSync(options.searchFrom);
+  if (config == null) {
     throw new Error(
       'No config found. Do you have a isograph.config.json file somewhere?',
     );
@@ -46,15 +42,15 @@ module.exports = function BabelPluginIsograph(context, options) {
     );
   }
 
-  /** @type {babel.Visitor<babel.PluginPass>} */
+  /** @type {babel.Visitor<import('./compileTag').FileContext>} */
   const visitor = {
     CallExpression: {
-      exit(path) {
+      exit(path, file) {
         const callee = path.get('callee');
         if (callee.isCallExpression()) {
-          compileTag(types, callee, IsographConfig);
+          compileTag(types, callee, file);
         } else if (!path.parentPath.isCallExpression({ callee: path.node })) {
-          compileTag(types, path, IsographConfig);
+          compileTag(types, path, file);
         }
       },
     },
@@ -63,7 +59,11 @@ module.exports = function BabelPluginIsograph(context, options) {
   return {
     visitor: {
       Program(path, state) {
-        path.traverse(visitor, state);
+        path.traverse(visitor, {
+          config,
+          filename: state.filename,
+          imports: new Map(),
+        });
       },
     },
   };
