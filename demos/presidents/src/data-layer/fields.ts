@@ -68,25 +68,6 @@ export const uppercase = iso(`
   return applyDirectly(uppercased, uppercased);
 });
 
-export const asSome = iso(`
-  field Option<President>.asSome to President
-  "Only a successful lookup has a president to select fields on."
-`)(({ self }) => {
-  const president = self.value;
-  log('constructing', `Option(${president?.number ?? 'None'}).asSome`);
-  return {
-    noSelectionSet: () => president,
-    mergedSelectionSet: <C>(
-      construct: (record: President) => ItemCleanupPair<C>,
-    ): ItemCleanupPair<C | null> =>
-      president == null ? [null, () => {}] : construct(president),
-    readerSelectionSet: <C, T extends object>(
-      constructed: C | null,
-      read: (record: C) => T,
-    ) => (constructed == null ? null : read(constructed)),
-  };
-});
-
 function fetchPresident(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<Option<President>>> {

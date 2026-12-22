@@ -9,7 +9,7 @@ export const LineagePage = iso(`
   "The list starts with the selected president and ends with Washington."
   {
     president(number) {
-      asSome {
+      as Some {
         TabTitle
         Lineage
       }
@@ -27,7 +27,7 @@ export const LineagePage = iso(`
         <ol className="lineage">
           <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
             <ReadPromiseWrapper wrapper={data.president}>
-              {({ asSome: president }) =>
+              {({ Some: president }) =>
                 president == null ? (
                   <li className="blank">No such president.</li>
                 ) : (

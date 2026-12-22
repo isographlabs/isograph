@@ -11,19 +11,19 @@ export const GalleryPage = iso(`
   "The previous and next presidents flank the selected portrait."
   {
     president(number) {
-      asSome {
+      as Some {
         TabTitle
         Portrait
         Nameplate
       }
     }
     predecessor: neighbor(number, Neighbor.Predecessor) {
-      asSome {
+      as Some {
         Card
       }
     }
     successor: neighbor(number, Neighbor.Successor) {
-      asSome {
+      as Some {
         Card
       }
     }
@@ -45,7 +45,7 @@ export const GalleryPage = iso(`
               }
             >
               <ReadPromiseWrapper wrapper={data.predecessor}>
-                {({ asSome: predecessor }) =>
+                {({ Some: predecessor }) =>
                   predecessor == null ? (
                     <CardPlaceholder>
                       <EmptyFrame>
@@ -69,7 +69,7 @@ export const GalleryPage = iso(`
               }
             >
               <ReadPromiseWrapper wrapper={data.president}>
-                {({ asSome: president }) =>
+                {({ Some: president }) =>
                   president == null ? (
                     <>
                       <EmptyFrame>No such president.</EmptyFrame>
@@ -97,7 +97,7 @@ export const GalleryPage = iso(`
               }
             >
               <ReadPromiseWrapper wrapper={data.successor}>
-                {({ asSome: successor }) =>
+                {({ Some: successor }) =>
                   successor == null ? (
                     <CardPlaceholder>
                       <EmptyFrame>
