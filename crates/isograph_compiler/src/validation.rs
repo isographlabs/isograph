@@ -18,8 +18,9 @@ use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList, ParseError,
-    SelectableDeclaration, SelectionItem, SelectionSet, VariableDeclarationList, items_that_parsed,
+    EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList, IsographResolutionNode as Node,
+    ParsedIsoLiteral, SelectableDeclaration, SelectionItem, SelectionSet, VariableDeclarationList,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -217,9 +218,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
                     std::iter::once(site.diagnostic(error.map(ValidationError::Standalone))).boxed()
                 }
                 Ok(None) => std::iter::empty().boxed(),
-                Ok(Some(item)) => {
-                    item_validation_errors(db, client, site, item, parsed.errors.as_slice())
-                }
+                Ok(Some(item)) => item_validation_errors(db, client, site, item, parsed),
             }
         })
         .collect::<Vec<_>>()
@@ -276,8 +275,9 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     client: ClientId,
     site: LiteralSite,
     item: &'a IsoLiteralItem,
-    parse_errors: &'a [WithSpan<ParseError>],
+    parsed: &'a ParsedIsoLiteral,
 ) -> ValidationErrors<'a> {
+    let parse_errors = parsed.errors.as_slice();
     match item {
         IsoLiteralItem::Entity(declaration) => {
             duplicate_entity_error(db, client, site, declaration.name)
@@ -300,7 +300,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            selectable_declaration_errors(db, client, site, declaration, parse_errors)
+            selectable_declaration_errors(db, client, site, declaration, parsed)
                 .chain(
                     directive_set_error::<SelectableDeclarationDirectiveSet>(
                         declaration.directive_set.as_ref(),
@@ -365,8 +365,9 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     client: ClientId,
     site: LiteralSite,
     declaration: &SelectableDeclaration,
-    parse_errors: &[WithSpan<ParseError>],
+    parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = FileDiagnostic<ValidationError>> {
+    let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
     let parent = field_header_check(db, client, declaration, parse_errors, &mut |error| {
         problems.push(site.diagnostic(error));
@@ -400,9 +401,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
-    problems.extend(
-        selection_syntax_errors(selection_set.item.reference()).map(|error| site.diagnostic(error)),
-    );
+    selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
     if let Some(parent) = parent {
         let parameters = field_parameters(declaration);
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
@@ -470,36 +469,33 @@ pub fn variable_name_error(name: VariableName) -> Option<ValidationError> {
 }
 
 fn selection_syntax_errors(
-    selection_set: &SelectionSet,
-) -> Box<dyn Iterator<Item = WithSpan<ValidationError>> + '_> {
-    let selections = || items_that_parsed(selection_set.0.reference());
-    let duplicates = selections()
-        .scan(BTreeSet::new(), |seen, selection| {
-            let name = selection.item.response_name();
-            insert_into_set_if_unique(seen, name.item.0)
-                .err()
-                .map(|DuplicateKey(response_name)| {
-                    ValidationError::DuplicateResponseName(DuplicateResponseName(response_name))
-                        .with_span(name.location)
-                })
-                .wrap_some()
-        })
-        .flatten();
-    duplicates
-        .chain(selections().flat_map(move |item| {
-            let selection = item.item.reference();
-            directive_set_error::<EmptyDirectiveSet>(selection.directive_set())
-                .into_iter()
-                .chain(
-                    selection
-                        .selection_set()
-                        .into_iter()
-                        .flat_map(move |children| {
-                            selection_syntax_errors(children.item.reference())
-                        }),
-                )
-        }))
-        .boxed()
+    parsed: &ParsedIsoLiteral,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    parsed.for_each_path(|path| match path.item {
+        Node::SelectionSet(set) => {
+            let mut seen = BTreeSet::new();
+            items_that_parsed(set.inner.0.reference()).for_each(|selection| {
+                let name = selection.item.response_name();
+                if let Err(DuplicateKey(response_name)) =
+                    insert_into_set_if_unique(&mut seen, name.item.0)
+                {
+                    let duplicate = DuplicateResponseName(response_name);
+                    report(
+                        ValidationError::DuplicateResponseName(duplicate).with_span(name.location),
+                    );
+                }
+            });
+        }
+        Node::SelectionSlot(slot) => {
+            if let Some(error) =
+                directive_set_error::<EmptyDirectiveSet>(slot.inner.item.item.directive_set())
+            {
+                report(error);
+            }
+        }
+        _ => {}
+    });
 }
 
 fn validate_selection_set<TProfile: CompilationProfile>(
