@@ -4,6 +4,7 @@
 use intern::Lookup;
 use intern::string_key::Intern;
 use prelude::Postfix;
+use resolve_position::PathLink;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::assert_semantic_tokens::assert_semantic_tokens;
@@ -189,7 +190,8 @@ fn type_parameter(literal: &str, name: &str) -> WithSpan<TypeParameterNameWrappe
 
 fn enclosing_type(type_: TypeAnnotationPath<'_>) -> TypeAnnotationPath<'_> {
     if let TypeAnnotationParent::TypeArgumentSlot(slot) = type_.parent
-        && let crate::TypeArgumentListParent::TypeAnnotation(annotation) = slot.parent.parent
+        && let crate::TypeArgumentListParent::TypeAnnotation(PathLink::Owned(annotation)) =
+            slot.parent.parent
     {
         return *annotation;
     }

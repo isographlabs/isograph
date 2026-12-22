@@ -1,5 +1,5 @@
 use prelude::Postfix;
-use resolve_position::PositionResolutionPath;
+use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
@@ -100,8 +100,8 @@ pub struct SelectionNameWrapper(pub common_lang_types::SelectionName);
 #[derive(Debug)]
 pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
-    Selection(Box<SelectionPath<'a>>),
-    VariantSelection(Box<VariantSelectionPath<'a>>),
+    Selection(PathLink<'a, SelectionPath<'a>>),
+    VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
 }
 
 #[derive(Debug)]

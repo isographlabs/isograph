@@ -3042,7 +3042,7 @@ mod tests {
                 };
                 assert_eq!(object.inner.name.location, span_of(text, "pet"));
                 let SelectionSetParent::SelectableDeclaration(declaration) =
-                    object.parent.parent.parent
+                    object.parent.parent.parent.reference()
                 else {
                     panic!("expected the declaration at the top")
                 };
