@@ -679,7 +679,7 @@ mod tests {
     use isograph_config::ISOGRAPH_FOLDER;
     use notify::{
         Event, EventKind,
-        event::{ModifyKind, RenameMode},
+        event::{DataChange, ModifyKind, RenameMode},
     };
     use notify_debouncer_full::DebouncedEvent;
     use prelude::Postfix;
@@ -818,6 +818,10 @@ mod tests {
             let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
                 .add_path(from)
                 .add_path(to);
+            self.ingest_event(event);
+        }
+
+        fn ingest_event(&mut self, event: Event) {
             let debounced = DebouncedEvent::new(event, Instant::now());
             let changes = categorize_and_filter_events(
                 &[debounced],
@@ -1111,19 +1115,15 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
-        h.ingest(
-            (
-                SourceEventKind::CreateOrModify(a.clone()),
-                ChangedFileKind::File,
-            )
-                .wrap_vec(),
-        );
+        let event = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
+            .add_path(a.clone());
+        h.ingest_event(event.clone());
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
         );
-        std::fs::remove_file(a.reference()).expect("the test deletes the file");
-        h.ingest((SourceEventKind::CreateOrModify(a), ChangedFileKind::File).wrap_vec());
+        std::fs::remove_file(a).expect("the test wrote src/a.in");
+        h.ingest_event(event);
         assert!(contents(h.state.reference(), "src/a.in").is_none());
     }
 
