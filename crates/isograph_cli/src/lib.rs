@@ -32,6 +32,7 @@ mod test_profile;
 mod timer;
 mod watch;
 mod write_artifacts;
+mod write_file;
 
 pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     // The arguments are parsed first, so `--help` prints and a bad flag exits
