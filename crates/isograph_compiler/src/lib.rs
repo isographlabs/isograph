@@ -87,9 +87,8 @@ pub use schema::{
     variant_signature_of_declaration, variants_for_entity,
 };
 pub use selectable_for_path::{
-    SelectionParent, SelectionTarget, entity_for_selection_set_path, entrypoint_hover,
-    selectable_for_selectable_name_path, selectable_for_selection_path, selection_context,
-    selection_hover,
+    SelectionParent, entity_for_selection_set_path, entrypoint_hover,
+    selectable_for_selectable_name_path, selectable_for_selection_path, selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
