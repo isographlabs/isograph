@@ -1,0 +1,46 @@
+{
+  "name": "@isograph/react",
+  "description": "React hooks for Isograph.",
+  "private": true,
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.cts",
+  "license": "MIT",
+  "scripts": {
+    "compile-libs": "tsdown",
+    "watch-libs": "tsdown --watch",
+    "test": "vitest run",
+    "test-watch": "vitest watch",
+    "coverage": "vitest run --coverage",
+    "prepack": "pnpm run test && pnpm run compile-libs",
+    "tsc": "tsc -b",
+    "tsc-force": "tsc --build --clean && tsc --build --force"
+  },
+  "dependencies": {
+    "@isograph/runtime": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.1",
+    "@types/react-test-renderer": "^18.3.0",
+    "react": "18.3.1",
+    "react-test-renderer": "18.3.1",
+    "typescript": "5.6.3",
+    "vitest": "^2.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isographlabs/isograph.git",
+    "directory": "libs/isograph-react"
+  },
+  "sideEffects": false,
+  "module": "./dist/index.mjs",
+  "exports": {
+    ".": {
+      "require": "./dist/index.cjs",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  }
+}

@@ -51,6 +51,9 @@ jobs:
       - name: Test the runtime
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/runtime test
+      - name: Test the React hooks
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/react test
       - name: Typecheck the presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter presidents-demo typecheck
