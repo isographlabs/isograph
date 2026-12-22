@@ -1,8 +1,55 @@
 use std::collections::VecDeque;
 
 use common_lang_types::DescriptionValue;
-use intern::string_key::Intern;
+use intern::string_key::{Intern, StringKey};
+use logos::Logos;
 use prelude::Postfix;
+use span::{Span, WithSpan, WithSpanPostfix};
+
+use crate::AstError;
+use crate::chunk_stream::TokenText;
+use crate::token_kind::StringToken;
+
+pub(crate) fn intern_quoted_string<T: From<StringKey>>(
+    token: TokenText<'_>,
+) -> Result<T, WithSpan<AstError>> {
+    let interior = token.exclude_ends(1);
+    let text = interior.text();
+    if !text.contains('\\') {
+        return text.intern().to::<T>().wrap_ok();
+    }
+    let mut value = String::with_capacity(text.len());
+    let mut pieces = StringToken::lexer(text).spanned();
+    while let Some((piece, range)) = pieces.next() {
+        match piece {
+            StringToken::EscapedCharacter(c) => value.push(c),
+            StringToken::EscapedUnicode(first) => {
+                if let Some(c) = char::from_u32(u32::from(first)) {
+                    value.push(c);
+                    continue;
+                }
+                let invalid = || {
+                    let start = interior.location.start as usize;
+                    AstError::InvalidUnicodeEscape
+                        .with_span(Span::from_usize(start + range.start, start + range.end))
+                };
+                let Some((StringToken::EscapedUnicode(second), _)) = pieces.next() else {
+                    return invalid().wrap_err();
+                };
+                let scalar = char::decode_utf16([first, second])
+                    .next()
+                    .and_then(Result::ok)
+                    .ok_or_else(invalid)?;
+                value.push(scalar);
+            }
+            StringToken::StringCharacters
+            | StringToken::Quote
+            | StringToken::LineTerminator
+            | StringToken::Error => value.push_str(&text[range]),
+        }
+    }
+    value.intern().to::<T>().wrap_ok()
+}
 
 pub(crate) fn intern_block_string_value(interior: &str) -> DescriptionValue {
     clean_block_string(interior).intern().to()

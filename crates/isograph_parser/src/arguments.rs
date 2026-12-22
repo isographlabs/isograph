@@ -4,6 +4,7 @@ use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
+use crate::string_value::intern_quoted_string;
 use crate::{
     AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
@@ -368,10 +369,8 @@ fn parse_non_constant_value(
             NonBracketTokenKind::StringLiteral,
             IsographSemanticToken::String,
         ) {
-            return NonConstantValue::String(StringLiteralValueWrapper(
-                span.exclude_ends(1).interned().item,
-            ))
-            .wrap_ok();
+            return intern_quoted_string(span)
+                .map(|value| NonConstantValue::String(StringLiteralValueWrapper(value)));
         }
         if let Some(span) = cursor.consume_token_if(
             NonBracketTokenKind::NumberLiteral,
@@ -416,7 +415,7 @@ fn parse_non_constant_value(
 mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
-    use span::WithSpan;
+    use span::{WithSpan, WithSpanPostfix};
 
     use super::*;
     use crate::{
@@ -980,29 +979,38 @@ mod tests {
     }
 
     #[test]
-    fn a_quoted_string_does_not_process_escapes() {
-        let text = r#""hi\n""#;
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, "\"hi\\n\"")]);
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper(r#"hi\n"#.intern().to()));
-            }
-            value => panic!("expected a string, got {value:?}"),
+    fn a_quoted_string_decodes_escapes_once() {
+        for (text, expected) in [
+            (r#""\"hi\"\/\b\f\n\r\t\\n""#, "\"hi\"/\u{8}\u{c}\n\r\t\\n"),
+            (r#""é\u0041\uD834\uDD1E\u03bb""#, "éA𝄞λ"),
+            ("\"a\tb\\tc\"", "a\tb\tc"),
+        ] {
+            let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, text)]);
+            assert_eq!(errors, vec![]);
+            assert_eq!(
+                as_argument(items[0].item.reference()).0.item,
+                NonConstantValue::String(StringLiteralValueWrapper(expected.intern().to())),
+            );
         }
     }
 
     #[test]
-    fn a_quoted_string_keeps_inner_quote_characters() {
-        let text = r#""\"hi\"""#;
-        let (items, errors) =
-            parsed_values(text, &[(IsographSemanticToken::String, "\"\\\"hi\\\"\"")]);
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper(r#"\"hi\""#.intern().to()),);
-            }
-            value => panic!("expected a string, got {value:?}"),
+    fn an_unpaired_surrogate_reports_only_the_invalid_escape() {
+        for (text, invalid) in [
+            (r#""é\uD834""#, r"\uD834"),
+            (r#""\uDD1E""#, r"\uDD1E"),
+            (r#""\uD834\u0041""#, r"\uD834"),
+            (r#""\uDD1E\uD834""#, r"\uDD1E"),
+            (r#""\uD834a""#, r"\uD834"),
+        ] {
+            let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, text)]);
+            assert!(items[0].item.is_err());
+            assert_eq!(
+                errors,
+                AstError::InvalidUnicodeEscape
+                    .with_span(span_of(text, invalid))
+                    .wrap_vec()
+            );
         }
     }
 

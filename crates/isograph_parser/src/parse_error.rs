@@ -22,6 +22,8 @@ pub enum AstError {
     Expected(ExpectedFound),
     #[error("Expected a declaration. An isograph literal cannot be empty.")]
     EmptyLiteral,
+    #[error("This escape sequence does not encode a Unicode scalar value.")]
+    InvalidUnicodeEscape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]

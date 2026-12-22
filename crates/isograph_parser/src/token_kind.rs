@@ -93,11 +93,21 @@ pub enum StringToken {
     #[error]
     Error,
 
-    #[regex(r#"\\["\\/bfnrt]"#)]
-    EscapedCharacter,
+    #[token("\\\"", |_| '"')]
+    #[token("\\\\", |_| '\\')]
+    #[token("\\/", |_| '/')]
+    #[token("\\b", |_| '\u{0008}')]
+    #[token("\\f", |_| '\u{000c}')]
+    #[token("\\n", |_| '\n')]
+    #[token("\\r", |_| '\r')]
+    #[token("\\t", |_| '\t')]
+    EscapedCharacter(char),
 
-    #[regex(r#"\\u[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]"#)]
-    EscapedUnicode,
+    #[regex(
+        r#"\\u[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]"#,
+        |lexer| u16::from_str_radix(&lexer.slice()[2..], 16).ok()
+    )]
+    EscapedUnicode(u16),
 
     #[token("\"")]
     Quote,
@@ -147,8 +157,8 @@ fn lex_string(lexer: &mut Lexer<'_, IsographLangTokenKind>) -> bool {
                     first_error.unwrap_or(IsographLangTokenKind::ErrorUnterminatedString),
                 );
             }
-            StringToken::EscapedCharacter
-            | StringToken::EscapedUnicode
+            StringToken::EscapedCharacter(_)
+            | StringToken::EscapedUnicode(_)
             | StringToken::StringCharacters => {}
             StringToken::Error => {
                 if first_error.is_none() {

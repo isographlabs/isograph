@@ -8,6 +8,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::DeclarationKeyword;
 use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
+use crate::string_value::intern_quoted_string;
 use crate::types::consume_type_argument_list;
 use crate::{
     AstError, BracketError, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference, Expectation,
@@ -498,9 +499,10 @@ fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<Type
 pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
     let description = IsographSemanticToken::Description;
     if let Some(span) = cursor.consume_token_if(NonBracketTokenKind::StringLiteral, description) {
-        return Description(span.exclude_ends(1).interned().item)
-            .with_span(span.location)
-            .wrap_some();
+        return intern_quoted_string(span)
+            .map(|value| Description(value).with_span(span.location))
+            .map_err(|error| cursor.report_error(error))
+            .ok();
     }
     cursor
         .consume_token_if(NonBracketTokenKind::BlockStringLiteral, description)
@@ -3262,25 +3264,37 @@ mod tests {
     }
 
     #[test]
-    fn a_single_line_description_drops_the_quotes() {
-        let text = "\"the home route\"";
+    fn a_single_line_description_decodes_escapes() {
+        let text = r#""the \u0068ome\nroute""#;
         let tree = chunked(text);
         let mut tokens = Vec::new();
         let mut errors = Vec::new();
         let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
         let description =
             consume_description(stream.cursor()).expect("the fixture is a string description");
-        assert_eq!(description.location, span_of(text, "\"the home route\""));
+        assert_eq!(description.location, span_of(text, text));
         assert_eq!(
             description.item,
-            Description("the home route".intern().to())
+            Description("the home\nroute".intern().to())
         );
         assert_eq!(errors, vec![]);
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[(IsographSemanticToken::Description, "\"the home route\"")],
+        assert_semantic_tokens(text, &tokens, &[(IsographSemanticToken::Description, text)]);
+    }
+
+    #[test]
+    fn an_invalid_description_leaves_the_selection_set_available() {
+        let text = r#"field Query.page "\uDD1E" { id }"#;
+        let parsed = parse_iso_literal(text);
+        assert_eq!(
+            parsed.errors,
+            ParseError::Ast(AstError::InvalidUnicodeEscape)
+                .with_span(span_of(text, r"\uDD1E"))
+                .wrap_vec()
         );
+        let parse = parsed.item.expect("the fixture declares a field");
+        let field = as_selectable(parse.reference());
+        assert_eq!(field.description, None);
+        assert_eq!(selections(selection_set_of(field)).len(), 1);
     }
 
     #[test]
