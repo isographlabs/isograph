@@ -9,7 +9,7 @@ struct GenericReplacer<'a> {
     generics_map: &'a HashMap<syn::Ident, syn::GenericArgument>,
 }
 
-impl<'a> VisitMut for GenericReplacer<'a> {
+impl VisitMut for GenericReplacer<'_> {
     fn visit_type_mut(&mut self, inner_type: &mut syn::Type) {
         match inner_type {
             syn::Type::Path(type_path) => {
