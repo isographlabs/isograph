@@ -79,6 +79,28 @@ fn some_is_allowed_in_a_const_initializer_and_not_in_a_function_body() {
     );
 }
 
+#[test]
+fn the_postfix_lint_distinguishes_constructors_from_unrelated_variants() {
+    let mut hits = Vec::new();
+    lint_rust_snippet(
+        "snippet.rs",
+        1,
+        "fn f() {
+            Other::Ok(1); Other::Err(2); Other::Some(3);
+            Ok(1); Result::Err(2); std::option::Option::Some(3);
+        }",
+        &mut hits,
+    );
+    assert_eq!(
+        hits,
+        [
+            "snippet.rs:3: Ok( constructor",
+            "snippet.rs:3: Err( constructor",
+            "snippet.rs:3: Some( constructor",
+        ]
+    );
+}
+
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
