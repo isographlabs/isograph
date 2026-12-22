@@ -522,7 +522,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
                 .type_
                 .as_ref()
                 .map(|ty| ty.substitute(applied.bindings.reference()))
-                .map_err(|error| error.dereference()),
+                .map_err(Postfix::dereference),
         })
         .collect();
     let record = field_target(db, client, applied.field)

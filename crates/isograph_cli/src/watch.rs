@@ -74,9 +74,7 @@ pub fn start_if_watching<TProfile: CompilationProfile>(
 ) -> Result<Option<StartedWatcher>, WatchError> {
     match filesystem {
         Filesystem::Injected => None.wrap_ok(),
-        Filesystem::Watch => {
-            start::<TProfile>(watch_tx, config_path, globs).map(|started| started.wrap_some())
-        }
+        Filesystem::Watch => start::<TProfile>(watch_tx, config_path, globs).map(Some),
     }
 }
 

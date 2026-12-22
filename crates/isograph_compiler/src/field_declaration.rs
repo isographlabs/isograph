@@ -903,10 +903,7 @@ mod tests {
             ),
         ]);
         let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
-        assert_eq!(
-            a.as_ref().map(|selection_set| selection_set.is_some()),
-            true.wrap_ok()
-        );
+        assert_eq!(a.as_ref().map(Option::is_some), true.wrap_ok());
         assert_eq!(
             a,
             declaration_selection_set_of(db.reference(), key("Query", "B"))
@@ -1005,10 +1002,7 @@ mod tests {
             "iso(`entity Query`) iso(`field Query.a to Query`) iso(`field Query.b`) iso(`field Query.c`) iso(`field Query.d`) iso(`field Query.A { b, a { d, c } }`) iso(`field Query.B { a { c, d }, b }`)",
         )]);
         let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
-        assert_eq!(
-            a.as_ref().map(|selection_set| selection_set.is_some()),
-            true.wrap_ok()
-        );
+        assert_eq!(a.as_ref().map(Option::is_some), true.wrap_ok());
         assert_eq!(
             a,
             declaration_selection_set_of(db.reference(), key("Query", "B"))

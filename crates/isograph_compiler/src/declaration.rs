@@ -116,7 +116,7 @@ fn local_shape<TProfile: CompilationProfile>(
     }
     resolved_declaration(db, client, name)
         .as_ref()
-        .map_err(|error| error.dereference())
+        .map_err(Postfix::dereference)
 }
 
 #[memo]

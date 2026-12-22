@@ -339,7 +339,7 @@ fn compose_selection(
             nested
                 .as_ref()
                 .map(|set| compose_nested(received, set))
-                .map_err(|error| error.dereference())
+                .map_err(Postfix::dereference)
         }),
     }
 }
@@ -2569,7 +2569,7 @@ mod tests {
         assert_eq!(
             plan_errors(db.reference(), CLIENT)
                 .iter()
-                .map(|error| error.to_string())
+                .map(ToString::to_string)
                 .collect::<Vec<_>>(),
             vec![
                 message(

@@ -64,7 +64,7 @@ pub fn editable_calls<TProfile: CompilationProfile>(
         IsoSourceKind::Standalone => extract_iso_literals(db, client, path)
             .as_ref()?
             .iter()
-            .map(|literal| literal.span())
+            .map(IsoLiteralExtraction::span)
             .collect::<Vec<_>>()
             .wrap_some(),
         IsoSourceKind::Embedded => TProfile::HostLanguage::extract_iso_literals_for_formatting(

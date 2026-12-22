@@ -91,11 +91,7 @@ where
     ]
     .into_iter()
     .chain(fields)
-    .chain(
-        entrypoints
-            .chain(record_plans)
-            .map(|artifact| artifact.clone_err()),
-    )
+    .chain(entrypoints.chain(record_plans).map(ErrClone::clone_err))
     .chain(std::iter::once(tsconfig_artifact(db).clone_err()))
     .collect()
 }

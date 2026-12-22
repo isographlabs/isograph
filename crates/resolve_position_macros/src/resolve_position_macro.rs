@@ -23,7 +23,7 @@ fn derive_resolve_position(
     mut input: syn::DeriveInput,
 ) -> Result<proc_macro2::TokenStream, proc_macro2::TokenStream> {
     let resolve_position_attr =
-        deluxe::extract_attributes(&mut input).map_err(|error| error.into_compile_error())?;
+        deluxe::extract_attributes(&mut input).map_err(syn::Error::into_compile_error)?;
     let resolve_position_args = ResolvePositionArgs::from_attr(resolve_position_attr)?;
 
     match input.data.reference() {

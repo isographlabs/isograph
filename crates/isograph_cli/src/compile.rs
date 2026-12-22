@@ -752,11 +752,11 @@ mod generation_tests {
     }
 
     fn written_paths(changes: &ArtifactChanges) -> Vec<&str> {
-        changes.writes.keys().map(|path| path.as_str()).collect()
+        changes.writes.keys().map(ArtifactPath::as_str).collect()
     }
 
     fn deleted_paths(changes: &ArtifactChanges) -> Vec<&str> {
-        changes.deletes.iter().map(|path| path.as_str()).collect()
+        changes.deletes.iter().map(ArtifactPath::as_str).collect()
     }
 
     #[test]

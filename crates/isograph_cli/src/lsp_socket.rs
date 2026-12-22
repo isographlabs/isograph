@@ -238,7 +238,7 @@ fn start_session(
             })
             .to(),
         )
-        .map_err(|error| error.boxed())?;
+        .map_err(Box::new)?;
     assigned.recv()?.wrap_ok()
 }
 

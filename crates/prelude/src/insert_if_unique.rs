@@ -33,6 +33,7 @@ pub fn insert_into_set_if_unique<K: Ord>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::btree_map::VacantEntry;
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::{DuplicateKey, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -42,11 +43,11 @@ mod tests {
     fn a_held_key_has_no_vacant_entry_and_a_new_key_has_one() {
         let mut map = BTreeMap::from([(1, 'a')]);
         assert_eq!(
-            vacant_entry_if_unique(&mut map, 1).map(|entry| entry.into_key()),
+            vacant_entry_if_unique(&mut map, 1).map(VacantEntry::into_key),
             DuplicateKey(1).wrap_err()
         );
         assert_eq!(
-            vacant_entry_if_unique(&mut map, 2).map(|entry| entry.into_key()),
+            vacant_entry_if_unique(&mut map, 2).map(VacantEntry::into_key),
             2.wrap_ok()
         );
         assert_eq!(map, BTreeMap::from([(1, 'a')]));

@@ -26,9 +26,7 @@ type ChildPath<'a> = PositionResolutionPath<&'a Child, ContainerPath<'a>>;
 fn a_none_location_is_not_entered() {
     let container = Container(vec![
         WithGenericLocation::new(Child, None),
-        Child
-            .with_span(Span::new(0, 4))
-            .map_location(|span| span.wrap_some()),
+        Child.with_span(Span::new(0, 4)).map_location(Some),
     ]);
     match container.resolve((), Span::new(1, 2)) {
         TestResolvedNode::Child(_) => {}
