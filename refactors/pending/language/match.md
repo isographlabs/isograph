@@ -29,16 +29,16 @@ After checking `data.owner.kind === 'Option.Some'`, the component can read `data
 
 ## Which matches compile?
 
-[Upstream parses an alias, a field, its arguments and an optional selection set](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L436-L485). A match uses the same field syntax, including i2 type arguments. The alias names the result. Without an alias, the field name names the result.
+[Upstream parses an alias, a field, its arguments and an optional selection set](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L436-L485). A match uses the same field syntax, including i2 type arguments. The alias names the result. Without an alias, the reader uses the field name.
 
 - The parser treats `match` as a keyword only before a field name. The selections `match`, `match(id)` and `match { name }` still select a field named `match`. The lexer consumes `=>` together so the bracket matcher never sees a closing angle bracket.
 - The selected field must have a `to` type that resolves to an enum after substitution. The same rules cover application enums, `Option`, `Result` and `Never`.
 - Each declared variant appears exactly once. A wildcard would hide missing arms when the author adds a variant. For an empty enum, `match impossible {}` has no arms and its reader type is `never` before wrapping.
-- A unit variant accepts only `{}` and yields `null`. A payload arm reads fields on the substituted payload type. Two arms can use the same alias for different fields. An empty selection on a payload yields `{}`.
+- A unit variant accepts only `{}` and yields `null`. A payload arm reads fields on the substituted payload type. Two arms can use the same alias for different fields. An empty selection on a payload yields `{}`, typed as [`Record<PropertyKey, never>`](../../../crates/typescript_artifacts/src/param_type.rs#L114-L123).
 
 The editor completes missing variants. The [resolution path](../../../crates/isograph_compiler/src/selectable_for_path.rs#L208-L229) leads from an arm to the matched selection. A hover or completion within `Some` needs only the [type of that variant](../../../crates/isograph_compiler/src/schema.rs#L297-L348). A malformed sibling must leave those requests usable. Only exhaustiveness checking needs the complete list of variants.
 
-## What runs twice?
+## What do two readers share?
 
 [Upstream checks the concrete type before normalizing an inline fragment](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/cache.ts#L345-L369). Here the record passed to the field’s [construction callback](../../../libs/isograph-runtime/src/executionPlan.ts#L125-L145) carries the enum tag. The field can supply multiple records over its lifetime. Each record chooses its own arm.
 
@@ -59,10 +59,14 @@ field Root.Profile(id: ID) {
 
 Suppose the app defines `isActive` on `Option<User>`. The plan constructs `user(id)` once. Both tags run `isActive` on the enum. Only `Some` constructs `name` and `avatar` on the user, each once. The `header` reader gets only `name`. Releasing that record disposes its payload fields and enum fields once, in reverse construction order.
 
-I propose generating the tag check in the TypeScript record plan. The check reads the iso enum record that the field passes to the callback. The executor never opens the field’s return value or its promise wrapper. Each reader keeps its position even if two readers have identical selections in the active arm. The [step key](../../../crates/isograph_compiler/src/execution_plan.rs#L53-L59) stays the same. The [record plan key](../../../crates/isograph_compiler/src/execution_plan.rs#L77-L84) must distinguish the enum and the projections for each variant, in canonical order. Reordering arms changes no generated file.
+The [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) currently runs a fixed list of steps and reads each result by index. For a plan with matches, I propose generating a function for the record callback and a projection per reader. The function runs the ordinary steps, switches on the iso record’s qualified tag and runs the shared plan for that payload. It returns the ordinary results and the active arm’s results together with one cleanup. The projections read those results by index and build each reader’s object. The field still owns its wrapper. A plan without matches keeps its existing representation.
+
+The [step key](../../../crates/isograph_compiler/src/execution_plan.rs#L53-L59) stays the same. Before the planner [erases type arguments](../../../crates/isograph_compiler/src/execution_plan.rs#L218-L229), each match must resolve its enum and the payload fields for every arm. The [record plan key](../../../crates/isograph_compiler/src/execution_plan.rs#L77-L84) includes those results in canonical variant order. Reordering arms changes no generated file.
+
+For example, two readers of `field Root.none<T> to Option<T>` can choose different types for `T`. They share a call because the resolver receives no type argument. They keep separate projections even when both get `None`. The same constraint applies to `field Root.source<T> to T`. No sound resolver can supply a record that is simultaneously two different enum types. Calling it twice with the same inputs cannot fix that.
 
 ## Which forms should v0 support?
 
-- For `Option<Number>`, I propose `Some => value` to read the number. This gives an author access to the entire payload even for a record. Requiring an explicit field instead lets a layer control which parts of that record it exposes.
+- Should `Some => value` return the number in `Option<Number>`? The same syntax on `Option<User>` would expose the backing record of an opaque `User`. A field on `Number` that returns its input gives access to the number while preserving [layer visibility](../../../docs-website/docs/design-docs/mental-model.md#L11-L27) for other payloads.
 - For `Option<Result<User, Error>>`, I propose `Some => match { Ok => { name }, Err => { message } }`. Each level keeps its own tag. Without this form, the app needs a field that returns the inner enum unchanged.
 - I would handle a parameter that chooses fields on the current record in [conditional selections](../conditional-selections.md). A match on a field switches the record to the variant payload. A parameter such as `by` in `User.Contact(by: ContactBy)` would choose between `User.name` and `User.email` on the same user.
