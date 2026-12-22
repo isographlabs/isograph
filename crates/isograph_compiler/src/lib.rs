@@ -42,17 +42,17 @@ pub use directive_set::{
     field_directive_set,
 };
 pub use execution_plan::{
-    DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
-    GrowingArgumentError, NestedPlan, PlanSelectionSet, PlanStep, RecordPlanKey,
-    SelfSelectionError, ToStep, ValueIndex, VariantStep, composed_selection_set, declared_field,
-    entrypoint_arguments, entrypoint_execution_plan, growing_argument_check, nested_record_plan,
-    plan_errors, record_plan_keys,
+    ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
+    ExecutionPlanStepTarget, GrowingArgumentError, MatchProjection, NestedPlan, PlanReader,
+    PlanSelectionSet, PlanStep, RecordPlanKey, SelfSelectionError, ToStep, ValueIndex, VariantStep,
+    composed_selection_set, declared_field, entrypoint_arguments, entrypoint_execution_plan,
+    growing_argument_check, nested_record_plan, plan_errors, record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedSelectionSet,
-    ObjectArgumentValue, ParameterTypeError, PlanVariable, ReaderSelection, ReaderSelectionItem,
-    ReaderSelectionSet, ReaderVariant, TargetTypeError, VariantArgumentValue, WrapperArgumentValue,
-    field_argument_definitions, field_argument_names, field_declaration,
+    ObjectArgumentValue, ParameterTypeError, PlanVariable, ReaderBody, ReaderSelection,
+    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, TargetTypeError, VariantArgumentValue,
+    WrapperArgumentValue, field_argument_definitions, field_argument_names, field_declaration,
     field_declaration_diagnostic, field_header, field_parent, field_target, field_type_parameters,
     field_value_parameters, selectable_reader_selection_set, target_detail_of_declaration,
 };
