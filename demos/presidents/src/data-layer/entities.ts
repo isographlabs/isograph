@@ -2,7 +2,7 @@ import { iso } from '../__isograph/iso';
 
 export const Root = iso(`
   entity Root
-  "Each page starts at Root and looks up presidents by number."
+  "Favorites uses president IDs. The other pages use term numbers."
 `)<null>();
 
 iso(`
