@@ -27,21 +27,22 @@ This form shares the front half of the path of `as Some { ... }`. Both parse an 
 
 The two forms part in the planner. The payload of `as Some` is another record that may be absent, so `as Some` gets a step and a record plan of its own. The braces here hold selections of the same record, so the planner adds them to the steps of the enclosing plan. A shared path in the planner would construct a field again inside the braces.
 
-The plan gets no new step kind. The plan and the runtime do change in one place. Today each entry of a selection set in a plan holds the index of one step's value. No step produces the object for `details`, so an entry can now hold a nested selection set instead. `selectionData` in the runtime gains one branch for it. Open question 1 has the alternative that leaves `selectionData` alone.
+The object for `details` is the value of a step. That step reads the values that the braces select, as the step of any field with a selection set does, and its function returns its `data`. It is a `ConstructOpaqueField` step, so the runtime gets one new function, `returnData`, and the executor and the shape of a plan do not change.
 
 These special cases are left:
 
-- The parser checks for `{` without an alias, to give that mistake its own message.
+- A selection set without an alias parses, so that hover, completion and highlighting work inside it. A check reports it.
 - The planner passes the enclosing aliases to the error for a field that selects itself. Without them the compiler cannot find the selection inside the braces, and it drops the error.
 - Hover, go-to-definition and rename do nothing on the alias, because it names no declaration.
 
 This change alters these properties of the existing design:
 
-- An entry of a plan's selection set is a value index or a nested selection set. It was always a value index.
+- `response_name` returns an `Option`. It is `None` for a selection set without an alias.
+- A plan can hold a step that no field declares and that only builds an object. `selectVariant` is the existing function of this kind.
 - After an alias, the parser also accepts a selection set, and its message for anything else says so.
 - `SelectionParent` in `selectable_for_path.rs` implements `Clone`.
 
-Everything else stays. `response_name` still returns a name for every selection, a selection set is still a map from alias to selection, and no generated file changes until a literal uses the form.
+Everything else stays. A selection set is still a map from alias to selection, and no generated file changes until a literal uses the form.
 
 ## What the user writes and gets
 
@@ -88,7 +89,7 @@ foo
 { name }
 ```
 
-- `{ name }` without an alias, as in this example: "A selection set needs an alias, like `details: { name }`."
+- `{ name }` without an alias, as in this example: "A selection set needs an alias, like `details: { name }`." The example in the message holds the first field that the author wrote, without its alias, arguments or braces, so `{ url: portraitUrl }` gives `details: { portraitUrl }`. If the set selects no field, as in `{}` or `{ as Some { name } }`, the example is `details: { name }`.
 - `details:` with the `{` on the next line: "Expected identifier (e.g. 'x' or 'Foo') or a selection set, like '{ name }' or '{}', found nothing more." The `{ name }` below it also gets the first message.
 - `details: { name }, details: name`: "A field with name or alias `details` has already been defined", at the second alias.
 - `details: @foo { name }` and `details: { name } @foo` are syntax errors. No directive is accepted on a selection today.
@@ -125,13 +126,13 @@ pub enum SelectionItem {
     SelectionSet(AliasedSelectionSet),
 }
 
-/// `details: { portraitUrl, portraitCredit }`
+/// `details: { portraitUrl portraitCredit }`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct AliasedSelectionSet {
     #[resolve_field]
     #[parent_variant(AliasedSelectionSet)]
-    pub reader_alias: WithSpan<SelectionNameWrapper>,
+    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
     #[resolve_field]
     #[parent_variant(AliasedSelectionSet, recursive)]
     pub selection_set: WithSpan<SelectionSet>,
@@ -141,7 +142,40 @@ pub type AliasedSelectionSetPath<'a> =
     PositionResolutionPath<&'a AliasedSelectionSet, SelectionSlotPath<'a>>;
 ```
 
-In `impl SelectionItem`, `response_name` gains `Self::SelectionSet(set) => set.reader_alias` and `directive_set` gains `Self::SelectionSet(_) => None`. Their signatures stay.
+`directive_set` gains `Self::SelectionSet(_) => None`. `response_name` returns an `Option`:
+
+```rust
+// from crates/isograph_parser/src/selections.rs, before, in impl SelectionItem
+    pub fn response_name(&self) -> WithSpan<SelectionNameWrapper> {
+        match self {
+            Self::Field(field) => field.reader_alias.unwrap_or(field.name),
+            Self::Variant(variant) => variant.reader_alias.unwrap_or_else(|| {
+                variant
+                    .name
+                    .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
+            }),
+        }
+    }
+```
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after, in impl SelectionItem
+    /// `None` for a selection set without an alias, which is an error.
+    pub fn response_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
+        match self {
+            Self::Field(field) => field.reader_alias.unwrap_or(field.name).wrap_some(),
+            Self::Variant(variant) => variant
+                .reader_alias
+                .unwrap_or_else(|| {
+                    variant
+                        .name
+                        .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
+                })
+                .wrap_some(),
+            Self::SelectionSet(set) => set.reader_alias,
+        }
+    }
+```
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, before
@@ -177,7 +211,7 @@ pub enum SelectionNameWrapperParent<'a> {
 
 `IsographResolutionNode` gains `AliasedSelectionSet(AliasedSelectionSetPath<'a>)`.
 
-In `parse_selection`, the message for what may follow an alias changes, and the new form is parsed directly after the alias.
+In `parse_selection`, the message for what may follow an alias changes, and a selection set is parsed directly after the optional alias.
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, before
@@ -200,36 +234,13 @@ In `parse_selection`, the message for what may follow an alias changes, and the 
         }
         _ => (None, Expectation::Selection),
     };
-    match reader_alias {
-        Some(reader_alias) => {
-            if let Some(selection_set) = consume_selection_set(cursor) {
-                return SelectionItem::SelectionSet(AliasedSelectionSet {
-                    reader_alias,
-                    selection_set,
-                })
-                .wrap_ok();
-            }
-        }
-        None => {
-            if let Some(peek) = cursor.peek()
-                && let item = peek.view()
-                && let ChunkContentItem::Group(group) = item.item.reference()
-                && group.opening.item.0 == BracketKind::Brace
-            {
-                return AstError::SelectionSetWithoutAlias
-                    .with_span(item.location)
-                    .wrap_err();
-            }
-        }
+    if let Some(selection_set) = consume_selection_set(cursor) {
+        return SelectionItem::SelectionSet(AliasedSelectionSet {
+            reader_alias,
+            selection_set,
+        })
+        .wrap_ok();
     }
-```
-
-```rust
-// from crates/isograph_parser/src/parse_error.rs, after, in enum AstError
-    #[error(
-        "A selection set needs an alias, like `details: {{ name }}`."
-    )]
-    SelectionSetWithoutAlias,
 ```
 
 The semantic tokens, the layout and the folding ranges come from `consume_selection_set`, so the formatter needs no change. It writes `details: {`, one selection on each line and `}`, and it writes `details: {}` for an empty set.
@@ -246,7 +257,37 @@ The new arm passes the received record type to the same function.
             }
 ```
 
-`selection_syntax_errors` visits every `SelectionSet` node, so the check for duplicate aliases already covers the braces.
+`selection_syntax_errors` visits every `SelectionSet` node, so the check for duplicate aliases already covers the braces. It skips a selection without a name. It also reports a missing alias:
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
+    #[error("A selection set needs an alias, like `details: {{ {0} }}`.")]
+    SelectionSetWithoutAlias(SelectionName),
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after, in the match of selection_syntax_errors
+        Node::AliasedSelectionSet(set) if set.inner.reader_alias.is_none() => {
+            let set = set.inner.selection_set.reference();
+            let example = first_field_name(set.item.reference());
+            report(ValidationError::SelectionSetWithoutAlias(example).with_span(set.location));
+        }
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+/// The name of the first field that the set selects, or `name`.
+fn first_field_name(set: &SelectionSet) -> SelectionName {
+    items_that_parsed(set.0.reference())
+        .find_map(|selection| match selection.item.reference() {
+            SelectionItem::Field(field) => field.name.item.0.wrap_some(),
+            SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
+        })
+        .unwrap_or_else(|| "name".intern().to())
+}
+```
+
+No later stage can plan a set without an alias. `reader_selection_set` in `field_declaration.rs` returns the error of a selection that did not parse when `response_name` is `None`, and `selection_with_alias` in `plan_error.rs` finds only selections that have a name.
 
 ## The reader selection set
 
@@ -293,23 +334,25 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, before
-/// A map from the alias of each selection to the position of its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
+pub enum PlanStep {
+    Field(ExecutionPlanStep),
+    Variant(VariantStep),
+}
 ```
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlanSelectionSet(pub BTreeMap<SelectionName, PlanSelection>);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PlanSelection {
-    /// The position of the selection's value.
-    Value(ValueIndex),
+pub enum PlanStep {
+    Field(ExecutionPlanStep),
+    Variant(VariantStep),
+    /// Its value is the object of the selection set.
     SelectionSet(PlanSelectionSet),
 }
 ```
+
+`PlanSelectionSet` does not change. Each alias still has the position of one value.
 
 `insert_selection_set` adds the selections inside the braces to the same steps, with the same list of entered fields. That gives one construction for equal arguments, and it applies the rule about a field's own value. The new parameter `parents` holds the aliases around the selection. Both callers, `insert_selection` and `nested_record_plan`, pass `&mut Vec::new()`.
 
@@ -360,132 +403,156 @@ The check for growing arguments walks the braces with the same address:
             }
 ```
 
-The planner compares two selection sets by what they read. `reader_fields` returns what each alias reads, which is now one step's value or a nested selection set. `FieldsReader` also gets the `PartialOrd`, `PartialEq` and `Eq` impls that `Reader` has in the same file, with only the type name replaced.
+The planner finds the position of a value by what the selection reads. `ReaderItem` gains a variant for the braces, so two readers with equal braces share one object, whatever their aliases are.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, before
-fn reader_fields(
-    set: &ReaderSelectionSet<PlanVariable, ()>,
-) -> impl Iterator<Item = (SelectionName, ReaderItem<'_>)> {
-    set.0.iter().map(|(alias, item)| {
-        let reader = match item {
-            ReaderSelectionItem::Field(field) => ReaderItem::Field((
-                StepKey::of(field),
-                field.nested_for_plan().map(NestedSelectionSet::reader),
-            )),
-            ReaderSelectionItem::Variant(variant) => ReaderItem::Variant((
-                variant.key(),
-                Reader(ReaderBody::Fields(
-                    variant.selection_set.selections.reference(),
-                )),
-            )),
-        };
-        (alias.dereference(), reader)
-    })
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum ReaderItem<'db> {
+    Field((StepKey<'db>, Option<Reader<'db>>)),
+    Variant((VariantKey, Reader<'db>)),
 }
 ```
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum ReaderEntry<'db> {
-    Value(ReaderItem<'db>),
-    SelectionSet(FieldsReader<'db>),
+enum ReaderItem<'db> {
+    Field((StepKey<'db>, Option<Reader<'db>>)),
+    Variant((VariantKey, Reader<'db>)),
+    SelectionSet(Reader<'db>),
 }
 
-/// Compares the selections as `Reader` does.
-#[derive(Clone, Copy)]
-struct FieldsReader<'db>(&'db ReaderSelectionSet<PlanVariable, ()>);
-
-impl Ord for FieldsReader<'_> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        reader_fields(self.0).cmp(reader_fields(other.0))
+impl<'db> ReaderItem<'db> {
+    fn selection_set(set: &'db ReaderSelectionSet<PlanVariable, ()>) -> Self {
+        Self::SelectionSet(Reader(ReaderBody::Fields(set)))
     }
 }
-
-fn reader_fields(
-    set: &ReaderSelectionSet<PlanVariable, ()>,
-) -> impl Iterator<Item = (SelectionName, ReaderEntry<'_>)> {
-    set.0.iter().map(|(alias, item)| {
-        let reader = match item {
-            ReaderSelectionItem::Field(field) => ReaderEntry::Value(ReaderItem::Field((
-                StepKey::of(field),
-                field.nested_for_plan().map(NestedSelectionSet::reader),
-            ))),
-            ReaderSelectionItem::Variant(variant) => ReaderEntry::Value(ReaderItem::Variant((
-                variant.key(),
-                Reader(ReaderBody::Fields(
-                    variant.selection_set.selections.reference(),
-                )),
-            ))),
-            ReaderSelectionItem::SelectionSet(set) => ReaderEntry::SelectionSet(FieldsReader(set)),
-        };
-        (alias.dereference(), reader)
-    })
-}
 ```
 
+`reader_fields` gains `ReaderSelectionItem::SelectionSet(set) => ReaderItem::selection_set(set)`, and `position` looks the new variant up as it does `Variant`.
+
+`plan_selection_set` appends the step of each set inside the braces before the step that reads it. The steps of all fields inside the braces are already in the plan then.
+
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs, before, in plan_selection_set
+// from crates/isograph_compiler/src/execution_plan.rs, before, in impl ValuePositions
+    fn plan_selection_set(
+        &self,
+        selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
+    ) -> PlanSelectionSet {
+        PlanSelectionSet(
+            reader_fields(selection_set)
                 .map(|(alias, item)| (alias, self.position(item.reference())))
+                .collect(),
+        )
+    }
 ```
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in plan_selection_set
-                .map(|(alias, entry)| {
-                    let selection = match entry {
-                        ReaderEntry::Value(item) => {
-                            PlanSelection::Value(self.position(item.reference()))
-                        }
-                        ReaderEntry::SelectionSet(set) => {
-                            PlanSelection::SelectionSet(self.plan_selection_set(set.0))
-                        }
-                    };
-                    (alias, selection)
-                })
+// from crates/isograph_compiler/src/execution_plan.rs, after, in impl ValuePositions
+    /// Appends the step of each selection set inside `selection_set` that has
+    /// no position yet. `steps` already holds the steps of the fields.
+    fn plan_selection_set(
+        &mut self,
+        selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
+        steps: &mut Vec<PlanStep>,
+    ) -> PlanSelectionSet {
+        selection_set.0.values().for_each(|item| {
+            if let ReaderSelectionItem::SelectionSet(set) = item
+                && let item = ReaderItem::selection_set(set)
+                && !self.0.contains_key(item.reference())
+            {
+                let data = self.plan_selection_set(set, steps);
+                steps.push(PlanStep::SelectionSet(data));
+                self.push(item);
+            }
+        });
+        PlanSelectionSet(
+            reader_fields(selection_set)
+                .map(|(alias, item)| (alias, self.position(item.reference())))
+                .collect(),
+        )
+    }
+```
+
+`steps` therefore builds the `data` of a field before it appends the field's step, and `nested_record_plan` passes its steps to `plan_selection_set`:
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, before, in steps
+    steps.extend(step_order.fields.into_iter().map(|(key, field)| {
+        PlanStep::Field(ExecutionPlanStep {
+            field: key.field,
+            arguments: key.arguments.to_vec(),
+            directive_set: field.directive_set,
+            data: field
+                .declaration_selection_set
+                .map(|set| positions.plan_selection_set(set)),
+            target: step_target(db, key, field.selected, &mut positions),
+        })
+    }));
+```
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after, in steps
+    step_order.fields.into_iter().for_each(|(key, field)| {
+        let data = field
+            .declaration_selection_set
+            .map(|set| positions.plan_selection_set(set, &mut steps));
+        steps.push(PlanStep::Field(ExecutionPlanStep {
+            field: key.field,
+            arguments: key.arguments.to_vec(),
+            directive_set: field.directive_set,
+            data,
+            target: step_target(db, key, field.selected, &mut positions),
+        }));
+    });
+```
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, before, in nested_record_plan
+    let (steps, positions) = steps(db, step_order);
+    NestedPlan {
+        steps,
+        selection_sets: distinct_readers(readers.into_iter())
+            .map(|reader| match reader.0 {
+                ReaderBody::Fields(fields) => {
+                    PlanReader::Fields(positions.plan_selection_set(fields))
+                }
+                ReaderBody::Match(matched) => {
+                    PlanReader::Match(positions.match_projection(matched))
+                }
+            })
+            .collect(),
+    }
+    .wrap_ok()
+```
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after, in nested_record_plan
+    let (mut steps, mut positions) = steps(db, step_order);
+    let selection_sets = distinct_readers(readers.into_iter())
+        .map(|reader| match reader.0 {
+            ReaderBody::Fields(fields) => {
+                PlanReader::Fields(positions.plan_selection_set(fields, &mut steps.0))
+            }
+            ReaderBody::Match(matched) => PlanReader::Match(positions.match_projection(matched)),
+        })
+        .collect();
+    NestedPlan {
+        steps,
+        selection_sets,
+    }
+    .wrap_ok()
 ```
 
 ## The runtime
 
-```ts
-// from libs/isograph-runtime/src/executionPlan.ts, before
-/**
- * The property `alias` of a selection set's object holds the value at
- * `valueIndex` in the plan's values.
- */
-type Selection = {
-  readonly alias: SelectionName;
-  readonly valueIndex: number;
-};
-```
+The runtime exports one function. `index.ts` lists it next to `readMatch`.
 
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, after
-/**
- * The property `alias` of a selection set's object holds the value at
- * `valueIndex` in the plan's values, or the object of `selectionSet`, which
- * reads the same values.
- */
-type Selection =
-  | { readonly alias: SelectionName; readonly valueIndex: number }
-  | { readonly alias: SelectionName; readonly selectionSet: SelectionSet };
-```
-
-```ts
-// from libs/isograph-runtime/src/executionPlan.ts, before, in selectionData
-  for (const { alias, valueIndex } of selectionSet) {
-    data[alias] = values[valueIndex];
-  }
-```
-
-```ts
-// from libs/isograph-runtime/src/executionPlan.ts, after, in selectionData
-  for (const selection of selectionSet) {
-    data[selection.alias] =
-      'selectionSet' in selection
-        ? selectionData(selection.selectionSet, values)
-        : values[selection.valueIndex];
-  }
+/** The function of the step whose value is the object of a selection set. */
+export const returnData = <D>({ data }: { readonly data: D }): D => data;
 ```
 
 ## Generated files
@@ -497,21 +564,22 @@ type Selection =
                     }
 ```
 
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, before, in selection_set_expression
-                property("valueIndex", Expression::Number(value_index.0))?,
-```
+`plan_expression` gains `PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports)`, and `RuntimeFunctionName` gains `ReturnData`.
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after, in selection_set_expression
-                match selection {
-                    PlanSelection::Value(index) => {
-                        property("valueIndex", Expression::Number(index.0))?
-                    }
-                    PlanSelection::SelectionSet(set) => {
-                        property("selectionSet", selection_set_expression(set, imports)?)?
-                    }
-                },
+// from crates/typescript_artifacts/src/execution_plan.rs, after
+fn selection_set_step_expression(
+    selection_set: &PlanSelectionSet,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    step_object(
+        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
+        imports.runtime_function(RuntimeFunctionName::ReturnData)?,
+        Vec::new(),
+        selection_set_expression(selection_set, imports)?,
+        None,
+    )
+}
 ```
 
 The name of a record plan file is a hash of its selection sets as text. The braces add `details:{...}` to that text, which no field produces, because a field writes its entity after the alias.
@@ -571,7 +639,7 @@ Inside the braces everything works as outside them, because each function that l
           }) if before.ends_with('}') => (set.parent.parent.reference(), None),
   ```
 
-  In the list of selected names, `SelectionItem::SelectionSet(_) => None`. In `variant_items`, the alias is `set.reader_alias.wrap_some()`.
+  In the list of selected names, `SelectionItem::SelectionSet(_) => None`. In `variant_items`, the alias is `set.reader_alias`.
 - Rename of a field also changes its selections inside the braces. A new name that another selection in the same braces, or in any other set that selects the field, already uses is refused. The alias itself cannot be renamed, as no alias can today. `selection_slot` returns `None` for it.
 - Semantic tokens mark the alias as the declaration of a field name and the braces as braces, like any other alias and selection set.
 - The braces fold, and the formatter indents them.
@@ -600,18 +668,22 @@ The remaining matches over `IsographResolutionNode` list `AliasedSelectionSet(_)
     isFavorite
 ```
 
-The component reads `data.portrait.url` and `data.portrait.credit`. The generated files that change are `param_type.ts` of `Portrait` and the three record plans that construct it. Each plan keeps its steps, and one entry becomes:
+The component reads `data.portrait.url` and `data.portrait.credit`. The generated files that change are `param_type.ts` of `Portrait` and the three record plans that construct it. Each plan gains one step before the step of `Portrait`:
 
 ```ts
 // generated by crates/typescript_artifacts/src/execution_plan.rs
 {
-  alias: 'portrait' as SelectionName,
-  selectionSet: [
+  kind: 'ConstructOpaqueField',
+  field: returnData,
+  args: [],
+  data: [
     { alias: 'credit' as SelectionName, valueIndex: 2 },
     { alias: 'url' as SelectionName, valueIndex: 3 },
   ],
 },
 ```
+
+In the `data` of `Portrait`, `portrait` then has the `valueIndex` of that step.
 
 ## mental-model.md
 
@@ -625,17 +697,19 @@ A selection can also be a selection set on the current record, under an alias: `
 
 Runtime, in `libs/isograph-runtime/test/executionPlan.test.ts`:
 
-- A nested entry reads the values of the enclosing plan, and an empty one is `{}`.
+- A `returnData` step returns an object of the values of earlier steps, and `{}` for an empty set.
 
 Parser, in `selections.rs`:
 
 - An alias before a brace is a selection set, with the expected tokens and spans.
-- `an_orphaned_group_after_a_line_break_is_a_failed_selection` expects `SelectionSetWithoutAlias`.
+- A brace without an alias is a selection set without an alias. `an_orphaned_group_after_a_line_break_is_a_failed_selection` becomes this test.
 - `an_alias_without_a_name_fails_that_selection` in `parse_iso_literal.rs` expects the new message.
 
-Compiler, in `execution_plan.rs` and `plan_error.rs`:
+Compiler, in `validation.rs`, `execution_plan.rs` and `plan_error.rs`:
 
-- A field selected inside and outside the braces with equal arguments has one step, and both entries hold its index.
+- A set without an alias has exactly one error, at the braces. One case each has a plain field, a renamed field, `as Some { ... }` and nothing as its first selection.
+- Two readers with equal braces under different aliases share one step.
+- A field selected inside and outside the braces with equal arguments has one step, and both aliases hold the position of its value.
 - `x: { y: { Card } }` in `Card` is a self-selection at the span of the inner `Card`.
 - A growing argument inside the braces is reported at the variable.
 - `a: { foo }, b: { foo }` has no error, and `a: { foo, foo }` has one.
@@ -649,20 +723,8 @@ Language server, in the new fixture `crates/isograph_cli/tests/fixtures/lsp/alia
 
 - One request for each editor feature above, and a rename that is refused because of an alias inside the braces.
 
-## Open questions
-
-1. How does a plan hold the object for `details`?
-   - (a) An entry holds `selectionSet` in place of `valueIndex`, and the runtime tells them apart with `in`. This doc is written this way. Existing generated files do not change. In a small benchmark of `selectionData` alone, a flat set took about 30 ns per object, against 28 ns before.
-   - (b) The same, with `kind: 'Value'` or `kind: 'SelectionSet'` on every entry, as the other unions in the plan have. Every generated plan that has a selection set changes and grows. The same benchmark took about 32 ns.
-   - (c) A `ConstructOpaqueField` step whose function returns its `data`. The executor and `Selection` do not change, and the runtime exports that function as it exports `selectVariant`. The planner must order this step after the steps that it reads and give it an identity, and readers with equal braces then share one object.
-   - Recommendation: (a). It needs the smallest planner change and leaves the generated files alone. (c) puts a step into the plan that constructs nothing.
-2. Does `{ name }` without an alias still parse?
-   - (a) No. The selection fails, so its contents have no highlighting, hover or completion until the alias is there. Each selection keeps a name in the type. This doc is written this way.
-   - (b) Yes. `reader_alias` is an `Option`, `response_name` returns an `Option`, every caller handles `None`, and the checks report the error.
-   - Recommendation: (a). The mistake is short-lived, and (b) allows a state that is never valid. `loadable { ... }` has the same choice, and both forms should make it the same way.
-
 ## Steps
 
-1. The runtime accepts a nested entry, with its unit test. No generated file uses it yet.
-2. The language: the parser, the checks, the planner, the generated files, the editor, their tests and mental-model.md. They ship together, because each match over `SelectionItem` must cover the new variant, and source that parses must also compile.
+1. `response_name` returns an `Option`, and its callers handle `None`. This changes no behavior.
+2. The language: `returnData`, the parser, the checks, the planner, the generated files, the editor, their tests and mental-model.md. They ship together, because each match over `SelectionItem` must cover the new variant, and source that parses must also compile.
 3. The presidents demo groups the URL and the credit of the portrait.
