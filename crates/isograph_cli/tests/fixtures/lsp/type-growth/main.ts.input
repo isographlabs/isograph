@@ -1,0 +1,7 @@
+iso(`struct Pair<A, B> { a: A, b: B }`);
+export const dup = iso(`field<T> T.dup to Pair<T, T>`)(duplicate);
+export const view = iso(`field String.view { dup { dup { dup } } }`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":45}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":51}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":57}}}
