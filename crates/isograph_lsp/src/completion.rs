@@ -10,8 +10,8 @@ use isograph_compiler::{
 use isograph_parser::{
     AliasedSelection, ArmPattern, IsoLiteralItem, IsographResolutionNode, LoadableDeclaration,
     LoadableDeclarationParent, MatchArmsPath, SelectionBodyParent, SelectionItem,
-    SelectionItemParent, SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath,
-    VariantNameWrapperParent, items_that_parsed, resolve_offset,
+    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -77,8 +77,10 @@ fn completion_items<TProfile: CompilationProfile>(
     let end = trimmed.len();
     let after_as = |item: &WithSpan<AliasedSelection>| {
         end < before.len()
-            && matches!(item.item.item.item.reference(), SelectionItem::Field(field)
-            if field.name.location.as_usize_range().end == end && field.name.item.0.lookup() == "as")
+            && item.item.item.item.selected_field().is_some_and(|field| {
+                field.name.location.as_usize_range().end == end
+                    && field.name.item.0.lookup() == "as"
+            })
     };
     let (selection_set_path, under_caret) = match node.reference() {
         IsographResolutionNode::SelectionSet(SelectionSetPath {
@@ -131,10 +133,7 @@ fn completion_items<TProfile: CompilationProfile>(
             (set, None)
         }
         IsographResolutionNode::Selection(field) => {
-            let SelectionItemParent::AliasedSelection(selection) = field.parent.reference() else {
-                return None;
-            };
-            let slot = selection.parent.reference();
+            let slot = field.parent.enclosing_item().ok()?.parent.reference();
             let item = slot.inner.item.reference();
             if after_as(item) {
                 return variant_items(db, client, slot.parent.reference(), item);
@@ -166,12 +165,7 @@ fn completion_items<TProfile: CompilationProfile>(
                     match_items(db, client, arm.parent.parent.reference(), before.len())
                 }
                 VariantNameWrapperParent::Selection(variant) => {
-                    let SelectionItemParent::AliasedSelection(selection) =
-                        variant.parent.reference()
-                    else {
-                        return None;
-                    };
-                    let slot = selection.parent.reference();
+                    let slot = variant.parent.enclosing_item().ok()?.parent.reference();
                     variant_items(
                         db,
                         client,
@@ -194,11 +188,7 @@ fn completion_items<TProfile: CompilationProfile>(
             {
                 return None;
             }
-            let SelectionItemParent::AliasedSelection(selection) = variant.parent.reference()
-            else {
-                return None;
-            };
-            let slot = selection.parent.reference();
+            let slot = variant.parent.enclosing_item().ok()?.parent.reference();
             return variant_items(
                 db,
                 client,
@@ -207,7 +197,7 @@ fn completion_items<TProfile: CompilationProfile>(
             );
         }
         IsographResolutionNode::LoadableDeclaration(loadable) => {
-            (selection_start(loadable.inner) == end).to_option()?;
+            selection_starts(loadable.inner).find(|start| start.dereference() == end)?;
             match loadable.parent.reference() {
                 LoadableDeclarationParent::Literal(_) => {
                     return root_items(db, client).wrap_some();
@@ -227,9 +217,9 @@ fn completion_items<TProfile: CompilationProfile>(
             let IsoLiteralItem::Loadable(loadable) = literal.inner.item.item.reference() else {
                 return None;
             };
-            return (selection_start(loadable) == end)
-                .to_option()
-                .map(|()| root_items(db, client));
+            return selection_starts(loadable)
+                .find(|start| start.dereference() == end)
+                .map(|_| root_items(db, client));
         }
         IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
@@ -312,14 +302,25 @@ fn completion_items<TProfile: CompilationProfile>(
     field_items(db, client, parent, selected.reference()).wrap_some()
 }
 
-/// The end of what a `loadable` has before its selection.
-fn selection_start(loadable: &LoadableDeclaration) -> usize {
-    loadable
-        .variable_definitions
-        .as_ref()
-        .map_or(loadable.keyword.location, |list| list.location)
-        .as_usize_range()
-        .end
+/// The end of what `loadable`, and each `loadable` directly after it, has
+/// before its selection.
+fn selection_starts(loadable: &LoadableDeclaration) -> impl Iterator<Item = usize> {
+    std::iter::successors(loadable.wrap_some(), |loadable| {
+        match loadable.selection.as_ref().ok()?.item.as_ref() {
+            SelectionItem::Loadable(inner) => inner.wrap_some(),
+            SelectionItem::Field(_)
+            | SelectionItem::Variant(_)
+            | SelectionItem::SelectionSet(_) => None,
+        }
+    })
+    .map(|loadable| {
+        loadable
+            .variable_definitions
+            .as_ref()
+            .map_or(loadable.keyword.location, |list| list.location)
+            .as_usize_range()
+            .end
+    })
 }
 
 fn root_items<TProfile: CompilationProfile>(
@@ -552,6 +553,20 @@ mod tests {
     }
 
     #[test]
+    fn a_variant_after_loadable_is_offered_as_without_loadable() {
+        for selection in [
+            "loadable as |",
+            "loadable as | {}",
+            "loadable as | Some {}",
+            "loadable as So|me {}",
+            "loadable(n: Number) as |",
+        ] {
+            let marked = format!("iso(`field Option<Pet>.card {{ as None {{}}, {selection} }}`)");
+            assert_eq!(labels_at(marked.as_str()), labels(&["Some"]), "{marked}");
+        }
+    }
+
+    #[test]
     fn editing_a_variant_name_offers_its_payload_and_description() {
         let items = items_at(
             r#"iso(`enum Mode { Off, On(String) "Lit." }`) iso(`field Mode.card { as O| }`)"#,
@@ -643,6 +658,7 @@ mod tests {
             "loadable na|",
             "loadable(id: String) |",
             "loadable(id: String) na|",
+            "loadable(id: String) loadable(name: String) |",
         ] {
             let marked = format!("iso(`field Root.page`) iso(`{loadable}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&["page"]), "{marked}");

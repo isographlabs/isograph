@@ -433,12 +433,12 @@ In TypeScript, the function of a field that selects itself needs a return type a
 
 ## Loadable
 
-A loadable is an anonymous field on `Root`: declared parameters and a selection of one selectable. It has no name and no function of its own. Its value is the value of its selection.
+A loadable is an anonymous field on `Root`: declared parameters and a selection. It has no name and no function of its own. Its value is the value of its selection.
 
 ```rust
 struct Loadable {
     parameters: Vec<Parameter>,
-    selection: Selection,
+    selection: SelectionItem,
 }
 ```
 
@@ -453,6 +453,12 @@ loadable(id: UserId) UserPage(id)
 ```iso
 loadable(id: UserId) printId<User>(id)
 ```
+
+```iso
+loadable(id: UserId) { user(id) { name }, settings }
+```
+
+The value of the last one is an object with `user` and `settings`.
 
 A loadable gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written, and every parameter is used.
 

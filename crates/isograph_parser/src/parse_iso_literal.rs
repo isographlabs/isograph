@@ -18,8 +18,8 @@ use crate::{
     VariableDeclarationList, VariableDeclarationPath, VariantDeclarationPath, VariantList,
     VariantSelection, WrappedType, chunk, consume_directives, consume_selection_set,
     consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
-    intern_block_string_value, match_brackets, parse_field, parse_record_declaration, parse_stream,
-    parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
+    intern_block_string_value, match_brackets, parse_record_declaration, parse_selection_item,
+    parse_stream, parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -500,10 +500,7 @@ pub(crate) fn parse_loadable(
 ) -> LoadableDeclaration {
     let variable_definitions = consume_variable_declaration_list(cursor);
     let selection = cursor
-        .spanning(|cursor| {
-            parse_field(cursor, Expectation::Selection)
-                .map(|field| SelectionItem::Field(field).boxed())
-        })
+        .spanning(|cursor| parse_selection_item(cursor, Expectation::Selection).map(Box::new))
         .map_err(|error| cursor.report_error(error));
     if selection.is_ok() {
         cursor.consume_line_breaks();
@@ -1448,6 +1445,27 @@ mod tests {
                 .as_ref()
                 .map(|body| body.as_ref().map(|body| body.item.reference())),
             Some(Ok(SelectionBody::Fields(set))) if set.0.len() == 1
+        ));
+    }
+
+    #[test]
+    fn a_loadable_can_have_a_set_as_its_selection() {
+        use DeclarationOrReference::Reference;
+        use IsographSemanticToken::{Brace, FieldName, Keyword};
+        let (parse, errors) = parsed(
+            "loadable { foo, bar }",
+            &[
+                (Keyword, "loadable"),
+                (Brace, "{"),
+                (FieldName(Reference), "foo"),
+                (FieldName(Reference), "bar"),
+                (Brace, "}"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        assert!(matches!(
+            loaded_item(parse.reference()),
+            SelectionItem::SelectionSet(set) if set.0.len() == 2
         ));
     }
 

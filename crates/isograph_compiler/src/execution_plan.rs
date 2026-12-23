@@ -2405,6 +2405,24 @@ mod tests {
     }
 
     #[test]
+    fn a_loaded_set_captures_the_variables_in_it() {
+        let literal = "loadable(size: Number) Page(size)";
+        let db = page_db(
+            format!(
+                "iso(`field Root.terms(after: Number, size: Number)`) \
+                 iso(`field Root.Page(size: Number) {{ later: loadable(after: Number) {{ terms(after, size) }} }}`) \
+                 iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        assert_eq!(
+            loadable_step(plan.reference()).captured,
+            PlanVariable(0).wrap_vec()
+        );
+    }
+
+    #[test]
     fn a_field_that_loads_itself_has_one_record_plan_key() {
         for source in [
             "iso(`field Root.Results(after: Number) { nextPage: loadable(next: Number) Results(next) }`) iso(`loadable(after: Number) Results(after)`)",
@@ -2572,6 +2590,37 @@ mod tests {
                 ]
             )
                 .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn the_last_step_of_a_loaded_set_is_the_object_of_the_set() {
+        let literal = "loadable { b, a, details: { a } }";
+        let db =
+            page_db(format!("iso(`field Root.a`) iso(`field Root.b`) iso(`{literal}`)").as_str());
+        assert_eq!(
+            plan_of(db.reference(), literal),
+            ExecutionPlan(vec![
+                PlanStep::Field(opaque(key("Root", "a"), NO_DIRECTIVE, None)),
+                PlanStep::Field(opaque(key("Root", "b"), NO_DIRECTIVE, None)),
+                PlanStep::SelectionSet(selections(vec![select("a", 0)])),
+                PlanStep::SelectionSet(selections(vec![
+                    select("a", 0),
+                    select("b", 1),
+                    select("details", 2),
+                ])),
+            ])
+            .wrap_ok()
+        );
+    }
+
+    #[test]
+    fn the_plan_of_an_empty_loaded_set_is_one_empty_object() {
+        let literal = "loadable {}";
+        let db = page_db(format!("iso(`{literal}`)").as_str());
+        assert_eq!(
+            plan_of(db.reference(), literal),
+            ExecutionPlan(PlanStep::SelectionSet(selections(vec![])).wrap_vec()).wrap_ok()
         );
     }
 

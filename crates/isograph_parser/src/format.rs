@@ -304,10 +304,19 @@ mod tests {
 
     #[test]
     fn a_loadable_with_braces_stands_on_its_own_lines() {
-        assert_eq!(
-            formatted("loadable ( n:Number )foo ( n ) { bar, baz }"),
-            "\n  loadable(n: Number) foo(n) {\n    bar\n    baz\n  }\n"
-        );
+        for (text, expected) in [
+            (
+                "loadable ( n:Number )foo ( n ) { bar, baz }",
+                "\n  loadable(n: Number) foo(n) {\n    bar\n    baz\n  }\n",
+            ),
+            (
+                "loadable{ bar, baz }",
+                "\n  loadable {\n    bar\n    baz\n  }\n",
+            ),
+            ("loadable {}", "\n  loadable {}\n"),
+        ] {
+            assert_eq!(formatted(text), expected);
+        }
     }
 
     #[test]

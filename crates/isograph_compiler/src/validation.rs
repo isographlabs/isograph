@@ -121,8 +121,8 @@ pub enum ValidationError {
     MissingFieldArgument(MissingFieldArgument),
     #[error("{0}")]
     DuplicateResponseName(DuplicateResponseName),
-    #[error("A selection set needs an alias, like `details: {{ {0} }}`.")]
-    SelectionSetWithoutAlias(SelectionName),
+    #[error("This selection needs an alias, like `details: ...`.")]
+    MissingAlias,
     #[error("{0}")]
     DuplicateArgumentDefinition(DuplicateArgumentDefinition),
     #[error("Naming variables `true` or `false` is not allowed.")]
@@ -706,11 +706,10 @@ fn selection_syntax_errors(
         }
         Node::AliasedSelection(selection) => {
             let item = selection.inner.item.reference();
-            if let SelectionItem::SelectionSet(set) = item.item.reference()
+            if selected_set(item.item.reference()).is_some()
                 && selection.inner.reader_alias.is_none()
             {
-                let error = ValidationError::SelectionSetWithoutAlias(first_field_name(set));
-                report(error.with_span(item.location));
+                report(ValidationError::MissingAlias.with_span(item.location));
             }
             let directive_set = item.item.directive_set();
             if let Some(error) =
@@ -723,16 +722,15 @@ fn selection_syntax_errors(
     });
 }
 
-/// The name of the first field that the set selects, or `name`.
-fn first_field_name(set: &SelectionSet) -> SelectionName {
-    items_that_parsed(set.0.reference())
-        .find_map(|selection| match selection.item.item.item.reference() {
-            SelectionItem::Field(field) => field.name.item.0.wrap_some(),
-            SelectionItem::Variant(_)
-            | SelectionItem::SelectionSet(_)
-            | SelectionItem::Loadable(_) => None,
-        })
-        .unwrap_or_else(|| "name".intern().to())
+/// The set, with or without `loadable` in front of it.
+fn selected_set(item: &SelectionItem) -> Option<&SelectionSet> {
+    match item {
+        SelectionItem::SelectionSet(set) => set.wrap_some(),
+        SelectionItem::Loadable(loadable) => {
+            selected_set(loadable.selection.as_ref().ok()?.item.reference())
+        }
+        SelectionItem::Field(_) | SelectionItem::Variant(_) => None,
+    }
 }
 
 /// `report` receives an error and the selection that a quick fix may edit. No

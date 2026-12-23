@@ -931,6 +931,37 @@ fn a_loadable_with_a_selection_set_returns_the_object_of_the_set() {
 }
 
 #[test]
+fn a_loadable_with_a_set_returns_an_object() {
+    for (literal, result) in [
+        (
+            "loadable { a, b }",
+            "{readonlya:Root__a__output_type;readonlyb:Root__b__output_type;}",
+        ),
+        ("loadable {}", "Record<PropertyKey,never>"),
+    ] {
+        let artifacts = generated(&[(
+            HOME_PAGE,
+            format!(
+                "
+            export const a = iso(`field Root.a`)(() => null);
+            export const b = iso(`field Root.b`)(() => null);
+            iso(`{literal}`);
+        "
+            )
+            .as_str(),
+        )]);
+        let loadable = text_at(
+            artifacts.as_slice(),
+            in_loadable(literal, "loadable.ts").as_str(),
+        );
+        assert!(
+            without_whitespace(loadable).contains(format!("asItemCleanupPair<{result}>").as_str()),
+            "{loadable}"
+        );
+    }
+}
+
+#[test]
 fn the_type_arguments_of_a_loadable_reach_its_result() {
     let literal = "loadable(first: Option<Number>) pair<Option<Number>, String>(first, \"x\")";
     let artifacts = generated(&[(
@@ -1344,6 +1375,7 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
                 loadable name
                 later: loadable friend
                 loadable(size: Number) photo(size)
+                details: loadable(size: Number) { photo(size) }
                 withBraces: loadable friend {
                     name
                     loadable(size: Number) photo(size)
@@ -1360,7 +1392,7 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
     for (path, expected) in [
         (
             "User/fields/Page/param_type.ts",
-            "readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__no_selection_set>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;readonlywithBraces:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<{readonlyname:User__name__output_type;readonlyphoto:(size:number,)=>ItemCleanupPair<User__photo__output_type>;}>>>;",
+            "readonlydetails:(size:number)=>ItemCleanupPair<{readonlyphoto:User__photo__output_type;}>;readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__no_selection_set>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;readonlywithBraces:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<{readonlyname:User__name__output_type;readonlyphoto:(size:number,)=>ItemCleanupPair<User__photo__output_type>;}>>>;",
         ),
         (
             "Box/fields/Pair/param_type.ts",

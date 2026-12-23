@@ -259,7 +259,7 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
     let text = loadable_text(literal.iso_literal_text.as_str());
     let Ok(field) = anonymous_field(db, client, text) else {
         return format!(
-            "{header}\n\nThis literal or the field that it selects has an error, so it has no generated file."
+            "{header}\n\nThis literal or a field that it selects has an error, so it has no generated file."
         )
         .wrap_some();
     };

@@ -185,23 +185,10 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_set_without_an_alias_is_one_error_with_the_first_field_as_the_example() {
-        for (selection_set, example) in [
-            ("{ first, second }", "first"),
-            ("{ first\n second }", "first"),
-            ("{ renamed: first }", "first"),
-            ("{ sized(1) }", "sized"),
-            ("{ user { second } }", "user"),
-            ("{ as Some { second }, first }", "first"),
-            ("{ inner: { second }, first }", "first"),
-            ("{ match option { _ => {} } }", "option"),
-            ("{ }", "name"),
-            ("{ inner: { second } }", "name"),
-        ] {
+    fn a_selection_set_without_an_alias_is_one_error() {
+        for selection_set in ["{ first }", "{ }"] {
             let source = format!(
-                "iso(`field<T> T.first`) iso(`field<T> T.second`) \
-                 iso(`field<T> T.sized(size: Number)`) iso(`field<T> T.user to String`) \
-                 iso(`field<T> T.option to Option<String>`) \
+                "iso(`field<T> T.first`) iso(`field<T> T.option to Option<String>`) \
                  iso(`field Option<String>.x {{ {selection_set} }}`) \
                  iso(`field Option<String>.reader {{ x }}`) \
                  iso(`field Root.A {{ option {{ x }} }}`) iso(`loadable A`) \
@@ -219,7 +206,7 @@ mod tests {
                     .map(|error| (error.message.to_string(), error.location))
                     .collect::<Vec<_>>(),
                 (
-                    format!("A selection set needs an alias, like `details: {{ {example} }}`."),
+                    "This selection needs an alias, like `details: ...`.".to_owned(),
                     FileSpan(Span::from_usize(start, start + selection_set.len()))
                 )
                     .wrap_vec(),
@@ -237,17 +224,6 @@ mod tests {
             .iter()
             .map(|error| error.message.to_string())
             .collect::<Vec<_>>()
-    }
-
-    #[test]
-    fn the_example_skips_a_selection_that_did_not_parse() {
-        assert!(
-            messages_of_page("{ 1, first }").contains(
-                "A selection set needs an alias, like `details: { first }`."
-                    .to_owned()
-                    .reference()
-            )
-        );
     }
 
     #[test]

@@ -311,7 +311,7 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<AliasedSelection, With
     .wrap_ok()
 }
 
-fn parse_selection_item(
+pub(crate) fn parse_selection_item(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
 ) -> Result<SelectionItem, WithSpan<AstError>> {
@@ -385,7 +385,7 @@ fn consume_keyword_before_name(cursor: &mut ItemCursor<'_>, word: &'static str) 
 }
 
 /// `foo<User>(id) @bar { ... }` or `match foo<User>(id) @bar { ... }`
-pub(crate) fn parse_field(
+fn parse_field(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
 ) -> Result<Selection, WithSpan<AstError>> {

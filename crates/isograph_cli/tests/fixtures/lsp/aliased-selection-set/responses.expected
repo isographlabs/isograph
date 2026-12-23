@@ -1,4 +1,4 @@
-{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"A selection set needs an alias, like `details: { portraitCredit }`.","range":{"end":{"character":5,"line":19},"start":{"character":4,"line":16}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"This selection needs an alias, like `details: ...`.","range":{"end":{"character":5,"line":19},"start":{"character":4,"line":16}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
 {"id":1,"jsonrpc":"2.0","result":null}
 {"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **President.portraitUrl**: **String**"},"range":{"end":{"character":14,"line":6},"start":{"character":13,"line":6}}}}
 {"id":3,"jsonrpc":"2.0","result":null}

@@ -914,6 +914,15 @@ mod validation_tests {
                 .as_slice(),
             ),
             ("loadable(n: Number)", [].as_slice()),
+            ("later: loadable(n: Number) { terms(n) }", [].as_slice()),
+            (
+                "loadable(n: Number) { terms(n) }",
+                [(
+                    "This selection needs an alias, like `details: ...`.",
+                    "loadable(n: Number) { terms(n) }",
+                )]
+                .as_slice(),
+            ),
             (
                 "loadable(n: Number) home { terms(n), named(\"a\", count) }",
                 [].as_slice(),
@@ -1039,7 +1048,7 @@ mod validation_tests {
             (
                 "{ friend(n), { name } }",
                 [(
-                    "A selection set needs an alias, like `details: { name }`.",
+                    "This selection needs an alias, like `details: ...`.",
                     "{ name }",
                 )]
                 .as_slice(),
@@ -1063,6 +1072,51 @@ mod validation_tests {
                     .map(|(message, text)| ((*message).to_owned(), *text))
                     .collect::<Vec<_>>(),
                 "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_set_of_a_loadable_selects_from_root() {
+        for (selection, expected) in [
+            ("{}", [].as_slice()),
+            ("{ page, details: { page } }", [].as_slice()),
+            (
+                "{ missing }",
+                [("Field `Root.missing` is not defined.", "missing")].as_slice(),
+            ),
+            (
+                "{ page, { page } }",
+                [(
+                    "This selection needs an alias, like `details: ...`.",
+                    "{ page }",
+                )]
+                .as_slice(),
+            ),
+            (
+                "as Some { page }",
+                [(
+                    "`Root` is an opaque entity, so it has no variant `Some`.",
+                    "Some",
+                )]
+                .as_slice(),
+            ),
+        ] {
+            let contents = format!("iso(`loadable {selection}`)");
+            let errors = errors_in(
+                contents.as_str(),
+                &[("src/page.ts", "iso(`field Root.page`)")],
+            );
+            assert_eq!(
+                errors
+                    .iter()
+                    .map(|(error, text)| (error.to_string(), text.as_str()))
+                    .collect::<Vec<_>>(),
+                expected
+                    .iter()
+                    .map(|(message, text)| ((*message).to_owned(), *text))
+                    .collect::<Vec<_>>(),
+                "{selection}"
             );
         }
     }
