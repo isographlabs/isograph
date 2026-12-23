@@ -28,7 +28,7 @@ field Root.Profile(id: ID, theme: String, locale: String) {
 }
 ```
 
-```text
+```iso
 loadable(id: ID, theme: String, locale: String) Profile(id, theme, locale)
 ```
 

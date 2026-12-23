@@ -58,7 +58,7 @@ Generated file: [__isograph/loadables/eba049909dfb55be/loadable.ts](file:///User
 The compiler writes it when the project has no errors.
 ~~~
 
-If the literal has an error, hover shows the parameters and "This literal has an error, so it has no generated file." In a Markdown document hover shows only the parameters, because no file is generated for a document. If the parameters did not parse, hover shows `loadable` in their place, with the sentence about the error. If the config has no `output_directory`, hover shows the path as text and leaves out "The compiler writes it when the project has no errors.", because the compiler writes no files.
+When the type of the function is not known, hover shows the parameters and "This literal or the field that it selects has an error, so it has no generated file." A parameter that did not parse shows as `?`, as in `loadable(?)`. An error that leaves the type known, such as a parameter that nothing uses, does not change the hover. In a Markdown document hover shows only the parameters, because no file is generated for a document. When the literal is only in a file that the config excludes, hover shows no generated file. If the config has no `output_directory`, hover shows the path as text and leaves out "The compiler writes it when the project has no errors.", because the compiler writes no files.
 
 The editor decides whether it opens a `file:` link from a hover. I have not tested this in VS Code or Zed. The path is readable text in either case.
 
@@ -386,7 +386,7 @@ pub type VariableDeclarationListPath<'a> =
 
 `TypeAnnotationParent`, `TypeArgumentListParent` and `IsographFieldDirectiveListParent` lose their variant `LoadableDeclaration`. `SelectableNameWrapperParent` would have one variant left and is deleted, so the parent of `SelectableNameWrapperPath` is `SelectableDeclarationPath`. `parse_type_dot_name` has one caller left and loses the parameter `name_role`.
 
-`ItemCursor::report_error` reports nothing when the error finds the end of the contents behind an unclosed bracket, because the bracket has its own error. So `loadable(id: Number` is one error. `ItemCursor` keeps the previous item in place of its end to know this, and `report_leftover` uses the same test for an unclosed bracket.
+`loadable(id: Number` reports only the open parenthesis, and not also that the selection is missing, because `ItemCursor::report_error` reports nothing right behind an unclosed bracket.
 
 The formatter prints `loadable(id: FooId) foo(id)`. Today a keyword puts a space before a parenthesis, and a closing parenthesis has no space before a name. A period after a closing bracket, as in `Option<Number>.Some(5)`, must stay without a space.
 
@@ -421,7 +421,6 @@ The formatter prints `loadable(id: FooId) foo(id)`. Today a keyword puts a space
 ```rust
 // from crates/isograph_compiler/src/check_value.rs, after
 pub(crate) struct Scope<'a> {
-    pub(crate) site: LiteralSite,
     pub(crate) owner: SelectionOwner,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: Option<&'a [ArgumentDefinition]>,
@@ -440,18 +439,12 @@ pub enum SelectionOwner {
 
 `UndeclaredVariableError`, `VariableTypeMismatch`, `DuplicateArgumentDefinition`, `UnparsedSelectionError`, `UnresolvedSelectionError` and `UncheckedArgumentsError` hold a `SelectionOwner` in place of the `SelectableKey`. Their texts stay.
 
-Two functions read a parameter list without the literal of a field around it:
+`argument_definitions` reads a parameter list without the declaration of a field around it:
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-/// `Err` when a bracket of the list outside of its types did not match.
-fn argument_list<'a>(
-    errors: &[WithSpan<ParseError>],
-    list: Option<&'a WithSpan<VariableDeclarationList>>,
-) -> DiagnosticResult<Option<&'a VariableDeclarationList>>
-
 /// Each parameter once, in order.
-pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
+fn argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: SelectionOwner,
@@ -461,7 +454,7 @@ pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<ArgumentDefinition>>
 ```
 
-`argument_definitions` is the rest of the body of `field_argument_definitions`, which calls both.
+It is the part of the body of `field_argument_definitions` after the call of `argument_list`, and `field_argument_definitions` calls it.
 
 ### Checks
 
@@ -484,7 +477,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     site: LiteralSite,
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = FileDiagnostic<ValidationError>> {
+) -> impl Iterator<Item = FileDiagnostic<ValidationError>> + use<TProfile> {
     let owner = SelectionOwner::Loadable;
     let parse_errors = parsed.errors.as_slice();
     let list = declaration.variable_definitions.as_ref();
@@ -500,10 +493,10 @@ fn loadable_errors<TProfile: CompilationProfile>(
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list))
         .for_each(&mut report);
-    unused_parameter_errors(parsed, list, &mut report);
     let Ok(selection) = declaration.selection.as_ref() else {
         return problems.into_iter();
     };
+    unused_parameter_errors(parsed, list, &mut report);
     directive_set_error::<EmptyDirectiveSet>(selection.item.directive_set.as_ref())
         .into_iter()
         .for_each(&mut report);
@@ -512,7 +505,6 @@ fn loadable_errors<TProfile: CompilationProfile>(
         db,
         client,
         Scope {
-            site,
             owner,
             type_parameters: Slice::new(),
             variables: variables.as_deref().ok(),
@@ -524,7 +516,9 @@ fn loadable_errors<TProfile: CompilationProfile>(
         },
         selection.item.reference(),
         parsed.extra(),
-        &mut |error| problems.push(error),
+        &mut |error, selection| {
+            problems.push(site.selection_diagnostic(db, client, error, selection, parse_errors));
+        },
     );
     problems.into_iter()
 }
@@ -542,7 +536,7 @@ fn validate_selection<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     selection: &Selection,
     extra: Option<&WithSpan<UnparsedChunkItems>>,
-    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
+    report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
 )
 ```
 
@@ -554,27 +548,29 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     declaration: &LoadableDeclaration,
     errors: &[WithSpan<ParseError>],
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
-    let list = argument_list(errors, declaration.variable_definitions.as_ref())?;
-    argument_definitions(db, client, SelectionOwner::Loadable, Slice::new(), list, errors)
+    let list = declaration.variable_definitions.as_ref();
+    argument_definitions(
+        db,
+        client,
+        SelectionOwner::Loadable,
+        Slice::new(),
+        list.map(|list| list.item.reference()),
+        errors,
+    )
 }
 ```
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after
-/// No error when a part of the literal did not parse, because that part can
-/// hold the use.
 fn unused_parameter_errors(
     parsed: &ParsedIsoLiteral,
     list: Option<&WithSpan<VariableDeclarationList>>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) {
-    if !parsed.errors.is_empty() {
-        return;
-    }
     let mut used = BTreeSet::new();
     parsed.for_each_path(|path| {
         if let Node::VariableNameWrapper(name) = path.item
-            && matches!(name.parent, VariableNameWrapperParent::Usage(_))
+            && let VariableNameWrapperParent::Usage(_) = name.parent
         {
             used.insert(name.inner.0);
         }
@@ -599,7 +595,7 @@ fn unused_parameter_errors(
 
 ### The anonymous field and its plan
 
-`loadable_literals` returns the texts. `anonymous_field` needs the place of its literal for the checks that it shares with the diagnostics, and reads it from `loadable_site`. The result of `loadable_site` changes only when that literal moves, so an edit above another `loadable` does not run `anonymous_field` again.
+`loadable_literals` returns the texts.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after
@@ -609,36 +605,10 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<LoadableText> {
-    loadable_sites(db, client).keys().copied().collect()
-}
-
-/// The first literal that has `text`.
-#[memo]
-pub(crate) fn loadable_site<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    text: LoadableText,
-) -> Option<LiteralSite> {
-    loadable_sites(db, client).get(text.reference()).copied()
-}
-
-#[memo]
-fn loadable_sites<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> BTreeMap<LoadableText, LiteralSite> {
-    let mut literals = BTreeMap::new();
     source_iso_literal_items(db, client)
         .filter(|source| matches!(source.item, IsoLiteralItem::Loadable(_)))
-        .for_each(|source| {
-            literals
-                .entry(loadable_text(source.extraction.iso_literal_text.as_str()))
-                .or_insert(LiteralSite {
-                    path: source.path,
-                    span: source.extraction.span(),
-                });
-        });
-    literals
+        .map(|source| loadable_text(source.extraction.iso_literal_text.as_str()))
+        .collect()
 }
 ```
 
@@ -665,7 +635,6 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     let owner = SelectionOwner::Loadable;
     let unparsed = || Diagnostic::new(UnparsedSelectionError(owner).to_string(), None);
     let unchecked = || Diagnostic::new(UncheckedArgumentsError(owner).to_string(), None);
-    let site = loadable_site(db, client, text).ok_or_else(unparsed)?;
     let parsed = parse_iso_literal(text.lookup());
     let parse_errors = parsed.errors.as_slice();
     let declaration = parsed.loadable().ok_or_else(unparsed)?;
@@ -682,7 +651,6 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let scope = Scope {
-        site,
         owner,
         type_parameters: Slice::new(),
         variables: variables.as_slice().wrap_some(),
@@ -704,7 +672,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
 
 `Parameter` is the struct of `iso_types` with a name and an `IsoType`. `reader_selection` exists and resolves one selected field. `ParsedIsoLiteral::loadable` returns the `LoadableDeclaration` of a literal that has one.
 
-The text is the key of the memo, because the meaning of a literal depends only on its text and on the declarations that it names. An edit elsewhere in the file does not change the result. An error that does not concern the parameters or the selection, such as an unfinished directive, leaves the result available, so the checks of the plan still report their own errors.
+The text is the key of the memo, because the meaning of a literal depends only on its text and on the declarations that it names. The memo does not read the position of the literal, so a new line above the literal does not run it again. An error that does not concern the parameters or the selection, such as an unfinished directive, leaves the result available, so the checks of the plan still report their own errors.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, before
@@ -971,7 +939,7 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
 
 `swc::type_text(type_: &TypeScriptType) -> DiagnosticResult<String>` prints one type with the emitter that `swc::print` uses for a module.
 
-Hover shows the sentence about the error when `compiler_errors_in_file` has an error inside the literal. The type and the path are shown only without such an error. When the function type cannot be computed although the literal has no error, hover leaves the type out.
+Hover shows the sentence about the error when `anonymous_field` is `Err`. When the function type cannot be computed although `anonymous_field` is `Ok`, hover leaves the type out. Hover shows the path when `loadable_literals` contains the text.
 
 `hover.rs` puts `ISOGRAPH_FOLDER` before the path, so `isograph_lsp` depends on `isograph_config`. It encodes the parentheses of the URI, because an unbalanced parenthesis breaks a Markdown link.
 
@@ -990,25 +958,39 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
 
 ```rust
 // from crates/isograph_cli/src/adapter.rs, after
-/// `None` when the config has no artifact folder.
+/// `None` when the config is not valid or has no `output_directory`, or when
+/// the path of the file is not a valid URI.
 fn artifact_uri<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: ArtifactPath,
 ) -> Option<lsp_types::Uri> {
-    let folder = db.get_singleton::<CompilerConfig>()?.artifact_folder?;
-    let directory = db.get_singleton::<CurrentWorkingDirectory>()?;
-    let absolute = Path::new(directory.lookup())
-        .join(folder.lookup())
-        .join(path.lookup());
-    url::Url::from_file_path(absolute)
-        .ok()?
-        .as_str()
+    let ArtifactFolder(folder) = artifact_folder(db)?;
+    file_uri(normalize_lexically(folder.join(path.as_str()).as_path()).as_path()).ok()
+}
+
+fn file_uri(absolute: &Path) -> Result<lsp_types::Uri, PathUriError> {
+    let url = url::Url::from_file_path(absolute).map_err(|()| PathUriError::NotAbsolute)?;
+    url.as_str()
         .parse::<lsp_types::Uri>()
-        .ok()
+        .map_err(PathUriError::InvalidUri)
 }
 ```
 
-`IsographState::artifact_folder` in `state.rs` joins the same two paths. Both call one function. Without an artifact folder, hover shows the path as text.
+`file_uri` is the end of `uri_for_path`, which calls it. `artifact_folder` is the body of `IsographState::artifact_folder`, which calls it:
+
+```rust
+// from crates/isograph_cli/src/state.rs, after
+/// `None` when the config is not valid or has no `output_directory`.
+pub(crate) fn artifact_folder<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> Option<ArtifactFolder> {
+    let folder = compiler_config(db).as_ref().ok()?.artifact_folder?;
+    let directory = db.get_singleton::<CurrentWorkingDirectory>()?;
+    ArtifactFolder(Path::new(directory.lookup()).join(folder.lookup())).wrap_some()
+}
+```
+
+Without an artifact folder, hover shows the path as text.
 
 ## Tests
 
@@ -1017,7 +999,7 @@ fn artifact_uri<TProfile: CompilationProfile>(
 - Plan: a literal that passes its parameters in another order, one twice, and a constant gives a last step with those arguments.
 - Generated files: the function file and the overload of a field with arguments, without arguments and with a type argument. A parameter with the name `executeLoadable` does not change what the function calls. Two literals with equal text give one folder and one overload.
 - Plugins: a text on one line, a text with CRLF, and a text with `` \` `` and `\u0041` have the same hash in the Babel plugin, the SWC plugin and the compiler. Every suite reads one file with the texts and their hashes. The SWC test runs on source text, so it also shows that `raw` keeps CRLF.
-- Dependency tracking: `anonymous_field` does not run again after a change of the description of a field in another file that the literal does not select, or after a new line above another `loadable`.
+- Dependency tracking: `anonymous_field` does not run again after a change of the description of a field in another file that the literal does not select, after a new line above another `loadable`, or after a new line above the literal itself.
 - Language server, in a new fixture `crates/isograph_cli/tests/fixtures/lsp/anonymous-field`: hover on the keyword of a valid literal, of a literal with an error and in a Markdown document. Hover, go-to-definition, references and rename on a parameter and on the field, and completion after the parameters.
 
 ## What stays special
@@ -1036,7 +1018,7 @@ Each step is one PR. Each builds and passes its tests without the next one. The 
 1. `iso.ts` compares a loadable with its exact text (change 1). It changes types only.
 2. The folder of a loadable is `loadables/<hash>`, and both plugins import that path (change 2). The compiler and the plugins change together, because they compute the same path. Until step 5, `generate_artifacts` makes the two files of each entry of `loadable_literals`, whose value is the `LoadableKey`.
 3. `loadable` writes no type. The user writes `loadable GalleryPage`. `LoadableDeclaration` loses `parent_type`, and the compiler uses `root_type` and `SelectionParent::root`. It depends on step 2, after which no plugin reads the type.
-4. Errors name a `SelectionOwner`, and the functions for a parameter list take a list. Behavior-preserving refactor. It depends on nothing.
+4. Errors name a `SelectionOwner`, and `argument_definitions` takes a parameter list. Behavior-preserving refactor. It depends on nothing.
 5. `loadable` declares parameters and writes every argument (the rest of change 3). The demo changes with it, because the old form is an error. It depends on steps 3 and 4.
 6. A parameter that nothing uses is an error. It depends on step 5.
 7. Hover on `loadable` shows the parameters and the type of the function (change 4, `MARKDOWN_LANGUAGE` and `loadable_function_type`). It depends on step 5.
