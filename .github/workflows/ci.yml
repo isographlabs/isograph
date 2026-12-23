@@ -48,6 +48,8 @@ jobs:
       artifact-name: isograph_cli-bin-linux-arm64
 
   cli-macos-x64:
+    # GitHub runs few macOS jobs at a time.
+    if: github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     needs: [rust]
     uses: ./.github/workflows/build-cli.yml
     with:
@@ -57,6 +59,7 @@ jobs:
       artifact-name: isograph_cli-macos-x64
 
   cli-macos-arm64:
+    if: github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     needs: [rust]
     uses: ./.github/workflows/build-cli.yml
     with:
@@ -144,6 +147,8 @@ jobs:
 
   all-checks-passed:
     name: All checks passed
+    # A skipped job counts as passed.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     needs:
       [
