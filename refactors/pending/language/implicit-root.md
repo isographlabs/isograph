@@ -1,6 +1,6 @@
 # `Root` is a built-in entity, and every loadable starts at it
 
-`Root` becomes a built-in entity beside `String`, `Number` and `Boolean`. It has one value, which holds no data. In TypeScript that value is `null`. An application does not declare `Root` and does not pass its value.
+`Root` becomes a built-in entity beside `String`, `Number` and `Boolean`. An application starts there: each loadable loads a field of `Root`. In TypeScript a record of `Root` is `null`. An application does not declare `Root` and does not pass its value.
 
 Every loadable is a field of `Root`, so the function of a loadable takes only the arguments of the field.
 
@@ -91,7 +91,7 @@ A loadable on another type has no generated file. Like every other error in a lo
 
 ## Editor
 
-- Hover on `Root` shows `entity **Root**` and "The built-in entity where every loadable starts. It has one value, which holds no data."
+- Hover on `Root` shows `entity **Root**` and "The built-in entity where an application starts. Each `loadable` loads a field of `Root`."
 - Go to definition on `Root` has no location. If the project declares `Root`, the declaration is a location, as for the other built-in names.
 - Rename on `Root` is not offered.
 - Find references on `Root` lists every use in the project.
@@ -120,7 +120,7 @@ The array gets this entry after `Never`.
 // from crates/iso_types/src/built_in.rs, inside BUILT_INS
         define(
             ROOT,
-            "The built-in entity where every loadable starts. It has one value, which holds no data.",
+            "The built-in entity where an application starts. Each `loadable` loads a field of `Root`.",
             IndexSet::new(),
             Shape::Opaque,
         ),
@@ -491,7 +491,7 @@ In [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md), `R
 
 ```text
 // from docs-website/docs/design-docs/mental-model.md, "Entity"
-The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>` and `Root`, and the enums `Option<T>`, `Result<T, E>` and `Never`. […] `Root` has one value, which holds no data. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` is `null`.
+The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>` and `Root`, and the enums `Option<T>`, `Result<T, E>` and `Never`. […] An application starts at `Root`: each loadable loads a field of `Root`. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` is `null`.
 ```
 
 The section "Loadable" becomes:
