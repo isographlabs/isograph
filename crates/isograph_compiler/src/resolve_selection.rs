@@ -5,15 +5,14 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
-use isograph_parser::{ParseError, Selection, TypeAnnotation, TypeArgumentList, items_that_parsed};
+use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use nonempty::NonEmpty;
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::declaration::{
-    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, constructor_shape,
-    resolve_type_arguments, resolve_type_with,
+    TypeResolutionError, constructor_shape, resolve_type_arguments, resolve_type_with,
 };
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::{
@@ -25,7 +24,6 @@ use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, EnumSelection,
     ExpectedEnumError, IsographDb, LiteralId, NonEnumType, SelectableKey, UnknownSelectableError,
     ValidationError, entity_named, field_argument_definitions, field_target, field_type_parameters,
-    parse_error_in,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -188,9 +186,7 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
                     },
                 )
             };
-            let parent = if parameters_parsed.is_some()
-                && annotation_is_unparsed(declaration.parent_type.reference(), errors).is_none()
-            {
+            let parent = if parameters_parsed.is_some() {
                 record_type(
                     db,
                     client,
@@ -297,24 +293,6 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
     resolve_type_with(db, client, type_parameters, annotation, &mut |_| {})
 }
 
-pub(crate) fn resolve_field_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    type_parameters: &Slice<TypeParameterName>,
-    annotation: &WithSpan<TypeAnnotation>,
-    parse_errors: &[WithSpan<ParseError>],
-    report: &mut impl FnMut(WithSpan<crate::ValidationError>),
-) -> Result<IsoType, TypeResolutionError> {
-    check_parsed_annotations(
-        db,
-        client,
-        type_parameters,
-        annotation,
-        parse_errors,
-        report,
-    )
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
     "`{field}` is on {}, and this record's type is `{record}`.",
@@ -400,21 +378,13 @@ fn written_arguments<TProfile: CompilationProfile>(
     client: ClientId,
     scope: &Slice<TypeParameterName>,
     written: Option<&TypeArguments>,
-    errors: &[WithSpan<ParseError>],
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Option<Vec<IsoType>> {
     let Some(list) = written else {
         return Vec::new().wrap_some();
     };
-    let list = list.as_ref().ok()?;
-    if parse_error_in(list.location, errors).is_some() {
-        items_that_parsed(list.item.0.reference()).for_each(|argument| {
-            let _ = resolve_field_type(db, client, scope, argument, errors, report);
-        });
-        return None;
-    }
-    resolve_type_arguments(list.item.as_ref(), |annotation| {
-        resolve_field_type(db, client, scope, annotation, errors, report)
+    resolve_type_arguments(list.as_ref().ok()?.item.as_ref(), |annotation| {
+        resolve_type_with(db, client, scope, annotation, report)
     })
     .ok()
 }
@@ -483,13 +453,7 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     bindings: BTreeMap<TypeParameterName, IsoType>,
     type_arguments: Option<&TypeArguments>,
 ) -> Option<SelectionDetails> {
-    let own = match type_arguments {
-        None => Vec::new(),
-        Some(list) => resolve_type_arguments(list.as_ref().ok()?.item.as_ref(), |annotation| {
-            record_type(db, client, scope, annotation)
-        })
-        .ok()?,
-    };
+    let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
     let applied = instantiate(db, client, key, bindings, own, &mut |_| {})?;
     let target = field_target(db, client, key)
         .as_ref()
@@ -546,17 +510,9 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     scope: &Slice<TypeParameterName>,
     record: &IsoType,
     selection: &Selection,
-    errors: &[WithSpan<ParseError>],
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Option<ResolvedSelection> {
-    let own = written_arguments(
-        db,
-        client,
-        scope,
-        selection.type_arguments.as_ref(),
-        errors,
-        report,
-    );
+    let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
     let (field, bindings) = resolve_on_record(db, client, record, name, report)?;
     let applied = instantiate(db, client, field, bindings, own?, &mut |error| {

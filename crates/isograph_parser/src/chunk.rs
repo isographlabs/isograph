@@ -304,11 +304,11 @@ pub struct Slot<T, E> {
 
 /// Returns the item of every slot in source order, or the unparsed items of the
 /// first slot that did not parse.
-pub fn every_item<T, E>(
-    slots: &[WithSpan<Result<Slot<T, E>, E>>],
-) -> Result<Vec<&WithSpan<T>>, &E> {
+pub fn every_item<'a, T: 'a, E: 'a>(
+    slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
+) -> Result<Vec<&'a WithSpan<T>>, &'a E> {
     slots
-        .iter()
+        .into_iter()
         .map(|slot| slot.item.as_ref().map(|parsed| parsed.item.reference()))
         .collect()
 }

@@ -38,9 +38,7 @@ pub use database::{
     ClientId, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb,
     document_language, file_contents, source_file_paths,
 };
-pub use declaration::{
-    NameProblem, entity_host_shape, entity_name_error, parse_error_in, variant_name_error,
-};
+pub use declaration::{NameProblem, entity_host_shape, entity_name_error, variant_name_error};
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,

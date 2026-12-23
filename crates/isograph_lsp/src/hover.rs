@@ -39,7 +39,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
 ) -> Option<lsp_types::Hover> {
     let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
     let node = resolve_offset(parsed, cursor.0)?;
-    let value = hover_markdown(db, literal_id, parsed, node, artifact_uri)?;
+    let value = hover_markdown(db, literal_id, node, artifact_uri)?;
     let span = file_span_of_literal_span(db, literal_id, cursor)?;
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -57,14 +57,13 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
 fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
-    parsed: &ParsedIsoLiteral,
     node: IsographResolutionNode<'_>,
     artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<String> {
     let client = literal_id.client;
     match node.reference() {
         IsographResolutionNode::SelectableNameWrapper(name) => {
-            selectable_name_hover(db, client, parsed, name)
+            selectable_name_hover(db, client, name)
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
@@ -118,7 +117,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 VariantNameWrapperParent::Declaration(variant) => &variant_signature_of_declaration(
                     variant.parent.parent.parent.inner,
                     variant.inner,
-                    parsed.errors.as_slice(),
                 ),
                 VariantNameWrapperParent::Value(value) => {
                     variant_signature(db, client, value.inner.entity.item.name.item.0, name.inner.0).as_ref()?
@@ -304,11 +302,10 @@ fn type_parameter_hover_markdown(name: TypeParameterName) -> String {
 fn selectable_name_hover<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parsed: &ParsedIsoLiteral,
     name: &SelectableNameWrapperPath<'_>,
 ) -> Option<String> {
     let field = name.parent.inner;
-    let target = target_detail_of_declaration(db, client, field, parsed.errors.as_slice());
+    let target = target_detail_of_declaration(db, client, field);
     let description = field.description.map(|description| description.item.0);
     let parameters = field
         .variable_definitions

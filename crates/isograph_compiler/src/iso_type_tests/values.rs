@@ -64,15 +64,6 @@ fn a_broken_parameter_does_not_hide_a_mismatch_in_the_next_argument() {
 }
 
 #[test]
-fn a_variant_whose_payload_did_not_parse_accepts_a_value_with_a_payload() {
-    let errors = selection_errors(
-        "iso(`enum TermEnd { Died of(Number) }`) iso(`field String.use(value: TermEnd)`)",
-        "use(TermEnd.Died(1))",
-    );
-    assert!(errors.is_empty(), "{errors:?}");
-}
-
-#[test]
 fn a_broken_parameter_does_not_hide_the_known_parents_of_a_field() {
     let errors = selection_errors(
         "iso(`field Number.use(a: Missing)`) iso(`field Boolean.use`)",
@@ -218,7 +209,6 @@ fn a_value_whose_declared_type_is_broken_still_reports_an_undeclared_variable() 
         ("enum Broken { Bad(Missing) }", "Broken.Bad(missing)"),
         ("struct Broken { a: Missing }", "Broken { a: missing }"),
         ("struct Broken", "Broken(missing)"),
-        ("enum Broken { Bad of(Number) }", "Broken.Bad(missing)"),
     ] {
         let errors = selection_errors(
             &format!("iso(`{declaration}`) iso(`field String.use(value: Broken)`)"),

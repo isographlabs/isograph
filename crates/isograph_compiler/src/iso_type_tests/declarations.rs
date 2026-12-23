@@ -36,8 +36,6 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
         ("enum TermEnd { Elected, 5 }", "5"),
         ("enum TermEnd { Elected, Elected }", "Elected"),
         ("enum TermEnd { Elected, Died(Missing) }", "Missing"),
-        ("enum TermEnd<T, T> { Elected }", "T"),
-        ("enum TermEnd {} Elected", "Elected"),
     ] {
         let text = format!(
             "iso(`{declaration}`) iso(`struct Term {{ end: TermEnd }}`) \
@@ -51,17 +49,11 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
 }
 
 #[test]
-fn a_use_of_a_type_is_not_checked_against_a_header_with_a_mistake() {
-    for (declaration, mistake) in [
-        ("struct Box<T, T>(T)", "T"),
-        ("struct Box<5>(Number)", "5"),
-        ("struct Box(Number)<T>", "<T>"),
-        ("struct Box with<T>(T)", "with"),
-        ("struct Box(Number", "("),
-    ] {
-        let text = format!("iso(`{declaration}`) iso(`field String.p to Box<String>`)");
-        assert_eq!(mistakes(text.as_str()), [mistake], "{declaration}");
-    }
+fn a_use_of_a_type_is_not_checked_against_type_parameters_that_did_not_parse() {
+    assert_eq!(
+        mistakes("iso(`struct Box<5>(Number)`) iso(`field String.p to Box<String>`)"),
+        ["5"]
+    );
 }
 
 #[test]
@@ -245,17 +237,12 @@ fn an_unparsed_slot_suppresses_the_count_but_other_types_still_resolve() {
 
 #[test]
 fn a_malformed_payload_defines_an_invalid_entity_without_a_count_error() {
-    for source in [
-        "iso(`struct Cursor(5)`)",
-        "iso(`struct Cursor(String String)`)",
-    ] {
-        let db = db_with_fixture(source);
-        assert_eq!(fixture_errors(db.reference()), vec![]);
-        assert_eq!(
-            entity_host_shape(db.reference(), CLIENT, name("Cursor")),
-            NameProblem::InvalidDeclaration(name("Cursor")).wrap_err()
-        );
-    }
+    let db = db_with_fixture("iso(`struct Cursor(5)`)");
+    assert_eq!(fixture_errors(db.reference()), vec![]);
+    assert_eq!(
+        entity_host_shape(db.reference(), CLIENT, name("Cursor")),
+        NameProblem::InvalidDeclaration(name("Cursor")).wrap_err()
+    );
 }
 
 #[test]
@@ -383,18 +370,13 @@ fn a_failed_payload_leaves_other_variants_available_for_validation() {
 
 #[test]
 fn a_malformed_variant_or_payload_invalidates_the_enum() {
-    let shapes = [
-        "iso(`enum Size { 5 }`)",
-        "iso(`enum Size { Compact Full }`)",
-        "iso(`enum Size { Pair(5) }`)",
-    ]
-    .map(|source| {
+    let shapes = ["iso(`enum Size { 5 }`)", "iso(`enum Size { Pair(5) }`)"].map(|source| {
         let db = db_with_fixture(source);
         entity_host_shape(db.reference(), CLIENT, name("Size")).map(|_| ())
     });
     assert_eq!(
         shapes,
-        [NameProblem::InvalidDeclaration(name("Size")).wrap_err(); 3]
+        [NameProblem::InvalidDeclaration(name("Size")).wrap_err(); 2]
     );
 }
 

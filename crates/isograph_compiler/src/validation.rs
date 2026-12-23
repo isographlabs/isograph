@@ -26,7 +26,8 @@ use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParseError, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
-    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, items_that_parsed,
+    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, every_item,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -34,13 +35,13 @@ use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
-use crate::declaration::check_type_parameter;
+use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{field_header_check, loadable_variables};
 use crate::resolve_selection::{
-    enum_variants, field_key, fields_with_literals, resolve_field_type, resolve_selection,
-    resolve_variant, wildcard_payload,
+    enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
+    wildcard_payload,
 };
 use crate::schema::{
     DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem, keyword_of,
@@ -342,19 +343,11 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     parsed: &'a ParsedIsoLiteral,
 ) -> ValidationErrors<'a> {
     let client = literal.client;
-    let parse_errors = parsed.errors.as_slice();
     match item {
         IsoLiteralItem::Entity(declaration) => {
             duplicate_entity_error(db, literal, declaration.name)
                 .map_or_else(
-                    || {
-                        crate::declaration::declaration_errors(
-                            db,
-                            client,
-                            declaration,
-                            parse_errors,
-                        )
-                    },
+                    || declaration_errors(db, client, declaration),
                     Postfix::wrap_vec,
                 )
                 .into_iter()
@@ -453,12 +446,11 @@ fn validate_loadable<TProfile: CompilationProfile>(
     list.into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .for_each(|variable| {
-            let _ = resolve_field_type(
+            let _ = resolve_type_with(
                 db,
                 client,
                 scope.type_parameters,
                 variable.item.type_.reference(),
-                scope.parse_errors,
                 &mut |error| report(error, None),
             );
         });
@@ -595,10 +587,9 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let client = literal.client;
     let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
-    let (parent, parameters) =
-        field_header_check(db, client, declaration, parse_errors, &mut |error| {
-            problems.push(literal_diagnostic(error));
-        });
+    let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
+        problems.push(literal_diagnostic(error));
+    });
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
@@ -629,12 +620,11 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
         problems.push(literal_diagnostic(error));
-        let _ = resolve_field_type(
+        let _ = resolve_type_with(
             db,
             client,
             parameters.as_slice(),
             annotation,
-            parse_errors,
             &mut |error| {
                 problems.push(literal_diagnostic(error));
             },
@@ -876,7 +866,6 @@ fn validate_selection<TProfile: CompilationProfile>(
         scope.type_parameters,
         parent.type_,
         selection,
-        scope.parse_errors,
         &mut |error| report(error, None),
     ) else {
         return;
@@ -1027,7 +1016,7 @@ fn check_coverage<'a>(
     let MemberNames::Complete(names) = variants else {
         return None;
     };
-    if slots.iter().any(|slot| slot.item.is_err()) {
+    if every_item(slots).is_err() {
         return None;
     }
     let Some(arm) = wildcard else {

@@ -16,20 +16,17 @@ use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, ParseError, SelectableDeclaration, Selection, SelectionBody,
     SelectionItem, SelectionSet, Slot, TypeAnnotation, TypeParameterList, UnparsedChunkItems,
-    VariableDeclaration, VariableDeclarationList, items_that_parsed,
+    VariableDeclaration, VariableDeclarationList, every_item, items_that_parsed, parse_error_in,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
-use crate::declaration::{
-    TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
-};
+use crate::declaration::{TypeResolutionError, check_type_parameter, resolve_type_with};
 use crate::plan_error::{SelectionStep, ValueStep};
 use crate::resolve_selection::{
-    enum_variants, field_of_key, record_type, resolve_field_type, resolve_selection,
-    resolve_variant,
+    enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
 use crate::validation::{
@@ -238,13 +235,8 @@ fn parameter_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parameters: &Slice<TypeParameterName>,
-    slot: &Slot<VariableDeclaration, UnparsedChunkItems>,
-    errors: &[WithSpan<ParseError>],
+    annotation: &WithSpan<TypeAnnotation>,
 ) -> Result<IsoType, ParameterTypeError> {
-    let annotation = slot.item.item.type_.reference();
-    if slot.extra.is_some() || annotation_is_unparsed(annotation, errors).is_some() {
-        return ParameterTypeError::Unparsed.wrap_err();
-    }
     record_type(db, client, parameters, annotation).map_err(|error| match error {
         TypeResolutionError::Unparsed => ParameterTypeError::Unparsed,
         TypeResolutionError::Invalid => ParameterTypeError::Invalid,
@@ -269,17 +261,11 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
-    errors: &[WithSpan<ParseError>],
 ) -> Option<String> {
     let target = declaration.target_type.as_ref()?.as_ref().ok()?;
     if let Some(Ok(_)) = target.item.arguments.as_ref()
-        && let Ok(resolved) = target_type(
-            db,
-            client,
-            field_parameters(declaration).as_slice(),
-            target,
-            errors,
-        )
+        && let Ok(resolved) =
+            target_type(db, client, field_parameters(declaration).as_slice(), target)
     {
         return resolved.to_string().wrap_some();
     }
@@ -291,11 +277,7 @@ fn target_type<TProfile: CompilationProfile>(
     client: ClientId,
     parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    errors: &[WithSpan<ParseError>],
 ) -> Result<IsoType, TargetTypeError> {
-    if annotation_is_unparsed(annotation, errors).is_some() {
-        return TargetTypeError::Unparsed.wrap_err();
-    }
     record_type(db, client, parameters, annotation).map_err(|error| match error {
         TypeResolutionError::Unparsed => TargetTypeError::Unparsed,
         TypeResolutionError::Invalid => TargetTypeError::Invalid,
@@ -322,7 +304,6 @@ pub fn field_target<TProfile: CompilationProfile>(
         client,
         field_parameters(literal.item).as_slice(),
         annotation,
-        literal.parsed.errors.as_slice(),
     )
     .map(Some)
     .map_err(Diagnostic::from)
@@ -485,16 +466,15 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
-    errors: &[WithSpan<ParseError>],
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();
     check_parent_type_parameters(db, client, declaration, &mut scope, report);
-    let parent = resolve_field_type(db, client, scope.as_slice(), annotation, errors, report).ok();
+    let parent = resolve_type_with(db, client, scope.as_slice(), annotation, report).ok();
     check_own_type_parameters(db, client, declaration, &mut scope, report);
     header_types(declaration).for_each(|annotation| {
-        let _ = resolve_field_type(db, client, scope.as_slice(), annotation, errors, report);
+        let _ = resolve_type_with(db, client, scope.as_slice(), annotation, report);
     });
     (parent, scope)
 }
@@ -516,7 +496,6 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         SelectionOwner::Field(field),
         field_parameters(literal.item).as_slice(),
         argument_list(literal.reference())?,
-        literal.parsed.errors.as_slice(),
     )
     .collect()
 }
@@ -541,7 +520,6 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
         scope.owner,
         scope.type_parameters,
         list.map(|list| list.item.reference()),
-        scope.parse_errors,
     )
     .collect::<DiagnosticResult<Vec<_>>>()?;
     let variables = [parameters.as_slice(), enclosing].concat();
@@ -555,13 +533,17 @@ fn argument_definitions<TProfile: CompilationProfile>(
     owner: SelectionOwner,
     type_parameters: &Slice<TypeParameterName>,
     definitions: Option<&VariableDeclarationList>,
-    errors: &[WithSpan<ParseError>],
 ) -> impl Iterator<Item = DiagnosticResult<ArgumentDefinition>> {
     first_arguments(owner, definitions).map(move |definition| {
         let definition = definition?;
         ArgumentDefinition {
             name: definition.item.item.name.item.0,
-            type_: parameter_type(db, client, type_parameters, definition, errors),
+            type_: parameter_type(
+                db,
+                client,
+                type_parameters,
+                definition.item.item.type_.reference(),
+            ),
         }
         .wrap_ok()
     })
@@ -830,12 +812,9 @@ fn reader_body<TProfile: CompilationProfile>(
             named.entry(name.0).or_insert(arm);
         }
     });
-    // Text before `_` that did not parse can hold the arm of any variant.
+    // An arm before `_` that did not parse can be the arm of any variant.
     let arm_of_wildcard = || {
-        if before_wildcard
-            .iter()
-            .all(|slot| slot.item.as_ref().is_ok_and(|slot| slot.extra.is_none()))
-        {
+        if every_item(before_wildcard).is_ok() {
             items_that_parsed(from_wildcard).next().ok_or_else(invalid)
         } else {
             Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None).wrap_err()
@@ -1068,7 +1047,6 @@ fn reader_selection<TProfile: CompilationProfile>(
         scope.type_parameters,
         parent,
         selection,
-        scope.parse_errors,
         &mut |error| {
             problem.get_or_insert(error.item);
         },
@@ -1366,11 +1344,7 @@ mod tests {
 
     #[test]
     fn a_match_without_the_arm_of_a_variant_is_an_error() {
-        for arms in [
-            "Some => {}",
-            "5 => { a }, _ => { b }",
-            "None => {} Some => { a }, _ => { b }",
-        ] {
+        for arms in ["Some => {}", "5 => { a }, _ => { b }"] {
             assert!(reader_of_match(arms).is_err(), "{arms}");
         }
     }
@@ -1379,7 +1353,9 @@ mod tests {
     fn unparsed_text_next_to_the_arms_of_every_variant_is_not_an_error() {
         let expected = reader_of_match("None => {}, Some => { a }");
         assert!(expected.is_ok());
-        assert_eq!(reader_of_match("None => {}, Some => { a } 5"), expected);
+        for arms in ["None => {}, Some => { a } 5", "None => {} 5, _ => { a }"] {
+            assert_eq!(reader_of_match(arms), expected, "{arms}");
+        }
     }
 
     #[test]

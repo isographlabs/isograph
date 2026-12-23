@@ -18,10 +18,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::declaration::{
-    annotation_is_unparsed, parse_error_in, resolve_type_with, resolve_wrapper,
-    resolved_type_parameters,
-};
+use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_target, target_detail_of_declaration,
@@ -248,16 +245,14 @@ pub fn variant_signature<TProfile: CompilationProfile>(
             .wrap_some();
     };
     let variant = variants(literal.item, name).next()?;
-    variant_signature_of_declaration(literal.item, variant, literal.parsed.errors.as_slice())
-        .wrap_some()
+    variant_signature_of_declaration(literal.item, variant).wrap_some()
 }
 
 pub fn variant_signature_of_declaration(
     parent: &EntityDeclaration,
     variant: &VariantDeclaration,
-    errors: &[WithSpan<ParseError>],
 ) -> (String, Option<String>, Option<DescriptionValue>) {
-    let candidate = variant_candidate(variant, errors);
+    let candidate = variant_candidate(variant);
     (
         canonical_entity_name(parent),
         candidate.detail,
@@ -265,14 +260,8 @@ pub fn variant_signature_of_declaration(
     )
 }
 
-fn variant_candidate(
-    variant: &VariantDeclaration,
-    errors: &[WithSpan<ParseError>],
-) -> CompletionCandidate<VariantName> {
+fn variant_candidate(variant: &VariantDeclaration) -> CompletionCandidate<VariantName> {
     let payload = variant.payload.as_ref().and_then(|wrapped| {
-        if parse_error_in(wrapped.location, errors).is_some() {
-            return None;
-        }
         resolve_wrapper(wrapped.item.reference(), &|annotation| {
             canonical_type(annotation.item.reference()).wrap_some()
         })
@@ -334,12 +323,8 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
         )
             .wrap_some();
     };
-    let errors = literal.parsed.errors.as_slice();
-    let parameters = resolved_type_parameters(db, client, literal.item, errors).ok()?;
+    let parameters = resolved_type_parameters(literal.item).ok()?;
     let resolve = |annotation: &WithSpan<TypeAnnotation>| {
-        if annotation_is_unparsed(annotation, errors).is_some() {
-            return None;
-        }
         resolve_type_with(db, client, parameters.as_slice(), annotation, &mut |_| {}).ok()
     };
     let ty = match member.member {
@@ -351,9 +336,6 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
             let variant = variants(literal.item, name).next()?;
             let payload = match variant.payload.as_ref() {
                 Some(wrapped) => {
-                    if parse_error_in(wrapped.location, errors).is_some() {
-                        return None;
-                    }
                     resolve_wrapper(wrapped.item.reference(), resolve.reference())?.wrap_some()
                 }
                 None => None,
@@ -543,14 +525,7 @@ pub fn named_type_head<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Result<EntityHead, NameProblem> {
     let parameters = entity_literal(db, client, name)?
-        .map(|literal| {
-            crate::declaration::resolved_type_parameters(
-                db,
-                client,
-                literal.item,
-                literal.parsed.errors.as_slice(),
-            )
-        })
+        .map(|literal| resolved_type_parameters(literal.item))
         .transpose()?;
     EntityHead::resolve(name, || parameters.as_ref().map(IndexSet::as_slice))
         .ok_or(NameProblem::InvalidDeclaration(name))
@@ -613,7 +588,7 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
     declared_variants(literal.item).for_each(|variant| {
         candidates
             .entry(variant.name.item.0)
-            .or_insert_with(|| variant_candidate(variant, literal.parsed.errors.as_slice()));
+            .or_insert_with(|| variant_candidate(variant));
     });
     candidates.into_values().collect()
 }
@@ -642,12 +617,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
                     description: declaration
                         .description
                         .map(|description| description.item.0),
-                    detail: target_detail_of_declaration(
-                        db,
-                        client,
-                        declaration,
-                        source.parsed.errors.as_slice(),
-                    ),
+                    detail: target_detail_of_declaration(db, client, declaration),
                 });
         });
     candidates.into_values().collect()
