@@ -45,7 +45,7 @@ impl Daemon {
             String::from_utf8_lossy(output.stderr.reference())
         );
         let text = stdout(output.reference());
-        let path = config.canonicalize().expect("the fixture exists");
+        let path = dunce::canonicalize(config.reference()).expect("the fixture exists");
         assert!(text.contains("started"), "{text}");
         assert!(text.contains(&path.display().to_string()), "{text}");
         daemon
@@ -224,11 +224,7 @@ fn start_then_status_reports_running() {
     let status = daemon.isograph(["status"].reference());
     assert!(status.status.success());
     let text = stdout(status.reference());
-    let path = daemon
-        .0
-        .path()
-        .join("isograph.config.json")
-        .canonicalize()
+    let path = dunce::canonicalize(daemon.0.path().join("isograph.config.json"))
         .expect("the fixture exists");
     assert!(text.contains("is running"), "{text}");
     assert!(text.contains(&path.display().to_string()), "{text}");
@@ -455,11 +451,7 @@ fn start_with_an_invalid_glob_exits_2() {
 #[test]
 fn the_log_contains_the_config_path() {
     let daemon = Daemon::start();
-    let path = daemon
-        .0
-        .path()
-        .join("isograph.config.json")
-        .canonicalize()
+    let path = dunce::canonicalize(daemon.0.path().join("isograph.config.json"))
         .expect("the fixture exists")
         .display()
         .to_string();
@@ -1079,7 +1071,7 @@ fn config_path_prints_the_canonical_path() {
         "stderr: {}",
         stderr(output.reference())
     );
-    let expected = config.canonicalize().expect("the fixture exists");
+    let expected = dunce::canonicalize(config.reference()).expect("the fixture exists");
     assert_eq!(
         stdout(output.reference()).trim(),
         expected.to_str().expect("utf-8")
@@ -1097,7 +1089,7 @@ fn config_path_with_flag_prints_that_file() {
         .output()
         .expect("the isograph binary runs");
     assert!(output.status.success());
-    let expected = config.canonicalize().expect("the fixture exists");
+    let expected = dunce::canonicalize(config.reference()).expect("the fixture exists");
     assert_eq!(
         stdout(output.reference()).trim(),
         expected.to_str().expect("utf-8")
@@ -1209,10 +1201,7 @@ fn tokens_from_response(response: lsp_server::Response) -> Option<Vec<lsp_types:
 }
 
 fn source_path(daemon: &Daemon, relative: &str) -> std::path::PathBuf {
-    daemon
-        .0
-        .path()
-        .canonicalize()
+    dunce::canonicalize(daemon.0.path())
         .expect("the fixture exists")
         .join(relative)
 }

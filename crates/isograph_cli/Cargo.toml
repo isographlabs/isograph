@@ -11,10 +11,10 @@ buildid = "1.1.0"
 clap = { workspace = true }
 crossbeam = { workspace = true }
 derive_more = { workspace = true }
+dunce = { workspace = true }
 nonempty = { workspace = true, features = ["serialize"] }
 notify = { workspace = true }
 notify-debouncer-full = { workspace = true }
-pathdiff = { workspace = true }
 freddie_cli = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d44a05baa3db6cd03649915c189aade3" }
 freddie_single_instance = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d44a05baa3db6cd03649915c189aade3" }
 freddie_timer = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d44a05baa3db6cd03649915c189aade3" }

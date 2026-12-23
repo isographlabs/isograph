@@ -52,7 +52,8 @@ pub enum DiscoverError {
 
 /// Returns the canonical path of the config that `flag` names, or of the
 /// nearest isograph config at or above the current directory. The path is
-/// canonical so that two paths to one file select the same daemon.
+/// canonical so that two paths to one file select the same daemon. On Windows
+/// it is `C:\...` and not `\\?\C:\...`, which Node cannot run a script from.
 pub fn config_path(flag: Option<&Path>) -> Result<PathBuf, DiscoverError> {
     let named = match flag {
         Some(path) => path.to_owned(),
@@ -63,7 +64,7 @@ pub fn config_path(flag: Option<&Path>) -> Result<PathBuf, DiscoverError> {
                 .ok_or(DiscoverError::NotFound(ConfigNotFound { start }))?
         }
     };
-    named.canonicalize().map_err(|source| {
+    dunce::canonicalize(named.reference()).map_err(|source| {
         DiscoverError::ConfigNotReadable(ConfigNotReadable {
             path: named,
             source,
@@ -627,7 +628,7 @@ mod tests {
         let config = dir.path().join("isograph.config.json");
         write_file(config.reference(), "{}\n");
         let got = config_path(config.as_path().wrap_some()).expect("the fixture file exists");
-        let canonical = config.canonicalize().expect("the fixture file exists");
+        let canonical = dunce::canonicalize(config.reference()).expect("the fixture file exists");
         assert_eq!(got, canonical);
         assert!(got.is_absolute());
     }
@@ -841,7 +842,7 @@ mod tests {
         write_file(path.reference(), "{");
         let (got, _) =
             super::instance_for_config_path(path.as_path().wrap_some()).expect("the file exists");
-        let canonical = path.canonicalize().expect("the fixture file exists");
+        let canonical = dunce::canonicalize(path.reference()).expect("the fixture file exists");
         assert_eq!(got, canonical);
         assert!(load_project(path.reference()).is_err());
     }

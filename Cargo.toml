@@ -19,6 +19,7 @@ crossbeam = "0.8"
 dashmap = "6.0.1"
 deluxe = "0.5.0"
 derive_more = { version = "2", features = ["from", "display", "deref"] }
+dunce = "1.0.5"
 indexmap = "2.10.0"
 logos = "0.12"
 lru = "0.13"

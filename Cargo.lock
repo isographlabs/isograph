@@ -651,6 +651,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd8e701084c37e7ef62d3f9e453b618130cbc0ef3573847785952a3ac3f746bf"
 
 [[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
+
+[[package]]
 name = "either"
 version = "1.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1151,6 +1157,7 @@ dependencies = [
  "common_lang_types",
  "crossbeam",
  "derive_more",
+ "dunce",
  "freddie_cli",
  "freddie_single_instance",
  "freddie_timer",
@@ -1165,7 +1172,6 @@ dependencies = [
  "nonempty",
  "notify",
  "notify-debouncer-full",
- "pathdiff",
  "pico",
  "prelude",
  "serde",
@@ -2745,6 +2751,7 @@ dependencies = [
 name = "ts_graphql_react_isograph_cli"
 version = "0.5.3"
 dependencies = [
+ "dunce",
  "isograph_cli",
  "isograph_compiler",
  "isograph_extract_typescript",

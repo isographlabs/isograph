@@ -1,7 +1,7 @@
 use std::borrow::Borrow;
 use std::fmt::Display;
 use std::io;
-use std::path::Path;
+use std::path::{Component, Path};
 use std::process::ExitCode;
 
 use common_lang_types::DiagnosticResult;
@@ -74,7 +74,14 @@ fn format_project<TProfile: CompilationProfile>(
                 Ok(None) => return,
                 Err(error) => return report(error.to_string()),
             };
-            if !path.starts_with(directory) {
+            let is_in_project =
+                watch::relative_path(directory, path.reference()).is_some_and(|relative| {
+                    matches!(
+                        relative.as_ref().components().next(),
+                        Some(Component::Normal(_))
+                    )
+                });
+            if !is_in_project {
                 return report(format!("{} is outside the project", path.display()));
             }
             let Ok(Some(formatted)) =
@@ -280,8 +287,40 @@ mod tests {
 
     use prelude::Postfix;
 
-    use super::format_file;
+    use super::{FormatArgs, format_file, format_project};
+    use crate::ConfigFlag;
     use crate::test_profile::TestProfile;
+
+    #[test]
+    fn formatting_a_project_formats_a_file_with_a_long_path() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let config = dir.path().join("isograph.config.json");
+        std::fs::write(config.reference(), r#"{"source_files":["**/*.iso"]}"#)
+            .expect("a test can write a config file");
+        // Windows has no plain form for a path of more than 260 characters.
+        let folder = dir
+            .path()
+            .join("a".repeat(100))
+            .join("b".repeat(100))
+            .join("c".repeat(100));
+        std::fs::create_dir_all(folder.reference()).expect("a test can create a folder");
+        let file = folder.join("types.iso");
+        std::fs::write(file.reference(), "struct  Id( String )").expect("a test can write a file");
+        let args = FormatArgs {
+            id: ConfigFlag {
+                config: config.wrap_some(),
+            },
+            check: false,
+        };
+        let mut messages = Vec::new();
+        format_project::<TestProfile>(args, &mut |message| messages.push(message))
+            .expect("the config is valid");
+        assert_eq!(messages, Vec::<String>::new());
+        assert_eq!(
+            std::fs::read_to_string(file).expect("the file is still there"),
+            "struct Id(String)\n"
+        );
+    }
 
     #[test]
     fn formatting_a_standalone_file_preserves_the_bom_crlf_and_an_unterminated_string() {

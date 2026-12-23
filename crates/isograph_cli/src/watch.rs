@@ -2,6 +2,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use common_lang_types::{
+    RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
+};
+use intern::string_key::Intern;
 use isograph_compiler::{CompilationProfile, IncludeFile, ProjectGlobs};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
@@ -338,15 +342,19 @@ fn warn_unreadable(error: UnreadableFileError) {
     );
 }
 
+/// Returns `path` relative to `folder`. On Windows a canonical path has a
+/// `\\?\` prefix if it is long, so one of the two can have it without the other.
+pub(crate) fn relative_path(folder: &Path, path: &Path) -> Option<RelativePathToSourceFile> {
+    relative_path_from_absolute_and_working_directory(folder.to_str()?.intern().to(), path).ok()
+}
+
 /// Returns `None` when `path` is not a source file.
 pub(crate) fn read_source_file<TProfile: CompilationProfile>(
     config_directory: &Path,
     globs: &ProjectGlobs,
     path: &Path,
 ) -> Result<Option<(PathBuf, String)>, ReadFileError> {
-    let path = path
-        .canonicalize()
-        .map_err(|error| read_file_error(path, error))?;
+    let path = dunce::canonicalize(path).map_err(|error| read_file_error(path, error))?;
     let metadata = std::fs::metadata(path.reference())
         .map_err(|error| read_file_error(path.reference(), error))?;
     if !metadata.is_file() {
@@ -356,13 +364,16 @@ pub(crate) fn read_source_file<TProfile: CompilationProfile>(
         warn!(path = %path.display(), "skipping non-UTF8 path");
         return None.wrap_ok();
     }
-    if globs.is_in_artifact_folder(path.reference(), config_directory) {
-        return None.wrap_ok();
-    }
-    let Some(relative) = pathdiff::diff_paths(path.reference(), config_directory) else {
+    let Some(relative) = relative_path(config_directory, path.reference()) else {
         return None.wrap_ok();
     };
-    match globs.should_include_source_file::<TProfile>(relative.reference()) {
+    if globs.is_in_artifact_folder(
+        config_directory.join(relative).reference(),
+        config_directory,
+    ) {
+        return None.wrap_ok();
+    }
+    match globs.should_include_source_file::<TProfile>(relative.as_ref()) {
         IncludeFile::Skip => return None.wrap_ok(),
         IncludeFile::Include => {}
     }
@@ -494,7 +505,7 @@ mod tests {
             let dir = tempfile::tempdir().expect("a test can create a temp directory");
             let config_path = dir.path().join("isograph.config.json");
             std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
-            let config_path = config_path.canonicalize().expect("the config exists");
+            let config_path = dunce::canonicalize(config_path).expect("the config exists");
             let config_directory = config_path
                 .parent()
                 .expect("a config file path has a parent directory")

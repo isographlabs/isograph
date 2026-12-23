@@ -51,7 +51,7 @@ pub(crate) fn run(args: &ErrorsArgs) -> ExitCode {
 
 fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
     let cwd = std::env::current_dir()
-        .and_then(|cwd| cwd.canonicalize())
+        .and_then(dunce::canonicalize)
         .map_err(ErrorsCommandError::CurrentDir)?;
     let (mut writer, stream) = lsp_client::connect(
         lsp_client::current_exe()?.as_path(),
@@ -110,8 +110,10 @@ fn read_errors_changed(
 fn print_reports(reports: &[CompilerErrorReport], cwd: &Path) -> io::Result<()> {
     let mut out = anstream::stdout().lock();
     reports.iter().try_for_each(|report| {
-        let path =
-            pathdiff::diff_paths(report.path.as_path(), cwd).unwrap_or_else(|| report.path.clone());
+        let path = crate::watch::relative_path(cwd, report.path.as_path()).map_or_else(
+            || report.path.clone(),
+            |relative| relative.as_ref().to_owned(),
+        );
         writeln!(
             out,
             "{LOCATION}{}:{}:{}{LOCATION:#}: {}",
