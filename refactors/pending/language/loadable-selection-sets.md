@@ -19,7 +19,7 @@ The steps, and what depends on each:
 3. A `loadable` declares type parameters. Only the last step of [loadable-positions.md](loadable-positions.md) needs this.
 4. The favorites page of the demo loads a set. Nothing needs this.
 
-Each step is one PR, except that step 2 has a refactor in front of it. Steps 1 and 2 can be approved without the later ones. The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and so do steps 1 to 3 of loadable.md. A `loadable` in a selection set is parsed by the same `parse_loadable`, so each change of the parser below applies there too.
+Each step is one PR, except that step 2 has two refactors in front of it. Steps 1 and 2 can be approved without the later ones. The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and so do steps 1 to 3 of loadable.md. A `loadable` in a selection set is parsed by the same `parse_loadable`, so each change of the parser below applies there too.
 
 ## Step 1: the field can have a selection set
 
@@ -44,9 +44,10 @@ The user writes `loadable { MountRushmorePage, settings }`, or a set with parame
 
 - The set needs no alias. Inside another set it needs one, because the alias names a property of the enclosing object.
 - After the closing `}`, completion offers nothing, as in a field.
-- `loadable as Some { name }` has the error that `as` has on every type that is not an enum.
+- `loadable as Some { name }` works on the record of an enum, and completion offers the variants after `loadable as`. At the top level it has the error that `as` has on every type that is not an enum.
+- After `loadable(x: Number) loadable(y: Number)` at the top level, completion offers the fields of `Root`.
 
-### The refactor
+### The first refactor
 
 A selection set checks, resolves and prints its items in loops. The body of each loop becomes a function over one item, because a `loadable` has one item and no set around it:
 
@@ -66,7 +67,7 @@ fn validate_item<TProfile: CompilationProfile>(
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-pub(crate) fn reader_item<TProfile: CompilationProfile>(
+fn reader_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
@@ -87,18 +88,22 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<TypeScriptType>
 ```
 
-Each of the three has an arm for a `loadable` in a set, which calls `validate_loadable`, `reader_loadable` or `function_type`.
+Each of the three has an arm for a `loadable` in a set, which calls `validate_loadable`, `reader_loadable` or `loadable_function_type`.
 
-### The change
+### The second refactor
+
+The selection of a `loadable` becomes an item of a selection set. The parser still reads only a field there.
 
 ```rust
 // from crates/isograph_parser/src/parse_iso_literal.rs, after, in struct LoadableDeclaration
-    pub selection: Result<WithSpan<SelectionItem>, ()>,
+    #[resolve_field(ok)]
+    #[parent_variant(Loadable, recursive)]
+    pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
 ```
 
 ```rust
-// from crates/isograph_compiler/src/anonymous_field.rs, after, in struct AnonymousField
-    pub selection: ReaderSelectionItem<VariableName>,
+// from crates/isograph_compiler/src/field_declaration.rs, after, in struct ReaderLoadable
+    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments>>,
 ```
 
 ```rust
@@ -107,8 +112,8 @@ Each of the three has an arm for a `loadable` in a set, which calls `validate_lo
 #[derive(Debug)]
 pub enum SelectionItemParent<'a> {
     AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
-    /// The record is `Root`.
-    Loadable(LoadableDeclarationPath<'a>),
+    /// The record is the one of the `loadable`.
+    Loadable(PathLink<'a, LoadableDeclarationPath<'a>>),
 }
 
 #[derive(Debug)]
@@ -122,20 +127,37 @@ pub enum SelectionSetParent<'a> {
 ```
 
 ```rust
+// from crates/isograph_parser/src/parse_iso_literal.rs, after
+pub enum LoadableDeclarationParent<'a> {
+    /// The record is `Root`.
+    Literal(IsoLiteralParsePath<'a>),
+    /// The record is the one that the selection set reads.
+    Selection(SelectionItemParent<'a>),
+}
+```
+
+```rust
 // from crates/typescript_artifacts/src/imports.rs, after
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum TypeOwner {
     Entity(EntityName),
     Field(SelectableKey),
-    /// The value of a set belongs to no field.
+    /// A `loadable` of a literal, which belongs to no field.
     Loadable,
 }
 ```
 
-- A `SelectionItem` and a `VariantSelection` have `SelectionItemParent` as their parent. `parse_loadable` calls `parse_selection_item`, so the same text parses to the same node after `loadable` and in a set.
+- A `SelectionItem` and a `VariantSelection` have `SelectionItemParent` as their parent.
 - `iso_type`, `type_arguments`, `selected_type` and `object_type` receive a `TypeOwner` in place of a `SelectableKey`.
-- `loadable_errors` calls `validate_item`, `anonymous_field` calls `reader_item`, and `loadable_function_type` calls `item_type`.
-- `loadable_execution_plan` plans the selection as the only item of a set, with the alias `value`. The plan of a set then ends in the existing `returnData` step, which builds the object. The runtime and the plugins do not change.
+- `validate_loadable` calls `validate_item`, `reader_loadable` calls `reader_item`, and `loadable_function_type` calls `item_type`.
+- `loadable_execution_plan` plans the selection as the only item of a set, with the alias `value`. It calls `loadable_step`, which a `loadable` in a field already uses.
+- The body of the loop in `for_each_selection` becomes `for_each_selection_in_item`. `reader_loadable` calls it to collect `captured`.
+
+### The change
+
+- `parse_loadable` calls `parse_selection_item`, so the same text parses to the same node after `loadable` and in a set.
+- The check for a set without an alias also covers a set with `loadable` in front of it. `ValidationError::MissingAlias` replaces `SelectionSetWithoutAlias(SelectionName)`: "This selection needs an alias, like `details: ...`."
+- The plan of a set ends in the existing `returnData` step, which builds the object. The runtime and the plugins do not change.
 
 In the section "Loadable" of [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md), "a selection of one selectable" becomes "a selection", the field `selection` has the type `SelectionItem`, and the literal with `user(id) { name }, settings` becomes the last example. The section adds: "The value of the last one is an object with `user` and `settings`."
 
@@ -165,13 +187,15 @@ A `field` has one list for its parent type and one for itself. A `loadable` writ
 ```
 
 ```rust
-// from crates/isograph_compiler/src/anonymous_field.rs, after, in struct AnonymousField
-    pub type_parameters: IndexSet<TypeParameterName>,
+// from crates/isograph_compiler/src/field_declaration.rs, after, in struct ReaderLoadable
+    /// The type parameters of the function, in order. A plan has none.
+    pub type_parameters: Vec<TypeParameterName>,
 ```
 
 - `TypeParameterListParent` gains `Loadable(LoadableDeclarationPath<'a>)`, `ArrowFunction` gains `type_params: Vec<TypeParam>`, and `ValidationError` gains `UnusedLoadableTypeParameter(TypeParameterName)` for the first error above.
 - `type_parameters` and `type_parameter` of `SelectingDeclaration` read the list of a `loadable`. `loadable_errors` and `anonymous_field` put the names into the `Scope`, and a parameter's type and the selection can use them.
 - `loadable_errors` checks each type parameter with `check_type_parameter`. `anonymous_field` does not check them.
+- `loadable_function_type` writes the type parameters. A `loadable` in a field declares none, so its list is empty.
 - `unused_parameter_errors(parsed, report)` of loadable.md also reports the type parameters that no type in the literal names. It finds the uses with `type_parameter_for_path`.
 - A plan holds no types, so one plan serves every `T`.
 
@@ -196,8 +220,8 @@ const loadFavorites = iso(`
 export function loadFavoritesPage(
   ids: ReadonlyArray<PresidentId>,
 ): ItemCleanupPair<Component<SelectProps>> {
-  log('constructing', `the favorites page with [${ids.join(', ')}]`);
   const [data, cleanup] = loadFavorites(ids);
+  log('constructing', `the favorites page with [${ids.join(', ')}]`);
 ```
 
 The component does not change, and the function returns `[FavoritesPageComponent, cleanup]`. The user sees the same page. In the Log tab, the line for the page names the page instead of the field.
