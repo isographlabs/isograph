@@ -26,7 +26,7 @@ use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParseError, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
-    UnparsedChunkItems, VariableDeclarationList, items_that_parsed,
+    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -136,6 +136,8 @@ pub enum ValidationError {
         "The type parameter `{0}` is declared after the name and is in no parameter type and not after `to`."
     )]
     UnusedTypeParameter(TypeParameterName),
+    #[error("The parameter `{0}` is not used.")]
+    UnusedParameter(VariableName),
     #[error("{0}")]
     ParentMismatch(Box<ParentMismatch>),
     #[error("{0}")]
@@ -374,6 +376,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     let Ok(selection) = declaration.selection.as_ref() else {
         return problems.into_iter();
     };
+    unused_parameter_errors(parsed, list, &mut report);
     directive_set_error::<EmptyDirectiveSet>(selection.item.directive_set.as_ref())
         .into_iter()
         .for_each(&mut report);
@@ -398,6 +401,28 @@ fn loadable_errors<TProfile: CompilationProfile>(
         },
     );
     problems.into_iter()
+}
+
+fn unused_parameter_errors(
+    parsed: &ParsedIsoLiteral,
+    list: Option<&WithSpan<VariableDeclarationList>>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    let mut used = BTreeSet::new();
+    parsed.for_each_path(|path| {
+        if let Node::VariableNameWrapper(name) = path.item
+            && let VariableNameWrapperParent::Usage(_) = name.parent
+        {
+            used.insert(name.inner.0);
+        }
+    });
+    list.into_iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .map(|variable| variable.item.name)
+        .filter(|name| !used.contains(name.item.0.reference()))
+        .for_each(|name| {
+            report(ValidationError::UnusedParameter(name.item.0).with_span(name.location));
+        });
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(

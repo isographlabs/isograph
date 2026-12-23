@@ -799,12 +799,16 @@ mod validation_tests {
                 [("`loadable` declares `n` more than once.", "n")].as_slice(),
             ),
             (
-                "(n: Missing) page(1)",
+                "(n: Missing) page(n)",
                 [("Entity `Missing` is not defined.", "Missing")].as_slice(),
             ),
             (
                 "(true: Boolean) page(1)",
-                [("Naming variables `true` or `false` is not allowed.", "true")].as_slice(),
+                [
+                    ("Naming variables `true` or `false` is not allowed.", "true"),
+                    ("The parameter `true` is not used.", "true"),
+                ]
+                .as_slice(),
             ),
             (
                 "(n: String ]) page(n)",
@@ -813,6 +817,14 @@ mod validation_tests {
                     "n",
                 )]
                 .as_slice(),
+            ),
+            (
+                "(n: Number) page(1)",
+                [("The parameter `n` is not used.", "n")].as_slice(),
+            ),
+            (
+                "(n: Number) page(1 n)",
+                [("The parameter `n` is not used.", "n")].as_slice(),
             ),
             ("(n: Number) page(n)", [].as_slice()),
         ] {

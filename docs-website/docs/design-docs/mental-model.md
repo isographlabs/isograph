@@ -453,7 +453,7 @@ loadable(id: UserId) UserPage(id)
 loadable(id: UserId) printId<User>(id)
 ```
 
-A loadable gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written.
+A loadable gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written, and every parameter is used.
 
 A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument.
 
