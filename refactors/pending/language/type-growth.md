@@ -18,6 +18,15 @@ The first `dup` binds `T` to `Query`. The second binds it to `Pair<Query, Query>
 
 At depth 22 the result contains 4,194,304 copies of `Query`. Only 23 types are distinct, counting `Query` itself. The December 22 audit measured peak resident memory during validation on [`2187c006e`](https://github.com/isographlabs/isograph/commit/2187c006e). The process used 476 MB at depth 20 and 1.89 GB at depth 22. The depth 22 input was 300 bytes. A depth limit above 22 would still allow this input.
 
+A release build at `e382889db` measured the daemon after `isograph errors` on the same chain.
+
+- At depth 10 it used 14 MB.
+- At depth 14 it used 17 MB.
+- At depth 18 it used 70 MB.
+- At depth 20 it used 247 MB, and the generated `param_type.ts` was 3,684 bytes.
+
+The owner deferred the fix because only a deep chain of fields that repeat their type parameter reaches these sizes. The [hover fixture](../../../crates/isograph_cli/tests/fixtures/lsp/type-growth/main.ts.input) shows the type doubling over three levels.
+
 ## What needs to change, in order
 
 ### Share applied types in Rust
@@ -40,7 +49,7 @@ Today [`bind`](../../../crates/iso_types/src/matching.rs#L22-L38), [`instantiate
 
 [`ParentKeyId`](../../../crates/iso_types/src/matching.rs#L203-L214) demonstrates interning, but [its table](../../../relay-crates/intern/src/intern.rs#L661-L665) lives for the process. A daemon could retain every distinct type from past edits.
 
-[Pico's `intern_value`](../../../crates/pico/src/database.rs#L346-L376) owns a value in the project database. [`intern_ref`](../../../crates/pico/src/database.rs#L468-L493) borrows an existing value and cannot own a temporary substitution result. Database ownership would require a lookup context in [`iso_types`](../../../crates/iso_types/Cargo.toml#L7-L16), which currently has no Pico dependency. Before choosing storage, we need to verify that cached parents keep their children alive across [garbage collection](../../../docs-website/docs/design-docs/pico.md#garbage-collection).
+[Pico's `intern_value`](../../../crates/pico/src/database.rs#L346-L376) owns a value in the project database. [`intern_ref`](../../../crates/pico/src/database.rs#L468-L493) borrows an existing value and cannot own a temporary substitution result. Database ownership would require a lookup context in [`iso_types`](../../../crates/iso_types/Cargo.toml#L7-L16), which currently has no Pico dependency. i2 never runs Pico’s garbage collection, so today a type interned for the process would live as long as any memo. If collection is enabled and we choose Pico storage, we need to verify that cached parents keep their children alive across [garbage collection](../../../docs-website/docs/design-docs/pico.md#garbage-collection).
 
 ## How to verify the fix
 
