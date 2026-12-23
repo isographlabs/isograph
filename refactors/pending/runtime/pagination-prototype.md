@@ -13,30 +13,38 @@ The entrypoint starts the first request for ten terms. When the end of the list 
 ```tsx
 // from demos/presidents/src/application/pages/AllTermsPage.tsx
 export const AllTermsPage = iso(`
-  field Root.AllTermsPage {
+  field Root.AllTermsPage
+  "Cleveland appears twice, as the 22nd and the 24th president."
+  {
     allTerms(10) {
       number
       Card
     }
   }
 `)(({ data }) => {
+  log('constructing', 'Root.AllTermsPage');
   return function AllTermsPageComponent({ onSelect }: SelectProps) {
     const page = useValue(data.allTerms);
     return (
       <main>
-        <h2>All terms</h2>
-        <ol>
-          {page.results.map(({ number, Card }) => (
-            <li key={number}>
-              <Card onSelect={onSelect} />
-            </li>
-          ))}
-        </ol>
-        {page.kind === 'Pending' && <p>Loading…</p>}
+        <h2 className="headline">All terms</h2>
+        {page.results.length > 0 && (
+          <ol className="favorites">
+            {page.results.map(({ number, Card }) => (
+              <li key={number}>
+                <Card onSelect={onSelect} />
+              </li>
+            ))}
+          </ol>
+        )}
+        {page.kind === 'Pending' && <p className="next-page">Loading…</p>}
         {page.kind === 'Failed' && (
-          <p>
-            The page did not load. <button onClick={page.retry}>Retry</button>
-          </p>
+          <div className="next-page">
+            <p>The page did not load.</p>
+            <button type="button" className="step" onClick={page.retry}>
+              Retry
+            </button>
+          </div>
         )}
         {page.kind === 'Loaded' && page.fetchMore != null && (
           <NearEnd onNear={page.fetchMore} />
@@ -47,64 +55,101 @@ export const AllTermsPage = iso(`
 });
 ```
 
-[App](../../../demos/presidents/src/application/App.tsx) calls ``iso(`entrypoint Root.AllTermsPage`)(null)``. [NearEnd](https://github.com/isographlabs/isograph/blob/879ee3c0c/demos/presidents/src/application/pages/PresidentsPage.tsx#L110-L129) observes the element after the list and disconnects on unmount. Only a loaded page with another cursor mounts the observer.
+`NearEnd` observes an element after the list and calls `onNear` when that element is within 600 pixels of the visible part of the page. Only a loaded page with another cursor mounts it.
 
-## What the field publishes
+## How does `@isograph/react` make the requests?
+
+`createRequests` makes one request at a time and keeps the results in memory with [createValue](../../../libs/isograph-runtime/src/value.ts). It knows nothing about pages. Each request’s value stays separate.
 
 ```ts
-// from demos/presidents/src/data-layer/paginated.ts
-type Pagination<T> = { readonly results: ReadonlyArray<T> } & (
-  | { readonly kind: 'Pending' }
-  | { readonly kind: 'Loaded'; readonly fetchMore: (() => void) | null }
-  | { readonly kind: 'Failed'; readonly error: unknown; readonly retry: () => void }
+// from libs/isograph-react/src/requests.ts
+/** Each call starts a new request. */
+type StartRequest<T> = () => ItemCleanupPair<PromiseWrapper<T>>;
+
+/**
+ * Requests made one after another. `values` holds the value of each request
+ * that succeeded, oldest first. `latest` is the request that is still in
+ * flight or that failed.
+ */
+export type Requests<T> = { readonly values: ReadonlyArray<T> } & (
+  | { readonly kind: 'Pending'; readonly latest: PromiseWrapper<T> }
+  | {
+      readonly kind: 'Loaded';
+      readonly fetchMore: (startRequest: StartRequest<T>) => void;
+    }
+  | {
+      readonly kind: 'Failed';
+      readonly latest: PromiseWrapper<T>;
+      readonly retry: () => void;
+    }
 );
 
-declare const cursorBrand: unique symbol;
-type Cursor = string & { readonly [cursorBrand]: true };
-
-type Page<R> = {
-  readonly items: ReadonlyArray<R>;
-  readonly next: Cursor | null;
-};
-
-type LoadPage<R> = (
-  after: Cursor | null,
-) => ItemCleanupPair<PromiseWrapper<Page<R>>>;
+/**
+ * Starts the first request. A `fetchMore` or `retry` from an earlier state
+ * does nothing. The cleanup disposes every request.
+ */
+export function createRequests<T>(
+  startFirst: StartRequest<T>,
+): ItemCleanupPair<Pick<Value<Requests<T>>, 'get' | 'subscribe'>> {
+  // ...
+}
 ```
 
-The fake endpoint keeps [the prototype’s opaque cursor](https://github.com/isographlabs/isograph/blob/879ee3c0c/demos/presidents/src/data-layer/fakeEndpoint.ts#L317-L347). It answers `/presidents?first=10` and then `/presidents?after=C&first=10`. Each page request has a 10% chance of failure. A null input cursor starts the list. A null output cursor ends it. The endpoint advances the cursor on every nonfinal page.
+- The value is `Pending` from the start. `latest` is the wrapper of the request in flight.
+- A request that succeeds adds its value to `values` and publishes `Loaded`. `fetchMore` takes the function that starts the next request.
+- A request that fails publishes `Failed` with the earlier values. `retry` starts the same request again and disposes the failed one.
+
+[PromiseWrapper](../../../libs/isograph-runtime/src/PromiseWrapper.ts) updates its own result when the promise settles, but that write cannot notify [useValue](../../../libs/isograph-react/src/index.ts). `createRequests` publishes a new state when the promise settles, so the reader shows the page without another click or scroll.
+
+The list owns the cleanup of every request that succeeded and of the latest one. The cleanup of the list runs them in reverse order. A `fetchMore` or `retry` from an earlier state does nothing, and neither does any callback after the cleanup.
+
+## How do requests become pages?
+
+`paginated` concatenates the values and looks at the cursor of the last page. A field returns it.
+
+```ts
+// from libs/isograph-react/src/paginated.ts
+export type Page<T> = {
+  readonly items: ReadonlyArray<T>;
+  /** The cursor of the next page. Null on the last page. */
+  readonly next: string | null;
+};
+
+export type Pagination<T> = { readonly results: ReadonlyArray<T> } & (
+  | { readonly kind: 'Pending' }
+  | {
+      readonly kind: 'Loaded';
+      /** Null after the last page. */
+      readonly fetchMore: (() => void) | null;
+    }
+  | { readonly kind: 'Failed'; readonly retry: () => void }
+);
+```
 
 ```ts
 // from demos/presidents/src/data-layer/fields.ts
 export const allTerms = iso(`
   field Root.allTerms(first: Number) to Term
-`)(({ parameters: [first] }) =>
-  paginated((after) => fetchTermsPage(first, after)),
-);
+  "Each request returns the terms after the previous page."
+`)(({ parameters: [first] }) => {
+  log('constructing', `Root.allTerms(${first})`);
+  return paginated((after) => {
+    const [wrapper, cancel] = fetchPage(first, after);
+    return [
+      mapPromiseWrapper(wrapper, ({ items, next }) => ({
+        items: items.map(termFromResponse),
+        next,
+      })),
+      cancel,
+    ];
+  });
+});
 ```
 
-`fetchTermsPage(first: number, after: Cursor | null)` returns an `ItemCleanupPair<PromiseWrapper<Page<Term>>>`. It converts each row with [termFromResponse](../../../demos/presidents/src/data-layer/fields.ts). The list stores its snapshot in memory with [createValue](../../../libs/isograph-runtime/src/value.ts#L7-L26). In addition to the array of resolved rows it holds one current request pair, the page’s `PromiseWrapper` and its cleanup. The wrapper stays private to the list.
+- `noSelectionSet` returns `null`. A bare selection needs no rows.
+- `mergedSelectionSet` starts the first request. Each page constructs only its own rows, with [transpose](../../../libs/isograph-runtime/src/PromiseWrapper.ts), and the page’s cleanup disposes those rows and cancels its request.
+- `readerSelectionSet` maps the rows to the reader’s object. It returns the same object until the list changes, which [useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore) requires.
 
-- The first snapshot is `{ kind: 'Pending', results: [] }`. Starting another page publishes `Pending` with the same results array.
-- Success constructs only the new rows. The field appends them immediately and publishes `Loaded` with a callback for the next cursor, or `fetchMore: null` at the end.
-- Failure publishes `Failed` with the same results, the error and a callback that retries the same cursor. This also handles a failed first page.
+Two aliases of the same merged call share one cursor and one request. Independent lists need separate field instances. A change of filters replaces the list.
 
-The list attaches both settlement handlers to `wrapper.promise`. Each calls `set` with a new snapshot. [PromiseWrapper](../../../libs/isograph-runtime/src/PromiseWrapper.ts#L31-L54) updates its own result when the promise settles. That write alone cannot notify [useValue](../../../libs/isograph-react/src/index.ts#L4-L6). The user sees the last page as soon as it arrives, even if there is never another click or scroll.
-
-## Who owns each page?
-
-The [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L336-L350) runs `mergedSelectionSet` once and `readerSelectionSet` once per reader. The proposed `paginated<R>(load: LoadPage<R>)` follows [promisedRecords](../../../demos/presidents/src/data-layer/promisedRecord.ts) with these changes.
-
-- `noSelectionSet()` returns `null`, as in [the prototype](https://github.com/isographlabs/isograph/blob/879ee3c0c/demos/presidents/src/data-layer/paginated.ts#L290-L310). A bare selection needs no rows.
-- `mergedSelectionSet<C>(construct: (row: R) => ItemCleanupPair<C>)` starts the first request and returns `ItemCleanupPair<Value<Pagination<C>>>`. The list registers each constructed row’s cleanup before publishing that page. The executor owns the returned list cleanup.
-- `readerSelectionSet<C, T extends object>(source: Value<Pagination<C>>, read: (row: C) => T)` returns `Pick<Value<Pagination<T>>, 'get' | 'subscribe'>`. It shares the source subscription and caches the projection by snapshot identity so repeated reads return the same object. It applies `read` only to rows added since its last read. The [React hook](../../../libs/isograph-react/src/index.ts) can accept `Pick<Value<T>, 'get' | 'subscribe'>` in place of `Value<T>`. Its body stays unchanged. Only the list writes the value.
-
-Two aliases of the same merged call share one cursor and one request. Independent lists need separate field instances. A change of filters replaces the list. A request cache could share a fetch without sharing pagination progress.
-
-[PR #1194](https://github.com/isographlabs/isograph/pull/1194) splits the first page from later pages. Its [request guard](https://github.com/isographlabs/isograph/blob/879ee3c0c/demos/presidents/src/data-layer/paginated.ts#L196-L211) compares the captured request with the current one. Its [cleanup](https://github.com/isographlabs/isograph/blob/879ee3c0c/demos/presidents/src/data-layer/paginated.ts#L266-L272) leaves that request current. A queued observer callback can therefore start a request after disposal.
-
-Each callback and both settlement handlers check that the captured request pair is still current before doing work. Each request returns a fresh pair. Starting a new page replaces the pair and releases the previous request before notifying subscribers. The list keeps the previous rows and their cleanups. Disposal clears the current pair first, then cancels the request and releases the constructed rows in reverse order. A late response constructs no rows. Calling an old `fetchMore` or `retry` after a new request starts or after disposal sends no request.
-
-## Does this need a reducer?
-
-Version one appends each successful page with `results.concat(items)`. Across four pages the app copies 10 + 20 + 30 earlier row references. It never reconstructs the corresponding cards. Failures and retries append nothing. If another list needs grouping or deduplication, it could supply `append(previous: A, page: ReadonlyArray<T>): A` and an initial `A`. That reducer would process each successful page once. It would leave request ownership and cleanup with the list.
+The [endpoint](../../../demos/presidents/src/data-layer/fakeEndpoint.ts) answers `/presidents?first=10` and then `/presidents?after=10&first=10`. One page request in ten fails. A null cursor in the request starts the list, and a null cursor in the response ends it.
