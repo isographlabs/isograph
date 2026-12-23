@@ -33,7 +33,6 @@ import type { President__zoom__param } from './President/fields/zoom/param_type'
 import type { Resignation__effectiveDate__param } from './Resignation/fields/effectiveDate/param_type';
 import type { Resignation__letterUrl__param } from './Resignation/fields/letterUrl/param_type';
 import type { Root__AllTermsPage__param } from './Root/fields/AllTermsPage/param_type';
-import type { Root__FavoritesPage__param } from './Root/fields/FavoritesPage/param_type';
 import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
@@ -52,7 +51,7 @@ import type { Term__president__param } from './Term/fields/president/param_type'
 import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
 import type loadable__5176c87b8c8d4281 from './loadables/5176c87b8c8d4281/loadable';
-import type loadable__7405ffdfb3036a57 from './loadables/7405ffdfb3036a57/loadable';
+import type loadable__89b3dcf85b682974 from './loadables/89b3dcf85b682974/loadable';
 import type loadable__8bb7c5c71eafc064 from './loadables/8bb7c5c71eafc064/loadable';
 import type loadable__b7a77b7d96dea8f3 from './loadables/b7a77b7d96dea8f3/loadable';
 import type loadable__eba049909dfb55be from './loadables/eba049909dfb55be/loadable';
@@ -195,9 +194,6 @@ export function iso<$4$T>(
   literal: $4$T & MatchesWhitespaceAndString<'field Root.AllTermsPage', $4$T>,
 ): IdentityWithInput<Root__AllTermsPage__param>;
 export function iso<$4$T>(
-  literal: $4$T & MatchesWhitespaceAndString<'field Root.FavoritesPage', $4$T>,
-): IdentityWithInput<Root__FavoritesPage__param>;
-export function iso<$4$T>(
   literal: $4$T & MatchesWhitespaceAndString<'field Root.GalleryPage', $4$T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
 export function iso<$4$T>(
@@ -299,16 +295,23 @@ export function iso<$4$T>(
   field: F,
 ) => F;
 export function iso<$4$T>(
-  literal: $4$T & MatchesExactString<`loadable MountRushmorePage`, $4$T>,
-): typeof loadable__b7a77b7d96dea8f3;
-export function iso<$4$T>(
   literal:
     & $4$T
     & MatchesExactString<
-      `loadable(ids: Array<PresidentId>) FavoritesPage(ids)`,
+      `
+  loadable(ids: Array<PresidentId>) {
+    terms(ids) {
+      number
+      Card
+    }
+  }
+`,
       $4$T
     >,
-): typeof loadable__7405ffdfb3036a57;
+): typeof loadable__89b3dcf85b682974;
+export function iso<$4$T>(
+  literal: $4$T & MatchesExactString<`loadable MountRushmorePage`, $4$T>,
+): typeof loadable__b7a77b7d96dea8f3;
 export function iso<$4$T>(
   literal:
     & $4$T

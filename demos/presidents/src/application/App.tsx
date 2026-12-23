@@ -5,6 +5,7 @@ import type { PageSize, TermNumber } from '../__isograph/types';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
+import { loadFavoritesPage } from './pages/FavoritesPage';
 
 type Route =
   | { readonly kind: 'Gallery'; readonly number: TermNumber }
@@ -37,9 +38,7 @@ function load(route: Route) {
     case 'MountRushmore':
       return iso(`loadable MountRushmorePage`)();
     case 'Favorites':
-      return iso(`loadable(ids: Array<PresidentId>) FavoritesPage(ids)`)(
-        favoriteIds(),
-      );
+      return loadFavoritesPage(favoriteIds());
     case 'AllTerms':
       return iso(`loadable(pageSize: PageSize) AllTermsPage(pageSize)`)(
         brand<PageSize>(10),

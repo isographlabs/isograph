@@ -1,21 +1,27 @@
 import { Suspense } from 'react';
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { iso } from '../../__isograph/iso';
+import type { PresidentId } from '../../__isograph/types';
 import { log } from '../../log';
-import type { SelectProps } from '../component';
+import type { Component, SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
-export const FavoritesPage = iso(`
-  field Root.FavoritesPage(ids: Array<PresidentId>)
-  "Each favorite appears once, under the number of their first term."
-  {
+const loadFavorites = iso(`
+  loadable(ids: Array<PresidentId>) {
     terms(ids) {
       number
       Card
     }
   }
-`)(({ data, parameters: [ids] }) => {
-  log('constructing', `Root.FavoritesPage([${ids.join(', ')}])`);
-  return function FavoritesPageComponent({ onSelect }: SelectProps) {
+`);
+
+/** Each favorite appears once, under the number of their first term. */
+export function loadFavoritesPage(
+  ids: ReadonlyArray<PresidentId>,
+): ItemCleanupPair<Component<SelectProps>> {
+  const [data, cleanup] = loadFavorites(ids);
+  log('constructing', `the favorites page with [${ids.join(', ')}]`);
+  function FavoritesPageComponent({ onSelect }: SelectProps) {
     return (
       <main>
         <h2 className="headline">Favorites</h2>
@@ -41,5 +47,6 @@ export const FavoritesPage = iso(`
         </Suspense>
       </main>
     );
-  };
-});
+  }
+  return [FavoritesPageComponent, cleanup];
+}
