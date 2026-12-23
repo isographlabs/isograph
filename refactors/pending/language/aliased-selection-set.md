@@ -88,7 +88,7 @@ foo
 { name }
 ```
 
-- `{ name }` without an alias, as in this example: "A selection set needs an alias, like `details: { name }`. The selection set of a field starts on the line of the field."
+- `{ name }` without an alias, as in this example: "A selection set needs an alias, like `details: { name }`."
 - `details:` with the `{` on the next line: "Expected identifier (e.g. 'x' or 'Foo') or a selection set, like '{ name }' or '{}', found nothing more." The `{ name }` below it also gets the first message.
 - `details: { name }, details: name`: "A field with name or alias `details` has already been defined", at the second alias.
 - `details: @foo { name }` and `details: { name } @foo` are syntax errors. No directive is accepted on a selection today.
@@ -227,7 +227,7 @@ In `parse_selection`, the message for what may follow an alias changes, and the 
 ```rust
 // from crates/isograph_parser/src/parse_error.rs, after, in enum AstError
     #[error(
-        "A selection set needs an alias, like `details: {{ name }}`. The selection set of a field starts on the line of the field."
+        "A selection set needs an alias, like `details: {{ name }}`."
     )]
     SelectionSetWithoutAlias,
 ```
@@ -660,10 +660,6 @@ Language server, in the new fixture `crates/isograph_cli/tests/fixtures/lsp/alia
    - (a) No. The selection fails, so its contents have no highlighting, hover or completion until the alias is there. Each selection keeps a name in the type. This doc is written this way.
    - (b) Yes. `reader_alias` is an `Option`, `response_name` returns an `Option`, every caller handles `None`, and the checks report the error.
    - Recommendation: (a). The mistake is short-lived, and (b) allows a state that is never valid. `loadable { ... }` has the same choice, and both forms should make it the same way.
-3. Does the message for a missing alias mention the line of the field?
-   - (a) No. It is "A selection set needs an alias, like `details: { name }`." A person who writes `foo` and puts `{` on the next line is then told to add an alias, which is the wrong fix.
-   - (b) Yes, with the second sentence. This doc is written this way. A person who only forgot the alias reads one sentence that does not apply.
-   - Recommendation: (b). The parser reads one selection at a time and cannot tell the two mistakes apart.
 
 ## Steps
 
