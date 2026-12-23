@@ -6,6 +6,16 @@ Before verifying a change manually, strongly consider adding a unit or integrati
 
 When you spend tokens repeating the same steps, strongly consider writing a script. Check for an existing command first. Keep project coordination scripts in `~/code/pico/plan-iso/scripts`.
 
+## Shell commands
+
+A command that the harness cannot analyze stops and waits for the owner’s approval, even when permissions are bypassed.
+
+- One shell call runs one plain command, or a few joined by `&&` or `;`, with literal absolute paths. It has no shell variables, `$(...)`, `${...}`, subshells, loops, `sed -i`, `xargs`, heredocs or inline `python -c`.
+- Put everything else into a Python script in the scratch folder, create it with the file tool, and run it with `python3 /absolute/path/script.py`.
+- Edit files with the edit tool.
+- If a call is declined or waits for approval, use a script or skip the step and report it. Do not send the same steps in another form.
+- Copy these rules into the prompt of every subagent.
+
 ## Upstream isograph
 
 - Check `~/code/isograph` before writing a type, function, error or pass. For each design decision, cite the upstream pattern at `path:line` and follow it unless you explain why it does not fit.
