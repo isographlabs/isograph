@@ -121,7 +121,7 @@ Doc changes ship without review: commit and push a change to a design doc, a ref
 
 Stale is fine while a doc is idle. Update it when we start working on it. If we are working on `A` and `B` depends on `A`, do not keep `B` current unless `B` is in the discussion.
 
-Stay in the doc until the user gives explicit permission to implement. "Looks good," edits to the doc, "go on," "continue," and further planning are not permission. Ambiguity means do not implement.
+The user's approval of a doc, such as "looks good" or "lgtm", is permission to implement it. Do not ask again. Build what the doc describes and nothing else. Until then, stay in the doc: edits to it, questions, "go on," "continue," and further planning are not approval.
 
 If a previous requirement becomes unachievable, raise it with the user.
 
