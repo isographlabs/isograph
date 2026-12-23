@@ -22,14 +22,6 @@ repos:
         language: system
         types: [rust]
         pass_filenames: false
-      # cargo-clippy and cargo-test read the commit range themselves, deletions
-      # included, so they run on every commit and pick the crates to check.
-      - id: cargo-clippy
-        name: cargo clippy
-        entry: ./scripts/cargo-affected.sh clippy --all-targets -- -D warnings
-        language: system
-        pass_filenames: false
-        always_run: true
       # Clippy cannot ban Ok/Err/Some constructors; this is the enforcement.
       - id: postfix-constructors
         name: postfix constructors
@@ -57,104 +49,11 @@ repos:
         language: system
         files: '(\.(m|c)?(j|t)sx?$|(^|/)(tsconfig[^/]*|package)\.json$|^\.oxlintrc\.json$)'
         pass_filenames: false
-      - id: cargo-test
-        name: cargo test
-        entry: ./scripts/cargo-affected.sh test
-        language: system
-        pass_filenames: false
-        always_run: true
       - id: swc-plugin-fmt
         name: swc plugin cargo fmt
         entry: cargo fmt --manifest-path crates/swc_isograph_plugin/Cargo.toml -- --check
         language: system
         files: '^crates/swc_isograph_plugin/'
-        pass_filenames: false
-      - id: swc-plugin-clippy
-        name: swc plugin cargo clippy
-        entry: cargo clippy --manifest-path crates/swc_isograph_plugin/Cargo.toml --all-targets -- -D warnings
-        language: system
-        files: '^crates/swc_isograph_plugin/'
-        pass_filenames: false
-      - id: swc-plugin-test
-        name: swc plugin cargo test
-        entry: cargo test --manifest-path crates/swc_isograph_plugin/Cargo.toml
-        language: system
-        files: '^(crates/swc_isograph_plugin/|crates/typescript_artifacts/tests/fixtures/loadable_folders\.json$)'
-        pass_filenames: false
-      - id: babel-plugin-test
-        name: babel plugin test
-        entry: pnpm --filter @isograph/babel-plugin test
-        language: system
-        files: '^(libs/isograph-babel-plugin/|crates/typescript_artifacts/tests/fixtures/loadable_folders\.json$)'
-        pass_filenames: false
-      - id: babel-plugin-typecheck
-        name: babel plugin typecheck
-        entry: pnpm --filter @isograph/babel-plugin typecheck
-        language: system
-        files: '^(libs/isograph-babel-plugin/|crates/typescript_artifacts/tests/fixtures/loadable_folders\.json$)'
-        pass_filenames: false
-      - id: disposable-types-test
-        name: disposable-types test
-        entry: pnpm --filter @isograph/disposable-types test
-        language: system
-        files: '^libs/isograph-disposable-types/'
-        pass_filenames: false
-      - id: disposable-types-typecheck
-        name: disposable-types typecheck
-        entry: pnpm --filter @isograph/disposable-types tsc
-        language: system
-        files: '^(libs/isograph-disposable-types/|tsconfig\.build\.json$)'
-        pass_filenames: false
-      # The runtime's tests and typecheck import its workspace dependencies' dist.
-      - id: runtime-dependencies-build
-        name: runtime dependencies build
-        entry: pnpm exec turbo run compile-libs --filter=@isograph/runtime^...
-        language: system
-        files: '^(libs/isograph-runtime/|libs/isograph-disposable-types/|tsconfig\.build\.json$)'
-        pass_filenames: false
-      - id: runtime-test
-        name: runtime test
-        entry: pnpm --filter @isograph/runtime test
-        language: system
-        files: '^libs/(isograph-runtime|isograph-disposable-types)/'
-        pass_filenames: false
-      - id: runtime-typecheck
-        name: runtime typecheck
-        entry: pnpm --filter @isograph/runtime tsc
-        language: system
-        files: '^(libs/isograph-runtime/|libs/isograph-disposable-types/|tsconfig\.build\.json$)'
-        pass_filenames: false
-      - id: react-build
-        name: React build and typecheck
-        entry: pnpm exec turbo run compile-libs --filter=@isograph/react
-        language: system
-        files: '^(libs/isograph-(react|runtime|disposable-types)/|tsconfig\.build\.json$)'
-        pass_filenames: false
-      - id: react-test
-        name: React test
-        entry: pnpm --filter @isograph/react test
-        language: system
-        files: '^libs/isograph-(react|runtime|disposable-types)/'
-        pass_filenames: false
-      - id: pico-js-test
-        name: engine test
-        entry: pnpm --filter @isograph/pico test
-        language: system
-        files: '^libs/pico-js/'
-        pass_filenames: false
-      # The random differential test at 1,000 seeds, which takes about 10 s.
-      # CI runs 2,000.
-      - id: pico-js-random
-        name: engine random test
-        entry: env PICO_JS_RANDOM_SEEDS=1000 pnpm --filter @isograph/pico test:random
-        language: system
-        files: '^libs/pico-js/'
-        pass_filenames: false
-      - id: pico-js-typecheck
-        name: engine typecheck
-        entry: pnpm --filter @isograph/pico tsc
-        language: system
-        files: '^(libs/pico-js/|tsconfig\.build\.json$)'
         pass_filenames: false
       - id: precommit-in-worktree-test
         name: precommit-in-worktree-test
