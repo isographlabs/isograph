@@ -32,7 +32,7 @@ Parser functions operate on `&str` without Pico. Memoize file and literal work a
 
 Schema data model: `docs-website/docs/design-docs/mental-model.md`. Read it before working on entities, entity declarations, wrappers, selectables, selectable declarations, selections, selection sets, or loadables.
 
-pico: `docs-website/docs/design-docs/pico.md`. Read it before working on sources, memos, or `IsographDb`. Read its "Structuring functions and memos" section before writing a memo or an LSP handler.
+pico: `docs-website/docs/design-docs/pico.md`. Read it before working on sources, memos, or `IsographDb`. Read its "Structuring functions and memos" and "Errors" sections before writing a memo, a check or an LSP handler.
 
 ## Pico tracked maps
 
@@ -45,6 +45,7 @@ For features, parser, type system and code generation changes, an independent su
 
 - Check the PR’s scope and code against the refactor doc, both AGENTS files and `~/code/pico/plan-iso/i2/review-standards.md`. Fix findings before reporting readiness.
 - For every change, identify its consumer, justify the shape against simpler alternatives and cite the upstream or i2 pattern at `path:line`. Report conflicts with the mental model even when the PR follows the refactor doc.
+- A PR that breaks a rule of "Validate on demand" or of `pico.md` is not ready, even when the code around it breaks the same rule. A fix that adds one more check for a broken part is a sign that a function asks for the wrong thing. Report that cause.
 - A Clippy lint with only uncontroversial fixes merges after green CI. Bring design decisions to the owner.
 - A PR that only removes something that nothing uses, such as a dependency or a derive, merges after green CI without the owner’s approval.
 
@@ -190,7 +191,17 @@ The parser never panics on any input. Malformed input is a representable state. 
 
 ## Validate on demand
 
-The parser records structure. A reader validates only what its answer needs. For example, `directive_set` in `isograph_compiler` deserializes directives on demand. An unknown directive must leave parsing, hover, semantic tokens, formatting and go-to-definition available.
+Follow "Errors" in `docs-website/docs/design-docs/pico.md`.
+
+- The parser records structure, and which parts it could not parse. It does not decide whether a name, a directive or an argument is correct.
+- A function asks for exactly the facts that its answer needs. If it gets them, the answer is correct and the function returns it. It returns an error only when it cannot get one of those facts.
+- A function never asks whether something is broken nearby. It does not look for a parse error at a location, compare spans with a list of errors, ask whether a whole declaration is valid, or run a check and discard the errors.
+- A function never reads text that did not parse in order to guess what the author meant.
+- One pass, `project_errors`, collects every error in the project. The compiler writes files only when that pass finds none. A new kind of error must be found by that pass, and no other function guards against it.
+
+Some code does not follow these rules yet. Do not copy it, and do not add to it.
+
+For example, `directive_set` in `isograph_compiler` deserializes directives when something asks for them. An unknown directive leaves parsing, hover, semantic tokens, formatting and go-to-definition available.
 
 ## Coding standards
 

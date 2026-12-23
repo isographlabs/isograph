@@ -82,6 +82,18 @@ Not designed yet:
 
 Until the plugin interface exists, no plugin provides an entity or a selectable, and the built-in entities and the iso literals are the only definitions.
 
+## Errors
+
+A declaration or a selection can be wrong in one part and right in the others. Each fact about it is a separate question: whether the name is defined, the type of one parameter, the target, the directives, what a selection resolves to. A question has an answer when the facts that it depends on are known. A mistake in another part does not change the answer and does not hide it.
+
+```text
+field User.Avatar(size: Missing, round: Boolean)
+```
+
+The type of `size` is not known. `User.Avatar` exists, it has two parameters, and `round` is a `Boolean`. Hover, go to definition, completion and the selections of `Avatar` use those facts.
+
+Nothing in the model is "valid" or "invalid" as a whole, and no part of the compiler asks that. One pass goes over the whole project, asks every question and collects the errors. The compiler writes files only when that pass finds none. "Errors" in [Working with pico](./pico.md) says how functions and memos follow this.
+
 ## Execution, fetching and hoisting
 
 This section records a direction. Nothing in it beyond the first subsection is implemented.

@@ -513,6 +513,43 @@ Every conversion between an LSP position and a byte offset goes through one `iso
 
 `LineIndex` (`crates/isograph_lsp/src/line_index.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `document_iso_literals` and `file_contents` that indexes the text through the end of the last iso literal. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
 
+## Errors
+
+### A function that gets its answer is done
+
+A function asks for the facts that its answer needs. If it gets them, its answer is correct. If one of them is not available, it returns an error or `None`. It does not ask anything else about the input.
+
+```text
+field User.Avatar(size: Missing) @disposable { name }
+```
+
+`Missing` is not defined. The type of `size` has no answer. The parent, the name, the directive, the number of parameters and the selection set have answers, and the functions that return them do not know about the mistake. A selection of `Avatar` in another file still resolves, and only the check of its argument for `size` has no type to compare with.
+
+The same holds for text that did not parse. The parser keeps what it recognized, and its result says which part is missing: a slot is `Err`, or a list is not complete. A function reads the part that it needs.
+
+- A part that parsed is an answer. In `a: Number extra` the type of `a` is `Number`.
+- A part that did not parse is an `Err` in the tree, and the function that needs this part returns an error.
+- "Is this name in the list?" has the answer yes as soon as the name is found. The answer no needs the complete list. The list knows whether it is complete, so the lookup returns a `Result`, as `MemberNames::get` in `iso_value_check` does.
+
+These shapes are wrong:
+
+- A function looks for a parse error inside the span of a node before it uses the node. The function reads every error of the literal and depends on positions, and each function that forgets the question is a bug.
+- A function asks whether a whole declaration is valid before it reads one part of it. A mistake in one parameter then hides every other answer about the field.
+- A function runs a check and discards the errors to learn whether there were any.
+- A function scans text that did not parse for names or types.
+
+### One pass collects every error
+
+Memos run only when something asks for their result. A field that nothing selects can have a parameter of the type `Missing`, and no other memo ever asks for that type. So one pass asks every question about every literal and collects the errors: `project_errors` in `isograph_cli`, which reads `compiler_errors_in_file` for each source file. The compiler writes files only when this pass finds no error. The editor shows the errors that `compiler_errors_in_file` returns.
+
+This pass is why the other functions can stay small. A function that generates a file does not check its input, because no file is written while the project has an error. A new kind of error belongs in this pass.
+
+Upstream has the same pass, `validate_entire_schema` (`../isograph/crates/isograph_schema/src/validate.rs`), and generates files only after it.
+
+### An error has a location inside its literal
+
+A check returns an error with a span relative to the text of the literal, as the parser does. The position of the literal in the file is added where errors are shown. A function that does not show errors does not receive a position, so moving a literal does not run it again.
+
 ## Equality and backdating
 
 Each source has a `time_updated` epoch. Each derived node's `DerivedNodeRevision` has `time_verified` (last epoch we checked it) and `time_updated` (last epoch its value actually changed). The database epoch increments when a source is set at a new key, set to a different value, or removed.
