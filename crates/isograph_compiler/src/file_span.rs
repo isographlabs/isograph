@@ -11,8 +11,6 @@ pub struct LiteralSpan(pub Span);
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct FileSpan(pub Span);
 
-pub type WithLiteralSpan<T> = WithGenericLocation<T, LiteralSpan>;
-
 pub type WithFileSpan<T> = WithGenericLocation<T, FileSpan>;
 
 /// A byte offset from the start of an iso literal's text.

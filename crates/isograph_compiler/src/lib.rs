@@ -58,9 +58,7 @@ pub use field_declaration::{
     selectable_reader_selection_set, target_detail_of_declaration,
 };
 pub use field_key::FieldOwner;
-pub use file_span::{
-    FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
-};
+pub use file_span::{FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan};
 pub use host_language::*;
 pub use iso_literals::{
     StandaloneDeclarationError, editable_calls, extract_iso_literals,
