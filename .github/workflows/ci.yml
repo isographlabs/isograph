@@ -21,14 +21,6 @@ jobs:
             build-name: isograph_cli
             artifact-name: isograph_cli-bin-linux-arm64
             cross: true
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            build-name: isograph_cli
-            artifact-name: isograph_cli-macos-x64
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            build-name: isograph_cli
-            artifact-name: isograph_cli-macos-arm64
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             longpaths: true
@@ -43,6 +35,30 @@ jobs:
       longpaths: ${{ matrix.target.longpaths || false }}
       cross: ${{ matrix.target.cross || false }}
       musl: ${{ matrix.target.musl || false }}
+
+  # Every branch that publishes needs these binaries.
+  build-cli-macos:
+    name: Build compiler
+    if: >-
+      github.event_name == 'push' &&
+      (
+        github.ref == 'refs/heads/main' ||
+        startsWith(github.ref, 'refs/heads/deploy/') ||
+        github.ref_type == 'tag'
+      )
+    strategy:
+      matrix:
+        target:
+          - target: x86_64-apple-darwin
+            artifact-name: isograph_cli-macos-x64
+          - target: aarch64-apple-darwin
+            artifact-name: isograph_cli-macos-arm64
+    uses: ./.github/workflows/build-cli.yml
+    with:
+      target: ${{ matrix.target.target }}
+      os: macos-latest
+      build-name: isograph_cli
+      artifact-name: ${{ matrix.target.artifact-name }}
 
   build-cli-linux:
     name: Build compiler (x86_64-unknown-linux-musl)
@@ -452,6 +468,8 @@ jobs:
 
   all-checks-passed:
     name: All checks passed
+    # A skipped job counts as passed.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     needs:
       [
@@ -460,6 +478,7 @@ jobs:
         pico-js,
         build-cli,
         build-cli-linux,
+        build-cli-macos,
         build-json-schema,
         build-demos,
         build-website,
