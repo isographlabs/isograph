@@ -22,8 +22,10 @@ struct Term {
 enum TermEnd {
   Completed
   "The president served until the scheduled end of the term."
+
   DiedInOffice(Death)
   "Eight presidents died in office, from Harrison to Kennedy."
+
   Resigned(Resignation)
   "Nixon resigned on August 9, 1974."
 }
@@ -39,6 +41,7 @@ struct Death {
 enum DeathReason {
   Assassination(Assassination)
   "For Lincoln, the assassin was John Wilkes Booth."
+
   Medical(Medical)
   "Harrison’s doctors diagnosed pneumonia, but the diagnosis is disputed."
 }
@@ -63,6 +66,7 @@ struct Resignation {
 enum Neighbor {
   Predecessor
   "Washington has no predecessor."
+
   Successor
   "The collection ends with Nixon, so he has no successor here."
 }

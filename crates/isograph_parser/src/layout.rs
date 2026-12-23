@@ -120,7 +120,13 @@ pub(crate) fn render<'a>(
             }
             groups.push(group);
         }
-        previous = layout.wrap_some();
+        previous = match (previous, layout) {
+            // Without a blank line, a description that ends one item reads as
+            // the heading of the next.
+            (Some(Layout::OwnLine), Layout::Separator) => Layout::BlankLine,
+            _ => layout,
+        }
+        .wrap_some();
     }
     out
 }

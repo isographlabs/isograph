@@ -202,6 +202,13 @@ mod tests {
     }
 
     #[test]
+    fn a_blank_line_follows_a_described_variant_that_is_not_last() {
+        let expected = "\n  enum E {\n    A\n    \"a\"\n\n    B\n    C\n    \"c\"\n  }\n";
+        assert_eq!(formatted("enum E { A \"a\", B, C \"c\" }"), expected);
+        assert_eq!(formatted(expected), expected);
+    }
+
+    #[test]
     fn a_list_keeps_a_blank_line_only_when_it_wraps() {
         assert_eq!(
             formatted("field Q.x(a: A,\n\n b: B)"),
