@@ -7,7 +7,8 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage, IsoSourceKind, IsographDb,
+    ArtifactPath, ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage,
+    IsoSourceKind, IsographDb,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
@@ -15,7 +16,7 @@ use prelude::Postfix;
 use tracing::warn;
 
 use crate::effect::{IsographEffect, no_effects};
-use crate::state::IsographState;
+use crate::state::{ArtifactFolder, IsographState, artifact_folder};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum UriPathError {
@@ -65,7 +66,10 @@ pub(crate) fn hover_response<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<<lsp_types::request::HoverRequest as lsp_types::request::Request>::Result> {
     let position = params.text_document_position_params;
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
-    isograph_lsp::hover_for_position(db, client, path, position.position).wrap_ok()
+    isograph_lsp::hover_for_position(db, client, path, position.position, |file| {
+        artifact_uri(db, file)
+    })
+    .wrap_ok()
 }
 
 pub(crate) fn definition_response<TProfile: CompilationProfile>(
@@ -387,8 +391,21 @@ pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
 ) -> Result<lsp_types::Uri, PathUriError> {
     let absolute = absolute_path(db, path)
         .map_err(|MissingWorkingDirectory| PathUriError::MissingWorkingDirectory)?;
-    let url =
-        url::Url::from_file_path(absolute.as_path()).map_err(|()| PathUriError::NotAbsolute)?;
+    file_uri(absolute.as_path())
+}
+
+/// `None` when the config is not valid or has no `output_directory`, or when
+/// the path of the file is not a valid URI.
+fn artifact_uri<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    path: ArtifactPath,
+) -> Option<lsp_types::Uri> {
+    let ArtifactFolder(folder) = artifact_folder(db)?;
+    file_uri(normalize_lexically(folder.join(path.as_str()).as_path()).as_path()).ok()
+}
+
+fn file_uri(absolute: &Path) -> Result<lsp_types::Uri, PathUriError> {
+    let url = url::Url::from_file_path(absolute).map_err(|()| PathUriError::NotAbsolute)?;
     url.as_str()
         .parse::<lsp_types::Uri>()
         .map_err(PathUriError::InvalidUri)

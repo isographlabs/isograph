@@ -657,7 +657,7 @@ mod validation_tests {
                 .expect("the fixture selects limited") as u32,
         );
         assert_eq!(
-            hover_for_position(&db, client(), path("src/a.ts"), limited).map(|hover| {
+            hover_for_position(&db, client(), path("src/a.ts"), limited, |_| None).map(|hover| {
                 match hover.contents {
                     lsp_types::HoverContents::Markup(markup) => markup.value,
                     contents => panic!("expected markup contents, got {contents:?}"),
@@ -1042,7 +1042,7 @@ mod validation_tests {
             selecting.find("Owner").expect("the fixture names Owner") as u32,
         );
         assert_eq!(
-            hover_for_position(&db, client(), path("src/x.ts"), owner).map(|hover| {
+            hover_for_position(&db, client(), path("src/x.ts"), owner, |_| None).map(|hover| {
                 match hover.contents {
                     lsp_types::HoverContents::Markup(markup) => markup.value,
                     contents => panic!("expected markup contents, got {contents:?}"),

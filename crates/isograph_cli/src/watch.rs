@@ -444,6 +444,12 @@ mod tests {
             String::new().wrap_ok()
         }
 
+        fn loadable_path(
+            _text: common_lang_types::LoadableText,
+        ) -> common_lang_types::DiagnosticResult<isograph_compiler::ArtifactPath> {
+            isograph_compiler::ArtifactPath::try_from("loadable".to_owned())?.wrap_ok()
+        }
+
         fn should_include_source_file(relative_path: &Path) -> IncludeFile {
             match relative_path.extension().and_then(|e| e.to_str()) {
                 Some("in") => IncludeFile::Include,

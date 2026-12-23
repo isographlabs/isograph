@@ -2,7 +2,7 @@ mod formatting;
 
 use std::path::Path;
 
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DiagnosticResult, LoadableText};
 use formatting::IsoImports;
 use intern::Lookup;
 use isograph_compiler::{
@@ -103,6 +103,10 @@ impl HostLanguage for TypeScriptHostLanguage {
         field: &AnonymousField,
     ) -> DiagnosticResult<String> {
         typescript_artifacts::loadable_function_type_text(db, client, field)
+    }
+
+    fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
+        typescript_artifacts::loadable_path(text)
     }
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile {

@@ -1,7 +1,7 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DiagnosticResult, LoadableText};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
@@ -117,6 +117,9 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
         client: ClientId,
         field: &AnonymousField,
     ) -> DiagnosticResult<String>;
+
+    /// The generated file of a top-level literal.
+    fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath>;
 }
 
 pub trait CompilationProfile: 'static {

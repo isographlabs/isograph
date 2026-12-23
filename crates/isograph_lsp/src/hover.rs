@@ -6,14 +6,15 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileOffset,
-    FileSpan, HostLanguage, IsographDb, LiteralId, LiteralSpan, MemberType, ParentKeyKind,
-    Selectable, SelectingDeclaration, SelectionDetails, SelectionParent, anonymous_field,
-    document_language, entity_named, field_header, field_target, field_type_parameters,
-    field_value_parameters, item_context, loadable_text, member_type, parse_error_in,
-    selection_context, selection_hover, target_detail_of_declaration, variable_for_path,
-    variant_signature, variant_signature_of_declaration,
+    ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember,
+    FileOffset, FileSpan, HostLanguage, IsographDb, LiteralId, LiteralSpan, MemberType,
+    ParentKeyKind, Selectable, SelectingDeclaration, SelectionDetails, SelectionParent,
+    anonymous_field, document_language, entity_named, field_header, field_target,
+    field_type_parameters, field_value_parameters, item_context, loadable_literals, loadable_text,
+    member_type, parse_error_in, selection_context, selection_hover, target_detail_of_declaration,
+    variable_for_path, variant_signature, variant_signature_of_declaration,
 };
+use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     IsographResolutionNode, LoadableDeclaration, ParsedIsoLiteral, SelectableNameWrapperPath,
     Selection, SelectionItem, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
@@ -26,16 +27,18 @@ use crate::entity_or_selectable::{entity_of_selection_set, key_member};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
 
-/// The range of the hover is the char under `position`.
+/// The range of the hover is the char under `position`. `artifact_uri` returns
+/// `None` when the project has no folder for generated files.
 pub fn hover_for_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
+    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<lsp_types::Hover> {
     let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
     let node = resolve_offset(parsed, cursor.0)?;
-    let value = hover_markdown(db, literal_id, parsed, node)?;
+    let value = hover_markdown(db, literal_id, parsed, node, artifact_uri)?;
     let span = file_span_of_literal_span(db, literal_id, cursor)?;
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -55,6 +58,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
     literal_id: LiteralId,
     parsed: &ParsedIsoLiteral,
     node: IsographResolutionNode<'_>,
+    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<String> {
     let LiteralId { client, path, .. } = literal_id;
     match node.reference() {
@@ -152,7 +156,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             _ => None,
         },
         IsographResolutionNode::LoadableKeyword(keyword) => {
-            loadable_hover_markdown(db, literal_id, keyword.parent.inner)
+            loadable_hover_markdown(db, literal_id, keyword.parent.inner, artifact_uri)
         }
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
@@ -217,6 +221,7 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
     loadable: &LoadableDeclaration,
+    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<String> {
     let LiteralId { client, path, .. } = literal_id;
     let parameters = loadable
@@ -242,8 +247,24 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
             let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;
             format!("\n\n```{language}\n{function_type}\n```")
         });
+    let file = loadable_literals(db, client)
+        .get(text.reference())
+        .and_then(|text| TProfile::HostLanguage::loadable_path(text.dereference()).ok())
+        .map_or_else(String::new, |path| {
+            let name = format!("{ISOGRAPH_FOLDER}/{}", path.as_str());
+            match artifact_uri(path) {
+                Some(uri) => {
+                    // An unbalanced parenthesis breaks a Markdown link.
+                    let uri = uri.as_str().replace('(', "%28").replace(')', "%29");
+                    format!(
+                        "\n\nGenerated file: [{name}]({uri})\nThe compiler writes it when the project has no errors."
+                    )
+                }
+                None => format!("\n\nGenerated file: {name}"),
+            }
+        });
     format!(
-        "{header}{function_type}\n\nEach call constructs the selection. The caller runs the cleanup."
+        "{header}{function_type}\n\nEach call constructs the selection. The caller runs the cleanup.{file}"
     )
     .wrap_some()
 }
@@ -568,7 +589,7 @@ mod tests {
         path: RelativePathToSourceFile,
         position: Position,
     ) -> Option<lsp_types::Range> {
-        hover_for_position(db, client(), path, position).and_then(|hover| hover.range)
+        hover_for_position(db, client(), path, position, |_| None).and_then(|hover| hover.range)
     }
 
     fn char_range(line: u32, start: u32, end: u32) -> Option<lsp_types::Range> {
@@ -803,12 +824,35 @@ mod tests {
             .rfind('`')
             .expect("the fixture has a closing backtick") as u32;
         assert_eq!(
-            hover_for_position(db.reference(), client(), path, at(0, 0)),
+            hover_for_position(db.reference(), client(), path, at(0, 0), |_| None),
             None
         );
         assert_eq!(
-            hover_for_position(db.reference(), client(), path, at(0, closing)),
+            hover_for_position(db.reference(), client(), path, at(0, closing), |_| None),
             None
+        );
+    }
+
+    #[test]
+    fn the_link_to_the_generated_file_encodes_parentheses() {
+        let contents = "export const a = iso(`field Root.a`)(f); iso(`loadable a`);";
+        let (db, path) = db_with(contents);
+        let position = at(0, column_of(contents, "loadable"));
+        let hover = hover_for_position(db.reference(), client(), path, position, |_| {
+            "file:///app%20(old)/loadable.ts"
+                .parse::<lsp_types::Uri>()
+                .ok()
+        })
+        .expect("the keyword has a hover");
+        let lsp_types::HoverContents::Markup(markup) = hover.contents else {
+            panic!("expected markup contents")
+        };
+        assert!(
+            markup
+                .value
+                .contains("(file:///app%20%28old%29/loadable.ts)"),
+            "{}",
+            markup.value
         );
     }
 }

@@ -99,12 +99,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
     }
 
     pub(crate) fn artifact_folder(&self) -> Option<ArtifactFolder> {
-        let folder = compiler_config(self.db.reference())
-            .as_ref()
-            .ok()?
-            .artifact_folder?;
-        let directory = self.db.get_singleton::<CurrentWorkingDirectory>()?;
-        ArtifactFolder(Path::new(directory.lookup()).join(folder.lookup())).wrap_some()
+        artifact_folder(self.db.reference())
     }
 
     pub(crate) fn compile_input(&self) -> crate::compile::CompileInput<'_, TProfile> {
@@ -113,6 +108,15 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             client: self.compiler_client,
         }
     }
+}
+
+/// `None` when the config is not valid or has no `output_directory`.
+pub(crate) fn artifact_folder<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> Option<ArtifactFolder> {
+    let folder = compiler_config(db).as_ref().ok()?.artifact_folder?;
+    let directory = db.get_singleton::<CurrentWorkingDirectory>()?;
+    ArtifactFolder(Path::new(directory.lookup()).join(folder.lookup())).wrap_some()
 }
 
 pub fn handle<TProfile: CompilationProfile>(
@@ -2006,6 +2010,41 @@ mod tests {
 
     fn some(text: &str) -> Option<String> {
         text.to_owned().wrap_some()
+    }
+
+    #[test]
+    fn hover_on_a_loadable_links_to_its_generated_file() {
+        let text = "export const a = iso(`field Root.a`)(f); iso(`loadable a`);";
+        let mut state = IsographState::for_test(
+            Path::new("/tmp/proj"),
+            &["src/**"],
+            Path::new("./src").wrap_some(),
+        );
+        disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
+        let one = live_client(&mut state);
+        let hover = hover_text(&mut state, &one, X_URI, 0, column(text, "loadable"))
+            .expect("the keyword has a hover");
+        assert!(
+            hover.ends_with(
+                "Generated file: [__isograph/loadables/5ac7cd4713cbd8ca/loadable.ts]\
+                 (file:///tmp/proj/src/__isograph/loadables/5ac7cd4713cbd8ca/loadable.ts)\n\
+                 The compiler writes it when the project has no errors."
+            ),
+            "{hover}"
+        );
+    }
+
+    #[test]
+    fn hover_on_a_loadable_in_a_file_outside_the_globs_shows_no_generated_file() {
+        let mut state = with_config();
+        disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`field Root.a`)");
+        let one = live_client(&mut state);
+        let uri = "file:///tmp/proj/other/x.ts";
+        let text = "iso(`loadable a`)";
+        handle(&mut state, did_open(one.client, uri, text));
+        let hover = hover_text(&mut state, &one, uri, 0, column(text, "loadable"))
+            .expect("the keyword has a hover");
+        assert!(!hover.contains("Generated file"), "{hover}");
     }
 
     #[test]

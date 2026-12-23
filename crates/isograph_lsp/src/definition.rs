@@ -78,9 +78,11 @@ mod tests {
     }
 
     fn hover_text(db: &IsographDb<TestProfile>, file: &str, position: Position) -> Option<String> {
-        hover_for_position(db, client(), path(file), position).map(|hover| match hover.contents {
-            lsp_types::HoverContents::Markup(markup) => markup.value,
-            contents => panic!("expected markup contents, got {contents:?}"),
+        hover_for_position(db, client(), path(file), position, |_| None).map(|hover| {
+            match hover.contents {
+                lsp_types::HoverContents::Markup(markup) => markup.value,
+                contents => panic!("expected markup contents, got {contents:?}"),
+            }
         })
     }
 

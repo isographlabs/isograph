@@ -8,6 +8,7 @@ license = { workspace = true }
 common_lang_types = { path = "../common_lang_types" }
 intern = { path = "../../relay-crates/intern" }
 isograph_compiler = { path = "../isograph_compiler" }
+isograph_config = { path = "../isograph_config" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 isograph_parser = { path = "../isograph_parser" }
 lsp-types = { workspace = true }

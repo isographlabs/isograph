@@ -83,7 +83,7 @@ where
         }
         .boxed(),
     );
-    let path = ArtifactPath::try_from(loadable_artifact_path(file, LoadableArtifact::Loadable))?;
+    let path = loadable_path(text)?;
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             params: Vec::new(),
@@ -105,6 +105,14 @@ where
         path,
         items,
     }
+    .wrap_ok()
+}
+
+pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
+    ArtifactPath::try_from(loadable_artifact_path(
+        loadable_file(text),
+        LoadableArtifact::Loadable,
+    ))?
     .wrap_ok()
 }
 

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName};
 use intern::string_key::Intern;
 use prelude::Postfix;
 use thiserror::Error;
@@ -79,6 +79,10 @@ impl HostLanguage for TestHostLanguage {
         _field: &AnonymousField,
     ) -> DiagnosticResult<String> {
         String::new().wrap_ok()
+    }
+
+    fn loadable_path(_text: LoadableText) -> DiagnosticResult<ArtifactPath> {
+        ArtifactPath::try_from("loadable".to_owned())?.wrap_ok()
     }
 }
 
