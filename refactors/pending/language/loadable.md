@@ -1,43 +1,51 @@
-# The `loadable` keyword
+# The `loadable` keyword in a selection
 
-`loadable` in front of a selection gives the parent a function instead of a value. The parent calls the function when it needs the value, for example on a click. A call constructs the selection on the record that the parent was read from, and returns the value and a cleanup.
+`loadable` in front of a selection gives the reader a function instead of a value. A call constructs the selection on the record that the reader was read from, and returns the value and a cleanup.
 
 ```text
-# implicitly named foo, returns () => ItemCleanupPair
-loadable(id: FooId) foo(id)
-
-# needs alias
-foo: loadable(id: FooId) {
-  foo(id)
-  bar
+field Root.Page {
+  loadable(id: FooId) foo(id)
+  details: loadable(id: FooId) {
+    foo(id)
+    bar
+  }
 }
 ```
 
-The first property is `foo: (id: FooId) => ItemCleanupPair<the value of foo>`. The second is `foo: (id: FooId) => ItemCleanupPair<{ foo, bar }>`. The inner `foo` belongs to the inner selection set, so its name does not conflict with the outer alias.
+```ts
+// the type of data
+{
+  readonly foo: (id: FooId) => ItemCleanupPair<...>;
+  readonly details: (id: FooId) => ItemCleanupPair<{ foo, bar }>;
+}
+```
 
-[mental-model.md](../../../docs-website/docs/design-docs/mental-model.md) defines record, selection and selection set. Upstream paths are in `isograph` at `262ee53df`.
+The first selection has the name of its field. A set has no name of its own, so the second needs an alias.
+
+`loadable` cuts the selection after it out of the field and makes it an anonymous field. [anonymous-fields.md](anonymous-fields.md) defines anonymous fields, the grammar and the rule for the value of each selection. The top-level `loadable` of that doc and the `loadable` of this one use the same key, the same planner function, the same kind of plan file and the same runtime function, `executeLoadable`. The enclosing plan only keeps a step that remembers the record and the captured variables and calls `executeLoadable`.
 
 ## What the user writes and gets
 
-- `loadable foo` is a function without parameters. It returns the value that `foo` has without `loadable`.
-- `loadable foo { name }` returns the value that `foo { name }` has.
-- `loadable match opt { Some => { name } None => {} }` returns the value that the `match` has, which is a tagged union.
-- `details: loadable { foo bar }` returns `{ foo, bar }`, both read from the current record. The alias is required.
-- `loadable(id: FooId, size: Size)` in front of any of these forms declares the function's parameters.
+`loadable` stands in front of any selection, and the result is a selection:
 
-Each function returns an `ItemCleanupPair`, which is the pair of the value and its cleanup. If a field returns a `PromiseWrapper`, the value in the pair is that `PromiseWrapper`.
+- `loadable foo`, `loadable foo { name }` and `loadable match foo { ... }` return the value that the selection has without `loadable`.
+- `details: loadable { foo bar }` returns `{ foo, bar }`, read from the current record.
+- `loadable as Some { name }` returns `{ name } | null`. The name is `Some`.
+- `loadable(x: X) loadable(y: Y) foo(x, y)` returns a function that returns a function.
+- `match item { Ready => loadable Card  Pending => {} }` gives the arm `Ready` a function as its value.
 
-The parameters use the grammar of a field's parameters. A selection under the keyword can use them, at any depth, together with the field's parameters and the parameters of each enclosing `loadable`. These two literals differ in which call supplies `x`:
+The value of `loadable<T>(p) S` is `<T>(p) => ItemCleanupPair<the value of S>` in every case.
+
+The parameters use the grammar of a field's parameters. They are in scope in everything after them, together with the parameters of the field and of each enclosing `loadable`. These two literals differ in the call that supplies `x`:
 
 ```text
 loadable(x: X) foo { loadable bar(x) { name } }
 loadable foo { loadable(x: X) bar(x) { name } }
 ```
 
-An omitted argument is an error. A function closes over the enclosing variables that it uses:
+A function captures the enclosing variables that it uses:
 
 ```text
-// from demos/presidents/src/application/pages/AllTermsPage.tsx
 field Root.AllTermsPage(pageSize: PageSize) {
   loadable(after: Option<Cursor>) termsAfter(after, pageSize) {
     number
@@ -46,67 +54,489 @@ field Root.AllTermsPage(pageSize: PageSize) {
 }
 ```
 
-`data.termsAfter(after)` calls `termsAfter` with `after` and with the `pageSize` of this execution of `AllTermsPage`.
+`data.termsAfter(after)` uses `after` and the `pageSize` of this execution of `AllTermsPage`.
 
-The caller runs the cleanup of each call. The cleanup of the parent does not run it. Two calls construct twice, and a call shares no construction with the same field selected outside the function. The selections of one call share their dependencies as the selections of any one record do.
+Type parameters stand after the keyword, as at the top level. The type parameters of the enclosing field are in scope and are not declared again. In a field on `Array<T>`, `loadable<U>(key: U) get<U>(key)` has the type `<U>(key: U) => ItemCleanupPair<...>`, and a captured variable can have the type `T`. Plans hold no types, so neither changes a plan.
 
-The compiler reports these errors. The first needs change 3, and the others need change 2:
+### Errors
 
-- `details` is missing in `loadable { foo }`: "A `loadable` selection set needs an alias, like `details: loadable { name }`."
-- `loadable as Some { name }`: "`loadable` cannot precede `as`. Write `loadable { as Some { name } }` with an alias." This follows open question 2.
-- A parameter reuses the name of a variable in scope: "`Root.Page` declares `id` more than once." This follows open question 3.
-- A parameter is not used: "The parameter `id` of `loadable` is not used." This follows open question 4.
-- A directive on a selection is an error, as it is today.
+- `loadable(id: FooId) foo`: "Missing argument `id` for `Root.foo`." An omitted argument is always an error. The parameter is also reported as unused.
+- `loadable { foo }` without an alias: the error of [aliased-selection-set.md](aliased-selection-set.md) for a set without an alias.
+- A parameter that has the name of a variable in scope: "`Root.Page` declares `id` more than once." Two sibling loadables can declare the same name. The same rule holds for type parameters: "The type parameter `T` is declared more than once." Open question 2 covers this.
+- A parameter that nothing uses: "The parameter `id` of `loadable` is not used."
+- `match loadable foo { Some => { name } None => {} }`: "`foo` is loadable, so it is a function and has no variants to match. Write `loadable match foo { ... }` to match its value." The error points at `loadable`.
 
-The parser recognizes the keyword when a name or a selection set follows it, after optional parentheses. So `loadable`, `loadable(4)` and `loadable: foo` still use the name `loadable` for a field or an alias, as `as` and `match` do today. `loadable { name }` is always the keyword. Open question 5 covers a field with that name.
+### Composition
 
-In the editor, the parameters have hover, go-to-definition, references and rename. Rename refuses a name that the literal declares twice, which it does today for every variable, so it refuses a name that two sibling loadables declare. Hover on the keyword says "Each call constructs the selection. The caller runs the cleanup."
+`loadable(x: X) loadable(y: Y) foo(x, y)` has the type `(x: X) => ItemCleanupPair<(y: Y) => ItemCleanupPair<the value of foo>>`. At run time:
 
-## One mechanism
+- A call of the outer function constructs nothing. It returns the inner function, which holds `x` and the record.
+- The cleanup of the outer call has nothing to dispose. The caller still receives a pair, because each `loadable` returns one. A caller of a loadable never needs to know what stands after the keyword.
+- Each call of the inner function constructs `foo` and gives its own cleanup.
+- No cleanup runs the cleanup of a call. The caller of each call owns it. This holds for the cleanup of the enclosing field and for the cleanup of an outer call.
+- The functions keep working after those cleanups, because they hold only the record and argument values.
 
-A loadable function is a record plan and the list of variables that the function closes over. The plan is an ordinary record plan, with one difference: its record is the current record instead of a record that a field points to. The four forms differ only in what the plan's selection set holds and in what the call returns:
-
-- `loadable { foo bar }` plans the selection set `{ foo bar }` and returns the object that the plan reads.
-- `loadable foo` plans the selection set `{ foo }` and returns the property `foo` of that object. `loadable foo { name }` and `loadable match foo` are the same case.
-
-`loadable foo` and `x: loadable { foo }` therefore share one generated plan file.
-
-Upstream also compiles a loadable selection to its own kind of step whose value is a function (`isograph/libs/isograph-react/src/core/reader.ts:144-159`, read at `read.ts:308`). Upstream's function takes an object of arguments and fetch options, and returns a stable ID and a factory (`reader.ts:171-183`). i2 has no store and no framework requests, so the function returns the pair directly. Upstream writes `@loadable` as a directive on a field and has no form for a selection set.
-
-A selection under `loadable` does not count toward the rule that a field may not need its own value on the same record. It runs at the call, after the field has its value. This follows open question 6. A field can therefore select itself with other arguments:
+One use is a list whose filter is chosen first and whose pages load later:
 
 ```text
-field Root.Results(after: Cursor, first: Number) {
-  nextPage: loadable(next: Cursor) Results(next, first)
+field Root.TermSearch {
+  termsNamed: loadable(filter: Filter) loadable(after: Option<Cursor>) termsMatching(filter, after) {
+    number
+    Card
+  }
 }
 ```
 
-The variables inside a function are numbered with the parameters first, then the captured variables in the order of first use. With that numbering, `nextPage` reaches the plan that contains `nextPage`, so planning ends.
+```ts
+const [loadPage] = data.termsNamed(filter);
+const [requests, cleanup] = createRequests(loadPage, {
+  kind: 'Option.None',
+  value: null,
+});
+```
 
-## What pagination needs
+`createRequests` of #1194 takes a function of one argument that returns an `ItemCleanupPair`, and `loadPage` has that type. The author can also write `loadable(filter: Filter, after: Option<Cursor>) termsMatching(filter, after)` and pass `(after) => data.termsMatching(filter, after)`. Both construct the same things. `loadable` needs no rule for the first form. It follows from "the result is a selection", and a rule against it would be a special case.
 
-The paginated list of terms is the second use, after the fun fact. `AllTermsPage` above works for it, and nothing in this design prevents it:
+### What a boundary changes
 
-- `termsAfter` is an ordinary field `to Term` that fetches one page. The value that a field gives its reader has the field's own structure, because `readerSelectionSet` builds it. So `termsAfter` can return `PromiseWrapper<{ edges, pageInfo }>`, where `edges` holds the selected fields of each `Term` and `pageInfo` passes through unselected.
-- `data.termsAfter` has the type `(after: Option<Cursor>) => ItemCleanupPair<PromiseWrapper<{ edges, pageInfo }>>`. That is the type of the `load` parameter of `createRequests` in #1194, so the function can be passed directly. `createRequests` makes one call for each page and for each retry, and runs the cleanup of each call.
-- `createRequests` starts the first request when it is called. If `AllTermsPage` calls it in its function, `AllTermsPage` must be `@disposable` and return the cleanup.
-- `load` takes one argument, so a loadable with two parameters needs a wrapper such as `({ first, after }) => data.termsAfter(after, first)`.
-- `useConnectionSpecPagination` in #1194 passes `{ first: number, after: string | null }`, which is not `Option<Cursor>`. The new pagination either wraps `data.termsAfter` or changes the arguments of that hook. `loadable` does not need to change for either.
+The selection after `loadable` is planned on its own:
 
-I checked this in a scratch directory. The type of `data.termsAfter` passes `tsc` as the argument of `createRequests`, and the step of change 1 loads two pages through `createRequests` and disposes both. Pagination needs changes 1 and 2 only.
+- Each call constructs the whole selection, and two calls construct twice.
+- A field that is selected outside and inside is constructed separately for each. Inside one call, equal selections share one construction, as on any record.
+- The cleanup of the parent does not dispose what a call constructed.
+- A selection under `loadable` does not count toward the rule that a field may not need its own value on the same record, because it runs after the field has its value. `field Root.Results(after: Cursor) { nextPage: loadable(next: Cursor) Results(next) }` is valid. Its plan contains the step of `nextPage`, which points to the same plan, so planning ends.
+- The check for arguments that grow at each level still looks inside. `field Root.a(x: X) { loadable a(Wrap(x)) }` would need a plan for each level.
+- A plan error inside points into the declaration of a field, as it does today.
+- One plan serves every `T` of a generic parent.
 
-## Change 1: the runtime step
+## Change 1: the value of every selection is the value of a step
 
-This change adds a step kind that no generated file uses until change 2. It ships with unit tests.
+A record plan has two parts today: steps, and readers that build an object from the values of the steps. A reader builds a set (`readFields`) or picks an arm (`readMatch`). A selection can now be a field, a function or a nested `match` in any position, and each would need its own reader. With `returnData` of [aliased-selection-set.md](aliased-selection-set.md), a set is a step already. This change makes `match` a step too, so each reader is the position of one value.
+
+Users see no change. The generated record plans change.
 
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, before
-type ExecutionPlanStep =
-  | ConstructFieldStep
-  | ConstructDisposableFieldStep
-  | ConstructOpaqueFieldStep
-  | ConstructDisposableOpaqueFieldStep;
+export type NestedPlan = {
+  readonly steps: ExecutionPlan;
+  readonly selectionSets: ReadonlyArray<Reader>;
+};
 ```
+
+```ts
+// from libs/isograph-runtime/src/executionPlan.ts, after
+/**
+ * `steps` runs on each record that a field declared with `to` points to.
+ * `selectionSets` has one entry for each distinct selection that readers wrote
+ * under the field, and each entry is the position of its value in the values
+ * of `steps`.
+ *
+ * A step holds a function that returns the `NestedPlan`, so that a step of a
+ * `NestedPlan` can hold that same `NestedPlan`.
+ */
+export type NestedPlan = {
+  readonly steps: ExecutionPlan;
+  readonly selectionSets: ReadonlyArray<number>;
+};
+```
+
+```ts
+// from libs/isograph-runtime/src/executionPlan.ts, before, in pushSelectionSetResults
+  for (const read of selectionSets) {
+    mutableValues.push(constructedField.readerSelectionSet(constructed, read));
+  }
+```
+
+```ts
+// from libs/isograph-runtime/src/executionPlan.ts, after, in pushSelectionSetResults
+  for (const valueIndex of selectionSets) {
+    mutableValues.push(
+      constructedField.readerSelectionSet(
+        constructed,
+        // Only `selectVariant` reads a value that is not an object, and it
+        // passes the value through.
+        (values: ReadonlyArray<unknown>) => values[valueIndex] as object,
+      ),
+    );
+  }
+```
+
+`readFields`, `readMatch`, `Reader` and `MatchArm` are deleted. `matchedArm` replaces `readMatch`:
+
+```ts
+// from libs/isograph-runtime/src/executionPlan.ts, after
+/** `data` has one property for each variant with a payload, by its kind. */
+export const matchedArm = ({
+  data,
+  self,
+}: {
+  readonly data: { readonly [kind: string]: unknown };
+  readonly self: { readonly kind: string };
+}) => ({
+  kind: self.kind,
+  value: Object.hasOwn(data, self.kind) ? data[self.kind] : null,
+});
+```
+
+`readMatch` picks the first arm whose value is not null. `matchedArm` picks the arm by the `kind` of the record, so an arm can have the value null. A property changes: a record whose `kind` is no declared variant throws today, and then gives `{ kind, value: null }`. The types of the enum forbid such a record.
+
+```ts
+// generated by crates/typescript_artifacts/src/execution_plan.rs
+// a record plan on DeathReason, for match reason { Assassination => { assassin } Medical => {} }
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('DeathReason.Assassination'),
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: false,
+      nested: Assassination__record_plan__…,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: matchedArm,
+      args: [],
+      data: [
+        {
+          alias: 'DeathReason.Assassination' as SelectionName,
+          valueIndex: 0,
+        },
+      ],
+    },
+  ],
+  selectionSets: [1],
+});
+```
+
+A unit arm needs no step.
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, before
+pub enum PlanStep {
+    Field(ExecutionPlanStep),
+    Variant(VariantStep),
+    SelectionSet(PlanSelectionSet),
+}
+
+pub struct NestedPlan {
+    pub steps: ExecutionPlan,
+    pub selection_sets: Vec<PlanReader>,
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlanStep {
+    Field(ExecutionPlanStep),
+    Variant(VariantStep),
+    SelectionSet(PlanSelectionSet),
+    Match(MatchStep),
+}
+
+/// Its value is the kind of the record and the value of that variant's arm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchStep {
+    pub entity: EntityName,
+    /// The arms of the variants that have a payload.
+    pub arms: BTreeMap<VariantName, ValueIndex>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NestedPlan {
+    pub steps: ExecutionPlan,
+    pub selection_sets: Vec<ValueIndex>,
+}
+```
+
+`PlanReader`, `MatchProjection` and `ArmProjection` are deleted. `ReaderVariant` holds a `NestedSelectionSet` in place of `NestedFields`, and `NestedFields` is deleted, so one type describes the selection on another record:
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, after
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>> {
+    pub entity: EntityName,
+    pub variant: VariantName,
+    pub nested: Box<NestedSelectionSet<TVariable, TTypeArguments>>,
+}
+```
+
+The planner finds the position of a value by the selection that reads it:
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after
+/// A reader depends on aliases and runtime calls. Two readers can agree
+/// at every depth even if their calls point to different plan directories.
+#[derive(Clone, Copy)]
+struct Reader<'db>(&'db ReaderSelectionItem<PlanVariable, ()>);
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum ReaderItem<'db> {
+    Field((StepKey<'db>, Option<Reader<'db>>)),
+    Variant((VariantKey, Reader<'db>)),
+    SelectionSet(Reader<'db>),
+    Match(Reader<'db>),
+}
+
+impl<'db> ReaderItem<'db> {
+    fn of(item: &'db ReaderSelectionItem<PlanVariable, ()>) -> Self {
+        match item {
+            ReaderSelectionItem::Field(field) => Self::Field((
+                StepKey::of(field),
+                field
+                    .nested_for_plan()
+                    .map(|nested| Reader(nested.selection.reference())),
+            )),
+            ReaderSelectionItem::Variant(variant) => Self::Variant((
+                variant.key(),
+                Reader(variant.nested.selection.reference()),
+            )),
+            ReaderSelectionItem::SelectionSet(_) => Self::SelectionSet(Reader(item)),
+            ReaderSelectionItem::Match(_) => Self::Match(Reader(item)),
+        }
+    }
+}
+
+impl Ord for Reader<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self.0, other.0) {
+            (
+                ReaderSelectionItem::SelectionSet(left),
+                ReaderSelectionItem::SelectionSet(right),
+            ) => reader_fields(left).cmp(reader_fields(right)),
+            (ReaderSelectionItem::Match(left), ReaderSelectionItem::Match(right)) => left
+                .entity
+                .cmp(right.entity.reference())
+                .then_with(|| reader_arms(left).cmp(reader_arms(right))),
+            _ => ReaderItem::of(self.0).cmp(ReaderItem::of(other.0).reference()),
+        }
+    }
+}
+```
+
+The last arm ends, because two items of different kinds differ in the variant of `ReaderItem`, and a field or a variant compares its key and then a selection one level deeper.
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after, in impl ValuePositions
+    /// The position of the value of `item`. Adds the steps of the sets and
+    /// matches in `item` that have no position yet.
+    fn value(
+        &mut self,
+        item: &'db ReaderSelectionItem<PlanVariable, ()>,
+        steps: &mut Vec<PlanStep>,
+    ) -> ValueIndex {
+        let reader = ReaderItem::of(item);
+        if let Some(position) = self.0.get(reader.reference()) {
+            return position.dereference();
+        }
+        let step = match item {
+            ReaderSelectionItem::Field(_) | ReaderSelectionItem::Variant(_) => {
+                return self.position(reader.reference());
+            }
+            ReaderSelectionItem::SelectionSet(set) => {
+                PlanStep::SelectionSet(self.plan_selection_set(set, steps))
+            }
+            ReaderSelectionItem::Match(matched) => PlanStep::Match(MatchStep {
+                entity: matched.entity,
+                arms: reader_arms(matched)
+                    .filter_map(|(name, payload)| {
+                        let key = (matched.entity, name);
+                        let position = self.position(ReaderItem::Variant((key, payload?)).reference());
+                        (name, position).wrap_some()
+                    })
+                    .collect(),
+            }),
+        };
+        steps.push(step);
+        self.push(reader);
+        self.position(ReaderItem::of(item).reference())
+    }
+```
+
+`plan_selection_set` calls `value` for each item. `nested_record_plan` calls it for each distinct reader, and `anonymous_field_plan` calls it once for its selection, so the special case for a set at the end of `anonymous_field_plan` disappears. `insert_item` adds the variant steps of a `Match`, for the arms that have a payload. `position` indexes the map, as today: the walk that adds the steps visits the same selections.
+
+The generator prints a `MatchStep` as the step above, and `RuntimeFunctionName` gains `MatchedArm` and loses `ReadFields` and `ReadMatch`.
+
+I ran the new executor and `matchedArm` in a scratch copy of `executionPlan.ts`: an arm with the value null, a unit arm, and a nested plan whose two readers are a set and one field. The Rust is not compiled.
+
+## Change 2: any selection in every position
+
+Three positions hold a selection without an alias and accept only one kind of it today. After this change, each accepts any selection:
+
+- An arm: `Some => name` has the value of `name`, and `Some => match reason { ... }` has a tagged union.
+- The payload of `as`: `as Some name` is the value of `name`, or null. If `name` can be null, a reader cannot tell the two apart. `match` can.
+- The operand of `match`, and `match` without an operand outside an arm: `result: match { Some => { name } None => {} }` matches the current record.
+
+The arm and the payload of a unit variant stay `{}`, because there is no record to select from. The body of a declared field stays a set, because the names in `data` come from it.
+
+The reason is one rule. Without it, each kind of selection would need a list of the places where it may stand, and `loadable` would add an entry to each list.
+
+### The parser
+
+```rust
+// from crates/isograph_parser/src/selections.rs, before, in struct VariantSelection
+    #[resolve_field(ok)]
+    #[parent_variant(VariantSelection, recursive)]
+    pub selection_set: Result<WithSpan<SelectionSet>, ()>,
+```
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after, in struct VariantSelection
+    #[resolve_field(ok)]
+    #[parent_variant(Variant, recursive)]
+    pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
+```
+
+`SelectionItemParent` gains `Variant(PathLink<'a, VariantSelectionPath<'a>>)`, and `SelectionSetParent` loses `VariantSelection`.
+
+The arms of a `match` are the last brace group of the selection. An operand can take a group only if enough groups stay for each enclosing `match`:
+
+```text
+match foo { arms }                     the operand is foo
+match { arms }                         no operand
+match { foo } { arms }                 the operand is a set
+match foo { name } { arms }            the operand is foo { name }
+match match foo { arms } { arms }      the inner match takes the first group
+```
+
+An item ends at a line break or a comma outside brackets, so the count is known before the operand is parsed, and the grammar has one reading for each literal.
+
+```rust
+// from crates/isograph_parser/src/chunk_stream.rs, after, in impl ItemCursor
+    /// The number of brace groups from here to the end of the item.
+    pub(crate) fn brace_groups(&mut self) -> usize {
+        let later = self
+            .items
+            .after_next()
+            .filter(|item| is_brace_group(item.item.reference()))
+            .count();
+        later + usize::from(self.next_is_brace_group())
+    }
+
+    pub(crate) fn next_is_brace_group(&mut self) -> bool {
+        self.items
+            .peek()
+            .is_some_and(|peek| is_brace_group(peek.view().item.reference()))
+    }
+```
+
+```rust
+// from crates/isograph_parser/src/chunk_stream.rs, after
+fn is_brace_group(item: &ChunkContentItem) -> bool {
+    matches!(
+        item,
+        ChunkContentItem::Group(group) if group.opening.item.0 == BracketKind::Brace
+    )
+}
+```
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after
+/// The number of brace groups at the end of the item that hold the arms of
+/// enclosing matches.
+#[derive(Clone, Copy)]
+pub(crate) struct ArmGroups(pub usize);
+
+pub(crate) fn parse_selection_item(
+    cursor: &mut ItemCursor<'_>,
+    expected_name: Expectation,
+    arms: ArmGroups,
+) -> Result<SelectionItem, WithSpan<AstError>> {
+    match consume_keyword_or_set(cursor, arms)? {
+        Some(selection) => selection.wrap_ok(),
+        None => parse_field(cursor, expected_name, arms),
+    }
+}
+
+/// The selection after `as V` or after the header of a `loadable`. When only arms follow, the selection is missing
+/// and the parser reports nothing, because the operand of a `match` is then
+/// not an enum, which is the error that the user sees.
+fn consume_inner_selection(
+    cursor: &mut ItemCursor<'_>,
+    arms: ArmGroups,
+) -> Result<WithSpan<Box<SelectionItem>>, ()> {
+    if arms.0 > 0 && next_is_arms(cursor, arms) {
+        return ().wrap_err();
+    }
+    cursor
+        .spanning(|cursor| {
+            parse_selection_item(cursor, Expectation::Selection, arms).map(Box::new)
+        })
+        .map_err(|error| cursor.report_error(error))
+}
+
+/// `match <operand> { arms }` after the keyword.
+fn parse_match(
+    cursor: &mut ItemCursor<'_>,
+    arms: ArmGroups,
+) -> Result<MatchSelection, WithSpan<AstError>> {
+    let arms = ArmGroups(arms.0 + 1);
+    let operand = if next_is_arms(cursor, arms) {
+        None
+    } else {
+        cursor
+            .spanning(|cursor| {
+                parse_selection_item(cursor, Expectation::Selection, arms).map(Box::new)
+            })?
+            .wrap_some()
+    };
+    MatchSelection {
+        operand,
+        arms: consume_match_arms(cursor),
+    }
+    .wrap_ok()
+}
+
+fn next_is_arms(cursor: &mut ItemCursor<'_>, arms: ArmGroups) -> bool {
+    cursor.next_is_brace_group() && cursor.brace_groups() <= arms.0
+}
+```
+
+`parse_field` and the set branch of `consume_keyword_or_set` take a brace group only if `cursor.brace_groups() > arms.0`. A selection in a set, in an arm and at the top level starts with `ArmGroups(0)`. `next_is_arms`, `next_is_brace_group` and `is_brace_group` return a `bool`, because each answers a yes/no question about one token.
+
+### Keywords
+
+Today `as` and `match` are keywords only before a name, and a field can have the name `match`. `match { ... }` in a set then has two readings: the field `match` with a set, and a `match` on the current record. This change makes `as` and `match` keywords wherever a selection starts, and change 3 does the same for `loadable`. An alias can still have these names, because a colon follows it. A declaration reports the name:
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
+    #[error("A field cannot be named `{0}`, because `{0}` is a keyword in a selection.")]
+    KeywordFieldName(SelectableName),
+```
+
+Open question 1 covers this.
+
+### An operand that is not an enum
+
+`match` reads a record, so its operand is a field without a set, or nothing. Every other operand parses, and the check reports why its value has no variants. The operand itself is checked like any selection, so hover, go-to-definition, completion and formatting work inside it. The arms are not checked, because there is no variant to look up.
+
+```rust
+// from crates/isograph_compiler/src/validation/match_operand.rs, after
+/// The operand of a `match` is a selection whose value is not a record.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum MatchOperandError {
+    #[error("A selection set is an object and has no variants to match.")]
+    SelectionSet,
+    #[error("`as {0}` is an object or null and has no variants to match.")]
+    Variant(VariantName),
+    #[error("The result of a `match` is not a record and has no variants to match.")]
+    Match,
+}
+```
+
+A field with a set reports `SelectionSet` at the set. The error for a field whose record is not an enum stays `ExpectedEnumError`. These errors are a type of their own, because `NonEnumType` holds the types of records, and an operand of this kind has no record type.
+
+In the resolved form, `match foo { ... }` stays the field `foo` with a nested `Match`, and `match { ... }` is a `Match` item.
+
+An item without a default name needs an alias. For a selection that ends in a set, the error is the one of [aliased-selection-set.md](aliased-selection-set.md). For `match { ... }` it is "A `match` without an operand needs an alias, like `result: match { ... }`."
+
+## Change 3: `loadable` in a selection, and the fun fact
+
+The parser, the checks, the planner, the generator and the editor ship together, because source that parses must also compile. The runtime step ships with them, because nothing else uses it.
+
+### The runtime step
 
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, after
@@ -118,42 +548,26 @@ type ExecutionPlanStep =
   | LoadableStep;
 
 /**
- * Appends a function. Each call runs the steps of `nested` on the record that
- * this step runs on, and returns the value in a pair with a cleanup.
+ * Appends a function. Each call runs `plan` on the record that this step runs
+ * on, and returns its last value in a pair with a cleanup.
  *
- * The variables of `nested` are the first `parameterCount` arguments of the
- * call, then this plan's variables at the indexes in `captured`.
+ * The variables of `plan` are the first `parameterCount` arguments of the call,
+ * then this plan's variables at the indexes in `captured`.
  */
 type LoadableStep = {
   readonly kind: 'Loadable';
-  /** `selectionSets` of this plan has exactly one entry. */
-  readonly nested: () => NestedPlan;
+  readonly plan: () => ExecutionPlan;
   readonly parameterCount: number;
   readonly captured: ReadonlyArray<number>;
-  /**
-   * The property of the selection set's object that a call returns, or `null`
-   * when a call returns the object.
-   */
-  readonly alias: SelectionName | null;
 };
 ```
 
-`runPlan` handles the step before it builds the input of a field, because this step has no `args` and no `data`.
-
 ```ts
-// from libs/isograph-runtime/src/executionPlan.ts, before
-  for (const step of plan) {
-    const input: FieldInput = {
-```
-
-```ts
-// from libs/isograph-runtime/src/executionPlan.ts, after
-  for (const step of plan) {
+// from libs/isograph-runtime/src/executionPlan.ts, after, at the start of the loop in runPlan
     if (step.kind === 'Loadable') {
       values.push(loadableFunction(step, variables, record));
       continue;
     }
-    const input: FieldInput = {
 ```
 
 ```ts
@@ -164,221 +578,145 @@ function loadableFunction(
   record: unknown,
 ): (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown> {
   const captured = step.captured.map((index) => variables[index]);
-  return (...parameters) => {
-    const { steps, selectionSets } = step.nested();
-    // An event handler passes its event to a function without parameters.
-    const own = parameters.slice(0, step.parameterCount);
-    const [values, dispose] = runPlan(steps, [...own, ...captured], record);
-    const data = selectionSets[0]!(values) as {
-      readonly [alias: SelectionName]: unknown;
-    };
-    return [step.alias === null ? data : data[step.alias], dispose];
-  };
+  return (...parameters) =>
+    executeLoadable(
+      step.plan(),
+      // An event handler passes its event to a function without parameters.
+      [...parameters.slice(0, step.parameterCount), ...captured],
+      record,
+    );
 }
 ```
 
-The step adds nothing to `cleanups`. `executeEntrypoint` does not change.
+`executeLoadable` does not change. The step adds nothing to the cleanups of its plan.
 
-Tests in `libs/isograph-runtime/test/executionPlan.test.ts`:
+I ran this in the scratch copy: a loadable in a loadable that captures a variable of the enclosing plan, calls after both outer cleanups, two calls with separate cleanups, and a loadable set. TypeScript 5.6.3 accepts a generic function type as the argument of `ItemCleanupPair`, infers both levels of `loadable<T>(a: T) loadable<U>(b: U) pair<T, U>(a, b)`, and accepts `data.termsNamed(filter)[0]` as the first argument of `createRequests` with its signature in #1194.
 
-- The step constructs nothing until the function is called.
-- A call with an `alias` returns that property, and a call without one returns the object.
-- A field in the function receives the record of the enclosing plan as `self`.
-- A field in the function receives the parameters, then the captured variables, and an extra argument is ignored.
-- Each of two calls constructs its own value, and the cleanup of one call leaves the other's value in place.
-- The cleanup of the enclosing plan does not run the cleanup of a call.
+### The parser
 
-## Change 2: `loadable` in front of a field, and the fun fact
-
-This change makes `loadable` work in front of a field, with a selection set, with `match` and with parameters. It also adds the fun fact to the presidents demo. The parser, checks, planner, generator and editor ship together, because a parser that accepts `loadable` before the planner supports it would accept source that does not compile.
-
-### Parser types
-
-`Selection` gains one field.
-
-```rust
-// from crates/isograph_parser/src/selections.rs, before
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub name: WithSpan<SelectionNameWrapper>,
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after, in struct Selection
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
-    #[resolve_field]
-    pub loadable: Option<WithSpan<Loadable>>,
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub name: WithSpan<SelectionNameWrapper>,
-```
+Both positions have the same header, so it becomes a type:
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, after
-/// The keyword `loadable` and the parameters after it.
+/// `loadable(id: FooId) foo(id)` in a selection
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct Loadable(
+#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct LoadableSelection {
+    #[resolve_field]
+    #[parent_variant(Selection)]
+    pub header: WithSpan<LoadableHeader>,
+    #[resolve_field(ok)]
+    #[parent_variant(Loadable, recursive)]
+    pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
+}
+
+/// `loadable<T>(id: FooId)`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = LoadableHeaderParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct LoadableHeader {
+    #[resolve_field]
+    pub keyword: WithSpan<LoadableKeyword>,
+    #[resolve_field(ok)]
+    #[parent_variant(Loadable)]
+    pub type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     #[resolve_field]
     #[parent_variant(Loadable)]
-    pub Option<WithSpan<VariableDeclarationList>>,
-);
-
-pub type LoadablePath<'a> = PositionResolutionPath<&'a Loadable, SelectionPath<'a>>;
-```
-
-A parameter list now has two possible parents. The field `variable_definitions` of `SelectableDeclaration` gains `#[parent_variant(SelectableDeclaration)]`.
-
-```rust
-// from crates/isograph_parser/src/variables.rs, before
-#[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct VariableDeclarationList(
-```
-
-```rust
-// from crates/isograph_parser/src/variables.rs, after
-#[resolve_position(parent_type = VariableDeclarationListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct VariableDeclarationList(
-```
-
-```rust
-// from crates/isograph_parser/src/variables.rs, before
-pub type VariableDeclarationListPath<'a> =
-    PositionResolutionPath<&'a VariableDeclarationList, SelectableDeclarationPath<'a>>;
-```
-
-```rust
-// from crates/isograph_parser/src/variables.rs, after
-#[derive(Debug)]
-pub enum VariableDeclarationListParent<'a> {
-    SelectableDeclaration(SelectableDeclarationPath<'a>),
-    Loadable(LoadablePath<'a>),
+    pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
 }
 
-pub type VariableDeclarationListPath<'a> =
-    PositionResolutionPath<&'a VariableDeclarationList, VariableDeclarationListParent<'a>>;
+#[derive(Debug)]
+pub enum LoadableHeaderParent<'a> {
+    Declaration(LoadableDeclarationPath<'a>),
+    Selection(LoadableSelectionPath<'a>),
+}
+
+pub type LoadableSelectionPath<'a> =
+    PositionResolutionPath<&'a LoadableSelection, SelectionItemParent<'a>>;
+pub type LoadableHeaderPath<'a> =
+    PositionResolutionPath<&'a LoadableHeader, LoadableHeaderParent<'a>>;
 ```
 
-`IsographResolutionNode` gains `Loadable(LoadablePath<'a>)`.
-
-### Parsing
-
-```rust
-// from crates/isograph_parser/src/chunk_stream.rs, after, in impl ItemCursor
-    /// The item after the next one and after one optional parenthesis group.
-    pub(crate) fn peek_kind_after_parentheses(&mut self) -> Option<&'a ChunkContentItem> {
-        let mut items = self.items.after_next().map(|item| item.item.reference());
-        match items.next()? {
-            ChunkContentItem::Group(group)
-                if group.opening.item.0 == BracketKind::Parenthesis =>
-            {
-                items.next()
-            }
-            item => item.wrap_some(),
-        }
-    }
-```
+`LoadableDeclaration` holds `header: WithSpan<LoadableHeader>` in place of its three fields. The parent of `LoadableKeyword` is `LoadableHeaderPath`. In `TypeParameterListParent` and `VariableDeclarationListParent`, the variant `LoadableDeclaration` becomes `Loadable(LoadableHeaderPath<'a>)`. `SelectionItem` gains `Loadable(LoadableSelection)`, and `SelectionItemParent` gains `Loadable(PathLink<'a, LoadableSelectionPath<'a>>)`.
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, after
-/// `None` when `loadable` names a field, as in `{ loadable }`.
-fn consume_loadable(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Loadable>> {
-    let ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier)) =
-        cursor.peek_kind_after_parentheses()?
-    else {
-        return None;
-    };
-    cursor
-        .spanning(|cursor| {
-            cursor
-                .consume_keyword("loadable", IsographSemanticToken::Keyword)
-                .ok_or_else(|| cursor.expected(Expectation::Keyword("loadable")))?;
-            Loadable(consume_variable_declaration_list(cursor)).wrap_ok()
-        })
-        .ok()
+/// The rest of the header after the keyword at `keyword`.
+pub(crate) fn parse_loadable_header(
+    cursor: &mut ItemCursor<'_>,
+    keyword: WithSpan<LoadableKeyword>,
+) -> LoadableHeader {
+    LoadableHeader {
+        keyword,
+        type_parameters: consume_field_type_parameter_list(cursor),
+        variable_definitions: consume_variable_declaration_list(cursor),
+    }
 }
 ```
 
-`parse_selection` calls `consume_loadable` between the alias and the computation of `before_name`, so `loadable match opt` recomputes what follows `match`.
+`parse_loadable` calls it at the top level. `consume_keyword_or_set` calls it after the keyword `loadable` and then `consume_inner_selection(cursor, arms)`. `default_name` of a `Loadable` is the default name of its selection.
 
-```rust
-// from crates/isograph_parser/src/selections.rs, after, before `let before_name`
-    let loadable = consume_loadable(cursor);
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after, at the start of the `as` branch
-        if let Some(loadable) = loadable {
-            cursor.report_error(AstError::LoadableVariant.with_span(loadable.location));
-        }
-```
-
-The rest of the `as` branch does not change, so the editor keeps the variant and its selections. The final `Selection { ... }` literal gains `loadable`.
-
-```rust
-// from crates/isograph_parser/src/parse_error.rs, after, in enum AstError
-    #[error("`loadable` cannot precede `as`.")]
-    LoadableVariant,
-```
-
-### Formatting
-
-The formatter prints `loadable(id: FooId) foo(id)` and `foo: loadable(id: FooId) {`. Today a keyword puts a space before the parenthesis, and a closing parenthesis puts none before a name. A period directly after a closing bracket, as in `Option<Number>.Some(5)`, stays tight, so the period gets its own layout.
+The formatter prints `loadable(id: FooId) foo(id)`. Today a closing parenthesis has no space before a name, and a period after a closing bracket, as in `Option<Number>.Some(5)`, must stay without one:
 
 ```rust
 // from crates/isograph_parser/src/layout.rs, before
-        (Open(_), _) | (_, Close | Open(Group::Inline)) => Gap::Inline(""),
         (Spaced | SpaceAfter, _)
         | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded)) => Gap::Inline(" "),
-        _ => Gap::Inline(""),
 ```
 
 ```rust
 // from crates/isograph_parser/src/layout.rs, after
-        (Open(_), _) | (_, Close | Open(Group::Inline)) | (Spaced, Open(Group::Compact)) => {
-            Gap::Inline("")
-        }
         (Spaced | SpaceAfter, _)
         | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded))
         | (Close, Plain) => Gap::Inline(" "),
-        _ => Gap::Inline(""),
 ```
 
-`Layout` gains the variant `Tight`, which has no space on either side unless its neighbor asks for one. `RecordedToken::new` moves `Token::Period` from the `Layout::Plain` arm to `Token::Period => Layout::Tight`.
+`Layout` gains the variant `Tight`, which has no space on either side unless its neighbor asks for one, and `RecordedToken::new` gives it to `Token::Period`.
 
-### Variables in scope
+### Variables and type parameters in scope
 
-`variable_for_path` serves hover, go-to-definition, references and rename. It now looks at each enclosing `loadable` before the field.
+`variable_for_path` serves hover, go-to-definition, references and rename. It walks outward through each selection and stops at the first declaration of the name:
 
 ```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, before
-        VariableNameWrapperParent::Usage(parent) => {
-            field_variable(field_of_value(parent)?, path.inner.0)
+// from crates/isograph_compiler/src/type_parameter_for_path.rs, after
+fn variable_in_item<'a>(
+    parent: &SelectionItemParent<'a>,
+    name: VariableName,
+) -> Option<&'a VariableDeclaration> {
+    match parent {
+        SelectionItemParent::AliasedSelection(aliased) => {
+            variable_in_set(aliased.parent.parent.parent.reference(), name)
+        }
+        SelectionItemParent::Variant(variant) => {
+            variable_in_item(variant.parent.reference(), name)
+        }
+        SelectionItemParent::MatchOperand(matched) => {
+            variable_in_item(matched.parent.reference(), name)
+        }
+        SelectionItemParent::MatchArm(arm) => {
+            variable_in_item(arm.parent.parent.parent.parent.reference(), name)
+        }
+        SelectionItemParent::Loadable(loadable) => {
+            variable_in_list(loadable.inner.header.item.variable_definitions.as_ref(), name)
+                .or_else(|| variable_in_item(loadable.parent.reference(), name))
+        }
+        SelectionItemParent::LoadableDeclaration(loadable) => {
+            variable_in_list(loadable.inner.header.item.variable_definitions.as_ref(), name)
         }
     }
 }
 
-fn field_variable(
-    field: &SelectableDeclaration,
+fn variable_in_set<'a>(
+    parent: &SelectionSetParent<'a>,
     name: VariableName,
-) -> Option<&VariableDeclaration> {
-    let list = field.variable_definitions.as_ref()?;
-    items_that_parsed(list.item.0.reference())
-        .map(|variable| variable.item.reference())
-        .find(|variable| variable.name.item.0 == name)
-}
-```
-
-```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, after
-        VariableNameWrapperParent::Usage(parent) => {
-            variable_in_arguments(arguments_of_value(parent), path.inner.0)
+) -> Option<&'a VariableDeclaration> {
+    match parent {
+        SelectionSetParent::SelectableDeclaration(field) => {
+            variable_in_list(field.inner.variable_definitions.as_ref(), name)
         }
+        SelectionSetParent::Selection(selection) => {
+            variable_in_item(selection.parent.reference(), name)
+        }
+        SelectionSetParent::Item(item) => variable_in_item(item, name),
     }
 }
 
@@ -390,134 +728,41 @@ fn variable_in_list(
         .map(|variable| variable.item.reference())
         .find(|variable| variable.name.item.0 == name)
 }
-
-fn variable_in_arguments<'a>(
-    parent: &ArgumentListParent<'a>,
-    name: VariableName,
-) -> Option<&'a VariableDeclaration> {
-    match parent {
-        ArgumentListParent::Selection(selection) => variable_in_selection(selection, name),
-        ArgumentListParent::IsographFieldDirective(directive) => {
-            match directive.parent.parent.reference() {
-                IsographFieldDirectiveListParent::SelectableDeclaration(field) => {
-                    variable_in_list(field.inner.variable_definitions.as_ref(), name)
-                }
-                IsographFieldDirectiveListParent::VariantSelection(selection) => {
-                    variable_in_set(selection.parent.parent.parent.reference(), name)
-                }
-                IsographFieldDirectiveListParent::Selection(selection) => {
-                    variable_in_selection(selection, name)
-                }
-                IsographFieldDirectiveListParent::EntityDeclaration(_)
-                | IsographFieldDirectiveListParent::EntrypointDeclaration(_) => None,
-            }
-        }
-    }
-}
-
-fn variable_in_selection<'a>(
-    selection: &SelectionPath<'a>,
-    name: VariableName,
-) -> Option<&'a VariableDeclaration> {
-    let loadable = selection.inner.loadable.as_ref();
-    variable_in_list(loadable.and_then(|loadable| loadable.item.0.as_ref()), name)
-        .or_else(|| variable_in_set(selection.parent.parent.parent.reference(), name))
-}
-
-fn variable_in_set<'a>(
-    parent: &SelectionSetParent<'a>,
-    name: VariableName,
-) -> Option<&'a VariableDeclaration> {
-    match parent {
-        SelectionSetParent::SelectableDeclaration(field) => {
-            variable_in_list(field.inner.variable_definitions.as_ref(), name)
-        }
-        SelectionSetParent::Selection(body) => variable_in_body(body, name),
-        SelectionSetParent::VariantSelection(variant) => {
-            variable_in_set(variant.parent.parent.parent.reference(), name)
-        }
-    }
-}
-
-fn variable_in_body<'a>(
-    parent: &SelectionBodyParent<'a>,
-    name: VariableName,
-) -> Option<&'a VariableDeclaration> {
-    match parent {
-        SelectionBodyParent::Field(selection) => variable_in_selection(selection, name),
-        SelectionBodyParent::MatchArm(arm) => {
-            variable_in_body(arm.parent.parent.parent.reference(), name)
-        }
-    }
-}
 ```
 
-`field_of_value` walks from a value to its argument list and then to the field. The first half becomes a function that both lookups call.
-
-```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, after
-fn field_of_value<'a>(parent: &NonConstantValueParent<'a>) -> Option<&'a SelectableDeclaration> {
-    field_of_arguments(arguments_of_value(parent))
-}
-
-fn arguments_of_value<'p, 'a>(
-    parent: &'p NonConstantValueParent<'a>,
-) -> &'p ArgumentListParent<'a> {
-    match parent {
-        NonConstantValueParent::List(item) => {
-            arguments_of_value(item.parent.parent.parent.reference())
-        }
-        NonConstantValueParent::ObjectEntry(entry) => {
-            arguments_of_value(entry.parent.parent.parent.parent.reference())
-        }
-        NonConstantValueParent::Payload(item) => match item.parent.parent.parent.reference() {
-            WrappedValueParent::Entity(value) => arguments_of_value(value.parent.reference()),
-            WrappedValueParent::Variant(value) => arguments_of_value(value.parent.reference()),
-        },
-        NonConstantValueParent::Argument(argument) => argument.parent.parent.parent.reference(),
-    }
-}
-```
-
-A parameter's type can name a type parameter of the field.
-
-```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, before
-        TypeAnnotationParent::VariableDeclaration(variable) => {
-            field_type_parameter(variable.parent.parent.parent.inner, name)
-        }
-```
-
-```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, after
-        TypeAnnotationParent::VariableDeclaration(variable) => {
-            let field = match variable.parent.parent.parent.reference() {
-                VariableDeclarationListParent::SelectableDeclaration(field) => field.inner,
-                VariableDeclarationListParent::Loadable(loadable) => {
-                    enclosing_field(loadable.parent.parent.parent.parent.reference())
-                }
-            };
-            field_type_parameter(field, name)
-        }
-```
+`type_parameter_for_path` walks in the same way through the type parameter lists of the headers. A type in a header, for example of a parameter, looks in the header first. The walk to the enclosing declaration of anonymous-fields.md goes through a `Loadable` without change of record.
 
 ### Checks
 
-`loadable_variables` checks a parameter list and returns the variables in scope under the keyword. Validation calls it to report errors, and the reader selection set calls it to resolve arguments.
+One function gives the scope under a header, for both positions:
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-/// The variables of `scope`, then the parameters of `loadable`. `None` when
-/// the variables of `scope` are unknown or a parameter did not parse.
-pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
+/// What a selection under a `loadable` can use: the names of the enclosing
+/// scope, then the names of the header.
+pub(crate) struct LoadableScope {
+    pub type_parameters: IndexSet<TypeParameterName>,
+    /// `None` when the variables of the enclosing scope are unknown or a
+    /// parameter did not parse.
+    pub variables: Option<Vec<ArgumentDefinition>>,
+}
+
+pub(crate) fn loadable_scope<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    loadable: &Loadable,
+    header: &LoadableHeader,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<Vec<ArgumentDefinition>> {
+) -> LoadableScope {
+    let mut type_parameters = scope.type_parameters.iter().copied().collect::<IndexSet<_>>();
+    parameters(header.type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, &mut type_parameters, parameter, report);
+    });
     let mut variables = scope.variables.unwrap_or_default().to_vec();
-    let slots = loadable.0.iter().flat_map(|list| list.item.0.iter());
+    let slots = header
+        .variable_definitions
+        .iter()
+        .flat_map(|list| list.item.0.iter());
     slots
         .clone()
         .filter_map(|slot| slot.item.as_ref().ok())
@@ -527,17 +772,14 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
             let _ = resolve_field_type(
                 db,
                 client,
-                scope.type_parameters,
+                type_parameters.as_slice(),
                 parameter.type_.reference(),
                 scope.parse_errors,
                 report,
             );
-            if let Some(error) = variable_name_error(name.item.0) {
-                report(error.with_span(name.location));
-            }
             if variables.iter().any(|known| known.name == name.item.0) {
                 let duplicate = DuplicateArgumentDefinition {
-                    field: scope.field,
+                    owner: scope.owner,
                     variable: name.item.0,
                 };
                 report(
@@ -551,155 +793,136 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
                 type_: parameter_type(
                     db,
                     client,
-                    scope.type_parameters,
+                    type_parameters.as_slice(),
                     slot,
                     scope.parse_errors,
                 ),
             });
         });
-    scope.variables?;
-    slots
-        .into_iter()
-        .all(|slot| slot.item.is_ok())
-        .to_option()
-        .map(|()| variables)
+    literal_argument_name_errors(header.variable_definitions.as_ref()).for_each(&mut *report);
+    let parsed = slots.into_iter().all(|slot| slot.item.is_ok());
+    LoadableScope {
+        type_parameters,
+        variables: scope
+            .variables
+            .and(parsed.to_option())
+            .map(|()| variables),
+    }
 }
 ```
 
-`validate_selection_set` replaces the scope for the selection and everything under it.
+At the top level, the enclosing scope has no type parameters and no variables. `loadable_declaration_errors` and `anonymous_field` of anonymous-fields.md call `loadable_scope` in place of their own code for the header.
+
+`validate_item` gains the arm:
 
 ```rust
-// from crates/isograph_compiler/src/validation.rs, after, before the call of resolve_selection
-        let variables = selection.loadable.as_ref().map(|loadable| {
-            loadable_variables(db, client, scope, loadable.item.reference(), &mut |error| {
+// from crates/isograph_compiler/src/validation.rs, after, in validate_item
+        SelectionItem::Loadable(loadable) => {
+            let header = loadable.header.item.reference();
+            let inner = loadable_scope(db, client, scope, header, &mut |error| {
                 report(site.diagnostic(error));
-            })
-        });
-        let scope = variables.as_ref().map_or(scope, |variables| Scope {
-            variables: variables.as_deref(),
-            ..scope
-        });
-```
-
-`check_arguments` does not change. A variable that is not in scope, a missing argument and a type mismatch give today's errors.
-
-`selection_syntax_errors` reports an unused parameter. It declares `let mut parameters = Vec::new();` and `let mut used = HashSet::new();` before its walk, and gains one arm and a loop after the walk.
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after, in selection_syntax_errors
-        Node::VariableNameWrapper(name) => match name.parent.reference() {
-            VariableNameWrapperParent::Declaration(variable) => {
-                if let VariableDeclarationListParent::Loadable(_) =
-                    variable.parent.parent.parent.reference()
-                {
-                    parameters.push(variable.inner.name);
-                }
+            });
+            let scope = Scope {
+                type_parameters: inner.type_parameters.as_slice(),
+                variables: inner.variables.as_deref(),
+                ..scope
+            };
+            if let Ok(selection) = loadable.selection.as_ref() {
+                validate_item(
+                    db,
+                    client,
+                    scope,
+                    parent,
+                    selection.item.reference(),
+                    extra,
+                    report,
+                );
             }
-            VariableNameWrapperParent::Usage(_) => {
-                used.extend(variable_for_path(name.reference()).map(|found| found.name.location));
-            }
-        },
+        }
 ```
 
+`parent` stays the same, because the function reads the current record. `unused_parameter_errors` of anonymous-fields.md collects the declarations of every header in the literal and the declaration that each use resolves to, by location, and reports the rest. A use inside a nested `loadable` counts.
+
+`MatchOperandError` gains two variants, both reported at the keyword:
+
 ```rust
-// from crates/isograph_compiler/src/validation.rs, after, at the end of selection_syntax_errors
-    parameters
-        .into_iter()
-        .filter(|parameter| !used.contains(parameter.location.reference()))
-        .for_each(|parameter| {
-            report(
-                ValidationError::UnusedLoadableParameter(parameter.item.0)
-                    .with_span(parameter.location),
-            );
-        });
+// from crates/isograph_compiler/src/validation/match_operand.rs, after, in enum MatchOperandError
+    /// The operand is `loadable` in front of a field without a set.
+    #[error("`{0}` is loadable, so it is a function and has no variants to match. Write `loadable match {0} {{ ... }}` to match its value.")]
+    LoadableField(SelectionName),
+    #[error("A `loadable` selection is a function and has no variants to match.")]
+    Loadable,
 ```
 
-```rust
-// from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
-    #[error("The parameter `{0}` of `loadable` is not used.")]
-    UnusedLoadableParameter(VariableName),
-```
-
-### The reader selection set
+### The resolved selection
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs, before
-pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
-    Field(ReaderSelection<TVariable, TTypeArguments>),
-    Variant(ReaderVariant<TVariable, TTypeArguments>),
-}
+// from crates/isograph_compiler/src/field_declaration.rs, after, in enum ReaderSelectionItem
+    Loadable(ReaderLoadable<TVariable, TTypeArguments>),
 ```
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
-    Field(ReaderSelection<TVariable, TTypeArguments>),
-    Variant(ReaderVariant<TVariable, TTypeArguments>),
-    Loadable(ReaderLoadable<TVariable, TTypeArguments>),
-}
-
 /// A function that constructs `selection` on the record it is selected on.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
-    /// The variables of `selection` that the function's parameters bind, in
-    /// order.
+    /// One `IsoType::Parameter` for each type parameter. Plans hold `()`.
+    pub type_parameters: TTypeArguments,
+    /// The variables that the function's parameters bind, in order.
     pub parameters: Vec<TVariable>,
     /// One type for each parameter. Plans hold `()`.
     pub parameter_types: TTypeArguments,
     /// The variables of the enclosing scope that `selection` uses, in the order
     /// of first use.
     pub captured: Vec<TVariable>,
-    pub selection: ReaderSelection<TVariable, TTypeArguments>,
+    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments>>,
     /// The outer entity of the record.
     pub entity: Option<EntityName>,
 }
 ```
 
-`Loadable` is the last variant, so the order of existing items, and with it every existing generated file, stays the same.
+`type_parameters` uses `TTypeArguments`, so that the form in a plan has no names of types and two loadables that differ only in them have one plan.
 
-`reader_selection_set` builds the new item.
+The top-level form uses the same type. Its record is the first argument of the function, and it captures nothing:
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs, before
-                    SelectionItem::Field(field) => ReaderSelectionItem::Field(reader_selection(
-                        db, client, scope, parent, field,
-                    )?),
+// from crates/isograph_compiler/src/anonymous_field.rs, before
+pub struct AnonymousField {
+    pub type_parameters: Vec<TypeParameterName>,
+    pub record: IsoType,
+    pub parameters: Vec<ArgumentDefinition>,
+    pub selection: ReaderSelectionItem<VariableName>,
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/anonymous_field.rs, after
+pub struct AnonymousField {
+    pub record: IsoType,
+    pub loadable: ReaderLoadable<VariableName>,
+}
 ```
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-                    SelectionItem::Field(field) => match field.loadable.as_ref() {
-                        None => ReaderSelectionItem::Field(reader_selection(
-                            db, client, scope, parent, field,
-                        )?),
-                        Some(loadable) => {
-                            let loadable = loadable.item.reference();
-                            ReaderSelectionItem::Loadable(reader_loadable(
-                                db, client, scope, parent, loadable, field,
-                            )?)
-                        }
-                    },
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-fn reader_loadable<TProfile: CompilationProfile>(
+/// `Err` when the header or the selection has an error.
+pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: &IsoType,
-    loadable: &Loadable,
-    selection: &Selection,
+    parent: WithSpan<ParentType<'_>>,
+    header: &LoadableHeader,
+    selection: WithSpan<&SelectionItem>,
 ) -> DiagnosticResult<ReaderLoadable<VariableName>> {
-    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.field).to_string(), None);
+    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None);
     let mut problem = None;
-    let variables = loadable_variables(db, client, scope, loadable, &mut |error| {
+    let inner = loadable_scope(db, client, scope, header, &mut |error| {
         problem.get_or_insert(error.item);
     });
     if let Some(problem) = problem {
         return Diagnostic::new(problem.to_string(), None).wrap_err();
     }
-    let variables = variables.ok_or_else(unchecked)?;
+    let variables = inner.variables.ok_or_else(unchecked)?;
     let (parameters, parameter_types) = variables
         .iter()
         .skip(scope.variables.map_or(0, <[_]>::len))
@@ -708,66 +931,65 @@ fn reader_loadable<TProfile: CompilationProfile>(
             (parameter.name, type_).wrap_ok()
         })
         .collect::<DiagnosticResult<(Vec<_>, Vec<_>)>>()?;
-    let scope = Scope {
+    let inside = Scope {
+        type_parameters: inner.type_parameters.as_slice(),
         variables: variables.as_slice().wrap_some(),
         ..scope
     };
-    let selection = reader_selection(db, client, scope, parent, selection)?;
+    let selection = reader_item(db, client, inside, parent, selection)?;
     let mut used = IndexSet::new();
-    push_used_by_selection(selection.reference(), &mut used);
+    push_used_variables(selection.reference(), &mut used);
     ReaderLoadable {
+        type_parameters: inner
+            .type_parameters
+            .iter()
+            .skip(scope.type_parameters.len())
+            .copied()
+            .map(IsoType::Parameter)
+            .collect(),
         captured: used
             .into_iter()
             .filter(|name| !parameters.contains(name))
             .collect(),
         parameters,
         parameter_types,
-        selection,
-        entity: parent.entity_name(),
+        selection: selection.boxed(),
+        entity: parent.item.type_.entity_name(),
     }
     .wrap_ok()
 }
 
-fn push_used_by_set(
-    set: &ReaderSelectionSet<VariableName>,
+/// Adds the variables that `item` uses from the scope around it.
+fn push_used_variables(
+    item: &ReaderSelectionItem<VariableName>,
     used: &mut IndexSet<VariableName>,
 ) {
-    set.0.values().for_each(|item| match item {
-        ReaderSelectionItem::Field(selection) => push_used_by_selection(selection, used),
+    match item {
+        ReaderSelectionItem::Field(selection) => {
+            selection.arguments.iter().for_each(|argument| {
+                for_each_variable(argument, &mut |name| {
+                    used.insert(name.dereference());
+                });
+            });
+            if let Some(Ok(nested)) = selection.selection_set.as_ref() {
+                push_used_variables(nested.selection.reference(), used);
+            }
+        }
         ReaderSelectionItem::Variant(variant) => {
-            push_used_by_set(variant.selection_set.selections.reference(), used);
+            push_used_variables(variant.nested.selection.reference(), used);
         }
-        ReaderSelectionItem::Loadable(loadable) => {
-            used.extend(loadable.captured.iter().copied());
-        }
-    });
-}
-
-fn push_used_by_selection(
-    selection: &ReaderSelection<VariableName>,
-    used: &mut IndexSet<VariableName>,
-) {
-    selection.arguments.iter().for_each(|argument| {
-        for_each_variable(argument, &mut |name| {
-            used.insert(name.dereference());
-        });
-    });
-    if let Some(Ok(nested)) = selection.selection_set.as_ref() {
-        push_used_by_body(nested, used);
-    }
-}
-
-fn push_used_by_body(
-    body: &NestedSelectionSet<VariableName>,
-    used: &mut IndexSet<VariableName>,
-) {
-    match body {
-        ReaderBody::Fields(fields) => push_used_by_set(fields.selections.reference(), used),
-        ReaderBody::Match(matched) => matched
+        ReaderSelectionItem::SelectionSet(set) => set
+            .0
+            .values()
+            .for_each(|item| push_used_variables(item, used)),
+        ReaderSelectionItem::Match(matched) => matched
             .arms
             .values()
             .flatten()
-            .for_each(|payload| push_used_by_body(payload, used)),
+            .for_each(|payload| push_used_variables(payload.selection.reference(), used)),
+        ReaderSelectionItem::Loadable(loadable) => {
+            used.extend(loadable.captured.iter().copied());
+        }
     }
 }
 
@@ -794,38 +1016,11 @@ fn for_each_variable<TVariable>(
 }
 ```
 
+An outer `loadable` captures what an inner one captures, except its own parameters.
+
 ### The plan
 
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, before
-pub enum PlanStep {
-    Field(ExecutionPlanStep),
-    Variant(VariantStep),
-}
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
-pub enum PlanStep {
-    Field(ExecutionPlanStep),
-    Variant(VariantStep),
-    Loadable(LoadableStep),
-}
-
-/// A step whose value is a function. The plan of `nested` runs on the record
-/// of this step. Its variables are the function's parameters, then `captured`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LoadableStep {
-    /// The key has one nested selection set, which holds one selection.
-    pub nested: RecordPlanKey,
-    pub parameter_count: usize,
-    pub captured: Vec<PlanVariable>,
-    /// The alias of that selection. A call returns its value.
-    pub alias: SelectionName,
-}
-```
-
-`compose_loadable` replaces the variables of the reader with the numbering of the function. `compose_selection_set` calls it for `ReaderSelectionItem::Loadable`.
+The variables of the plan are the parameters, then the captured variables in the order of first use. `compose_loadable` renumbers them, and `compose_item` calls it:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after
@@ -862,14 +1057,26 @@ fn compose_loadable(
         .chain(captured_values.iter().map(|(name, value)| (name.dereference(), value)))
         .collect::<BTreeMap<_, _>>();
     ReaderLoadable {
+        type_parameters: (),
         parameter_types: (),
-        selection: compose_selection(received.reference(), loadable.selection.reference()),
+        selection: compose_item(received.reference(), loadable.selection.reference()).boxed(),
         entity: loadable.entity,
         captured: captured.into_iter().collect(),
         parameters,
     }
 }
+
+impl ReaderLoadable<PlanVariable, ()> {
+    fn key<TProfile: CompilationProfile>(&self, db: &IsographDb<TProfile>) -> AnonymousFieldKey {
+        AnonymousFieldKey {
+            entity: self.entity,
+            selection: pico::intern_ref(db, self.selection.as_ref()),
+        }
+    }
+}
 ```
+
+`AnonymousField::key` becomes `compose_loadable(BTreeMap::new().reference(), self.loadable.reference()).key(db)`. A captured variable that has a literal as its value, because a selection wrote the literal, becomes part of the selection and is not captured.
 
 `map_variables` is the body of `compose_value` with the `Variable` arm passed in. `compose_value` calls it and keeps its existing `expect`.
 
@@ -931,18 +1138,27 @@ fn map_variables<TFrom, TTo>(
 }
 ```
 
-A loadable step reads only the record and the variables, so it precedes every field step that could read its function. Equal loadables on one record share a step.
+The step holds the key that anonymous-fields.md defines:
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs, before
-/// Variants depend only on the input record, so they precede every field
-/// that could read them.
-#[derive(Default)]
-struct StepOrder<'db> {
-    variants: BTreeMap<VariantKey, BTreeSet<NestedSelections<'db>>>,
-    fields: IndexMap<StepKey<'db>, StepField<'db>>,
+// from crates/isograph_compiler/src/execution_plan.rs, after, in enum PlanStep
+    Loadable(LoadableStep),
+```
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after
+/// A step whose value is a function that runs `plan` on the record of this
+/// step. The variables of `plan` are the function's parameters, then
+/// `captured`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadableStep {
+    pub plan: AnonymousFieldKey,
+    pub parameter_count: usize,
+    pub captured: Vec<PlanVariable>,
 }
 ```
+
+The step reads only the record and the variables, so it stands before the steps of the fields. Equal loadables on one record share a step.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after
@@ -957,161 +1173,150 @@ struct StepOrder<'db> {
 ```
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in the match of insert_selection_set
-            ReaderSelectionItem::Loadable(loadable) => {
-                step_order.loadables.insert(loadable);
-                return ().wrap_ok();
-            }
+// from crates/isograph_compiler/src/execution_plan.rs, after, in insert_item
+        ReaderSelectionItem::Loadable(loadable) => {
+            step_order.loadables.insert(loadable);
+            ().wrap_ok()
+        }
 ```
-
-`insert_selection_set` does not enter the selection. `nested_record_plan` plans the selection from its `RecordPlanKey` with an empty `entered`, so the check for a field that selects itself starts over inside the function. That check still reports a cycle that lies wholly inside one function.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after, in steps, between variants and fields
-    steps.extend(step_order.loadables.into_iter().map(|loadable| {
+    plan.extend(step_order.loadables.into_iter().map(|loadable| {
         positions.push(ReaderItem::Loadable(loadable));
-        PlanStep::Loadable(loadable_step(db, loadable))
+        PlanStep::Loadable(LoadableStep {
+            plan: loadable.key(db),
+            parameter_count: loadable.parameters.len(),
+            captured: loadable.captured.clone(),
+        })
     }));
 ```
 
+`insert_item` does not enter the selection. `anonymous_field_plan` plans it from the key with an empty `entered`, so the check for a field that needs its own value starts over inside. `ReaderItem` gains `Loadable(&'db ReaderLoadable<PlanVariable, ()>)`, and `value` returns its position as it does for a field.
+
+`walk_plans` now finds anonymous fields inside plans, so both kinds of key go into one queue:
+
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after
-fn loadable_step<TProfile: CompilationProfile>(
+/// A plan that has its own generated file.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, derive_more::From)]
+pub enum PlanKey {
+    AnonymousField(AnonymousFieldKey),
+    Record(RecordPlanKey),
+}
+
+struct WalkedPlans {
+    keys: IndexSet<PlanKey>,
+    errors: IndexSet<PlanError>,
+}
+
+/// Each plan that a literal of `client` reaches, each once, in the order in
+/// which it is first reached.
+#[memo]
+pub fn plan_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    loadable: &ReaderLoadable<PlanVariable, ()>,
-) -> LoadableStep {
-    let alias = loadable.selection.name.selectable.unchecked_conversion();
-    let item = ReaderSelectionItem::Field(loadable.selection.clone());
-    let set = ReaderSelectionSet(BTreeMap::from([(alias, item)]));
-    LoadableStep {
-        nested: RecordPlanKey {
-            entity: loadable.entity,
-            nested_selection_sets: RecordPlanReader::Fields(pico::intern_ref(
-                db,
-                set.reference(),
-            ))
-            .wrap_vec(),
-        },
-        parameter_count: loadable.parameters.len(),
-        captured: loadable.captured.clone(),
-        alias,
-    }
-}
-```
-
-The remaining matches in this file gain these arms:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in enum ReaderItem
-    Loadable(&'db ReaderLoadable<PlanVariable, ()>),
+    client: ClientId,
+) -> Result<Vec<PlanKey>, PlanError>
 ```
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in reader_fields
-            ReaderSelectionItem::Loadable(loadable) => ReaderItem::Loadable(loadable),
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in ValuePositions::position
-            ReaderItem::Field((_, None)) | ReaderItem::Variant(_) | ReaderItem::Loadable(_) => {
-                self.0[item]
+// from crates/isograph_compiler/src/execution_plan.rs, after, in walk_plans
+    let mut index = 0;
+    while let Some(key) = walked.keys.get_index(index).cloned() {
+        index += 1;
+        let steps = match key {
+            PlanKey::AnonymousField(key) => anonymous_field_plan(db, client, key).as_ref(),
+            PlanKey::Record(key) => nested_record_plan(db, client, key)
+                .as_ref()
+                .map(|plan| plan.steps.reference()),
+        };
+        match steps {
+            Ok(steps) if growing.is_ok() => walked.keys.extend(steps.nested_keys()),
+            Ok(_) => {}
+            Err(error) => {
+                walked.errors.insert(error.clone());
             }
+        }
+    }
 ```
 
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in ExecutionPlan::nested_keys
-            PlanStep::Loadable(loadable) => loadable.nested.reference().wrap_some(),
-```
+`plan_keys` replaces `anonymous_field_keys` and `record_plan_keys`. `ExecutionPlan::nested_keys` returns a `PlanKey` for each step that has one.
 
-### Recursion with a growing argument
+### Arguments that grow
 
-`field Root.a(x: X) { loadable a(Wrap(x)) }` would create plans without end, as it does without `loadable`, so `growing_argument_check` reads the selections under a loadable too. A variable that a loadable declares is a new variable in each function and does not grow. `declared` holds those names.
+`push_field_selections` becomes a function over one item, `push_item_selections`, and reads the selection under a `loadable` too. A parameter of a `loadable` is a new variable in each function and does not grow, so `declared` holds those names:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after
-/// `parents` holds the enclosing selection aliases, outermost first.
+/// `parents` holds the steps from the declaration to `item`, outermost first.
 /// `declared` holds the parameters of the enclosing loadables.
-fn push_field_selections(
+fn push_item_selections(
     field: SelectableKey,
     parents: &mut Vec<SelectionStep>,
     declared: &mut Vec<VariableName>,
-    selection_set: &ReaderSelectionSet<VariableName>,
+    item: &ReaderSelectionItem<VariableName>,
     selections: &mut Vec<FieldSelection>,
 ) {
-    selection_set.0.iter().for_each(|(alias, item)| {
-        let alias = alias.dereference();
-        match item {
-            ReaderSelectionItem::Variant(variant) => {
-                let nested = variant.selection_set.selections.reference();
-                parents.push(SelectionStep::Alias(alias));
-                push_field_selections(field, parents, declared, nested, selections);
-                parents.pop();
-            }
-            ReaderSelectionItem::Field(selection) => {
-                push_selection(field, parents, declared, alias, selection, selections);
-            }
-            ReaderSelectionItem::Loadable(loadable) => {
-                let enclosing = declared.len();
-                declared.extend(loadable.parameters.iter().copied());
-                let selection = loadable.selection.reference();
-                push_selection(field, parents, declared, alias, selection, selections);
-                declared.truncate(enclosing);
+    match item {
+        ReaderSelectionItem::Field(selection) => {
+            selections.push(field_selection(field, parents, declared, selection));
+            if let Some(nested) = selection.nested_for_plan() {
+                let nested = nested.selection.reference();
+                push_item_selections(field, parents, declared, nested, selections);
             }
         }
-    });
-}
-
-fn push_selection(
-    field: SelectableKey,
-    parents: &mut Vec<SelectionStep>,
-    declared: &mut Vec<VariableName>,
-    alias: SelectionName,
-    selection: &ReaderSelection<VariableName>,
-    selections: &mut Vec<FieldSelection>,
-) {
-    selections.push(field_selection(field, parents, declared, alias, selection));
-    if let Some(nested) = selection.nested_for_plan() {
-        parents.push(SelectionStep::Alias(alias));
-        push_nested_selections(field, parents, declared, nested.as_ref(), selections);
-        parents.pop();
+        ReaderSelectionItem::Variant(variant) => {
+            let nested = variant.nested.selection.reference();
+            push_item_selections(field, parents, declared, nested, selections);
+        }
+        ReaderSelectionItem::SelectionSet(set) => set.0.iter().for_each(|(alias, item)| {
+            parents.push(SelectionStep::Alias(alias.dereference()));
+            push_item_selections(field, parents, declared, item, selections);
+            parents.pop();
+        }),
+        ReaderSelectionItem::Match(matched) => {
+            matched.arms.iter().for_each(|(variant, payload)| {
+                if let Some(payload) = payload {
+                    let nested = payload.selection.reference();
+                    parents.push(SelectionStep::Arm(variant.dereference()));
+                    push_item_selections(field, parents, declared, nested, selections);
+                    parents.pop();
+                }
+            });
+        }
+        ReaderSelectionItem::Loadable(loadable) => {
+            let enclosing = declared.len();
+            declared.extend(loadable.parameters.iter().copied());
+            let nested = loadable.selection.reference();
+            push_item_selections(field, parents, declared, nested, selections);
+            declared.truncate(enclosing);
+        }
     }
 }
 ```
 
-`push_nested_selections` passes `declared: &mut Vec<VariableName>` through. `field_selection`, `wrapped_variable` and `first_variable_at` pass `declared: &[VariableName]` through, and `first_variable_at` skips those names:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, before
-        ArgumentValue::Variable(name) => VariableAt {
-            variable: name.dereference(),
-            steps: Vec::new(),
-        }
-        .wrap_some(),
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
-        ArgumentValue::Variable(name) if declared.contains(name) => None,
-        ArgumentValue::Variable(name) => VariableAt {
-            variable: name.dereference(),
-            steps: Vec::new(),
-        }
-        .wrap_some(),
-```
+`first_variable_at` returns `None` for a variable in `declared`. A selection can now stand directly in an arm, so `SelectionAddress` loses its field `alias`, and `parents` becomes `steps: Vec<SelectionStep>`, which ends at the selection itself. `parsed_selection` in `plan_error.rs` follows the same steps through the parsed literal: an alias or an arm takes one step, and `as`, `match` and `loadable` lead to the selection inside them without one.
 
 ### Generated files
 
-`TypeScriptType::Function` already prints a function type. The parameter type of `Root.AllTermsPage` becomes:
+The plan of `Root.AllTermsPage` keeps this step. The hash is an example.
+
+```ts
+// generated by crates/typescript_artifacts/src/execution_plan.rs
+  {
+    kind: 'Loadable',
+    plan: Root__anonymous_field__0123456789abcdef,
+    parameterCount: 1,
+    captured: [0],
+  },
+```
+
+`Root/anonymous_fields/0123456789abcdef.ts` is the file that anonymous-fields.md describes. In it, `termsAfter` receives variable 0, which is `after`, and variable 1, which is the captured `pageSize`. A top-level `loadable(after: Option<Cursor>, pageSize: PageSize) Root.termsAfter(after, pageSize) { number Card }` has the same key and uses the same file.
+
+The type in the parameter type of the field is a function type:
 
 ```ts
 // generated by crates/typescript_artifacts/src/param_type.rs
-import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { Root__termsAfter__read } from '../../../Root/fields/termsAfter/output_type';
-import type { Term__Card__output_type } from '../../../Term/fields/Card/output_type';
-import type { Term__number__no_selection_set } from '../../../Term/fields/number/output_type';
-import type { Cursor, Option, Root } from '../../../types';
-import type { Root__AllTermsPage__parameters } from './parameters_type';
-
 export type Root__AllTermsPage__param = {
   readonly data: {
     readonly termsAfter: (after: Option<Cursor>) => ItemCleanupPair<
@@ -1128,188 +1333,66 @@ export type Root__AllTermsPage__param = {
 };
 ```
 
-The entrypoint's plan holds this step. The hashes here are examples.
-
-```ts
-// generated by crates/typescript_artifacts/src/execution_plan.rs
-    {
-      kind: 'Loadable',
-      nested: Root__record_plan__0123456789abcdef,
-      parameterCount: 1,
-      captured: [0],
-      alias: 'termsAfter' as SelectionName,
-    },
-```
-
-`Root/record_plans/0123456789abcdef.ts` calls `termsAfter` with variable 0, which is `after`, and variable 1, which is the captured `pageSize`:
-
-```ts
-// generated by crates/typescript_artifacts/src/execution_plan.rs
-let recordPlan: NestedPlan | null = null;
-export default (): NestedPlan => (recordPlan ??= {
-  steps: [
-    {
-      kind: 'ConstructDisposableField',
-      field: Root__termsAfter__resolver,
-      args: [
-        {
-          kind: 'Variable',
-          index: 0,
-        },
-        {
-          kind: 'Variable',
-          index: 1,
-        },
-      ],
-      data: null,
-      selectedWithoutSelectionSet: false,
-      nested: Term__record_plan__fedcba9876543210,
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'termsAfter' as SelectionName,
-        valueIndex: 0,
-      },
-    ]),
-  ],
-});
-```
-
-The generator changes are one arm in each of three matches.
-
-```rust
-// from crates/typescript_artifacts/src/param_type.rs, after, in object_type
-                    ReaderSelectionItem::Loadable(loadable) => {
-                        loadable_type(db, client, owner, loadable, imports)?
-                    }
-```
-
 ```rust
 // from crates/typescript_artifacts/src/param_type.rs, after
-/// `(<parameters>) => ItemCleanupPair<value>`
-fn loadable_type<TProfile: CompilationProfile>(
+/// `<T>(<parameters>) => ItemCleanupPair<value>`
+pub(crate) fn loadable_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    owner: SelectableKey,
+    owner: TypeOwner,
     loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
-) -> DiagnosticResult<TypeScriptType> {
-    let value = selected_type(db, client, owner, loadable.selection.reference(), imports)?;
-    let params = loadable
-        .parameters
-        .iter()
-        .zip(loadable.parameter_types.iter())
-        .map(|(name, ty)| {
-            TypedName {
-                name: Identifier::escape_reserved(name.lookup())?,
-                type_: imports.iso_type(owner, ty)?,
-            }
-            .wrap_ok()
-        })
-        .collect::<Result<Vec<_>, IdentifierError>>()?;
-    TypeScriptType::Function(
-        FunctionType {
-            type_params: Vec::new(),
-            params,
-            return_type: imports.item_cleanup_pair(value)?,
+) -> DiagnosticResult<FunctionType>
+```
+
+`item_type` calls it. `loadable_signature` of anonymous-fields.md becomes this function, and the top-level function adds the parameter `record` in front of its result.
+
+The text that names a plan file must differ for two different keys, so it includes the parameter count and the captured variables:
+
+```rust
+// from crates/typescript_artifacts/src/names.rs, after, in push_item_text
+        ReaderSelectionItem::Loadable(loadable) => {
+            text.push_str(format!("loadable {}(", loadable.parameters.len()).as_str());
+            push_separated(text, loadable.captured.iter(), |text, variable| {
+                text.push('$');
+                text.push_str(variable.0.to_string().as_str());
+            });
+            text.push(')');
+            text.push_str(record_directory(loadable.entity));
+            text.push(' ');
+            push_item_text(text, loadable.selection.reference());
         }
-        .boxed(),
-    )
-    .wrap_ok()
-}
 ```
 
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after, in plan_expression
-            PlanStep::Loadable(loadable) => loadable_step_expression(db, loadable, imports),
-```
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after
-fn loadable_step_expression<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    step: &LoadableStep,
-    imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
-    let captured = step
-        .captured
-        .iter()
-        .map(|variable| Expression::Number(variable.0))
-        .collect();
-    let alias = selection_name_expression(step.alias, imports)?;
-    let nested = imports.record_plan(record_plan_file(db, step.nested.reference()))?;
-    Expression::Object(vec![
-        property("kind", Expression::String("Loadable".to_owned()))?,
-        property("nested", nested)?,
-        property("parameterCount", Expression::Number(step.parameter_count))?,
-        property("captured", Expression::Array(captured))?,
-        property("alias", alias)?,
-    ])
-    .wrap_ok()
-}
-
-/// `'<alias>' as SelectionName`
-fn selection_name_expression(
-    alias: SelectionName,
-    imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
-    Expression::As(
-        AsExpression {
-            expression: Expression::String(alias.lookup().to_owned()),
-            type_: imports.runtime_type(RuntimeTypeName::SelectionName)?,
-        }
-        .boxed(),
-    )
-    .wrap_ok()
-}
-```
-
-`selection_set_expression` calls `selection_name_expression` for its `alias` property in place of the same expression inline.
-
-The text that names a record plan file must differ for two different keys, so it includes the parameter count and the captured variables. `push_selection_text` is the existing code of the `Field` arm after the alias, moved to a function.
-
-```rust
-// from crates/typescript_artifacts/src/names.rs, after, in push_selection_set_text
-            ReaderSelectionItem::Loadable(loadable) => {
-                text.push_str(alias.lookup());
-                text.push_str(":loadable>");
-                text.push_str(record_directory(loadable.entity));
-                text.push_str(format!(" {}(", loadable.parameters.len()).as_str());
-                push_separated(text, loadable.captured.iter(), |text, variable| {
-                    text.push('$');
-                    text.push_str(variable.0.to_string().as_str());
-                });
-                text.push(')');
-                push_selection_text(text, loadable.selection.reference());
-            }
-```
-
-```rust
-// from crates/typescript_artifacts/src/names.rs, after
-fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
-    let key = selection.name;
-    let name = format!("{}.{}{}", key.entity(), key.selectable, parent_suffix(key));
-    text.push_str(name.as_str());
-    if !selection.arguments.is_empty() {
-        text.push('(');
-        push_separated(text, selection.arguments.iter(), push_argument_value_text);
-        text.push(')');
-    }
-    match selection.selection_set.as_ref() {
-        Some(Ok(nested)) => push_nested_text(text, nested),
-        Some(Err(_)) => text.push('!'),
-        None => {}
-    }
-}
-```
-
-The function of a field that selects itself through a loadable needs the return type annotation that [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md#selectionset) describes, because its parameter type names its own output type.
+A field that selects itself through a `loadable` needs the return type annotation that [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md#selectionset) describes, because its parameter type names its own output type.
 
 ### Editor
 
-In `hover.rs`, `IsographResolutionNode::Loadable(_)` returns the sentence quoted above. In `completion.rs` and `entity_or_selectable.rs`, it returns `None`. The other editor features follow from `variable_for_path`.
+Completion, go-to-definition, references and rename work under `loadable`, because every walk goes through `SelectionItemParent`. Rename refuses a name that the literal declares twice, which it does today for every variable, so it refuses a name that two sibling loadables declare.
+
+Hover on the keyword shows the header, the function type and the sentence "Each call constructs the selection. The caller runs the cleanup." It shows no file. At the top level one literal has one file. In a field, the plan depends on the arguments that each selection of the field passes, so one `loadable` can have several plan files, or none if nothing selects the field. Open question 4 covers this.
+
+```rust
+// from crates/isograph_compiler/src/host_language.rs, after, in trait HostLanguage
+    /// The type of the function in the syntax of the host language.
+    fn loadable_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: SelectableKey,
+        loadable: &ReaderLoadable<VariableName>,
+    ) -> DiagnosticResult<String>;
+```
+
+```rust
+// from crates/isograph_compiler/src/selectable_for_path.rs, after
+/// The resolved form of `path`, found by the aliases and arms from the
+/// declaration to it. `None` when the declaration has an error.
+pub fn reader_loadable_for_path<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    path: &LoadableSelectionPath<'_>,
+) -> Option<&'db ReaderLoadable<VariableName>>
+```
 
 ### The fun fact in the presidents demo
 
@@ -1345,7 +1428,7 @@ export const funFact = iso(`
 
 `data.funFact` in the component has the type `() => ItemCleanupPair<PromiseWrapper<string>>`. `loadable funFact` has no selection set, and `funFact` has no `to`, so the value in the pair is the `PromiseWrapper` that the field returns.
 
-The component holds the pair of the current call in state. The effect returns the pair's cleanup, so React runs it when another pair or `null` replaces the pair, and on unmount. `App` holds a page's pair in the same way. No new hook is needed, and open question 8 covers whether to add one.
+The component holds the pair of the current call in state. The effect returns the pair's cleanup, so React runs it when another pair or `null` replaces the pair, and on unmount. `App` holds a page's pair in the same way. No new hook is needed, and open question 5 covers whether to add one.
 
 ```tsx
 // from demos/presidents/src/application/components/FunFact.tsx, after
@@ -1629,520 +1712,82 @@ I checked each fact on 2026-12-23 against the linked Wikipedia article: [George 
 
 ### mental-model.md
 
-The change replaces "A variable names a parameter of the enclosing selectable declaration." with "A variable names a parameter of the enclosing selectable declaration or of an enclosing `loadable`." It adds this section after "Variant selections":
+"A variable names a parameter of the enclosing selectable declaration." becomes "A variable names a parameter of the enclosing selectable declaration or of an enclosing `loadable`."
+
+The section "Anonymous field" gains this text:
+
+~~~text
+`loadable` also stands in a selection:
 
 ```text
-### Loadable selections
-
-The value of a loadable selection is a function. Each call constructs the selection and returns its value in a pair with a cleanup, which the caller owns.
-
-loadable(id: FooId) foo(id)
-
-The selection is on the record of the enclosing selection set. The default alias is the name of the selectable. The parameters are in scope in everything under the keyword.
+field Root.Page {
+  loadable(id: UserId) user(id) { name }
+}
 ```
+
+It cuts the selection out of the field and makes it an anonymous field on the current record. The value of the selection is a function. Each call constructs the anonymous field and returns its value in a pair with a cleanup, which the caller owns. The function captures the variables of the field that the selection uses.
+
+`loadable` stands in front of any selection, and the result is a selection. So `loadable(x: X) loadable(y: Y) foo(x, y)` is a function that returns a function.
+~~~
 
 To the paragraph on a selectable that needs its own value, it adds: "A selection under `loadable` does not count, because it is constructed when the function is called."
 
 ### Tests
 
-- Parser: `loadable` is a keyword before a name, before parentheses and a name, and before `match` and a name. It is a field name alone, before arguments, and before a colon. `loadable as Some {}` reports the error and keeps the variant.
-- Validation: each error of this change has a test. An inner loadable can use an outer parameter, two sibling loadables can declare the same name, and an omitted argument is `MissingFieldArgument`.
-- Plan: two loadables that differ only in parameter names share a step. A captured variable inside a list keeps its position. `loadable foo` next to `foo` gives two steps.
-- Recursion: a field that selects itself under `loadable` with the captured variable has a finite list of record plan keys. A captured variable wrapped in a value reports `GrowingArgumentError`, and a wrapped parameter does not.
-- Generator: the parameter types of a plain loadable, one with a selection set, one with `match` and one with parameters, and the step.
-- Language server: a fixture `crates/isograph_cli/tests/fixtures/lsp/loadable` covers formatting, hover on the keyword and on a parameter, go-to-definition, references and rename.
-- Demo: `the_presidents_demo_has_no_errors_and_generates_its_artifacts` in `crates/isograph_cli/src/compile.rs` gains `FunFact.tsx` in its sources and `President/fields/FunFact/param_type.ts` in its written paths.
+- Parser: `loadable` in front of each kind of selection, with type parameters, parameters, both and neither. A missing selection keeps the header. The formatter prints each form.
+- Validation: each error of this doc. An inner `loadable` uses a parameter of an outer one. Two siblings declare the same name.
+- Plan: two loadables that differ only in the names and types of their parameters share a step. A top-level literal and a `loadable` in a field that select the same have one `AnonymousFieldKey`. `loadable foo` next to `foo` gives two steps. A captured variable inside a list keeps its position.
+- Recursion: a field that selects itself under `loadable` has a finite list of plan keys. A captured variable that is wrapped reports `GrowingArgumentError`, and a wrapped parameter does not.
+- Generator: the types and steps of `loadable` in front of a field, a set, a `match` and a `loadable`, and of a generic one in a generic field.
+- Runtime: the cases that I ran in the scratch copy, in `executionPlan.test.ts`.
+- Language server: a fixture `crates/isograph_cli/tests/fixtures/lsp/loadable` with formatting, hover on the keyword and on a parameter, completion, go-to-definition, references and rename under `loadable` and inside `match loadable foo { ... }`.
+- Demo: `the_presidents_demo_has_no_errors_and_generates_its_artifacts` in `crates/isograph_cli/src/compile.rs` covers `FunFact.tsx`.
 
-## Change 3: `loadable` in front of a selection set
+Changes 1 and 2 have these tests:
 
-This change adds `foo: loadable(id: FooId) { foo(id) bar }`. The runtime does not change.
+- Plan: a record plan with a set, a nested set and a `match` has the expected steps and positions, and equal sets under one field share a step.
+- Runtime: `matchedArm` with an arm whose value is null, a unit arm and a selected arm.
+- Parser: each row of the table of `match` operands, `match` without arms, and `as` and `match` at the start of an item without a selection after them.
+- Validation: each `MatchOperandError`, and hover inside such an operand in the language server fixture. A field with the name `match` is an error at its declaration.
+- Generator: the type of an arm that is a field, of `as Some name` and of `result: match { ... }`.
 
-### Parser
+## What stays special
 
-The selection set form is a new item, because it has no name, type arguments, arguments or directives.
-
-```rust
-// from crates/isograph_parser/src/selections.rs, before
-pub enum SelectionItem {
-    Field(Selection),
-    Variant(VariantSelection),
-}
-
-impl SelectionItem {
-    pub fn response_name(&self) -> WithSpan<SelectionNameWrapper> {
-        match self {
-            Self::Field(field) => field.reader_alias.unwrap_or(field.name),
-            Self::Variant(variant) => variant.reader_alias.unwrap_or_else(|| {
-                variant
-                    .name
-                    .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
-            }),
-        }
-    }
-
-    pub fn directive_set(&self) -> Option<&WithSpan<IsographFieldDirectiveList>> {
-        match self {
-            Self::Field(field) => field.directive_set.as_ref(),
-            Self::Variant(variant) => variant.directive_set.as_ref(),
-        }
-    }
-}
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-pub enum SelectionItem {
-    Field(Selection),
-    Variant(VariantSelection),
-    Loadable(LoadableSelectionSet),
-}
-
-impl SelectionItem {
-    /// `None` for a loadable selection set without an alias, which is an error.
-    pub fn response_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
-        match self {
-            Self::Field(field) => field.reader_alias.unwrap_or(field.name).wrap_some(),
-            Self::Variant(variant) => variant
-                .reader_alias
-                .unwrap_or_else(|| {
-                    variant
-                        .name
-                        .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
-                })
-                .wrap_some(),
-            Self::Loadable(loadable) => loadable.reader_alias,
-        }
-    }
-
-    pub fn directive_set(&self) -> Option<&WithSpan<IsographFieldDirectiveList>> {
-        match self {
-            Self::Field(field) => field.directive_set.as_ref(),
-            Self::Variant(variant) => variant.directive_set.as_ref(),
-            Self::Loadable(_) => None,
-        }
-    }
-}
-
-/// `details: loadable(id: FooId) { foo(id) bar }`
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct LoadableSelectionSet {
-    #[resolve_field]
-    #[parent_variant(LoadableSelectionSet)]
-    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
-    #[resolve_field]
-    #[parent_variant(LoadableSelectionSet)]
-    pub loadable: WithSpan<Loadable>,
-    #[resolve_field]
-    #[parent_variant(LoadableSelectionSet, recursive)]
-    pub selection_set: WithSpan<SelectionSet>,
-}
-
-#[derive(Debug)]
-pub enum LoadableParent<'a> {
-    Selection(SelectionPath<'a>),
-    LoadableSelectionSet(LoadableSelectionSetPath<'a>),
-}
-
-pub type LoadablePath<'a> = PositionResolutionPath<&'a Loadable, LoadableParent<'a>>;
-
-pub type LoadableSelectionSetPath<'a> =
-    PositionResolutionPath<&'a LoadableSelectionSet, SelectionSlotPath<'a>>;
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, before
-pub enum SelectionSetParent<'a> {
-    SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
-    Selection(SelectionBodyParent<'a>),
-    VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
-}
-
-#[derive(Debug)]
-pub enum SelectionNameWrapperParent<'a> {
-    Selection(SelectionPath<'a>),
-    VariantSelection(VariantSelectionPath<'a>),
-}
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-pub enum SelectionSetParent<'a> {
-    SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
-    Selection(SelectionBodyParent<'a>),
-    VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
-    LoadableSelectionSet(PathLink<'a, LoadableSelectionSetPath<'a>>),
-}
-
-#[derive(Debug)]
-pub enum SelectionNameWrapperParent<'a> {
-    Selection(SelectionPath<'a>),
-    VariantSelection(VariantSelectionPath<'a>),
-    LoadableSelectionSet(LoadableSelectionSetPath<'a>),
-}
-```
-
-`Loadable` changes its parent type from `SelectionPath<'a>` to `LoadableParent<'a>`, `Selection.loadable` gains `#[parent_variant(Selection)]`, and `IsographResolutionNode` gains `LoadableSelectionSet(LoadableSelectionSetPath<'a>)`.
-
-The keyword now also precedes a brace.
-
-```rust
-// from crates/isograph_parser/src/selections.rs, before
-    let ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier)) =
-        cursor.peek_kind_after_parentheses()?
-    else {
-        return None;
-    };
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-    match cursor.peek_kind_after_parentheses()? {
-        ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier)) => {}
-        ChunkContentItem::Group(group) if group.opening.item.0 == BracketKind::Brace => {}
-        _ => return None,
-    }
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, before
-    let loadable = consume_loadable(cursor);
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-    let loadable = match consume_loadable(cursor) {
-        Some(loadable) => match consume_selection_set(cursor) {
-            Some(selection_set) => {
-                return SelectionItem::Loadable(LoadableSelectionSet {
-                    reader_alias,
-                    loadable,
-                    selection_set,
-                })
-                .wrap_ok();
-            }
-            None => loadable.wrap_some(),
-        },
-        None => None,
-    };
-```
-
-The message of `AstError::LoadableVariant` becomes "`loadable` cannot precede `as`. Write `loadable { as Some { name } }` with an alias."
-
-### Scope and checks
-
-```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, after, in variable_in_set
-        SelectionSetParent::LoadableSelectionSet(set) => {
-            variable_in_list(set.inner.loadable.item.0.as_ref(), name)
-                .or_else(|| variable_in_set(set.parent.parent.parent.reference(), name))
-        }
-```
-
-```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, after, in enclosing_field
-        SelectionSetParent::LoadableSelectionSet(set) => {
-            enclosing_field(set.parent.parent.parent.reference())
-        }
-```
-
-```rust
-// from crates/isograph_compiler/src/type_parameter_for_path.rs, after, in parameter_in
-                VariableDeclarationListParent::Loadable(loadable) => {
-                    let slot = match loadable.parent.reference() {
-                        LoadableParent::Selection(selection) => selection.parent.reference(),
-                        LoadableParent::LoadableSelectionSet(set) => set.parent.reference(),
-                    };
-                    enclosing_field(slot.parent.parent.reference())
-                }
-```
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after, in the match of validate_selection_set
-            SelectionItem::Loadable(set) => {
-                let variables = loadable_variables(
-                    db,
-                    client,
-                    scope,
-                    set.loadable.item.reference(),
-                    &mut |error| report(site.diagnostic(error)),
-                );
-                let scope = Scope {
-                    variables: variables.as_deref(),
-                    ..scope
-                };
-                let nested = set.selection_set.item.reference();
-                validate_selection_set(db, client, scope, parent, nested, report);
-                return;
-            }
-```
-
-`selection_syntax_errors` skips an item without a response name in its check for duplicate names, and gains this arm:
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after, in selection_syntax_errors
-        Node::LoadableSelectionSet(set) if set.inner.reader_alias.is_none() => report(
-            ValidationError::LoadableSelectionSetWithoutAlias
-                .with_span(set.inner.loadable.location),
-        ),
-```
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
-    #[error("A `loadable` selection set needs an alias, like `details: loadable {{ name }}`.")]
-    LoadableSelectionSetWithoutAlias,
-```
-
-### Reader and plan
-
-`ReaderLoadable.selection` becomes `pub body: LoadableBody<TVariable, TTypeArguments>`.
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum LoadableBody<TVariable, TTypeArguments = Vec<IsoType>> {
-    Selection(ReaderSelection<TVariable, TTypeArguments>),
-    SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments>),
-}
-```
-
-`reader_selection_set` returns an error for an item without a response name.
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, before
-            let alias = selection.response_name().item.0;
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-            let alias = selection.response_name().ok_or_else(|| {
-                let error = ValidationError::LoadableSelectionSetWithoutAlias;
-                Diagnostic::new(error.to_string(), None)
-            })?;
-            let alias = alias.item.0;
-```
-
-`reader_loadable` takes a function that builds the body in the new scope, in place of `selection: &Selection`.
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, before
-    loadable: &Loadable,
-    selection: &Selection,
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-    loadable: &Loadable,
-    body: impl FnOnce(Scope<'_>) -> DiagnosticResult<LoadableBody<VariableName>>,
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, before
-    let selection = reader_selection(db, client, scope, parent, selection)?;
-    let mut used = IndexSet::new();
-    push_used_by_selection(selection.reference(), &mut used);
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-    let body = body(scope)?;
-    let mut used = IndexSet::new();
-    match body.reference() {
-        LoadableBody::Selection(selection) => push_used_by_selection(selection, &mut used),
-        LoadableBody::SelectionSet(set) => push_used_by_set(set, &mut used),
-    }
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after, in reader_selection_set
-                        Some(loadable) => {
-                            let loadable = loadable.item.reference();
-                            ReaderSelectionItem::Loadable(reader_loadable(
-                                db,
-                                client,
-                                scope,
-                                parent,
-                                loadable,
-                                |scope| {
-                                    reader_selection(db, client, scope, parent, field)
-                                        .map(LoadableBody::Selection)
-                                },
-                            )?)
-                        }
-                    },
-                    SelectionItem::Loadable(set) => ReaderSelectionItem::Loadable(reader_loadable(
-                        db,
-                        client,
-                        scope,
-                        parent,
-                        set.loadable.item.reference(),
-                        |scope| {
-                            let nested = set.selection_set.item.reference();
-                            reader_selection_set(db, client, scope, parent, nested)
-                                .map(LoadableBody::SelectionSet)
-                        },
-                    )?),
-```
-
-`LoadableStep.alias` becomes `pub value: LoadableValue`.
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
-/// What a call returns.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LoadableValue {
-    /// The value of the one selection in the nested selection set.
-    Selection(SelectionName),
-    /// The object of the nested selection set.
-    SelectionSet,
-}
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
-fn loadable_step<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    loadable: &ReaderLoadable<PlanVariable, ()>,
-) -> LoadableStep {
-    let (selections, value) = match loadable.body.reference() {
-        LoadableBody::Selection(selection) => {
-            let alias = selection.name.selectable.unchecked_conversion();
-            let item = ReaderSelectionItem::Field(selection.clone());
-            let set = ReaderSelectionSet(BTreeMap::from([(alias, item)]));
-            (
-                pico::intern_ref(db, set.reference()),
-                LoadableValue::Selection(alias),
-            )
-        }
-        LoadableBody::SelectionSet(set) => {
-            (pico::intern_ref(db, set), LoadableValue::SelectionSet)
-        }
-    };
-    LoadableStep {
-        nested: RecordPlanKey {
-            entity: loadable.entity,
-            nested_selection_sets: RecordPlanReader::Fields(selections).wrap_vec(),
-        },
-        parameter_count: loadable.parameters.len(),
-        captured: loadable.captured.clone(),
-        value,
-    }
-}
-```
-
-The other readers of `ReaderLoadable.selection` match on the body:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in compose_loadable
-        body: match loadable.body.reference() {
-            LoadableBody::Selection(selection) => {
-                LoadableBody::Selection(compose_selection(received.reference(), selection))
-            }
-            LoadableBody::SelectionSet(set) => {
-                LoadableBody::SelectionSet(compose_selection_set(received.reference(), set))
-            }
-        },
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in push_field_selections
-                match loadable.body.reference() {
-                    LoadableBody::Selection(selection) => {
-                        push_selection(field, parents, declared, alias, selection, selections);
-                    }
-                    LoadableBody::SelectionSet(set) => {
-                        parents.push(SelectionStep::Alias(alias));
-                        push_field_selections(field, parents, declared, set, selections);
-                        parents.pop();
-                    }
-                }
-```
-
-```rust
-// from crates/typescript_artifacts/src/param_type.rs, after, in loadable_type
-    let value = match loadable.body.reference() {
-        LoadableBody::Selection(selection) => {
-            selected_type(db, client, owner, selection, imports)?
-        }
-        LoadableBody::SelectionSet(set) => object_type(db, client, owner, set, imports)?,
-    };
-```
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after, in loadable_step_expression
-    let alias = match step.value {
-        LoadableValue::Selection(alias) => selection_name_expression(alias, imports)?,
-        LoadableValue::SelectionSet => Expression::Null,
-    };
-```
-
-```rust
-// from crates/typescript_artifacts/src/names.rs, after, in push_selection_set_text
-                match loadable.body.reference() {
-                    LoadableBody::Selection(selection) => push_selection_text(text, selection),
-                    LoadableBody::SelectionSet(set) => push_selection_set_text(text, set),
-                }
-```
-
-In `plan_error.rs`, the loop of `parsed_selection` gains the arm `SelectionItem::Loadable(set) => set.selection_set.item.reference()`, and its last match returns `None` for `SelectionItem::Loadable(_)`.
-
-### Editor
-
-- In `selectable_for_path.rs`, `selection_context` returns `selection_context(db, client, set.parent.parent.reference())` for `SelectionSetParent::LoadableSelectionSet(set)`. In `rename.rs`, `checked_selection_parent` calls itself in the same way.
-- In `selection_walk.rs`, `set_span` returns the span of `set.inner.selection_set`. When `resolve_path` reaches `Node::LoadableSelectionSet`, it stores a clone of the enclosing parent under that span. `SelectionParent` derives `Clone` for that.
-- In `completion.rs`, a caret after the closing brace of a loadable selection set completes the enclosing set, as it does after a variant selection. The two matches on `SelectionItem` treat `Loadable` as they treat `Variant`.
-- The new node and its alias return `None` in `hover.rs`, `entity_or_selectable.rs` and `selection_slot` of `rename.rs`. The new node returns `None` in `completion.rs`.
-- `rename.rs`, `plan_error.rs`, `completion.rs` and `isograph_extract_typescript/src/lib.rs` skip an item whose `response_name` is `None`.
-
-### mental-model.md
-
-"Loadable selections" gains this text:
-
-```text
-foo: loadable(id: FooId) { foo(id) bar }
-
-`loadable` also precedes a selection set. A call returns `{ foo, bar }` in a pair with a cleanup. This form requires an alias.
-```
-
-### Tests
-
-- Parser: `loadable { name }` and `loadable(id: FooId) { foo(id) }` are loadable selection sets.
-- Validation: a missing alias is an error, and the alias `foo` does not conflict with a `foo` inside the braces.
-- Plan: `loadable foo` and `x: loadable { foo }` reach the same `RecordPlanKey`. `x: loadable { as Some { name } }` plans the variant.
-- Generator: the parameter type of the form with and without parameters, and the step with `alias: null`.
-- Language server: the `loadable` fixture gains completion, go-to-definition and rename inside a loadable selection set.
+- The arm and the payload of a unit variant are `{}`, because they have no record.
+- The body of a declared field is a set, because it names the properties of `data`.
+- The operand of `match` must be a field without a set, or nothing, because `match` needs a record and every other selection gives a value that is not one. Each such operand still parses.
+- `match foo { ... }` is stored as the field `foo` with a nested selection, because the field `foo` applies its own structure, such as a list, around the arms.
+- The planner has a step for a selection on the current record and a nested plan for a selection on another record, because only a field or a variant can reach another record.
+- A `loadable` reports an unused parameter and a `field` does not, for the reason in anonymous-fields.md.
 
 ## Open questions
 
-1. Can an entrypoint fix some arguments, as in `entrypoint(termNumber: TermNumber) Root.neighbor(termNumber, Neighbor.Predecessor)`? A plain `entrypoint Root.neighbor` keeps taking every argument in either case.
-   - (a) No. An application wraps the function: `(termNumber) => load(null, termNumber, predecessor)`. Nothing changes.
-   - (b) Yes. `EntrypointDeclaration` gains a parameter list and an argument list. Two literals for one field then need two entrypoint files and two overloads in `iso.ts`, and the SWC and Babel plugins must compute from the literal which file to import.
-   - Recommendation: (a) for now. No code in the repository needs (b), and it can be added later without a change to `loadable`.
-2. Is `loadable as Some { name }` an error?
-   - (a) Yes. `some: loadable { as Some { name } }` already covers the case and returns `{ Some: { name } | null }`. This doc is written this way.
-   - (b) No. It returns `{ name } | null` directly, with the default alias `Some`. `LoadableBody` gains a third variant, and `loadable` then combines with every kind of selection.
-   - Recommendation: (a). The selection set form makes (b) a second way to write the same request, at the cost of one more property access.
-3. Can a parameter reuse a name that is already in scope, as in `field Root.Page(id: FooId) { loadable(id: FooId) foo(id) }`?
-   - (a) No, it is an error. Two sibling loadables can still declare the same name. This doc is written this way.
-   - (b) Yes, and the inner parameter hides the outer one. The checks and the list of captured variables must then respect the nesting, and a person who reads the literal must look upward to learn which `id` an argument means.
-   - Recommendation: (a). Each name in a literal then has one meaning, and renaming the parameter is always possible.
-4. Is an unused parameter an error, as in `loadable(id: FooId) bar`?
-   - (a) Yes. This doc is written this way.
-   - (b) No. The generated function then requires an argument that has no effect.
-   - Recommendation: (a). A field may leave a parameter unused in its literal because its function also receives `parameters`. Nothing else can read a loadable's parameter.
-5. Is `loadable` reserved as a field name?
-   - (a) No, as `as` and `match` are not. This doc is written this way. A field `loadable` that has `to` can then be declared, but `loadable { name }` never selects it. `x: loadable { name }` selects `name` on the current record, without an error if the current record has a `name`.
-   - (b) Yes. `field User.loadable` is an error at the declaration: "A field cannot be named `loadable`." This adds one `ValidationError` variant and one check in `selectable_declaration_errors`. The rest of this doc stays the same.
-   - Recommendation: (b). The selection set form creates a problem that `as` and `match` do not have, and (b) reports it where the name is chosen.
-6. Does a selection under `loadable` count toward the rule that a field may not need its own value on the same record?
-   - (a) No. This doc is written this way. `Results` can select `nextPage: loadable(next: Cursor) Results(next, first)`.
-   - (b) Yes. The rule compares fields and ignores arguments, so it would reject that selection, although each call is finite.
-   - Recommendation: (a). The rule exists because construction would not end, and construction under `loadable` starts only at a call.
-7. What does a call do after the parent's cleanup ran?
-   - (a) It constructs as before. The record and the captured values are plain values that the function holds. This doc is written this way.
-   - (b) It throws. The runtime must then keep a mutable flag that each loadable function shares with its plan's cleanup.
-   - Recommendation: (a). The caller owns each call, and (b) adds shared mutable state to the runtime for a mistake that has no effect on another construction.
-8. Should `@isograph/react` have a hook that holds the pair of a call?
-   - (a) Not in this work. The component uses `useState` for the pair and `useEffect` for its cleanup, as `App.tsx` does for a page. This doc is written this way. Each component that holds a pair repeats those two lines.
-   - (b) Yes. The fun fact change then also designs and tests a hook.
-   - Recommendation: (a). [react-api.md](../react-api.md) already designs `useImperativeReference` for this pattern, and pagination brings `createRequests`, which has the pending, failed and retry states. A third hook would overlap both.
+1. Are `as`, `match` and `loadable` reserved as names of fields?
+   - (a) Yes. The declaration of such a field is an error, and a selection that starts with one of the words is always the keyword.
+   - (b) No. `match { ... }` in a set is then the field `match` or a `match` on the current record, and the parser must choose one by a rule that the user has to know.
+   - Recommendation: (a).
+2. Can a parameter reuse a name that is in scope, as in `field Root.Page(id: FooId) { loadable(id: FooId) foo(id) }`?
+   - (a) No, it is an error.
+   - (b) Yes, and the inner parameter hides the outer one. A reader must then look upward to learn which `id` an argument means.
+   - Recommendation: (a). Each name in a literal has one meaning, and a rename is always possible. TypeScript allows (b), and so does `loadable` in a field that another file declares, because each field has its own scope.
+3. Does each `loadable` return a pair, also when the call constructs nothing, as the outer call of `loadable(x: X) loadable(y: Y) foo(x, y)`?
+   - (a) Yes.
+   - (b) No, the outer call returns the inner function directly. The type of a call then depends on what stands after the keyword, and `loadable { loadable foo }` still returns a pair.
+   - Recommendation: (a).
+4. Does hover on a `loadable` in a field name its generated plan files?
+   - (a) No. Hover shows the type.
+   - (b) Yes, as a list. The compiler must then record for each step which literal it comes from, in every plan of the project, and an edit of an unrelated selection changes the answer.
+   - Recommendation: (a). The hash at the top level is a name that the user meets in an import error. The user never meets the name of a plan file.
+5. Does `@isograph/react` get a hook that holds the pair of a call?
+   - (a) Not in this work. The fun fact uses `useState` for the pair and `useEffect` for its cleanup, as `App.tsx` does for a page.
+   - (b) Yes. Change 3 then also designs and tests a hook.
+   - Recommendation: (a). [react-api.md](../react-api.md) designs `useImperativeReference` for this pattern, and pagination brings `createRequests`.
+
+## Steps
+
+Each step is one PR. The steps of [anonymous-fields.md](anonymous-fields.md) land first.
+
+1. Change 1: every selection has its value in a step, and a record plan names positions instead of holding readers. It changes generated record plans and nothing that a user sees. It depends on `returnData` and on steps 1 and 3 of anonymous-fields.md.
+2. Change 2: any selection can stand after `=>`, after `as V` and after `match`, and `as` and `match` are reserved. It changes behavior and depends on step 1. The user can write `Some => name` and `result: match { ... }`, and `match` on a value that is not an enum says why.
+3. Change 3: `loadable` stands in a selection, and the presidents demo shows a fun fact on a click. It adds behavior and depends on step 2. The user can load any selection later, with parameters.
+4. Pagination uses `loadable`. It gets its own design. `data.termsAfter` above has the type of the `load` parameter of `createRequests` in #1194, and nothing in this doc has to change for it.

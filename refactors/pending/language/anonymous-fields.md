@@ -63,7 +63,7 @@ This doc covers the top level. [loadable.md](loadable.md) covers `loadable` in a
 ```text
 item      := [alias ':'] selection
 selection := field [type arguments] [arguments] [set]
-           | 'as' Variant set
+           | 'as' Variant selection
            | set
            | 'match' [selection] '{' arms '}'
            | 'loadable' [type parameters] [parameters] selection
@@ -78,13 +78,13 @@ One rule gives the value of each selection:
 
 - The value of a field is what the field gives its reader. With a set, the field applies its own structure to the object of the set.
 - The value of a set is an object with one property for each item.
-- The value of `as V { ... }` is the object of the set on the payload, or null.
+- The value of `as V S` is the value of `S` on the payload, or null.
 - The value of `match S { arms }` is a tagged union with the value of the arm.
 - The value of `loadable<T>(p) S` is `<T>(p) => ItemCleanupPair<the value of S>`.
 
 A selection has a default name if it starts with a field or a variant: a field gives its own name, `as Some` gives `Some`, and `match foo` and `loadable foo` give `foo`. A set and `match { ... }` have none, so they need an alias inside a selection set.
 
-This doc implements the grammar at the top level for every selection that i2 parses in a selection set. [aliased-selection-set.md](aliased-selection-set.md) adds the set as an item. [loadable.md](loadable.md) adds `loadable` in a selection, `match` on any operand, and any selection after `=>`. `as Variant` takes a set, as today. `match` without an operand parses only after `=>`, as today, so `loadable Option<Term> match { ... }` is an error in this doc, and loadable.md allows it.
+This doc implements the grammar at the top level for every selection that i2 parses in a selection set. [aliased-selection-set.md](aliased-selection-set.md) adds the set as an item. [loadable.md](loadable.md) adds `loadable` in a selection, `match` on any operand, and any selection after `=>` and after `as Variant`. Until then, `as Variant` takes a set and `match` without an operand parses only after `=>`, as today.
 
 The record type stands in one place for every form, directly after the parameters. A `.` joins it to a field, and any other selection follows it:
 
@@ -897,6 +897,20 @@ The formatter keeps a loadable without braces on the line of the backticks and g
             _ => Group::Block,
         }
     }
+```
+
+Today a keyword puts a space before a parenthesis, so the formatter would print `loadable (id: FooId)`:
+
+```rust
+// from crates/isograph_parser/src/layout.rs, before
+        (Open(_), _) | (_, Close | Open(Group::Inline)) => Gap::Inline(""),
+```
+
+```rust
+// from crates/isograph_parser/src/layout.rs, after
+        (Open(_), _) | (_, Close | Open(Group::Inline)) | (Spaced, Open(Group::Compact)) => {
+            Gap::Inline("")
+        }
 ```
 
 ### Whose variables are in scope
