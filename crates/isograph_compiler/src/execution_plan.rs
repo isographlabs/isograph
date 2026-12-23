@@ -993,6 +993,7 @@ fn push_passed_variables<TProfile: CompilationProfile>(
     for_each_selection(
         selection_set,
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut |selection, alias, parents, parameters| {
             let Ok(names) = field_argument_names(db, client, selection.name) else {
                 return;
@@ -2356,6 +2357,61 @@ mod tests {
                     .wrap_vec()
             );
         }
+    }
+
+    #[test]
+    fn a_loadable_captures_the_variables_in_its_braces() {
+        let literal = "loadable(size: Number) Page(size)";
+        let db = page_db(
+            format!(
+                "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.posts(after: Number, size: Number)`) \
+                 iso(`field Root.Page(size: Number) {{ later: loadable(after: Number) user {{ posts(after, size), more: loadable(next: Number) posts(next, size) }} }}`) \
+                 iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        let later = loadable_step(plan.reference());
+        assert_eq!(later.captured, PlanVariable(0).wrap_vec());
+        let user = nested_record_plan(db.reference(), CLIENT, later.plan.clone())
+            .clone_err()
+            .expect("the fixture's record plan derives");
+        let set = nested_under(
+            db.reference(),
+            step(user.steps.reference(), key("Root", "user")),
+        );
+        assert_eq!(
+            fields_and_arguments(set.steps.reference()),
+            (
+                key("User", "posts"),
+                [1, 0]
+                    .map(|index| ArgumentValue::Variable(PlanVariable(index)))
+                    .to_vec()
+            )
+                .wrap_vec()
+        );
+        assert_eq!(
+            loadable_step(set.steps.reference()).captured,
+            PlanVariable(0).wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_loadable_captures_the_variables_in_the_arms_of_its_match() {
+        let literal = "loadable(size: Number) Page(size)";
+        let db = page_db(
+            format!(
+                "iso(`entity User`) iso(`field Root.user to Option<User>`) iso(`field User.posts(size: Number)`) \
+                 iso(`field Root.Page(size: Number) {{ loadable match user {{ Some => {{ posts(size) }}, None => {{}} }} }}`) \
+                 iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        assert_eq!(
+            loadable_step(plan.reference()).captured,
+            PlanVariable(0).wrap_vec()
+        );
     }
 
     #[test]

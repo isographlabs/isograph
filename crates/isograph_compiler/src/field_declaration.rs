@@ -944,13 +944,28 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         selection.item.reference(),
     )?;
     let mut captured = IndexSet::new();
-    selection.arguments.iter().for_each(|argument| {
-        for_each_variable(argument, &mut Vec::new(), &mut |name, _| {
+    let mut capture = |argument: &ArgumentValue<_>, parameters: &[VariableName]| {
+        for_each_variable(argument, &mut Vec::new(), &mut |name: &VariableName, _| {
             if !parameters.contains(name) {
                 captured.insert(name.dereference());
             }
         });
-    });
+    };
+    selection
+        .arguments
+        .iter()
+        .for_each(|argument| capture(argument, parameters.as_slice()));
+    if let Some(Ok(body)) = selection.selection_set.as_ref() {
+        for_each_selection_in_body(
+            body,
+            &mut Vec::new(),
+            &mut parameters.clone(),
+            &mut |selection, _, _, parameters| {
+                let arguments = selection.arguments.iter();
+                arguments.for_each(|argument| capture(argument, parameters));
+            },
+        );
+    }
     ReaderLoadable {
         parameters,
         parameter_types,
@@ -993,11 +1008,13 @@ pub(crate) fn for_each_variable<TVariable>(
 }
 
 /// `visit` receives each field that `selection_set` selects at any depth, its
-/// alias, the steps to the set that contains it, after those that `parents`
-/// already holds, and the parameters of the `loadable` in front of it.
+/// alias, the steps to the set that contains it, and the parameters of each
+/// `loadable` in front of it or around it. The steps come after those that
+/// `parents` already holds, and the parameters after those in `parameters`.
 pub(crate) fn for_each_selection<'a>(
     selection_set: &'a ReaderSelectionSet<VariableName>,
     parents: &mut Vec<SelectionStep>,
+    parameters: &mut Vec<VariableName>,
     visit: &mut impl FnMut(
         &'a ReaderSelection<VariableName>,
         SelectionName,
@@ -1007,7 +1024,7 @@ pub(crate) fn for_each_selection<'a>(
 ) {
     selection_set.0.iter().for_each(|(alias, item)| {
         let step = SelectionStep::Alias(alias.dereference());
-        let (selection, parameters) = match item {
+        let (selection, own_parameters) = match item {
             ReaderSelectionItem::SelectionSet(set)
             | ReaderSelectionItem::Variant(ReaderVariant {
                 selection_set:
@@ -1017,7 +1034,7 @@ pub(crate) fn for_each_selection<'a>(
                 ..
             }) => {
                 parents.push(step);
-                for_each_selection(set, parents, visit);
+                for_each_selection(set, parents, parameters, visit);
                 parents.pop();
                 return;
             }
@@ -1027,18 +1044,22 @@ pub(crate) fn for_each_selection<'a>(
                 loadable.parameters.as_slice(),
             ),
         };
+        let enclosing = parameters.len();
+        parameters.extend_from_slice(own_parameters);
         visit(selection, alias.dereference(), parents, parameters);
         if let Some(Ok(body)) = selection.selection_set.as_ref() {
             parents.push(step);
-            for_each_selection_in_body(body, parents, visit);
+            for_each_selection_in_body(body, parents, parameters, visit);
             parents.pop();
         }
+        parameters.truncate(enclosing);
     });
 }
 
 fn for_each_selection_in_body<'a>(
     body: &'a NestedSelectionSet<VariableName>,
     parents: &mut Vec<SelectionStep>,
+    parameters: &mut Vec<VariableName>,
     visit: &mut impl FnMut(
         &'a ReaderSelection<VariableName>,
         SelectionName,
@@ -1048,12 +1069,12 @@ fn for_each_selection_in_body<'a>(
 ) {
     match body {
         ReaderBody::Fields(fields) => {
-            for_each_selection(fields.selections.reference(), parents, visit);
+            for_each_selection(fields.selections.reference(), parents, parameters, visit);
         }
         ReaderBody::Match(matched) => matched.arms.iter().for_each(|(variant, payload)| {
             if let Some(body) = payload {
                 parents.push(SelectionStep::Arm(variant.dereference()));
-                for_each_selection_in_body(body, parents, visit);
+                for_each_selection_in_body(body, parents, parameters, visit);
                 parents.pop();
             }
         }),

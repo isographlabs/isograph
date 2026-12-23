@@ -180,8 +180,8 @@ fn parsed_selection<'a>(
                 variant.selection_set.as_ref().ok()?.item.reference()
             }
             SelectionItem::SelectionSet(set) => set,
-            SelectionItem::Loadable(_) => return None,
-            SelectionItem::Field(field) => {
+            item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
+                let field = item.selected_field()?;
                 let body = field.selection_set.as_ref()?.as_ref().ok()?;
                 fields_in_body(body.item.reference(), &mut parents)?
             }
@@ -446,12 +446,22 @@ mod tests {
 
     #[test]
     fn a_growing_argument_under_a_loadable_is_at_the_variable_of_the_field() {
-        let contents = "iso(`field Root.walk<T>(value: T) { loadable(next: T) walk<Array<T>>([next, value]) }`)";
-        let db = db_with(&[("src/a.ts", contents)]);
-        assert_eq!(
-            spans_in(db.reference(), "src/a.ts"),
-            span_of(contents, "value", 1).wrap_vec()
-        );
+        for selection in [
+            "walk<Array<T>>([next, value])",
+            "root { walk<Array<T>>([next, value]) }",
+        ] {
+            let contents =
+                format!("iso(`field Root.walk<T>(value: T) {{ loadable(next: T) {selection} }}`)");
+            let db = db_with(&[
+                ("src/a.ts", contents.as_str()),
+                ("src/root.ts", "iso(`field Root.root to Root`)"),
+            ]);
+            assert_eq!(
+                spans_in(db.reference(), "src/a.ts"),
+                span_of(contents.as_str(), "value", 1).wrap_vec(),
+                "{selection}"
+            );
+        }
     }
 
     #[test]

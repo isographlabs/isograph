@@ -1344,6 +1344,10 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
                 loadable name
                 later: loadable friend
                 loadable(size: Number) photo(size)
+                withBraces: loadable friend {
+                    name
+                    loadable(size: Number) photo(size)
+                }
             }
         `)(read);
         export const Box = iso(`struct Box<T> { value: T }`);
@@ -1356,7 +1360,7 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
     for (path, expected) in [
         (
             "User/fields/Page/param_type.ts",
-            "readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__no_selection_set>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;",
+            "readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__no_selection_set>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;readonlywithBraces:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<{readonlyname:User__name__output_type;readonlyphoto:(size:number,)=>ItemCleanupPair<User__photo__output_type>;}>>>;",
         ),
         (
             "Box/fields/Pair/param_type.ts",

@@ -915,6 +915,10 @@ mod validation_tests {
             ),
             ("loadable(n: Number)", [].as_slice()),
             (
+                "loadable(n: Number) home { terms(n), named(\"a\", count) }",
+                [].as_slice(),
+            ),
+            (
                 "loadable(n: Number) terms(n), later: loadable(n: String) named(n, count)",
                 [].as_slice(),
             ),
@@ -928,7 +932,7 @@ mod validation_tests {
                 contents.as_str(),
                 &[(
                     "src/terms.ts",
-                    "iso(`field Root.terms(size: Number)`) iso(`field Root.named(name: String, size: Number)`)",
+                    "iso(`field Root.terms(size: Number)`) iso(`field Root.named(name: String, size: Number)`) iso(`field Root.home to Root`)",
                 )],
             )
             .into_iter()

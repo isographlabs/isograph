@@ -1954,6 +1954,60 @@ describe('executeLoadable', () => {
       ]);
     });
 
+    test('with a selection set, each call constructs its own record, and its cleanup disposes the fields and then the request', async () => {
+      let requests = 0;
+      const user: NestedPlan = {
+        steps: [
+          {
+            kind: 'ConstructDisposableField',
+            field: disposable('user', () => {
+              requests++;
+              return promised('user', Promise.resolve(`record ${requests}`))();
+            }),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: () => ({
+              steps: [
+                {
+                  kind: 'ConstructDisposableOpaqueField',
+                  field: disposableOpaque('name', ({ self }) => self),
+                  args: [],
+                  data: null,
+                },
+              ],
+              selectionSets: [readFields([select('name', 0)])],
+            }),
+          },
+        ],
+        selectionSets: [readFields([select('value', 0)])],
+      };
+      const [later] = executeLoadable(
+        [
+          {
+            kind: 'Loadable',
+            plan: () => user,
+            captured: [],
+          },
+        ],
+        [],
+        null,
+      );
+      const [first, disposeFirst] = (later as Later)();
+      const [second] = (later as Later)();
+      expect(await (first as PromiseWrapper<unknown>).promise).toEqual({
+        name: 'record 1',
+      });
+      expect(await (second as PromiseWrapper<unknown>).promise).toEqual({
+        name: 'record 2',
+      });
+      disposeFirst();
+      expect(log.filter((line) => line.startsWith('dispose'))).toEqual([
+        'dispose name',
+        'dispose user',
+      ]);
+    });
+
     test('a field that loads itself runs its plan again for each call', () => {
       const results: NestedPlan = {
         steps: [
