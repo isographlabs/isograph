@@ -9,6 +9,7 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{Initialize, Request as _, SemanticTokensRefresh};
 use prelude::Postfix;
+use serde::Deserialize;
 
 use crate::lsp_frame::{Frame, ReadMessageError};
 
@@ -164,19 +165,18 @@ fn to_daemon(state: &mut ProxyState, frame: Frame) -> ProxyEffect {
 }
 
 fn editor_initialize(params: serde_json::Value) -> EditorInitialize {
-    let semantic_tokens_refresh =
-        match serde_json::from_value::<lsp_types::InitializeParams>(params.clone())
-            .ok()
-            .and_then(|params| {
-                params
-                    .capabilities
-                    .workspace?
-                    .semantic_tokens?
-                    .refresh_support
-            }) {
-            Some(true) => SemanticTokensRefreshSupport::Supported,
-            Some(false) | None => SemanticTokensRefreshSupport::Unsupported,
-        };
+    let semantic_tokens_refresh = match lsp_types::InitializeParams::deserialize(params.reference())
+        .ok()
+        .and_then(|params| {
+            params
+                .capabilities
+                .workspace?
+                .semantic_tokens?
+                .refresh_support
+        }) {
+        Some(true) => SemanticTokensRefreshSupport::Supported,
+        Some(false) | None => SemanticTokensRefreshSupport::Unsupported,
+    };
     EditorInitialize {
         params,
         semantic_tokens_refresh,
@@ -194,25 +194,25 @@ fn record_notification(state: &mut ProxyState, notification: &Notification) {
             };
         }
         DidOpenTextDocument::METHOD => {
-            if let Ok(params) = serde_json::from_value::<lsp_types::DidOpenTextDocumentParams>(
-                notification.params.clone(),
-            ) {
+            if let Ok(params) =
+                lsp_types::DidOpenTextDocumentParams::deserialize(notification.params.reference())
+            {
                 state
                     .documents
                     .insert(params.text_document.uri.clone(), params.text_document);
             }
         }
         DidChangeTextDocument::METHOD => {
-            if let Ok(params) = serde_json::from_value::<lsp_types::DidChangeTextDocumentParams>(
-                notification.params.clone(),
-            ) {
+            if let Ok(params) =
+                lsp_types::DidChangeTextDocumentParams::deserialize(notification.params.reference())
+            {
                 record_change(state, params);
             }
         }
         DidCloseTextDocument::METHOD => {
-            if let Ok(params) = serde_json::from_value::<lsp_types::DidCloseTextDocumentParams>(
-                notification.params.clone(),
-            ) {
+            if let Ok(params) =
+                lsp_types::DidCloseTextDocumentParams::deserialize(notification.params.reference())
+            {
                 state.documents.remove(params.text_document.uri.reference());
             }
         }
@@ -260,9 +260,9 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
         Message::Notification(notification)
             if notification.method == PublishDiagnostics::METHOD =>
         {
-            if let Ok(params) = serde_json::from_value::<lsp_types::PublishDiagnosticsParams>(
-                notification.params.clone(),
-            ) {
+            if let Ok(params) =
+                lsp_types::PublishDiagnosticsParams::deserialize(notification.params.reference())
+            {
                 if params.diagnostics.is_empty() {
                     state.diagnosed.remove(params.uri.reference());
                 } else {
