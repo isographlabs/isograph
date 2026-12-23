@@ -16,14 +16,14 @@ import {
   zoom as President__zoom__resolver,
 } from '../../../data-layer/fields';
 import Name__record_plan__11a01b0949fd2786 from '../../Name/record_plans/11a01b0949fd2786';
-import President__record_plan__8498e0db37537d18 from './8498e0db37537d18';
+import President__record_plan__ea0584c2dd65aed3 from './ea0584c2dd65aed3';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'Loadable',
-      plan: President__record_plan__8498e0db37537d18,
+      plan: President__record_plan__ea0584c2dd65aed3,
       captured: [],
     },
     {
@@ -65,7 +65,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: [
         {
-          alias: 'funFact' as SelectionName,
+          alias: 'facts' as SelectionName,
           valueIndex: 0,
         },
       ],

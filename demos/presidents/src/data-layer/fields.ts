@@ -24,6 +24,7 @@ import { favorite } from '../storage';
 import {
   type FakeConnection,
   type FakePresident,
+  fetchBirthplace,
   fetchConnection,
   fetchDisposable,
   fetchFunFact,
@@ -169,6 +170,22 @@ export const funFact = iso(`
   const subject = `President(${self.name}).funFact`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchFunFact(self.id);
+  return [
+    wrapper,
+    function cleanup() {
+      log('destroying', subject);
+      cancel();
+    },
+  ];
+});
+
+export const birthplace = iso(`
+  field President.birthplace @disposable
+  "Each construction sends its own request."
+`)(({ self }) => {
+  const subject = `President(${self.name}).birthplace`;
+  log('constructing', subject);
+  const [wrapper, cancel] = fetchBirthplace(self.id);
   return [
     wrapper,
     function cleanup() {

@@ -526,6 +526,54 @@ export function fetchFunFact(id: PresidentId) {
   });
 }
 
+export function fetchBirthplace(id: PresidentId) {
+  const url = `/birthplace?${new URLSearchParams({ id })}`;
+  return request(url, () => {
+    const birthplace = birthplaces.get(id);
+    if (birthplace == null) throw new Error(`No birthplace for ${id}.`);
+    return birthplace;
+  });
+}
+
+const birthplaces: ReadonlyMap<string, string> = new Map([
+  ['George Washington', 'Westmoreland County, Virginia'],
+  ['John Adams', 'Braintree, Massachusetts'],
+  ['Thomas Jefferson', 'Shadwell, Virginia'],
+  ['James Madison', 'Port Conway, Virginia'],
+  ['James Monroe', 'Westmoreland County, Virginia'],
+  ['John Quincy Adams', 'Braintree, Massachusetts'],
+  ['Andrew Jackson', 'the Waxhaws, on the border of the Carolinas'],
+  ['Martin Van Buren', 'Kinderhook, New York'],
+  ['William Henry Harrison', 'Charles City County, Virginia'],
+  ['John Tyler', 'Charles City County, Virginia'],
+  ['James K. Polk', 'Pineville, North Carolina'],
+  ['Zachary Taylor', 'Orange County, Virginia'],
+  ['Millard Fillmore', 'Cayuga County, New York'],
+  ['Franklin Pierce', 'Hillsborough, New Hampshire'],
+  ['James Buchanan', 'Cove Gap, Pennsylvania'],
+  ['Abraham Lincoln', 'Hodgenville, Kentucky'],
+  ['Andrew Johnson', 'Raleigh, North Carolina'],
+  ['Ulysses S. Grant', 'Point Pleasant, Ohio'],
+  ['Rutherford B. Hayes', 'Delaware, Ohio'],
+  ['James A. Garfield', 'Moreland Hills, Ohio'],
+  ['Chester A. Arthur', 'Fairfield, Vermont'],
+  ['Grover Cleveland', 'Caldwell, New Jersey'],
+  ['Benjamin Harrison', 'North Bend, Ohio'],
+  ['William McKinley', 'Niles, Ohio'],
+  ['Theodore Roosevelt', 'New York City'],
+  ['William Howard Taft', 'Cincinnati, Ohio'],
+  ['Woodrow Wilson', 'Staunton, Virginia'],
+  ['Warren G. Harding', 'Blooming Grove, Ohio'],
+  ['Calvin Coolidge', 'Plymouth Notch, Vermont'],
+  ['Herbert Hoover', 'West Branch, Iowa'],
+  ['Franklin D. Roosevelt', 'Hyde Park, New York'],
+  ['Harry S. Truman', 'Lamar, Missouri'],
+  ['Dwight D. Eisenhower', 'Denison, Texas'],
+  ['John F. Kennedy', 'Brookline, Massachusetts'],
+  ['Lyndon B. Johnson', 'Stonewall, Texas'],
+  ['Richard Nixon', 'Yorba Linda, California'],
+]);
+
 const funFacts: ReadonlyMap<string, string> = new Map([
   [
     'George Washington',

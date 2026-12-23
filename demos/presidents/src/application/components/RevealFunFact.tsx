@@ -2,24 +2,27 @@ import {
   UNASSIGNED_STATE,
   useUpdatableDisposableClearableState,
 } from '@isograph/react-disposable-state';
-import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 import { ErrorBoundary } from './ErrorBoundary';
 
 export const RevealFunFact = iso(`
   field President.RevealFunFact
-  "The request starts at the click."
+  "Both requests start at the click."
   {
-    loadable funFact
+    facts: loadable {
+      funFact
+      birthplace
+    }
   }
 `)(({ data, self }) => {
   log('constructing', `President(${self.name}).RevealFunFact`);
   return function RevealFunFactComponent() {
     const { state, setState, clearState } =
-      useUpdatableDisposableClearableState<PromiseWrapper<string>>();
-    const load = () => setState(data.funFact());
+      useUpdatableDisposableClearableState<ReturnType<typeof data.facts>[0]>();
+    const load = () => setState(data.facts());
     return (
       <div className="fun-fact">
         {state === UNASSIGNED_STATE ? (
@@ -46,7 +49,12 @@ export const RevealFunFact = iso(`
               )}
             >
               <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-                <LoadedFunFact wrapper={state} />
+                <ReadPromiseWrapper wrapper={state.funFact}>
+                  {(funFact) => <p>{funFact}</p>}
+                </ReadPromiseWrapper>
+                <ReadPromiseWrapper wrapper={state.birthplace}>
+                  {(birthplace) => <p>Born in {birthplace}.</p>}
+                </ReadPromiseWrapper>
               </Suspense>
             </ErrorBoundary>
             <button type="button" className="step" onClick={clearState}>
@@ -58,11 +66,3 @@ export const RevealFunFact = iso(`
     );
   };
 });
-
-function LoadedFunFact({
-  wrapper,
-}: {
-  readonly wrapper: PromiseWrapper<string>;
-}) {
-  return <p>{readPromise(wrapper)}</p>;
-}
