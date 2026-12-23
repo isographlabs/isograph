@@ -121,9 +121,27 @@ fn a_variant_with_two_definitions_is_not_checked_against_the_second() {
 
 #[test]
 fn text_that_cannot_be_a_part_of_a_type_does_not_hide_a_mistake_at_a_use() {
-    let text = "iso(`enum E { On 5 }`) iso(`field String.e(value: E)`) \
-                iso(`field String.page { e(E.On(1)) }`)";
-    assert_eq!(mistakes(text), ["5", "E.On(1)"]);
+    for (text, expected) in [
+        (
+            "iso(`enum E { On 5 }`) iso(`field String.e(value: E)`) \
+             iso(`field String.page { e(E.On(1)) }`)",
+            ["5", "E.On(1)"],
+        ),
+        (
+            "iso(`struct R { a: Number b: Number }`) iso(`field String.e(value: R)`) \
+             iso(`field String.page { e(R { a: true }) }`)",
+            ["b", "true"],
+        ),
+    ] {
+        assert_eq!(mistakes(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn a_type_is_not_known_when_the_text_after_it_did_not_parse() {
+    let text = "iso(`struct R { a: Number extra }`) iso(`field String.r(value: R)`) \
+                iso(`field String.page { r(R { a: \"text\" }) }`)";
+    assert_eq!(mistakes(text), ["extra"]);
 }
 
 #[test]
