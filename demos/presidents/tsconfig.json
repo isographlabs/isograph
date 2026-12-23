@@ -19,6 +19,12 @@
         "../../libs/isograph-disposable-types/src/index.ts"
       ],
       "@isograph/react": ["../../libs/isograph-react/src/index.ts"],
+      "@isograph/react-disposable-state": [
+        "../../libs/isograph-react-disposable-state/src/index.ts"
+      ],
+      "@isograph/reference-counted-pointer": [
+        "../../libs/isograph-reference-counted-pointer/src/index.ts"
+      ],
       "@isograph/runtime": ["../../libs/isograph-runtime/src/index.ts"]
     }
   },

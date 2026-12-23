@@ -2,6 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { describe, expect, test, vi } from 'vitest';
 import {
   getPromiseState,
+  mapPromiseWrapper,
   transpose,
   wrapPromise,
   wrapResolvedValue,
@@ -115,6 +116,26 @@ describe('transpose', () => {
     await transposed.promise;
     expect(innerCleanup).toHaveBeenCalledTimes(1);
   });
+});
+
+test('mapError maps the error of a pending and of a rejected wrapper', async () => {
+  const wrapper = wrapPromise(Promise.reject('offline'));
+  const map = () =>
+    mapPromiseWrapper(
+      wrapper,
+      () => {},
+      (error) => ({ error }),
+    );
+  const failure = { kind: 'Err', error: { error: 'offline' } };
+
+  const pending = map();
+  expect(pending.result).toBeNull();
+  await expect(pending.promise).rejects.toEqual(failure.error);
+  expect(pending.result).toEqual(failure);
+
+  const rejected = map();
+  expect(rejected.result).toEqual(failure);
+  await expect(rejected.promise).rejects.toEqual(failure.error);
 });
 
 describe('wrapPromise', () => {
