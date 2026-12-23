@@ -71,13 +71,13 @@ function compileTag(t, path, file) {
       return;
     }
     switch (literal.kind) {
-      case 'entrypoint':
+      case 'loadable':
         compileImportStatement(
           t,
           path,
           literal.parentObjectEntityName,
           literal.selectableName,
-          'entrypoint',
+          'loadable',
           file,
         );
         break;
@@ -106,7 +106,7 @@ function compileTag(t, path, file) {
 const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
 const operationRegex =
-  /^\s*(?:(entrypoint)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?/;
+  /^\s*(?:(loadable)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?/;
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
@@ -114,7 +114,7 @@ const operationRegex =
  *   | { kind: 'entity' }
  *   | { kind: 'declaration', keyword: 'struct' | 'enum' }
  *   | { kind: 'field' }
- *   | { kind: 'entrypoint', parentObjectEntityName: string,
+ *   | { kind: 'loadable', parentObjectEntityName: string,
  *       selectableName: string }
  * }
  **/
@@ -162,7 +162,7 @@ function parseIsoLiteral(path) {
     (args) => args?.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [],
   );
   return {
-    kind: 'entrypoint',
+    kind: 'loadable',
     parentObjectEntityName: operation[2],
     selectableName: [operation[4], ...names].join('$'),
   };
@@ -180,7 +180,7 @@ function compileImportStatement(t, path, type, field, artifactType, file) {
   const { config, filename, imports } = file;
   if (filename == null) {
     throw path.buildCodeFrameError(
-      'The Isograph Babel plugin needs a filename to import an entrypoint.',
+      'The Isograph Babel plugin needs a filename to import a loadable.',
     );
   }
   const folder = pathModule.dirname(filename);
@@ -191,7 +191,7 @@ function compileImportStatement(t, path, type, field, artifactType, file) {
   );
 
   const fileToArtifactDir = pathModule.relative(folder, artifactDirectory);
-  const artifactDirToArtifact = `/__isograph/${type}/entrypoints/${field}/${artifactType}.ts`;
+  const artifactDirToArtifact = `/__isograph/${type}/loadables/${field}/${artifactType}.ts`;
   let fileToArtifact = pathModule.join(
     fileToArtifactDir,
     artifactDirToArtifact,

@@ -372,7 +372,7 @@ fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
         "iso(`field String.x<T>(a: T<>, b: Missing<5>)`)",
         "iso(`field Missing<>.x`)",
         "iso(`field String.x to Array<Missing<>>`)",
-        "iso(`entrypoint Missing<>.x`)",
+        "iso(`loadable Missing<>.x`)",
     ] {
         let db = db_with_fixture(source);
         assert_eq!(

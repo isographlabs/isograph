@@ -166,7 +166,7 @@ fn completion_items<TProfile: CompilationProfile>(
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
-        | IsographResolutionNode::EntrypointDeclaration(_)
+        | IsographResolutionNode::LoadableDeclaration(_)
         | IsographResolutionNode::SelectableDeclaration(_)
         | IsographResolutionNode::Description(_)
         | IsographResolutionNode::EntityNameWrapper(_)

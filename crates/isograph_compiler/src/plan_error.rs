@@ -320,7 +320,7 @@ mod tests {
             .collect()
     }
 
-    const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`entrypoint Query.Page`)";
+    const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`loadable Query.Page`)";
 
     #[test]
     fn an_undeclared_variable_is_in_the_file_of_the_field_that_uses_it() {
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn a_self_selection_is_at_the_name_of_the_selection() {
-        let contents = "iso(`entity Query`) iso(`field Query.Page { Second }`) iso(`field Query.Second { Second }`) iso(`entrypoint Query.Page`)";
+        let contents = "iso(`entity Query`) iso(`field Query.Page { Second }`) iso(`field Query.Second { Second }`) iso(`loadable Query.Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -396,8 +396,8 @@ mod tests {
     #[test]
     fn an_incomplete_directive_does_not_hide_a_self_selection() {
         for contents in [
-            "iso(`field String.page { page @ }`) iso(`entrypoint String.page`)",
-            "iso(`field String.page { page }`) iso(`entrypoint String.page @`)",
+            "iso(`field String.page { page @ }`) iso(`loadable String.page`)",
+            "iso(`field String.page { page }`) iso(`loadable String.page @`)",
         ] {
             let db = db_with(&[("src/a.ts", contents)]);
             let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn an_argument_count_error_is_reported_once_by_validation() {
-        let contents = "iso(`entity Query`) iso(`field Query.name`) iso(`field Query.Page { name(1) }`) iso(`entrypoint Query.Page`)";
+        let contents = "iso(`entity Query`) iso(`field Query.name`) iso(`field Query.Page { name(1) }`) iso(`loadable Query.Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert!(matches!(
             plan_errors(db.reference(), CLIENT).as_slice(),

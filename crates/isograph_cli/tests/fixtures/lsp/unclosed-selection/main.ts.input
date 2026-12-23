@@ -1,9 +1,9 @@
 export const length = iso(`field String.length`)(measure);
 export const view = iso(`field String.view { length`)(read);
-iso(`entrypoint String.view`);
+iso(`loadable String.view`);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":45}}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":23}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":21}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
-{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const length = iso(`field String.length`)(measure);\nexport const view = iso(`field String.view { length }`)(read);\niso(`entrypoint String.view`);\n"}]}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const length = iso(`field String.length`)(measure);\nexport const view = iso(`field String.view { length }`)(read);\niso(`loadable String.view`);\n"}]}}
 {"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}

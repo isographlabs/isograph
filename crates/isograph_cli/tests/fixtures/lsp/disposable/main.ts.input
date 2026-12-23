@@ -3,9 +3,9 @@ export const ticker = iso(`
   "The price changes once per second."
 `)(subscribe);
 export const price = iso(`field Number.price @disposable { ticker }`)(render);
-iso(`entrypoint Number.price`)(1);
+iso(`loadable Number.price`)(1);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":33}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":59}}}
-{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":23}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":21}}}
 {"jsonrpc":"2.0","id":4,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}

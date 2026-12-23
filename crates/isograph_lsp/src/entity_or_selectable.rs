@@ -39,7 +39,7 @@ pub(crate) fn schema_declaration_name(node: &IsographResolutionNode<'_>) -> Opti
             SelectableNameWrapperParent::SelectableDeclaration(field) => {
                 field.inner.name.location.wrap_some()
             }
-            SelectableNameWrapperParent::EntrypointDeclaration(_) => None,
+            SelectableNameWrapperParent::LoadableDeclaration(_) => None,
         },
         IsographResolutionNode::ValueKeyNameWrapper(name) => match name.parent.reference() {
             ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
@@ -123,7 +123,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
-        | IsographResolutionNode::EntrypointDeclaration(_)
+        | IsographResolutionNode::LoadableDeclaration(_)
         | IsographResolutionNode::SelectableDeclaration(_)
         | IsographResolutionNode::Description(_)
         | IsographResolutionNode::UnparsedChunkItems(_)

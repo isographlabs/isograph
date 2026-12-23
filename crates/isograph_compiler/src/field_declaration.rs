@@ -223,7 +223,7 @@ pub struct ReaderMatch<V, A = Vec<IsoType>> {
     pub arms: BTreeMap<VariantName, Option<NestedSelectionSet<V, A>>>,
 }
 
-/// A position in the arguments of the entrypoint whose plan holds the
+/// A position in the arguments of the loadable whose plan holds the
 /// variable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PlanVariable(pub usize);
@@ -902,7 +902,7 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_selection_set_has_an_empty_reader_selection_set() {
-        let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`entrypoint Query.Page`)";
+        let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`loadable Query.Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "Page")),

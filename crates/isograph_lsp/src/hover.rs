@@ -8,8 +8,8 @@ use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileOffset,
     FileSpan, IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
-    document_language, entity_named, entrypoint_hover, field_header, field_target,
-    field_type_parameters, field_value_parameters, member_type, parse_error_in, selection_hover,
+    document_language, entity_named, field_header, field_target, field_type_parameters,
+    field_value_parameters, loadable_hover, member_type, parse_error_in, selection_hover,
     target_detail_of_declaration, variable_for_path, variant_signature,
     variant_signature_of_declaration,
 };
@@ -145,7 +145,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
-        | IsographResolutionNode::EntrypointDeclaration(_)
+        | IsographResolutionNode::LoadableDeclaration(_)
         | IsographResolutionNode::SelectableDeclaration(_)
         | IsographResolutionNode::Description(_)
         | IsographResolutionNode::UnparsedChunkItems(_)
@@ -212,8 +212,8 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
 ) -> Option<String> {
     let field = match name.parent.reference() {
         SelectableNameWrapperParent::SelectableDeclaration(declaration) => declaration.inner,
-        SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) => {
-            let (selectable, details) = entrypoint_hover(db, client, entrypoint.inner)?;
+        SelectableNameWrapperParent::LoadableDeclaration(loadable) => {
+            let (selectable, details) = loadable_hover(db, client, loadable.inner)?;
             return field_hover_markdown(db, client, selectable, details).wrap_some();
         }
     };
@@ -546,10 +546,10 @@ mod tests {
     }
 
     #[test]
-    fn one_line_entrypoint_is_index_zero_from_the_first_to_the_last_interior_byte() {
-        let contents = "iso(`entrypoint Query.HomeRoute`)";
+    fn one_line_loadable_is_index_zero_from_the_first_to_the_last_interior_byte() {
+        let contents = "iso(`loadable Query.HomeRoute`)";
         let (db, path) = db_with(contents);
-        let interior = "entrypoint Query.HomeRoute";
+        let interior = "loadable Query.HomeRoute";
         let start = column_of(contents, interior);
         let last = interior.len() as u32 - 1;
         assert_eq!(
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn iso_and_both_backticks_are_outside_the_literal() {
-        let contents = "iso(`entrypoint Query.HomeRoute`)";
+        let contents = "iso(`loadable Query.HomeRoute`)";
         let (db, path) = db_with(contents);
         let opening = column_of(contents, "`");
         let closing = contents
@@ -580,22 +580,18 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_entrypoint_has_parse_errors() {
-        let contents = "iso(`entrypoint`)";
+    fn incomplete_loadable_has_parse_errors() {
+        let contents = "iso(`loadable`)";
         let (db, path) = db_with(contents);
-        let (_, parsed, _) = ast_at_lsp_position(
-            &db,
-            client(),
-            path,
-            at(0, column_of(contents, "entrypoint")),
-        )
-        .expect("the interior is inside the literal");
+        let (_, parsed, _) =
+            ast_at_lsp_position(&db, client(), path, at(0, column_of(contents, "loadable")))
+                .expect("the interior is inside the literal");
         assert!(!parsed.errors.is_empty());
     }
 
     #[test]
     fn multiline_literal_is_found_on_its_interior_line() {
-        let (db, path) = db_with("iso(`\nentrypoint Query.HomeRoute\n`)");
+        let (db, path) = db_with("iso(`\nloadable Query.HomeRoute\n`)");
         assert_eq!(
             literal_at(&db, path, at(1, 0)),
             (index(path, 0), Span::new(1, 2)).wrap_some()
@@ -606,7 +602,7 @@ mod tests {
 
     #[test]
     fn two_literals_on_one_line_are_index_zero_and_one() {
-        let contents = "iso(`field Pet.fullName { id }`) iso(`entrypoint Query.HomeRoute`)";
+        let contents = "iso(`field Pet.fullName { id }`) iso(`loadable Query.HomeRoute`)";
         let (db, path) = db_with(contents);
         assert_eq!(
             literal_at(&db, path, at(0, column_of(contents, "field")))
@@ -614,7 +610,7 @@ mod tests {
             index(path, 0).wrap_some()
         );
         assert_eq!(
-            literal_at(&db, path, at(0, column_of(contents, "entrypoint")))
+            literal_at(&db, path, at(0, column_of(contents, "loadable")))
                 .map(|(literal_id, _)| literal_id),
             index(path, 1).wrap_some()
         );
@@ -626,9 +622,9 @@ mod tests {
 
     #[test]
     fn a_prepended_line_moves_the_literal_to_the_next_line() {
-        let contents = "iso(`entrypoint Query.HomeRoute`)";
+        let contents = "iso(`loadable Query.HomeRoute`)";
         let (mut db, path) = db_with(contents);
-        let character = column_of(contents, "entrypoint");
+        let character = column_of(contents, "loadable");
         let before = literal_at(&db, path, at(0, character));
         db.insert_disk_file(path, SOURCE_FILE, "const x = 1;\n".to_owned() + contents);
         assert_eq!(literal_at(&db, path, at(1, character)), before);
@@ -637,13 +633,13 @@ mod tests {
 
     #[test]
     fn lengthening_an_earlier_line_keeps_the_literal_at_the_position() {
-        let (mut db, path) = db_with("const x = 1;\niso(`entrypoint Query.HomeRoute`)");
+        let (mut db, path) = db_with("const x = 1;\niso(`loadable Query.HomeRoute`)");
         let before = literal_at(&db, path, at(1, 5));
         assert_eq!(before, (index(path, 0), Span::new(0, 1)).wrap_some());
         db.insert_disk_file(
             path,
             SOURCE_FILE,
-            "const x = 1; const y = 2;\niso(`entrypoint Query.HomeRoute`)".to_owned(),
+            "const x = 1; const y = 2;\niso(`loadable Query.HomeRoute`)".to_owned(),
         );
         assert_eq!(literal_at(&db, path, at(1, 5)), before);
     }
@@ -659,7 +655,7 @@ mod tests {
                 source_file: isograph_compiler::IncludeFile::Skip,
             },
             isograph_compiler::DocumentLanguage::Markdown,
-            "Prose iso(`entrypoint Query.B`)\n\n```ts\niso(`entrypoint Query.A`)\n```\n\nMore iso(`entrypoint Query.C`)\n"
+            "Prose iso(`loadable Query.B`)\n\n```ts\niso(`loadable Query.A`)\n```\n\nMore iso(`loadable Query.C`)\n"
                 .to_owned(),
         );
         let id_at = |position| literal_at(&db, path, position).map(|(literal_id, _)| literal_id);
@@ -671,12 +667,12 @@ mod tests {
 
     #[test]
     fn a_buffer_names_its_literal_for_its_client_and_disk_for_another() {
-        let (mut db, path) = db_with("iso(`entrypoint Query.Disk`)");
+        let (mut db, path) = db_with("iso(`loadable Query.Disk`)");
         db.set_editor_buffer(
             client(),
             path,
             SOURCE_FILE,
-            "iso(`entrypoint Query.Buffer`)".to_owned(),
+            "iso(`loadable Query.Buffer`)".to_owned(),
         );
         let position = at(0, "iso(`".len() as u32);
         let text_for = |client: ClientId| {
@@ -688,8 +684,8 @@ mod tests {
                 .iso_literal_text
                 .clone()
         };
-        assert_eq!(text_for(client()), "entrypoint Query.Buffer");
-        assert_eq!(text_for(ClientId(2)), "entrypoint Query.Disk");
+        assert_eq!(text_for(client()), "loadable Query.Buffer");
+        assert_eq!(text_for(ClientId(2)), "loadable Query.Disk");
     }
 
     #[test]
@@ -760,7 +756,7 @@ mod tests {
 
     #[test]
     fn hover_outside_the_literal_is_none() {
-        let contents = "iso(`entrypoint Query.HomeRoute`)";
+        let contents = "iso(`loadable Query.HomeRoute`)";
         let (db, path) = db_with(contents);
         let closing = contents
             .rfind('`')

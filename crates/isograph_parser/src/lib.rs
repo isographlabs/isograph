@@ -62,8 +62,8 @@ pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError, p
 pub use parse_iso_literal::{
     Description, DescriptionParent, DescriptionPath, EntityBody, EntityDeclaration,
     EntityDeclarationPath, EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath,
-    EntrypointDeclaration, EntrypointDeclarationPath, IsoLiteralItem, IsoLiteralParse,
-    IsoLiteralParsePath, MissingBody, ParsedIsoLiteral, SelectableDeclaration,
+    IsoLiteralItem, IsoLiteralParse, IsoLiteralParsePath, LoadableDeclaration,
+    LoadableDeclarationPath, MissingBody, ParsedIsoLiteral, SelectableDeclaration,
     SelectableDeclarationPath, SelectableNameWrapper, SelectableNameWrapperParent,
     SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal, resolve_offset,
 };

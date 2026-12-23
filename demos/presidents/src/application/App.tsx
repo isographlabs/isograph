@@ -25,13 +25,13 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`entrypoint Root.GalleryPage`)(null, route.number);
+      return iso(`loadable Root.GalleryPage`)(null, route.number);
     case 'Lineage':
-      return iso(`entrypoint Root.LineagePage`)(null, route.number);
+      return iso(`loadable Root.LineagePage`)(null, route.number);
     case 'MountRushmore':
-      return iso(`entrypoint Root.MountRushmorePage`)(null);
+      return iso(`loadable Root.MountRushmorePage`)(null);
     case 'Favorites':
-      return iso(`entrypoint Root.FavoritesPage`)(null, favoriteIds());
+      return iso(`loadable Root.FavoritesPage`)(null, favoriteIds());
   }
 }
 
@@ -125,7 +125,7 @@ export function App() {
   useEffect(() => disposeStorage, []);
 
   // When the next route replaces this one, the cleanup destroys every field
-  // that this route's entrypoint constructed and cancels each request still
+  // that this route's loadable constructed and cancels each request still
   // in flight.
   useEffect(() => cleanup, [cleanup]);
 

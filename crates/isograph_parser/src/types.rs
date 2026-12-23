@@ -9,8 +9,8 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
-    EntityDeclarationPath, EntityNameWrapper, EntrypointDeclarationPath, Expectation, Found,
-    IsographResolutionNode, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
+    EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
+    IsographSemanticToken, LoadableDeclarationPath, NonBracketToken, NonBracketTokenKind,
     SelectableDeclarationPath, Slot, UnparsedChunkItems, ValueKeyNameWrapper,
     VariableDeclarationPath, parse_name_colon, require_interned_identifier,
 };
@@ -117,7 +117,7 @@ pub struct VariantNameWrapper(pub VariantName);
 pub enum TypeAnnotationParent<'a> {
     FieldParent(SelectableDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
-    EntrypointDeclaration(EntrypointDeclarationPath<'a>),
+    LoadableDeclaration(LoadableDeclarationPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
@@ -131,7 +131,7 @@ pub enum TypeAnnotationParent<'a> {
 pub enum TypeArgumentListParent<'a> {
     TypeAnnotation(PathLink<'a, TypeAnnotationPath<'a>>),
     Selection(crate::SelectionPath<'a>),
-    EntrypointDeclaration(EntrypointDeclarationPath<'a>),
+    LoadableDeclaration(LoadableDeclarationPath<'a>),
 }
 
 #[derive(Debug)]

@@ -4,7 +4,7 @@ export const Card = iso(`
     selected: book(id) { title }
   }
 `)(renderCard);
-iso(`entrypoint Catalog.Card`)(null, 7);
+iso(`loadable Catalog.Card`)(null, 7);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/card.tsx"},"position":{"line":3,"character":14}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/card.tsx"},"position":{"line":3,"character":14}}}

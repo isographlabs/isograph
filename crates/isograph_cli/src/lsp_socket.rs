@@ -1059,7 +1059,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn semantic_tokens_full_of_an_interned_file_starts_with_entrypoint() {
+    async fn semantic_tokens_full_of_an_interned_file_starts_with_loadable() {
         let (port, mut event_rx) = listen_and_reply().await;
         notify_and_await(
             port,
@@ -1067,7 +1067,7 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/Home.ts"),
                 presence: Presence::Present(
-                    "export const Home = iso(`entrypoint Query.HomeRoute`)".to_owned(),
+                    "export const Home = iso(`loadable Query.HomeRoute`)".to_owned(),
                 ),
             })),
         )
@@ -1095,7 +1095,7 @@ mod tests {
             lsp_type(tokens.data[0]),
             lsp_types::SemanticTokenType::KEYWORD
         );
-        assert_eq!(tokens.data[0].length, 10);
+        assert_eq!(tokens.data[0].length, 8);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1353,7 +1353,7 @@ mod tests {
                     DiskFileChanged {
                         path: PathBuf::from("/tmp/proj/src/Home.ts"),
                         presence: Presence::Present(
-                            "export const Home = iso(`entrypoint Query.HomeRoute`)".to_owned(),
+                            "export const Home = iso(`loadable Query.HomeRoute`)".to_owned(),
                         ),
                     },
                 )))

@@ -277,10 +277,10 @@ mod tests {
     }
 
     #[test]
-    fn a_short_entrypoint_stays_inline() {
+    fn a_short_loadable_stays_inline() {
         assert_eq!(
-            formatted("entrypoint Option < Number > . map < String >"),
-            "entrypoint Option<Number>.map<String>"
+            formatted("loadable Option < Number > . map < String >"),
+            "loadable Option<Number>.map<String>"
         );
     }
 

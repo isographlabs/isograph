@@ -6,8 +6,8 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    ArgumentList, AstError, EntityDeclarationPath, EntrypointDeclarationPath, Expectation,
-    IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, SelectableDeclarationPath,
+    ArgumentList, AstError, EntityDeclarationPath, Expectation, IsographResolutionNode,
+    IsographSemanticToken, LoadableDeclarationPath, NonBracketTokenKind, SelectableDeclarationPath,
     SelectionPath, consume_argument_list,
 };
 
@@ -34,7 +34,7 @@ pub struct IsographDirectiveNameWrapper(pub common_lang_types::IsographDirective
 #[derive(Debug)]
 pub enum IsographFieldDirectiveListParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
-    EntrypointDeclaration(EntrypointDeclarationPath<'a>),
+    LoadableDeclaration(LoadableDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
     Selection(SelectionPath<'a>),
     VariantSelection(crate::VariantSelectionPath<'a>),

@@ -29,29 +29,29 @@ function transformWithPlugin(
 }
 
 describe('the swc_isograph_plugin wasm under @swc/core', () => {
-  test('an entrypoint becomes a hoisted import', async () => {
+  test('a loadable becomes a hoisted import', async () => {
     const { code } = await transformWithPlugin(
-      'export const a = iso(`entrypoint Query.HomeRoute`);',
+      'export const a = iso(`loadable Query.HomeRoute`);',
       { root_dir: rootDir, config: { source_files: ['src/**'] } },
     );
 
     expect(code).toBe(
       [
-        'import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
+        'import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
         'export const a = _Query__HomeRoute;',
         '',
       ].join('\n'),
     );
   });
 
-  test('a generic entrypoint imports the record arguments before the field arguments', async () => {
+  test('a generic loadable imports the record arguments before the field arguments', async () => {
     const { code } = await transformWithPlugin(
-      'const pair = iso(`entrypoint Array<Option<Number>>.pair<String>`);',
+      'const pair = iso(`loadable Array<Option<Number>>.pair<String>`);',
       { root_dir: rootDir, config: {} },
     );
 
     expect(code).toContain(
-      '/Array/entrypoints/pair$Option$Number$String/entrypoint.ts',
+      '/Array/loadables/pair$Option$Number$String/loadable.ts',
     );
   });
 
@@ -84,15 +84,15 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
     expect(code).toBe('export const Owner = void 0;\n');
   });
 
-  test('a called entrypoint stays a call of the import', async () => {
+  test('a called loadable stays a call of the import', async () => {
     const { code } = await transformWithPlugin(
-      'export const a = iso(`entrypoint Query.HomeRoute`)(record);',
+      'export const a = iso(`loadable Query.HomeRoute`)(record);',
       { root_dir: rootDir, config: {} },
     );
 
     expect(code).toBe(
       [
-        'import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
+        'import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
         'export const a = _Query__HomeRoute(record);',
         '',
       ].join('\n'),
@@ -123,7 +123,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
         config: {},
       }),
     ).rejects.toThrow(
-      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'.",
+      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'.",
     );
   });
 });

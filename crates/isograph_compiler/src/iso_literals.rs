@@ -82,9 +82,9 @@ pub enum StandaloneDeclarationError {
     #[error("A field needs a resolver. Declare it in an embedded iso call.")]
     Field,
     #[error(
-        "An entrypoint needs a host expression to expose its plan. Declare it in an embedded iso call."
+        "A loadable needs a host expression to expose its plan. Declare it in an embedded iso call."
     )]
-    Entrypoint,
+    Loadable,
 }
 
 pub fn standalone_declaration_error(text: &str) -> Option<WithSpan<StandaloneDeclarationError>> {
@@ -93,7 +93,7 @@ pub fn standalone_declaration_error(text: &str) -> Option<WithSpan<StandaloneDec
         DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
         DeclarationKeyword::Entity => StandaloneDeclarationError::Entity,
         DeclarationKeyword::Field => StandaloneDeclarationError::Field,
-        DeclarationKeyword::Entrypoint => StandaloneDeclarationError::Entrypoint,
+        DeclarationKeyword::Loadable => StandaloneDeclarationError::Loadable,
     };
     error.with_span(keyword.location).wrap_some()
 }

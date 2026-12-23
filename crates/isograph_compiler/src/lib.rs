@@ -45,9 +45,8 @@ pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, GrowingArgumentError, MatchProjection, NestedPlan, PlanReader,
     PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, SelfSelectionError, ToStep,
-    ValueIndex, VariantStep, composed_selection_set, declared_field, entrypoint_arguments,
-    entrypoint_execution_plan, growing_argument_check, nested_record_plan, plan_errors,
-    record_plan_keys,
+    ValueIndex, VariantStep, composed_selection_set, declared_field, growing_argument_check,
+    loadable_arguments, loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedFields,
@@ -77,20 +76,20 @@ pub use plan_error::{
 };
 use resolve_selection::fields_named;
 pub use resolve_selection::{
-    EntrypointKey, ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,
+    LoadableKey, ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,
     overlapping_field_definitions,
 };
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
     EntityKeyword, EntityMember, LiteralContextOf, MemberName, MemberType, Selectable,
     SelectableKind, declared_field_keys, embedded_entity_names, entity_definitions,
-    entity_literal_context, entity_named, entity_names, entrypoint_keys, member_definitions,
+    entity_literal_context, entity_named, entity_names, loadable_keys, member_definitions,
     member_type, named_type_head, selectable_definitions, selectable_kind, selectable_named,
     selectables_for_entity, selectables_for_record, variant_signature,
     variant_signature_of_declaration, variants_for_entity,
 };
 pub use selectable_for_path::{
-    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, entrypoint_hover,
+    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, loadable_hover,
     selectable_for_selectable_name_path, selectable_for_selection_path, selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;

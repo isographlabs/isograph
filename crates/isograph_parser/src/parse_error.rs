@@ -126,7 +126,7 @@ pub const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
     Expectation::Keyword("entity"),
     Expectation::Keyword("struct"),
     Expectation::Keyword("enum"),
-    Expectation::Keyword("entrypoint"),
+    Expectation::Keyword("loadable"),
     Expectation::Keyword("field"),
 ]);
 
@@ -173,7 +173,7 @@ mod tests {
     fn expectation_unit_variants_use_their_messages() {
         assert_eq!(
             DECLARATION_KEYWORD.to_string(),
-            "the keyword `entity`, the keyword `struct`, the keyword `enum`, the keyword `entrypoint`, or the keyword `field`",
+            "the keyword `entity`, the keyword `struct`, the keyword `enum`, the keyword `loadable`, or the keyword `field`",
         );
         assert_eq!(Expectation::Keyword("to").to_string(), "the keyword `to`",);
         assert_eq!(

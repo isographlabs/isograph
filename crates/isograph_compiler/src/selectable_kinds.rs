@@ -84,12 +84,12 @@ mod tests {
     }
 
     #[test]
-    fn an_entrypoint_lists_the_kind_of_the_selectable_it_names() {
+    fn a_loadable_lists_the_kind_of_the_selectable_it_names() {
         assert_eq!(
-            kinds("entrypoint Query.HomePage"),
+            kinds("loadable Query.HomePage"),
             (SelectableKind::Opaque, "HomePage").wrap_vec()
         );
-        assert_eq!(kinds("entrypoint Query.missing"), vec![]);
+        assert_eq!(kinds("loadable Query.missing"), vec![]);
     }
 
     #[test]

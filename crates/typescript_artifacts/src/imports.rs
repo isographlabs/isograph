@@ -15,9 +15,9 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, EXECUTION_PLAN, EntrypointArtifact, EntrypointFile, FieldArtifact,
-    ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, entrypoint_artifact_module, entrypoint_import_name, no_selection_set_name,
+    DISPOSABLE_TYPES, EXECUTION_PLAN, FieldArtifact, ITEM_CLEANUP_PAIR, LoadableArtifact,
+    LoadableFile, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
+    entity_alias, loadable_artifact_module, loadable_import_name, no_selection_set_name,
     output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
     record_plan_module_path, resolver_alias,
 };
@@ -73,8 +73,8 @@ pub(crate) enum ImportedName {
     NoSelectionSet(SelectableKey),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
-    ExecutionPlan(EntrypointFile),
-    Entrypoint(EntrypointFile),
+    ExecutionPlan(LoadableFile),
+    Loadable(LoadableFile),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
@@ -82,7 +82,7 @@ pub(crate) enum ImportedName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 #[strum(serialize_all = "camelCase")]
 pub(crate) enum RuntimeFunctionName {
-    ExecuteEntrypoint,
+    ExecuteLoadable,
     ReadFields,
     ReadMatch,
     SelectVariant,
@@ -146,8 +146,8 @@ impl LocalName {
                 Identifier::try_from(entity_alias(entity))
             }
             Self::Import(ImportedName::ExecutionPlan(_)) => Identifier::try_from(EXECUTION_PLAN),
-            Self::Import(ImportedName::Entrypoint(key)) => {
-                Identifier::try_from(entrypoint_import_name(key))
+            Self::Import(ImportedName::Loadable(key)) => {
+                Identifier::try_from(loadable_import_name(key))
             }
             Self::Import(ImportedName::RecordPlan(file)) => {
                 Identifier::try_from(record_plan_alias(file))
@@ -267,12 +267,12 @@ impl ModuleImports {
     }
 
     /// The identifier of the default export of the `execution_plan.ts` of
-    /// `entrypoint`.
+    /// `loadable`.
     pub(crate) fn execution_plan(
         &mut self,
-        entrypoint: EntrypointFile,
+        loadable: LoadableFile,
     ) -> Result<Expression, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::ExecutionPlan(entrypoint)))
+        self.identifier(LocalName::Import(ImportedName::ExecutionPlan(loadable)))
             .map(Expression::Identifier)
     }
 
@@ -314,12 +314,12 @@ impl ModuleImports {
     }
 
     /// `typeof <name>`, where `<name>` is the default export of the
-    /// `entrypoint.ts` of `entrypoint`, imported as a type.
-    pub(crate) fn entrypoint_type(
+    /// `loadable.ts` of `loadable`, imported as a type.
+    pub(crate) fn loadable_type(
         &mut self,
-        entrypoint: EntrypointFile,
+        loadable: LoadableFile,
     ) -> Result<TypeScriptType, IdentifierError> {
-        let name = self.identifier(LocalName::Import(ImportedName::Entrypoint(entrypoint)))?;
+        let name = self.identifier(LocalName::Import(ImportedName::Loadable(loadable)))?;
         TypeScriptType::typeof_query(name, Vec::new(), Vec::new()).wrap_ok()
     }
 
@@ -548,8 +548,8 @@ where
     let artifact = |key: SelectableKey, artifact: FieldArtifact| {
         relative_module(importer, artifact_module(key, artifact).as_str())
     };
-    let entrypoint_artifact = |key: EntrypointFile, artifact: EntrypointArtifact| {
-        relative_module(importer, entrypoint_artifact_module(key, artifact).as_str())
+    let loadable_artifact = |key: LoadableFile, artifact: LoadableArtifact| {
+        relative_module(importer, loadable_artifact_module(key, artifact).as_str())
     };
     let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
         from,
@@ -622,12 +622,12 @@ where
             ImportSpecifier::renamed(parameters_type_name(key).as_str(), local),
         ),
         ImportedName::ExecutionPlan(key) => ImportedBinding {
-            from: entrypoint_artifact(key, EntrypointArtifact::ExecutionPlan),
+            from: loadable_artifact(key, LoadableArtifact::ExecutionPlan),
             kind: ImportKind::Value,
             binding: Binding::Default(local),
         },
-        ImportedName::Entrypoint(key) => ImportedBinding {
-            from: entrypoint_artifact(key, EntrypointArtifact::Entrypoint),
+        ImportedName::Loadable(key) => ImportedBinding {
+            from: loadable_artifact(key, LoadableArtifact::Loadable),
             kind: ImportKind::Type,
             binding: Binding::Default(local),
         },

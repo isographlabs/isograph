@@ -37,7 +37,7 @@ use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
 use crate::resolve_selection::{
-    entrypoint_resolution, enum_variants, field_key, resolve_field_type, resolve_selection,
+    enum_variants, field_key, loadable_resolution, resolve_field_type, resolve_selection,
     resolve_variant, wildcard_payload,
 };
 use crate::schema::{
@@ -323,9 +323,9 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 )
                 .boxed()
         }
-        IsoLiteralItem::Entrypoint(declaration) => {
+        IsoLiteralItem::Loadable(declaration) => {
             let mut errors = Vec::new();
-            entrypoint_resolution(db, client, declaration, parse_errors, &mut |error| {
+            loadable_resolution(db, client, declaration, parse_errors, &mut |error| {
                 errors.push(error);
             });
             errors

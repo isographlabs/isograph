@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","result":[{"newText":"\n  field String.card\n","range":{"end":{"character":42,"line":0},"start":{"character":25,"line":0}}},{"newText":"loadable String.card","range":{"end":{"character":2,"line":4},"start":{"character":14,"line":2}}}]}
+{"id":2,"jsonrpc":"2.0","result":[{"newText":"\n  field String.card\n","range":{"end":{"character":42,"line":0},"start":{"character":25,"line":0}}},{"newText":"loadable String.card","range":{"end":{"character":2,"line":4},"start":{"character":14,"line":2}}}]}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":42,"line":0},"start":{"character":38,"line":0}},"uri":"file:///tmp/proj/src/view.tsx"}]}

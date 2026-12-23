@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn parse_errors_are_compiler_errors_with_the_same_spans() {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(path(), SOURCE_FILE, "iso(`entrypoint`)".to_owned());
+        db.insert_disk_file(path(), SOURCE_FILE, "iso(`loadable`)".to_owned());
         let parse_errors = iso_literal_parse_errors_in_file(db.reference(), CLIENT, path())
             .clone()
             .expect("the file has text");
@@ -193,7 +193,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`entrypoint Query.Missing`) iso(` `)".to_owned(),
+            "iso(`loadable Query.Missing`) iso(` `)".to_owned(),
         );
         let errors = errors(db.reference()).expect("the file has text");
         assert!(matches!(

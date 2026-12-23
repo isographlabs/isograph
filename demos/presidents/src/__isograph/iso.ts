@@ -24,10 +24,6 @@ import type { President__portraitUrl__param } from './President/fields/portraitU
 import type { President__zoom__param } from './President/fields/zoom/param_type';
 import type { Resignation__effectiveDate__param } from './Resignation/fields/effectiveDate/param_type';
 import type { Resignation__letterUrl__param } from './Resignation/fields/letterUrl/param_type';
-import type entrypoint_Root__FavoritesPage from './Root/entrypoints/FavoritesPage/entrypoint';
-import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
-import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
-import type entrypoint_Root__MountRushmorePage from './Root/entrypoints/MountRushmorePage/entrypoint';
 import type { Root__FavoritesPage__param } from './Root/fields/FavoritesPage/param_type';
 import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
@@ -36,6 +32,10 @@ import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__term__param } from './Root/fields/term/param_type';
 import type { Root__terms__param } from './Root/fields/terms/param_type';
+import type loadable_Root__FavoritesPage from './Root/loadables/FavoritesPage/loadable';
+import type loadable_Root__GalleryPage from './Root/loadables/GalleryPage/loadable';
+import type loadable_Root__LineagePage from './Root/loadables/LineagePage/loadable';
+import type loadable_Root__MountRushmorePage from './Root/loadables/MountRushmorePage/loadable';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 import type { Term__Card__param } from './Term/fields/Card/param_type';
 import type { Term__Lineage__param } from './Term/fields/Lineage/param_type';
@@ -59,20 +59,6 @@ type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entrypoint Root.FavoritesPage', T>,
-): typeof entrypoint_Root__FavoritesPage;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entrypoint Root.GalleryPage', T>,
-): typeof entrypoint_Root__GalleryPage;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entrypoint Root.LineagePage', T>,
-): typeof entrypoint_Root__LineagePage;
-export function iso<T>(
-  literal:
-    & T
-    & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
-): typeof entrypoint_Root__MountRushmorePage;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Assassination.assassin', T>,
 ): <
@@ -222,6 +208,18 @@ export function iso<T>(
 ): <F extends (input: Term__yearsInOffice__param) => ConstructedField<string>>(
   field: F,
 ) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'loadable Root.FavoritesPage', T>,
+): typeof loadable_Root__FavoritesPage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'loadable Root.GalleryPage', T>,
+): typeof loadable_Root__GalleryPage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'loadable Root.LineagePage', T>,
+): typeof loadable_Root__LineagePage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'loadable Root.MountRushmorePage', T>,
+): typeof loadable_Root__MountRushmorePage;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

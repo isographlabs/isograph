@@ -573,9 +573,9 @@ fn reference_parent<TProfile: CompilationProfile>(
     node: &Node<'_>,
 ) -> Option<SelectionParent> {
     if let Node::SelectableNameWrapper(field) = node
-        && let SelectableNameWrapperParent::EntrypointDeclaration(entry) = field.parent.reference()
+        && let SelectableNameWrapperParent::LoadableDeclaration(loadable) = field.parent.reference()
     {
-        return SelectionParent::of_entrypoint(db, client, entry.inner).wrap_some();
+        return SelectionParent::of_loadable(db, client, loadable.inner).wrap_some();
     }
     entity_for_selection_set_path(db, client, selection_slot(node)?.parent.reference()).ok()
 }

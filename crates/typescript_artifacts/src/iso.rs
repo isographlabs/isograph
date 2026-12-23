@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
 use iso_types::{EntityType, IsoType, type_arguments_text};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, EntityKeyword, EntrypointKey, HostLanguage,
-    IsographDb, SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys,
-    embedded_entity_names, entrypoint_keys, field_directive_set, field_header, field_target,
+    ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
+    LoadableKey, SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys,
+    embedded_entity_names, field_directive_set, field_header, field_target, loadable_keys,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -17,7 +17,7 @@ use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::entrypoint_file;
+use crate::names::loadable_file;
 use crate::{TypeScriptLiteralContext, printed};
 
 const ISO_TS: &str = "iso.ts";
@@ -81,11 +81,11 @@ where
                 .map(|overload| overloads.push(overload))
         })
         .map_err(Diagnostic::from)?;
-    entrypoint_keys(db, client)
+    loadable_keys(db, client)
         .checked()?
         .iter()
-        .try_for_each(|entrypoint| {
-            entrypoint_overload(db, client, entrypoint, &mut imports)
+        .try_for_each(|loadable| {
+            loadable_overload(db, client, loadable, &mut imports)
                 .map(|overload| overloads.push(overload))
         })?;
     let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
@@ -288,21 +288,21 @@ fn entity_overload(
     .wrap_ok()
 }
 
-fn entrypoint_overload<TProfile: CompilationProfile>(
+fn loadable_overload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: &EntrypointKey,
+    loadable: &LoadableKey,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Overload> {
-    let (file, own) = entrypoint_file(db, client, entrypoint)?;
+    let (file, own) = loadable_file(db, client, loadable)?;
     Overload {
         literal: format!(
-            "entrypoint {}.{}{}",
-            entrypoint.record,
-            entrypoint.field.selectable,
+            "loadable {}.{}{}",
+            loadable.record,
+            loadable.field.selectable,
             type_arguments_text(own)
         ),
-        returns: imports.entrypoint_type(file)?,
+        returns: imports.loadable_type(file)?,
     }
     .wrap_ok()
 }

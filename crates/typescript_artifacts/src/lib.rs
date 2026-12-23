@@ -1,11 +1,11 @@
 mod built_in;
-mod entrypoint;
 mod execution_plan;
 mod format;
 mod identifier;
 mod imports;
 mod iso;
 mod iso_type;
+mod loadable;
 mod module;
 mod names;
 mod output_type;
@@ -18,7 +18,7 @@ mod types;
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
-    entrypoint_keys, record_plan_keys,
+    loadable_keys, record_plan_keys,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -72,15 +72,12 @@ where
             .into_iter()
             .flatten()
         });
-    let entrypoints = entrypoint_keys(db, client)
-        .checked()?
-        .iter()
-        .flat_map(|key| {
-            [
-                execution_plan::execution_plan_artifact(db, client, key.clone()),
-                entrypoint::entrypoint_artifact(db, client, key.clone()),
-            ]
-        });
+    let loadables = loadable_keys(db, client).checked()?.iter().flat_map(|key| {
+        [
+            execution_plan::execution_plan_artifact(db, client, key.clone()),
+            loadable::loadable_artifact(db, client, key.clone()),
+        ]
+    });
     let record_plans = record_plan_keys(db, client)
         .clone_err()?
         .iter()
@@ -91,7 +88,7 @@ where
     ]
     .into_iter()
     .chain(fields)
-    .chain(entrypoints.chain(record_plans).map(ErrClone::clone_err))
+    .chain(loadables.chain(record_plans).map(ErrClone::clone_err))
     .chain(std::iter::once(tsconfig_artifact(db).clone_err()))
     .collect()
 }

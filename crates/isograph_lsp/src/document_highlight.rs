@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn every_char_of_a_name_is_that_names_token() {
-        let text = "entrypoint Query.HomeRoute";
+        let text = "loadable Query.HomeRoute";
         let name = span_of(text, "HomeRoute");
         (name.start..name.end).for_each(|offset| {
             assert_eq!(
@@ -78,14 +78,14 @@ mod tests {
 
     #[test]
     fn a_period_is_its_own_token() {
-        let text = "entrypoint Query.HomeRoute";
+        let text = "loadable Query.HomeRoute";
         let period = span_of(text, ".");
         assert_eq!(token_at(text, period.start as usize), period.wrap_some());
     }
 
     #[test]
     fn whitespace_has_no_token() {
-        let text = "entrypoint Query.HomeRoute";
+        let text = "loadable Query.HomeRoute";
         assert_eq!(token_at(text, span_of(text, " ").start as usize), None);
     }
 
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn a_cursor_past_the_last_token_has_no_token() {
-        let text = "entrypoint Query.A  ";
+        let text = "loadable Query.A  ";
         assert_eq!(token_at(text, text.len() - 1), None);
     }
 }

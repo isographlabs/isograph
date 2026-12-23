@@ -10,7 +10,7 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{IsoType, ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, NestedFields,
+    ArgumentValue, ClientId, CompilationProfile, IsographDb, LoadableKey, NestedFields,
     PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey,
     RecordPlanReader, SelectableKey, field_declaration_diagnostic, field_type_parameters,
 };
@@ -48,18 +48,18 @@ impl FieldArtifact {
     }
 }
 
-/// An artifact in the folder `{Type}/entrypoints/{name}` of an entrypoint.
+/// An artifact in the folder `{Type}/loadables/{name}` of a loadable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EntrypointArtifact {
-    Entrypoint,
+pub(crate) enum LoadableArtifact {
+    Loadable,
     ExecutionPlan,
 }
 
-impl EntrypointArtifact {
+impl LoadableArtifact {
     fn stem(self) -> &'static str {
         match self {
-            EntrypointArtifact::Entrypoint => "entrypoint",
-            EntrypointArtifact::ExecutionPlan => "execution_plan",
+            LoadableArtifact::Loadable => "loadable",
+            LoadableArtifact::ExecutionPlan => "execution_plan",
         }
     }
 }
@@ -125,24 +125,24 @@ pub(crate) fn resolver_alias(key: SelectableKey) -> String {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct EntrypointFile {
+pub(crate) struct LoadableFile {
     entity: EntityName,
     selectable: SelectableName,
     arguments: CanonicalTypeArguments,
 }
 
-pub(crate) fn entrypoint_file<'a, TProfile: CompilationProfile>(
+pub(crate) fn loadable_file<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: &'a EntrypointKey,
-) -> DiagnosticResult<(EntrypointFile, &'a [IsoType])> {
-    let parameters = field_type_parameters(db, client, entrypoint.field).clone_err()?;
-    let own = entrypoint
+    loadable: &'a LoadableKey,
+) -> DiagnosticResult<(LoadableFile, &'a [IsoType])> {
+    let parameters = field_type_parameters(db, client, loadable.field).clone_err()?;
+    let own = loadable
         .type_arguments
         .get(parameters.parent.len()..)
-        .ok_or_else(|| field_declaration_diagnostic(entrypoint.field))?;
+        .ok_or_else(|| field_declaration_diagnostic(loadable.field))?;
     let mut arguments = String::new();
-    entrypoint
+    loadable
         .record
         .arguments()
         .iter()
@@ -150,9 +150,9 @@ pub(crate) fn entrypoint_file<'a, TProfile: CompilationProfile>(
         .for_each(|argument| {
             push_type_argument(&mut arguments, argument);
         });
-    let file = EntrypointFile {
-        entity: entrypoint.record.name(),
-        selectable: entrypoint.field.selectable,
+    let file = LoadableFile {
+        entity: loadable.record.name(),
+        selectable: loadable.field.selectable,
         arguments: arguments.intern().to(),
     };
     (file, own).wrap_ok()
@@ -172,9 +172,9 @@ fn push_type_argument(text: &mut String, argument: &IsoType) {
     }
 }
 
-pub(crate) fn entrypoint_import_name(key: EntrypointFile) -> String {
+pub(crate) fn loadable_import_name(key: LoadableFile) -> String {
     format!(
-        "entrypoint_{}__{}{}",
+        "loadable_{}__{}{}",
         key.entity, key.selectable, key.arguments
     )
 }
@@ -400,20 +400,14 @@ pub(crate) fn artifact_module(key: SelectableKey, artifact: FieldArtifact) -> St
 }
 
 /// The path is relative to the artifact folder.
-pub(crate) fn entrypoint_artifact_path(
-    key: EntrypointFile,
-    artifact: EntrypointArtifact,
-) -> String {
-    format!("{}.ts", entrypoint_artifact_module(key, artifact))
+pub(crate) fn loadable_artifact_path(key: LoadableFile, artifact: LoadableArtifact) -> String {
+    format!("{}.ts", loadable_artifact_module(key, artifact))
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
-pub(crate) fn entrypoint_artifact_module(
-    key: EntrypointFile,
-    artifact: EntrypointArtifact,
-) -> String {
+pub(crate) fn loadable_artifact_module(key: LoadableFile, artifact: LoadableArtifact) -> String {
     format!(
-        "{}/entrypoints/{}{}/{}",
+        "{}/loadables/{}{}/{}",
         key.entity,
         key.selectable,
         key.arguments,

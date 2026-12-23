@@ -24,7 +24,7 @@ use thiserror::Error;
 
 static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"^(?:(?<entrypoint>entrypoint)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))",
+        r"^(?:(?<loadable>loadable)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))",
         r"([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*",
         r"([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?",
     ))
@@ -189,7 +189,7 @@ impl<'a> IsoLiteralPass<'a> {
     }
 }
 
-/// How an entrypoint literal refers to its artifact.
+/// How a loadable literal refers to its artifact.
 enum ArtifactReference {
     /// Hoisted default imports, one per artifact path.
     Import(Vec<IsographImport>),
@@ -199,7 +199,7 @@ enum ArtifactReference {
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
 enum IsographTransformError {
-    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'.")]
+    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'.")]
     InvalidIsoKeyword,
     #[error(
         "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
@@ -228,7 +228,7 @@ enum IsographTransformError {
     SubstitutionsNotAllowedInIsoFragments,
 
     #[error(
-        "Cannot compute the path from this file to the entrypoint artifact. root_dir and the file name must both be absolute."
+        "Cannot compute the path from this file to the loadable artifact. root_dir and the file name must both be absolute."
     )]
     ArtifactPathUnavailable,
 }
@@ -272,8 +272,9 @@ enum IsoLiteral {
     Declaration(Declaration),
     /// `field Type.name`: its call is replaced with the call's argument.
     Field,
-    /// `entrypoint Type.name`: replaced with a reference to its artifact. A call of it stays.
-    Entrypoint(EntrypointLiteral),
+    /// `loadable Type.name`: replaced with a reference to its artifact. A call
+    /// of it stays.
+    Loadable(LoadableLiteral),
 }
 
 #[derive(Debug, Clone)]
@@ -293,8 +294,8 @@ impl IsoLiteral {
             };
         }
         let capture_group = OPERATION_REGEX.captures(text)?;
-        match capture_group.name("entrypoint") {
-            Some(_) => IsoLiteral::Entrypoint(EntrypointLiteral {
+        match capture_group.name("loadable") {
+            Some(_) => IsoLiteral::Loadable(LoadableLiteral {
                 field_type: capture_group[2].to_string(),
                 field_name: [capture_group.get(3), capture_group.get(5)]
                     .into_iter()
@@ -314,12 +315,12 @@ impl IsoLiteral {
 }
 
 #[derive(Debug, Clone)]
-struct EntrypointLiteral {
+struct LoadableLiteral {
     pub field_type: String,
     pub field_name: String,
 }
 
-impl EntrypointLiteral {
+impl LoadableLiteral {
     fn build_require_expr_from_path(path: &str, unresolved_ctxt: SyntaxContext) -> Expr {
         Expr::Member(MemberExpr {
             span: DUMMY_SP,
@@ -366,7 +367,7 @@ impl EntrypointLiteral {
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
         let file_to_artifact = PathBuf::from(format!(
-            "{}/{}/entrypoints/{}/entrypoint.ts",
+            "{}/{}/loadables/{}/loadable.ts",
             file_to_artifact_dir.display(),
             self.field_type,
             self.field_name,
@@ -398,16 +399,16 @@ struct IsoLiteralCompilerVisitor<'a> {
 }
 
 impl IsoLiteralCompilerVisitor<'_> {
-    fn handle_valid_isograph_entrypoint_literal(
+    fn handle_valid_isograph_loadable_literal(
         &mut self,
-        iso_template_literal: EntrypointLiteral,
+        iso_template_literal: LoadableLiteral,
     ) -> Result<Expr, IsographTransformError> {
         let file_to_artifact =
             iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir)?;
 
         match &mut self.artifact_reference {
             ArtifactReference::Require(unresolved_ctxt) => {
-                EntrypointLiteral::build_require_expr_from_path(
+                LoadableLiteral::build_require_expr_from_path(
                     file_to_artifact.display().to_string().reference(),
                     unresolved_ctxt.dereference(),
                 )
@@ -466,9 +467,9 @@ impl IsoLiteralCompilerVisitor<'_> {
                     IsographTransformError::EntityLiteralNotCalledWithNoArguments.wrap_err()
                 }
             },
-            IsoLiteral::Entrypoint(iso_template_literal) => {
+            IsoLiteral::Loadable(iso_template_literal) => {
                 let reference =
-                    self.handle_valid_isograph_entrypoint_literal(iso_template_literal)?;
+                    self.handle_valid_isograph_loadable_literal(iso_template_literal)?;
                 replace_iso(reference).wrap_ok()
             }
             IsoLiteral::Field => match outer_call.map(|call| call.args.as_slice()) {

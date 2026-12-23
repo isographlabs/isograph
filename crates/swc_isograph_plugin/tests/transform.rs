@@ -167,23 +167,23 @@ fn a_pointer_literal_is_an_error() {
     let errors = transform_errors("export const p = iso(`pointer Query.p to Pet { id }`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
     );
 }
 
 #[test]
-fn an_entrypoint_in_a_module_becomes_a_hoisted_import() {
+fn a_loadable_in_a_module_becomes_a_hoisted_import() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
         r#"
 function test() {
-  const a = iso(`entrypoint Query.HomeRoute`);
+  const a = iso(`loadable Query.HomeRoute`);
 }
 "#,
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";
 
 function test() {
   const a = _Query__HomeRoute;
@@ -193,25 +193,25 @@ function test() {
 }
 
 #[test]
-fn an_entrypoint_in_a_script_becomes_a_require_call() {
+fn a_loadable_in_a_script_becomes_a_require_call() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
         SourceType::Script,
         r#"
 const { fragmentReference } = useLazyReference(
-  iso(`entrypoint Query.HomeRoute`),
+  iso(`loadable Query.HomeRoute`),
   {},
 );
 "#,
         r#"
-const { fragmentReference } = useLazyReference(require("../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts").default, {});
+const { fragmentReference } = useLazyReference(require("../../__isograph/Query/loadables/HomeRoute/loadable.ts").default, {});
 "#,
     );
 }
 
 #[test]
-fn an_entrypoint_inside_a_field_function_is_transformed() {
+fn a_loadable_inside_a_field_function_is_transformed() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
@@ -225,13 +225,13 @@ export const HomeRoute = iso(`
   }
 `)(function HomeRouteComponent({ data }) {
   const { fragmentReference } = useImperativeReference(
-    iso(`entrypoint Query.PetFavoritePhrase`),
+    iso(`loadable Query.PetFavoritePhrase`),
   );
   return "Render";
 });
 "#,
         r#"
-import _Query__PetFavoritePhrase from "../../__isograph/Query/entrypoints/PetFavoritePhrase/entrypoint.ts";
+import _Query__PetFavoritePhrase from "../../__isograph/Query/loadables/PetFavoritePhrase/loadable.ts";
 
 export const HomeRoute = function HomeRouteComponent({ data }) {
   const { fragmentReference } = useImperativeReference(_Query__PetFavoritePhrase);
@@ -242,17 +242,17 @@ export const HomeRoute = function HomeRouteComponent({ data }) {
 }
 
 #[test]
-fn two_literals_of_one_entrypoint_produce_one_import() {
+fn two_literals_of_one_loadable_produce_one_import() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
         r#"
-const a = iso(`entrypoint Query.HomeRoute`);
-const b = iso(`entrypoint Query.HomeRoute`);
+const a = iso(`loadable Query.HomeRoute`);
+const b = iso(`loadable Query.HomeRoute`);
 "#,
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";
 
 const a = _Query__HomeRoute;
 const b = _Query__HomeRoute;
@@ -269,9 +269,9 @@ fn the_artifact_is_under_the_output_directory() {
         .reference(),
         "/project/src/pages/Home.tsx",
         SourceType::Module,
-        "const a = iso(`entrypoint Query.HomeRoute`);",
+        "const a = iso(`loadable Query.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "../generated/__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "../generated/__isograph/Query/loadables/HomeRoute/loadable.ts";
 
 const a = _Query__HomeRoute;
 "#,
@@ -284,9 +284,9 @@ fn an_artifact_in_the_files_directory_gets_a_dot_slash_prefix() {
         no_output_directory().reference(),
         "/project/File.tsx",
         SourceType::Module,
-        "const a = iso(`entrypoint Query.HomeRoute`);",
+        "const a = iso(`loadable Query.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "./__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "./__isograph/Query/loadables/HomeRoute/loadable.ts";
 
 const a = _Query__HomeRoute;
 "#,
@@ -302,9 +302,9 @@ fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
         .reference(),
         "/project/File.tsx",
         SourceType::Module,
-        "const a = iso(`entrypoint Query.HomeRoute`);",
+        "const a = iso(`loadable Query.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "./src/generated/__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "./src/generated/__isograph/Query/loadables/HomeRoute/loadable.ts";
 
 const a = _Query__HomeRoute;
 "#,
@@ -367,15 +367,15 @@ fn an_entity_literal_that_is_not_called_with_no_arguments_is_an_error() {
 }
 
 #[test]
-fn a_called_entrypoint_in_a_module_stays_a_call_of_the_import() {
+fn a_called_loadable_in_a_module_stays_a_call_of_the_import() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
-        "const a = iso(`entrypoint Query.HomeRoute`)(record, iso(`entrypoint Query.Other`));",
+        "const a = iso(`loadable Query.HomeRoute`)(record, iso(`loadable Query.Other`));",
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
-import _Query__Other from "../../__isograph/Query/entrypoints/Other/entrypoint.ts";
+import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";
+import _Query__Other from "../../__isograph/Query/loadables/Other/loadable.ts";
 
 const a = _Query__HomeRoute(record, _Query__Other);
 "#,
@@ -383,14 +383,14 @@ const a = _Query__HomeRoute(record, _Query__Other);
 }
 
 #[test]
-fn a_called_entrypoint_in_a_script_stays_a_call_of_the_require() {
+fn a_called_loadable_in_a_script_stays_a_call_of_the_require() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
         SourceType::Script,
-        "const a = iso(`entrypoint Query.HomeRoute`)(record);",
+        "const a = iso(`loadable Query.HomeRoute`)(record);",
         r#"
-const a = require("../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts").default(record);
+const a = require("../../__isograph/Query/loadables/HomeRoute/loadable.ts").default(record);
 "#,
     );
 }
@@ -412,7 +412,7 @@ export const HomeRoute = iso(`
     );
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
     );
 }
 
@@ -421,7 +421,7 @@ fn an_unknown_keyword_before_field_text_is_an_error() {
     let errors = transform_errors("export const p = iso(`unknown fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
     );
 }
 
@@ -430,7 +430,7 @@ fn a_keyword_joined_to_the_type_is_an_error() {
     let errors = transform_errors("export const p = iso(`fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
     );
 }
 
@@ -473,14 +473,14 @@ fn a_substitution_is_an_error() {
 #[test]
 fn a_spread_template_is_not_a_literal_argument() {
     assert_eq!(
-        transform_errors("const a = iso(...`entrypoint Query.HomeRoute`);"),
+        transform_errors("const a = iso(...`loadable Query.HomeRoute`);"),
         ["Only template literals are allowed in iso fragments."]
     );
 }
 
 #[test]
 fn a_non_template_argument_is_an_error() {
-    let errors = transform_errors("const a = iso('entrypoint Query.HomeRoute');");
+    let errors = transform_errors("const a = iso('loadable Query.HomeRoute');");
     assert_eq!(
         errors,
         ["Only template literals are allowed in iso fragments."]
@@ -495,14 +495,11 @@ fn an_iso_call_without_arguments_is_an_error() {
 
 #[test]
 fn a_relative_file_name_cannot_reach_the_artifact() {
-    let errors = transform_errors_in(
-        "src/File.tsx",
-        "const a = iso(`entrypoint Query.HomeRoute`);",
-    );
+    let errors = transform_errors_in("src/File.tsx", "const a = iso(`loadable Query.HomeRoute`);");
     assert_eq!(
         errors,
         [
-            "Cannot compute the path from this file to the entrypoint artifact. root_dir and the file name must both be absolute."
+            "Cannot compute the path from this file to the loadable artifact. root_dir and the file name must both be absolute."
         ]
     );
 }

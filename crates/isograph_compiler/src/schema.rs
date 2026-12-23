@@ -24,11 +24,11 @@ use crate::declaration::{
 use crate::field_declaration::{
     field_declaration_diagnostic, field_target, target_detail_of_declaration,
 };
-use crate::resolve_selection::{entrypoint_resolution, selected_field};
+use crate::resolve_selection::{loadable_resolution, selected_field};
 use crate::validation::{SelectableKey, UnknownEntityError};
 use crate::{
-    ClientId, CompilationProfile, EntrypointKey, FileSpan, HostLanguage, IsoLiteralExtraction,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, NameProblem, fields_named,
+    ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, LoadableKey, NameProblem, fields_named,
     parsed_iso_literals_in_file, source_file_paths,
 };
 
@@ -445,25 +445,25 @@ impl<K: Ord> DeclarationKeys<K> {
 }
 
 #[memo]
-pub fn entrypoint_keys<TProfile: CompilationProfile>(
+pub fn loadable_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> DeclarationKeys<EntrypointKey> {
+) -> DeclarationKeys<LoadableKey> {
     DeclarationKeys::of(source_iso_literal_items(db, client).filter_map(|source| {
-        let IsoLiteralItem::Entrypoint(declaration) = source.item else {
+        let IsoLiteralItem::Loadable(declaration) = source.item else {
             return None;
         };
         let unparsed = || {
             Diagnostic::new(
                 format!(
-                    "The entrypoint for field `{}` did not parse.",
+                    "The loadable for field `{}` did not parse.",
                     declaration.name.item.0
                 ),
                 None,
             )
         };
         let mut problem = None;
-        entrypoint_resolution(
+        loadable_resolution(
             db,
             client,
             declaration,
@@ -917,9 +917,9 @@ mod tests {
 
     use super::{
         EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
-        entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
+        entity_definitions, loadable_keys, selectable_definitions, selectable_kind,
     };
-    use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, entrypoint, key};
+    use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, loadable};
 
     const KINDS: &str = "
         iso(`entity Query`) iso(`entity User`)
@@ -1115,7 +1115,7 @@ mod tests {
 
     #[test]
     fn the_keys_of_the_demo() {
-        let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
+        let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_LOADABLE)]);
         let entities = embedded_entity_names(db.reference(), CLIENT);
         for entity in ["Query", "President", "Int", "Name"] {
             assert!(
@@ -1130,25 +1130,25 @@ mod tests {
             assert!(fields.contains(field.reference()), "{field}");
         }
         assert_eq!(
-            entrypoint_keys(db.reference(), CLIENT)
+            loadable_keys(db.reference(), CLIENT)
                 .checked()
-                .expect("the fixture contains only resolved entrypoints"),
-            BTreeSet::from([entrypoint("Query", "HomePage")]).reference()
+                .expect("the fixture contains only resolved loadables"),
+            BTreeSet::from([loadable("Query", "HomePage")]).reference()
         );
     }
 
     #[test]
-    fn an_entrypoint_written_in_two_files_is_one_key() {
+    fn a_loadable_written_in_two_files_is_one_key() {
         let db = db_with(&[
             ("src/HomePage.tsx", DEMO),
-            ("src/App.tsx", DEMO_ENTRYPOINT),
-            ("src/Other.tsx", DEMO_ENTRYPOINT),
+            ("src/App.tsx", DEMO_LOADABLE),
+            ("src/Other.tsx", DEMO_LOADABLE),
         ]);
         assert_eq!(
-            entrypoint_keys(db.reference(), CLIENT)
+            loadable_keys(db.reference(), CLIENT)
                 .checked()
-                .expect("the fixture contains only resolved entrypoints"),
-            BTreeSet::from([entrypoint("Query", "HomePage")]).reference()
+                .expect("the fixture contains only resolved loadables"),
+            BTreeSet::from([loadable("Query", "HomePage")]).reference()
         );
     }
 
@@ -1193,9 +1193,9 @@ mod tests {
             &BTreeSet::new()
         );
         assert_eq!(
-            entrypoint_keys(db.reference(), CLIENT)
+            loadable_keys(db.reference(), CLIENT)
                 .checked()
-                .expect("the fixture contains only resolved entrypoints"),
+                .expect("the fixture contains only resolved loadables"),
             &BTreeSet::new()
         );
     }

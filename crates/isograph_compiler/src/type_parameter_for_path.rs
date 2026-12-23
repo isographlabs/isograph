@@ -78,7 +78,7 @@ fn parameter_in<'a>(
                 enclosing_field(selection.parent.parent.parent.reference()),
                 name,
             ),
-            TypeArgumentListParent::EntrypointDeclaration(_) => None,
+            TypeArgumentListParent::LoadableDeclaration(_) => None,
         },
         TypeAnnotationParent::Entity(value) => {
             field_type_parameter(field_of_value(value.parent.reference())?, name)
@@ -86,7 +86,7 @@ fn parameter_in<'a>(
         TypeAnnotationParent::Variant(value) => {
             field_type_parameter(field_of_value(value.parent.reference())?, name)
         }
-        TypeAnnotationParent::EntrypointDeclaration(_) => None,
+        TypeAnnotationParent::LoadableDeclaration(_) => None,
     }
 }
 
@@ -169,7 +169,7 @@ fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<&'a Selecta
                     enclosing_field(selection.parent.parent.parent.reference()).wrap_some()
                 }
                 IsographFieldDirectiveListParent::EntityDeclaration(_)
-                | IsographFieldDirectiveListParent::EntrypointDeclaration(_) => None,
+                | IsographFieldDirectiveListParent::LoadableDeclaration(_) => None,
             }
         }
     }

@@ -99,7 +99,7 @@ type Selection = {
   readonly valueIndex: number;
 };
 
-/** A variable index refers to the entrypoint's variables array. */
+/** A variable index refers to the loadable's variables array. */
 type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: number }
   | {
@@ -241,7 +241,7 @@ type DisposableOpaqueFieldFn<TInput> = (
  * that throws during construction prevents the caller from receiving the
  * cleanup for earlier steps. A cleanup that throws stops the reverse walk.
  */
-export function executeEntrypoint(
+export function executeLoadable(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,

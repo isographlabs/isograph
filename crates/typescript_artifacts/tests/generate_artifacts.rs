@@ -30,7 +30,7 @@ const FOUR_KINDS: &str = "
     export const c = iso(`field Query.c to Array<User>`)(() => null);
     export const d = iso(`field Query.d to User @disposable`)(() => null);
     export const Page = iso(`field Query.Page { a, b, c, d }`)(() => null);
-    iso(`entrypoint Query.Page`);
+    iso(`loadable Query.Page`);
 ";
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -202,36 +202,36 @@ fn a_source_file_is_imported_relative_to_each_artifact() {
 }
 
 #[test]
-fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_reads() {
+fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_reads() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const Query = iso(`entity Query`)<null>();
             export const User = iso(`entity User`)<null>();
             export const user = iso(`field Query.user to User`)(() => null);
-            iso(`entrypoint Query.user`);
+            iso(`loadable Query.user`);
         ",
     )]);
-    let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/user/entrypoint.ts");
+    let loadable = text_at(artifacts.as_slice(), "Query/loadables/user/loadable.ts");
     assert!(
-        entrypoint.contains(
+        loadable.contains(
             "import type { Query__user__no_selection_set } from '../../../Query/fields/user/output_type';"
         ),
-        "{entrypoint}"
+        "{loadable}"
     );
     assert!(
-        without_whitespace(entrypoint)
+        without_whitespace(loadable)
             .contains("asItemCleanupPair<ReturnType<typeofQuery__user__no_selection_set>>;"),
-        "{entrypoint}"
+        "{loadable}"
     );
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/user/execution_plan.ts",
+        "Query/loadables/user/execution_plan.ts",
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
 
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let page = text_at(artifacts.as_slice(), "Query/entrypoints/Page/entrypoint.ts");
+    let page = text_at(artifacts.as_slice(), "Query/loadables/Page/loadable.ts");
     assert!(
         without_whitespace(page).contains("asItemCleanupPair<Query__Page__output_type>;"),
         "{page}"
@@ -260,7 +260,7 @@ fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = without_whitespace(text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/Page/execution_plan.ts",
+        "Query/loadables/Page/execution_plan.ts",
     ));
     for step in [
         "kind:'ConstructOpaqueField',field:Query__a__resolver,",
@@ -333,7 +333,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/Page/execution_plan.ts",
+        "Query/loadables/Page/execution_plan.ts",
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
     assert!(plan.contains("nested: null"), "{plan}");
@@ -348,13 +348,13 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
             export const name = iso(`field User.name`)(() => null);
             export const Page = iso(`field Query.Page { user, name: user { name } }`)(() => null);
             export const Nested = iso(`field Query.Nested { user { name } }`)(() => null);
-            iso(`entrypoint Query.Page`);
-            iso(`entrypoint Query.Nested`);
+            iso(`loadable Query.Page`);
+            iso(`loadable Query.Nested`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/Page/execution_plan.ts",
+        "Query/loadables/Page/execution_plan.ts",
     );
     for expected in [
         "selectedWithoutSelectionSet: true",
@@ -365,7 +365,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
 
     let nested = text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/Nested/execution_plan.ts",
+        "Query/loadables/Nested/execution_plan.ts",
     );
     assert!(
         nested.contains("selectedWithoutSelectionSet: false"),
@@ -382,7 +382,7 @@ fn record_plan_paths(artifacts: &[(ArtifactPath, String)]) -> Vec<&str> {
 }
 
 #[test]
-fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file() {
+fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -392,8 +392,8 @@ fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file
             export const name = iso(`field User.name`)(() => null);
             export const A = iso(`field Query.A { user { name } }`)(() => null);
             export const B = iso(`field Query.B { user { name } }`)(() => null);
-            iso(`entrypoint Query.A`);
-            iso(`entrypoint Query.B`);
+            iso(`loadable Query.A`);
+            iso(`loadable Query.B`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -402,11 +402,11 @@ fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file
         "from '../../../{}'",
         record_plans[0].trim_end_matches(".ts")
     );
-    for entrypoint in [
-        "Query/entrypoints/A/execution_plan.ts",
-        "Query/entrypoints/B/execution_plan.ts",
+    for loadable in [
+        "Query/loadables/A/execution_plan.ts",
+        "Query/loadables/B/execution_plan.ts",
     ] {
-        let plan = text_at(artifacts.as_slice(), entrypoint);
+        let plan = text_at(artifacts.as_slice(), loadable);
         assert!(plan.contains(import.as_str()), "{import}\n{plan}");
     }
 }
@@ -418,12 +418,12 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         "
         iso(`enum Mode { Off }`);
         export const page = iso(`field Mode.page { hidden: as Off {} }`)(read);
-        iso(`entrypoint Mode.page`);
+        iso(`loadable Mode.page`);
     ",
     )]);
     let plan = without_whitespace(text_at(
         artifacts.as_slice(),
-        "Mode/entrypoints/page/execution_plan.ts",
+        "Mode/loadables/page/execution_plan.ts",
     ));
     assert!(
         plan.contains("import{selectVariant}from'@isograph/runtime'"),
@@ -471,8 +471,8 @@ fn option_plans_keep_distinct_payload_imports_for_the_same_empty_reader() {
         export const get = iso(`field String.get<T> to Option<T>`)(getRecord);
         export const a = iso(`field String.a { get<Number> { as Some {} } }`)(read);
         export const b = iso(`field String.b { get<String> { as Some {} } }`)(read);
-        iso(`entrypoint String.a`);
-        iso(`entrypoint String.b`);
+        iso(`loadable String.a`);
+        iso(`loadable String.b`);
     ",
     )]);
     let imports = artifacts
@@ -501,8 +501,8 @@ fn plans_importing_distinct_nested_targets_have_different_paths() {
             export const source = iso(`field String.source<T> to T`)(get);
             export const a = iso(`field Boolean.a { start { source<Number> {} } }`)(read);
             export const b = iso(`field Boolean.b { start { source<Boolean> {} } }`)(read);
-            iso(`entrypoint Boolean.a`);
-            iso(`entrypoint Boolean.b`);
+            iso(`loadable Boolean.a`);
+            iso(`loadable Boolean.b`);
         ",
     )]);
     let paths = record_plan_paths(artifacts.as_slice());
@@ -523,7 +523,7 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
             export const bestFriend = iso(`field User.bestFriend to User`)(() => null);
             export const Card = iso(`field User.Card { bestFriend { Card } }`)(() => null);
             export const Page = iso(`field Query.Page { user { Card } }`)(() => null);
-            iso(`entrypoint Query.Page`);
+            iso(`loadable Query.Page`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -552,7 +552,7 @@ fn a_plan_has_no_comments() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/Page/execution_plan.ts",
+        "Query/loadables/Page/execution_plan.ts",
     );
     assert!(!plan.contains("//"), "{plan}");
 }
@@ -564,12 +564,12 @@ fn a_plan_without_a_selection_does_not_import_selection_name() {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Only = iso(`field Query.Only`)(() => null);
-            iso(`entrypoint Query.Only`);
+            iso(`loadable Query.Only`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/Only/execution_plan.ts",
+        "Query/loadables/Only/execution_plan.ts",
     );
     assert!(!plan.contains("SelectionName"), "{plan}");
     assert!(
@@ -587,12 +587,12 @@ fn specifiers_keep_byte_order_by_local_name() {
             export const bestFriend = iso(`field User.bestFriend`)(() => null);
             export const bestFriendId = iso(`field User.bestFriendId`)(() => null);
             export const Page = iso(`field User.Page { bestFriend, bestFriendId }`)(() => null);
-            iso(`entrypoint User.Page`);
+            iso(`loadable User.Page`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "User/entrypoints/Page/execution_plan.ts",
+        "User/loadables/Page/execution_plan.ts",
     );
     assert!(
         position(plan, "bestFriendId as User__bestFriendId__resolver")
@@ -624,13 +624,10 @@ fn kind_is_the_first_property_of_a_step() {
         "
             export const Query = iso(`entity Query`)<null>();
             export const a = iso(`field Query.a`)(() => null);
-            iso(`entrypoint Query.a`);
+            iso(`loadable Query.a`);
         ",
     )]);
-    let plan = text_at(
-        artifacts.as_slice(),
-        "Query/entrypoints/a/execution_plan.ts",
-    );
+    let plan = text_at(artifacts.as_slice(), "Query/loadables/a/execution_plan.ts");
     assert!(
         without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
         "{plan}"
@@ -691,19 +688,19 @@ fn the_input_of_a_field_without_arguments_has_an_empty_tuple_of_parameters() {
 }
 
 #[test]
-fn an_entrypoint_passes_an_empty_list_of_variables() {
+fn a_loadable_passes_an_empty_list_of_variables() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const Query = iso(`entity Query`)<null>();
             export const a = iso(`field Query.a`)(() => null);
-            iso(`entrypoint Query.a`);
+            iso(`loadable Query.a`);
         ",
     )]);
-    let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/a/entrypoint.ts");
+    let loadable = text_at(artifacts.as_slice(), "Query/loadables/a/loadable.ts");
     assert!(
-        without_whitespace(entrypoint).contains("executeEntrypoint(executionPlan(),[],record)"),
-        "{entrypoint}"
+        without_whitespace(loadable).contains("executeLoadable(executionPlan(),[],record)"),
+        "{loadable}"
     );
 }
 
@@ -749,13 +746,13 @@ fn plan_of_page(parameters: &str, page: &str) -> String {
             export const Query = iso(`entity Query`)<null>();
             export const a = iso(`field Query.a({parameters})`)(() => null);
             export const Page = iso(`{page}`)(() => null);
-            iso(`entrypoint Query.Page`);
+            iso(`loadable Query.Page`);
         "
     );
     let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
     without_whitespace(text_at(
         artifacts.as_slice(),
-        "Query/entrypoints/Page/execution_plan.ts",
+        "Query/loadables/Page/execution_plan.ts",
     ))
 }
 
@@ -789,22 +786,22 @@ fn negative_zero_is_printed_as_negative_zero() {
 }
 
 #[test]
-fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
+fn a_loadable_of_a_field_with_arguments_takes_them_after_the_record() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const Query = iso(`entity Query`)<null>();
             export const Int = iso(`entity Int`)<number>();
             export const a = iso(`field Query.a(size: Int)`)(() => null);
-            iso(`entrypoint Query.a`);
+            iso(`loadable Query.a`);
         ",
     )]);
-    let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/a/entrypoint.ts");
+    let loadable = text_at(artifacts.as_slice(), "Query/loadables/a/loadable.ts");
     assert!(
-        without_whitespace(entrypoint).contains(
-            "(record:Query,...parameters:Query__a__parameters)=>executeEntrypoint(executionPlan(),parameters,record)"
+        without_whitespace(loadable).contains(
+            "(record:Query,...parameters:Query__a__parameters)=>executeLoadable(executionPlan(),parameters,record)"
         ),
-        "{entrypoint}"
+        "{loadable}"
     );
 }
 
@@ -832,20 +829,20 @@ fn field_paths_distinguish_repeated_parameters_from_concrete_arguments() {
 }
 
 #[test]
-fn a_generic_entrypoint_uses_the_record_arguments_before_the_field_arguments() {
+fn a_generic_loadable_uses_the_record_arguments_before_the_field_arguments() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const pair = iso(`field<T> Array<T>.pair<U>(value: U)`)(f);
-            iso(`entrypoint Array<Option<Number>>.pair<String>`);
+            iso(`loadable Array<Option<Number>>.pair<String>`);
         ",
     )]);
-    let entrypoint = text_at(
+    let loadable = text_at(
         artifacts.as_slice(),
-        "Array/entrypoints/pair$Option$Number$String/entrypoint.ts",
+        "Array/loadables/pair$Option$Number$String/loadable.ts",
     );
     assert!(
-        without_whitespace(entrypoint).contains("Array__pair__parameters<Option<number>,string>")
+        without_whitespace(loadable).contains("Array__pair__parameters<Option<number>,string>")
     );
 }
 
@@ -876,8 +873,8 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
             export const name = iso(`field User.name(length: Number)`)(() => null);
             export const A = iso(`field Query.A { user { name(1) } }`)(() => null);
             export const B = iso(`field Query.B { user { name(2) } }`)(() => null);
-            iso(`entrypoint Query.A`);
-            iso(`entrypoint Query.B`);
+            iso(`loadable Query.A`);
+            iso(`loadable Query.B`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -918,7 +915,7 @@ fn a_field_literal_that_is_not_exported_is_an_error() {
         "
             export const Query = iso(`entity Query`)<null>();
             iso(`field Query.Only`)(() => null);
-            iso(`entrypoint Query.Only`);
+            iso(`loadable Query.Only`);
         ",
     )]);
     assert_eq!(
@@ -934,7 +931,7 @@ fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Only = iso(`field Query.Only`)(() => null);
-            iso(`entrypoint Query.Only`);
+            iso(`loadable Query.Only`);
         ",
     )];
     let mut db = sources(files.as_slice());
@@ -956,7 +953,7 @@ fn a_source_file_with_no_path_from_the_artifact_folder_is_an_error() {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Only = iso(`field Query.Only`)(() => null);
-            iso(`entrypoint Query.Only`);
+            iso(`loadable Query.Only`);
         ",
     )];
     let mut db = sources(files.as_slice());
@@ -980,7 +977,7 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Page = iso(`field Query.Page { nope }`)(() => null);
-            iso(`entrypoint Query.Page`);
+            iso(`loadable Query.Page`);
         ",
     )]);
     assert_eq!(
@@ -1044,7 +1041,7 @@ fn a_nested_match_wraps_the_selected_tagged_union_once() {
                 None => {}
             }
         }`)(render);
-        iso(`entrypoint String.page`);
+        iso(`loadable String.page`);
         ",
     )]);
     let params = without_whitespace(text_at(
@@ -1087,7 +1084,7 @@ fn wildcard_arms_use_concrete_tags_and_generic_fields() {
         export const page = iso(`field String.page {
             match event { Closed => {}, _ => { describe } }
         }`)(render);
-        iso(`entrypoint String.page`);
+        iso(`loadable String.page`);
         ",
     )]);
     let params = without_whitespace(text_at(
@@ -1142,7 +1139,7 @@ fn arm_order_does_not_change_record_plan_files() {
                 "
             export const lookup = iso(`field String.lookup to Option<String>`)(fetch);
             export const page = iso(`field String.page {{ match lookup {{ {arms} }} }}`)(read);
-            iso(`entrypoint String.page`);
+            iso(`loadable String.page`);
         "
             )
             .as_str(),

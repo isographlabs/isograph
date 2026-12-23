@@ -1,6 +1,6 @@
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, EntrypointKey, HostLanguage, IsographDb,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, LoadableKey,
     field_argument_names, selectable_kind,
 };
 use pico_macros::memo;
@@ -12,7 +12,7 @@ use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, TypeScriptItem, TypeScriptModule,
     TypedName,
 };
-use crate::names::{EntrypointArtifact, entrypoint_artifact_path, entrypoint_file};
+use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
 use crate::param_type::type_without_selection_set;
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -20,32 +20,32 @@ const RECORD: &str = "record";
 const PARAMETERS: &str = "parameters";
 
 #[memo]
-pub(crate) fn entrypoint_artifact<TProfile: CompilationProfile>(
+pub(crate) fn loadable_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: EntrypointKey,
+    loadable: LoadableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(entrypoint_module(db, client, entrypoint.reference())?)
+    printed(loadable_module(db, client, loadable.reference())?)
 }
 
-/// The module `<E>/entrypoints/<f>/entrypoint.ts` default-exports a function
-/// that runs the entrypoint's plan on the record that it receives, with the
-/// arguments of the entrypoint's field that it receives after the record.
-/// That function returns the value of the entrypoint's field, typed as a
+/// The module `<E>/loadables/<f>/loadable.ts` default-exports a function
+/// that runs the loadable's plan on the record that it receives, with the
+/// arguments of the loadable's field that it receives after the record.
+/// That function returns the value of the loadable's field, typed as a
 /// selection of that field without a selection set.
-pub(crate) fn entrypoint_module<TProfile: CompilationProfile>(
+pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: &EntrypointKey,
+    loadable: &LoadableKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let field = entrypoint.field;
-    let (file, _) = entrypoint_file(db, client, entrypoint)?;
+    let field = loadable.field;
+    let (file, _) = loadable_file(db, client, loadable)?;
     let kind = selectable_kind(db, client, field)
         .clone_err()?
         .dereference();
@@ -59,7 +59,7 @@ where
         .boxed(),
     );
     let definitions = field_argument_names(db, client, field).clone_err()?;
-    let types = imports.type_arguments(field, entrypoint.type_arguments.as_slice())?;
+    let types = imports.type_arguments(field, loadable.type_arguments.as_slice())?;
     let (rest, arguments) = if definitions.is_empty() {
         (None, Expression::Array(Vec::new()))
     } else {
@@ -75,19 +75,16 @@ where
     };
     let executed = Expression::Call(
         CallExpression {
-            callee: imports.runtime_function(RuntimeFunctionName::ExecuteEntrypoint)?,
+            callee: imports.runtime_function(RuntimeFunctionName::ExecuteLoadable)?,
             args: vec![plan, arguments, Expression::Identifier(record)],
         }
         .boxed(),
     );
     let item_type = type_without_selection_set(field, kind, types, &mut imports)?;
     let result_type = imports.item_cleanup_pair(item_type)?;
-    let path = ArtifactPath::try_from(entrypoint_artifact_path(
-        file,
-        EntrypointArtifact::Entrypoint,
-    ))?;
+    let path = ArtifactPath::try_from(loadable_artifact_path(file, LoadableArtifact::Loadable))?;
     let record_type = typescript_entity_type(
-        entrypoint.record.reference(),
+        loadable.record.reference(),
         TypeOwner::Field(field),
         &mut imports,
     )?;

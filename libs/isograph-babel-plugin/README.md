@@ -20,7 +20,7 @@ module.exports = {
 
 ## What does it do?
 
-This package changes calls to `iso` entrypoint to imports of the generated artifact. For example, `` iso`entrypoint Query.HomePage` `` might get replaced with an import of `"../__isograph/Query/entrypoints/HomePage/entrypoint.ts"`. In a file Babel parses as a script, it becomes `require("../__isograph/Query/entrypoints/HomePage/entrypoint.ts").default` instead.
+This package changes calls to `iso` loadable to imports of the generated artifact. For example, `` iso`loadable Query.HomePage` `` might get replaced with an import of `"../__isograph/Query/loadables/HomePage/loadable.ts"`. In a file Babel parses as a script, it becomes `require("../__isograph/Query/loadables/HomePage/loadable.ts").default` instead.
 
 A `field` literal called with the field's function becomes that function. An `entity` literal, such as ``iso(`entity Owner`)``, becomes `void 0`, since it declares an entity and has no runtime value.
 

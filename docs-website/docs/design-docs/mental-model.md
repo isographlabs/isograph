@@ -6,7 +6,7 @@ There is one kind of selectable. A type is a named entity applied to type argume
 
 The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`, `struct` or `enum`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
 
-The building blocks are `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Entrypoint`.
+The building blocks are `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Loadable`.
 
 ## Layers
 
@@ -68,7 +68,7 @@ A function constructs a field's value. The function produces the value by any me
 
 Every selectable carries what the compiler needs in order to write a selection of that selectable into an execution plan. For a selectable that an iso literal declares, that is the function attached to the literal and the selection set that the function reads. A selectable that is provided carries the same kind of information, supplied by whatever provides it. The core writes the plan from that information.
 
-There is no network protocol. Nothing in the model sends a request, merges the selections under an entrypoint into one request, prints query text, or decides that an entity or an entrypoint can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is an implementation detail of certain fields. The function of such a field sends a request when its step constructs the field, and the cleanup that the function returns cancels or releases it. Its step is a step like any other: the plan has no step kind for a query, and the runtime does not know that a request was sent. A GraphQL plugin provides the selectables of a GraphQL schema and the functions that construct them. GraphQL is not a layer and not a boundary between layers.
+There is no network protocol. Nothing in the model sends a request, merges the selections under a loadable into one request, prints query text, or decides that an entity or a loadable can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is an implementation detail of certain fields. The function of such a field sends a request when its step constructs the field, and the cleanup that the function returns cancels or releases it. Its step is a step like any other: the plan has no step kind for a query, and the runtime does not know that a request was sent. A GraphQL plugin provides the selectables of a GraphQL schema and the functions that construct them. GraphQL is not a layer and not a boundary between layers.
 
 A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function, is the complete case that the compiler supports first. It is not a special case next to a fetched one.
 
@@ -88,7 +88,7 @@ This section records a direction. Nothing in it beyond the first subsection is i
 
 ### The default: a field fetches for itself
 
-Executing `entrypoint Root.HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
+Executing `loadable Root.HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
 
 1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
 2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
@@ -101,10 +101,10 @@ The runtime never waits. A field whose record exists already calls `constructRec
 
 A hoisted request starts in a step that runs before the steps of the fields whose data it fetches. Those fields read the value of the hoisted step instead of sending requests of their own.
 
-GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the step of `currentUser`. That step sends one query for the GraphQL-backed fields under the entrypoint and writes the response into a store or passes it down. `currentUser` reads its user from there, and its value is not necessarily a `PromiseWrapper`. The rest of the execution above is unchanged.
+GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the step of `currentUser`. That step sends one query for the GraphQL-backed fields under the loadable and writes the response into a store or passes it down. `currentUser` reads its user from there, and its value is not necessarily a `PromiseWrapper`. The rest of the execution above is unchanged.
 
 - Hoisting does not depend on GraphQL. A REST layer could hoist several requests into one call to a batch endpoint.
-- Hoisting is per field. Under one entrypoint, `currentUser` can be hoisted while `otherField` still fetches for itself.
+- Hoisting is per field. Under one loadable, `currentUser` can be hoisted while `otherField` still fetches for itself.
 - The core still has no network protocol. The hoisted step is the step of a provided selectable, and how that step receives what the compiler computes from the selections under it, such as query text, is the last open item of "Not designed yet" above.
 
 ### Subscriptions and refetching
@@ -354,7 +354,7 @@ Each enum variant has a qualified `kind` and a `value`. The field receives `{ ki
 
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
 
-A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, `struct`, `enum` or `entrypoint` declaration or on a selection.
+A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, `struct`, `enum` or `loadable` declaration or on a selection.
 
 ## Selection
 
@@ -408,12 +408,12 @@ The selection set of a selectable declaration may select that selectable inside 
 
 In TypeScript, the function of a field that selects itself needs a return type annotation when the type of one of its return expressions depends on the field's own value. TypeScript infers the output type of a field from its function, so without the annotation `tsc` reports TS7024 on the function. When several fields select each other, an annotation on one of the functions is enough.
 
-## Entrypoint
+## Loadable
 
-An entrypoint is a record type plus a selectable on that type. It is the selectable that the application asks the runtime to construct on a record of that type. Its value is the value of a selection of that selectable with no selection set.
+A loadable is a record type plus a selectable on that type. It is the selectable that the application asks the runtime to construct on a record of that type. Its value is the value of a selection of that selectable with no selection set.
 
 ```rust
-struct Entrypoint {
+struct Loadable {
     record: IsoType,
     selectable: Selectable,
     type_arguments: Vec<IsoType>,
@@ -423,15 +423,15 @@ struct Entrypoint {
 `selectable` is the selectable that a selection of its name resolves to on `record`. `type_arguments` are the selectable's own type arguments, as in a selection.
 
 ```text
-entrypoint Root.HomePage
-entrypoint User.Avatar
-entrypoint Page<Number>.sum
-entrypoint Root.printId<User>
+loadable Root.HomePage
+loadable User.Avatar
+loadable Page<Number>.sum
+loadable Root.printId<User>
 ```
 
-The record type does not have to be `Root`. `Root` is an ordinary named entity. Any type that has the selectable can be the record type of an entrypoint.
+The record type does not have to be `Root`. `Root` is an ordinary named entity. Any type that has the selectable can be the record type of a loadable.
 
-An entrypoint does not create a selectable. It marks one that already exists.
+A loadable does not create a selectable. It marks one that already exists.
 
 ## Example
 
@@ -455,7 +455,7 @@ field Root.HomePage {
   }
 }
 
-entrypoint Root.HomePage
+loadable Root.HomePage
 ```
 
 Named entities: `Root`, `User`.
@@ -475,7 +475,7 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Root.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Root.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
 
-Entrypoint: record type `Root`, selectable `HomePage`.
+Loadable: record type `Root`, selectable `HomePage`.
 
 ## Example with a GraphQL plugin
 
@@ -511,7 +511,7 @@ field Query.HomePage(id: ID) {
   }
 }
 
-entrypoint Query.HomePage
+loadable Query.HomePage
 ```
 
 Named entities the plugin provides: `Query`, `User`, `ID`. `String` is a built-in entity of the iso types.
@@ -533,4 +533,4 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Query.HomePage`: `user(id) { Avatar, friends { name } }`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's parameter `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
 
-Entrypoint: record type `Query`, selectable `HomePage`.
+Loadable: record type `Query`, selectable `HomePage`.

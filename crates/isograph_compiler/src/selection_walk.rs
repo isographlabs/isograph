@@ -77,7 +77,7 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
         Node::SelectableNameWrapper(name)
             if matches!(
                 name.parent,
-                SelectableNameWrapperParent::EntrypointDeclaration(_)
+                SelectableNameWrapperParent::LoadableDeclaration(_)
             ) =>
         {
             let key = selectable_for_selectable_name_path(db, client, name).ok()?;

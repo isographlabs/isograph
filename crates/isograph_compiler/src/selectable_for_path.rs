@@ -5,10 +5,9 @@ use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    ArmPattern, EntrypointDeclaration, MatchArmPath, MatchArms, MatchArmsPath,
-    SelectableDeclaration, SelectableNameWrapperParent, SelectableNameWrapperPath, Selection,
-    SelectionBodyParent, SelectionPath, SelectionSetParent, SelectionSetPath, TypeAnnotation,
-    items_that_parsed,
+    ArmPattern, LoadableDeclaration, MatchArmPath, MatchArms, MatchArmsPath, SelectableDeclaration,
+    SelectableNameWrapperParent, SelectableNameWrapperPath, Selection, SelectionBodyParent,
+    SelectionPath, SelectionSetParent, SelectionSetPath, TypeAnnotation, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -151,12 +150,12 @@ impl SelectionParent {
         )
     }
 
-    pub fn of_entrypoint<TProfile: CompilationProfile>(
+    pub fn of_loadable<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         client: ClientId,
-        entrypoint: &EntrypointDeclaration,
+        loadable: &LoadableDeclaration,
     ) -> Self {
-        Self::of_annotation(db, client, Slice::new(), entrypoint.parent_type.reference())
+        Self::of_annotation(db, client, Slice::new(), loadable.parent_type.reference())
     }
 
     fn of_annotation<TProfile: CompilationProfile>(
@@ -388,15 +387,15 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
     (selectable, details).wrap_some()
 }
 
-pub fn entrypoint_hover<'db, TProfile: CompilationProfile>(
+pub fn loadable_hover<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: &EntrypointDeclaration,
+    loadable: &LoadableDeclaration,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
-    let parent = SelectionParent::of_entrypoint(db, client, entrypoint);
-    let lookup = parent.lookup(db, client, entrypoint.name.item.0).ok()?;
+    let parent = SelectionParent::of_loadable(db, client, loadable);
+    let lookup = parent.lookup(db, client, loadable.name.item.0).ok()?;
     let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
-    let details = lookup.details(db, client, Slice::new(), entrypoint.type_arguments.as_ref());
+    let details = lookup.details(db, client, Slice::new(), loadable.type_arguments.as_ref());
     (selectable, details).wrap_some()
 }
 
@@ -421,8 +420,8 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<SelectableKey> {
     let name = selectable_name_path.inner.0;
     match selectable_name_path.parent.reference() {
-        SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) => {
-            SelectionParent::of_entrypoint(db, client, entrypoint.inner).key(db, client, name)
+        SelectableNameWrapperParent::LoadableDeclaration(loadable) => {
+            SelectionParent::of_loadable(db, client, loadable.inner).key(db, client, name)
         }
         SelectableNameWrapperParent::SelectableDeclaration(field) => {
             SelectionParent::of_declaration(db, client, field.inner).declaration_key(name)
@@ -511,7 +510,7 @@ mod tests {
             pet_x
         );
         assert_eq!(
-            declaration_name_at(db.reference(), "entrypoint Query.X", "X").err(),
+            declaration_name_at(db.reference(), "loadable Query.X", "X").err(),
             selectable_named_error(db.reference(), "Query", "X")
         );
     }

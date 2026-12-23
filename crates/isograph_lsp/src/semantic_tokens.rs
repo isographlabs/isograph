@@ -479,16 +479,16 @@ mod tests {
     }
 
     #[test]
-    fn entrypoint_encodes_as_keyword_type_operator_property() {
-        let lsp = encoded("entrypoint Query.foo");
+    fn loadable_encodes_as_keyword_type_operator_property() {
+        let lsp = encoded("loadable Query.foo");
         assert_eq!(lsp.len(), 4);
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(lsp[0].delta_start, 0);
-        assert_eq!(lsp[0].length, 10);
+        assert_eq!(lsp[0].length, 8);
         assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
         assert_eq!(lsp[0].token_modifiers_bitset, 0);
         assert_eq!(lsp[1].delta_line, 0);
-        assert_eq!(lsp[1].delta_start, 11);
+        assert_eq!(lsp[1].delta_start, 9);
         assert_eq!(lsp[1].length, 5);
         assert_eq!(lsp[1].token_type, LspTokenType::Type as u32);
         assert_eq!(lsp[2].delta_line, 0);
@@ -561,9 +561,9 @@ mod tests {
 
     #[test]
     fn two_literals_in_one_page_are_in_order() {
-        let source = "iso(`entrypoint Query.A`)\niso(`entrypoint Query.B`)";
-        let first = "entrypoint Query.A";
-        let second = "entrypoint Query.B";
+        let source = "iso(`loadable Query.A`)\niso(`loadable Query.B`)";
+        let first = "loadable Query.A";
+        let second = "loadable Query.B";
         let first_start = source
             .find(first)
             .expect("the first literal is in the file");
@@ -588,7 +588,7 @@ mod tests {
         assert_eq!(lsp.len(), 8);
         assert_eq!(lsp[4].delta_line, 1);
         assert_eq!(lsp[4].delta_start, 5);
-        assert_eq!(lsp[4].length, 10);
+        assert_eq!(lsp[4].length, 8);
         assert_eq!(lsp[4].token_type, LspTokenType::Keyword as u32);
         assert_eq!(lsp[7].delta_line, 0);
         assert_eq!(lsp[7].delta_start, 1);
@@ -597,9 +597,9 @@ mod tests {
 
     #[test]
     fn two_literals_on_the_same_line() {
-        let source = "iso(`entrypoint Query.A`) iso(`entrypoint Query.B`)";
-        let first = "entrypoint Query.A";
-        let second = "entrypoint Query.B";
+        let source = "iso(`loadable Query.A`) iso(`loadable Query.B`)";
+        let first = "loadable Query.A";
+        let second = "loadable Query.B";
         let first_start = source
             .find(first)
             .expect("the first literal is in the file");
@@ -628,9 +628,9 @@ mod tests {
     }
 
     #[test]
-    fn a_ts_file_interior_places_entrypoint_at_its_column() {
-        let page_content = "export const Home = iso(`entrypoint Query.HomeRoute`)";
-        let interior = "entrypoint Query.HomeRoute";
+    fn a_ts_file_interior_places_loadable_at_its_column() {
+        let page_content = "export const Home = iso(`loadable Query.HomeRoute`)";
+        let interior = "loadable Query.HomeRoute";
         let parsed = parse_iso_literal(interior);
         let lsp = lsp_semantic_tokens(
             LineIndex::new(page_content).reference(),
@@ -644,14 +644,14 @@ mod tests {
             lsp[0].delta_start,
             "export const Home = iso(`".encode_utf16().count() as u32
         );
-        assert_eq!(lsp[0].length, 10);
+        assert_eq!(lsp[0].length, 8);
         assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
     }
 
     #[test]
     fn a_newline_prefix_increments_delta_line_and_keeps_delta_start() {
-        let original = "export const Home = iso(`entrypoint Query.HomeRoute`)";
-        let interior = "entrypoint Query.HomeRoute";
+        let original = "export const Home = iso(`loadable Query.HomeRoute`)";
+        let interior = "loadable Query.HomeRoute";
         let parsed = parse_iso_literal(interior);
         let without_prefix = lsp_semantic_tokens(
             LineIndex::new(original).reference(),
@@ -670,7 +670,7 @@ mod tests {
         );
         assert_eq!(lsp[0].delta_line, 1);
         assert_eq!(lsp[0].delta_start, without_prefix[0].delta_start);
-        assert_eq!(lsp[0].length, 10);
+        assert_eq!(lsp[0].length, 8);
         assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
     }
 
@@ -1202,9 +1202,9 @@ mod tests {
     #[test]
     #[should_panic(expected = "mutually exclusive and ordered")]
     fn reversed_literals_panic() {
-        let source = "iso(`entrypoint Query.A`)\niso(`entrypoint Query.B`)";
-        let first = "entrypoint Query.A";
-        let second = "entrypoint Query.B";
+        let source = "iso(`loadable Query.A`)\niso(`loadable Query.B`)";
+        let first = "loadable Query.A";
+        let second = "loadable Query.B";
         let first_start = source
             .find(first)
             .expect("the first literal is in the file");

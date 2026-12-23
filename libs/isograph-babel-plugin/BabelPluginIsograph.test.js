@@ -56,7 +56,7 @@ function transformIn(
 describe('Babel plugin Isograph', () => {
   const project = projectWithConfig({ source_files: ['src/**'] });
 
-  test('entrypoint imports do not use another plugin’s scope data', () => {
+  test('loadable imports do not use another plugin’s scope data', () => {
     /** @type {import('@babel/core').PluginObj} */
     const other = {
       visitor: {
@@ -65,21 +65,21 @@ describe('Babel plugin Isograph', () => {
         },
       },
     };
-    const result = transform('iso(`entrypoint Query.HomeRoute`);', {
+    const result = transform('iso(`loadable Query.HomeRoute`);', {
       babelrc: false,
       filename: 'Home.ts',
       plugins: [other, [plugin, { searchFrom: project }]],
     });
-    expect(result?.code).toContain('HomeRoute/entrypoint.ts');
+    expect(result?.code).toContain('HomeRoute/loadable.ts');
   });
 
-  test('an entrypoint import needs a source filename', () => {
+  test('a loadable import needs a source filename', () => {
     expect(() =>
-      transform('iso(`entrypoint Query.HomeRoute`);', {
+      transform('iso(`loadable Query.HomeRoute`);', {
         babelrc: false,
         plugins: [[plugin, { searchFrom: project }]],
       }),
-    ).toThrow('needs a filename to import an entrypoint');
+    ).toThrow('needs a filename to import a loadable');
   });
 
   test('should return an identity for non called iso function', () => {
@@ -128,12 +128,12 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('should transform an entrypoint in a module to an import', () => {
-    const code = `function test() { const a=iso(\`entrypoint Query.HomeRoute\`); }`;
+  test('should transform a loadable in a module to an import', () => {
+    const code = `function test() { const a=iso(\`loadable Query.HomeRoute\`); }`;
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "../../../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
         'function test() {',
         '  const a = _HomeRoute;',
         '}',
@@ -141,30 +141,30 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('a generic entrypoint imports the record arguments before the field arguments', () => {
+  test('a generic loadable imports the record arguments before the field arguments', () => {
     const code =
-      'const pair = iso(`entrypoint Array<Option<Number>>.pair<String>`);';
+      'const pair = iso(`loadable Array<Option<Number>>.pair<String>`);';
 
     expect(transformIn(code, project)).toContain(
-      '/Array/entrypoints/pair$Option$Number$String/entrypoint.ts',
+      '/Array/loadables/pair$Option$Number$String/loadable.ts',
     );
   });
 
-  test('should import an entrypoint once when it appears twice', () => {
+  test('should import a loadable once when it appears twice', () => {
     const code =
-      'const a = iso(`entrypoint Query.HomeRoute`); const b = iso(`entrypoint Query.HomeRoute`);';
+      'const a = iso(`loadable Query.HomeRoute`); const b = iso(`loadable Query.HomeRoute`);';
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "../../../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
         'const b = _HomeRoute;',
       ].join('\n'),
     );
   });
 
-  test('should transform an entrypoint in a script to a require call', () => {
-    const code = 'const a = iso(`entrypoint Query.HomeRoute`);';
+  test('should transform a loadable in a script to a require call', () => {
+    const code = 'const a = iso(`loadable Query.HomeRoute`);';
 
     expect(
       transformIn(
@@ -174,7 +174,7 @@ describe('Babel plugin Isograph', () => {
         'script',
       ),
     ).toBe(
-      'const a = require("../../../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts").default;',
+      'const a = require("../../../../__isograph/Query/loadables/HomeRoute/loadable.ts").default;',
     );
   });
 
@@ -183,22 +183,22 @@ describe('Babel plugin Isograph', () => {
       source_files: ['src/**'],
       output_directory: 'src/generated',
     });
-    const code = 'const a = iso(`entrypoint Query.HomeRoute`);';
+    const code = 'const a = iso(`loadable Query.HomeRoute`);';
 
     expect(transformIn(code, outputProject, 'src/pages/Home.ts')).toBe(
       [
-        'import _HomeRoute from "../generated/__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "../generated/__isograph/Query/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );
   });
 
   test('should prefix ./ when the artifact is in the same folder', () => {
-    const code = 'const a = iso(`entrypoint Query.HomeRoute`);';
+    const code = 'const a = iso(`loadable Query.HomeRoute`);';
 
     expect(transformIn(code, project, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "./__isograph/Query/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );
@@ -209,11 +209,11 @@ describe('Babel plugin Isograph', () => {
       source_files: ['src/**'],
       output_directory: 'src/generated',
     });
-    const code = 'const a = iso(`entrypoint Query.HomeRoute`);';
+    const code = 'const a = iso(`loadable Query.HomeRoute`);';
 
     expect(transformIn(code, outputProject, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./src/generated/__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "./src/generated/__isograph/Query/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );

@@ -101,8 +101,8 @@ pub(crate) const DEMO: &str = "
     }`)
 ";
 
-/// The entrypoint of the project of [`DEMO`].
-pub(crate) const DEMO_ENTRYPOINT: &str = "iso(`entrypoint Query.HomePage`)";
+/// The loadable of the project of [`DEMO`].
+pub(crate) const DEMO_LOADABLE: &str = "iso(`loadable Query.HomePage`)";
 
 pub(crate) const CLIENT: ClientId = ClientId(1);
 
@@ -129,14 +129,14 @@ pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
     )
 }
 
-pub(crate) fn entrypoint(entity: &str, selectable: &str) -> crate::EntrypointKey {
+pub(crate) fn loadable(entity: &str, selectable: &str) -> crate::LoadableKey {
     let record = EntityHead::resolve(entity.intern().to(), || {
         indexmap::set::Slice::new().wrap_some()
     })
     .expect("the fixture supplies the parent")
     .apply(Vec::new())
     .expect("the fixture uses a bare parent");
-    crate::EntrypointKey {
+    crate::LoadableKey {
         record,
         field: key(entity, selectable),
         type_arguments: Vec::new(),

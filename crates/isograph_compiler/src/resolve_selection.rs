@@ -6,7 +6,7 @@ use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    EntrypointDeclaration, IsoLiteralItem, ParseError, Selection, TypeAnnotation, TypeArgumentList,
+    IsoLiteralItem, LoadableDeclaration, ParseError, Selection, TypeAnnotation, TypeArgumentList,
     items_that_parsed,
 };
 use nonempty::NonEmpty;
@@ -304,7 +304,7 @@ pub(crate) fn resolve_field_type<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct EntrypointKey {
+pub struct LoadableKey {
     pub record: iso_types::EntityType,
     pub field: SelectableKey,
     pub type_arguments: Vec<IsoType>,
@@ -575,13 +575,13 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-pub(crate) fn entrypoint_resolution<TProfile: CompilationProfile>(
+pub(crate) fn loadable_resolution<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    declaration: &EntrypointDeclaration,
+    declaration: &LoadableDeclaration,
     errors: &[WithSpan<ParseError>],
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<EntrypointKey> {
+) -> Option<LoadableKey> {
     let own = written_arguments(
         db,
         client,
@@ -604,7 +604,7 @@ pub(crate) fn entrypoint_resolution<TProfile: CompilationProfile>(
         own,
         report,
     )?;
-    EntrypointKey {
+    LoadableKey {
         record,
         field: applied.field,
         type_arguments: applied.type_arguments,

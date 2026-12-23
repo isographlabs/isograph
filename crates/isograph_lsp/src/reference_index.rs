@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn entity_names_outside_declarations_are_entity_references() {
-        let contents = "iso(`entity Pet`) iso(`entrypoint Query.Home`) \
+        let contents = "iso(`entity Pet`) iso(`loadable Query.Home`) \
                         iso(`field Pet.x(id: ID, ids: Key) to Owner`) \
                         iso(`field Pet.y to Pet`) iso(`field Pet.z to Pet`)";
         assert_eq!(

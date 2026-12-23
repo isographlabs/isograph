@@ -1,6 +1,6 @@
 use super::{db_with_fixture, fixture_errors};
 use crate::test_profile::CLIENT;
-use crate::{DuplicateDefinitionError, ValidationError, entrypoint_keys, field_parent};
+use crate::{DuplicateDefinitionError, ValidationError, field_parent, loadable_keys};
 use iso_types::{CommonRecord, IsoType};
 use prelude::Postfix;
 
@@ -214,7 +214,7 @@ fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
         "iso(`field Array<Number>.first`) \
          iso(`field<T> Array<T>.first`) \
          iso(`field Array<String>.first`) \
-         iso(`entrypoint Array<String>.first`)",
+         iso(`loadable Array<String>.first`)",
     );
     let errors = fixture_errors(db.reference());
     assert!(matches!(
@@ -224,14 +224,16 @@ fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(_))
         )]
     ));
-    let entry = entrypoint_keys(db.reference(), CLIENT)
+    let loadable = loadable_keys(db.reference(), CLIENT)
         .checked()
-        .expect("the entrypoint has no errors")
+        .expect("the loadable has no errors")
         .first()
-        .expect("the fixture declares an entrypoint");
+        .expect("the fixture declares a loadable");
     assert_eq!(
-        field_parent(db.reference(), CLIENT, entry.field),
-        IsoType::Entity(entry.record.clone()).wrap_ok().reference()
+        field_parent(db.reference(), CLIENT, loadable.field),
+        IsoType::Entity(loadable.record.clone())
+            .wrap_ok()
+            .reference()
     );
 }
 
@@ -268,18 +270,18 @@ fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_ta
 }
 
 #[test]
-fn entrypoint_type_arguments_put_the_inferred_types_first() {
+fn loadable_type_arguments_put_the_inferred_types_first() {
     let db = db_with_fixture(
         "iso(`field<T> Array<T>.get<U>(key: U) to T`) \
-         iso(`entrypoint Array<Number>.get<String>`)",
+         iso(`loadable Array<Number>.get<String>`)",
     );
-    let entries = entrypoint_keys(db.reference(), CLIENT)
+    let loadables = loadable_keys(db.reference(), CLIENT)
         .checked()
-        .expect("the entrypoint supplies both type arguments");
-    let entry = entries.first().expect("the fixture contains an entrypoint");
-    assert_eq!(entry.record.to_string(), "Array<Number>");
+        .expect("the loadable supplies both type arguments");
+    let loadable = loadables.first().expect("the fixture contains a loadable");
+    assert_eq!(loadable.record.to_string(), "Array<Number>");
     assert!(
-        entry
+        loadable
             .type_arguments
             .iter()
             .map(IsoType::to_string)

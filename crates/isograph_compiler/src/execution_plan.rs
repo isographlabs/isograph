@@ -18,7 +18,7 @@ use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, SelectionStep, ValueStep, WithAddress,
 };
-use crate::schema::{declared_field_keys, entrypoint_keys};
+use crate::schema::{declared_field_keys, loadable_keys};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
@@ -154,16 +154,16 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// Returns the plan of `entrypoint entity.selectable`. The last value of the
-/// plan is the value of the entrypoint's field.
+/// Returns the plan of `loadable entity.selectable`. The last value of the
+/// plan is the value of the loadable's field.
 #[memo]
-pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
+pub fn loadable_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> Result<ExecutionPlan, PlanError> {
     let mut step_order = StepOrder::default();
-    let arguments = entrypoint_arguments(db, client, field)
+    let arguments = loadable_arguments(db, client, field)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
     insert_selection(
@@ -181,10 +181,10 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     plan.wrap_ok()
 }
 
-/// Returns the arguments with which the plan of `entrypoint entity.selectable`
-/// calls the entrypoint's field: the entrypoint's own arguments, in order.
+/// Returns the arguments with which the plan of `loadable entity.selectable`
+/// calls the loadable's field: the loadable's own arguments, in order.
 #[memo]
-pub fn entrypoint_arguments<TProfile: CompilationProfile>(
+pub fn loadable_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
@@ -702,7 +702,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Returns the key of each record plan that the plan of an entrypoint of
+/// Returns the key of each record plan that the plan of a loadable of
 /// `client` reaches, through any number of record plans. The keys have no
 /// duplicates and are in the order in which they are first reached. Returns
 /// the first error of `walk_plans` when it has one.
@@ -733,7 +733,7 @@ struct WalkedPlans {
     errors: IndexSet<PlanError>,
 }
 
-/// Walks the plan of each entrypoint of `client` in order, then each record
+/// Walks the plan of each loadable of `client` in order, then each record
 /// plan that an `Ok` plan reaches, in the order in which it is first reached.
 /// The record plans are not walked when `growing_argument_check` is `Err`,
 /// because their keys would not end.
@@ -755,10 +755,10 @@ fn walk_plans<TProfile: CompilationProfile>(
             .boxed(),
         ));
     }
-    entrypoint_keys(db, client)
+    loadable_keys(db, client)
         .keys
         .iter()
-        .map(|entrypoint| entrypoint_execution_plan(db, client, entrypoint.field))
+        .map(|loadable| loadable_execution_plan(db, client, loadable.field))
         .for_each(|plan| match plan {
             Ok(plan) => walked.keys.extend(plan.nested_keys().cloned()),
             Err(error) => {
@@ -1255,8 +1255,8 @@ mod tests {
     use super::{
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
         ExecutionPlanStepTarget, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey,
-        ToStep, ValueIndex, composed_selection_set, declared_field, entrypoint_execution_plan,
-        growing_argument_check, nested_record_plan, plan_errors, record_plan_keys,
+        ToStep, ValueIndex, composed_selection_set, declared_field, growing_argument_check,
+        loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
     };
     use crate::field_declaration::{
         ArgumentValue, NestedFields, PlanVariable, ReaderSelectionItem, ReaderSelectionSet,
@@ -1266,7 +1266,7 @@ mod tests {
         ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
         SelectionStep, ValueStep,
     };
-    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile, key};
+    use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key};
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -1301,9 +1301,9 @@ mod tests {
 
     fn plan_of(
         db: &IsographDb<TestProfile>,
-        entrypoint: SelectableKey,
+        loadable: SelectableKey,
     ) -> Result<ExecutionPlan, String> {
-        entrypoint_execution_plan(db, CLIENT, entrypoint)
+        loadable_execution_plan(db, CLIENT, loadable)
             .clone()
             .map_err(|error| error.to_string())
     }
@@ -1311,7 +1311,7 @@ mod tests {
     fn page_plan_error(sources: &str) -> PlanError {
         let db = page_db(sources);
         let page = key("Query", "Page");
-        entrypoint_execution_plan(db.reference(), CLIENT, page)
+        loadable_execution_plan(db.reference(), CLIENT, page)
             .clone()
             .expect_err("the fixture's plan fails")
     }
@@ -1548,7 +1548,7 @@ mod tests {
     }
 
     fn demo_db() -> IsographDb<TestProfile> {
-        db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)])
+        db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_LOADABLE)])
     }
 
     fn demo_plan(db: &IsographDb<TestProfile>) -> ExecutionPlan {
@@ -1815,7 +1815,7 @@ mod tests {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.value to T`) \
              iso(`field<T> T.label`) iso(`field Box<String>.Page { value { label } }`) \
-             iso(`entrypoint Box<String>.Page`)",
+             iso(`loadable Box<String>.Page`)",
         );
         let keys = keys_of(db.reference()).expect("the box has a value");
         assert_eq!(keys.len(), 1);
@@ -1829,7 +1829,7 @@ mod tests {
     fn recursive_type_arguments_do_not_grow_the_plan() {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.next to Box<Option<T>>`) \
-             iso(`field<T> Box<T>.List { next { List } }`) iso(`entrypoint Box<String>.List`)",
+             iso(`field<T> Box<T>.List { next { List } }`) iso(`loadable Box<String>.List`)",
         );
         let keys = keys_of(db.reference()).expect("the list recurses on a new box");
         assert_eq!(keys.len(), 1);
@@ -1919,7 +1919,7 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_declaration_selection_set_has_an_empty_plan_selection_set() {
-        let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`entrypoint Query.Page`)";
+        let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`loadable Query.Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         let page = key("Query", "Page");
         let plan = plan_of(db.reference(), page).expect("the fixture's plan derives");
@@ -2271,7 +2271,7 @@ mod tests {
     }
 
     #[test]
-    fn the_field_of_an_entrypoint_receives_each_argument_of_the_entrypoint_at_its_position() {
+    fn the_field_of_a_loadable_receives_each_argument_of_the_loadable_at_its_position() {
         let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Number, b: Number)`)")
             .expect("the fixture's plan derives");
         assert_eq!(
@@ -2314,7 +2314,7 @@ mod tests {
         ));
     }
 
-    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree([], 1) } }`) iso(`entrypoint Query.Page`)";
+    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree([], 1) } }`) iso(`loadable Query.Page`)";
 
     fn tree_keys(fields: &str) -> Result<usize, String> {
         keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
@@ -2342,7 +2342,7 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_field_the_entrypoint_does_not_reach_does_not_fail_the_plan() {
+    fn a_broken_field_the_loadable_does_not_reach_does_not_fail_the_plan() {
         let unreached = [
             "iso(`field Query.Other @updatable`)",
             "iso(`field Query.Other { nope }`)",
@@ -2410,10 +2410,10 @@ mod tests {
     }
 
     #[test]
-    fn an_entrypoint_on_a_field_declared_with_to_selects_it_without_a_selection_set() {
+    fn a_loadable_on_a_field_declared_with_to_selects_it_without_a_selection_set() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`entrypoint Query.user`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`loadable Query.user`)",
         )]);
         let user = key("Query", "user");
         let plan = plan_of(db.reference(), user).expect("the fixture's plan derives");
@@ -2424,10 +2424,10 @@ mod tests {
     }
 
     #[test]
-    fn an_entrypoint_on_a_field_declared_without_to_has_an_opaque_last_step() {
+    fn a_loadable_on_a_field_declared_without_to_has_an_opaque_last_step() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`entity Query`) iso(`field Query.Page`) iso(`entrypoint Query.Page`)",
+            "iso(`entity Query`) iso(`field Query.Page`) iso(`loadable Query.Page`)",
         )]);
         let plan =
             plan_of(db.reference(), key("Query", "Page")).expect("the fixture's plan derives");
@@ -2441,17 +2441,14 @@ mod tests {
     }
 
     #[test]
-    fn an_entrypoint_on_a_field_that_is_not_defined_is_a_lookup_error() {
-        let db = db_with(&[(
-            "src/a.ts",
-            "iso(`entity Query`) iso(`entrypoint Query.nope`)",
-        )]);
+    fn a_loadable_on_a_field_that_is_not_defined_is_a_lookup_error() {
+        let db = db_with(&[("src/a.ts", "iso(`entity Query`) iso(`loadable Query.nope`)")]);
         assert_eq!(
             plan_of(db.reference(), key("Query", "nope")),
             message("Field `Query.nope` is not defined.").wrap_err()
         );
         assert!(matches!(
-            entrypoint_execution_plan(db.reference(), CLIENT, key("Query", "nope")),
+            loadable_execution_plan(db.reference(), CLIENT, key("Query", "nope")),
             Err(PlanError::InvalidDeclaration(
                 InvalidDeclarationError::Lookup(_)
             ))
@@ -2465,9 +2462,9 @@ mod tests {
     }
 
     #[test]
-    fn a_key_that_two_entrypoints_reach_is_listed_once() {
+    fn a_key_that_two_loadables_reach_is_listed_once() {
         let db = db_with_readers(
-            "iso(`field Query.A { user { name } }`) iso(`field Query.B { user { name } }`) iso(`entrypoint Query.A`) iso(`entrypoint Query.B`)",
+            "iso(`field Query.A { user { name } }`) iso(`field Query.B { user { name } }`) iso(`loadable Query.A`) iso(`loadable Query.B`)",
         );
         let plan = plan_of(db.reference(), key("Query", "A")).expect("the fixture's plan derives");
         assert_eq!(
@@ -2481,15 +2478,14 @@ mod tests {
 
     #[test]
     fn no_key_is_listed_when_no_selection_has_a_nested_selection_set() {
-        let db =
-            page_db("iso(`entity Query`) iso(`field Query.Page`) iso(`entrypoint Query.Page`)");
+        let db = page_db("iso(`entity Query`) iso(`field Query.Page`) iso(`loadable Query.Page`)");
         assert_eq!(keys_of(db.reference()), vec![].wrap_ok());
     }
 
     #[test]
-    fn the_error_of_a_record_plan_two_levels_below_an_entrypoint_is_the_error_of_the_keys() {
+    fn the_error_of_a_record_plan_two_levels_below_a_loadable_is_the_error_of_the_keys() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Query.Page { user { bestFriend { name(1) } } }`) iso(`entrypoint Query.Page`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Query.Page { user { bestFriend { name(1) } } }`) iso(`loadable Query.Page`)",
         );
         assert_eq!(
             keys_of(db.reference()),
@@ -2564,9 +2560,9 @@ mod tests {
     }
 
     #[test]
-    fn plan_errors_holds_the_error_of_each_failing_entrypoint() {
+    fn plan_errors_holds_the_error_of_each_failing_loadable() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.A { user(x) }`) iso(`field Query.B { user(y) }`) iso(`entrypoint Query.A`) iso(`entrypoint Query.B`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.A { user(x) }`) iso(`field Query.B { user(y) }`) iso(`loadable Query.A`) iso(`loadable Query.B`)",
         );
         assert_eq!(
             plan_errors(db.reference(), CLIENT)

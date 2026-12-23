@@ -173,14 +173,14 @@ mod tests {
         write(dir.path(), "src/__isograph/iso.ts", "iso");
         write(
             dir.path(),
-            "src/__isograph/Query/entrypoints/A/entrypoint.ts",
+            "src/__isograph/Query/loadables/A/loadable.ts",
             "a",
         );
         write(dir.path(), "src/beside.ts", "beside");
         assert_eq!(
             read_artifact_files(&folder_in(dir.path())),
             ArtifactFiles(BTreeMap::from([
-                (path("Query/entrypoints/A/entrypoint.ts"), "a".to_owned()),
+                (path("Query/loadables/A/loadable.ts"), "a".to_owned()),
                 (path("iso.ts"), "iso".to_owned()),
             ]))
         );
@@ -193,18 +193,18 @@ mod tests {
         write(dir.path(), "src/__isograph/iso.ts", "old iso");
         write(
             dir.path(),
-            "src/__isograph/Query/entrypoints/A/entrypoint.ts",
+            "src/__isograph/Query/loadables/A/loadable.ts",
             "a",
         );
         write(
             dir.path(),
-            "src/__isograph/Old/entrypoints/B/entrypoint.ts",
+            "src/__isograph/Old/loadables/B/loadable.ts",
             "stale",
         );
         write(dir.path(), "src/beside.ts", "beside");
         let unchanged = dir
             .path()
-            .join("src/__isograph/Query/entrypoints/A/entrypoint.ts");
+            .join("src/__isograph/Query/loadables/A/loadable.ts");
         let modified_before = std::fs::metadata(unchanged.as_path())
             .and_then(|metadata| metadata.modified())
             .expect("the test wrote this file");
@@ -214,9 +214,9 @@ mod tests {
             changes: ArtifactChanges {
                 writes: BTreeMap::from([
                     (path("iso.ts"), "new iso".to_owned()),
-                    (path("Pet/entrypoints/C/entrypoint.ts"), "c".to_owned()),
+                    (path("Pet/loadables/C/loadable.ts"), "c".to_owned()),
                 ]),
-                deletes: BTreeSet::from([path("Old/entrypoints/B/entrypoint.ts")]),
+                deletes: BTreeSet::from([path("Old/loadables/B/loadable.ts")]),
             },
         })
         .expect("the test folder is writable");
@@ -224,8 +224,8 @@ mod tests {
         assert_eq!(
             read_artifact_files(&folder),
             ArtifactFiles(BTreeMap::from([
-                (path("Pet/entrypoints/C/entrypoint.ts"), "c".to_owned()),
-                (path("Query/entrypoints/A/entrypoint.ts"), "a".to_owned()),
+                (path("Pet/loadables/C/loadable.ts"), "c".to_owned()),
+                (path("Query/loadables/A/loadable.ts"), "a".to_owned()),
                 (path("iso.ts"), "new iso".to_owned()),
             ]))
         );
@@ -252,7 +252,7 @@ mod tests {
             folder: folder.clone(),
             changes: ArtifactChanges {
                 writes: BTreeMap::from([(path("iso.ts"), "new iso".to_owned())]),
-                deletes: BTreeSet::from([path("Gone/entrypoints/A/entrypoint.ts")]),
+                deletes: BTreeSet::from([path("Gone/loadables/A/loadable.ts")]),
             },
         })
         .expect("the artifact to remove is already gone");

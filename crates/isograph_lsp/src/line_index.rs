@@ -411,11 +411,11 @@ mod tests {
     #[test]
     fn iso_literal_line_index_stops_at_the_interior_end() {
         let mut db = IsographDb::<TestProfile>::default();
-        let contents = "export const Home = iso(`entrypoint Query.HomeRoute`);\nconst y = 1;\n";
+        let contents = "export const Home = iso(`loadable Query.HomeRoute`);\nconst y = 1;\n";
         db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
         assert_eq!(
             iso_literal_line_index(db.reference(), client(), path()),
-            index_through(contents, "entrypoint Query.HomeRoute")
+            index_through(contents, "loadable Query.HomeRoute")
                 .wrap_some()
                 .reference()
         );
@@ -424,11 +424,11 @@ mod tests {
     #[test]
     fn two_literals_stop_at_the_second_interior_end() {
         let mut db = IsographDb::<TestProfile>::default();
-        let contents = "iso(`entrypoint Query.A`)\niso(`entrypoint Query.B`)\nconst y = 1;\n";
+        let contents = "iso(`loadable Query.A`)\niso(`loadable Query.B`)\nconst y = 1;\n";
         db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
         assert_eq!(
             iso_literal_line_index(db.reference(), client(), path()),
-            index_through(contents, "entrypoint Query.B")
+            index_through(contents, "loadable Query.B")
                 .wrap_some()
                 .reference()
         );
@@ -437,7 +437,7 @@ mod tests {
     #[test]
     fn append_after_the_last_literal_keeps_iso_literal_line_index() {
         let mut db = IsographDb::<TestProfile>::default();
-        let contents = "export const Home = iso(`entrypoint Query.HomeRoute`)";
+        let contents = "export const Home = iso(`loadable Query.HomeRoute`)";
         db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
         let before = iso_literal_line_index(db.reference(), client(), path()).clone();
         db.insert_disk_file(
@@ -457,7 +457,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`entrypoint Query.HomeRoute`)".to_owned(),
+            "iso(`loadable Query.HomeRoute`)".to_owned(),
         );
         assert!(iso_literal_line_index(db.reference(), client(), path()).is_some());
         db.remove_disk_file(path());

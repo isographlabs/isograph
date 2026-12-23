@@ -157,7 +157,7 @@ mod tests {
         db.insert_disk_file(
             schema,
             SOURCE_FILE,
-            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const user = iso(`field Query.user(id: String) to User`)(() => null) iso(`entrypoint Query.Page`)".to_owned(),
+            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const user = iso(`field Query.user(id: String) to User`)(() => null) iso(`loadable Query.Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
@@ -197,7 +197,7 @@ mod tests {
     fn each_diagnostic_is_an_error_from_isograph_with_the_parse_error_message() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        db.insert_disk_file(path, SOURCE_FILE, "iso(`entrypoint`)".to_owned());
+        db.insert_disk_file(path, SOURCE_FILE, "iso(`loadable`)".to_owned());
         let errors = iso_literal_parse_errors_in_file(&db, client(), path)
             .clone()
             .expect("the test interned this path");
@@ -264,8 +264,8 @@ mod tests {
     #[test]
     fn crlf_and_lone_cr_before_the_literal_put_the_range_on_line_one() {
         for contents in [
-            "const a = 1;\r\niso(`entrypoint`)",
-            "const a = 1;\riso(`entrypoint`)",
+            "const a = 1;\r\niso(`loadable`)",
+            "const a = 1;\riso(`loadable`)",
         ] {
             let diagnostics = diagnostics_of(contents);
             assert!(!diagnostics.is_empty());
@@ -280,8 +280,8 @@ mod tests {
 
     #[test]
     fn a_surrogate_pair_before_the_literal_adds_two_to_the_start_character() {
-        let plain = diagnostics_of("iso(`entrypoint`)");
-        let wide = diagnostics_of("😀iso(`entrypoint`)");
+        let plain = diagnostics_of("iso(`loadable`)");
+        let wide = diagnostics_of("😀iso(`loadable`)");
         assert!(!plain.is_empty());
         assert_eq!(
             wide.iter()
@@ -797,17 +797,14 @@ mod validation_tests {
     }
 
     #[test]
-    fn an_entrypoint_checks_its_entity_then_its_field() {
-        let errors = errors_in("iso(`entrypoint Owner.missing`)", &[]);
+    fn a_loadable_checks_its_entity_then_its_field() {
+        let errors = errors_in("iso(`loadable Owner.missing`)", &[]);
         assert_unknown_selectables(errors.as_slice(), &["missing"]);
         assert_eq!(
-            errors_in("iso(`entrypoint Ownr.missing`)", &[]),
+            errors_in("iso(`loadable Ownr.missing`)", &[]),
             (unknown_entity("Ownr"), "Ownr".to_owned()).wrap_vec()
         );
-        assert_eq!(
-            errors_in("iso(`entrypoint Owner.displayName`)", &[]),
-            vec![]
-        );
+        assert_eq!(errors_in("iso(`loadable Owner.displayName`)", &[]), vec![]);
     }
 
     #[test]
@@ -852,7 +849,7 @@ mod validation_tests {
     fn a_struct_is_a_valid_target_and_parent() {
         assert!(
             errors_in(
-                "iso(`field Cursor.x to Cursor`) iso(`entrypoint Cursor.x`)",
+                "iso(`field Cursor.x to Cursor`) iso(`loadable Cursor.x`)",
                 &[("src/Cursor.ts", "iso(`struct Cursor(String)`)")]
             )
             .is_empty()
@@ -862,23 +859,17 @@ mod validation_tests {
     const PAGE: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name to User`) iso(`field Query.Page { user { name } }`)";
 
     #[test]
-    fn a_page_and_its_entrypoint_have_no_error() {
+    fn a_page_and_its_loadable_have_no_error() {
         assert_eq!(
-            errors_in(
-                [PAGE, "iso(`entrypoint Query.Page`)"].join(" ").as_str(),
-                &[]
-            ),
+            errors_in([PAGE, "iso(`loadable Query.Page`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
 
     #[test]
-    fn an_entrypoint_on_a_field_declared_with_to_has_no_error() {
+    fn a_loadable_on_a_field_declared_with_to_has_no_error() {
         assert_eq!(
-            errors_in(
-                [PAGE, "iso(`entrypoint Query.user`)"].join(" ").as_str(),
-                &[]
-            ),
+            errors_in([PAGE, "iso(`loadable Query.user`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
@@ -968,7 +959,7 @@ mod validation_tests {
 
     #[test]
     fn a_declaration_that_does_not_parse_has_no_validation_errors() {
-        for contents in ["iso(`field Ownr.`)", "iso(`entrypoint Ownr.`)", "iso(`  `)"] {
+        for contents in ["iso(`field Ownr.`)", "iso(`loadable Ownr.`)", "iso(`  `)"] {
             assert_eq!(errors_in(contents, &[]), Vec::new(), "{contents:?}");
             let db = db_with(&[("src/a.ts", contents)]);
             assert!(
@@ -986,8 +977,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_directive_on_an_entrypoint_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`entrypoint Query.Page @loadable`)", &[]);
+    fn a_directive_on_a_loadable_is_an_error_on_the_directive_list() {
+        let errors = errors_in("iso(`loadable Query.Page @loadable`)", &[]);
         assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
     }
 
@@ -1102,8 +1093,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn disposable_on_an_entrypoint_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`entrypoint Query.HomePage @disposable`)", &[QUERY]);
+    fn disposable_on_a_loadable_is_an_error_on_the_directive_list() {
+        let errors = errors_in("iso(`loadable Query.HomePage @disposable`)", &[QUERY]);
         assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
     }
 

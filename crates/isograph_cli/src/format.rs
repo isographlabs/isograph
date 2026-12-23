@@ -302,18 +302,18 @@ mod tests {
     }
 
     #[test]
-    fn an_entrypoint_fits_only_if_the_indent_and_suffix_fit_too() {
+    fn a_loadable_fits_only_if_the_indent_and_suffix_fit_too() {
         let format = |text| {
             format_file::<TestProfile>(Path::new("page.ts"), text, &mut |_| {})
                 .expect("the fixture is valid TypeScript")
         };
         let line =
-            "  const page = iso(`entrypoint Root.MountRushmorePage`)(null, initialParameters)";
+            "  const screen = iso(`loadable Root.MountRushmorePage`)(null, initialParameters)";
         assert_eq!(line.len(), 80);
         assert_eq!(format(line), None);
         assert_eq!(
             format(format!("{line};").as_str()).as_deref(),
-            "  const page = iso(`\n    entrypoint Root.MountRushmorePage\n  `)(null, initialParameters);".wrap_some()
+            "  const screen = iso(`\n    loadable Root.MountRushmorePage\n  `)(null, initialParameters);".wrap_some()
         );
     }
 }

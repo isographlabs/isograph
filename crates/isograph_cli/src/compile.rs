@@ -289,10 +289,10 @@ mod tests {
     use crate::test_profile::TestProfile;
     use pico::Database;
 
-    const BROKEN: &str = "iso(`entrypoint`)";
+    const BROKEN: &str = "iso(`loadable`)";
     const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
-    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const id = iso(`field Query.id(id: String)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`entrypoint Query.Page`)";
+    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const id = iso(`field Query.id(id: String)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`loadable Query.Page`)";
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
@@ -683,16 +683,16 @@ mod generation_tests {
     use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, handle};
     use crate::test_profile::TestProfile;
 
-    const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
-    const BROKEN: &str = "iso(`entrypoint`)";
+    const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`loadable Query.HomeRoute`)\n";
+    const BROKEN: &str = "iso(`loadable`)";
 
     const ARTIFACT_FILES: [&str; 9] = [
-        "Query/entrypoints/HomeRoute/entrypoint.ts",
-        "Query/entrypoints/HomeRoute/execution_plan.ts",
         "Query/fields/HomeRoute/output_type.ts",
         "Query/fields/HomeRoute/param_type.ts",
         "Query/fields/id/output_type.ts",
         "Query/fields/id/param_type.ts",
+        "Query/loadables/HomeRoute/execution_plan.ts",
+        "Query/loadables/HomeRoute/loadable.ts",
         "iso.ts",
         "tsconfig.json",
         "types.ts",
@@ -775,7 +775,7 @@ mod generation_tests {
         present(
             &mut state,
             "/tmp/proj/src/README.md",
-            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Query.Docs { id }`)(() => null);\niso(`entrypoint Query.Docs`)\n```\n",
+            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Query.Docs { id }`)(() => null);\niso(`loadable Query.Docs`)\n```\n",
         );
         assert_eq!(
             written_paths(changes(&mut state).reference()),
@@ -894,7 +894,7 @@ mod generation_tests {
         assert_eq!(deleted_paths(changes.reference()), ["Old/x.ts"]);
     }
 
-    const INLINED: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const Inner = iso(`field Query.Inner { id }`)(() => null);\nexport const Outer = iso(`field Query.Outer { Inner }`)(() => null);\niso(`entrypoint Query.Outer`)\n";
+    const INLINED: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const Inner = iso(`field Query.Inner { id }`)(() => null);\nexport const Outer = iso(`field Query.Outer { Inner }`)(() => null);\niso(`loadable Query.Outer`)\n";
 
     #[test]
     fn editing_only_a_resolver_body_rewrites_no_artifact() {
@@ -947,7 +947,7 @@ mod generation_tests {
     }
 
     #[test]
-    fn removing_the_entrypoint_literal_deletes_its_two_files() {
+    fn removing_the_loadable_literal_deletes_its_two_files() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         changes(&mut state);
@@ -955,15 +955,15 @@ mod generation_tests {
             &mut state,
             "/tmp/proj/src/Home.ts",
             HOME_ROUTE
-                .replace("iso(`entrypoint Query.HomeRoute`)\n", "")
+                .replace("iso(`loadable Query.HomeRoute`)\n", "")
                 .as_str(),
         );
         let changes = changes(&mut state);
         assert_eq!(
             deleted_paths(changes.reference()),
             [
-                "Query/entrypoints/HomeRoute/entrypoint.ts",
-                "Query/entrypoints/HomeRoute/execution_plan.ts"
+                "Query/loadables/HomeRoute/execution_plan.ts",
+                "Query/loadables/HomeRoute/loadable.ts"
             ]
         );
         assert!(written_paths(changes.reference()).contains(&"iso.ts"));
@@ -1055,14 +1055,14 @@ mod generation_tests {
         let written = written_paths(changes.reference());
         for path in [
             "iso.ts",
-            "Root/entrypoints/GalleryPage/execution_plan.ts",
-            "Root/entrypoints/GalleryPage/entrypoint.ts",
+            "Root/loadables/GalleryPage/execution_plan.ts",
+            "Root/loadables/GalleryPage/loadable.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
-            "Root/entrypoints/LineagePage/entrypoint.ts",
+            "Root/loadables/LineagePage/loadable.ts",
             "Root/fields/term/parameters_type.ts",
             "Root/fields/neighbor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",
-            "Root/entrypoints/MountRushmorePage/entrypoint.ts",
+            "Root/loadables/MountRushmorePage/loadable.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }

@@ -1,7 +1,7 @@
 export {
   applyDirectly,
   type ConstructedField,
-  executeEntrypoint,
+  executeLoadable,
   type ExecutionPlan,
   type NestedPlan,
   readFields,

@@ -1600,9 +1600,9 @@ mod tests {
     }
 
     const HOME_URI: &str = "file:///tmp/proj/src/Home.ts";
-    const HOME_DISK: &str = "export const Home = iso(`entrypoint Query.HomeRoute`)";
+    const HOME_DISK: &str = "export const Home = iso(`loadable Query.HomeRoute`)";
     const FIELD_X: &str = "iso(`field Query.x{id}`)";
-    const ENTRYPOINT_A: &str = "iso(`entrypoint Query.A`)";
+    const LOADABLE_A: &str = "iso(`loadable Query.A`)";
 
     fn lsp_type(token: lsp_types::SemanticToken) -> lsp_types::SemanticTokenType {
         isograph_lsp::semantic_token_legend().token_types[token.token_type as usize].clone()
@@ -1829,12 +1829,12 @@ mod tests {
             did_change(
                 one.client,
                 HOME_URI,
-                serde_json::json!([{ "text": ENTRYPOINT_A }]),
+                serde_json::json!([{ "text": LOADABLE_A }]),
             ),
         );
         let changed = first_token(semantic_tokens(&mut state, &one, HOME_URI));
         assert_eq!(lsp_type(changed), lsp_types::SemanticTokenType::KEYWORD);
-        assert_eq!(changed.length, 10);
+        assert_eq!(changed.length, 8);
         handle(&mut state, did_close(one.client, HOME_URI));
         assert_eq!(
             semantic_tokens(&mut state, &one, HOME_URI),
@@ -1848,14 +1848,14 @@ mod tests {
         let one = live_client(&mut state);
         let two = live_client(&mut state);
         handle(&mut state, did_open(one.client, HOME_URI, FIELD_X));
-        handle(&mut state, did_open(two.client, HOME_URI, ENTRYPOINT_A));
+        handle(&mut state, did_open(two.client, HOME_URI, LOADABLE_A));
         assert_eq!(
             first_token(semantic_tokens(&mut state, &one, HOME_URI)).length,
             5
         );
         assert_eq!(
             first_token(semantic_tokens(&mut state, &two, HOME_URI)).length,
-            10
+            8
         );
     }
 
@@ -1873,7 +1873,7 @@ mod tests {
             5
         );
         assert_eq!(semantic_tokens(&mut state, &two, HOME_URI), disk_tokens);
-        assert_eq!(first_token(disk_tokens).length, 10);
+        assert_eq!(first_token(disk_tokens).length, 8);
     }
 
     #[test]
@@ -1909,7 +1909,7 @@ mod tests {
             did_open_markdown(
                 one.client,
                 README_URI,
-                "# Home\n\n```iso\nentrypoint Query.HomeRoute\n```\n",
+                "# Home\n\n```iso\nloadable Query.HomeRoute\n```\n",
             ),
         );
         let token = first_token(semantic_tokens(&mut state, &one, README_URI));
@@ -1920,7 +1920,7 @@ mod tests {
                 lsp_type(token),
                 token.length
             ),
-            (3, 0, lsp_types::SemanticTokenType::KEYWORD, 10)
+            (3, 0, lsp_types::SemanticTokenType::KEYWORD, 8)
         );
     }
 
@@ -1930,7 +1930,7 @@ mod tests {
         let one = live_client(&mut state);
         let notes = "file:///tmp/proj/notes.mdown";
         let a = "file:///tmp/proj/a.md";
-        let text = "```iso\nentrypoint Query.HomeRoute\n```\n";
+        let text = "```iso\nloadable Query.HomeRoute\n```\n";
         handle(&mut state, did_open_markdown(one.client, notes, text));
         handle(&mut state, did_open(one.client, a, text));
         assert_eq!(
@@ -2059,14 +2059,14 @@ mod tests {
     }
 
     #[test]
-    fn an_unresolved_entrypoint_has_no_hover() {
+    fn an_unresolved_loadable_has_no_hover() {
         let mut state = with_disk_home();
         let one = live_client(&mut state);
         let mut hover =
             |needle: &str| hover_text(&mut state, &one, HOME_URI, 0, column(HOME_DISK, needle));
         assert_eq!(hover("Query"), None);
         assert_eq!(hover("HomeRoute"), None);
-        assert_eq!(hover("entrypoint"), None);
+        assert_eq!(hover("loadable"), None);
         assert_eq!(hover("."), None);
     }
 
@@ -2184,7 +2184,7 @@ mod tests {
     }
 
     const DECLARED: &str = "iso(`field Pet.x(id: ID) { id }`)";
-    const ENTRYPOINT_QUERY_X: &str = "iso(`entrypoint Query.X`)";
+    const LOADABLE_QUERY_X: &str = "iso(`loadable Query.X`)";
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
 
@@ -2196,8 +2196,8 @@ mod tests {
             (DECLARED, column(DECLARED, "Pet")),
             (DECLARED, column(DECLARED, "ID")),
             (DECLARED, column(DECLARED, "{ id") + 2),
-            (ENTRYPOINT_QUERY_X, column(ENTRYPOINT_QUERY_X, "Query")),
-            (ENTRYPOINT_QUERY_X, column(ENTRYPOINT_QUERY_X, "X")),
+            (LOADABLE_QUERY_X, column(LOADABLE_QUERY_X, "Query")),
+            (LOADABLE_QUERY_X, column(LOADABLE_QUERY_X, "X")),
             (NESTED, column(NESTED, "owner")),
             (NESTED, column(NESTED, "name")),
             (ALIASED, column(ALIASED, "b:")),
@@ -2240,7 +2240,7 @@ mod tests {
         let others = [
             (DECLARED, column(DECLARED, "field")),
             (DECLARED, column(DECLARED, "{")),
-            (ENTRYPOINT_QUERY_X, column(ENTRYPOINT_QUERY_X, "entrypoint")),
+            (LOADABLE_QUERY_X, column(LOADABLE_QUERY_X, "loadable")),
         ];
         for (text, character) in undeclared_schema_name_positions().chain(others) {
             assert_eq!(
@@ -2696,7 +2696,7 @@ mod tests {
             highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, " Query")),
             Vec::new().wrap_some()
         );
-        let trailing = "iso(`entrypoint Query.A  `)";
+        let trailing = "iso(`loadable Query.A  `)";
         assert_eq!(
             highlights_on_disk(trailing, 0, column(trailing, "  `") + 1),
             Vec::new().wrap_some()
@@ -2738,16 +2738,16 @@ mod tests {
 
     #[test]
     fn highlight_in_two_literals_is_each_literals_token() {
-        let text = format!("{ENTRYPOINT_A}\n{FIELD_X}");
+        let text = format!("{LOADABLE_A}\n{FIELD_X}");
         assert_eq!(
-            highlights_on_disk(&text, 0, column(ENTRYPOINT_A, "Query")),
-            highlight_of(0, ENTRYPOINT_A, "Query")
+            highlights_on_disk(&text, 0, column(LOADABLE_A, "Query")),
+            highlight_of(0, LOADABLE_A, "Query")
         );
         assert_eq!(
             highlights_on_disk(&text, 1, column(FIELD_X, "id")),
             highlight_of(1, FIELD_X, "id")
         );
-        let one_line = format!("{ENTRYPOINT_A} {FIELD_X}");
+        let one_line = format!("{LOADABLE_A} {FIELD_X}");
         assert_eq!(
             highlights_on_disk(&one_line, 0, column(&one_line, "id")),
             highlight_of(0, &one_line, "id")
@@ -2756,7 +2756,7 @@ mod tests {
 
     #[test]
     fn highlight_after_a_wide_char_is_in_utf16_columns() {
-        let text = format!("const s = \"😀\"; {ENTRYPOINT_A}");
+        let text = format!("const s = \"😀\"; {LOADABLE_A}");
         let start = column(&text, "Query");
         assert_eq!(
             start,
@@ -3377,7 +3377,7 @@ mod tests {
         did_change(client, uri, serde_json::json!([{ "text": text }]))
     }
 
-    const BROKEN: &str = "iso(`entrypoint`)";
+    const BROKEN: &str = "iso(`loadable`)";
     const EMPTY_LITERAL: &str = "iso(` `)";
     const CLEAN: &str = "export const Query = iso(`entity Query`)";
 
@@ -3412,15 +3412,11 @@ mod tests {
         let (client_1, rx) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
-            did_open(
-                client_1,
-                X_URI,
-                "const é = 1;\nconst 😀 = iso(`entrypoint`)",
-            ),
+            did_open(client_1, X_URI, "const é = 1;\nconst 😀 = iso(`loadable`)"),
         );
         let effects = fire(&mut state, armed);
         let sent = published(effects, rx.reference());
-        let parsed = isograph_parser::parse_iso_literal("entrypoint");
+        let parsed = isograph_parser::parse_iso_literal("loadable");
         let first = sent.get(X_URI).expect("the open file is published")[0]
             .range
             .start;
@@ -3437,7 +3433,7 @@ mod tests {
         let (client_1, rx) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
-            did_open(client_1, X_URI, "const a = 1;\r\niso(`entrypoint`)"),
+            did_open(client_1, X_URI, "const a = 1;\r\niso(`loadable`)"),
         );
         let effects = fire(&mut state, armed);
         let sent = published(effects, rx.reference());
@@ -3853,7 +3849,7 @@ mod tests {
     fn a_parse_error_in_an_iso_block_publishes_at_its_range_in_the_markdown_buffer() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
-        let literal = "entrypoint\n";
+        let literal = "loadable\n";
         let armed = handle(
             &mut state,
             did_open_markdown(
