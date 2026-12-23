@@ -91,7 +91,7 @@ Push the reordered heads with `--force-with-lease` against the recorded SHAs. Ve
 
 ## Commit hooks
 
-`git commit` in a linked worktree runs `prek` in that worktree, in parallel with other commits, when its index and its files are exactly what is committed. Every other commit, for example one with unstaged or untracked files, one with `git commit -a`, or one from the primary checkout, waits for its turn in the shared `<clone>-precommit` worktree. The hooks check only formatting and lints that take seconds. Clippy, tests, builds and type checks run in CI. Run the ones that your change affects before you commit.
+`git commit` runs `prek` in the folder of the commit, so commits in different worktrees run in parallel. Unstaged changes are set aside while the hooks run, and come back afterwards. A new worktree needs `pnpm install` first. The hooks check only formatting and lints that take seconds. Clippy, tests, builds and type checks run in CI. Run the ones that your change affects before you commit.
 
 For setup, install `prek` and run `git config core.hooksPath "$(git rev-parse --show-toplevel)/githooks"` in the primary checkout. The absolute path applies to all worktrees.
 

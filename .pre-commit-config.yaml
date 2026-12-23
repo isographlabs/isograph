@@ -55,9 +55,3 @@ repos:
         language: system
         files: '^crates/swc_isograph_plugin/'
         pass_filenames: false
-      - id: precommit-in-worktree-test
-        name: precommit-in-worktree-test
-        entry: ./scripts/precommit-in-worktree-test.sh
-        language: system
-        files: '^(scripts/precommit-in-worktree(-test)?\.sh|githooks/|\.pre-commit-config\.yaml)$'
-        pass_filenames: false

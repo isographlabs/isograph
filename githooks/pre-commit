@@ -1,4 +1,2 @@
 #!/usr/bin/env bash
-set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
-exec "$here/../scripts/precommit-in-worktree.sh" "$@"
+exec prek run --stage pre-commit
