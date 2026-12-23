@@ -24,10 +24,10 @@ use iso_types::{IsoType, TypeParameterName, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
-    IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParseError, ParsedIsoLiteral,
-    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
-    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, every_item,
-    items_that_parsed,
+    IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
+    TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
+    every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -297,14 +297,11 @@ fn selection_diagnostic<TProfile: CompilationProfile>(
     client: ClientId,
     error: WithSpan<ValidationError>,
     selection: Option<&Selection>,
-    parse_errors: &[WithSpan<ParseError>],
 ) -> LiteralDiagnostic<ValidationError> {
     let removal = selection.and_then(|selection| match error.item {
-        ValidationError::TooManyFieldArguments(problem) => {
-            problem.removal(db, client, selection, parse_errors)
-        }
+        ValidationError::TooManyFieldArguments(problem) => problem.removal(db, client, selection),
         ValidationError::SelectionSetOnFieldWithoutTarget(problem) => {
-            problem.removal(db, client, selection, parse_errors)
+            problem.removal(db, client, selection)
         }
         _ => None,
     });
@@ -321,6 +318,16 @@ fn removal(declaration: LiteralId, span: Span, title: StringKey) -> QuickFix {
         replacement: "".intern(),
         declaration,
     }
+}
+
+/// `None` when a part of a slot did not parse.
+fn complete<'a, T: 'a, E: 'a>(
+    slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
+) -> Option<()> {
+    slots
+        .into_iter()
+        .all(|slot| slot.item.as_ref().is_ok_and(|item| item.extra.is_none()))
+        .to_option()
 }
 
 fn unique_declaration<TProfile: CompilationProfile>(
@@ -381,7 +388,6 @@ fn loadable_errors<TProfile: CompilationProfile>(
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> + use<TProfile> {
-    let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
     let mut type_parameters = IndexSet::new();
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
@@ -396,7 +402,6 @@ fn loadable_errors<TProfile: CompilationProfile>(
             owner: SelectionOwner::Loadable,
             type_parameters: type_parameters.as_slice(),
             variables: [].as_slice().wrap_some(),
-            parse_errors,
         },
         ParentType {
             type_: root_type().reference(),
@@ -405,13 +410,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         declaration,
         parsed.extra(),
         &mut |error, selection| {
-            problems.push(selection_diagnostic(
-                db,
-                client,
-                error,
-                selection,
-                parse_errors,
-            ));
+            problems.push(selection_diagnostic(db, client, error, selection));
         },
     );
     unused_parameter_errors(parsed, &mut |error| {
@@ -585,7 +584,6 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> {
     let client = literal.client;
-    let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
     let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
         problems.push(literal_diagnostic(error));
@@ -642,13 +640,12 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     });
     if let Some(parent) = parent {
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
-            field_scope(db, client, key, parameters.as_slice(), parse_errors)
+            field_scope(db, client, key, parameters.as_slice())
         } else {
             Scope {
                 owner,
                 variables: None,
                 type_parameters: parameters.as_slice(),
-                parse_errors,
             }
         };
         validate_selection_set(
@@ -661,13 +658,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             },
             selection_set.item.reference(),
             &mut |error, selection| {
-                problems.push(selection_diagnostic(
-                    db,
-                    client,
-                    error,
-                    selection,
-                    parse_errors,
-                ));
+                problems.push(selection_diagnostic(db, client, error, selection));
             },
         );
     }

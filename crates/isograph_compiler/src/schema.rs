@@ -10,13 +10,13 @@ use iso_types::{
     BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
 };
 use isograph_parser::{
-    BracketError, EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError,
-    ParsedIsoLiteral, RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation,
-    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
+    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError, ParsedIsoLiteral,
+    RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation, VariantDeclaration,
+    canonical_entity_name, canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
-use span::{Span, WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan};
 
 use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
@@ -743,20 +743,6 @@ impl<THost: HostLanguage, TItem> SourceIsoLiteralItem<'_, THost, TItem> {
                     && body.is_none_or(|body| error.location.start <= body.start)
             })
             .to_option()
-    }
-
-    pub(crate) fn bracket_errors_in(
-        &self,
-        span: Span,
-    ) -> impl Iterator<Item = WithSpan<&BracketError>> {
-        self.parsed.errors.iter().filter_map(move |error| {
-            let ParseError::Bracket(bracket) = error.item.reference() else {
-                return None;
-            };
-            span.contains(error.location)
-                .to_option()
-                .map(|()| bracket.with_span(error.location))
-        })
     }
 }
 

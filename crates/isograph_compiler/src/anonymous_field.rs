@@ -31,7 +31,6 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         owner,
         type_parameters: type_parameters.as_slice(),
         variables: [].as_slice().wrap_some(),
-        parse_errors: parsed.errors.as_slice(),
     };
     let root = root_type();
     let parent = ParentType {

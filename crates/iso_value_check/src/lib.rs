@@ -12,8 +12,8 @@ use iso_types::{
     VariableName, VariantName,
 };
 use isograph_parser::{
-    ConstructorPayload, NonConstantValue, ObjectLiteral, ParseError, Selection, ValueType,
-    VariantValue, WrappedValue, items_that_parsed, parse_error_in,
+    ConstructorPayload, NonConstantValue, ObjectLiteral, Selection, ValueType, VariantValue,
+    WrappedValue, every_item, items_that_parsed,
 };
 pub use number::NotFinite;
 use number::finite_number;
@@ -71,7 +71,6 @@ impl<K: Ord, V> MemberNames<K, V> {
 /// checked without an expected type.
 pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     variables: Option<&[ArgumentDefinition]>,
-    parse_errors: &[WithSpan<ParseError>],
     declared: Option<&[ArgumentDefinition]>,
     selection: &Selection,
     report: &mut TReport,
@@ -89,7 +88,6 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         items_that_parsed(passed).for_each(|argument| {
             check_value(
                 variables,
-                parse_errors,
                 argument.item.0.reference(),
                 None,
                 resolve,
@@ -99,31 +97,29 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         });
         return None;
     };
-    let unparsed = selection
-        .arguments
-        .as_ref()
-        .and_then(|list| parse_error_in(list.location, parse_errors));
-    if unparsed.is_none() {
-        declared.iter().skip(passed.len()).for_each(|definition| {
+    let arguments = every_item(passed).ok();
+    if let Some(arguments) = arguments.as_ref() {
+        declared
+            .iter()
+            .skip(arguments.len())
+            .for_each(|definition| {
+                emit(
+                    report,
+                    ValueError::MissingFieldArgument(definition.name)
+                        .with_span(selection.name.location),
+                );
+            });
+        arguments.iter().skip(declared.len()).for_each(|argument| {
             emit(
                 report,
-                ValueError::MissingFieldArgument(definition.name)
-                    .with_span(selection.name.location),
+                ValueError::TooManyFieldArguments((declared.len(), arguments.len()))
+                    .with_span(argument.location),
             );
         });
     }
-    passed.iter().skip(declared.len()).for_each(|argument| {
-        emit(
-            report,
-            ValueError::TooManyFieldArguments((declared.len(), passed.len()))
-                .with_span(argument.location),
-        );
-    });
-    let checked = if unparsed.is_none() && passed.len() == declared.len() {
-        Vec::with_capacity(passed.len()).wrap_some()
-    } else {
-        None
-    };
+    let checked = arguments
+        .filter(|arguments| arguments.len() == declared.len())
+        .map(|arguments| Vec::with_capacity(arguments.len()));
     passed
         .iter()
         .zip(declared)
@@ -132,7 +128,6 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             let type_ = definition.type_.as_ref().ok();
             let value = check_value(
                 variables,
-                parse_errors,
                 slot.item.item.0.reference(),
                 type_,
                 resolve,
@@ -148,7 +143,6 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
 
 fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     variables: Option<&[ArgumentDefinition]>,
-    parse_errors: &[WithSpan<ParseError>],
     value: &WithSpan<NonConstantValue>,
     expected: Option<&IsoType>,
     resolve: &impl Fn(
@@ -159,7 +153,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     report: &mut TReport,
 ) -> Option<ArgumentValue<VariableName>> {
     let check = |child: &WithSpan<NonConstantValue>, ty: Option<&IsoType>, report: &mut TReport| {
-        check_value(variables, parse_errors, child, ty, resolve, emit, report)
+        check_value(variables, child, ty, resolve, emit, report)
     };
     let visit_wrapped = |wrapped: &WrappedValue, report: &mut TReport| {
         items_that_parsed(wrapped.0.reference()).for_each(|slot| {
@@ -292,7 +286,6 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                         record,
                         keys,
                         value.location,
-                        parse_errors,
                         emit,
                         report,
                         |child, key, report| {
@@ -550,12 +543,10 @@ fn check_wrapped<TReport>(
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<ArgumentValue<VariableName>> {
     let slots = wrapped.0.as_slice();
-    if slots.len() != 1
-        && slots
-            .iter()
-            .all(|slot| slot.item.as_ref().is_ok_and(|item| item.extra.is_none()))
+    if let Ok(items) = every_item(slots)
+        && items.len() != 1
     {
-        let location = slots.get(1).map_or(location, |second| second.location);
+        let location = items.get(1).map_or(location, |second| second.location);
         emit(
             report,
             ValueError::ConstructorShape(ConstructorShapeMismatch::Wrapper(name))
@@ -578,7 +569,6 @@ fn check_record<TReport>(
     record: &ObjectLiteral,
     keys: &MemberNames<ValueKeyName, ()>,
     location: Span,
-    parse_errors: &[WithSpan<ParseError>],
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
     mut check: impl FnMut(
@@ -620,9 +610,7 @@ fn check_record<TReport>(
     let MemberNames::Complete(keys) = keys else {
         return None;
     };
-    if parse_error_in(location, parse_errors).is_some() {
-        return None;
-    }
+    every_item(record.0.reference()).ok()?;
     keys.keys()
         .filter(|key| !seen.contains(key.dereference()))
         .for_each(|key| {

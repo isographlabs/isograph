@@ -8,7 +8,7 @@ use common_lang_types::VariableName;
 use indexmap::set::Slice;
 use iso_types::{IsoType, NamedEntity, TypeParameterName};
 use iso_value_check::{ConstructorShape, ValueError};
-use isograph_parser::{ParseError, Selection, ValueType};
+use isograph_parser::{Selection, ValueType};
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
@@ -17,7 +17,6 @@ pub(crate) struct Scope<'a> {
     pub(crate) owner: SelectionOwner,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: Option<&'a [ArgumentDefinition]>,
-    pub(crate) parse_errors: &'a [WithSpan<ParseError>],
 }
 
 /// The declaration that a selection is part of, as an error names it.
@@ -34,7 +33,6 @@ pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     type_parameters: &'a Slice<TypeParameterName>,
-    parse_errors: &'a [WithSpan<ParseError>],
 ) -> Scope<'a> {
     Scope {
         owner: SelectionOwner::Field(field),
@@ -42,7 +40,6 @@ pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
         variables: field_argument_definitions(db, client, field)
             .as_deref()
             .ok(),
-        parse_errors,
     }
 }
 
@@ -57,7 +54,6 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
     iso_value_check::check_arguments(
         scope.variables,
-        scope.parse_errors,
         declared,
         selection,
         report,

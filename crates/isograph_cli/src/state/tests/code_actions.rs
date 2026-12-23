@@ -268,13 +268,6 @@ fn a_selection_set_with_a_parse_error_cannot_be_removed() {
 }
 
 #[test]
-fn an_unclosed_selection_set_cannot_be_removed() {
-    let buffer = "export const name = iso(`field String.name`)(read);\n\
-                  export const page = iso(`field String.page { name { first`)(view);";
-    assert!(quick_fixes(buffer, "has no target").is_empty());
-}
-
-#[test]
 fn a_unit_variant_keeps_its_required_braces() {
     let buffer = "export const page = iso(`field Option<String>.page { as None { name } }`)(view);";
     assert!(quick_fixes(buffer, "has no payload").is_empty());

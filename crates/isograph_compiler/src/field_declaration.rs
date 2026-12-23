@@ -15,8 +15,8 @@ use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, ParseError, SelectableDeclaration, Selection, SelectionBody,
-    SelectionItem, SelectionSet, Slot, TypeAnnotation, TypeParameterList, UnparsedChunkItems,
-    VariableDeclaration, VariableDeclarationList, every_item, items_that_parsed, parse_error_in,
+    SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclaration,
+    VariableDeclarationList, every_item, items_that_parsed, parse_error_in,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -495,9 +495,8 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         client,
         SelectionOwner::Field(field),
         field_parameters(literal.item).as_slice(),
-        argument_list(literal.reference())?,
+        literal.item.variable_definitions.as_ref(),
     )
-    .collect()
 }
 
 /// The parameters of `declaration`, and the variables that its selection can
@@ -513,15 +512,13 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     let enclosing = scope
         .variables
         .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None))?;
-    let list = declaration.variable_definitions.as_ref();
     let parameters = argument_definitions(
         db,
         client,
         scope.owner,
         scope.type_parameters,
-        list.map(|list| list.item.reference()),
-    )
-    .collect::<DiagnosticResult<Vec<_>>>()?;
+        declaration.variable_definitions.as_ref(),
+    )?;
     let variables = [parameters.as_slice(), enclosing].concat();
     (parameters, variables).wrap_ok()
 }
@@ -532,21 +529,39 @@ fn argument_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     owner: SelectionOwner,
     type_parameters: &Slice<TypeParameterName>,
-    definitions: Option<&VariableDeclarationList>,
-) -> impl Iterator<Item = DiagnosticResult<ArgumentDefinition>> {
-    first_arguments(owner, definitions).map(move |definition| {
-        let definition = definition?;
-        ArgumentDefinition {
-            name: definition.item.item.name.item.0,
-            type_: parameter_type(
-                db,
-                client,
-                type_parameters,
-                definition.item.item.type_.reference(),
-            ),
-        }
+    list: Option<&WithSpan<VariableDeclarationList>>,
+) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+    first_arguments(owner, list)?
+        .into_iter()
+        .map(|definition| ArgumentDefinition {
+            name: definition.name.item.0,
+            type_: parameter_type(db, client, type_parameters, definition.type_.reference()),
+        })
+        .collect::<Vec<_>>()
         .wrap_ok()
-    })
+}
+
+/// The first definition of each name.
+fn first_arguments(
+    owner: SelectionOwner,
+    list: Option<&WithSpan<VariableDeclarationList>>,
+) -> DiagnosticResult<Vec<&VariableDeclaration>> {
+    let Some(list) = list else {
+        return Vec::new().wrap_ok();
+    };
+    let definitions = every_item(list.item.0.reference()).map_err(|_| {
+        Diagnostic::new(
+            format!("An argument definition of `{owner}` did not parse."),
+            None,
+        )
+    })?;
+    let mut seen = BTreeSet::new();
+    definitions
+        .into_iter()
+        .map(|definition| definition.item.reference())
+        .filter(|definition| seen.insert(definition.name.item.0))
+        .collect::<Vec<_>>()
+        .wrap_ok()
 }
 
 #[memo]
@@ -557,47 +572,14 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<VariableName>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let definitions = argument_list(literal.reference())?;
-    first_arguments(SelectionOwner::Field(field), definitions)
-        .map(|definition| definition.map(|slot| slot.item.item.name.item.0))
-        .collect()
-}
-
-fn argument_list<'a>(
-    literal: &SourceIsoLiteralItem<'a, impl HostLanguage, SelectableDeclaration>,
-) -> DiagnosticResult<Option<&'a VariableDeclarationList>> {
-    let Some(list) = literal.item.variable_definitions.as_ref() else {
-        return None.wrap_ok();
-    };
-    if let Some(error) = literal.bracket_errors_in(list.location).find(|error| {
-        !items_that_parsed(list.item.0.reference())
-            .any(|definition| definition.item.type_.location.contains(error.location))
-    }) {
-        return Diagnostic::new(error.item.to_string(), None).wrap_err();
-    }
-    list.item.reference().wrap_some().wrap_ok()
-}
-
-fn first_arguments(
-    owner: SelectionOwner,
-    definitions: Option<&VariableDeclarationList>,
-) -> impl Iterator<Item = DiagnosticResult<&Slot<VariableDeclaration, UnparsedChunkItems>>> {
-    let mut seen = BTreeSet::new();
-    definitions
-        .into_iter()
-        .flat_map(|list| list.0.iter())
-        .map(move |slot| {
-            slot.item.as_ref().map_err(|_| {
-                Diagnostic::new(
-                    format!("An argument definition of `{owner}` did not parse."),
-                    None,
-                )
-            })
-        })
-        .filter(move |definition| match definition {
-            Ok(slot) => seen.insert(slot.item.item.name.item.0),
-            Err(_) => true,
-        })
+    first_arguments(
+        SelectionOwner::Field(field),
+        literal.item.variable_definitions.as_ref(),
+    )?
+    .into_iter()
+    .map(|definition| definition.name.item.0)
+    .collect::<Vec<_>>()
+    .wrap_ok()
 }
 
 #[memo]
@@ -626,13 +608,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         .as_ref()
         .map_err(Clone::clone)?;
     let parameters = field_parameters(literal.item);
-    let scope = field_scope(
-        db,
-        client,
-        field,
-        parameters.as_slice(),
-        literal.parsed.errors.as_slice(),
-    );
+    let scope = field_scope(db, client, field, parameters.as_slice());
     let parent = ParentType {
         type_: parent,
         type_source: None,

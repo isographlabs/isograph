@@ -1,9 +1,9 @@
 use intern::string_key::Intern;
-use isograph_parser::{ParseError, Selection, SelectionBody, parse_error_in};
+use isograph_parser::{Selection, SelectionBody};
 use prelude::Postfix;
-use span::{Span, WithSpan};
+use span::Span;
 
-use super::{removal, unique_declaration};
+use super::{complete, removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
@@ -16,15 +16,13 @@ impl SelectionSetOnFieldWithoutTargetError {
         db: &IsographDb<TProfile>,
         client: ClientId,
         selection: &Selection,
-        errors: &[WithSpan<ParseError>],
     ) -> Option<QuickFix> {
         let nested = selection.selection_set.as_ref()?.as_ref().ok()?;
         // Removing only the braces would leave the match keyword.
-        if matches!(nested.item, SelectionBody::Match(_))
-            || parse_error_in(nested.location, errors).is_some()
-        {
+        let SelectionBody::Fields(selections) = nested.item.reference() else {
             return None;
-        }
+        };
+        complete(selections.0.reference())?;
         let (declaration, _) = unique_declaration(db, client, self.0)?;
         let previous = if let Some(directives) = selection.directive_set.as_ref() {
             directives.location

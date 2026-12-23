@@ -1,9 +1,9 @@
 use intern::string_key::Intern;
-use isograph_parser::{ParseError, Selection, parse_error_in};
+use isograph_parser::Selection;
 use prelude::Postfix;
-use span::{Span, WithSpan};
+use span::Span;
 
-use super::{removal, unique_declaration};
+use super::{complete, removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -20,17 +20,12 @@ impl TooManyFieldArguments {
         db: &IsographDb<TProfile>,
         client: ClientId,
         selection: &Selection,
-        errors: &[WithSpan<ParseError>],
     ) -> Option<QuickFix> {
         let list = selection.arguments.as_ref()?;
-        if parse_error_in(list.location, errors).is_some() {
-            return None;
-        }
+        complete(list.item.0.reference())?;
         let (declaration, source) = unique_declaration(db, client, self.field)?;
-        if let Some(parameters) = source.item.variable_definitions.as_ref()
-            && parse_error_in(parameters.location, source.parsed.errors.as_slice()).is_some()
-        {
-            return None;
+        if let Some(parameters) = source.item.variable_definitions.as_ref() {
+            complete(parameters.item.0.reference())?;
         }
         let arguments = list.item.0.as_slice();
         let span = match arguments.get(..self.declared)?.last() {
