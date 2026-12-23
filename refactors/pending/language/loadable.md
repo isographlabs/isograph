@@ -28,7 +28,7 @@ The steps, in the order in which we build them:
 5. A set can be loaded: `details: loadable { foo bar }`.
 6. Hover on `loadable` shows the type of the function.
 
-The steps of [anonymous-fields.md](anonymous-fields.md) land first. Steps 1, 2 and 3 need nothing else. Steps 4 and 5 also need steps 1 and 2 of [loadable-selection-sets.md](loadable-selection-sets.md), which let a `loadable` at the top level select the same things. The code names below are those that anonymous-fields.md leaves.
+The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and the code names below are those that they leave. Step 4 also needs step 1 of [loadable-selection-sets.md](loadable-selection-sets.md), and step 5 needs its step 2.
 
 ## Step 1: the compiler accepts `loadable` and skips it
 
@@ -46,7 +46,7 @@ The checks of the literal already run:
 
 - `loadable(id: FooId) foo`: "Missing argument `id` for `Root.foo`." An argument is never filled in.
 - A parameter with the name of a parameter of the field: "`Root.Page` declares `id` more than once." Two loadables next to each other can declare the same name.
-- A parameter that nothing uses: "The parameter `id` is not used."
+- A parameter that nothing uses: "The parameter `id` is not used." The selection has to parse first.
 - An undefined field, an undeclared variable, an argument of the wrong type and two items with one name have the errors that they have without `loadable`.
 
 A field can still have the name `loadable`. The word is the keyword directly before a name, before parentheses that contain `name:`, and before `()` and a name. Otherwise it is a field:
@@ -58,6 +58,8 @@ loadable loadable            the keyword before the field loadable
 loadable                     the field loadable
 loadable(id)                 the field loadable with an argument
 ```
+
+This step has two PRs: a refactor that gives the checks of a top-level `loadable` the signatures under [Compiler](#compiler), and the rest.
 
 ### Parser
 
@@ -94,24 +96,13 @@ pub type LoadableDeclarationPath<'a> =
 fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>>
 ```
 
-`parse_selection_item` calls it after it has looked for a set, and passes the keyword to `parse_loadable`. `Chunk` gets the accessor `contents()`, because the rule looks into the parentheses. `default_name` and `directive_set` of the new variant are those of the selected field.
+`parse_selection_item` calls it after it has looked for a set, and passes the keyword to `parse_loadable`. `Chunk` gets the accessor `contents()` for the parentheses. `default_name` and `directive_set` of the new variant are those of the selected field, and `None` when the field did not parse.
 
-If loadable-selection-sets.md has landed, `parse_loadable` already reads a set. Then the two parser types of step 5 are needed here, a missing alias is an error from here on, and the compiler leaves the forms of steps 4 and 5 out of `data` until their step.
+If loadable-selection-sets.md has landed, `parse_loadable` already reads the forms of steps 4 and 5, and the compiler leaves them out of `data` until those steps. After its step 2, the two parser types and the alias error of step 5 are needed here.
 
 ### Compiler
 
-The checks of a `loadable` today assume that nothing encloses it. They receive the names and the record around it, because in a field both exist:
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, before
-fn loadable_errors<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    site: LiteralSite,
-    declaration: &LoadableDeclaration,
-    parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = FileDiagnostic<ValidationError>>
-```
+The checks of a `loadable` receive the names and the record around it:
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after
@@ -123,7 +114,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     loadable: &LoadableDeclaration,
     extra: Option<&WithSpan<UnparsedChunkItems>>,
-    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
+    report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
 )
 
 /// Reports each parameter of a `loadable` that nothing in the literal uses.
@@ -135,7 +126,8 @@ fn unused_parameter_errors(
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-/// The variables of `scope`, then the parameters of `declaration`.
+/// The variables of `scope`, then the parameters of `declaration`. `Err` when
+/// the variables of `scope` are unknown.
 pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -144,23 +136,27 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<ArgumentDefinition>>
 ```
 
-- `validate_selection_set` calls `validate_loadable` with its own scope and record. A top-level literal calls it with no variables and `Root`.
+- `validate_selection_set` passes its own scope and record. `loadable_errors` passes no variables and `Root`.
 - `duplicate_argument_definition_errors` gains the parameter `enclosing: &[ArgumentDefinition]`, whose names count as declared.
-- `unused_parameter_errors` runs once for each literal, also for a `field`. It counts a use for the declaration that `variable_for_path` finds, because two loadables can declare the same name.
-- `reader_selection_set` adds nothing for a `loadable`. This is the line that skips it.
+- `unused_parameter_errors` runs once for each literal, also for a `field`. It counts a use for the declaration that `variable_for_path` finds, because two loadables can declare the same name. When one list declares a name twice, a use counts for both.
+- `reader_selection_set` adds nothing for a `loadable`.
 
-For the editor, a variable belongs to the nearest declaration around it:
+A variable belongs to the nearest declaration around it that has its name:
 
 ```rust
 // from crates/isograph_compiler/src/type_parameter_for_path.rs, after
-/// Looks in each `loadable` around the selection, then in the field.
-fn variable_in_scope<'a>(
+/// `visit_loadable` receives each `loadable` in a selection set around
+/// `parent`, innermost first.
+fn field_of_item<'a>(
     parent: &SelectionItemParent<'a>,
-    name: VariableName,
-) -> Option<&'a VariableDeclaration>
+    visit_loadable: &mut impl FnMut(&'a LoadableDeclaration),
+) -> SelectingDeclaration<'a>
 ```
 
-`variable_for_path` calls it. `item_context` and `type_parameter_for_path` go through a `loadable` in a selection set to the enclosing set, because the record and the type parameters are the same there. Hover on the keyword shows `loadable(id: FooId)`.
+- `field_of_value`, `field_of_arguments`, `field_of_body` and `enclosing_field` get the same parameter and pass it on. `variable_for_path` takes the first `loadable` that declares the name, and otherwise the result. The other callers pass `&mut |_| {}`.
+- The type of a parameter can name a type parameter of the enclosing field, so `parameter_in` looks there.
+- `item_context`, `resolve_path`, `rename.rs` and `completion.rs` read `Root` for every `SelectionItemParent::Loadable`. For a `loadable` in a selection set they take the record of that set.
+- Hover on the keyword shows `loadable(id: FooId)`.
 
 ### Tests
 
@@ -173,7 +169,7 @@ fn variable_in_scope<'a>(
 
 The user can now write the component. `data.foo` has the type `(id: FooId) => ItemCleanupPair<...>`, with the type that `foo` has without `loadable` in the pair.
 
-The type cannot land without a value, because the component would call `undefined`. The value in this step is a function that throws "`loadable` does not run yet." Step 3 replaces it. This keeps the change of the types and the change of the generated plans in two PRs.
+The value in this step is a function that throws "`loadable` does not run yet." Step 3 replaces it.
 
 ### The resolved selection and its type
 
@@ -193,7 +189,7 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
     /// The variables of the enclosing field that `selection` uses, each once,
     /// in the order of first use.
     pub captured: Vec<TVariable>,
-    pub selection: Box<ReaderSelection<TVariable, TTypeArguments>>,
+    pub selection: ReaderSelection<TVariable, TTypeArguments>,
 }
 
 /// `Err` when a parameter or the selection has an error.
@@ -206,22 +202,12 @@ fn reader_loadable<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<ReaderLoadable<VariableName>>
 ```
 
-`object_type` in `param_type.rs` prints the type with the function that prints the type of a top-level `loadable`. That function receives the parts, because it now has two callers with different structs:
-
-```rust
-// from crates/typescript_artifacts/src/loadable.rs, before
-fn loadable_function_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: &AnonymousField,
-    imports: &mut ModuleImports,
-) -> DiagnosticResult<FunctionType>
-```
+`object_type` in `param_type.rs` prints the value with `selected_type`. It shares the code that prints the function around the value with a top-level `loadable`:
 
 ```rust
 // from crates/typescript_artifacts/src/loadable.rs, after
 /// `(<parameters>) => ItemCleanupPair<value>`
-pub(crate) fn loadable_function_type<'a>(
+pub(crate) fn function_type<'a>(
     owner: SelectableKey,
     parameters: impl Iterator<Item = (VariableName, &'a IsoType)>,
     value: TypeScriptType,
@@ -229,7 +215,7 @@ pub(crate) fn loadable_function_type<'a>(
 ) -> DiagnosticResult<FunctionType>
 ```
 
-`owner` is a `TypeOwner` after loadable-selection-sets.md.
+`loadable_function_type` keeps its signature and calls it. In a field, `owner` is the enclosing field. After loadable-selection-sets.md its type is `TypeOwner`.
 
 ### The step
 
@@ -258,12 +244,12 @@ fn compose_loadable(
 ) -> ReaderLoadable<PlanVariable, ()>
 ```
 
-- If the enclosing field received a constant for a captured variable, the constant becomes part of the selection and nothing is captured.
-- `ReaderItem` gains `Loadable(&'db ReaderLoadable<PlanVariable, ()>)`, so a selection set finds the value by its position in the array of values, as for every other item. This also holds in the set of another record, as in `user { loadable foo }`, and when two fields select the same `loadable`: they share one step.
-- `insert_selection_set` adds the `loadable` to `loadables` and does not look at the field under it. The rule that a field may not need its own value therefore does not count a selection under `loadable`.
+- A constant that the enclosing field received for a captured variable becomes part of the selection. If it received a list or a payload, the variables in that value are captured.
+- `ReaderItem` gains `Loadable(&'db ReaderLoadable<PlanVariable, ()>)`, so a selection set finds the value by its position, as for every other item, also in the set of another record, as in `user { loadable foo }`. Two fields that select the same `loadable` share one step.
+- `insert_selection_set` adds the `loadable` to `loadables` and does not look at the field under it. A field may therefore select itself under a `loadable`.
 - `push_selection_set_text` in `names.rs` adds `loadable <number of parameters>(<captured>) <selection>` to the text that a plan's hash is made of.
 
-The runtime gets the step `{ kind: 'Loadable' }`, whose value is the function that throws.
+The runtime gets the step `{ kind: 'Loadable' }`.
 
 ### Tests
 
@@ -277,16 +263,16 @@ The runtime gets the step `{ kind: 'Loadable' }`, whose value is the function th
 
 - Each call constructs `foo` and the fields that it needs again, also if the page has already constructed them.
 - The component owns the cleanup. The cleanup of the page does not run it, and the function still works after the cleanup of the page.
-- `data.termsAfter(after)` in the example of step 1 uses the `pageSize` that this page received.
+- `data.firstPage(after)` in the example of step 1 uses the `pageSize` that this page received.
 - A field can select itself, because the selection runs later: `field Root.Results(after: Cursor) { nextPage: loadable(next: Cursor) Results(next) }`. Its function needs a return type annotation, as the [mental model](../../../docs-website/docs/design-docs/mental-model.md#selectionset) describes.
 
-The function holds the record that `data` was read from, and the field is constructed on that record. It does not go through `Root` and does not fetch the record again. Fetching an entity again is the subject of [canonical-fetch.md](canonical-fetch.md).
+The function holds the record that `data` was read from, and the field is constructed on that record. Fetching the record again is the subject of [canonical-fetch.md](canonical-fetch.md).
 
 This step has two PRs: the files with the runtime, and the [fun fact in the demo](#the-fun-fact-in-the-presidents-demo).
 
 ### The generated files
 
-The field under `loadable` needs a plan of its own. A selection on another record already has one: a file in `record_plans`, named by a hash of its content. A `loadable` uses the same kind of file, with the record that it stands on and one selection with the alias `value`. No new kind of file is needed, and equal selections share a file.
+The field under `loadable` needs a plan of its own. The plan is a file in `record_plans`, named by a hash of its content, as for a selection on another record. It has the record that the `loadable` stands on and one selection with the alias `value`. Equal selections share a file.
 
 ```ts
 // generated by crates/typescript_artifacts/src/execution_plan.rs
@@ -323,10 +309,7 @@ export default (): NestedPlan => (recordPlan ??= {
 
 Variable 0 is `after`, the parameter. Variable 1 is `pageSize`, which is variable 0 of the enclosing plan. The last value of `steps` is the value of the selection, because the fields that it needs come first. A `loadable` does not read `selectionSets`.
 
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in enum PlanStep
-    Loadable(LoadableStep),
-```
+`PlanStep::Loadable` gets a payload:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after
@@ -343,8 +326,8 @@ pub struct LoadableStep {
 ```
 
 - `steps` gains the parameter `entity: Option<EntityName>` for the key of the plan. It is the entity of the enclosing plan, and `Root` for a top-level literal.
-- `ExecutionPlan::nested_keys` returns the key of a `LoadableStep` too, so `walk_plans` generates the file. A field that selects itself through a `loadable` reaches the same key again, so the walk ends.
-- `push_field_selections`, which finds arguments that grow at each level, looks at the field under a `loadable`. `field Root.a(x: X) { loadable a(Wrap(x)) }` stays an error, because it would need a plan for each level. A parameter of the `loadable` does not count as growing. `parsed_selection` in `plan_error.rs` finds the field under the `loadable` for the place of the error.
+- `ExecutionPlan::nested_keys` returns the key of a `LoadableStep` too, so `walk_plans` generates the file. A field that selects itself reaches the same key again, so the walk ends.
+- `push_field_selections`, which finds arguments that grow at each level, looks at the field under a `loadable`. `field Root.a(x: X) { loadable a(Wrap(x)) }` stays an error. A parameter of the `loadable` does not grow, so `first_variable_at` skips it and finds `x` in `Pair(y, x)`. `parsed_selection` in `plan_error.rs` finds the field under the `loadable` for the place of the error.
 
 ### The runtime
 
@@ -378,11 +361,11 @@ function loadableFunction(
 }
 ```
 
-`runPlan` appends the function and adds nothing to its cleanups. `executeLoadable` does not change. I ran this in a copy of the executor: `user { loadable foo }` read by two fields, two calls with separate cleanups after the cleanup of the page, a captured variable, an extra argument, a field that loads itself three times, and the selections of steps 4 and 5.
+`runPlan` handles this step before it computes the input of a field. It appends the function and adds nothing to its cleanups.
 
 ### Mental model
 
-In [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md), "A variable names a parameter of the enclosing selectable declaration." becomes "A variable names a parameter of the enclosing selectable declaration or of an enclosing `loadable`." The section "Loadable" gains this text:
+The section "Loadable" of [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md) gains this text:
 
 ~~~text
 `loadable` also stands inside a field, in front of a selected field:
@@ -399,7 +382,7 @@ The value of the selection is a function. Each call constructs the selection on 
 ### Tests
 
 - Plan: the key of the plan and the captured variables of `termsAfter` above. A captured variable that is a constant. A field that selects itself under `loadable` has a finite list of plans. A captured variable that is wrapped reports `GrowingArgumentError`, and a wrapped parameter does not.
-- Runtime, in `executionPlan.test.ts`: the cases that I ran in the copy.
+- Runtime, in `executionPlan.test.ts`: `user { loadable foo }` read by two fields, two calls with separate cleanups after the cleanup of the page, a captured variable, an extra argument, and a field that loads itself three times.
 
 ## Step 4: the field can have a selection set
 
@@ -412,9 +395,9 @@ field Root.Page {
 }
 ```
 
-A call returns what `foo(id) { name owner(id) }` gives without `loadable`. The parameters can be used inside the braces. `loadable match foo(id) { ... }` works too, because a `match` is stored as the body of its field.
+The parameters can be used inside the braces. `loadable match foo(id) { ... }` works too, because a `match` is stored as the body of its field.
 
-`parse_loadable` reads the braces after step 1 of [loadable-selection-sets.md](loadable-selection-sets.md), and a `ReaderSelection` already holds a selection set. Two walks now go into it: the one that collects `captured`, and `push_field_selections`. A `loadable` inside the braces adds what it captures, except the parameters of the outer `loadable`.
+`parse_loadable` already reads the braces, and a `ReaderSelection` holds a selection set. Two walks now go into it: the one that collects `captured`, and `push_field_selections`. A `loadable` inside the braces adds what it captures, except the parameters of the outer `loadable`.
 
 The tests are a parameter that is used only inside the braces, a captured variable there, a `loadable` inside the braces, and the generated type.
 
@@ -450,7 +433,7 @@ field Root.Page {
     pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments>>,
 ```
 
-The `Box` in the parser is needed because a `SelectionItem` can now contain another one. For the same reason, `SelectionItemParent::Loadable` holds a `PathLink`. Step 2 of loadable-selection-sets.md has a function over one item for each pass, and the code for a `loadable` calls those in place of the functions over one field. The plan ends in the existing `returnData` step, which builds the object.
+The two boxes are needed because an item can now contain another one. For the same reason, `SelectionItemParent::Loadable` holds a `PathLink`. The code for a `loadable` now calls the functions over one item of step 2 of loadable-selection-sets.md. The plan ends in the existing `returnData` step, which builds the object.
 
 The parser reads any item after `loadable`, so `loadable as Some { name }` and `loadable loadable foo` work from this step on. [loadable-positions.md](loadable-positions.md) describes the second one, and the places where `loadable` cannot stand yet.
 
@@ -474,17 +457,21 @@ loadable(id: FooId)
 Each call constructs the selection. The caller runs the cleanup.
 ~~~
 
-The file is left out because one `loadable` can have several. Its plan depends on the constants that the enclosing field receives.
+The file is left out because one `loadable` can have several. Its plan depends on the constants that the enclosing field receives. If the `loadable` has an error, and in a Markdown document, hover shows only the first block.
 
 ```rust
 // from crates/isograph_compiler/src/selectable_for_path.rs, after
-/// `None` when the declaration around `path` has an error.
-pub fn reader_loadable_for_path<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
+/// The enclosing field and the resolved `loadable`. `Err` when a parameter or
+/// the selection of the `loadable` has an error.
+pub fn reader_loadable_for_path<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     client: ClientId,
-    path: &LoadableDeclarationPath<'_>,
-) -> Option<(SelectableKey, &'db ReaderLoadable<VariableName>)>
+    loadable: &LoadableDeclaration,
+    parent: &SelectionItemParent<'_>,
+) -> DiagnosticResult<(SelectableKey, ReaderLoadable<VariableName>)>
 ```
+
+It calls `reader_loadable` with the record of `item_context` and the variables of the field and of each `loadable` around this one. An error elsewhere in the field does not change the hover.
 
 ```rust
 // from crates/isograph_compiler/src/host_language.rs, after, in trait HostLanguage
@@ -637,7 +624,7 @@ export function fetchFunFact(id: PresidentId) {
 const funFacts: ReadonlyMap<string, string>;
 ```
 
-`funFacts` has one entry for each president. The key is the linked name and the value is the sentence. I checked each sentence on 2026-12-23 against the linked article. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` covers `FunFact.tsx`.
+`funFacts` has one entry for each president. The key is the linked name and the value is the sentence. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` covers `FunFact.tsx`, and `docs-website/docs/presidents-demo.md` gains a sentence about the button.
 
 - [George Washington](https://en.wikipedia.org/wiki/George_Washington) is the only president whom the electors chose unanimously.
 - [John Adams](https://en.wikipedia.org/wiki/John_Adams) was the first president to live in the White House.
@@ -675,7 +662,3 @@ const funFacts: ReadonlyMap<string, string>;
 - [John F. Kennedy](https://en.wikipedia.org/wiki/John_F._Kennedy), at 43, was the youngest person elected president.
 - [Lyndon B. Johnson](https://en.wikipedia.org/wiki/Lyndon_B._Johnson) took the oath of office aboard Air Force One.
 - [Richard Nixon](https://en.wikipedia.org/wiki/Richard_Nixon) was the first president to visit Israel.
-
-## Open questions
-
-There are none.
