@@ -1026,9 +1026,9 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 - `useResult` (`:151`): (c). It reads a fragment from the store and subscribes. The concepts are fragment and store.
 - `FragmentReader` (`:148`), `FragmentRenderer`, `IsExactlyIntrinsicAttributes` (`:144-147`): (c). They take a fragment reference. The application renders the value itself.
 - `useReadAndSubscribe`, `useSubscribeToMultiple` (`:152-155`), `useRerenderOnChange` (`:157`): (c). They subscribe to records of the store.
-- `LoadableFieldReader`, `LoadableFieldRenderer` (`:149-150`), `useClientSideDefer` (`:161`), `useImperativeLoadableField`, `UseImperativeLoadableFieldReturn` (`:178-181`): (c). The concept is `@loadable`.
-- `useImperativeExposedMutationField`, `UseImperativeExposedMutationFieldReturn` (`:162-165`): (c). The concepts are `@loadable` and the refetch query.
-- `useSkipLimitPagination`, `UseSkipLimitPaginationArgs`, `UseSkipLimitReturnValue` (`:166-170`), `useConnectionSpecPagination`, `Connection`, `PageInfo`, `UseConnectionSpecPaginationArgs`, `UsePaginationReturnValue` (`:171-177`): (c). The concept is pagination over a connection, built on `@loadable`.
+- `LoadableFieldReader`, `LoadableFieldRenderer` (`:149-150`), `useClientSideDefer` (`:161`), `useImperativeLoadableField`, `UseImperativeLoadableFieldReturn` (`:178-181`): (c). The concept is the [`loadable` keyword](language/loadable.md).
+- `useImperativeExposedMutationField`, `UseImperativeExposedMutationFieldReturn` (`:162-165`): (c). The concepts are the `loadable` keyword and the refetch query.
+- `useSkipLimitPagination`, `UseSkipLimitPaginationArgs`, `UseSkipLimitReturnValue` (`:166-170`), `useConnectionSpecPagination`, `Connection`, `PageInfo`, `UseConnectionSpecPaginationArgs`, `UsePaginationReturnValue` (`:171-177`): (c). The concept is pagination over a connection, built on the `loadable` keyword.
 - `RenderAfterCommit__DO_NOT_USE` (`:158`): (c). It is a debugging aid for a Next.js server that hangs on an indefinite suspense. It involves no i2 concept, and nothing in i2 reads it.
 
 `loadEntrypoint` is the one export of i2's `@isograph/react` that has no upstream item (section 12).
@@ -1053,7 +1053,7 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 - `Subscriptions`, `Subscription`, `FragmentSubscription`, `AnyChangesToRecordSubscription`, `AnyRecordSubscription` (`:43-48`): (c). The concept is the store.
 - `EagerReaderArtifact`, `ComponentReaderArtifact`, `ReaderAst`, `ReaderAstNode`, `ReaderLinkedField`, `ReaderNonLoadableResolverField`, `ReaderScalarField`, `TopLevelReaderArtifact`, `ResolverFirstParameter`, `ReaderLinkField` (`:53-67`): (c). They describe how a fragment is read from the store. i2's counterpart of a reader is the execution plan, which `@isograph/runtime` owns.
 - `RefetchReaderArtifact` (`:55`), `RefetchQueryNormalizationArtifact`, `RefetchQueryNormalizationArtifactWrapper` (`:82-83`), `ReaderWithRefetchQueries` (`:91`): (c). The concept is the refetch query.
-- `LoadableField`, `ReaderImperativelyLoadedField`, `ReaderLoadableField` (`:62`, `:65-66`), `IsographEntrypointLoader` (`:92`), `NormalizationAstLoader` (`:74`): (c). The concept is `@loadable`.
+- `LoadableField`, `ReaderImperativelyLoadedField`, `ReaderLoadableField` (`:62`, `:65-66`), `IsographEntrypointLoader` (`:92`), `NormalizationAstLoader` (`:74`): (c). The concept is the [`loadable` keyword](language/loadable.md).
 - `StartUpdate` (`:68`): (c). The concept is an update of the store, which includes the optimistic update.
 - `NormalizationAst`, `NormalizationAstNode`, `NormalizationAstNodes`, `NormalizationLinkedField`, `NormalizationScalarField`, `NormalizationInlineFragment` (`:71-76`, `:90`): (c). The concept is the normalized record.
 - `readButDoNotEvaluate`, `WithEncounteredRecords`, `ReadDataResult` (`:95-98`): (c). The concept is the store.

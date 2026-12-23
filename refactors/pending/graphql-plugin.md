@@ -125,7 +125,7 @@ The store keys fields by [argument values](https://github.com/isographlabs/isogr
 
 ## Where does the query stop?
 
-Suppose the schema also provides `User.bio` and the author adds `bio @loadable` under `person`. The [`@loadable` proposal](language/loadable.md#L13-L18) gives that selection a separate plan. The initial operation stops there, before following dependencies. A synchronous `bio` resolver cannot fetch missing data on click. Until the provider can generate a second operation, it must diagnose this use at build time.
+Suppose the schema also provides `User.bio` and the author adds `loadable bio` under `person`. The [`loadable` proposal](language/loadable.md) gives that selection a separate plan. The initial operation stops there, before following dependencies. A synchronous `bio` resolver cannot fetch missing data on click. Until the provider can generate a second operation, it must diagnose this use at build time.
 
 To support that click, the provider would generate a separate `user(id: $id) { id bio }` operation bound to the user’s ID. The loader would return a `PromiseWrapper` and cleanup. An explicit fetch field can do that today without a plugin.
 

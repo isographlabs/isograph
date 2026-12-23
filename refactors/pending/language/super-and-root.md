@@ -141,4 +141,4 @@ field Album.Card {
 
 Removing `heading: title` would produce an error at the inner `title`. Adding a different reader that selects `title` cannot change whether `Card` compiles.
 
-A separate [loadable execution](loadable.md#L13-L18) has its own cleanup. I would reject references across that boundary in v0 because a loadable result can outlive the ancestor that owns the borrowed fields.
+A separate [loadable execution](loadable.md) has its own cleanup. I would reject references across that boundary in v0 because a loadable result can outlive the ancestor that owns the borrowed fields.
