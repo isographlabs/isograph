@@ -181,6 +181,43 @@ mod tests {
     }
 
     #[test]
+    fn broken_lists_keep_one_blank_line_between_items() {
+        for (text, expected) in [
+            (
+                "enum E {\n\n A \"a\"\n\n\n B(C)\n D\n\n}",
+                "\n  enum E {\n    A\n    \"a\"\n\n    B(C)\n    D\n  }\n",
+            ),
+            (
+                "struct S {\n\n a: A,\n\n\n b: B\n c: C\n\n}",
+                "\n  struct S {\n    a: A\n\n    b: B\n    c: C\n  }\n",
+            ),
+            (
+                "field Q.x { match y {\n\n A => {}\n\n\n B => {}\n _ => {}\n\n} }",
+                "\n  field Q.x {\n    match y {\n      A => {}\n\n      B => {}\n      _ => {}\n    }\n  }\n",
+            ),
+        ] {
+            assert_eq!(formatted(text), expected);
+            assert_eq!(formatted(expected), expected);
+        }
+    }
+
+    #[test]
+    fn a_list_keeps_a_blank_line_only_when_it_wraps() {
+        assert_eq!(
+            formatted("field Q.x(a: A,\n\n b: B)"),
+            "\n  field Q.x(a: A, b: B)\n"
+        );
+
+        let name = "a".repeat(80);
+        let wrapped = format!("\n  field Q.x(\n    {name}: A\n\n    b: B\n  )\n");
+        assert_eq!(
+            formatted(format!("field Q.x({name}: A,\n\n\n b: B)").as_str()),
+            wrapped
+        );
+        assert_eq!(formatted(wrapped.as_str()), wrapped);
+    }
+
+    #[test]
     fn nested_matches_use_block_layout_and_spaces_around_arrows() {
         assert_eq!(
             formatted("field Root.page{owner:match user<T>(id){Some=>match{Ok=>{name}},_=>{}}}"),

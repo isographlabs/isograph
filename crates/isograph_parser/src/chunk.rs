@@ -136,11 +136,6 @@ pub type CloseBracketPath<'a> = PositionResolutionPath<&'a CloseBracket, Chunked
 
 type LevelItems<'a> = SafePeekable<std::slice::Iter<'a, WithSpan<BracketItem>>>;
 
-pub(crate) enum BlankLines {
-    Remove,
-    PreserveOne,
-}
-
 impl ChunkedLevel {
     pub(crate) fn parse_each_chunk<P>(
         &self,
@@ -148,13 +143,7 @@ impl ChunkedLevel {
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
-        self.parse_chunks_with_continuation(
-            parent,
-            leftover,
-            parse_item,
-            |_| false,
-            BlankLines::Remove,
-        )
+        self.parse_chunks_with_continuation(parent, leftover, parse_item, |_| false)
     }
 
     pub(crate) fn parse_chunks_with_continuation<P>(
@@ -163,7 +152,6 @@ impl ChunkedLevel {
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
         continues_line: impl Fn(&ChunkContentItem) -> bool,
-        blank_lines: BlankLines,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         let mut chunks = self.0.iter().peekable();
         let mut slots = Vec::with_capacity(self.0.len());
@@ -191,9 +179,7 @@ impl ChunkedLevel {
                 },
             );
             if slot.item.is_ok() && chunks.peek().is_some() {
-                let token = if matches!(blank_lines, BlankLines::PreserveOne)
-                    && separator.is_some_and(|separator| separator.item.has_blank_line())
-                {
+                let token = if separator.is_some_and(|separator| separator.item.has_blank_line()) {
                     RecordedToken::blank_line()
                 } else {
                     RecordedToken::separator()

@@ -31,12 +31,12 @@ fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
     use Layout::{BlankLine, Close, Open, OwnLine, Separator, SpaceAfter, SpaceBefore, Spaced};
     match (previous, next) {
         (_, Separator | BlankLine) => Gap::Inline(""),
-        (BlankLine, _) => Gap::BlankLine,
+        (BlankLine, _) if matches!(group, Group::Block) => Gap::BlankLine,
         (OwnLine, _) | (_, OwnLine) => Gap::Line,
         (Open(_) | Separator, _) | (_, Close) if matches!(group, Group::Block) => Gap::Line,
         (Open(_), Close) => Gap::Inline(""),
         (Open(_), _) | (_, Close) if matches!(group, Group::Padded) => Gap::Inline(" "),
-        (Separator, _) => Gap::Inline(", "),
+        (Separator | BlankLine, _) => Gap::Inline(", "),
         (Open(_), _) | (_, Close | Open(Group::Inline)) => Gap::Inline(""),
         (Spaced | SpaceAfter, _)
         | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded)) => Gap::Inline(" "),
