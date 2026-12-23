@@ -542,6 +542,23 @@ mod tests {
     }
 
     #[test]
+    fn a_wrapper_of_root_is_an_object() {
+        let root =
+            EntityHead::resolve("Root".intern().to(), || None).expect("Root is a built-in entity");
+        let wrapper = WrapperArgumentValue {
+            entity: "Boxed".intern().to(),
+            declared_payload: IsoType::Entity(
+                root.apply(Vec::new()).expect("Root has no parameters"),
+            ),
+            payload: ArgumentValue::Variable(PlanVariable(0)),
+        };
+        assert!(
+            printed(ArgumentValue::Wrapper(wrapper.boxed()).reference())
+                .contains(r#"{kind:"Object",value:[["value",{kind:"Variable",index:0}]]}"#)
+        );
+    }
+
+    #[test]
     fn a_unit_variant_has_a_null_value() {
         let none = VariantArgumentValue {
             entity: "Option".intern().to(),

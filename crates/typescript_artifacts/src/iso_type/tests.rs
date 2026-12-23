@@ -102,6 +102,17 @@ fn primitive_wrappers_intersect_the_keyword_with_the_brand() {
 }
 
 #[test]
+fn a_wrapper_of_root_has_a_value() {
+    assert_eq!(
+        alias(
+            "Boxed",
+            plain(Shape::Struct(Payload::Wrapper(primitive("Root")))).reference()
+        ),
+        r#"export type Boxed = { readonly value: null; } & { readonly [nominal]: readonly ["Boxed"]; };"#
+    );
+}
+
+#[test]
 fn a_generic_primitive_wrapper_brands_the_unused_parameter() {
     assert_eq!(
         alias(

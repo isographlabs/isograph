@@ -10,6 +10,7 @@ pub(crate) enum NativeType {
     Boolean,
     /// `ReadonlyArray<T>`
     Array,
+    Null,
 }
 
 /// `None` when `types.ts` has a generated type for the entity.
@@ -19,6 +20,7 @@ pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
         "Number" => NativeType::Number.wrap_some(),
         "Boolean" => NativeType::Boolean.wrap_some(),
         "Array" => NativeType::Array.wrap_some(),
+        "Root" => NativeType::Null.wrap_some(),
         _ => None,
     }
 }

@@ -164,6 +164,20 @@ fn an_extracted_child_still_identifies_the_entity_of_its_parent() {
 }
 
 #[test]
+fn the_type_of_root_is_null() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "export const a = iso(`field Root.a(other: Option<Root>)`)(() => null);",
+    )]);
+    let param = text_at(artifacts.as_slice(), "Root/fields/a/param_type.ts");
+    assert!(param.contains("readonly self: null;"), "{param}");
+    let parameters = text_at(artifacts.as_slice(), "Root/fields/a/parameters_type.ts");
+    assert!(parameters.contains("other: Option<null>"), "{parameters}");
+    let types = text_at(artifacts.as_slice(), "types.ts");
+    assert!(!types.contains("Root"), "{types}");
+}
+
+#[test]
 fn a_longer_literal_text_is_tried_before_its_prefix() {
     let artifacts = generated(&[(
         HOME_PAGE,

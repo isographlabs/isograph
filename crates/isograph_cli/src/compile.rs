@@ -978,10 +978,6 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/data-layer/entities.iso"),
             ),
             (
-                "/tmp/proj/src/data-layer/entities.ts",
-                include_str!("../../../demos/presidents/src/data-layer/entities.ts"),
-            ),
-            (
                 "/tmp/proj/src/data-layer/fields.ts",
                 include_str!("../../../demos/presidents/src/data-layer/fields.ts"),
             ),

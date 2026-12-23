@@ -2,7 +2,6 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ConstructedField,
   DisposableIdentityWithInput,
-  Entity,
   IdentityWithInput,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
@@ -56,9 +55,6 @@ import type {
 } from './types';
 
 type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entity Root', T>,
-): Entity;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Assassination.assassin', T>,
 ): <

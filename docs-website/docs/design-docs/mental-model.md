@@ -33,7 +33,7 @@ An entity or a selectable exists. The compiler core and the runtime do not know 
 There is more than one way to produce one:
 
 - An iso literal in the project declares it (`entity`, `struct`, `enum`, `field`).
-- The iso types define it: the built-in entities `String`, `Number`, `Boolean`, `Array`, `Option`, `Result` and `Never`.
+- The iso types define it: the built-in entities `String`, `Number`, `Boolean`, `Array`, `Root`, `Option`, `Result` and `Never`.
 - The layer below provides it.
 - A compiler plugin provides it from a schema that is not written in Isograph. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field. A SQL plugin would do the same for tables and columns.
 
@@ -188,7 +188,7 @@ struct AnonymousEntity {
 
 The Rust types of the iso types in this document are those of `refactors/past/language/iso-types.md`: `NamedEntity`, `Shape`, `Payload` and `IsoType` in "Declarations" and "Types". A declaration as written is a node of the parser, `isograph_parser`: `EntityDeclaration` with its `EntityBody`, `SelectableDeclaration`, `TypeAnnotation` for a written type, `VariableDeclaration` for a parameter, and `NonConstantValue` for a value. A `TypeAnnotation` is what the literal writes, and an `IsoType` is the resolved type. An `EntityBody` is what a declaration writes, and a `Shape` is that body with each written type resolved. An entity declared with the keyword `entity` is an opaque entity, and its shape is `Shape::Opaque`.
 
-A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean` and `Array<T>`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. The value checker assigns text to `String`, numbers to `Number`, booleans to `Boolean` and lists to `Array<T>` for the expected element type `T`. The host determines how to represent their values.
+A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>` and `Root`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. The value checker assigns text to `String`, numbers to `Number`, booleans to `Boolean` and lists to `Array<T>` for the expected element type `T`. An application starts at `Root`: each loadable loads a field of `Root`. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` is `null`.
 
 A named entity may take type parameters. A type is a named entity applied to type arguments, such as `Option<Cursor>` or `Array<Number>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
 
@@ -437,10 +437,9 @@ A loadable does not create a selectable. It marks one that already exists.
 
 ## Example
 
-Every entity and selectable is declared in the project:
+The project declares every selectable, and every entity except the built-in `Root`:
 
 ```text
-entity Root
 entity User
 
 field Root.viewer to User
@@ -460,7 +459,7 @@ field Root.HomePage {
 loadable Root.HomePage
 ```
 
-Named entities: `Root`, `User`.
+Named entities: `User`, and the built-in `Root`.
 
 Anonymous entities: the result of `User.name`, the result of `User.Avatar`, the result of `Root.HomePage`. Each has one incoming selectable.
 

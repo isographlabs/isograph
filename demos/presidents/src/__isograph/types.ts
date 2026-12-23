@@ -1,5 +1,4 @@
 import type { nominal } from '@isograph/runtime';
-import type { Root as Root__entity } from '../data-layer/entities';
 
 export type Assassination = {
   readonly assassin: Name;
@@ -78,7 +77,6 @@ export type Result<$T, E> =
   & {
     readonly [nominal]: readonly ['Result', (value: $T) => $T, (value: E) => E];
   };
-export type Root = typeof Root__entity;
 export type Term = {
   readonly end: Year;
   readonly number: TermNumber;

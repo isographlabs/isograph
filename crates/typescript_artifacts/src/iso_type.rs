@@ -44,6 +44,9 @@ pub(crate) fn typescript_entity_type(
         Some(NativeType::Boolean) => {
             return TypeScriptType::Keyword(TypeScriptKeyword::Boolean).wrap_ok();
         }
+        Some(NativeType::Null) => {
+            return TypeScriptType::Keyword(TypeScriptKeyword::Null).wrap_ok();
+        }
         Some(NativeType::Array) => imports.identifier(LocalName::Generated("ReadonlyArray"))?,
         None => match owner {
             TypeOwner::Entity(_) => imports.identifier(LocalName::Alias(entity.name()))?,
@@ -69,7 +72,7 @@ pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
         Some(NativeType::String | NativeType::Number | NativeType::Boolean) => {
             WrapperForm::BrandedPrimitive
         }
-        Some(NativeType::Array) | None => WrapperForm::Object,
+        Some(NativeType::Array | NativeType::Null) | None => WrapperForm::Object,
     }
 }
 

@@ -15,7 +15,9 @@ pub struct BuiltIn {
     pub entity: NamedEntity,
 }
 
-pub static BUILT_INS: LazyLock<[BuiltIn; 7]> = LazyLock::new(|| {
+const ROOT: &str = "Root";
+
+pub static BUILT_INS: LazyLock<[BuiltIn; 8]> = LazyLock::new(|| {
     let t = "T".intern().to::<TypeParameterName>();
     let e = "E".intern().to::<TypeParameterName>();
     let define = |name: &str, description: &str, type_parameters: IndexSet<_>, shape| BuiltIn {
@@ -75,6 +77,12 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 7]> = LazyLock::new(|| {
             IndexSet::new(),
             Shape::Enum(BTreeMap::new()),
         ),
+        define(
+            ROOT,
+            "The built-in entity where an application starts. Each `loadable` loads a field of `Root`.",
+            IndexSet::new(),
+            Shape::Opaque,
+        ),
     ]
 });
 
@@ -109,6 +117,17 @@ mod tests {
         assert_eq!(
             entry("Array").entity.type_parameters.as_ref(),
             [type_parameter("T")].as_slice()
+        );
+    }
+
+    #[test]
+    fn root_is_opaque_and_takes_no_type_arguments() {
+        assert_eq!(
+            entry("Root").entity,
+            NamedEntity {
+                type_parameters: Box::default(),
+                shape: Shape::Opaque
+            }
         );
     }
 

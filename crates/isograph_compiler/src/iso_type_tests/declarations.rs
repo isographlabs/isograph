@@ -84,6 +84,7 @@ fn a_selection_is_not_checked_against_a_header_with_a_mistake() {
         ("e<T, T>(a: T)", "e<String>(\"a\")", "T"),
         ("e<5>(a: Number)", "e<String>(1)", "5"),
         ("e<Number>(a: Number)", "e<String>(1)", "Number"),
+        ("e<Root>(a: Root)", "e<String>(1)", "Root"),
         (
             "e<Number>(a: Number) to Number",
             "e<String>(1) { n }",

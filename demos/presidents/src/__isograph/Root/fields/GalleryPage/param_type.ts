@@ -6,7 +6,6 @@ import type { Root__term__read } from '../../../Root/fields/term/output_type';
 import type { Term__Card__output_type } from '../../../Term/fields/Card/output_type';
 import type { Term__Nameplate__output_type } from '../../../Term/fields/Nameplate/output_type';
 import type { Term__president__read } from '../../../Term/fields/president/output_type';
-import type { Root } from '../../../types';
 import type { Root__GalleryPage__parameters } from './parameters_type';
 
 type Type0__Term = {
@@ -35,5 +34,5 @@ export type Root__GalleryPage__param = {
     >;
   };
   readonly parameters: Root__GalleryPage__parameters;
-  readonly self: Root;
+  readonly self: null;
 };

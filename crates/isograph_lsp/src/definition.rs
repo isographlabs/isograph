@@ -396,24 +396,36 @@ mod tests {
 
     #[test]
     fn a_builtin_keeps_its_hover_and_only_literals_have_locations() {
-        let contents = "iso(`struct Cursor(Option)`)";
-        let at = position_of(contents, "Option");
-        let later = "iso(`struct Option(String)`)";
-        for (files, locations) in [
-            (("src/a.ts", contents).wrap_vec(), vec![]),
+        for (name, hover) in [
             (
-                vec![("src/a.ts", contents), ("src/z.ts", later)],
-                located("src/z.ts", later, "Option").wrap_vec(),
+                "Option",
+                "enum **Option**\n\nThe built-in enum of `Some(T)` and `None`.",
+            ),
+            (
+                "Root",
+                "entity **Root**\n\nThe built-in entity where an application starts. Each `loadable` loads a field of `Root`.",
             ),
         ] {
-            let db = db_with(files.as_slice());
-            assert_eq!(
-                hover_text(db.reference(), "src/a.ts", at),
-                "enum **Option**\n\nThe built-in enum of `Some(T)` and `None`."
-                    .to_owned()
-                    .wrap_some()
-            );
-            assert_eq!(definition(db.reference(), "src/a.ts", at), locations);
+            let contents = format!("iso(`struct Cursor({name})`)");
+            let at = position_of(contents.as_str(), name);
+            let later = format!("iso(`struct {name}(String)`)");
+            for (files, locations) in [
+                (("src/a.ts", contents.as_str()).wrap_vec(), vec![]),
+                (
+                    vec![
+                        ("src/a.ts", contents.as_str()),
+                        ("src/z.ts", later.as_str()),
+                    ],
+                    located("src/z.ts", later.as_str(), name).wrap_vec(),
+                ),
+            ] {
+                let db = db_with(files.as_slice());
+                assert_eq!(
+                    hover_text(db.reference(), "src/a.ts", at),
+                    hover.to_owned().wrap_some()
+                );
+                assert_eq!(definition(db.reference(), "src/a.ts", at), locations);
+            }
         }
     }
 

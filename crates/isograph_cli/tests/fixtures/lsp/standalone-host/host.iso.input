@@ -1,4 +1,4 @@
-entity Root
+entity Site
 field Root.page
 loadable Root.page
 struct Page(String)

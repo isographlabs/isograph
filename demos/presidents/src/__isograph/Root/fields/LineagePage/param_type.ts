@@ -2,7 +2,6 @@ import type { President__TabTitle__output_type } from '../../../President/fields
 import type { Root__term__read } from '../../../Root/fields/term/output_type';
 import type { Term__Lineage__output_type } from '../../../Term/fields/Lineage/output_type';
 import type { Term__president__read } from '../../../Term/fields/president/output_type';
-import type { Root } from '../../../types';
 import type { Root__LineagePage__parameters } from './parameters_type';
 
 export type Root__LineagePage__param = {
@@ -21,5 +20,5 @@ export type Root__LineagePage__param = {
     >;
   };
   readonly parameters: Root__LineagePage__parameters;
-  readonly self: Root;
+  readonly self: null;
 };
