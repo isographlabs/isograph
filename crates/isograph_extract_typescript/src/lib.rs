@@ -6,9 +6,9 @@ use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use formatting::IsoImports;
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile,
+    ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile, IsoLiteral,
     IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
-    WithFileSpan,
+    WithLiteralSpan,
 };
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node,
@@ -59,8 +59,10 @@ impl HostLanguage for TypeScriptHostLanguage {
             if !range.is_empty() {
                 literals.push(IsoLiteralExtraction {
                     iso_literal_start_index: IsoLiteralStartIndex(range.start),
-                    iso_literal_text: contents[range].to_owned(),
-                    context: context.wrap_some(),
+                    literal: IsoLiteral {
+                        iso_literal_text: contents[range].to_owned(),
+                        context: context.wrap_some(),
+                    },
                 });
             }
         };
@@ -124,25 +126,20 @@ impl HostLanguage for TypeScriptHostLanguage {
     }
 
     fn literal_errors(
-        extraction: &IsoLiteralExtraction<Self>,
+        literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<WithFileSpan<TypeScriptHostError>> {
-        let Some(context) = extraction.context else {
+    ) -> Vec<WithLiteralSpan<TypeScriptHostError>> {
+        let Some(context) = literal.context else {
             return Vec::new();
         };
-        let span = extraction.span();
+        let span = literal.span();
         let missing_parentheses = match context.call {
             IsoCall::TaggedTemplate => {
-                WithFileSpan::new(TypeScriptHostError::MissingParentheses, span).wrap_some()
+                WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, span).wrap_some()
             }
             IsoCall::FunctionCall => None,
         };
-        let at = |error, name| {
-            WithFileSpan::new(
-                error,
-                LiteralSpan(name).in_file(extraction.iso_literal_start_index),
-            )
-        };
+        let at = |error, name| WithLiteralSpan::new(error, LiteralSpan(name));
         let unless_exported = |error, name| match context.const_export_name {
             None => at(error, name).wrap_some(),
             Some(_) => None,
@@ -158,7 +155,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                     selectable.name.location,
                 ));
                 if let AssociatedJsFunction::Absent = context.associated_js_function {
-                    errors.push(WithFileSpan::new(
+                    errors.push(WithLiteralSpan::new(
                         TypeScriptHostError::MissingAssociatedFunction,
                         span,
                     ));
@@ -198,7 +195,10 @@ fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
 
 #[cfg(test)]
 fn context(extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>) -> TypeScriptLiteralContext {
-    extraction.context.expect("the fixture embeds an iso call")
+    extraction
+        .literal
+        .context
+        .expect("the fixture embeds an iso call")
 }
 
 #[cfg(test)]
@@ -246,7 +246,7 @@ mod tests {
             .expect("the fixture contains the literal text");
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, text);
+        assert_eq!(extracted[0].literal.iso_literal_text, text);
         assert_eq!(
             extracted[0].iso_literal_start_index,
             IsoLiteralStartIndex(start)
@@ -261,7 +261,8 @@ mod tests {
         );
         assert_eq!(
             &source[extracted[0].iso_literal_start_index.0
-                ..extracted[0].iso_literal_start_index.0 + extracted[0].iso_literal_text.len()],
+                ..extracted[0].iso_literal_start_index.0
+                    + extracted[0].literal.iso_literal_text.len()],
             text
         );
     }
@@ -272,7 +273,7 @@ mod tests {
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).const_export_name, None);
-        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
         assert_eq!(
             super::context(&extracted[0]).associated_js_function,
@@ -280,8 +281,9 @@ mod tests {
         );
         assert_eq!(
             &source[extracted[0].iso_literal_start_index.0
-                ..extracted[0].iso_literal_start_index.0 + extracted[0].iso_literal_text.len()],
-            extracted[0].iso_literal_text
+                ..extracted[0].iso_literal_start_index.0
+                    + extracted[0].literal.iso_literal_text.len()],
+            extracted[0].literal.iso_literal_text
         );
     }
 
@@ -296,7 +298,7 @@ mod tests {
             super::context(&extracted[0]).associated_js_function,
             AssociatedJsFunction::Absent
         );
-        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
@@ -308,7 +310,7 @@ mod tests {
             let literals = extract(source.as_str());
             assert_eq!(literals.len(), 1);
             let literal = literals[0].reference();
-            assert_eq!(literal.iso_literal_text, "field Pet.page");
+            assert_eq!(literal.literal.iso_literal_text, "field Pet.page");
             assert_eq!(
                 super::context(literal).const_export_name,
                 interned_export("page").wrap_some()
@@ -335,7 +337,7 @@ mod tests {
         for source in [format!("{field} const unfinished ="), format!("}} {field}")] {
             let literals = extract(source.as_str());
             assert_eq!(literals.len(), 1);
-            assert_eq!(literals[0].iso_literal_text, "field Pet.page");
+            assert_eq!(literals[0].literal.iso_literal_text, "field Pet.page");
             assert_eq!(
                 super::context(&literals[0]).const_export_name,
                 interned_export("page").wrap_some()
@@ -357,7 +359,7 @@ mod tests {
                       iso (`entity Visible`);";
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "entity Visible");
+        assert_eq!(literals[0].literal.iso_literal_text, "entity Visible");
         assert_eq!(editable(source), [literals[0].span()]);
         assert_eq!(extract(format!("{source} const x =").as_str()), literals);
     }
@@ -367,7 +369,7 @@ mod tests {
         let source = "import { iso } from 'another-package'; iso(`entity Pet`);";
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "entity Pet");
+        assert_eq!(literals[0].literal.iso_literal_text, "entity Pet");
         assert!(editable(source).is_empty());
     }
 
@@ -410,7 +412,7 @@ mod tests {
         "#;
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "entity Visible");
+        assert_eq!(literals[0].literal.iso_literal_text, "entity Visible");
         assert!(
             TypeScriptHostLanguage::extract_iso_literals_for_formatting(
                 Path::new("source.ts"),
@@ -425,7 +427,7 @@ mod tests {
         let source = "class A { /\n[key]: 1 }\niso(`entity After`);";
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "entity After");
+        assert_eq!(literals[0].literal.iso_literal_text, "entity After");
     }
 
     #[test]
@@ -433,7 +435,7 @@ mod tests {
         let source = "class A { @d /`\\u\n`\niso(`entity Pet \\u`);";
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, r"entity Pet \u");
+        assert_eq!(literals[0].literal.iso_literal_text, r"entity Pet \u");
     }
 
     #[test]
@@ -441,7 +443,7 @@ mod tests {
         let source = "enum E {[\niso(`entity After`);";
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "entity After");
+        assert_eq!(literals[0].literal.iso_literal_text, "entity After");
     }
 
     #[test]
@@ -449,8 +451,8 @@ mod tests {
         let source = "iso(`entity Before`);\nconst y = -`\\u`;\niso(`entity After`);";
         let literals = extract(source);
         assert_eq!(literals.len(), 2);
-        assert_eq!(literals[0].iso_literal_text, "entity Before");
-        assert_eq!(literals[1].iso_literal_text, "entity After");
+        assert_eq!(literals[0].literal.iso_literal_text, "entity Before");
+        assert_eq!(literals[1].literal.iso_literal_text, "entity After");
         assert!(
             TypeScriptHostLanguage::extract_iso_literals_for_formatting(
                 Path::new("source.ts"),
@@ -467,7 +469,7 @@ mod tests {
             "<svg:rect.x />;\niso(`entity After`);",
         );
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "entity After");
+        assert_eq!(literals[0].literal.iso_literal_text, "entity After");
     }
 
     #[test]
@@ -487,7 +489,10 @@ export const Bar = iso(`field Pet.bar { id }`)(";
             super::context(&extracted[0]).const_export_name,
             interned_export("Bar").wrap_some()
         );
-        assert_eq!(extracted[0].iso_literal_text, "field Pet.bar { id }");
+        assert_eq!(
+            extracted[0].literal.iso_literal_text,
+            "field Pet.bar { id }"
+        );
     }
 
     #[test]
@@ -502,7 +507,7 @@ iso(`loadable HomeRoute`)";
             interned_export("fullName").wrap_some()
         );
         assert_eq!(super::context(&extracted[1]).const_export_name, None);
-        assert_eq!(extracted[1].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[1].literal.iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
@@ -528,7 +533,10 @@ export const HomeRoute = iso(`
             AssociatedJsFunction::Present
         );
         assert_eq!(super::context(&extracted[1]).const_export_name, None);
-        assert_eq!(extracted[1].iso_literal_text, "loadable PetFavoritePhrase");
+        assert_eq!(
+            extracted[1].literal.iso_literal_text,
+            "loadable PetFavoritePhrase"
+        );
         assert_eq!(
             super::context(&extracted[1]).associated_js_function,
             AssociatedJsFunction::Absent
@@ -575,7 +583,7 @@ export const HomeRoute = iso(`
         let source = "iso(`loadable HomeRoute`,)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
     }
 
@@ -596,7 +604,7 @@ export const HomeRoute = iso(`
         let source = "iso( `loadable HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
@@ -604,11 +612,15 @@ export const HomeRoute = iso(`
         let source = "iso(`\nloadable HomeRoute\n`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "\nloadable HomeRoute\n");
+        assert_eq!(
+            extracted[0].literal.iso_literal_text,
+            "\nloadable HomeRoute\n"
+        );
         assert_eq!(
             &source[extracted[0].iso_literal_start_index.0
-                ..extracted[0].iso_literal_start_index.0 + extracted[0].iso_literal_text.len()],
-            extracted[0].iso_literal_text
+                ..extracted[0].iso_literal_start_index.0
+                    + extracted[0].literal.iso_literal_text.len()],
+            extracted[0].literal.iso_literal_text
         );
     }
 
@@ -637,10 +649,10 @@ mod memo_tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
-        IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan, extract_iso_literals,
-        iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
-        parsed_iso_literals_in_file,
+        ClientId, CompilationProfile, HostLanguage, IsoLiteral, IsoLiteralStartIndex, IsographDb,
+        LiteralSpan, WithFileSpan, WithLiteralSpan, iso_literal_host_errors_in_file,
+        iso_literal_parse_errors_in_file, iso_literal_starts_in_file, iso_literals_in_file,
+        parsed_iso_literal,
     };
     use isograph_parser::{
         AstError, DeclarationOrReference, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken,
@@ -687,16 +699,12 @@ mod memo_tests {
         name.intern().to()
     }
 
-    fn name_span(
-        extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>,
-        name: &str,
-    ) -> FileSpan {
-        let start = extraction.iso_literal_start_index.0
-            + extraction
-                .iso_literal_text
-                .find(name)
-                .expect("the fixture names it");
-        FileSpan(Span::from_usize(start, start + name.len()))
+    fn name_span(literal: &IsoLiteral<TypeScriptLiteralContext>, name: &str) -> LiteralSpan {
+        let start = literal
+            .iso_literal_text
+            .find(name)
+            .expect("the fixture names it");
+        LiteralSpan(Span::from_usize(start, start + name.len()))
     }
 
     fn one_literal(
@@ -704,39 +712,42 @@ mod memo_tests {
     ) -> (
         IsographDb<TestProfile>,
         RelativePathToSourceFile,
-        IsoLiteralExtraction<TypeScriptHostLanguage>,
+        IsoLiteral<TypeScriptLiteralContext>,
         ParsedIsoLiteral,
     ) {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, contents);
-        let extraction = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .and_then(|extractions| extractions.first())
-            .expect("the fixture has one literal")
-            .clone();
-        let parsed = parsed_iso_literal(&db, extraction.iso_literal_text.clone()).clone();
-        (db, path, extraction, parsed)
+        let [literal] = iso_literals_in_file(&db, client(), path)
+            .as_deref()
+            .expect("the test interned this path")
+        else {
+            panic!("the fixture has one literal");
+        };
+        let literal = literal.clone();
+        let parsed = parsed_iso_literal(&db, literal.iso_literal_text.clone()).clone();
+        (db, path, literal, parsed)
     }
 
     #[test]
     fn missing_disk_file_is_none() {
         let db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        assert!(extract_iso_literals(&db, client(), path).is_none());
+        assert!(iso_literals_in_file(&db, client(), path).is_none());
+        assert!(iso_literal_starts_in_file(&db, client(), path).is_none());
     }
 
     #[test]
     fn missing_then_present_extracts() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        assert!(extract_iso_literals(&db, client(), path).is_none());
+        assert!(iso_literals_in_file(&db, client(), path).is_none());
         intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
-        let extracted = extract_iso_literals(&db, client(), path)
+        let literals = iso_literals_in_file(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
-        assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
@@ -744,10 +755,14 @@ mod memo_tests {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, "export const Foo = 1;");
-        let extracted = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert!(extracted.is_empty());
+        assert_eq!(
+            iso_literals_in_file(&db, client(), path).clone(),
+            Vec::new().wrap_some()
+        );
+        assert_eq!(
+            iso_literal_starts_in_file(&db, client(), path).clone(),
+            Vec::new().wrap_some()
+        );
     }
 
     #[test]
@@ -760,22 +775,23 @@ mod memo_tests {
             .find(text)
             .expect("the fixture contains the literal text");
         intern_file(&mut db, path, source);
-        let extracted = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, text);
         assert_eq!(
-            extracted[0].iso_literal_start_index,
-            IsoLiteralStartIndex(start)
+            iso_literals_in_file(&db, client(), path).clone(),
+            IsoLiteral {
+                iso_literal_text: text.to_owned(),
+                context: TypeScriptLiteralContext {
+                    const_export_name: interned_export("fullName").wrap_some(),
+                    call: IsoCall::FunctionCall,
+                    associated_js_function: AssociatedJsFunction::Present,
+                }
+                .wrap_some(),
+            }
+            .wrap_vec()
+            .wrap_some()
         );
         assert_eq!(
-            super::context(&extracted[0]),
-            TypeScriptLiteralContext {
-                const_export_name: interned_export("fullName").wrap_some(),
-                call: IsoCall::FunctionCall,
-                associated_js_function: AssociatedJsFunction::Present,
-            }
+            iso_literal_starts_in_file(&db, client(), path).clone(),
+            IsoLiteralStartIndex(start).wrap_vec().wrap_some()
         );
     }
 
@@ -786,30 +802,25 @@ mod memo_tests {
         let source = "\
 export const fullName = iso(`field Pet.fullName { id }`)(
 iso(`loadable HomeRoute`)";
-        let first = "field Pet.fullName { id }";
-        let second = "loadable HomeRoute";
+        let texts = ["field Pet.fullName { id }", "loadable HomeRoute"];
         intern_file(&mut db, path, source);
-        let extracted = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(extracted.len(), 2);
         assert_eq!(
-            extracted[0].iso_literal_start_index,
-            IsoLiteralStartIndex(
-                source
-                    .find(first)
-                    .expect("the fixture contains the first literal")
-            )
+            iso_literals_in_file(&db, client(), path)
+                .iter()
+                .flatten()
+                .map(|literal| literal.iso_literal_text.as_str())
+                .collect::<Vec<_>>(),
+            texts
         );
         assert_eq!(
-            extracted[1].iso_literal_start_index,
-            IsoLiteralStartIndex(
-                source
-                    .find(second)
-                    .expect("the fixture contains the second literal")
-            )
+            iso_literal_starts_in_file(&db, client(), path).clone(),
+            texts
+                .map(|text| {
+                    IsoLiteralStartIndex(source.find(text).expect("the fixture contains the text"))
+                })
+                .to::<Vec<_>>()
+                .wrap_some()
         );
-        assert_eq!(extracted[1].iso_literal_text, second);
     }
 
     #[test]
@@ -821,13 +832,15 @@ iso(`loadable HomeRoute`)";
             path,
             "export const fullName = iso(`field Pet.fullName { id }`)(",
         );
+        iso_literals_in_file(&db, client(), path);
         intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
-        let extracted = extract_iso_literals(&db, client(), path)
+        let literals = iso_literals_in_file(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
-        assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
-        assert!(super::context(&extracted[0]).const_export_name.is_none());
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, "loadable HomeRoute");
+        let context = literals[0].context.expect("the fixture embeds an iso call");
+        assert!(context.const_export_name.is_none());
     }
 
     #[test]
@@ -835,8 +848,9 @@ iso(`loadable HomeRoute`)";
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
+        assert!(iso_literals_in_file(&db, client(), path).is_some());
         db.remove_disk_file(path);
-        assert!(extract_iso_literals(&db, client(), path).is_none());
+        assert!(iso_literals_in_file(&db, client(), path).is_none());
     }
 
     #[test]
@@ -888,28 +902,28 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn a_record_can_declare_a_key_named_kind() {
-        let (_, _, extraction, parsed) = one_literal("iso(`struct User { kind: String }`)");
+        let (_, _, literal, parsed) = one_literal("iso(`struct User { kind: String }`)");
         assert!(
-            TypeScriptHostLanguage::literal_errors(extraction.reference(), parsed.reference())
+            TypeScriptHostLanguage::literal_errors(literal.reference(), parsed.reference())
                 .is_empty()
         );
     }
 
     #[test]
     fn tagged_template_is_missing_parentheses() {
-        let (_db, _path, extraction, parsed) = one_literal("iso`loadable HomeRoute`");
+        let (_db, _path, literal, parsed) = one_literal("iso`loadable HomeRoute`");
         assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            WithFileSpan::new(TypeScriptHostError::MissingParentheses, extraction.span())
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
+            WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, literal.span())
                 .wrap_vec()
         );
     }
 
     #[test]
     fn incomplete_loadable_is_a_parse_error() {
-        let (db, path, extraction, parsed) = one_literal("iso(`loadable`)");
+        let (db, path, literal, parsed) = one_literal("iso(`loadable`)");
         assert!(!parsed.errors.is_empty());
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
         assert_eq!(
             iso_literal_host_errors_in_file(&db, client(), path).clone(),
             Vec::new().wrap_some()
@@ -918,20 +932,20 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn loadable_without_export_is_valid() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`loadable HomeRoute`)");
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        let (_db, _path, literal, parsed) = one_literal("iso(`loadable HomeRoute`)");
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
     fn field_without_export_is_missing_export() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`field Pet.fullName { id }`)(");
+        let (_db, _path, literal, parsed) = one_literal("iso(`field Pet.fullName { id }`)(");
         assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            WithFileSpan::new(
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
+            WithLiteralSpan::new(
                 TypeScriptHostError::MissingExport {
                     suggested_name: SelectableNameWrapper("fullName".intern().to()),
                 },
-                name_span(&extraction, "fullName")
+                name_span(&literal, "fullName")
             )
             .wrap_vec()
         );
@@ -939,14 +953,14 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn a_nested_selection_checks_the_output_name_after_an_unparsed_sibling() {
-        let (_, _, extraction, parsed) = one_literal(
+        let (_, _, literal, parsed) = one_literal(
             "export const Page = iso(`field Option<Pet>.Page { as Some { 1, __proto__: id, safe: __proto__ } }`)(",
         );
         assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            WithFileSpan::new(
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
+            WithLiteralSpan::new(
                 TypeScriptHostError::ReservedSelectionName,
-                name_span(&extraction, "__proto__"),
+                name_span(&literal, "__proto__"),
             )
             .wrap_vec()
         );
@@ -954,22 +968,22 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn a_reserved_word_can_name_an_argument() {
-        let (_db, _path, extraction, parsed) =
+        let (_db, _path, literal, parsed) =
             one_literal("export const a = iso(`field Root.a(class: Number)`)(() => null)");
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
     fn entity_without_export_is_missing_entity_export() {
-        let (_db, _path, extraction, parsed) =
+        let (_db, _path, literal, parsed) =
             one_literal("iso(`entity User`)<{ readonly id: string }>()");
         assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            WithFileSpan::new(
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
+            WithLiteralSpan::new(
                 TypeScriptHostError::MissingEntityExport {
                     suggested_name: EntityNameWrapper("User".intern().to()),
                 },
-                name_span(&extraction, "User")
+                name_span(&literal, "User")
             )
             .wrap_vec()
         );
@@ -977,26 +991,26 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn exported_entity_is_valid() {
-        let (_db, _path, extraction, parsed) =
+        let (_db, _path, literal, parsed) =
             one_literal("export const Whatever = iso(`entity User`)<{ readonly id: string }>()");
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
     fn a_struct_without_an_export_is_valid() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`struct Cursor(String)`);");
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        let (_db, _path, literal, parsed) = one_literal("iso(`struct Cursor(String)`);");
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
     fn field_without_associated_function_is_missing_associated_function() {
-        let (_db, _path, extraction, parsed) =
+        let (_db, _path, literal, parsed) =
             one_literal("export const fullName = iso(`field Pet.fullName { id }`)");
         assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            WithFileSpan::new(
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
+            WithLiteralSpan::new(
                 TypeScriptHostError::MissingAssociatedFunction,
-                extraction.span()
+                literal.span()
             )
             .wrap_vec()
         );
@@ -1005,52 +1019,52 @@ iso(`loadable HomeRoute`)";
     #[test]
     fn nested_match_arms_check_typescript_output_names() {
         let source = "export const Page = iso(`field Pet.Page { match item { Some => match { Ok => { __proto__: id } } } }`)(";
-        let (_, _, extraction, parsed) = one_literal(source);
-        let errors = TypeScriptHostLanguage::literal_errors(&extraction, &parsed);
+        let (_, _, literal, parsed) = one_literal(source);
+        let errors = TypeScriptHostLanguage::literal_errors(&literal, &parsed);
         assert!(matches!(errors.as_slice(), [error]
             if error.item == TypeScriptHostError::ReservedSelectionName
-                && &source[error.location.0.as_usize_range()] == "__proto__"));
+                && &literal.iso_literal_text[error.location.0.as_usize_range()] == "__proto__"));
     }
 
     #[test]
     fn exported_field_with_associated_function_is_valid() {
-        let (_db, _path, extraction, parsed) =
+        let (_db, _path, literal, parsed) =
             one_literal("export const fullName = iso(`field Pet.fullName { id }`)(");
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
     fn tagged_template_field_reports_parentheses_and_export_and_associated() {
-        let (_db, _path, extraction, parsed) = one_literal("iso`field Pet.fullName { id }`");
-        let span = extraction.span();
+        let (_db, _path, literal, parsed) = one_literal("iso`field Pet.fullName { id }`");
+        let span = literal.span();
         assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             vec![
-                WithFileSpan::new(TypeScriptHostError::MissingParentheses, span),
-                WithFileSpan::new(
+                WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, span),
+                WithLiteralSpan::new(
                     TypeScriptHostError::MissingExport {
                         suggested_name: SelectableNameWrapper("fullName".intern().to()),
                     },
-                    name_span(&extraction, "fullName")
+                    name_span(&literal, "fullName")
                 ),
-                WithFileSpan::new(TypeScriptHostError::MissingAssociatedFunction, span),
+                WithLiteralSpan::new(TypeScriptHostError::MissingAssociatedFunction, span),
             ]
         );
     }
 
     #[test]
-    fn host_error_span_is_the_extraction_span() {
-        let (_db, _path, extraction, parsed) = one_literal("iso`loadable HomeRoute`");
-        let errors = TypeScriptHostLanguage::literal_errors(&extraction, &parsed);
+    fn host_error_span_is_the_span_of_the_literal() {
+        let (_db, _path, literal, parsed) = one_literal("iso`loadable HomeRoute`");
+        let errors = TypeScriptHostLanguage::literal_errors(&literal, &parsed);
         assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].location, extraction.span());
+        assert_eq!(errors[0].location, literal.span());
     }
 
     #[test]
     fn valid_extraction_has_no_errors() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`loadable HomeRoute`)");
+        let (_db, _path, literal, parsed) = one_literal("iso(`loadable HomeRoute`)");
         assert!(parsed.errors.is_empty());
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
@@ -1074,35 +1088,41 @@ iso(`loadable HomeRoute`)";
     #[test]
     fn host_errors_in_file_are_file_absolute() {
         let source = "const a = 1;\niso`loadable HomeRoute`";
-        let (db, path, extraction, _parsed) = one_literal(source);
+        let (db, path, literal, _parsed) = one_literal(source);
+        let start = source
+            .find(literal.iso_literal_text.as_str())
+            .expect("the fixture contains the literal text");
         assert_eq!(
             iso_literal_host_errors_in_file(&db, client(), path).clone(),
-            WithFileSpan::new(TypeScriptHostError::MissingParentheses, extraction.span())
-                .wrap_vec()
-                .wrap_some()
+            WithFileSpan::new(
+                TypeScriptHostError::MissingParentheses,
+                literal.span().in_file(IsoLiteralStartIndex(start))
+            )
+            .wrap_vec()
+            .wrap_some()
         );
     }
 
     #[test]
     fn failed_field_parse_is_not_missing_export() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`field`)(");
+        let (_db, _path, literal, parsed) = one_literal("iso(`field`)(");
         assert!(!parsed.errors.is_empty());
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
     fn a_whitespace_only_literal_is_not_missing_export() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`  `)");
+        let (_db, _path, literal, parsed) = one_literal("iso(`  `)");
         assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
-        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
     #[test]
     fn tagged_template_incomplete_loadable_is_parentheses_only() {
-        let (db, path, extraction, parsed) = one_literal("iso`loadable`");
+        let (db, path, literal, parsed) = one_literal("iso`loadable`");
         assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            WithFileSpan::new(TypeScriptHostError::MissingParentheses, extraction.span())
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
+            WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, literal.span())
                 .wrap_vec()
         );
         assert!(
@@ -1114,156 +1134,76 @@ iso(`loadable HomeRoute`)";
     }
 
     #[test]
-    fn missing_disk_file_has_no_parsed_iso_literals_in_file() {
-        let db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        assert!(parsed_iso_literals_in_file(&db, client(), path).is_none());
-    }
-
-    #[test]
-    fn present_file_with_no_iso_has_empty_parsed_iso_literals_in_file() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "export const Foo = 1;");
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert!(literals.is_empty());
-    }
-
-    #[test]
-    fn one_loadable_is_one_pair() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
-        let extract = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].0, extract[0]);
-        assert!(literals[0].1.errors.is_empty());
+    fn a_loadable_has_a_token_for_each_part() {
+        let (_db, _path, _literal, parsed) = one_literal("iso(`loadable HomeRoute`)");
+        assert!(parsed.errors.is_empty());
         assert!(matches!(
-            iso_literal_item(&literals[0].1),
+            iso_literal_item(&parsed),
             Ok(IsoLiteralItem::Loadable(_))
         ));
-        assert_eq!(literals[0].1.tokens[0].item, IsographSemanticToken::Keyword);
+        assert_eq!(parsed.tokens[0].item, IsographSemanticToken::Keyword);
         assert_eq!(
-            literals[0].1.tokens[0].location,
+            parsed.tokens[0].location,
             Span::from_usize(0, 8).wrap_some()
         );
         assert_eq!(
-            literals[0].1.tokens[1].item,
+            parsed.tokens[1].item,
             IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
         );
     }
 
     #[test]
     fn incomplete_loadable_keeps_the_keyword_token() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable`)");
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert!(!literals[0].1.errors.is_empty());
-        assert_eq!(literals[0].1.tokens[0].item, IsographSemanticToken::Keyword);
+        let (_db, _path, _literal, parsed) = one_literal("iso(`loadable`)");
+        assert!(!parsed.errors.is_empty());
+        assert_eq!(parsed.tokens[0].item, IsographSemanticToken::Keyword);
     }
 
     #[test]
-    fn empty_backticks_are_empty_parsed_iso_literals_in_file() {
+    fn empty_backticks_are_not_a_literal() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, "iso(``)");
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert!(literals.is_empty());
+        assert_eq!(
+            iso_literals_in_file(&db, client(), path).clone(),
+            Vec::new().wrap_some()
+        );
     }
 
     #[test]
     fn newline_only_literal_is_empty_literal() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`\n`)");
-        let extract = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(extract.len(), 1);
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(literals.len(), 1);
+        let (_db, _path, _literal, parsed) = one_literal("iso(`\n`)");
         assert!(
-            literals[0]
-                .1
+            parsed
                 .errors
                 .iter()
                 .any(|error| error.item == ParseError::Ast(AstError::EmptyLiteral))
         );
-        assert!(literals[0].1.tokens.is_empty());
+        assert!(parsed.tokens.is_empty());
     }
 
     #[test]
     fn space_only_literal_is_empty_literal() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(` `)");
-        let extract = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(extract.len(), 1);
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(literals.len(), 1);
+        let (_db, _path, _literal, parsed) = one_literal("iso(` `)");
         assert!(
-            literals[0]
-                .1
+            parsed
                 .errors
                 .iter()
                 .any(|error| error.item == ParseError::Ast(AstError::EmptyLiteral))
         );
-        assert!(literals[0].1.tokens.is_empty());
-    }
-
-    #[test]
-    fn two_literals_are_two_pairs() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(
-            &mut db,
-            path,
-            "iso(`loadable HomeRoute`)\niso(`field User.Avatar { name }`)",
-        );
-        let extract = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(literals.len(), 2);
-        assert_eq!(literals[0].0, extract[0]);
-        assert_eq!(literals[1].0, extract[1]);
+        assert!(parsed.tokens.is_empty());
     }
 
     #[test]
     fn multiline_field_has_keyword_then_name() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`\nfield User.Avatar {\n  name\n}\n`)");
-        let literals = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        let parsed = &literals[0].1;
+        let (_db, _path, literal, parsed) =
+            one_literal("iso(`\nfield User.Avatar {\n  name\n}\n`)");
         let field = parsed
             .tokens
             .iter()
             .find(|token| token.item == IsographSemanticToken::Keyword)
             .expect("field is a Keyword token");
-        let interior = &literals[0].0.iso_literal_text;
+        let interior = literal.iso_literal_text.as_str();
         let name_start = interior.find("name").expect("the fixture contains name") as u32;
         let name = parsed
             .tokens
@@ -1289,30 +1229,20 @@ iso(`loadable HomeRoute`)";
     }
 
     #[test]
-    fn prefix_with_newline_moves_start_index_and_keeps_tree() {
+    fn prefix_with_newline_moves_start_index_and_keeps_the_literal() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         let contents = "iso(`loadable HomeRoute`)";
         intern_file(&mut db, path, contents);
-        let before = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path")
-            .clone();
+        let before = iso_literals_in_file(&db, client(), path).clone();
         let prefix = "const x = 1;\n";
         intern_file(&mut db, path, &(prefix.to_owned() + contents));
-        let after = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path")
-            .clone();
-        assert_ne!(before, after);
+        assert_eq!(iso_literals_in_file(&db, client(), path), &before);
         assert_eq!(
-            after[0].0.iso_literal_start_index,
-            IsoLiteralStartIndex(before[0].0.iso_literal_start_index.0 + prefix.len())
-        );
-        assert_eq!(before[0].1, after[0].1);
-        assert_eq!(
-            parsed_iso_literal(&db, after[0].0.iso_literal_text.clone()),
-            &before[0].1
+            iso_literal_starts_in_file(&db, client(), path).clone(),
+            IsoLiteralStartIndex(prefix.len() + "iso(`".len())
+                .wrap_vec()
+                .wrap_some()
         );
     }
 
@@ -1320,21 +1250,17 @@ iso(`loadable HomeRoute`)";
     fn prefix_with_emoji_is_a_byte_offset() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "iso(`loadable HomeRoute`)";
+        let contents = "const x = \"😀\";\niso(`loadable HomeRoute`)";
         intern_file(&mut db, path, contents);
-        let prefix = "const x = \"😀\";\n";
-        let prefixed = prefix.to_owned() + contents;
-        intern_file(&mut db, path, &prefixed);
-        let after = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
         assert_eq!(
-            after[0].0.iso_literal_start_index,
+            iso_literal_starts_in_file(&db, client(), path).clone(),
             IsoLiteralStartIndex(
-                prefixed
+                contents
                     .find("loadable")
                     .expect("the fixture contains loadable")
             )
+            .wrap_vec()
+            .wrap_some()
         );
     }
 
@@ -1344,72 +1270,29 @@ iso(`loadable HomeRoute`)";
         let path = intern_path("src/a.ts");
         let contents = "iso(`loadable HomeRoute`)";
         intern_file(&mut db, path, contents);
-        let before = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path")
-            .clone();
+        let literals = iso_literals_in_file(&db, client(), path).clone();
+        let starts = iso_literal_starts_in_file(&db, client(), path).clone();
         intern_file(&mut db, path, &(contents.to_owned() + "\nconst y = 1;\n"));
-        let after = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(before.as_slice(), after.as_slice());
-        let extract = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(extract[0], before[0].0);
+        assert_eq!(iso_literals_in_file(&db, client(), path), &literals);
+        assert_eq!(iso_literal_starts_in_file(&db, client(), path), &starts);
     }
 
     #[test]
-    fn context_only_rename_is_neq_with_same_tree() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(
-            &mut db,
-            path,
-            "export const Home = iso(`loadable HomeRoute`)",
-        );
-        let extract_before = extract_iso_literals(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path")
-            .clone();
-        let before = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path")
-            .clone();
+    fn context_only_rename_is_neq_with_the_same_text() {
+        let (mut db, path, before, _parsed) =
+            one_literal("export const Home = iso(`loadable HomeRoute`)");
+        let starts = iso_literal_starts_in_file(&db, client(), path).clone();
         intern_file(
             &mut db,
             path,
             "export const Page = iso(`loadable HomeRoute`)",
         );
-        let extract_after = extract_iso_literals(&db, client(), path)
+        let after = iso_literals_in_file(&db, client(), path)
             .as_ref()
-            .expect("the test interned this path")
-            .clone();
-        let after = parsed_iso_literals_in_file(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path")
-            .clone();
-        assert_ne!(extract_before, extract_after);
-        assert_ne!(
-            super::context(&extract_before[0]).const_export_name,
-            super::context(&extract_after[0]).const_export_name
-        );
-        assert_ne!(before, after);
-        assert_eq!(
-            before[0].0.iso_literal_start_index,
-            after[0].0.iso_literal_start_index
-        );
-        assert_eq!(before[0].1, after[0].1);
-    }
-
-    #[test]
-    fn remove_disk_file_clears_parsed_iso_literals_in_file() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
-        assert!(parsed_iso_literals_in_file(&db, client(), path).is_some());
-        db.remove_disk_file(path);
-        assert!(parsed_iso_literals_in_file(&db, client(), path).is_none());
+            .expect("the test interned this path");
+        assert_ne!(after[0].context, before.context);
+        assert_eq!(after[0].iso_literal_text, before.iso_literal_text);
+        assert_eq!(iso_literal_starts_in_file(&db, client(), path), &starts);
     }
 
     fn shifted_parse_errors(

@@ -5,7 +5,7 @@ use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
-    ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, ReaderLoadable, WithFileSpan,
+    ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, ReaderLoadable, WithLiteralSpan,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,28 +27,25 @@ impl IsoSourceKind {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteralStartIndex(pub usize);
 
+/// An iso literal with its position in the file.
 pub struct IsoLiteralExtraction<THostLanguage: HostLanguage> {
-    pub iso_literal_text: String,
+    pub literal: IsoLiteral<THostLanguage::LiteralContext>,
     pub iso_literal_start_index: IsoLiteralStartIndex,
-    /// Only a declaration embedded in a host file has a host context.
-    pub context: Option<THostLanguage::LiteralContext>,
 }
 
 impl<THostLanguage: HostLanguage> Clone for IsoLiteralExtraction<THostLanguage> {
     fn clone(&self) -> Self {
         Self {
-            iso_literal_text: self.iso_literal_text.clone(),
+            literal: self.literal.clone(),
             iso_literal_start_index: self.iso_literal_start_index,
-            context: self.context.clone(),
         }
     }
 }
 
 impl<THostLanguage: HostLanguage> PartialEq for IsoLiteralExtraction<THostLanguage> {
     fn eq(&self, other: &Self) -> bool {
-        self.iso_literal_text == other.iso_literal_text
+        self.literal == other.literal
             && self.iso_literal_start_index == other.iso_literal_start_index
-            && self.context == other.context
     }
 }
 
@@ -57,17 +54,29 @@ impl<THostLanguage: HostLanguage> Eq for IsoLiteralExtraction<THostLanguage> {}
 impl<THostLanguage: HostLanguage> Debug for IsoLiteralExtraction<THostLanguage> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IsoLiteralExtraction")
-            .field("iso_literal_text", &self.iso_literal_text)
+            .field("literal", &self.literal)
             .field("iso_literal_start_index", &self.iso_literal_start_index)
-            .field("context", &self.context)
             .finish()
     }
 }
 
 impl<THostLanguage: HostLanguage> IsoLiteralExtraction<THostLanguage> {
     pub fn span(&self) -> FileSpan {
+        self.literal.span().in_file(self.iso_literal_start_index)
+    }
+}
+
+/// An iso literal, without its position in the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IsoLiteral<TLiteralContext> {
+    pub iso_literal_text: String,
+    /// Only a declaration embedded in a host file has a host context.
+    pub context: Option<TLiteralContext>,
+}
+
+impl<TLiteralContext> IsoLiteral<TLiteralContext> {
+    pub fn span(&self) -> LiteralSpan {
         LiteralSpan(span::Span::from_usize(0, self.iso_literal_text.len()))
-            .in_file(self.iso_literal_start_index)
     }
 }
 
@@ -102,9 +111,9 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     }
 
     fn literal_errors(
-        extraction: &IsoLiteralExtraction<Self>,
+        literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<WithFileSpan<Self::Error>>;
+    ) -> Vec<WithLiteralSpan<Self::Error>>;
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,

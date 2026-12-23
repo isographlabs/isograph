@@ -67,7 +67,7 @@ fn literal_host_validity<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Result<(), NameProblem> {
     if let Some(literal) = entity_literal(db, client, name)?
-        && !TProfile::HostLanguage::literal_errors(literal.extraction, literal.parsed).is_empty()
+        && !TProfile::HostLanguage::literal_errors(literal.literal, literal.parsed).is_empty()
     {
         return NameProblem::InvalidDeclaration(name).wrap_err();
     }

@@ -3,8 +3,8 @@ use std::path::Path;
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, HostLanguage, IsoLiteralStartIndex,
-    IsographDb, LiteralId, LiteralSpan, document_language, extract_iso_literals, file_contents,
-    parsed_iso_literal,
+    IsographDb, LiteralId, LiteralSpan, document_language, file_contents,
+    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use isograph_parser::ParsedIsoLiteral;
@@ -39,12 +39,13 @@ pub fn document_iso_literals<TProfile: CompilationProfile>(
         DocumentLanguage::Markdown => {
             markdown_iso_literals(file_contents(db, client, path).as_ref()?).collect::<Vec<_>>()
         }
-        DocumentLanguage::HostLanguage => extract_iso_literals(db, client, path)
+        DocumentLanguage::HostLanguage => iso_literals_in_file(db, client, path)
             .as_ref()?
             .iter()
-            .map(|extraction| DocumentIsoLiteral {
-                iso_literal_text: extraction.iso_literal_text.clone(),
-                iso_literal_start_index: extraction.iso_literal_start_index,
+            .zip(iso_literal_starts_in_file(db, client, path).as_ref()?)
+            .map(|(literal, start)| DocumentIsoLiteral {
+                iso_literal_text: literal.iso_literal_text.clone(),
+                iso_literal_start_index: start.dereference(),
             })
             .collect::<Vec<_>>(),
     }
@@ -188,7 +189,7 @@ fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = Doc
             typescript
                 .into_iter()
                 .map(move |extraction| DocumentIsoLiteral {
-                    iso_literal_text: extraction.iso_literal_text,
+                    iso_literal_text: extraction.literal.iso_literal_text,
                     iso_literal_start_index: IsoLiteralStartIndex(
                         start.0 + extraction.iso_literal_start_index.0,
                     ),

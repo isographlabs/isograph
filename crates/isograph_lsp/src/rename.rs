@@ -7,9 +7,9 @@ use isograph_compiler::{
     HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, SelectableKey,
     SelectingDeclaration, SelectionParent, WithFileSpan, editable_calls,
     entity_definition_locations, entity_for_selection_set_path, entity_name_error, entity_named,
-    field_parent, item_context, member_definitions, overlapping_field_definitions,
-    parsed_iso_literals_in_file, selectable_named, source_file_paths, variable_name_error,
-    variant_name_error,
+    field_parent, iso_literals_in_file, item_context, member_definitions,
+    overlapping_field_definitions, parsed_iso_literal, selectable_named, source_file_paths,
+    variable_name_error, variant_name_error,
 };
 use isograph_parser::{
     ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -557,10 +557,13 @@ fn check_schema_name<TProfile: CompilationProfile>(
             source_file_paths(db, client)
                 .iter()
                 .all(|path| {
-                    parsed_iso_literals_in_file(db, client, path.dereference())
+                    iso_literals_in_file(db, client, path.dereference())
                         .iter()
                         .flatten()
-                        .all(|(_, parsed)| type_parameter_count(parsed, name.to()) == 0)
+                        .all(|literal| {
+                            let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
+                            type_parameter_count(parsed, name.to()) == 0
+                        })
                 })
                 .to_option()
         }

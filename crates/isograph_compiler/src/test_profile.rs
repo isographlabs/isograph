@@ -6,7 +6,8 @@ use prelude::Postfix;
 use thiserror::Error;
 
 use crate::host_language::{
-    CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
+    CompilationProfile, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction,
+    IsoLiteralStartIndex,
 };
 use crate::validation::SelectableKey;
 use crate::{ArtifactPath, ClientId, IsographDb, ReaderLoadable};
@@ -35,9 +36,11 @@ impl HostLanguage for TestHostLanguage {
                 let start = open + OPEN.len();
                 let length = contents[start..].find('`')?;
                 IsoLiteralExtraction {
-                    iso_literal_text: contents[start..start + length].to_owned(),
+                    literal: IsoLiteral {
+                        iso_literal_text: contents[start..start + length].to_owned(),
+                        context: ().wrap_some(),
+                    },
                     iso_literal_start_index: IsoLiteralStartIndex(start),
-                    context: ().wrap_some(),
                 }
                 .wrap_some()
             })
@@ -60,9 +63,9 @@ impl HostLanguage for TestHostLanguage {
     }
 
     fn literal_errors(
-        _extraction: &IsoLiteralExtraction<Self>,
+        _literal: &IsoLiteral<Self::LiteralContext>,
         _parsed: &isograph_parser::ParsedIsoLiteral,
-    ) -> Vec<crate::WithFileSpan<Self::Error>> {
+    ) -> Vec<crate::WithLiteralSpan<Self::Error>> {
         Vec::new()
     }
 

@@ -89,7 +89,7 @@ A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWor
 
 ```rust
 #[memo]
-pub fn extract_iso_literals<TProfile: CompilationProfile>(
+fn extract_iso_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
@@ -109,7 +109,7 @@ What the body reads becomes a dependency. `db.get(source_id)` is a dependency on
 
 pico changes the written return type `T` to `&T`. The value lives in the database. The caller does not clone it. `T` must be `PartialEq` so pico can compare a re-invocation to the stored value.
 
-The result is owned. A memo cannot return a `&str` into a `DiskFile` or an `EditorBuffer`. The source can be replaced; the stored result has to survive that. `IsoLiteralExtraction.iso_literal_text` is a `String`. isograph made `IsoLiteralExtraction` owned for this reason.
+The result is owned. A memo cannot return a `&str` into a `DiskFile` or an `EditorBuffer`. The source can be replaced; the stored result has to survive that. `IsoLiteral.iso_literal_text` is a `String`. isograph made `IsoLiteralExtraction` owned for this reason.
 
 `#[memo(raw)]` returns `MemoRef<T>` instead of `&T`. Pass that `MemoRef` as an argument to another memo when the identity of the result is the key, not a copy of the value.
 
@@ -161,7 +161,8 @@ extract_iso_literals(client, path)
 
 document_iso_literals(client, path)
   -> document_language(client, path)
-  + extract_iso_literals(client, path) for a host file
+  + iso_literals_in_file(client, path) for a host file
+  + iso_literal_starts_in_file(client, path) for a host file
   + file_contents(client, path) for a Markdown document
 
 iso_literal_at_lsp_position(client, path, Position)
@@ -195,16 +196,35 @@ iso_literal_line_index(client, path)
 
 Formatting and `willSaveWaitUntil` (`format_iso_literals(db, client, path)`) read the same memos.
 
-The compile reads `parsed_iso_literals_in_file`, whose items are `(IsoLiteralExtraction, ParsedIsoLiteral)`, because the schema and the host-language errors read `context`. The document-scoped LSP methods read `DocumentIsoLiteral`, which has no `context`.
+```text
+iso_literals_in_file(client, path)
+  -> extract_iso_literals(client, path)
+  + the text and the context of each literal
+
+iso_literal_starts_in_file(client, path)
+  -> extract_iso_literals(client, path)
+  + the start of each literal
+
+iso_literal(LiteralId)
+  -> iso_literals_in_file(client, path)
+  + vec[index]
+```
+
+The compile reads `iso_literals_in_file`, which has the `context` that the schema and the host-language errors need. A function whose answer has a position in the file also reads `iso_literal_starts_in_file`, and no other function does. The document-scoped LSP methods read `DocumentIsoLiteral`, which has no `context`.
 
 ```rust
 struct IsoLiteralStartIndex(pub usize);
 
 #[derive(Clone, PartialEq, Eq)]
 struct IsoLiteralExtraction {
-    iso_literal_text: String,
+    literal: IsoLiteral,
     iso_literal_start_index: IsoLiteralStartIndex,
-    context: LiteralContext,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct IsoLiteral {
+    iso_literal_text: String,
+    context: Option<LiteralContext>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -230,9 +250,12 @@ impl HostLanguage for TypeScriptHostLanguage {
                 }
                 let literal = captures.name("literal")?;
                 IsoLiteralExtraction {
-                    iso_literal_text: literal.as_str().to_owned(),
+                    literal: IsoLiteral {
+                        iso_literal_text: literal.as_str().to_owned(),
+                        context: TypeScriptLiteralContext { /* export_name, call, associated */ }
+                            .wrap_some(),
+                    },
                     iso_literal_start_index: IsoLiteralStartIndex(literal.start()),
-                    context: TypeScriptLiteralContext { /* export_name, call, associated */ },
                 }
                 .wrap_some()
             })
@@ -363,8 +386,11 @@ hover_for_position(db, client, path, position)
             -> document_iso_literals(db, client, path)
             + file_contents(db, client, path)
         -> document_iso_literals(db, client, path)
-          -> extract_iso_literals(db, client, path)
-            -> file_contents(db, client, path)
+          -> iso_literals_in_file(db, client, path)
+            -> extract_iso_literals(db, client, path)
+              -> file_contents(db, client, path)
+          + iso_literal_starts_in_file(db, client, path)
+            -> extract_iso_literals(db, client, path)
       -> parsed_iso_literal_by_id(db, literal_id)
         -> document_iso_literal(db, literal_id)
           -> document_iso_literals(db, client, path)
@@ -449,10 +475,7 @@ The parse depends only on the literal's text, so the literal's text is the only 
 
 ```rust
 // from crates/isograph_compiler/src/host_language.rs (IsoLiteralExtraction::span, which format_iso_literals calls)
-span::Span::from_usize(
-    self.iso_literal_start_index.0,
-    self.iso_literal_start_index.0 + self.iso_literal_text.len(),
-)
+self.literal.span().in_file(self.iso_literal_start_index)
 
 // from crates/isograph_lsp/src/file_semantic_tokens.rs
 literals.iter().map(|(extraction, parsed)| {

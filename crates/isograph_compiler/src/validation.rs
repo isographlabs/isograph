@@ -50,7 +50,8 @@ use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variab
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic,
     IsographDb, LiteralDiagnostic, LiteralId, LiteralSpan, QuickFix,
-    SelectableDeclarationDirectiveSet, directive_set, parsed_iso_literals_in_file,
+    SelectableDeclarationDirectiveSet, directive_set, iso_literal, iso_literal_starts_in_file,
+    parsed_iso_literal,
 };
 use crate::{ParentMismatch, SelectionTypeArgumentCountError};
 
@@ -246,17 +247,17 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<FileDiagnostic<ValidationError>>> {
-    parsed_iso_literals_in_file(db, client, path)
+    iso_literal_starts_in_file(db, client, path)
         .as_ref()?
         .iter()
         .enumerate()
-        .flat_map(|(index, (extraction, _))| {
+        .flat_map(|(index, start)| {
             let literal = LiteralId {
                 client,
                 path,
                 index,
             };
-            let start = extraction.iso_literal_start_index;
+            let start = start.dereference();
             iso_literal_validation_errors(db, literal)
                 .iter()
                 .map(move |error| {
@@ -272,14 +273,11 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Vec<LiteralDiagnostic<ValidationError>> {
-    let literals = parsed_iso_literals_in_file(db, literal.client, literal.path);
-    let Some((extraction, parsed)) = literals
-        .as_ref()
-        .and_then(|literals| literals.get(literal.index))
-    else {
+    let Some(source) = iso_literal(db, literal) else {
         return Vec::new();
     };
-    match extraction.declaration(parsed) {
+    let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
+    match source.declaration(parsed) {
         Err(error) => literal_diagnostic(error.map(ValidationError::Standalone)).wrap_vec(),
         Ok(None) => Vec::new(),
         Ok(Some(item)) => item_validation_errors(db, literal, item, parsed).collect(),

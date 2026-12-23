@@ -6,7 +6,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralId, parsed_iso_literals_in_file,
+    ClientId, CompilationProfile, IsographDb, LiteralId, iso_literals_in_file, parsed_iso_literal,
     source_file_paths,
 };
 
@@ -64,11 +64,12 @@ fn declared_names_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Vec<Option<DeclaredName>> {
-    parsed_iso_literals_in_file(db, client, path)
+    iso_literals_in_file(db, client, path)
         .iter()
         .flatten()
-        .map(|(extraction, parsed)| {
-            match extraction.declaration(parsed).ok()?? {
+        .map(|literal| {
+            let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
+            match literal.declaration(parsed).ok()?? {
                 IsoLiteralItem::Entity(declaration) => {
                     DeclaredName::Entity(declaration.name.item.0)
                 }

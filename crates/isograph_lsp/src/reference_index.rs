@@ -1,8 +1,8 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, ResolvedPath,
-    SelectableKey, WithFileSpan, for_each_resolved_path, parsed_iso_literals_in_file,
-    type_parameter_for_path, variable_for_path,
+    SelectableKey, WithFileSpan, for_each_resolved_path, iso_literal_starts_in_file,
+    iso_literals_in_file, parsed_iso_literal, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, ParsedIsoLiteral, VariableNameWrapperParent,
@@ -27,10 +27,12 @@ pub(crate) fn references_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<WithFileSpan<ReferenceTarget>>> {
-    let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
+    let literals = iso_literals_in_file(db, client, path).as_ref()?;
+    let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
     let mut references = Vec::new();
-    for (extraction, parsed) in literals {
-        let start = extraction.iso_literal_start_index;
+    for (literal, start) in literals.iter().zip(starts) {
+        let start = start.dereference();
+        let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
         for_each_resolved_path(db, client, parsed, |path| {
             if let Some(target) = schema_reference(db, client, path.item) {
                 references.push(WithFileSpan {

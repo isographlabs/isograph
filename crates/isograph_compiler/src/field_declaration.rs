@@ -58,7 +58,7 @@ pub fn field_literal_context<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
     let source = field_literal(db, client, field)?;
-    (source.path, source.extraction.context.as_ref()?).wrap_some()
+    (source.path, source.literal.context.as_ref()?).wrap_some()
 }
 
 pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {

@@ -69,12 +69,12 @@ pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
 };
 pub use host_language::*;
-use iso_literals::iso_literal_start;
 pub use iso_literals::{
-    LiteralId, StandaloneDeclarationError, editable_calls, extract_iso_literals,
-    iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
-    parsed_iso_literals_in_file, standalone_declaration_error,
+    LiteralId, StandaloneDeclarationError, editable_calls, iso_literal_host_errors_in_file,
+    iso_literal_parse_errors_in_file, iso_literal_starts_in_file, iso_literals_in_file,
+    parsed_iso_literal, standalone_declaration_error,
 };
+use iso_literals::{iso_literal, iso_literal_start};
 pub use iso_types::{IsoType, ParentKeyKind};
 pub use iso_value_check::NotFinite;
 pub use plan_error::{

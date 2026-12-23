@@ -1282,7 +1282,7 @@ This step saves nothing by itself, because the literal and its start are one mem
 
 ## Step 5: the literals and their starts are two memos
 
-After this step a check, a type or a plan does not depend on where a literal is, and the position is added where an answer needs it. It lands only together with step 4. `parsed_iso_literals_in_file` is deleted. The parse of a literal is `parsed_iso_literal`, whose key is the text.
+After this step a validation error, a type or a plan does not depend on where a literal is, and the position is added where an answer needs it. `iso_literal_host_errors_in_file` reads the starts, so after an edit that moves or changes a literal it runs again and calls `literal_errors` for every literal of the file. It lands only together with step 4. `parsed_iso_literals_in_file` is deleted. The parse of a literal is `parsed_iso_literal`, whose key is the text.
 
 ```rust
 // from crates/isograph_compiler/src/iso_literals.rs, after
@@ -1296,10 +1296,7 @@ pub fn iso_literals_in_file<TProfile: CompilationProfile>(
     extract_iso_literals(db, client, path)
         .as_ref()?
         .iter()
-        .map(|extraction| IsoLiteral {
-            iso_literal_text: extraction.iso_literal_text.clone(),
-            context: extraction.context.clone(),
-        })
+        .map(|extraction| extraction.literal.clone())
         .collect::<Vec<_>>()
         .wrap_some()
 }
@@ -1320,7 +1317,7 @@ pub fn iso_literal_starts_in_file<TProfile: CompilationProfile>(
 }
 
 #[memo]
-pub fn iso_literal<TProfile: CompilationProfile>(
+pub(crate) fn iso_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<IsoLiteral<LiteralContextOf<TProfile>>> {
@@ -1330,7 +1327,7 @@ pub fn iso_literal<TProfile: CompilationProfile>(
         .cloned()
 }
 
-pub fn iso_literal_start<TProfile: CompilationProfile>(
+pub(crate) fn iso_literal_start<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<IsoLiteralStartIndex> {
@@ -1343,6 +1340,12 @@ pub fn iso_literal_start<TProfile: CompilationProfile>(
 
 ```rust
 // from crates/isograph_compiler/src/host_language.rs, after
+/// An iso literal with its position in the file.
+pub struct IsoLiteralExtraction<THostLanguage: HostLanguage> {
+    pub literal: IsoLiteral<THostLanguage::LiteralContext>,
+    pub iso_literal_start_index: IsoLiteralStartIndex,
+}
+
 /// An iso literal, without its position in the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteral<TLiteralContext> {
@@ -1358,6 +1361,8 @@ impl<TLiteralContext> IsoLiteral<TLiteralContext> {
 }
 ```
 
+The impls of `IsoLiteralExtraction` use the two fields, and its `span` is `self.literal.span().in_file(self.iso_literal_start_index)`.
+
 `SourceIsoLiteralItem` holds the literal without its position. `extraction.declaration(parsed)` moves from `IsoLiteralExtraction` to `IsoLiteral`, with the same body.
 
 ```rust
@@ -1370,26 +1375,19 @@ pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLite
 }
 
 /// A literal with parse errors still contributes the item that it parsed.
-pub(crate) fn item_of_literal<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
-    path: RelativePathToSourceFile,
-    literal: &'db IsoLiteral<LiteralContextOf<TProfile>>,
-) -> Option<SourceIsoLiteralItem<'db, TProfile::HostLanguage>> {
-    let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
-    SourceIsoLiteralItem {
-        path,
-        literal,
-        parsed,
-        item: literal.declaration(parsed).ok()??,
-    }
-    .wrap_some()
-}
-
 pub(crate) fn literal_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
-    item_of_literal(db, literal.path, iso_literal(db, literal).as_ref()?)
+    let source = iso_literal(db, literal).as_ref()?;
+    let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
+    SourceIsoLiteralItem {
+        path: literal.path,
+        literal: source,
+        parsed,
+        item: source.declaration(parsed).ok()??,
+    }
+    .wrap_some()
 }
 ```
 
@@ -1508,7 +1506,7 @@ The other readers of `parsed_iso_literals_in_file`:
     let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
 ```
 
-In `declared_names_in_file` only the source of the item changes:
+`declared_names_in_file` goes through the literals of the file and parses each:
 
 ```rust
 // from crates/isograph_compiler/src/declaration_index.rs, after, in declared_names_in_file
@@ -1516,10 +1514,11 @@ In `declared_names_in_file` only the source of the item changes:
         .iter()
         .flatten()
         .map(|literal| {
-            match item_of_literal(db, path, literal)?.item {
+            let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
+            match literal.declaration(parsed).ok()?? {
 ```
 
-`entity_literal_context` and `field_literal_context` read `literal.context` where they read `extraction.context`.
+`entity_literal_context` and `field_literal_context` read `literal.context` where they read `extraction.context`. `loadable_literals` reads `literal.iso_literal_text` where it reads `extraction.iso_literal_text`.
 
 ### `extract_iso_literals` is private
 

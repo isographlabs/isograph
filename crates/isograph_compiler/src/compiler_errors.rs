@@ -6,9 +6,9 @@ use prelude::Postfix;
 
 use crate::{
     AddressedPlanError, ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb,
-    LiteralId, LiteralSpan, ValidationError, editable_calls, iso_literal_host_errors_in_file,
-    iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
-    parsed_iso_literals_in_file, plan_errors_in_file,
+    LiteralId, LiteralSpan, ValidationError, editable_calls, iso_literal,
+    iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, iso_literal_start,
+    iso_literal_validation_errors_in_file, plan_errors_in_file,
 };
 
 pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
@@ -35,12 +35,13 @@ impl QuickFix {
         [literal, self.declaration]
             .into_iter()
             .try_for_each(|literal| {
-                let (extraction, _) = parsed_iso_literals_in_file(db, literal.client, literal.path)
+                let span = iso_literal(db, literal)
                     .as_ref()?
-                    .get(literal.index)?;
+                    .span()
+                    .in_file(iso_literal_start(db, literal)?);
                 editable_calls(db, literal.client, literal.path)
                     .as_ref()?
-                    .binary_search_by_key(extraction.span().0.reference(), |range| range.0)
+                    .binary_search_by_key(span.0.reference(), |range| range.0)
                     .ok()
                     .map(|_| ())
             })?;

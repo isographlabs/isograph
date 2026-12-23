@@ -4,7 +4,7 @@ use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, IsographDb, LiteralId,
-    document_language, iso_literal_validation_errors, parsed_iso_literals_in_file,
+    document_language, iso_literal_starts_in_file, iso_literal_validation_errors,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, Range,
@@ -30,14 +30,13 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
     ) {
         return None;
     }
-    let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
+    let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
     let index = iso_literal_line_index(db, client, path).as_ref()?;
     let mut actions = BTreeMap::new();
-    literals
+    starts
         .iter()
         .enumerate()
-        .flat_map(|(literal, (extraction, _))| {
-            let start = extraction.iso_literal_start_index;
+        .flat_map(|(literal, start)| {
             let literal = LiteralId {
                 client,
                 path,
@@ -53,7 +52,7 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
                 })
         })
         .filter_map(|(literal, start, error, fix)| {
-            let range = index.range(error.location.in_file(start));
+            let range = index.range(error.location.in_file(start.dereference()));
             if !overlaps(params.range, range) {
                 return None;
             }

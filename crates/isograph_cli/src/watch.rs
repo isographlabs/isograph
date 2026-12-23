@@ -457,9 +457,9 @@ mod tests {
         }
 
         fn literal_errors(
-            _extraction: &IsoLiteralExtraction<Self>,
+            _literal: &isograph_compiler::IsoLiteral<Self::LiteralContext>,
             _parsed: &isograph_parser::ParsedIsoLiteral,
-        ) -> Vec<isograph_compiler::WithFileSpan<Self::Error>> {
+        ) -> Vec<isograph_compiler::WithLiteralSpan<Self::Error>> {
             Vec::new()
         }
 
