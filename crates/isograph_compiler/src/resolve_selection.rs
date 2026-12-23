@@ -6,8 +6,7 @@ use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent, root_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    IsoLiteralItem, LoadableDeclaration, ParseError, Selection, TypeAnnotation, TypeArgumentList,
-    items_that_parsed,
+    LoadableDeclaration, ParseError, Selection, TypeAnnotation, TypeArgumentList, items_that_parsed,
 };
 use nonempty::NonEmpty;
 use pico_macros::memo;
@@ -18,10 +17,11 @@ use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, constructor_shape,
     resolve_type_arguments, resolve_type_with,
 };
+use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::{
     field_header_diagnostic, field_header_problem, parameters_parsed, parent_parameters,
 };
-use crate::schema::source_iso_literal_items;
+use crate::schema::literal_item;
 use crate::validation::ParentType;
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, DuplicateSelectableError,
@@ -161,63 +161,61 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> Vec<FieldOfName> {
     let mut fields = Vec::new();
-    source_iso_literal_items(db, client).for_each(|source| {
-        let IsoLiteralItem::Selectable(declaration) = source.item else {
-            return;
-        };
-        if declaration.name.item.0 != name {
-            return;
-        }
-        let definition = DefinitionLocation::of_name(
-            source.path,
-            source.extraction.iso_literal_start_index,
-            declaration.name.location,
-        );
-        let errors = source.parsed.errors.as_slice();
-        let parameters = parent_parameters(declaration);
-        let parameters_parsed =
-            parameters_parsed(declaration.parent_type_parameters.as_ref(), errors);
-        let unresolved = |problem: Option<ValidationError>| {
-            let message = problem.map_or_else(
-                || format!("The parent of field `{name}` could not be resolved."),
-                |error| error.to_string(),
+    literals_declaring(db, client, DeclaredName::Selectable(name))
+        .iter()
+        .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
+        .for_each(|source| {
+            let declaration = source.item;
+            let definition = DefinitionLocation::of_name(
+                source.path,
+                source.extraction.iso_literal_start_index,
+                declaration.name.location,
             );
-            let entity = declaration.parent_name().item.0;
-            UnresolvedParent {
-                diagnostic: Diagnostic::new(message, None),
-                entity: if parameters.contains(
-                    entity
-                        .unchecked_conversion::<TypeParameterName>()
-                        .reference(),
-                ) || parameters_parsed.is_none()
-                    && entity_named(db, client, entity).is_err()
-                {
-                    None
-                } else {
-                    entity.wrap_some()
-                },
-            }
-        };
-        let parent = if parameters_parsed.is_some()
-            && annotation_is_unparsed(declaration.parent_type.reference(), errors).is_none()
-        {
-            let mut problem = None;
-            resolve_type_with(
-                db,
-                client,
-                parameters.as_slice(),
-                declaration.parent_type.reference(),
-                &mut |error| {
-                    problem.get_or_insert(error.item);
-                },
-            )
-            .map(|parent| keyed_field(name, parent, fields.as_slice()))
-            .map_err(|_| unresolved(problem))
-        } else {
-            unresolved(None).wrap_err()
-        };
-        fields.push(FieldOfName { definition, parent });
-    });
+            let errors = source.parsed.errors.as_slice();
+            let parameters = parent_parameters(declaration);
+            let parameters_parsed =
+                parameters_parsed(declaration.parent_type_parameters.as_ref(), errors);
+            let unresolved = |problem: Option<ValidationError>| {
+                let message = problem.map_or_else(
+                    || format!("The parent of field `{name}` could not be resolved."),
+                    |error| error.to_string(),
+                );
+                let entity = declaration.parent_name().item.0;
+                UnresolvedParent {
+                    diagnostic: Diagnostic::new(message, None),
+                    entity: if parameters.contains(
+                        entity
+                            .unchecked_conversion::<TypeParameterName>()
+                            .reference(),
+                    ) || parameters_parsed.is_none()
+                        && entity_named(db, client, entity).is_err()
+                    {
+                        None
+                    } else {
+                        entity.wrap_some()
+                    },
+                }
+            };
+            let parent = if parameters_parsed.is_some()
+                && annotation_is_unparsed(declaration.parent_type.reference(), errors).is_none()
+            {
+                let mut problem = None;
+                resolve_type_with(
+                    db,
+                    client,
+                    parameters.as_slice(),
+                    declaration.parent_type.reference(),
+                    &mut |error| {
+                        problem.get_or_insert(error.item);
+                    },
+                )
+                .map(|parent| keyed_field(name, parent, fields.as_slice()))
+                .map_err(|_| unresolved(problem))
+            } else {
+                unresolved(None).wrap_err()
+            };
+            fields.push(FieldOfName { definition, parent });
+        });
     fields
 }
 

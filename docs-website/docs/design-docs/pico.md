@@ -130,7 +130,7 @@ Public APIs take one of:
 
 The APIs that read file text take `client`: semantic tokens and file diagnostics take `client` and `path`; hover, goto definition, and completion take `client`, `path`, and a position. The hover chain takes `lsp_types::Position`. Entity lookup takes `EntityName`. Selectable lookup takes `EntityName` and `SelectableName`.
 
-The literal text as a parse intern is how those public functions share a parse. A vec index of a literal in a file is not a public argument. Public APIs take `path` and a position. The first step converts that pair to `LiteralId` (the client, the path, and the 0-based index in that client's `document_iso_literals` vec): `iso_literal_at_lsp_position`. Parse is interned on the literal text, not on `LiteralId`.
+The literal text as a parse intern is how those public functions share a parse. `LiteralId` is the client, the path and the index of a literal in its file. The compiler and the editor pass it between functions. A request still has a path and a position. A literal inserted above changes the `LiteralId` of each later literal in the file, so `declaration_index` runs again, and `literals_declaring` runs again for every name. Parse is interned on the literal text, not on `LiteralId`.
 
 Arguments that are `SourceId<T>` or `MemoRef<T>` are identities already. They are `Copy`. pico never clones them. `RelativePathToSourceFile` is an interned string and `Copy`. Everything else (`String`, interned names) is hashed and interned as a param. A `PathBuf` param is the filesystem leak: pico would hash and clone an OS path on every execute.
 

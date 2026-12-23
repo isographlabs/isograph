@@ -3,6 +3,7 @@ mod check_value;
 mod compiler_errors;
 mod database;
 mod declaration;
+mod declaration_index;
 mod directive_set;
 mod execution_plan;
 mod field_declaration;
@@ -62,7 +63,7 @@ pub use field_key::FieldOwner;
 pub use file_span::{FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan};
 pub use host_language::*;
 pub use iso_literals::{
-    StandaloneDeclarationError, editable_calls, extract_iso_literals,
+    LiteralId, StandaloneDeclarationError, editable_calls, extract_iso_literals,
     iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
     parsed_iso_literals_in_file, standalone_declaration_error,
 };

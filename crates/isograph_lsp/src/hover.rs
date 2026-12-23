@@ -7,10 +7,10 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileOffset,
-    FileSpan, IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
-    document_language, entity_named, field_header, field_target, field_type_parameters,
-    field_value_parameters, loadable_hover, member_type, parse_error_in, selection_hover,
-    target_detail_of_declaration, variable_for_path, variant_signature,
+    FileSpan, IsographDb, LiteralId, LiteralSpan, MemberType, ParentKeyKind, Selectable,
+    SelectionDetails, document_language, entity_named, field_header, field_target,
+    field_type_parameters, field_value_parameters, loadable_hover, member_type, parse_error_in,
+    selection_hover, target_detail_of_declaration, variable_for_path, variant_signature,
     variant_signature_of_declaration,
 };
 use isograph_parser::{
@@ -23,9 +23,7 @@ use prelude::Postfix;
 
 use crate::entity_or_selectable::{entity_of_selection_set, key_member};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
-use crate::markdown::{
-    LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
-};
+use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
 
 /// The range of the hover is the char under `position`.
 pub fn hover_for_position<TProfile: CompilationProfile>(
@@ -480,12 +478,10 @@ mod tests {
     use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{ClientId, IsographDb, LiteralSpan};
+    use isograph_compiler::{ClientId, IsographDb, LiteralId, LiteralSpan};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
-
-    use crate::markdown::LiteralId;
 
     use super::{ast_at_lsp_position, hover_for_position, iso_literal_at_lsp_position};
 

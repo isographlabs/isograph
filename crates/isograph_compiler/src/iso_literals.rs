@@ -141,6 +141,14 @@ pub fn parsed_iso_literals_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
+/// A literal of a file. The index counts the literals of the file from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LiteralId {
+    pub client: ClientId,
+    pub path: RelativePathToSourceFile,
+    pub index: usize,
+}
+
 #[memo]
 pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

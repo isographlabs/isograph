@@ -23,6 +23,7 @@ use crate::declaration::{
     annotation_is_unparsed, parse_error_in, resolve_type_with, resolve_wrapper,
     resolved_type_parameters,
 };
+use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_target, target_detail_of_declaration,
 };
@@ -30,8 +31,8 @@ use crate::resolve_selection::{loadable_resolution, selected_field};
 use crate::validation::{SelectableKey, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, LoadableKey, NameProblem, fields_named,
-    parsed_iso_literals_in_file, source_file_paths,
+    IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, LoadableKey, NameProblem,
+    fields_named, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -452,7 +453,9 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<LoadableText, DiagnosticResult<LoadableKey>> {
-    source_iso_literal_items(db, client)
+    literals_declaring(db, client, DeclaredName::Loadable)
+        .iter()
+        .filter_map(|literal| literal_item(db, literal.dereference()))
         .filter_map(|source| {
             let IsoLiteralItem::Loadable(declaration) = source.item else {
                 return None;
@@ -522,12 +525,11 @@ fn field_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<SelectableName> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source| {
-            let IsoLiteralItem::Selectable(declaration) = source.item else {
-                return None;
-            };
-            declaration.name.item.0.wrap_some()
+    declaration_index(db, client)
+        .keys()
+        .filter_map(|name| match name {
+            DeclaredName::Selectable(name) => name.dereference().wrap_some(),
+            DeclaredName::Entity(_) | DeclaredName::Loadable => None,
         })
         .collect()
 }
@@ -537,17 +539,14 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<EntityName, EntityKeyword> {
-    let mut names = BTreeMap::new();
-    source_iso_literal_items(db, client)
-        .filter(|source| source.extraction.context.is_some())
-        .for_each(|source| {
-            if let IsoLiteralItem::Entity(declaration) = source.item {
-                names
-                    .entry(declaration.name.item.0)
-                    .or_insert_with(|| keyword_of(declaration));
-            }
-        });
-    names
+    entity_names(db, client)
+        .iter()
+        .filter_map(|name| {
+            let source = source_entity_definitions(db, client, name.dereference())
+                .find(|source| source.extraction.context.is_some())?;
+            (name.dereference(), keyword_of(source.item)).wrap_some()
+        })
+        .collect()
 }
 
 #[memo]
@@ -555,15 +554,16 @@ pub fn entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<EntityName> {
+    let declared = declaration_index(db, client)
+        .keys()
+        .filter_map(|name| match name {
+            DeclaredName::Entity(name) => name.dereference().wrap_some(),
+            DeclaredName::Selectable(_) | DeclaredName::Loadable => None,
+        });
     BUILT_INS
         .iter()
         .map(|entry| entry.name)
-        .chain(source_iso_literal_items(db, client).filter_map(|source| {
-            let IsoLiteralItem::Entity(declaration) = source.item else {
-                return None;
-            };
-            declaration.name.item.0.wrap_some()
-        }))
+        .chain(declared)
         .collect()
 }
 
@@ -691,29 +691,30 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     entity_name: EntityName,
 ) -> Vec<CompletionCandidate> {
     let mut candidates = BTreeMap::new();
-    source_iso_literal_items(db, client).for_each(|source| {
-        let IsoLiteralItem::Selectable(declaration) = source.item else {
-            return;
-        };
-        if declaration.parent_name().item.0 != entity_name {
-            return;
-        }
-        let name = declaration.name.item.0;
-        candidates
-            .entry(name)
-            .or_insert_with(|| CompletionCandidate {
-                name,
-                description: declaration
-                    .description
-                    .map(|description| description.item.0),
-                detail: target_detail_of_declaration(
-                    db,
-                    client,
-                    declaration,
-                    source.parsed.errors.as_slice(),
-                ),
-            });
-    });
+    declaration_index(db, client)
+        .iter()
+        .filter(|(name, _)| matches!(name, DeclaredName::Selectable(_)))
+        .flat_map(|(_, literals)| literals)
+        .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
+        .filter(|source| source.item.parent_name().item.0 == entity_name)
+        .for_each(|source| {
+            let declaration = source.item;
+            let name = declaration.name.item.0;
+            candidates
+                .entry(name)
+                .or_insert_with(|| CompletionCandidate {
+                    name,
+                    description: declaration
+                        .description
+                        .map(|description| description.item.0),
+                    detail: target_detail_of_declaration(
+                        db,
+                        client,
+                        declaration,
+                        source.parsed.errors.as_slice(),
+                    ),
+                });
+        });
     candidates.into_values().collect()
 }
 
@@ -766,19 +767,9 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = EntityLiteral<'_, TProfile::HostLanguage>> {
-    source_iso_literal_items(db, client).filter_map(move |source| {
-        let IsoLiteralItem::Entity(declaration) = source.item else {
-            return None;
-        };
-        (declaration.name.item.0 == name)
-            .to_option()
-            .map(|()| EntityLiteral {
-                item: declaration,
-                path: source.path,
-                extraction: source.extraction,
-                parsed: source.parsed,
-            })
-    })
+    literals_declaring(db, client, DeclaredName::Entity(name))
+        .iter()
+        .filter_map(move |literal| literal_item(db, literal.dereference())?.entity())
 }
 
 pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
@@ -876,14 +867,51 @@ impl<THost: HostLanguage, TItem> SourceIsoLiteralItem<'_, THost, TItem> {
     }
 }
 
+type SelectableLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, SelectableDeclaration>;
+
+impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
+    fn entity(self) -> Option<EntityLiteral<'db, THost>> {
+        let IsoLiteralItem::Entity(item) = self.item else {
+            return None;
+        };
+        SourceIsoLiteralItem {
+            path: self.path,
+            extraction: self.extraction,
+            parsed: self.parsed,
+            item,
+        }
+        .wrap_some()
+    }
+
+    pub(crate) fn selectable(self) -> Option<SelectableLiteral<'db, THost>> {
+        let IsoLiteralItem::Selectable(item) = self.item else {
+            return None;
+        };
+        SourceIsoLiteralItem {
+            path: self.path,
+            extraction: self.extraction,
+            parsed: self.parsed,
+            item,
+        }
+        .wrap_some()
+    }
+}
+
 /// A literal with parse errors still contributes the item that it parsed.
-pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
+pub(crate) fn literal_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> impl Iterator<Item = SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
-    source_file_paths(db, client)
-        .iter()
-        .flat_map(move |path| source_iso_literal_items_in_file(db, client, path.dereference()))
+    literal: LiteralId,
+) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
+    let (extraction, parsed) = parsed_iso_literals_in_file(db, literal.client, literal.path)
+        .as_ref()?
+        .get(literal.index)?;
+    SourceIsoLiteralItem {
+        path: literal.path,
+        extraction,
+        parsed,
+        item: extraction.declaration(parsed).ok()??,
+    }
+    .wrap_some()
 }
 
 fn source_iso_literal_items_in_file<TProfile: CompilationProfile>(
@@ -1224,6 +1252,18 @@ mod tests {
                 .checked()
                 .expect("the fixture contains only resolved field parents"),
             &BTreeSet::from([key("Root", "user"), key("User", "name")])
+        );
+    }
+
+    #[test]
+    fn the_keyword_of_an_embedded_entity_is_not_the_one_of_an_earlier_iso_file() {
+        let db = db_with(&[
+            ("src/a.iso", "struct User(Number)"),
+            ("src/b.ts", "iso(`entity User`)"),
+        ]);
+        assert_eq!(
+            embedded_entity_names(db.reference(), CLIENT),
+            &BTreeMap::from([("User".intern().to::<EntityName>(), EntityKeyword::Entity)])
         );
     }
 

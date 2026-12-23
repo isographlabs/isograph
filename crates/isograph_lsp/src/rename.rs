@@ -4,11 +4,11 @@ use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName,
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
-    HostLanguage, IsoType, IsographDb, LiteralSpan, MemberName, SelectableKey, SelectionParent,
-    WithFileSpan, editable_calls, entity_definitions, entity_for_selection_set_path,
-    entity_name_error, field_parent, member_definitions, overlapping_field_definitions,
-    parsed_iso_literals_in_file, selectable_named, source_file_paths, variable_name_error,
-    variant_name_error,
+    HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, SelectableKey,
+    SelectionParent, WithFileSpan, editable_calls, entity_definitions,
+    entity_for_selection_set_path, entity_name_error, field_parent, member_definitions,
+    overlapping_field_definitions, parsed_iso_literals_in_file, selectable_named,
+    source_file_paths, variable_name_error, variant_name_error,
 };
 use isograph_parser::{
     ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
@@ -27,7 +27,7 @@ use crate::entity_or_selectable::{
 use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position};
 use crate::line_index::iso_literal_line_index;
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
-use crate::markdown::{LiteralId, document_iso_literal, parsed_iso_literal_by_id};
+use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{ReferenceTarget, references_in_file};
 use crate::references::{References, references_to, type_parameter_references};
 

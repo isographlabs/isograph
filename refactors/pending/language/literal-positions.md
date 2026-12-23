@@ -22,7 +22,7 @@ Steps 1 and 2 give almost all of the time, and each lands by itself. These are m
 
 - After a blank line in one file, a compile takes 1053 ms today and 30 ms after step 2.
 - After a new field, it takes 1145 ms today and 141 ms after step 2.
-- Completion in a selection set, right after an edit inside its literal, takes 1468 ms today and 3.4 ms after step 2.
+- Completion in a selection set, right after an edit inside its literal, takes 834 ms today and 2.9 ms after step 2.
 - With one plan error in each of the 1000 files, a compile after a blank line takes 1139 ms today, 183 ms with step 2 alone and 19 ms with steps 1 and 2.
 
 Steps 3 to 5 save no time in such a project, where a blank line takes 35 ms after step 5. The reason for these steps is the rule that a function does not receive a position that its answer does not need. After step 5 a check, a type or a plan does not depend on where a literal is. The steps save time in two cases:
@@ -240,7 +240,7 @@ fn declared_names_in_file<TProfile: CompilationProfile>(
 }
 ```
 
-The names have no position and no text, so `declaration_index` runs only after an edit that adds, removes, renames or reorders a declaration, or that adds or removes a file. `literals_declaring` exists because the index changes after each new declaration. A reader of one name then runs only when the list of that name changed.
+The names have no position and no text, so `declaration_index` runs only after an edit that adds, removes, renames or reorders a declaration, or that adds or removes a file. `literals_declaring` exists because the index changes after each new declaration. When a file declares another name, the list of this name stays equal, so `literals_declaring` does not cause its readers to run again.
 
 Upstream has the same two parts: one map of the project, `client_selectable_declaration_map_from_iso_literals` (isograph `crates/isograph_schema/src/memoized/client_declaration_access.rs:23`), and one memo per key that reads it, `client_selectable_declaration` (`:89`). Its map holds the location of each declaration, so it runs again over every file when a literal moves. `memoized_parse_iso_literal` has the same defect, with a comment that says so (`crates/isograph_schema/src/validated_isograph_schema/isograph_literals.rs:264`). I read the upstream code and did not measure it.
 
@@ -346,19 +346,20 @@ Seven functions change. A lookup of one name reads `literals_declaring`:
 ```
 
 ```rust
-// from crates/isograph_compiler/src/schema.rs, before, in loadable_keys
-    DeclarationKeys::of(source_iso_literal_items(db, client).filter_map(|source| {
-        // the closure does not change
-    }))
+// from crates/isograph_compiler/src/schema.rs, before, in loadable_literals
+    source_iso_literal_items(db, client)
+        .filter_map(|source| {
+            // the closure does not change
+        })
+        .collect()
 // after
-    DeclarationKeys::of(
-        literals_declaring(db, client, DeclaredName::Loadable)
-            .iter()
-            .filter_map(|literal| literal_item(db, literal.dereference()))
-            .filter_map(|source| {
-                // the closure does not change
-            }),
-    )
+    literals_declaring(db, client, DeclaredName::Loadable)
+        .iter()
+        .filter_map(|literal| literal_item(db, literal.dereference()))
+        .filter_map(|source| {
+            // the closure does not change
+        })
+        .collect()
 ```
 
 The functions that list names read the index:
@@ -469,34 +470,58 @@ A second map from each parent to its fields would save at most 2 ms of such a co
 
 In "Key", the sentences from "A vec index of a literal in a file" to "`iso_literal_at_lsp_position`." become:
 
-"`LiteralId` is the client, the path and the index of a literal in its file. The compiler and the editor pass it between functions. A request still has a path and a position. A literal inserted above changes the `LiteralId` of each later literal in the file, so the memos that hold one run again for that file."
+"`LiteralId` is the client, the path and the index of a literal in its file. The compiler and the editor pass it between functions. A request still has a path and a position. A literal inserted above changes the `LiteralId` of each later literal in the file, so `declaration_index` runs again, and `literals_declaring` runs again for every name."
 
 ### Tests
 
 ```rust
 // from crates/isograph_compiler/src/declaration_index.rs, in tests
-    static INDEX_READS: AtomicUsize = AtomicUsize::new(0);
+    static NAME_READS: AtomicUsize = AtomicUsize::new(0);
 
     #[memo]
-    fn declared_name_count<TProfile: CompilationProfile>(
+    fn name_count<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         client: ClientId,
+        path: RelativePathToSourceFile,
     ) -> usize {
-        INDEX_READS.fetch_add(1, Ordering::SeqCst);
-        declaration_index(db, client).len()
+        NAME_READS.fetch_add(1, Ordering::SeqCst);
+        declared_names_in_file(db, client, path).len()
     }
 
     #[test]
-    fn a_reader_of_the_index_does_not_run_after_a_literal_moves() {
+    fn a_reader_of_the_names_of_a_file_does_not_run_after_a_literal_moves() {
+        let path = "src/a.ts".intern().to();
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
-        declared_name_count(db.reference(), CLIENT);
+        name_count(db.reference(), CLIENT, path);
+        db.insert_disk_file(path, SOURCE_FILE, "\niso(`field Root.a`)".to_owned());
+        name_count(db.reference(), CLIENT, path);
+        assert_eq!(NAME_READS.load(Ordering::SeqCst), 1);
+    }
+
+    static LITERAL_READS: AtomicUsize = AtomicUsize::new(0);
+
+    #[memo]
+    fn literal_count<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: SelectableName,
+    ) -> usize {
+        LITERAL_READS.fetch_add(1, Ordering::SeqCst);
+        literals_declaring(db, client, DeclaredName::Selectable(name)).len()
+    }
+
+    #[test]
+    fn a_reader_of_a_name_does_not_run_after_another_name_is_declared() {
+        let name = "a".intern().to();
+        let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
+        literal_count(db.reference(), CLIENT, name);
         db.insert_disk_file(
-            "src/a.ts".intern().to(),
+            "src/b.ts".intern().to(),
             SOURCE_FILE,
-            "\niso(`field Root.a`)".to_owned(),
+            "iso(`field Root.b`)".to_owned(),
         );
-        declared_name_count(db.reference(), CLIENT);
-        assert_eq!(INDEX_READS.load(Ordering::SeqCst), 1);
+        literal_count(db.reference(), CLIENT, name);
+        assert_eq!(LITERAL_READS.load(Ordering::SeqCst), 1);
     }
 ```
 
@@ -1587,7 +1612,7 @@ The tests that call `literal_errors` change with its type.
 
 I built each step on top of the ones before it, on `0e82d592d` ([#1688](https://github.com/isographlabs/isograph/pull/1688), "The checks of a selection set do not need the position of the literal"), which lands before step 3. After each step, clippy is clean and all workspace tests pass. Steps 1 and 2 also build and pass on `9d7975186`, which does not have that commit. The new tests of this doc are not among them. I ran the tests of step 2 and the first test of step 3 separately, and they pass.
 
-The times are medians of 5 runs of a release build with `project_errors` and `generate_artifacts`. The times of completion are medians of 30 requests on `9d7975186`, in a project with two more fields in each file. Other builds ran on the machine, with a load average of 8 to 18. Each round ran all steps in turn. At 4000 files, a blank line takes 179 ms after step 2 and 218 ms after step 5, and an inserted field 665 ms after step 2.
+The times are medians of 5 runs of a release build with `project_errors` and `generate_artifacts`. The times of completion right after an edit are medians of 30 requests on `df7ae526e`. The times of a completion for a parent that does not resolve are medians of 30 requests on `9d7975186`, in a project with two more fields in each file. Other builds ran on the machine, with a load average of 8 to 18. Each round ran all steps in turn. At 4000 files, a blank line takes 179 ms after step 2 and 218 ms after step 5, and an inserted field 665 ms after step 2.
 
 ## Order with other docs
 

@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use common_lang_types::{RelativePathToSourceFile, SelectableName, SelectionName};
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralSpan, SelectionParent,
-    entity_for_match_arms_path, entity_for_selection_set_path, selectables_for_entity,
-    selectables_for_record, variants_for_entity,
+    ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralId, LiteralSpan,
+    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path,
+    selectables_for_entity, selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
     AliasedSelection, ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionBodyParent,
@@ -16,9 +16,7 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::line_index::byte_offset_at_lsp_position;
-use crate::markdown::{
-    LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
-};
+use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
 
 /// Returns `None` when `position` is outside every iso literal.
 pub fn completion_at_lsp_position<TProfile: CompilationProfile>(

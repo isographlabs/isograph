@@ -3,7 +3,7 @@ use std::path::Path;
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, HostLanguage, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, document_language, extract_iso_literals, file_contents,
+    IsographDb, LiteralId, LiteralSpan, document_language, extract_iso_literals, file_contents,
     parsed_iso_literal,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -82,13 +82,6 @@ pub fn formatting_iso_literals<THost: HostLanguage>(
             ranges.wrap_some()
         }
     }
-}
-
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct LiteralId {
-    pub(crate) client: ClientId,
-    pub(crate) path: RelativePathToSourceFile,
-    pub(crate) index: usize,
 }
 
 #[memo]
