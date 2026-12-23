@@ -658,6 +658,21 @@ fn lsp_stdio_flag_is_ignored() {
 }
 
 #[test]
+fn errors_watch_exits_2_when_the_daemon_stops() {
+    let daemon = Daemon::start();
+    let mut child = daemon.spawn(["errors", "--watch"].reference());
+    let mut initial = String::new();
+    BufReader::new(child.stdout.as_mut().expect("the test pipes stdout"))
+        .read_line(&mut initial)
+        .expect("the test can read the initial report");
+    assert_eq!(initial.trim_end(), "0 errors");
+
+    assert!(daemon.isograph(STOP).status.success());
+    let status = child.wait().expect("the test can wait for the watcher");
+    assert_eq!(status.code(), 2.wrap_some());
+}
+
+#[test]
 fn stop_after_send_exits_without_force() {
     let daemon = Daemon::start();
     poll(|| daemon.log_text().contains("isograph daemon up").to_option());
