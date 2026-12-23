@@ -11,17 +11,26 @@ use crate::assert_semantic_tokens::assert_semantic_tokens;
 use crate::parsed_items::{as_parsed, span_of};
 use crate::{
     AstError, BracketError, BracketKind, CloseBracket, CommaWithoutItem, DeclarationOrReference,
-    EntityBody, EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation, Found,
-    IsoLiteralItem, IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind,
-    OpenBracket, ParseError, ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration,
-    SelectableDeclaration, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
-    TypeParameterNameWrapper, ValueKeyNameWrapper, VariableNameWrapper, VariantDeclaration,
-    VariantList, VariantNameWrapper, VariantNameWrapperParent, WrappedType, WrappedTypeParent,
-    items_that_parsed, parse_iso_literal, resolve_offset,
+    EntityBody, EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation,
+    ExpectedFound, Found, IsoLiteralItem, IsographResolutionNode, IsographSemanticToken,
+    NonBracketTokenKind, OpenBracket, ParseError, ParsedIsoLiteral, RecordDeclaration,
+    RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation, TypeAnnotationParent,
+    TypeAnnotationPath, TypeParameterNameWrapper, ValueKeyNameWrapper, VariableNameWrapper,
+    VariantDeclaration, VariantList, VariantNameWrapper, VariantNameWrapperParent, WrappedType,
+    WrappedTypeParent, items_that_parsed, parse_iso_literal, resolve_offset,
 };
 
 fn expected(expected: Expectation, found: Found) -> ParseError {
     ParseError::Ast(AstError::expected(expected, found))
+}
+
+/// The error at a place where a description can stand too.
+fn description_or(expected: Expectation, found: Found) -> ParseError {
+    ParseError::Ast(AstError::Expected(ExpectedFound {
+        optional: Expectation::Description.wrap_some(),
+        expected,
+        found,
+    }))
 }
 
 /// An empty span at the end of `text`.
@@ -232,7 +241,7 @@ fn two_declarations_in_one_literal_are_an_error() {
         .expect("the literal writes two keywords");
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::EndOfDeclaration,
             Found::Token(NonBracketTokenKind::Identifier)
         )
@@ -246,7 +255,7 @@ fn an_opaque_declaration_with_a_wrapper_payload_is_an_error() {
     let literal = "entity Cursor(String)";
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::EndOfDeclaration,
             Found::Group(OpenBracket(BracketKind::Parenthesis))
         )
@@ -337,7 +346,7 @@ fn a_struct_payload_in_square_brackets_is_an_error() {
     let literal = "struct Foo[Number]";
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::StructPayload,
             Found::Group(OpenBracket(BracketKind::Bracket))
         )
@@ -519,7 +528,7 @@ fn an_opaque_declaration_with_a_record_payload_is_an_error() {
     let literal = "entity User { name: String }";
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::EndOfDeclaration,
             Found::Group(OpenBracket(BracketKind::Brace))
         )
@@ -831,7 +840,7 @@ fn a_record_key_in_an_enum_is_an_error() {
     let literal = "enum Size { a: Number }";
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::Separator(BracketKind::Brace),
             Found::Token(NonBracketTokenKind::Colon)
         )
@@ -841,11 +850,30 @@ fn a_record_key_in_an_enum_is_an_error() {
 }
 
 #[test]
+fn an_error_names_a_description_only_where_one_can_stand() {
+    let message = |literal| {
+        parse_iso_literal(literal)
+            .errors
+            .into_iter()
+            .map(|error| error.item.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        message("enum E { Small @foo }"),
+        ["Expected a quoted description, a comma, a line break, or '}', found at symbol ('@')."]
+    );
+    assert_eq!(
+        message("enum E { Small \"a\" @foo }"),
+        ["Expected a comma, a line break, or '}', found at symbol ('@')."]
+    );
+}
+
+#[test]
 fn a_record_variant_declaration_is_an_error() {
     let literal = "enum Shape { Rect { w: Number } }";
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::Separator(BracketKind::Brace),
             Found::Group(OpenBracket(BracketKind::Brace))
         )
@@ -859,7 +887,7 @@ fn a_variant_declaration_payload_in_square_brackets_is_an_error() {
     let literal = "enum Shape { Circle[Number] }";
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::Separator(BracketKind::Brace),
             Found::Group(OpenBracket(BracketKind::Bracket))
         )
@@ -874,7 +902,7 @@ fn a_variant_with_leftover_leaves_the_next_variant_parsed() {
     let parsed = parse_iso_literal(literal);
     assert_eq!(
         parsed.errors,
-        expected(
+        description_or(
             Expectation::Separator(BracketKind::Brace),
             Found::Token(NonBracketTokenKind::Identifier)
         )
@@ -1142,7 +1170,7 @@ fn a_qualified_variant_is_not_a_type() {
     let period = span_of(literal, ".Compact").start;
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::Separator(BracketKind::Parenthesis),
             Found::Token(NonBracketTokenKind::Period)
         )
@@ -1156,7 +1184,7 @@ fn a_name_after_a_type_is_an_error() {
     let literal = "field Root.t(x: Number String)";
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::Separator(BracketKind::Parenthesis),
             Found::Token(NonBracketTokenKind::Identifier)
         )
@@ -1395,7 +1423,7 @@ fn a_qualified_variant_after_to_is_not_a_type() {
     let period = span_of(literal, ".Compact").start;
     assert_eq!(
         parse_iso_literal(literal).errors,
-        expected(
+        description_or(
             Expectation::EndOfDeclaration,
             Found::Token(NonBracketTokenKind::Period)
         )

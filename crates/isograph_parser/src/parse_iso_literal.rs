@@ -543,12 +543,14 @@ pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpa
             .map_err(|error| cursor.report_error(error))
             .ok();
     }
-    cursor
-        .consume_token_if(NonBracketTokenKind::BlockStringLiteral, description)
-        .map(|span| {
-            Description(intern_block_string_value(span.exclude_ends(3).text()))
-                .with_span(span.location)
-        })
+    let Some(span) = cursor.consume_token_if(NonBracketTokenKind::BlockStringLiteral, description)
+    else {
+        cursor.accepts(Expectation::Description);
+        return None;
+    };
+    Description(intern_block_string_value(span.exclude_ends(3).text()))
+        .with_span(span.location)
+        .wrap_some()
 }
 
 #[cfg(test)]
@@ -561,7 +563,7 @@ mod tests {
     use super::*;
     use crate::{
         AliasedSelection, AstError, BracketError, BracketKind, ChunkContentItemParent,
-        DECLARATION_KEYWORD, Expectation, Found, IsographDirectiveNameWrapper,
+        DECLARATION_KEYWORD, Expectation, ExpectedFound, Found, IsographDirectiveNameWrapper,
         IsographFieldDirectiveListParent, IsographResolutionNode, NonBracketTokenKind, OpenBracket,
         ParseError, SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet,
         SelectionSetParent, Slot, UnparsedChunkItems, UnparsedChunkItemsParent,
@@ -641,6 +643,15 @@ mod tests {
 
     fn expected(expectation: Expectation, found: Found) -> AstError {
         AstError::expected(expectation, found)
+    }
+
+    /// The error at a place where a description can stand too.
+    fn description_or(expected: Expectation, found: Found) -> AstError {
+        AstError::Expected(ExpectedFound {
+            optional: Expectation::Description.wrap_some(),
+            expected,
+            found,
+        })
     }
 
     fn token(kind: NonBracketTokenKind) -> Expectation {
@@ -2139,7 +2150,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).target_type, None);
         assert!(first_slot(parse.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
-            error.item == expected(EndOfDeclaration, Found::Token(Identifier))
+            error.item == description_or(EndOfDeclaration, Found::Token(Identifier))
                 && error.location == span_of(text, "to")
         }));
     }
@@ -2171,7 +2182,7 @@ mod tests {
         assert!(first_slot(parse.reference()).extra.is_some());
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(At))
+            description_or(EndOfDeclaration, Found::Token(At))
                 .with_span(span_of(text, "@"))
                 .wrap_vec(),
         );
@@ -2207,7 +2218,7 @@ mod tests {
         assert!(first_slot(parse.reference()).extra.is_some());
         assert_eq!(
             errors,
-            expected(
+            description_or(
                 EndOfDeclaration,
                 Found::Group(OpenBracket(BracketKind::Parenthesis))
             )
@@ -2241,7 +2252,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).selection_set, None);
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(Comma))
+            description_or(EndOfDeclaration, Found::Token(Comma))
                 .with_span(span_of(text, ","))
                 .wrap_vec(),
         );
@@ -2719,7 +2730,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).selection_set, None);
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(Identifier))
+            description_or(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "Owner"))
                 .wrap_vec(),
         );
@@ -3728,7 +3739,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 (
-                    "Expected a comma, a line break, or ')', found error.".to_owned(),
+                    "Expected a quoted description, a comma, a line break, or ')', found error.".to_owned(),
                     span_of(text, "!")
                 ),
                 (
@@ -4030,7 +4041,8 @@ mod tests {
         assert_eq!(declaration.target_type, None);
         assert_eq!(
             errors[0],
-            expected(EndOfDeclaration, Found::Token(Identifier)).with_span(span_of(text, "to")),
+            description_or(EndOfDeclaration, Found::Token(Identifier))
+                .with_span(span_of(text, "to")),
         );
     }
 
@@ -4174,7 +4186,8 @@ mod tests {
                 .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a comma, a line break, or ')', found error.".to_owned(),
+                "Expected a quoted description, a comma, a line break, or ')', found error."
+                    .to_owned(),
                 span_of(text, "=")
             )
                 .wrap_vec()
@@ -4342,7 +4355,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).target_type, None);
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(Identifier))
+            description_or(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "TO"))
                 .wrap_vec(),
         );
@@ -5038,7 +5051,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(Identifier))
+            description_or(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "extra"))
                 .wrap_vec(),
         );
@@ -5116,7 +5129,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(Identifier))
+            description_or(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "extra"))
                 .wrap_vec(),
         );
@@ -5177,7 +5190,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(Period))
+            description_or(EndOfDeclaration, Found::Token(Period))
                 .with_span(span_of(text, "."))
                 .wrap_vec(),
         );
@@ -5210,7 +5223,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            expected(
+            description_or(
                 EndOfDeclaration,
                 Found::Group(OpenBracket(BracketKind::Brace))
             )
@@ -5236,7 +5249,7 @@ mod tests {
         as_entity(parse.reference());
         assert_eq!(
             errors,
-            expected(EndOfDeclaration, Found::Token(Comma))
+            description_or(EndOfDeclaration, Found::Token(Comma))
                 .with_span(span_of(text, ","))
                 .wrap_vec(),
         );

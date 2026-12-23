@@ -6,8 +6,9 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::layout::{Group, Layout};
 use crate::{
-    AstError, BracketKind, ChunkContentItem, ChunkedGroup, ChunkedLevel, Expectation, Found,
-    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken,
+    AstError, BracketKind, ChunkContentItem, ChunkedGroup, ChunkedLevel, Expectation,
+    ExpectedFound, Found, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
+    RecordedToken,
 };
 
 type ChunkContents<'a> = &'a NonEmpty<WithSpan<ChunkContentItem>>;
@@ -90,6 +91,9 @@ fn is_unclosed(item: &ChunkContentItem) -> Option<()> {
 pub(crate) struct ItemCursor<'a> {
     items: SafePeekable<ContentIter<'a>>,
     previous: Previous<'a>,
+    /// A part that the grammar accepts in front of the next item and that is
+    /// not there.
+    optional: Option<Expectation>,
     text: &'a str,
     tokens: &'a mut Vec<RecordedToken>,
     errors: &'a mut Vec<WithSpan<AstError>>,
@@ -98,6 +102,7 @@ pub(crate) struct ItemCursor<'a> {
 pub(crate) struct CursorPeek<'c, 'a> {
     peek: Peek<'c, &'a WithSpan<ChunkContentItem>>,
     previous: &'c mut Previous<'a>,
+    optional: &'c mut Option<Expectation>,
     tokens: &'c mut Vec<RecordedToken>,
 }
 
@@ -155,6 +160,7 @@ impl<'a> ChunkStream<'a> {
     ) -> Self {
         ChunkStream(ItemCursor {
             previous,
+            optional: None,
             items: items.safe_peekable(),
             text,
             tokens,
@@ -211,6 +217,7 @@ impl<'a> ItemCursor<'a> {
         CursorPeek {
             peek: self.items.peek()?,
             previous: &mut self.previous,
+            optional: &mut self.optional,
             tokens: self.tokens,
         }
         .wrap_some()
@@ -286,6 +293,10 @@ impl<'a> ItemCursor<'a> {
         inside.with_span(location).wrap_some()
     }
 
+    pub(crate) fn accepts(&mut self, optional: Expectation) {
+        self.optional = optional.wrap_some();
+    }
+
     /// Reports nothing right behind an unclosed bracket, which holds everything
     /// after it.
     pub(crate) fn report_error(&mut self, error: WithSpan<AstError>) {
@@ -310,10 +321,7 @@ impl<'a> ItemCursor<'a> {
         {
             return;
         }
-        self.report_error(
-            AstError::expected(expected, Found::from(first.item.reference()))
-                .with_span(first.location),
-        );
+        self.report_error(self.expected_at(expected, first));
     }
 
     pub(crate) fn stream_chunk<'c>(
@@ -334,11 +342,23 @@ impl<'a> ItemCursor<'a> {
         match self.items.peek() {
             None => AstError::expected(expected, Found::EndOfChunk).with_span(self.end_span()),
             Some(peek) => {
-                let item = peek.view();
-                AstError::expected(expected, Found::from(item.item.reference()))
-                    .with_span(item.location)
+                let item = peek.view().dereference();
+                self.expected_at(expected, item)
             }
         }
+    }
+
+    fn expected_at(
+        &self,
+        expected: Expectation,
+        item: &WithSpan<ChunkContentItem>,
+    ) -> WithSpan<AstError> {
+        AstError::Expected(ExpectedFound {
+            optional: self.optional,
+            expected,
+            found: Found::from(item.item.reference()),
+        })
+        .with_span(item.location)
     }
 
     pub(crate) fn require_token(
@@ -392,6 +412,7 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
     fn take_item(self) -> (&'c mut Vec<RecordedToken>, &'a WithSpan<ChunkContentItem>) {
         let item = self.peek.commit();
         *self.previous = Previous::Item(item);
+        *self.optional = None;
         (self.tokens, item)
     }
 
