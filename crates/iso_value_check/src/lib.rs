@@ -129,15 +129,17 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         .zip(declared)
         .fold(checked, |values, (argument, definition)| {
             let slot = argument.item.as_ref().ok()?;
+            let type_ = definition.type_.as_ref().ok();
             let value = check_value(
                 variables,
                 parse_errors,
                 slot.item.item.0.reference(),
-                definition.type_.as_ref().ok()?.wrap_some(),
+                type_,
                 resolve,
                 emit,
                 report,
             )?;
+            type_?;
             let mut values = values?;
             values.push(value);
             values.wrap_some()
@@ -267,9 +269,6 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     let applied = declared
                         .as_ref()
                         .and_then(|ty| payload_type(named, ty, arguments));
-                    if applied.is_none() && expected.is_some() {
-                        return None;
-                    }
                     let payload = check_wrapped(
                         Constructor::Entity(written),
                         wrapped,
@@ -302,10 +301,8 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                             let applied = key
                                 .and_then(|key| member_type(MemberName::Key(key)))
                                 .and_then(|ty| payload_type(named, ty, arguments));
-                            if applied.is_none() && expected.is_some() {
-                                return None;
-                            }
-                            check(child, applied.as_deref(), report)
+                            let value = check(child, applied.as_deref(), report);
+                            applied.and(value)
                         },
                     )?;
                     return ArgumentValue::Object(ObjectArgumentValue {
@@ -377,12 +374,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     applied.as_deref(),
                     emit,
                     report,
-                    |child, ty, report| {
-                        if applied.is_none() && expected.is_some() {
-                            return None;
-                        }
-                        check(child, ty, report)
-                    },
+                    check,
                 )?
                 .wrap_some()
             } else {
