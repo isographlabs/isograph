@@ -11,7 +11,6 @@ use common_lang_types::{
     VariableName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
-use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
@@ -26,7 +25,6 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
 use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
-    type_validity,
 };
 use crate::plan_error::{SelectionStep, ValueStep};
 use crate::resolve_selection::{
@@ -631,67 +629,6 @@ pub fn field_parent<TProfile: CompilationProfile>(
         .ok_or_else(|| field_declaration_diagnostic(key))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FieldValidity {
-    Valid,
-    Invalid,
-}
-
-#[memo]
-fn field_validity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> FieldValidity {
-    let Some(candidate) = field_of_key(db, client, key) else {
-        return FieldValidity::Invalid;
-    };
-    if !candidate.overlaps.is_empty() {
-        return FieldValidity::Invalid;
-    }
-    let Some(source) = field_literal(db, client, key) else {
-        return FieldValidity::Invalid;
-    };
-    let declaration = source.item;
-    let errors = source.parsed.errors.as_slice();
-    if parameters_parsed(declaration.type_parameters.as_ref(), errors).is_none()
-        || declaration
-            .variable_definitions
-            .as_ref()
-            .is_some_and(|list| parse_error_in(list.location, errors).is_some())
-        || declaration.target_type.as_ref().is_some_and(|target| {
-            target.is_err()
-                || target
-                    .as_ref()
-                    .is_ok_and(|ty| annotation_is_unparsed(ty, errors).is_some())
-        })
-        || declaration
-            .variable_definitions
-            .iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .any(|var| matches!(var.item.name.item.0.lookup(), "true" | "false"))
-    {
-        return FieldValidity::Invalid;
-    }
-    let mut validity = FieldValidity::Valid;
-    field_header_check(db, client, declaration, errors, &mut |_| {
-        validity = FieldValidity::Invalid;
-    });
-    let parameters = field_parameters(declaration);
-    let invalid_type = std::iter::once(declaration.parent_type.reference())
-        .chain(header_types(declaration))
-        .any(|annotation| {
-            record_type(db, client, parameters.as_slice(), annotation)
-                .ok()
-                .and_then(|ty| type_validity(db, client, ty.reference()))
-                .is_none()
-        });
-    if invalid_type {
-        return FieldValidity::Invalid;
-    }
-    validity
-}
-
 #[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -700,19 +637,9 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    if field_validity(db, client, field).dereference() == FieldValidity::Invalid {
-        return Diagnostic::new(
-            format!("The declaration of field `{field}` has an error."),
-            None,
-        )
-        .wrap_err();
-    }
     let Some(selection_set) = literal.item.selection_set.as_ref() else {
         return None.wrap_ok();
     };
-    if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
-        return Diagnostic::new(error.item.to_string(), None).wrap_err();
-    }
     let parent = field_parent(db, client, field)
         .as_ref()
         .map_err(Clone::clone)?;

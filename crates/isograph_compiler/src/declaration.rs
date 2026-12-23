@@ -39,73 +39,7 @@ impl NameProblem {
     }
 }
 
-#[memo]
-pub fn entity_validity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<(), NameProblem> {
-    validity_of_reachable(name, |current| local_shape(db, client, current))
-}
-
-#[memo]
-pub fn entity_host_validity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<(), NameProblem> {
-    validity_of_reachable(name, |current| {
-        literal_host_validity(db, client, current).dereference()?;
-        local_shape(db, client, current)
-    })
-}
-
-#[memo]
-fn literal_host_validity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<(), NameProblem> {
-    if let Some(literal) = entity_literal(db, client, name)?
-        && !TProfile::HostLanguage::literal_errors(literal.literal, literal.parsed).is_empty()
-    {
-        return NameProblem::InvalidDeclaration(name).wrap_err();
-    }
-    ().wrap_ok()
-}
-
-/// Checks `name` and each entity that its declaration reaches.
-fn validity_of_reachable<'db>(
-    name: EntityName,
-    lookup: impl Fn(EntityName) -> Result<&'db NamedEntity, NameProblem>,
-) -> Result<(), NameProblem> {
-    let mut visited = BTreeSet::new();
-    let mut pending = name.wrap_vec();
-    while let Some(current) = pending.pop() {
-        if visited.insert(current) {
-            let entity = lookup(current).map_err(|error| {
-                if current == name {
-                    error
-                } else {
-                    NameProblem::InvalidDeclaration(name)
-                }
-            })?;
-            push_dependencies(entity.shape.reference(), &mut pending);
-        }
-    }
-    ().wrap_ok()
-}
-
 pub fn entity_host_shape<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<&NamedEntity, NameProblem> {
-    entity_host_validity(db, client, name).dereference()?;
-    local_shape(db, client, name)
-}
-
-fn local_shape<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
@@ -303,38 +237,6 @@ fn member_names<T, K: Ord, V>(
         MemberNames::Incomplete(members)
     } else {
         MemberNames::Complete(members)
-    }
-}
-
-pub(crate) fn type_validity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    ty: &IsoType,
-) -> Option<()> {
-    let mut names = Vec::new();
-    push_type_dependencies(ty, &mut names);
-    names
-        .into_iter()
-        .try_for_each(|name| entity_validity(db, client, name).as_ref().ok().copied())
-}
-
-fn push_dependencies(shape: &Shape, pending: &mut Vec<EntityName>) {
-    let mut push = |ty: &IsoType| push_type_dependencies(ty, pending);
-    match shape {
-        Shape::Opaque => {}
-        Shape::Struct(Payload::Wrapper(ty)) => push(ty),
-        Shape::Struct(Payload::Record(fields)) => fields.values().for_each(push),
-        Shape::Enum(variants) => variants.values().flatten().for_each(push),
-    }
-}
-
-fn push_type_dependencies(ty: &IsoType, pending: &mut Vec<EntityName>) {
-    if let IsoType::Entity(entity) = ty {
-        pending.push(entity.name());
-        entity
-            .arguments()
-            .iter()
-            .for_each(|argument| push_type_dependencies(argument, pending));
     }
 }
 

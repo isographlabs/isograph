@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
+use common_lang_types::{DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
@@ -131,13 +131,10 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     (entity, applied).wrap_some()
 }
 
+/// The entity of the parent, or `None` when the parent can be a type parameter,
+/// which matches every record.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct UnresolvedParent {
-    pub diagnostic: Diagnostic,
-    /// `None` when the parent can be a type parameter, which matches every
-    /// record.
-    pub entity: Option<EntityName>,
-}
+pub(crate) struct UnresolvedParent(pub Option<EntityName>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct KeyedField {
@@ -176,44 +173,34 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
             let parameters = parent_parameters(declaration);
             let parameters_parsed =
                 parameters_parsed(declaration.parent_type_parameters.as_ref(), errors);
-            let unresolved = |problem: Option<ValidationError>| {
-                let message = problem.map_or_else(
-                    || format!("The parent of field `{name}` could not be resolved."),
-                    |error| error.to_string(),
-                );
+            let unresolved = || {
                 let entity = declaration.parent_name().item.0;
-                UnresolvedParent {
-                    diagnostic: Diagnostic::new(message, None),
-                    entity: if parameters.contains(
+                UnresolvedParent(
+                    if parameters.contains(
                         entity
                             .unchecked_conversion::<TypeParameterName>()
                             .reference(),
-                    ) || parameters_parsed.is_none()
-                        && entity_named(db, client, entity).is_err()
+                    ) || parameters_parsed.is_none() && entity_named(db, client, entity).is_err()
                     {
                         None
                     } else {
                         entity.wrap_some()
                     },
-                }
+                )
             };
             let parent = if parameters_parsed.is_some()
                 && annotation_is_unparsed(declaration.parent_type.reference(), errors).is_none()
             {
-                let mut problem = None;
-                resolve_type_with(
+                record_type(
                     db,
                     client,
                     parameters.as_slice(),
                     declaration.parent_type.reference(),
-                    &mut |error| {
-                        problem.get_or_insert(error.item);
-                    },
                 )
                 .map(|parent| keyed_field(name, parent, fields.as_slice()))
-                .map_err(|_| unresolved(problem))
+                .map_err(|_| unresolved())
             } else {
-                unresolved(None).wrap_err()
+                unresolved().wrap_err()
             };
             fields.push(parent);
         });
@@ -378,7 +365,7 @@ fn unmatched<TProfile: CompilationProfile>(
     let candidates = fields_named(db, client, field);
     if candidates.iter().any(|candidate| match candidate.as_ref() {
         Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
-        Err(unresolved) => unresolved.entity.is_none() || unresolved.entity == record.entity_name(),
+        Err(unresolved) => unresolved.0.is_none() || unresolved.0 == record.entity_name(),
     }) {
         return None;
     }

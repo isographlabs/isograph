@@ -9,7 +9,7 @@ use crate::{
     FileDiagnostic, FileSpan, iso_literal_parse_errors_in_file,
     iso_literal_validation_errors_in_file,
 };
-use crate::{NameProblem, UnknownEntityError, ValidationError, entity_validity};
+use crate::{NameProblem, UnknownEntityError, ValidationError, entity_host_shape};
 use span::Span;
 
 fn name(text: &str) -> EntityName {
@@ -252,37 +252,28 @@ fn a_malformed_payload_defines_an_invalid_entity_without_a_count_error() {
         let db = db_with_fixture(source);
         assert_eq!(fixture_errors(db.reference()), vec![]);
         assert_eq!(
-            entity_validity(db.reference(), CLIENT, name("Cursor")),
-            NameProblem::InvalidDeclaration(name("Cursor"))
-                .wrap_err()
-                .reference()
+            entity_host_shape(db.reference(), CLIENT, name("Cursor")),
+            NameProblem::InvalidDeclaration(name("Cursor")).wrap_err()
         );
     }
 }
 
 #[test]
-fn an_error_invalidates_only_the_wrappers_that_reach_it() {
-    let db = db_with_fixture(
-        "iso(`struct A(Int)`) iso(`struct B(A)`) iso(`struct C(B)`) iso(`struct D(Number)`)",
-    );
+fn a_mistake_in_a_type_leaves_the_types_that_name_it_available() {
+    let db = db_with_fixture("iso(`struct A(Int)`) iso(`struct B(A)`)");
     assert_eq!(
         fixture_errors(db.reference()),
         ("Int".to_owned(), unknown("Int")).wrap_vec()
     );
-    assert_eq!(
-        entity_validity(db.reference(), CLIENT, name("C")),
-        NameProblem::InvalidDeclaration(name("C"))
-            .wrap_err()
-            .reference()
-    );
-    assert!(entity_validity(db.reference(), CLIENT, name("D")).is_ok());
+    assert!(entity_host_shape(db.reference(), CLIENT, name("A")).is_err());
+    assert!(entity_host_shape(db.reference(), CLIENT, name("B")).is_ok());
 }
 
 #[test]
 fn recursive_wrappers_are_valid() {
     let db = db_with_fixture("iso(`struct A(B)`) iso(`struct B(A)`)");
     assert_eq!(fixture_errors(db.reference()), vec![]);
-    assert!(entity_validity(db.reference(), CLIENT, name("A")).is_ok());
+    assert!(entity_host_shape(db.reference(), CLIENT, name("A")).is_ok());
 }
 
 #[test]
@@ -343,16 +334,6 @@ fn a_malformed_key_leaves_later_types_available_for_validation() {
 }
 
 #[test]
-fn a_failed_record_slot_invalidates_its_dependents() {
-    let db =
-        db_with_fixture("iso(`struct User { name, age: Number }`) iso(`struct Account(User)`)");
-    assert_eq!(
-        entity_validity(db.reference(), CLIENT, name("Account")).dereference(),
-        NameProblem::InvalidDeclaration(name("Account")).wrap_err()
-    );
-}
-
-#[test]
 fn trailing_syntax_does_not_invalidate_an_entity_used_by_another_declaration() {
     let db = db_with_fixture("iso(`entity User extra`) iso(`struct Account(User)`)");
     assert_eq!(
@@ -366,19 +347,10 @@ fn trailing_syntax_does_not_invalidate_an_entity_used_by_another_declaration() {
 }
 
 #[test]
-fn a_record_depends_on_the_declarations_of_its_member_types() {
-    let db = db_with_fixture("iso(`struct Age(Missing)`) iso(`struct User { age: Age }`)");
-    assert_eq!(
-        entity_validity(db.reference(), CLIENT, name("User")).dereference(),
-        NameProblem::InvalidDeclaration(name("User")).wrap_err()
-    );
-}
-
-#[test]
 fn a_recursive_variant_may_name_its_own_enum() {
     let db = db_with_fixture("iso(`enum Expr { Lit(Number), Neg(Expr) }`)");
     assert_eq!(fixture_errors(db.reference()), vec![]);
-    assert!(entity_validity(db.reference(), CLIENT, name("Expr")).is_ok());
+    assert!(entity_host_shape(db.reference(), CLIENT, name("Expr")).is_ok());
 }
 
 #[test]
@@ -411,29 +383,18 @@ fn a_failed_payload_leaves_other_variants_available_for_validation() {
 
 #[test]
 fn a_malformed_variant_or_payload_invalidates_the_enum() {
-    let validity = [
+    let shapes = [
         "iso(`enum Size { 5 }`)",
         "iso(`enum Size { Compact Full }`)",
         "iso(`enum Size { Pair(5) }`)",
     ]
     .map(|source| {
         let db = db_with_fixture(source);
-        entity_validity(db.reference(), CLIENT, name("Size")).dereference()
+        entity_host_shape(db.reference(), CLIENT, name("Size")).map(|_| ())
     });
     assert_eq!(
-        validity,
+        shapes,
         [NameProblem::InvalidDeclaration(name("Size")).wrap_err(); 3]
-    );
-}
-
-#[test]
-fn an_enum_depends_on_the_declarations_of_its_payload_types() {
-    let db = db_with_fixture("iso(`struct Age(Missing)`) iso(`enum Filter { Older(Age) }`)");
-    assert_eq!(
-        entity_validity(db.reference(), CLIENT, name("Filter")),
-        NameProblem::InvalidDeclaration(name("Filter"))
-            .wrap_err()
-            .reference()
     );
 }
 

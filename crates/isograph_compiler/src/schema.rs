@@ -421,35 +421,6 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
         .map(|selectable| selectable.kind)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeclarationKeys {
-    pub(crate) keys: BTreeSet<SelectableKey>,
-    error: Option<Diagnostic>,
-}
-
-impl DeclarationKeys {
-    fn of(results: impl Iterator<Item = DiagnosticResult<SelectableKey>>) -> Self {
-        let mut error = None;
-        let keys = results
-            .filter_map(|result| match result {
-                Ok(key) => key.wrap_some(),
-                Err(problem) => {
-                    error.get_or_insert(problem);
-                    None
-                }
-            })
-            .collect();
-        Self { keys, error }
-    }
-
-    pub fn checked(&self) -> DiagnosticResult<&BTreeSet<SelectableKey>> {
-        match self.error.as_ref() {
-            Some(error) => error.clone().wrap_err(),
-            None => self.keys.reference().wrap_ok(),
-        }
-    }
-}
-
 /// Each text of a top-level `loadable`.
 #[memo]
 pub fn loadable_literals<TProfile: CompilationProfile>(
@@ -475,20 +446,14 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> DeclarationKeys {
-    DeclarationKeys::of(
-        field_names(db, client)
-            .iter()
-            .flat_map(|name| fields_named(db, client, name.dereference()))
-            .filter_map(|parent| match parent.as_ref() {
-                Ok(candidate) => candidate
-                    .overlaps
-                    .is_empty()
-                    .to_option()
-                    .map(|()| candidate.key.wrap_ok()),
-                Err(unresolved) => unresolved.diagnostic.clone().wrap_err().wrap_some(),
-            }),
-    )
+) -> BTreeSet<SelectableKey> {
+    field_names(db, client)
+        .iter()
+        .flat_map(|name| fields_named(db, client, name.dereference()))
+        .filter_map(|parent| parent.as_ref().ok())
+        .filter(|candidate| candidate.overlaps.is_empty())
+        .map(|candidate| candidate.key)
+        .collect()
 }
 
 #[memo]
@@ -1120,9 +1085,7 @@ mod tests {
                 "{entity}"
             );
         }
-        let fields = declared_field_keys(db.reference(), CLIENT)
-            .checked()
-            .expect("the fixture contains only resolved field parents");
+        let fields = declared_field_keys(db.reference(), CLIENT);
         for field in [key("Root", "HomePage"), key("String", "uppercase")] {
             assert!(fields.contains(field.reference()), "{field}");
         }
@@ -1162,9 +1125,7 @@ mod tests {
             &BTreeMap::from([("User".intern().to::<EntityName>(), EntityKeyword::Entity)])
         );
         assert_eq!(
-            declared_field_keys(db.reference(), CLIENT)
-                .checked()
-                .expect("the fixture contains only resolved field parents"),
+            declared_field_keys(db.reference(), CLIENT),
             &BTreeSet::from([key("Root", "user"), key("User", "name")])
         );
     }
@@ -1189,9 +1150,7 @@ mod tests {
             &BTreeMap::new()
         );
         assert_eq!(
-            declared_field_keys(db.reference(), CLIENT)
-                .checked()
-                .expect("the fixture contains only resolved field parents"),
+            declared_field_keys(db.reference(), CLIENT),
             &BTreeSet::new()
         );
         assert_eq!(loadable_literals(db.reference(), CLIENT), &BTreeSet::new());

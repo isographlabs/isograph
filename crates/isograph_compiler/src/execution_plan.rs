@@ -944,10 +944,9 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> Result<(), WithAddress<Box<GrowingArgumentError>>> {
     let mut passed = BTreeMap::new();
-    declared_field_keys(db, client)
-        .keys
-        .iter()
-        .for_each(|field| push_passed_variables(db, client, field.dereference(), &mut passed));
+    for field in declared_field_keys(db, client) {
+        push_passed_variables(db, client, field.dereference(), &mut passed);
+    }
     let growing = passed
         .iter()
         .flat_map(|(variable, uses)| uses.iter().map(move |used| (variable, used)))

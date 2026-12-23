@@ -39,8 +39,7 @@ pub use database::{
     document_language, file_contents, source_file_paths,
 };
 pub use declaration::{
-    NameProblem, entity_host_shape, entity_host_validity, entity_name_error, entity_validity,
-    parse_error_in, variant_name_error,
+    NameProblem, entity_host_shape, entity_name_error, parse_error_in, variant_name_error,
 };
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -91,9 +90,9 @@ pub use resolve_selection::{
     overlapping_field_definitions,
 };
 pub use schema::{
-    CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
-    EntityKeyword, EntityMember, KeySignature, LiteralContextOf, MemberName, Selectable,
-    SelectableKind, declared_field_keys, embedded_entity_names, entity_definition_locations,
+    CompletionCandidate, DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword,
+    EntityMember, KeySignature, LiteralContextOf, MemberName, Selectable, SelectableKind,
+    declared_field_keys, embedded_entity_names, entity_definition_locations,
     entity_literal_context, entity_named, entity_names, key_signature,
     key_signature_of_declaration, loadable_literals, loadable_text, member_definitions,
     named_type_head, selectable_definition_locations, selectable_kind, selectable_name_location,

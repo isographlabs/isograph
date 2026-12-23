@@ -1114,18 +1114,6 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
 }
 
 #[test]
-fn a_field_whose_parent_has_no_entity_literal_is_an_error() {
-    let db = project(&[(
-        HOME_PAGE,
-        "export const a = iso(`field User.a`)(() => null);",
-    )]);
-    assert_eq!(
-        error_message(db.reference()),
-        "Entity `User` is not defined."
-    );
-}
-
-#[test]
 fn an_entity_literal_that_is_not_exported_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
@@ -1136,7 +1124,7 @@ fn an_entity_literal_that_is_not_exported_is_an_error() {
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "The declaration of `User` has an error."
+        "The `entity User` literal is not assigned to an exported const."
     );
 }
 

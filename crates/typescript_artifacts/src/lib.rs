@@ -54,25 +54,22 @@ pub fn generate_artifacts<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let fields = declared_field_keys(db, client)
-        .checked()?
-        .iter()
-        .flat_map(|key| {
-            [
-                param_type::param_type_artifact(db, client, key.dereference())
-                    .clone_err()
-                    .wrap_some(),
-                parameters_type::parameters_type_artifact(db, client, key.dereference())
-                    .clone_err()
-                    .map(Option::as_ref)
-                    .transpose(),
-                output_type::output_type_artifact(db, client, key.dereference())
-                    .clone_err()
-                    .wrap_some(),
-            ]
-            .into_iter()
-            .flatten()
-        });
+    let fields = declared_field_keys(db, client).iter().flat_map(|key| {
+        [
+            param_type::param_type_artifact(db, client, key.dereference())
+                .clone_err()
+                .wrap_some(),
+            parameters_type::parameters_type_artifact(db, client, key.dereference())
+                .clone_err()
+                .map(Option::as_ref)
+                .transpose(),
+            output_type::output_type_artifact(db, client, key.dereference())
+                .clone_err()
+                .wrap_some(),
+        ]
+        .into_iter()
+        .flatten()
+    });
     let loadables = loadable_literals(db, client)
         .iter()
         .copied()

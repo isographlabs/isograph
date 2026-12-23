@@ -4,8 +4,7 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathTo
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb,
-    SelectableKey, entity_host_validity,
+    ArtifactPath, ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -590,15 +589,10 @@ where
                 ImportSpecifier::renamed(export.name.lookup(), local),
             )
         }
-        ImportedName::IsoTypeAlias(entity) => {
-            entity_host_validity(db, client, entity)
-                .clone_err()
-                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
-            named_type(
-                relative_module(importer, "types"),
-                ImportSpecifier::renamed(entity.lookup(), local),
-            )
-        }
+        ImportedName::IsoTypeAlias(entity) => named_type(
+            relative_module(importer, "types"),
+            ImportSpecifier::renamed(entity.lookup(), local),
+        ),
         ImportedName::OutputType(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::renamed(output_type_name(key).as_str(), local),

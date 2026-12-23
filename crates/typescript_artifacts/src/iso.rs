@@ -54,7 +54,6 @@ where
     let error = imports.identifier(LocalName::Generated("Error"))?;
     let entities = embedded_entity_names(db, client);
     let mut declarations = declared_field_keys(db, client)
-        .checked()?
         .iter()
         .map(|key| {
             let key = key.dereference();

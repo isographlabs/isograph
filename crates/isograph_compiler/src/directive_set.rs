@@ -96,11 +96,6 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let directives = literal.item.directive_set.as_ref();
-    if let Some(list) = directives
-        && let Some(error) = literal.bracket_errors_in(list.location).next()
-    {
-        return Diagnostic::new(error.item.to_string(), None).wrap_err();
-    }
     from_directives(directives.into_iter().flat_map(|list| list.item.0.iter()))
         .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
