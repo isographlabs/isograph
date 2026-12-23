@@ -14,8 +14,8 @@ pub use iso_value_check::{
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
-    ValueKeyName, VariableName, VariantName,
+    DeserializationError, EntityName, IsographDirectiveName, RelativePathToSourceFile,
+    SelectableName, SelectionName, ValueKeyName, VariableName, VariantName,
 };
 use indexmap::set::Slice;
 use intern::Lookup;
@@ -42,8 +42,8 @@ use crate::resolve_selection::{
     wildcard_payload,
 };
 use crate::schema::{
-    DefinitionLocation, DuplicateSelectableError, SourceIsoLiteralItem, entity_named,
-    source_selectable_definitions,
+    DefinitionLocation, DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem,
+    entity_named, keyword_of, source_selectable_definitions,
 };
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic, HostLanguage,
@@ -130,6 +130,8 @@ pub enum ValidationError {
     TooManyFieldArguments(TooManyFieldArguments),
     #[error("{0}")]
     DirectiveSet(DeserializationError),
+    #[error("{0}")]
+    UnknownDirective(UnknownDirective),
     #[error("The type parameter `{0}` is declared after `field` and is not in the parent.")]
     ParentTypeParameterNotInParent(TypeParameterName),
     #[error(
@@ -142,6 +144,26 @@ pub enum ValidationError {
     ParentMismatch(Box<ParentMismatch>),
     #[error("{0}")]
     SelectionTypeArgumentCount(SelectionTypeArgumentCountError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{target} do not accept the directive `@{directive}`.")]
+pub struct UnknownDirective {
+    pub target: DirectiveTarget,
+    pub directive: IsographDirectiveName,
+}
+
+/// What a list of directives stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum DirectiveTarget {
+    #[strum(to_string = "`{0}` declarations")]
+    Entity(EntityKeyword),
+    #[strum(to_string = "`field` declarations")]
+    Field,
+    #[strum(to_string = "`loadable` declarations")]
+    Loadable,
+    #[strum(to_string = "Selections")]
+    Selection,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -330,6 +352,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 )
                 .into_iter()
                 .chain(directive_set_error::<EmptyDirectiveSet>(
+                    DirectiveTarget::Entity(keyword_of(declaration)),
                     declaration.directive_set.as_ref(),
                 ))
                 .map(move |error| site.diagnostic(error))
@@ -339,6 +362,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
             selectable_declaration_errors(db, client, site, declaration, parsed)
                 .chain(
                     directive_set_error::<SelectableDeclarationDirectiveSet>(
+                        DirectiveTarget::Field,
                         declaration.directive_set.as_ref(),
                     )
                     .map(|error| site.diagnostic(error)),
@@ -377,9 +401,12 @@ fn loadable_errors<TProfile: CompilationProfile>(
         return problems.into_iter();
     };
     unused_parameter_errors(parsed, list, &mut report);
-    directive_set_error::<EmptyDirectiveSet>(selection.item.directive_set.as_ref())
-        .into_iter()
-        .for_each(&mut report);
+    directive_set_error::<EmptyDirectiveSet>(
+        DirectiveTarget::Loadable,
+        selection.item.directive_set.as_ref(),
+    )
+    .into_iter()
+    .for_each(&mut report);
     let variables = loadable_variables(db, client, declaration, parse_errors);
     validate_selection(
         db,
@@ -426,6 +453,7 @@ fn unused_parameter_errors(
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
+    target: DirectiveTarget,
     directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<WithSpan<ValidationError>> {
     let list = directives?;
@@ -433,6 +461,18 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
         Ok(_)
         | Err(DirectiveSetError::UnparsedDirective | DirectiveSetError::UnparsedArgument(_)) => {
             None
+        }
+        Err(DirectiveSetError::UnknownDirective(directive)) => {
+            let location = list
+                .item
+                .0
+                .iter()
+                .flatten()
+                .find(|written| written.item.name.item.0 == directive)?
+                .location;
+            ValidationError::UnknownDirective(UnknownDirective { target, directive })
+                .with_span(location)
+                .wrap_some()
         }
         Err(DirectiveSetError::Deserialization(error)) => ValidationError::DirectiveSet(error)
             .with_span(list.location)
@@ -615,7 +655,9 @@ fn selection_syntax_errors(
                 report(error.with_span(item.location));
             }
             let directive_set = item.item.directive_set();
-            if let Some(error) = directive_set_error::<EmptyDirectiveSet>(directive_set) {
+            if let Some(error) =
+                directive_set_error::<EmptyDirectiveSet>(DirectiveTarget::Selection, directive_set)
+            {
                 report(error);
             }
         }

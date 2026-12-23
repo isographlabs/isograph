@@ -394,7 +394,12 @@ mod validation_tests {
     fn directive_set_texts(errors: &[(ValidationError, String)]) -> Vec<&str> {
         errors
             .iter()
-            .filter(|(error, _)| matches!(error, ValidationError::DirectiveSet(_)))
+            .filter(|(error, _)| {
+                matches!(
+                    error,
+                    ValidationError::DirectiveSet(_) | ValidationError::UnknownDirective(_)
+                )
+            })
             .map(|(_, text)| text.as_str())
             .collect()
     }
@@ -1069,10 +1074,10 @@ mod validation_tests {
     }
 
     #[test]
-    fn two_unknown_directives_on_a_selection_are_one_error_on_the_list() {
+    fn two_unknown_directives_on_a_selection_are_one_error_on_the_first() {
         let errors = errors_in("iso(`field Owner.x { displayName @a @b }`)", &[]);
         assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@a @b".wrap_vec());
+        assert_eq!(directive_set_texts(&errors), "@a".wrap_vec());
     }
 
     #[test]

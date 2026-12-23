@@ -4,6 +4,7 @@ use common_lang_types::{
     DeserializationError, Diagnostic, DiagnosticResult, IsographDirectiveName,
 };
 use intern::Lookup;
+use intern::string_key::Intern;
 use isograph_parser::{
     Argument, Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
     every_item,
@@ -19,14 +20,28 @@ use crate::field_declaration::{field_declaration_diagnostic, field_literal};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
-#[serde(rename_all = "camelCase", untagged)]
+#[serde(from = "SelectableDeclarationDirectives")]
 pub enum SelectableDeclarationDirectiveSet {
     Disposable(DisposableDirectiveSet),
     None(EmptyDirectiveSet),
 }
 
-#[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SelectableDeclarationDirectives {
+    disposable: Option<DisposableDirectiveParameters>,
+}
+
+impl From<SelectableDeclarationDirectives> for SelectableDeclarationDirectiveSet {
+    fn from(directives: SelectableDeclarationDirectives) -> Self {
+        match directives.disposable {
+            Some(disposable) => Self::Disposable(DisposableDirectiveSet { disposable }),
+            None => Self::None(EmptyDirectiveSet {}),
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DisposableDirectiveSet {
     pub disposable: DisposableDirectiveParameters,
 }
@@ -49,6 +64,9 @@ pub enum DirectiveSetError {
     UnparsedDirective,
     #[error("{0}")]
     UnparsedArgument(UnparsedDirectiveArgumentError),
+    #[from(skip)]
+    #[error("The directive `@{0}` is not accepted.")]
+    UnknownDirective(IsographDirectiveName),
     #[error("{0}")]
     Deserialization(DeserializationError),
 }
@@ -56,6 +74,10 @@ pub enum DirectiveSetError {
 impl Error for DirectiveSetError {
     fn custom<T: fmt::Display>(message: T) -> Self {
         DirectiveSetError::Deserialization(DeserializationError::custom(message))
+    }
+
+    fn unknown_field(name: &str, _: &'static [&'static str]) -> Self {
+        DirectiveSetError::UnknownDirective(name.intern().to())
     }
 }
 
@@ -343,13 +365,13 @@ mod tests {
             set_of("plain"),
             SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok()
         );
-        let updatable = set_of("updatable");
-        assert!(
-            matches!(
-                updatable.as_ref(),
-                Err(error) if error.message.starts_with("Error when deserializing.")
-            ),
-            "{updatable:?}"
+        assert_eq!(
+            set_of("updatable"),
+            Diagnostic::new(
+                "The directive `@updatable` is not accepted.".to_owned(),
+                None
+            )
+            .wrap_err()
         );
         assert_eq!(
             set_of("missing"),

@@ -14,11 +14,28 @@ fn each_match_arm_checks_its_own_aliases_and_directives() {
         errors.iter().any(|(span, error)| span == "x"
             && matches!(error, ValidationError::DuplicateResponseName(_)))
     );
-    assert!(
-        errors.iter().any(
-            |(span, error)| span == "@bad" && matches!(error, ValidationError::DirectiveSet(_))
-        )
-    );
+    assert!(errors.iter().any(
+        |(span, error)| span == "@bad" && matches!(error, ValidationError::UnknownDirective(_))
+    ));
+}
+
+#[test]
+fn an_unknown_directive_names_what_it_stands_on() {
+    for (literal, target) in [
+        ("entity User @bad", "`entity` declarations"),
+        ("field String.page @bad", "`field` declarations"),
+        ("loadable name @bad", "`loadable` declarations"),
+        ("field String.page { name @bad }", "Selections"),
+    ] {
+        let fields = "iso(`field String.name`) iso(`field Root.name`)";
+        let db = db_with_fixture(format!("{fields} iso(`{literal}`)").as_str());
+        let errors = fixture_errors(db.reference())
+            .into_iter()
+            .map(|(text, error)| (text, error.to_string()))
+            .collect::<Vec<_>>();
+        let message = format!("{target} do not accept the directive `@bad`.");
+        assert_eq!(errors, [("@bad".to_owned(), message)]);
+    }
 }
 
 #[test]
@@ -170,9 +187,9 @@ fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
     );
     assert!(matches!(fixture_errors(db.reference()).as_slice(), [
         (outer, ValidationError::DuplicateResponseName(_)),
-        (first, ValidationError::DirectiveSet(_)),
+        (first, ValidationError::UnknownDirective(_)),
         (inner, ValidationError::DuplicateResponseName(_)),
-        (second, ValidationError::DirectiveSet(_)),
+        (second, ValidationError::UnknownDirective(_)),
     ] if outer == "outer" && first == "@first" && inner == "inner" && second == "@second"));
 }
 
