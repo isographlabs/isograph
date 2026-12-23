@@ -21,6 +21,7 @@ pub fn run<TProfile: CompilationProfile>(
     filesystem: Filesystem,
     project: Project,
 ) {
+    unwind_panics_on_this_thread();
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -37,6 +38,26 @@ pub fn run<TProfile: CompilationProfile>(
         filesystem,
         project,
     ));
+}
+
+/// `freddie_cli` sets a panic hook that aborts the process, and a hook runs
+/// before `catch_unwind` can catch. This hook only logs a panic on the current
+/// thread. If nothing catches that panic, it unwinds out of `main`, which ends
+/// the process. A panic on another thread still aborts, and so does a panic in
+/// a spawned task, because tokio would catch it and the daemon would run on
+/// without the task.
+fn unwind_panics_on_this_thread() {
+    let this_thread = std::thread::current().id();
+    let abort = std::panic::take_hook();
+    let hook = move |info: &std::panic::PanicHookInfo<'_>| {
+        if std::thread::current().id() == this_thread && tokio::task::try_id().is_none() {
+            let backtrace = std::backtrace::Backtrace::capture();
+            tracing::error!(%backtrace, "{info}");
+        } else {
+            abort(info);
+        }
+    };
+    std::panic::set_hook(hook.boxed());
 }
 
 async fn serve<TProfile: CompilationProfile>(

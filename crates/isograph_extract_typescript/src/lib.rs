@@ -444,6 +444,32 @@ mod tests {
     }
 
     #[test]
+    fn a_panic_on_an_escape_after_an_operator_keeps_the_literals_and_disallows_edits() {
+        let source = "iso(`entity Before`);\nconst y = -`\\u`;\niso(`entity After`);";
+        let literals = extract(source);
+        assert_eq!(literals.len(), 2);
+        assert_eq!(literals[0].iso_literal_text, "entity Before");
+        assert_eq!(literals[1].iso_literal_text, "entity After");
+        assert!(
+            TypeScriptHostLanguage::extract_iso_literals_for_formatting(
+                Path::new("source.ts"),
+                source
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_panic_on_a_jsx_name_with_a_namespace_and_a_member_keeps_the_literal() {
+        let literals = TypeScriptHostLanguage::extract_iso_literals_from_text(
+            Path::new("source.tsx"),
+            "<svg:rect.x />;\niso(`entity After`);",
+        );
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, "entity After");
+    }
+
+    #[test]
     fn commented_literal_is_skipped() {
         let source = "// export const Foo = iso(`field Pet.fullName { id }`)(";
         assert_eq!(extract(source), vec![]);

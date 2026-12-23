@@ -1284,6 +1284,25 @@ fn send_of_a_present_iso_literal_returns_loadable_as_keyword() {
 }
 
 #[test]
+fn the_daemon_answers_for_a_file_that_makes_swc_panic() {
+    let daemon = Daemon::start();
+    let path = source_path(daemon.reference(), "src/Home.ts");
+    send_json(
+        daemon.reference(),
+        present(
+            path.reference(),
+            &(CONTENTS.to_owned() + "\nconst y = -`\\u`;"),
+        ),
+    );
+    settle();
+    let mut client = LspClient::connect(daemon_port(daemon.reference()));
+    let tokens = client
+        .semantic_tokens_full(file_uri(path.reference()).as_str())
+        .expect("the test interned this path");
+    assert_eq!(tokens[0].token_type, KEYWORD);
+}
+
+#[test]
 fn send_of_a_path_never_interned_returns_null_tokens() {
     let daemon = Daemon::start();
     let path = source_path(daemon.reference(), "src/missing.ts");

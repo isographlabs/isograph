@@ -1,3 +1,5 @@
+use std::ops::Range;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult};
@@ -31,13 +33,25 @@ pub(super) fn visit_iso_calls(
     }
     let diagnostic = |error: Error| Diagnostic::new(error.kind().msg().into_owned(), None);
     let mut parser = Parser::new(syntax(path), input(contents)?, None);
-    let program = parser.parse_program().map_err(diagnostic)?;
+    let program = catch_swc_panic(path, || parser.parse_program())?.map_err(diagnostic)?;
     // SWC can omit whole declarations when it recovers a partial tree.
     if let Some(error) = parser.take_errors().into_iter().next() {
         return diagnostic(error).wrap_err();
     }
     visit_program(program, imports, visit);
     ().wrap_ok()
+}
+
+/// SWC panics on some text that does not parse. A parser that `parse` borrows
+/// cannot be used after a panic, because its state is not consistent.
+fn catch_swc_panic<T>(path: &Path, parse: impl FnOnce() -> T) -> DiagnosticResult<T> {
+    catch_unwind(AssertUnwindSafe(parse)).map_err(|_| {
+        tracing::warn!(path = %path.display(), "SWC panicked while parsing");
+        Diagnostic::new(
+            "The TypeScript parser panicked. The file probably has a syntax error.".to_owned(),
+            None,
+        )
+    })
 }
 
 fn visit_program(
@@ -91,7 +105,13 @@ pub(super) fn recover_iso_calls(
     let mut body = Vec::new();
     while !parser.input().cur_string().is_empty() {
         let start = parser.cur_pos();
-        let item = parser.parse_module_item();
+        let Ok(item) = catch_swc_panic(path, || parser.parse_module_item()) else {
+            // The parser cannot be used after a panic, and the end of the
+            // statement is not known.
+            let end = BytePos(contents.len() as u32);
+            recover_tokens(syntax, contents, start..end, &mut visit);
+            break;
+        };
         // SWC takes the value of a template with an invalid escape but stays on
         // the token. Parsing a template without its value panics.
         let parsed = if parser.input().cur_string().starts_with('`')
@@ -123,11 +143,7 @@ pub(super) fn recover_iso_calls(
         {
             body.push(item);
         } else {
-            let end = parser.cur_pos();
-            let text = &contents[start.0 as usize..end.0 as usize];
-            let input = StringInput::new(text, start, end);
-            let tokens = Lexer::new(syntax, Default::default(), input, None);
-            recover_tokens(tokens, contents, &mut visit);
+            recover_tokens(syntax, contents, start..parser.cur_pos(), &mut visit);
         }
     }
     let program = Program::Module(Module {
@@ -138,11 +154,14 @@ pub(super) fn recover_iso_calls(
 }
 
 fn recover_tokens(
-    lexer: Lexer<'_>,
+    syntax: Syntax,
     contents: &str,
+    range: Range<BytePos>,
     visit: &mut impl FnMut(FileSpan, TypeScriptLiteralContext),
 ) {
-    let tokens = lexer
+    let text = &contents[range.start.0 as usize..range.end.0 as usize];
+    let input = StringInput::new(text, range.start, range.end);
+    let tokens = Lexer::new(syntax, Default::default(), input, None)
         .map(|token| {
             let span = token.span;
             (span, &contents[span.lo.0 as usize..span.hi.0 as usize])
