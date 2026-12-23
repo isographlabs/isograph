@@ -3,8 +3,7 @@ use std::collections::HashMap;
 use common_lang_types::{EntityName, VariantName};
 use isograph_parser::{
     ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, ParsedIsoLiteral,
-    SelectionBodyParent, SelectionItemParent, SelectionSetParent, SelectionSetPath,
-    VariantNameWrapperParent,
+    SelectionBodyParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
 };
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
@@ -79,11 +78,9 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
         }
         Node::Selection(selection) => {
             let root;
-            let parent = match selection.parent.reference() {
-                SelectionItemParent::AliasedSelection(selection) => {
-                    parent_of(selection.parent.parent.reference())?
-                }
-                SelectionItemParent::Loadable(_) => {
+            let parent = match selection.parent.enclosing_item() {
+                Ok(selection) => parent_of(selection.parent.parent.reference())?,
+                Err(_) => {
                     root = SelectionParent::root();
                     root.reference()
                 }

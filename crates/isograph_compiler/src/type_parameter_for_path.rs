@@ -2,12 +2,12 @@ use common_lang_types::{TypeParameterName, VariableName};
 use indexmap::IndexSet;
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
-    IsographFieldDirectiveListParent, LoadableDeclaration, NonConstantValueParent,
-    SelectableDeclaration, SelectionBodyParent, SelectionItemParent, SelectionSetParent,
-    TypeAnnotationParent, TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper,
-    VariableDeclaration, VariableDeclarationList, VariableDeclarationListParent,
-    VariableNameWrapperParent, VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent,
-    items_that_parsed,
+    IsographFieldDirectiveListParent, LoadableDeclaration, LoadableDeclarationParent,
+    NonConstantValueParent, SelectableDeclaration, SelectionBodyParent, SelectionItemParent,
+    SelectionSetParent, TypeAnnotationParent, TypeArgumentListParent, TypeParameterList,
+    TypeParameterNameWrapper, VariableDeclaration, VariableDeclarationList,
+    VariableDeclarationListParent, VariableNameWrapperParent, VariableNameWrapperPath,
+    WrappedTypeParent, WrappedValueParent, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -20,7 +20,13 @@ pub fn variable_for_path<'a>(
     match path.parent.reference() {
         VariableNameWrapperParent::Declaration(variable) => variable.inner.wrap_some(),
         VariableNameWrapperParent::Usage(parent) => {
-            field_variable(field_of_value(parent)?, path.inner.0)
+            let name = path.inner.0;
+            let mut nearest = None;
+            let field = field_of_value(parent, &mut |loadable| {
+                nearest = nearest
+                    .or_else(|| field_variable(SelectingDeclaration::Loadable(loadable), name));
+            })?;
+            nearest.or_else(|| field_variable(field, name))
         }
     }
 }
@@ -100,7 +106,15 @@ fn parameter_in<'a>(
                 VariableDeclarationListParent::SelectableDeclaration(field) => {
                     field_type_parameter(field.inner, name)
                 }
-                VariableDeclarationListParent::Loadable(_) => None,
+                VariableDeclarationListParent::Loadable(loadable) => {
+                    match loadable.parent.reference() {
+                        LoadableDeclarationParent::Literal(_) => None,
+                        LoadableDeclarationParent::Selection(selection) => {
+                            enclosing_field(selection.parent.parent.parent.reference(), &mut |_| {})
+                                .type_parameter(name)
+                        }
+                    }
+                }
             }
         }
         TypeAnnotationParent::RecordKeyDeclaration(key) => {
@@ -118,14 +132,14 @@ fn parameter_in<'a>(
                 parameter_in(annotation.parent.reference(), name)
             }
             TypeArgumentListParent::Selection(selection) => {
-                field_of_item(selection.parent.reference()).type_parameter(name)
+                field_of_item(selection.parent.reference(), &mut |_| {}).type_parameter(name)
             }
         },
         TypeAnnotationParent::Entity(value) => {
-            field_of_value(value.parent.reference())?.type_parameter(name)
+            field_of_value(value.parent.reference(), &mut |_| {})?.type_parameter(name)
         }
         TypeAnnotationParent::Variant(value) => {
-            field_of_value(value.parent.reference())?.type_parameter(name)
+            field_of_value(value.parent.reference(), &mut |_| {})?.type_parameter(name)
         }
     }
 }
@@ -166,61 +180,91 @@ fn field_type_parameter(
     })
 }
 
-fn field_of_item<'a>(parent: &SelectionItemParent<'a>) -> SelectingDeclaration<'a> {
+/// `visit_loadable` receives each `loadable` in a selection set around
+/// `parent`, innermost first.
+fn field_of_item<'a>(
+    parent: &SelectionItemParent<'a>,
+    visit_loadable: &mut impl FnMut(&'a LoadableDeclaration),
+) -> SelectingDeclaration<'a> {
     match parent {
         SelectionItemParent::AliasedSelection(selection) => {
-            enclosing_field(selection.parent.parent.parent.reference())
+            enclosing_field(selection.parent.parent.parent.reference(), visit_loadable)
         }
-        SelectionItemParent::Loadable(loadable) => SelectingDeclaration::Loadable(loadable.inner),
+        SelectionItemParent::Loadable(loadable) => match loadable.parent.reference() {
+            LoadableDeclarationParent::Literal(_) => SelectingDeclaration::Loadable(loadable.inner),
+            LoadableDeclarationParent::Selection(selection) => {
+                visit_loadable(loadable.inner);
+                enclosing_field(selection.parent.parent.parent.reference(), visit_loadable)
+            }
+        },
     }
 }
 
-fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> SelectingDeclaration<'a> {
+fn enclosing_field<'a>(
+    parent: &SelectionSetParent<'a>,
+    visit_loadable: &mut impl FnMut(&'a LoadableDeclaration),
+) -> SelectingDeclaration<'a> {
     match parent {
         SelectionSetParent::SelectableDeclaration(field) => {
             SelectingDeclaration::Selectable(field.inner)
         }
-        SelectionSetParent::Selection(parent) => field_of_body(parent),
-        SelectionSetParent::VariantSelection(parent) => {
-            enclosing_field(parent.parent.parent.parent.parent.reference())
-        }
+        SelectionSetParent::Selection(parent) => field_of_body(parent, visit_loadable),
+        SelectionSetParent::VariantSelection(parent) => enclosing_field(
+            parent.parent.parent.parent.parent.reference(),
+            visit_loadable,
+        ),
         SelectionSetParent::AliasedSelection(selection) => {
-            enclosing_field(selection.parent.parent.parent.reference())
+            enclosing_field(selection.parent.parent.parent.reference(), visit_loadable)
         }
     }
 }
 
-fn field_of_value<'a>(parent: &NonConstantValueParent<'a>) -> Option<SelectingDeclaration<'a>> {
+fn field_of_value<'a>(
+    parent: &NonConstantValueParent<'a>,
+    visit_loadable: &mut impl FnMut(&'a LoadableDeclaration),
+) -> Option<SelectingDeclaration<'a>> {
     match parent {
-        NonConstantValueParent::List(item) => field_of_value(item.parent.parent.parent.reference()),
-        NonConstantValueParent::ObjectEntry(entry) => {
-            field_of_value(entry.parent.parent.parent.parent.reference())
+        NonConstantValueParent::List(item) => {
+            field_of_value(item.parent.parent.parent.reference(), visit_loadable)
         }
+        NonConstantValueParent::ObjectEntry(entry) => field_of_value(
+            entry.parent.parent.parent.parent.reference(),
+            visit_loadable,
+        ),
         NonConstantValueParent::Payload(item) => match item.parent.parent.parent.reference() {
-            WrappedValueParent::Entity(value) => field_of_value(value.parent.reference()),
-            WrappedValueParent::Variant(value) => field_of_value(value.parent.reference()),
+            WrappedValueParent::Entity(value) => {
+                field_of_value(value.parent.reference(), visit_loadable)
+            }
+            WrappedValueParent::Variant(value) => {
+                field_of_value(value.parent.reference(), visit_loadable)
+            }
         },
         NonConstantValueParent::Argument(argument) => {
-            field_of_arguments(argument.parent.parent.parent.reference())
+            field_of_arguments(argument.parent.parent.parent.reference(), visit_loadable)
         }
     }
 }
 
-fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<SelectingDeclaration<'a>> {
+fn field_of_arguments<'a>(
+    parent: &ArgumentListParent<'a>,
+    visit_loadable: &mut impl FnMut(&'a LoadableDeclaration),
+) -> Option<SelectingDeclaration<'a>> {
     match parent {
         ArgumentListParent::Selection(selection) => {
-            field_of_item(selection.parent.reference()).wrap_some()
+            field_of_item(selection.parent.reference(), visit_loadable).wrap_some()
         }
         ArgumentListParent::IsographFieldDirective(directive) => {
             match directive.parent.parent.reference() {
                 IsographFieldDirectiveListParent::SelectableDeclaration(field) => {
                     SelectingDeclaration::Selectable(field.inner).wrap_some()
                 }
-                IsographFieldDirectiveListParent::VariantSelection(selection) => {
-                    enclosing_field(selection.parent.parent.parent.parent.reference()).wrap_some()
-                }
+                IsographFieldDirectiveListParent::VariantSelection(selection) => enclosing_field(
+                    selection.parent.parent.parent.parent.reference(),
+                    visit_loadable,
+                )
+                .wrap_some(),
                 IsographFieldDirectiveListParent::Selection(selection) => {
-                    field_of_item(selection.parent.reference()).wrap_some()
+                    field_of_item(selection.parent.reference(), visit_loadable).wrap_some()
                 }
                 IsographFieldDirectiveListParent::EntityDeclaration(_) => None,
             }
@@ -228,9 +272,16 @@ fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<SelectingDe
     }
 }
 
-fn field_of_body<'a>(parent: &SelectionBodyParent<'a>) -> SelectingDeclaration<'a> {
+fn field_of_body<'a>(
+    parent: &SelectionBodyParent<'a>,
+    visit_loadable: &mut impl FnMut(&'a LoadableDeclaration),
+) -> SelectingDeclaration<'a> {
     match parent {
-        SelectionBodyParent::Field(selection) => field_of_item(selection.parent.reference()),
-        SelectionBodyParent::MatchArm(arm) => field_of_body(arm.parent.parent.parent.reference()),
+        SelectionBodyParent::Field(selection) => {
+            field_of_item(selection.parent.reference(), visit_loadable)
+        }
+        SelectionBodyParent::MatchArm(arm) => {
+            field_of_body(arm.parent.parent.parent.reference(), visit_loadable)
+        }
     }
 }

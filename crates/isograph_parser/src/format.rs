@@ -295,6 +295,14 @@ mod tests {
     }
 
     #[test]
+    fn a_loadable_in_a_selection_set_has_the_layout_of_a_top_level_one() {
+        assert_eq!(
+            formatted("field Query.x { page:loadable ( n:Number )foo ( n ), loadable   bar }"),
+            "\n  field Query.x {\n    page: loadable(n: Number) foo(n)\n    loadable bar\n  }\n"
+        );
+    }
+
+    #[test]
     fn a_short_loadable_stays_inline() {
         assert_eq!(
             formatted("loadable   map < String >"),

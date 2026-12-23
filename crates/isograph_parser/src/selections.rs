@@ -1,16 +1,17 @@
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
-use span::WithSpan;
+use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
+use crate::parse_iso_literal::parse_loadable;
 use crate::types::consume_type_argument_list;
 use crate::{
-    ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
-    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
-    LoadableDeclarationPath, NonBracketToken, NonBracketTokenKind, Slot, TypeArgumentList,
-    UnparsedChunkItems, VariantNameWrapper, consume_argument_list, consume_directives,
-    require_interned_identifier,
+    ArgumentList, AstError, BracketKind, Chunk, ChunkContentItem, DeclarationOrReference,
+    Expectation, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    LoadableDeclaration, LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword,
+    NonBracketToken, NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems,
+    VariantNameWrapper, consume_argument_list, consume_directives, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -45,13 +46,14 @@ pub enum SelectionItem {
     Variant(VariantSelection),
     /// Its selections belong to the record of the enclosing selection set.
     SelectionSet(#[parent_variant(AliasedSelection)] SelectionSet),
+    Loadable(#[parent_variant(Selection)] LoadableDeclaration),
 }
 
 impl SelectionItem {
     /// The name of the value when the selection has no alias.
     pub fn default_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
         match self {
-            Self::Field(field) => field.name.wrap_some(),
+            Self::Field(_) | Self::Loadable(_) => self.selected_field().map(|field| field.name),
             Self::Variant(variant) => variant
                 .name
                 .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
@@ -62,9 +64,21 @@ impl SelectionItem {
 
     pub fn directive_set(&self) -> Option<&WithSpan<IsographFieldDirectiveList>> {
         match self {
-            Self::Field(field) => field.directive_set.as_ref(),
+            Self::Field(_) | Self::Loadable(_) => self.selected_field()?.directive_set.as_ref(),
             Self::Variant(variant) => variant.directive_set.as_ref(),
             Self::SelectionSet(_) => None,
+        }
+    }
+
+    /// The field, with or without `loadable` in front of it.
+    pub fn selected_field(&self) -> Option<&Selection> {
+        match self {
+            Self::Field(field) => field.wrap_some(),
+            Self::Loadable(loadable) => {
+                let selection = loadable.selection.as_ref().ok()?;
+                selection.item.reference().wrap_some()
+            }
+            Self::Variant(_) | Self::SelectionSet(_) => None,
         }
     }
 }
@@ -180,8 +194,22 @@ pub type AliasedSelectionPath<'a> =
 #[derive(Debug)]
 pub enum SelectionItemParent<'a> {
     AliasedSelection(AliasedSelectionPath<'a>),
-    /// The record is `Root`.
+    /// The record is the one of the `loadable`.
     Loadable(LoadableDeclarationPath<'a>),
+}
+
+impl<'a> SelectionItemParent<'a> {
+    /// The item of a selection set that the selection is in. `Err` holds the
+    /// `loadable` of a literal, which is in no selection set.
+    pub fn enclosing_item(&self) -> Result<&AliasedSelectionPath<'a>, &'a LoadableDeclaration> {
+        match self {
+            Self::AliasedSelection(selection) => selection.wrap_ok(),
+            Self::Loadable(loadable) => match loadable.parent.reference() {
+                LoadableDeclarationParent::Selection(selection) => selection.wrap_ok(),
+                LoadableDeclarationParent::Literal(_) => loadable.inner.wrap_err(),
+            },
+        }
+    }
 }
 
 pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, SelectionItemParent<'a>>;
@@ -287,6 +315,9 @@ fn parse_selection_item(
     if let Some(selection_set) = consume_selection_set(cursor) {
         return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
     }
+    if let Some(keyword) = consume_loadable_keyword(cursor) {
+        return SelectionItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok();
+    }
     let before_name = matches!(
         cursor.peek_kind_after_next(),
         Some(ChunkContentItem::NonBracket(NonBracketToken(
@@ -331,6 +362,39 @@ fn parse_selection_item(
     .wrap_ok()
 }
 
+/// Consumes nothing when the next word is the name of a field.
+fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>> {
+    let mut following = cursor.peek_kinds_after_next();
+    let next = following.next()?;
+    if let ChunkContentItem::Group(group) = next {
+        matches!(group.opening.item.0, BracketKind::Parenthesis).to_option()?;
+        let chunks = group.children.item.0.as_slice();
+        if chunks.is_empty() {
+            token_of_kind(following.next()?, NonBracketTokenKind::Identifier)?;
+        } else {
+            chunks
+                .iter()
+                .find_map(|chunk| name_and_colon(chunk.item.reference()))?;
+        }
+    } else {
+        token_of_kind(next, NonBracketTokenKind::Identifier)?;
+    }
+    cursor
+        .consume_keyword("loadable", IsographSemanticToken::Keyword)
+        .map(|location| LoadableKeyword.with_span(location))
+}
+
+/// `Some` when the chunk starts with `name:`.
+fn name_and_colon(chunk: &Chunk) -> Option<()> {
+    let mut items = chunk.contents().iter().map(|item| item.item.reference());
+    token_of_kind(items.next()?, NonBracketTokenKind::Identifier)?;
+    token_of_kind(items.next()?, NonBracketTokenKind::Colon)
+}
+
+fn token_of_kind(item: &ChunkContentItem, kind: NonBracketTokenKind) -> Option<()> {
+    matches!(item, ChunkContentItem::NonBracket(token) if token.0 == kind).to_option()
+}
+
 /// `foo<User>(id) @bar`
 pub(crate) fn parse_field(
     cursor: &mut ItemCursor<'_>,
@@ -360,8 +424,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, DeclarationOrReference, Found, IsographSemanticToken, NonBracketTokenKind,
-        OpenBracket,
+        AstError, DeclarationOrReference, Found, IsoLiteralItem, IsographSemanticToken,
+        NonBracketTokenKind, OpenBracket, parse_iso_literal,
         parsed_items::{as_parsed, as_selection, parsed_items, span_of},
     };
 
@@ -407,6 +471,78 @@ mod tests {
             ],
         );
         assert!(errors.is_empty());
+    }
+
+    fn first_item_and_error_count(set: &str) -> (SelectionItem, usize) {
+        let parsed = parse_iso_literal(format!("field A.b {set}").as_str());
+        let IsoLiteralItem::Selectable(field) =
+            parsed.item.expect("the fixture parses").item.item.item
+        else {
+            panic!("the fixture is a field");
+        };
+        let slot = field
+            .selection_set
+            .expect("the fixture has a selection set")
+            .item
+            .0
+            .swap_remove(0);
+        let item = slot.item.expect("the fixture's selection parses").item;
+        (item.item.item.item, parsed.errors.len())
+    }
+
+    #[test]
+    fn loadable_is_a_keyword_before_a_field_and_before_declared_parameters() {
+        for text in [
+            "{ loadable foo }",
+            "{ loadable(id: FooId) foo(id) }",
+            "{ loadable() foo }",
+            "{ loadable loadable }",
+        ] {
+            let (item, errors) = first_item_and_error_count(text);
+            assert!(
+                matches!(item, SelectionItem::Loadable(_)) && errors == 0,
+                "{text}: {item:?}"
+            );
+        }
+        for text in [
+            "{ loadable }",
+            "{ loadable(id) }",
+            "{ loadable() }",
+            "{ loadable, foo }",
+        ] {
+            let (item, errors) = first_item_and_error_count(text);
+            assert!(
+                matches!(item, SelectionItem::Field(_)) && errors == 0,
+                "{text}: {item:?}"
+            );
+        }
+        let (item, errors) = first_item_and_error_count("{ loadable(id: FooId) }");
+        assert!(
+            matches!(item.reference(), SelectionItem::Loadable(loadable) if loadable.selection.is_err()),
+            "{item:?}"
+        );
+        assert_eq!(errors, 1);
+    }
+
+    #[test]
+    fn both_places_of_a_loadable_have_the_same_node() {
+        for text in [
+            "loadable foo",
+            "loadable(id: Option<FooId>, size: Number) foo<Bar>({ id: id }, size) @baz",
+            "loadable(id: FooId, 3) foo(id)",
+        ] {
+            let in_field = first_item_and_error_count(format!("{{ {text} }}").as_str());
+            let indent = "field A.b { ".len();
+            let parsed = parse_iso_literal(format!("{:indent$}{text}", "").as_str());
+            let declaration = parsed
+                .loadable()
+                .expect("the fixture is a loadable")
+                .clone();
+            assert_eq!(
+                in_field,
+                (SelectionItem::Loadable(declaration), parsed.errors.len())
+            );
+        }
     }
 
     #[test]

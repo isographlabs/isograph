@@ -9,9 +9,9 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     AliasedSelection, ArmPattern, IsoLiteralItem, IsographResolutionNode, LoadableDeclaration,
-    MatchArmsPath, SelectionBodyParent, SelectionItem, SelectionItemParent,
-    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
-    items_that_parsed, resolve_offset,
+    LoadableDeclarationParent, MatchArmsPath, SelectionBodyParent, SelectionItem,
+    SelectionItemParent, SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath,
+    VariantNameWrapperParent, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -89,12 +89,10 @@ fn completion_items<TProfile: CompilationProfile>(
             if before.ends_with('}') =>
         {
             match body {
-                SelectionBodyParent::Field(field) => match field.parent.reference() {
-                    SelectionItemParent::AliasedSelection(selection) => {
-                        (selection.parent.parent.reference(), None)
-                    }
-                    SelectionItemParent::Loadable(_) => return None,
-                },
+                SelectionBodyParent::Field(field) => {
+                    let selection = field.parent.enclosing_item().ok()?;
+                    (selection.parent.parent.reference(), None)
+                }
                 SelectionBodyParent::MatchArm(arm) => {
                     return match_items(db, client, arm.parent.parent.reference(), before.len());
                 }
@@ -134,13 +132,16 @@ fn completion_items<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => {
             let selection = match name.parent.reference() {
-                SelectionNameWrapperParent::Selection(field) => match field.parent.reference() {
-                    SelectionItemParent::AliasedSelection(selection) => selection,
-                    SelectionItemParent::Loadable(_) => return root_items(db, client).wrap_some(),
+                SelectionNameWrapperParent::Selection(field) => match field.parent.enclosing_item()
+                {
+                    Ok(selection) => selection,
+                    Err(_) => return root_items(db, client).wrap_some(),
                 },
                 SelectionNameWrapperParent::AliasedSelection(selection) => selection,
             };
-            let SelectionItem::Field(_) = selection.inner.item.item.reference() else {
+            let (SelectionItem::Field(_) | SelectionItem::Loadable(_)) =
+                selection.inner.item.item.reference()
+            else {
                 return None;
             };
             (
@@ -186,9 +187,16 @@ fn completion_items<TProfile: CompilationProfile>(
             );
         }
         IsographResolutionNode::LoadableDeclaration(loadable) => {
-            return (selection_start(loadable.inner) == end)
-                .to_option()
-                .map(|()| root_items(db, client));
+            (selection_start(loadable.inner) == end).to_option()?;
+            match loadable.parent.reference() {
+                LoadableDeclarationParent::Literal(_) => {
+                    return root_items(db, client).wrap_some();
+                }
+                LoadableDeclarationParent::Selection(selection) => (
+                    selection.parent.parent.reference(),
+                    selection.inner.wrap_some(),
+                ),
+            }
         }
         IsographResolutionNode::IsoLiteralSlot(literal) => {
             let IsoLiteralItem::Loadable(loadable) = literal.inner.item.item.reference() else {
@@ -263,10 +271,11 @@ fn completion_items<TProfile: CompilationProfile>(
     let parent = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
     let selected = items_that_parsed(selection_set_path.inner.0.reference())
         .filter_map(|selection| match selection.item.item.item.reference() {
-            SelectionItem::Field(field) => under_caret
+            item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => under_caret
                 .is_none_or(|under_caret| selection.item.item.location != under_caret.item.location)
                 .to_option()
-                .map(|()| field.name.item.0.unchecked_conversion()),
+                .and_then(|()| item.default_name())
+                .map(|name| name.item.0.unchecked_conversion()),
             SelectionItem::Variant(_) => under_caret
                 .is_none_or(|under_caret| under_caret.reader_alias.is_none())
                 .to_option()

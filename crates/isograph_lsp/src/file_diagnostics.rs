@@ -851,6 +851,116 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_loadable_in_a_field_checks_its_parameters_and_its_selection() {
+        for (selections, expected) in [
+            (
+                "loadable missing",
+                [("Field `Root.missing` is not defined.", "missing")].as_slice(),
+            ),
+            (
+                "loadable(n: Number) terms",
+                [
+                    ("Missing argument `size` for `Root.terms`.", "terms"),
+                    ("The parameter `n` is not used.", "n"),
+                ]
+                .as_slice(),
+            ),
+            (
+                "loadable terms(n)",
+                [("Undeclared variable `n` in `Root.page`.", "n")].as_slice(),
+            ),
+            (
+                "loadable(count: Number) terms(count)",
+                [("`Root.page` declares `count` more than once.", "count")].as_slice(),
+            ),
+            (
+                "loadable(count: String) named(count, 1)",
+                [("`Root.page` declares `count` more than once.", "count")].as_slice(),
+            ),
+            (
+                "loadable(n: Number, n: Number) terms(n)",
+                [("`Root.page` declares `n` more than once.", "n")].as_slice(),
+            ),
+            (
+                "loadable(n: String) terms(n)",
+                [(
+                    "`Root.terms` expects `Number`, but `Root.page` declares `n` as `String`.",
+                    "n",
+                )]
+                .as_slice(),
+            ),
+            (
+                "loadable(n: Missing) terms(1)",
+                [
+                    ("Entity `Missing` is not defined.", "Missing"),
+                    ("The parameter `n` is not used.", "n"),
+                ]
+                .as_slice(),
+            ),
+            (
+                "loadable(true: Boolean) terms(1)",
+                [
+                    ("Naming variables `true` or `false` is not allowed.", "true"),
+                    ("The parameter `true` is not used.", "true"),
+                ]
+                .as_slice(),
+            ),
+            (
+                "terms(1), loadable terms(count)",
+                [(
+                    "A field with name or alias `terms` has already been defined",
+                    "terms",
+                )]
+                .as_slice(),
+            ),
+            ("loadable(n: Number)", [].as_slice()),
+            (
+                "loadable(n: Number) terms(n), later: loadable(n: String) named(n, count)",
+                [].as_slice(),
+            ),
+            (
+                "loadable(n: Number) terms(n), later: loadable(n: Number) terms(count)",
+                [("The parameter `n` is not used.", "n")].as_slice(),
+            ),
+        ] {
+            let contents = format!("iso(`field Root.page(count: Number) {{ {selections} }}`)");
+            let mut errors = errors_in(
+                contents.as_str(),
+                &[(
+                    "src/terms.ts",
+                    "iso(`field Root.terms(size: Number)`) iso(`field Root.named(name: String, size: Number)`)",
+                )],
+            )
+            .into_iter()
+            .map(|(error, text)| (error.to_string(), text))
+            .collect::<Vec<_>>();
+            errors.sort();
+            assert_eq!(
+                errors,
+                expected
+                    .iter()
+                    .map(|(message, text)| (message.to_string(), text.to_string()))
+                    .collect::<Vec<_>>(),
+                "{selections}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_loadable_reads_the_record_and_the_type_parameters_around_it() {
+        assert_eq!(
+            errors_in(
+                "iso(`field<T> Box<T>.page(value: T) { some: loadable(other: T) both<T>(value, other) }`)",
+                &[(
+                    "src/box.ts",
+                    "iso(`struct Box<T> { value: T }`) iso(`field<T> Box<T>.both<U>(a: T, b: U)`)",
+                )],
+            ),
+            vec![]
+        );
+    }
+
+    #[test]
     fn a_record_struct_declaration_resolves_its_keys() {
         assert_eq!(
             errors_in("iso(`struct Range { from: Number }`)", &[]),

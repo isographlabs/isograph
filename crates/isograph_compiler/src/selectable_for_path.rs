@@ -299,12 +299,10 @@ pub fn item_context<'a, TProfile: CompilationProfile>(
     client: ClientId,
     parent: &SelectionItemParent<'a>,
 ) -> DiagnosticResult<(SelectingDeclaration<'a>, SelectionParent)> {
-    match parent {
-        SelectionItemParent::AliasedSelection(selection) => {
-            selection_context(db, client, selection.parent.parent.reference())
-        }
-        SelectionItemParent::Loadable(loadable) => (
-            SelectingDeclaration::Loadable(loadable.inner),
+    match parent.enclosing_item() {
+        Ok(selection) => selection_context(db, client, selection.parent.parent.reference()),
+        Err(loadable) => (
+            SelectingDeclaration::Loadable(loadable),
             SelectionParent::root(),
         )
             .wrap_ok(),

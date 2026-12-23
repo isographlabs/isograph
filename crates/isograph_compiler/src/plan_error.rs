@@ -180,6 +180,7 @@ fn parsed_selection<'a>(
                 variant.selection_set.as_ref().ok()?.item.reference()
             }
             SelectionItem::SelectionSet(set) => set,
+            SelectionItem::Loadable(_) => return None,
             SelectionItem::Field(field) => {
                 let body = field.selection_set.as_ref()?.as_ref().ok()?;
                 fields_in_body(body.item.reference(), &mut parents)?
@@ -188,7 +189,9 @@ fn parsed_selection<'a>(
     }
     match selection_with_alias(selection_set, address.alias)? {
         SelectionItem::Field(field) => field.wrap_some(),
-        SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
+        SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) | SelectionItem::Loadable(_) => {
+            None
+        }
     }
 }
 
@@ -457,10 +460,11 @@ mod tests {
     }
 
     #[test]
-    fn an_incomplete_directive_does_not_hide_a_self_selection() {
+    fn an_incomplete_directive_or_loadable_does_not_hide_a_self_selection() {
         for contents in [
             "iso(`field Root.page { page @ }`) iso(`loadable page`)",
             "iso(`field Root.page { page }`) iso(`loadable page @`)",
+            "iso(`field Root.page { page, loadable(id: Number) }`) iso(`loadable page`)",
         ] {
             let db = db_with(&[("src/a.ts", contents)]);
             let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))

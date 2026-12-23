@@ -599,6 +599,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         return problems.into_iter();
     };
     selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
+    unused_parameter_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
     if let Some(parent) = parent {
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
             field_scope(db, client, key, parameters.as_slice(), parse_errors)
@@ -723,7 +724,9 @@ fn first_field_name(set: &SelectionSet) -> SelectionName {
     items_that_parsed(set.0.reference())
         .find_map(|selection| match selection.item.item.item.reference() {
             SelectionItem::Field(field) => field.name.item.0.wrap_some(),
-            SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
+            SelectionItem::Variant(_)
+            | SelectionItem::SelectionSet(_)
+            | SelectionItem::Loadable(_) => None,
         })
         .unwrap_or_else(|| "name".intern().to())
 }
@@ -747,6 +750,17 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             SelectionItem::Field(field) => field,
             SelectionItem::SelectionSet(set) => {
                 return validate_selection_set(db, client, scope, parent, set, report);
+            }
+            SelectionItem::Loadable(loadable) => {
+                return validate_loadable(
+                    db,
+                    client,
+                    scope,
+                    parent,
+                    loadable,
+                    slot.extra.as_ref(),
+                    report,
+                );
             }
             SelectionItem::Variant(variant) => {
                 let name = variant.name;

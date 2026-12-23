@@ -11,13 +11,15 @@ use isograph_compiler::{
     selectable_named, source_file_paths, variable_name_error, variant_name_error,
 };
 use isograph_parser::{
-    ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
-    SelectionBodyParent, SelectionItemParent, SelectionNameWrapperParent, SelectionSetParent,
-    SelectionSetPath, SelectionSlotPath, VariableNameWrapperParent, VariantNameWrapperParent,
-    identifier, items_that_parsed, resolve_offset,
+    ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
+    LoadableDeclarationPath, ParsedIsoLiteral, SelectionBodyParent, SelectionNameWrapperParent,
+    SelectionSetParent, SelectionSetPath, SelectionSlotPath, VariableDeclarationListParent,
+    VariableDeclarationPath, VariableNameWrapperParent, VariableNameWrapperPath,
+    VariantNameWrapperParent, identifier, items_that_parsed, resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
+use span::{Span, WithSpan};
 
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
 use crate::entity_or_selectable::{
@@ -277,12 +279,12 @@ fn checked_body_parent<'a, TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
     let (declaration, parent) = match body {
         SelectionBodyParent::Field(field) => {
-            let (declaration, parent) = match field.parent.reference() {
-                SelectionItemParent::AliasedSelection(selection) => {
+            let (declaration, parent) = match field.parent.enclosing_item() {
+                Ok(selection) => {
                     checked_selection_parent(db, client, selection.parent.parent.reference())?
                 }
-                SelectionItemParent::Loadable(loadable) => (
-                    SelectingDeclaration::Loadable(loadable.inner),
+                Err(loadable) => (
+                    SelectingDeclaration::Loadable(loadable),
                     SelectionParent::root(),
                 ),
             };
@@ -386,12 +388,16 @@ fn rename_target<TProfile: CompilationProfile>(
         NavigationTarget::Parameter(parameter) => {
             let parsed = parsed_iso_literal_by_id(db, literal)?;
             let declaration = resolve_offset(parsed, parameter.0)?;
-            let count = match declaration {
+            let count = match declaration.reference() {
                 Node::TypeParameterNameWrapper(path) => type_parameter_count(parsed, path.inner.0),
-                Node::VariableNameWrapper(path) => count_paths(parsed, |node| {
-                    matches!(node, Node::VariableNameWrapper(candidate)
+                Node::VariableNameWrapper(VariableNameWrapperPath {
+                    parent: VariableNameWrapperParent::Declaration(parameter),
+                    inner: name,
+                }) => count_paths(parsed, |node| {
+                    matches!(node.item.reference(), Node::VariableNameWrapper(candidate)
                         if matches!(candidate.parent, VariableNameWrapperParent::Declaration(_))
-                            && candidate.inner == path.inner)
+                            && candidate.inner == name.dereference()
+                            && share_scope(parameter, candidate, node.location).is_some())
                 }),
                 _ => return None,
             };
@@ -429,20 +435,52 @@ fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     items.next().is_none().to_option().map(|()| first)
 }
 
-fn count_paths(parsed: &ParsedIsoLiteral, matches: impl Fn(Node<'_>) -> bool) -> usize {
+fn count_paths(parsed: &ParsedIsoLiteral, matches: impl Fn(WithSpan<Node<'_>>) -> bool) -> usize {
     let mut count = 0;
     parsed.for_each_path(|path| {
-        if matches(path.item) {
+        if matches(path) {
             count += 1;
         }
     });
     count
 }
 
+/// `Some` when `other` is in the scope of `parameter`, or declares a parameter
+/// whose scope contains `parameter`.
+fn share_scope(
+    parameter: &VariableDeclarationPath<'_>,
+    other: &VariableNameWrapperPath<'_>,
+    location: Span,
+) -> Option<()> {
+    let contains = |scope: Option<Span>, name| scope.is_none_or(|scope| scope.contains(name));
+    let is_around = match other.parent.reference() {
+        VariableNameWrapperParent::Declaration(other) => {
+            contains(parameter_scope(other), parameter.inner.name.location)
+        }
+        VariableNameWrapperParent::Usage(_) => false,
+    };
+    (is_around || contains(parameter_scope(parameter), location)).to_option()
+}
+
+/// `None` for the whole literal.
+fn parameter_scope(parameter: &VariableDeclarationPath<'_>) -> Option<Span> {
+    match parameter.parent.parent.parent.reference() {
+        VariableDeclarationListParent::Loadable(LoadableDeclarationPath {
+            parent: LoadableDeclarationParent::Selection(selection),
+            ..
+        }) => selection.inner.item.location.wrap_some(),
+        VariableDeclarationListParent::SelectableDeclaration(_)
+        | VariableDeclarationListParent::Loadable(LoadableDeclarationPath {
+            parent: LoadableDeclarationParent::Literal(_),
+            ..
+        }) => None,
+    }
+}
+
 fn type_parameter_count(parsed: &ParsedIsoLiteral, name: TypeParameterName) -> usize {
     count_paths(
         parsed,
-        |node| matches!(node, Node::TypeParameterNameWrapper(parameter) if parameter.inner.0 == name),
+        |node| matches!(node.item, Node::TypeParameterNameWrapper(parameter) if parameter.inner.0 == name),
     )
 }
 
@@ -453,14 +491,14 @@ fn check_parameter<TProfile: CompilationProfile>(
     parameter: LiteralSpan,
     name: StringKey,
 ) -> Option<()> {
-    match resolve_offset(parsed, parameter.0)? {
+    match resolve_offset(parsed, parameter.0)?.reference() {
         Node::TypeParameterNameWrapper(_) => {
             let entity = name.to::<EntityName>();
             entity_definitions(db, client, entity)
                 .next()
                 .is_none()
                 .to_option()?;
-            (count_paths(parsed, |node| match node {
+            (count_paths(parsed, |node| match node.item {
                 Node::TypeParameterNameWrapper(parameter) => {
                     parameter.inner.0 == name.to::<TypeParameterName>()
                 }
@@ -472,12 +510,18 @@ fn check_parameter<TProfile: CompilationProfile>(
             }) == 0)
                 .to_option()
         }
-        Node::VariableNameWrapper(_) => {
+        Node::VariableNameWrapper(VariableNameWrapperPath {
+            parent: VariableNameWrapperParent::Declaration(parameter),
+            ..
+        }) => {
             let variable = name.to();
             variable_name_error(variable).is_none().to_option()?;
             (count_paths(parsed, |node| {
-                matches!(node, Node::VariableNameWrapper(candidate) if candidate.inner.0 == variable)
-            }) == 0).to_option()
+                matches!(node.item.reference(), Node::VariableNameWrapper(candidate)
+                    if candidate.inner.0 == variable
+                        && share_scope(parameter, candidate, node.location).is_some())
+            }) == 0)
+                .to_option()
         }
         _ => None,
     }
@@ -557,12 +601,10 @@ fn reference_node<TProfile: CompilationProfile>(
 fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
     match node {
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
-            SelectionNameWrapperParent::Selection(field) => match field.parent.reference() {
-                SelectionItemParent::AliasedSelection(selection) => {
-                    selection.parent.reference().wrap_some()
-                }
-                SelectionItemParent::Loadable(_) => None,
-            },
+            SelectionNameWrapperParent::Selection(field) => {
+                let selection = field.parent.enclosing_item().ok()?;
+                selection.parent.reference().wrap_some()
+            }
             SelectionNameWrapperParent::AliasedSelection(_) => None,
         },
         Node::VariantNameWrapper(name) => match name.parent.reference() {

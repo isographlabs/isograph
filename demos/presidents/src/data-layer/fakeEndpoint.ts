@@ -515,6 +515,149 @@ export function fetchPresidents(ids: ReadonlyArray<PresidentId>) {
   });
 }
 
+export function fetchFunFact(id: PresidentId) {
+  const url = `/fun-fact?${new URLSearchParams({ id })}`;
+  return request(url, () => {
+    // One request in ten fails so that the demo shows "Try again".
+    if (Math.random() < 0.1) throw new Error('The fun fact request failed.');
+    const funFact = funFacts.get(id);
+    if (funFact == null) throw new Error(`No fun fact for ${id}.`);
+    return funFact;
+  });
+}
+
+const funFacts: ReadonlyMap<string, string> = new Map([
+  [
+    'George Washington',
+    'George Washington is the only president whom the electors chose unanimously.',
+  ],
+  [
+    'John Adams',
+    'John Adams was the first president to live in the White House.',
+  ],
+  [
+    'Thomas Jefferson',
+    'Thomas Jefferson wrote his own epitaph, and it does not mention that he was president.',
+  ],
+  [
+    'James Madison',
+    'James Madison, at five feet four inches, was the shortest president.',
+  ],
+  [
+    'James Monroe',
+    'James Monroe was the third president to die on Independence Day.',
+  ],
+  [
+    'John Quincy Adams',
+    'John Quincy Adams was the first president whose father had also been president.',
+  ],
+  [
+    'Andrew Jackson',
+    'Andrew Jackson killed Charles Dickinson in a duel in 1806.',
+  ],
+  [
+    'Martin Van Buren',
+    'Martin Van Buren is the only president whose first language was not English. He grew up speaking Dutch.',
+  ],
+  [
+    'William Henry Harrison',
+    'William Henry Harrison died after 31 days in office, the shortest presidency.',
+  ],
+  ['John Tyler', 'John Tyler had 15 children, more than any other president.'],
+  [
+    'James K. Polk',
+    'James K. Polk promised to serve only one term, and he kept the promise.',
+  ],
+  [
+    'Zachary Taylor',
+    'Zachary Taylor had never voted before 1848, the year he was elected president.',
+  ],
+  [
+    'Millard Fillmore',
+    'Millard Fillmore was the last president who belonged to the Whig Party while in office.',
+  ],
+  [
+    'Franklin Pierce',
+    'Franklin Pierce was the first president to deliver his inaugural address from memory.',
+  ],
+  ['James Buchanan', 'James Buchanan is the only president who never married.'],
+  [
+    'Abraham Lincoln',
+    'Abraham Lincoln is the only president who held a patent. It covered a device that floats riverboats over shallow water.',
+  ],
+  [
+    'Andrew Johnson',
+    'Andrew Johnson worked as a tailor before he entered politics.',
+  ],
+  ['Ulysses S. Grant', 'Ulysses S. Grant was born Hiram Ulysses Grant.'],
+  [
+    'Rutherford B. Hayes',
+    'Rutherford B. Hayes was the first president to take the oath of office in the White House.',
+  ],
+  [
+    'James A. Garfield',
+    'James A. Garfield published his own proof of the Pythagorean theorem in 1876.',
+  ],
+  [
+    'Chester A. Arthur',
+    'Chester A. Arthur had the White House remodeled, with a fifty-foot glass screen by Louis Comfort Tiffany.',
+  ],
+  [
+    'Grover Cleveland',
+    'Grover Cleveland married in the Blue Room of the White House in 1886, during his first term.',
+  ],
+  [
+    'Benjamin Harrison',
+    'Benjamin Harrison brought electricity to the White House, but he and his wife feared the light switches.',
+  ],
+  [
+    'William McKinley',
+    'William McKinley campaigned in 1896 from his front porch in Canton, Ohio.',
+  ],
+  [
+    'Theodore Roosevelt',
+    'Theodore Roosevelt won the 1906 Nobel Peace Prize for helping to end the Russo-Japanese War.',
+  ],
+  [
+    'William Howard Taft',
+    'William Howard Taft is the only person to have been both president and chief justice.',
+  ],
+  ['Woodrow Wilson', 'Woodrow Wilson is the only president who earned a PhD.'],
+  [
+    'Warren G. Harding',
+    'Warren G. Harding was the first sitting senator elected president.',
+  ],
+  [
+    'Calvin Coolidge',
+    'Calvin Coolidge is the only president born on Independence Day.',
+  ],
+  [
+    'Herbert Hoover',
+    'Herbert Hoover developed gold mines in China before he entered politics.',
+  ],
+  [
+    'Franklin D. Roosevelt',
+    'Franklin D. Roosevelt is the only president who served more than two terms.',
+  ],
+  [
+    'Harry S. Truman',
+    'The S in Harry S. Truman does not stand for any one name.',
+  ],
+  [
+    'Dwight D. Eisenhower',
+    'Dwight D. Eisenhower had golf balls painted black so that he could see them against snow.',
+  ],
+  [
+    'John F. Kennedy',
+    'John F. Kennedy, at 43, was the youngest person elected president.',
+  ],
+  [
+    'Lyndon B. Johnson',
+    'Lyndon B. Johnson took the oath of office aboard Air Force One.',
+  ],
+  ['Richard Nixon', 'Richard Nixon was the first president to visit Israel.'],
+]);
+
 /** The wrapper of a cancelled request never settles. */
 function request<T>(
   url: string,

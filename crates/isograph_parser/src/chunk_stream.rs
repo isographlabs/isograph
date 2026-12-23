@@ -207,10 +207,13 @@ impl<'a> ItemCursor<'a> {
     }
 
     pub(crate) fn peek_kind_after_next(&mut self) -> Option<&'a ChunkContentItem> {
-        self.items
-            .after_next()
-            .next()
-            .map(|item| item.item.reference())
+        self.peek_kinds_after_next().next()
+    }
+
+    pub(crate) fn peek_kinds_after_next(
+        &mut self,
+    ) -> impl Iterator<Item = &'a ChunkContentItem> + use<'a> {
+        self.items.after_next().map(|item| item.item.reference())
     }
 
     pub(crate) fn peek(&mut self) -> Option<CursorPeek<'_, 'a>> {
@@ -227,7 +230,7 @@ impl<'a> ItemCursor<'a> {
         &mut self,
         word: &'static str,
         token: IsographSemanticToken,
-    ) -> Option<()> {
+    ) -> Option<Span> {
         let text = self.text;
         let peek = self.peek()?;
         let item = peek.view();
@@ -238,8 +241,7 @@ impl<'a> ItemCursor<'a> {
         {
             return None;
         }
-        peek.commit(token);
-        ().wrap_some()
+        peek.commit(token).location.wrap_some()
     }
 
     pub(crate) fn consume_token_if(

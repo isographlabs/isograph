@@ -113,11 +113,12 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
-                    SelectionItem::Field(field) => {
+                    SelectionItem::SelectionSet(_) => None,
+                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
+                        let field = item.selected_field()?;
                         let parent = entity_for_selection_set_path(db, client, set).ok()?;
                         selection_target(db, client, parent.reference(), field)
                     }
-                    SelectionItem::SelectionSet(_) => None,
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
                         NavigationTarget::variant(entity, variant.name.item.0).wrap_some()

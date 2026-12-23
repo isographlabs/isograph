@@ -495,8 +495,9 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
     .collect()
 }
 
-/// The variables of `scope`, then the parameters of `declaration`. `Err` when
-/// the variables of `scope` are unknown.
+/// The parameters of `declaration`, then the variables of `scope`, so that the
+/// first one with a name is the nearest declaration. `Err` when the variables
+/// of `scope` are unknown.
 pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -507,19 +508,16 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
         .variables
         .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None))?;
     let list = declaration.variable_definitions.as_ref();
-    enclosing
-        .iter()
-        .cloned()
-        .map(Ok)
-        .chain(argument_definitions(
-            db,
-            client,
-            scope.owner,
-            scope.type_parameters,
-            list.map(|list| list.item.reference()),
-            scope.parse_errors,
-        ))
-        .collect()
+    argument_definitions(
+        db,
+        client,
+        scope.owner,
+        scope.type_parameters,
+        list.map(|list| list.item.reference()),
+        scope.parse_errors,
+    )
+    .chain(enclosing.iter().cloned().map(Ok))
+    .collect()
 }
 
 /// Each parameter once, in order.
@@ -727,6 +725,12 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .item
                 .item
                 .reference();
+            // A `loadable` without a field selects nothing.
+            if let SelectionItem::Loadable(loadable) = selection.item.item.reference()
+                && loadable.selection.is_err()
+            {
+                return selections.wrap_ok();
+            }
             let alias = selection
                 .response_name()
                 .ok_or_else(|| {
@@ -780,6 +784,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                     SelectionItem::SelectionSet(set) => ReaderSelectionItem::SelectionSet(
                         reader_selection_set(db, client, scope, parent, set)?,
                     ),
+                    SelectionItem::Loadable(_) => return selections.wrap_ok(),
                 };
                 entry.insert(value);
             }

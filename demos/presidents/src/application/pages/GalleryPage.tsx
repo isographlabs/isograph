@@ -15,6 +15,7 @@ export const GalleryPage = iso(`
         president {
           TabTitle
           ZoomablePortrait
+          loadable funFact
         }
         Nameplate
       }

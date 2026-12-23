@@ -20,6 +20,7 @@ import { favorite } from '../storage';
 import {
   type FakePresident,
   fetchDisposable,
+  fetchFunFact,
   fetchPresidents,
 } from './fakeEndpoint';
 import { promisedRecord, promisedRecords } from './promisedRecord';
@@ -153,6 +154,22 @@ export const portraitCredit = iso(`
 `)(({ self }) => {
   log('constructing', `President(${self.name}).portraitCredit`);
   return applyDirectly(self.portraitCredit, self.portraitCredit);
+});
+
+export const funFact = iso(`
+  field President.funFact @disposable
+  "Each construction sends its own request."
+`)(({ self }) => {
+  const subject = `President(${self.name}).funFact`;
+  log('constructing', subject);
+  const [wrapper, cancel] = fetchFunFact(self.id);
+  return [
+    wrapper,
+    function cleanup() {
+      log('destroying', subject);
+      cancel();
+    },
+  ];
 });
 
 export const asString = iso(`

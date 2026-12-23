@@ -397,7 +397,7 @@ mod tests {
             ),
             (
                 "Root",
-                "entity **Root**\n\nThe built-in entity where an application starts. Each `loadable` loads a field of `Root`.",
+                "entity **Root**\n\nThe built-in entity where an application starts. Each `loadable` literal loads a field of `Root`.",
             ),
         ] {
             let contents = format!("iso(`struct Cursor({name})`)");

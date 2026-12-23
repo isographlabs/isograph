@@ -1,0 +1,56 @@
+iso(`struct User { name: String }`);
+export const user = iso(`field Root.user(id: Number) to User`)(a);
+export const posts = iso(`field User.posts(after: Number, size: Number)`)(a);
+export const avatar = iso(`field User.avatar to String`)(a);
+export const Page = iso(`
+  field Root.Page(size: Number) {
+    loadable( id:Number )user( id )
+    other:loadable(id: Number) user(id)
+    author: user(1) {
+      firstPage: loadable(after: Number) posts(after, size)
+      loadable   avatar
+    }
+  }
+`)(a);
+iso(`struct Box<T> { value: T }`);
+export const both = iso(`field<T> Box<T>.both<U>(left: T, right: U)`)(a);
+export const Pair = iso(`
+  field<T> Box<T>.Pair(left: T) {
+    loadable(right: T "The second.") both<T>(left, right)
+  }
+`)(a);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":17}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":10,"character":6}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":6}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":26}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47}}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54}}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":6}}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41}}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":26}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47}}}
+{"jsonrpc":"2.0","id":12,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54}}}
+{"jsonrpc":"2.0","id":13,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":14,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":26},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":15,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":16,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":31},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":17,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41},"newName":"articles"}}
+{"jsonrpc":"2.0","id":18,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41},"newName":"avatar"}}
+{"jsonrpc":"2.0","id":19,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47},"newName":"cursor"}}
+{"jsonrpc":"2.0","id":20,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47},"newName":"size"}}
+{"jsonrpc":"2.0","id":21,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54},"newName":"count"}}
+{"jsonrpc":"2.0","id":22,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54},"newName":"after"}}
+{"jsonrpc":"2.0","id":23,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":36},"newName":"userId"}}
+{"jsonrpc":"2.0","id":24,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":36},"newName":"after"}}
+{"jsonrpc":"2.0","id":25,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":36},"newName":"size"}}
+{"jsonrpc":"2.0","id":26,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41}}}
+{"jsonrpc":"2.0","id":27,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":43}}}
+{"jsonrpc":"2.0","id":28,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":10,"character":17}}}
+{"jsonrpc":"2.0","id":29,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":31}}}
+{"jsonrpc":"2.0","id":30,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":20}}}
+{"jsonrpc":"2.0","id":31,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":42}}}
+{"jsonrpc":"2.0","id":32,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
+{"jsonrpc":"2.0","id":33,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
+{"jsonrpc":"2.0","id":34,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":6}}}

@@ -902,6 +902,24 @@ fn a_loadable_of_a_field_on_every_type_has_the_type_argument_null() {
 }
 
 #[test]
+fn a_loadable_in_a_field_changes_no_file() {
+    let files_with = |selections: &str| {
+        let page = format!(
+            "
+                export const a = iso(`field Root.a(id: Number)`)(() => null);
+                export const Page = iso(`field Root.Page {{ {selections} }}`)(() => null);
+                iso(`loadable Page`);
+            "
+        );
+        generated(&[(HOME_PAGE, page.as_str())])
+    };
+    assert_eq!(
+        files_with("a(1), later: loadable(id: Number) a(id)"),
+        files_with("a(1)")
+    );
+}
+
+#[test]
 fn reserved_argument_names_get_escaped_tuple_labels() {
     let artifacts = generated(&[(
         HOME_PAGE,

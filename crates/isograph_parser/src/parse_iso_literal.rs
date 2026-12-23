@@ -10,16 +10,16 @@ use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
 use crate::string_value::intern_quoted_string;
 use crate::{
-    AstError, BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
-    Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
-    NonBracketTokenKind, ParseError, RecordDeclaration, RecordKeyDeclarationPath, RecordedToken,
-    Selection, SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeParameterList,
-    UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
-    VariantDeclarationPath, VariantList, WrappedType, chunk, consume_directives,
-    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
-    consume_wrapped_type, intern_block_string_value, match_brackets, parse_field,
-    parse_record_declaration, parse_stream, parse_type_annotation, parse_variant_list,
-    require_interned_identifier, tokenize,
+    AliasedSelectionPath, AstError, BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD,
+    DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
+    IsographSemanticToken, NonBracketTokenKind, ParseError, RecordDeclaration,
+    RecordKeyDeclarationPath, RecordedToken, Selection, SelectionSet, Slot, TypeAnnotation,
+    TypeAnnotationPath, TypeParameterList, UnparsedChunkItems, UnparsedChunkItemsParent,
+    VariableDeclarationList, VariableDeclarationPath, VariantDeclarationPath, VariantList,
+    WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
+    consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
+    match_brackets, parse_field, parse_record_declaration, parse_stream, parse_type_annotation,
+    parse_variant_list, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -30,7 +30,7 @@ pub type IsoLiteralParsePath<'a> = PositionResolutionPath<&'a IsoLiteralParse, (
 #[resolve_position(parent_type = IsoLiteralParsePath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum IsoLiteralItem {
     Entity(EntityDeclaration),
-    Loadable(LoadableDeclaration),
+    Loadable(#[parent_variant(Literal)] LoadableDeclaration),
     Selectable(SelectableDeclaration),
 }
 
@@ -74,7 +74,7 @@ pub enum EntityBody {
 
 /// `loadable(id: FooId) foo(id)`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = IsoLiteralParsePath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = LoadableDeclarationParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct LoadableDeclaration {
     #[resolve_field]
     pub keyword: WithSpan<LoadableKeyword>,
@@ -157,8 +157,17 @@ pub enum EntityNameWrapperParent<'a> {
 pub type EntityDeclarationPath<'a> =
     PositionResolutionPath<&'a EntityDeclaration, IsoLiteralParsePath<'a>>;
 
+/// The place of a `loadable`, which decides the record that it reads.
+#[derive(Debug)]
+pub enum LoadableDeclarationParent<'a> {
+    /// The record is `Root`.
+    Literal(IsoLiteralParsePath<'a>),
+    /// The record is the one that the selection set reads.
+    Selection(AliasedSelectionPath<'a>),
+}
+
 pub type LoadableDeclarationPath<'a> =
-    PositionResolutionPath<&'a LoadableDeclaration, IsoLiteralParsePath<'a>>;
+    PositionResolutionPath<&'a LoadableDeclaration, LoadableDeclarationParent<'a>>;
 
 pub type LoadableKeywordPath<'a> =
     PositionResolutionPath<&'a LoadableKeyword, LoadableDeclarationPath<'a>>;
@@ -464,7 +473,7 @@ fn consume_entity_braces(
 ///
 /// Consumes line breaks only after a selection, so that `loadable`, a line
 /// break and `foo` report one error.
-fn parse_loadable(
+pub(crate) fn parse_loadable(
     cursor: &mut ItemCursor<'_>,
     keyword: WithSpan<LoadableKeyword>,
 ) -> LoadableDeclaration {

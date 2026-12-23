@@ -17,6 +17,7 @@ import type { President__Portrait__param } from './President/fields/Portrait/par
 import type { President__TabTitle__param } from './President/fields/TabTitle/param_type';
 import type { President__ZoomControls__param } from './President/fields/ZoomControls/param_type';
 import type { President__ZoomablePortrait__param } from './President/fields/ZoomablePortrait/param_type';
+import type { President__funFact__param } from './President/fields/funFact/param_type';
 import type { President__isFavorite__param } from './President/fields/isFavorite/param_type';
 import type { President__name__param } from './President/fields/name/param_type';
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
@@ -105,6 +106,9 @@ export function iso<T>(
     & T
     & MatchesWhitespaceAndString<'field President.ZoomablePortrait', T>,
 ): IdentityWithInput<President__ZoomablePortrait__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field President.funFact', T>,
+): DisposableIdentityWithInput<President__funFact__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.isFavorite', T>,
 ): IdentityWithInput<President__isFavorite__param>;

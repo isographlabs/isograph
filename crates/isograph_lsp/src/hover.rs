@@ -16,11 +16,11 @@ use isograph_compiler::{
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, LoadableDeclaration,
-    NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath, Selection, SelectionItem,
-    SelectionNameWrapperParent, TypeAnnotationParent, ValueKeyNameWrapperParent,
-    VariableDeclaration, VariableDeclarationList, VariableNameWrapperParent,
-    VariantNameWrapperParent, canonical_header, canonical_parameters, canonical_type,
-    items_that_parsed, resolve_offset,
+    LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath,
+    Selection, SelectionItem, SelectionNameWrapperParent, TypeAnnotationParent,
+    ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
+    VariableNameWrapperParent, VariantNameWrapperParent, canonical_header, canonical_parameters,
+    canonical_type, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -74,11 +74,12 @@ fn hover_markdown<TProfile: CompilationProfile>(
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
-                    SelectionItem::Field(field) => {
+                    SelectionItem::SelectionSet(_) => None,
+                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
+                        let field = item.selected_field()?;
                         let context = selection_context(db, client, set).ok()?;
                         selection_hover_markdown(db, client, context, field)
                     }
-                    SelectionItem::SelectionSet(_) => None,
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
                         let name = variant.name.item.0;
@@ -162,7 +163,13 @@ fn hover_markdown<TProfile: CompilationProfile>(
             _ => None,
         },
         IsographResolutionNode::LoadableKeyword(keyword) => {
-            loadable_hover_markdown(db, literal_id, keyword.parent.inner, artifact_uri)
+            let loadable = keyword.parent.inner;
+            match keyword.parent.parent.reference() {
+                LoadableDeclarationParent::Literal(_) => {
+                    loadable_hover_markdown(db, literal_id, loadable, artifact_uri)
+                }
+                LoadableDeclarationParent::Selection(_) => loadable_header(loadable).wrap_some(),
+            }
         }
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
@@ -223,13 +230,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
     }
 }
 
-fn loadable_hover_markdown<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal_id: LiteralId,
-    loadable: &LoadableDeclaration,
-    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
-) -> Option<String> {
-    let LiteralId { client, path, .. } = literal_id;
+fn loadable_header(loadable: &LoadableDeclaration) -> String {
     let parameters = loadable
         .variable_definitions
         .as_ref()
@@ -239,6 +240,17 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
         .unwrap_or_default();
     let mut header = format!("```iso\nloadable{arguments}\n```");
     push_parameter_descriptions(&mut header, parameters);
+    header
+}
+
+fn loadable_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal_id: LiteralId,
+    loadable: &LoadableDeclaration,
+    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
+) -> Option<String> {
+    let LiteralId { client, path, .. } = literal_id;
+    let header = loadable_header(loadable);
     if let DocumentLanguage::Markdown = document_language(db, client, path) {
         return header.wrap_some();
     }

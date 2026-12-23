@@ -55,6 +55,12 @@ pub struct Chunk {
     trailing_separator: Option<WithSpan<ChunkSeparator>>,
 }
 
+impl Chunk {
+    pub(crate) fn contents(&self) -> &NonEmpty<WithSpan<ChunkContentItem>> {
+        self.contents.reference()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkContentItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum ChunkContentItem {
