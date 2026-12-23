@@ -58,6 +58,14 @@ pub fn for_each_resolved_path<TProfile: CompilationProfile>(
     });
 }
 
+fn selecting_declaration(parsed: &ParsedIsoLiteral) -> Option<SelectingDeclaration<'_>> {
+    match parsed.item.as_ref().ok()?.item.item.item.reference() {
+        IsoLiteralItem::Selectable(field) => SelectingDeclaration::Selectable(field).wrap_some(),
+        IsoLiteralItem::Loadable(loadable) => SelectingDeclaration::Loadable(loadable).wrap_some(),
+        IsoLiteralItem::Entity(_) => None,
+    }
+}
+
 fn resolve_path<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -91,14 +99,8 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 .ok()?;
             let key = lookup.key();
             if let Some(Ok(set)) = selection.inner.selection_set.as_ref()
-                && let Ok(parse) = parsed.item.as_ref()
-                && let IsoLiteralItem::Selectable(field) = parse.item.item.item.reference()
-                && let Ok(nested) = lookup.nested(
-                    db,
-                    client,
-                    SelectingDeclaration::Selectable(field),
-                    selection.inner,
-                )
+                && let Some(declaration) = selecting_declaration(parsed)
+                && let Ok(nested) = lookup.nested(db, client, declaration, selection.inner)
             {
                 parents.insert(set.location, nested);
             }

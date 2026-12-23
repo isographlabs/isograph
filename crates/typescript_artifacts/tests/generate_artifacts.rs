@@ -895,6 +895,42 @@ fn field_paths_distinguish_repeated_parameters_from_concrete_arguments() {
 }
 
 #[test]
+fn a_loadable_with_a_selection_set_returns_the_object_of_the_set() {
+    let literal = "loadable(id: Number) user(id) { name }";
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        format!(
+            "
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Root.user(id: Number) to User`)(() => null);
+            export const name = iso(`field User.name`)(() => null);
+            iso(`{literal}`);
+        "
+        )
+        .as_str(),
+    )]);
+    let loadable = text_at(
+        artifacts.as_slice(),
+        in_loadable(literal, "loadable.ts").as_str(),
+    );
+    assert!(
+        without_whitespace(loadable).contains(
+            "asItemCleanupPair<ReturnType<typeofRoot__user__read<{readonlyname:User__name__output_type;}>>>;"
+        ),
+        "{loadable}"
+    );
+    let plan = text_at(
+        artifacts.as_slice(),
+        in_loadable(literal, "execution_plan.ts").as_str(),
+    );
+    assert!(
+        without_whitespace(plan)
+            .contains("selectedWithoutSelectionSet:false,nested:User__record_plan__"),
+        "{plan}"
+    );
+}
+
+#[test]
 fn the_type_arguments_of_a_loadable_reach_its_result() {
     let literal = "loadable(first: Option<Number>) pair<Option<Number>, String>(first, \"x\")";
     let artifacts = generated(&[(

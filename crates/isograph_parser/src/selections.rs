@@ -1,7 +1,7 @@
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::parse_loadable;
@@ -318,17 +318,7 @@ fn parse_selection_item(
     if let Some(keyword) = consume_loadable_keyword(cursor) {
         return SelectionItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok();
     }
-    let before_name = matches!(
-        cursor.peek_kind_after_next(),
-        Some(ChunkContentItem::NonBracket(NonBracketToken(
-            NonBracketTokenKind::Identifier
-        )))
-    );
-    if before_name
-        && cursor
-            .consume_keyword("as", IsographSemanticToken::Keyword)
-            .is_some()
-    {
+    if consume_keyword_before_name(cursor, "as").is_some() {
         let name = require_interned_identifier(
             cursor,
             IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
@@ -346,20 +336,7 @@ fn parse_selection_item(
         })
         .wrap_ok();
     }
-    let is_match = before_name
-        && cursor
-            .consume_keyword("match", IsographSemanticToken::Keyword)
-            .is_some();
-    let field = parse_field(cursor, expected_name)?;
-    SelectionItem::Field(Selection {
-        selection_set: if is_match {
-            consume_match_arms(cursor).wrap_some()
-        } else {
-            consume_selection_set(cursor).map(|set| set.map(SelectionBody::Fields).wrap_ok())
-        },
-        ..field
-    })
-    .wrap_ok()
+    parse_field(cursor, expected_name).map(SelectionItem::Field)
 }
 
 /// Consumes nothing when the next word is the name of a field.
@@ -395,11 +372,21 @@ fn token_of_kind(item: &ChunkContentItem, kind: NonBracketTokenKind) -> Option<(
     matches!(item, ChunkContentItem::NonBracket(token) if token.0 == kind).to_option()
 }
 
-/// `foo<User>(id) @bar`
+/// `word` is the name of a field when no name follows it.
+fn consume_keyword_before_name(cursor: &mut ItemCursor<'_>, word: &'static str) -> Option<Span> {
+    token_of_kind(
+        cursor.peek_kind_after_next()?,
+        NonBracketTokenKind::Identifier,
+    )?;
+    cursor.consume_keyword(word, IsographSemanticToken::Keyword)
+}
+
+/// `foo<User>(id) @bar { ... }` or `match foo<User>(id) @bar { ... }`
 pub(crate) fn parse_field(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
 ) -> Result<Selection, WithSpan<AstError>> {
+    let match_keyword = consume_keyword_before_name(cursor, "match");
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -411,7 +398,12 @@ pub(crate) fn parse_field(
         type_arguments: consume_type_argument_list(cursor),
         arguments: consume_argument_list(cursor),
         directive_set: consume_directives(cursor),
-        selection_set: None,
+        selection_set: match match_keyword {
+            Some(_) => consume_match_arms(cursor).wrap_some(),
+            None => {
+                consume_selection_set(cursor).map(|set| set.map(SelectionBody::Fields).wrap_ok())
+            }
+        },
     }
     .wrap_ok()
 }

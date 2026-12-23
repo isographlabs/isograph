@@ -405,6 +405,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         },
     );
     unused_parameter_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
+    selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
     let directives = declaration
         .selection
         .as_ref()

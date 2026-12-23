@@ -303,6 +303,14 @@ mod tests {
     }
 
     #[test]
+    fn a_loadable_with_braces_stands_on_its_own_lines() {
+        assert_eq!(
+            formatted("loadable ( n:Number )foo ( n ) { bar, baz }"),
+            "\n  loadable(n: Number) foo(n) {\n    bar\n    baz\n  }\n"
+        );
+    }
+
+    #[test]
     fn a_short_loadable_stays_inline() {
         assert_eq!(
             formatted("loadable   map < String >"),

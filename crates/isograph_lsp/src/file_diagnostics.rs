@@ -1012,6 +1012,58 @@ mod validation_tests {
     const PAGE: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name to User`) iso(`field Root.Page { user { name } }`)";
 
     #[test]
+    fn the_braces_of_a_loadable_are_checked_as_in_a_field() {
+        for (body, expected) in [
+            ("{ friend(n) }", [].as_slice()),
+            (
+                "{ friend(m), missing }",
+                [
+                    ("Undeclared variable `m` in `loadable`.", "m"),
+                    ("Field `User.missing` is not defined.", "missing"),
+                    ("The parameter `n` is not used.", "n"),
+                ]
+                .as_slice(),
+            ),
+            (
+                "{ friend(n), friend(n) }",
+                [(
+                    "A field with name or alias `friend` has already been defined",
+                    "friend",
+                )]
+                .as_slice(),
+            ),
+            (
+                "{ friend(n), { name } }",
+                [(
+                    "A selection set needs an alias, like `details: { name }`.",
+                    "{ name }",
+                )]
+                .as_slice(),
+            ),
+        ] {
+            let contents = format!("iso(`loadable(n: Number) user {body}`)");
+            let errors = errors_in(
+                contents.as_str(),
+                &[(
+                    "src/user.ts",
+                    "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field User.friend(n: Number)`)",
+                )],
+            );
+            assert_eq!(
+                errors
+                    .iter()
+                    .map(|(error, text)| (error.to_string(), text.as_str()))
+                    .collect::<Vec<_>>(),
+                expected
+                    .iter()
+                    .map(|(message, text)| ((*message).to_owned(), *text))
+                    .collect::<Vec<_>>(),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
     fn a_page_and_its_loadable_have_no_error() {
         assert_eq!(
             errors_in([PAGE, "iso(`loadable Page`)"].join(" ").as_str(), &[]),

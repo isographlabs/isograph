@@ -34,8 +34,7 @@ where
 
 /// The module `loadables/<hash>/loadable.ts` default-exports a function
 /// that runs the loadable's plan on the value of `Root`, with the arguments
-/// that it receives. That function returns the value of the selected field,
-/// typed as a selection of that field without a selection set.
+/// that it receives.
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

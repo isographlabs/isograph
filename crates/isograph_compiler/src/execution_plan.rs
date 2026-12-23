@@ -192,7 +192,10 @@ pub fn loadable_execution_plan<TProfile: CompilationProfile>(
         &mut step_order,
         &mut Vec::new(),
         StepKey::of(loadable.selection.reference()),
-        None,
+        loadable
+            .selection
+            .nested_for_plan()
+            .map(|nested| NestedSelections(nested.as_ref())),
     )?;
     let (plan, _) = steps(db, root_type().entity_name(), step_order);
     plan.wrap_ok()
@@ -2521,6 +2524,32 @@ mod tests {
                     ArgumentValue::Variable(PlanVariable(0)),
                     ArgumentValue::Number("7".intern().to()),
                 ]
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_selection_in_the_braces_of_a_loadable_receives_its_parameters() {
+        let literal = "loadable(n: Number) user { friend(n) }";
+        let db = page_db(
+            format!(
+                "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.friend(n: Number)`) iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        let [user] = plan.nested_keys().collect::<Vec<_>>()[..] else {
+            panic!("the fixture selects one field with a selection set");
+        };
+        let nested = nested_record_plan(db.reference(), CLIENT, user.clone())
+            .as_ref()
+            .expect("the fixture's record plan derives");
+        assert_eq!(
+            fields_and_arguments(nested.steps.reference()),
+            (
+                key("User", "friend"),
+                ArgumentValue::Variable(PlanVariable(0)).wrap_vec()
             )
                 .wrap_vec()
         );

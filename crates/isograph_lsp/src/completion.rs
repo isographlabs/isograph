@@ -635,6 +635,7 @@ mod tests {
             "iso(`|field Pet.card { }`)",
             "iso(`field Pet.card|`)",
             "iso(`field Pet.card { name }|`)",
+            "iso(`field Root.pet to Pet`) iso(`loadable pet { name }|`)",
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked:?}");
         }

@@ -226,6 +226,10 @@ impl ParsedIsoLiteral {
             .as_ref()
             .map(|parsed| parsed.item.item.item.reference())
         {
+            Ok(IsoLiteralItem::Loadable(LoadableDeclaration {
+                selection: Ok(selection),
+                ..
+            })) if matches!(selection.item.selection_set, Some(Ok(_))) => Group::Block,
             Ok(IsoLiteralItem::Loadable(_)) => Group::Compact,
             Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_)) | Err(_) => Group::Block,
         }
@@ -574,7 +578,7 @@ mod tests {
         AliasedSelection, AstError, BracketError, BracketKind, ChunkContentItemParent,
         DECLARATION_KEYWORD, Expectation, ExpectedFound, Found, IsographDirectiveNameWrapper,
         IsographFieldDirectiveListParent, IsographResolutionNode, NonBracketTokenKind, OpenBracket,
-        ParseError, SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet,
+        ParseError, SelectionBody, SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet,
         SelectionSetParent, Slot, UnparsedChunkItems, UnparsedChunkItemsParent,
         VariableDeclaration, VariableDeclarationList, VariableNameWrapper,
         VariableNameWrapperParent,
@@ -909,7 +913,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
                 ),
-                (IsographSemanticToken::Bracket, "{"),
+                (IsographSemanticToken::Brace, "{"),
             ],
         );
         assert!(
@@ -1396,31 +1400,56 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_set_on_a_loadable_is_leftover() {
-        let text = "loadable foo { bar }";
+    fn a_selection_set_on_a_loadable_belongs_to_its_field() {
+        use DeclarationOrReference::Reference;
+        use IsographSemanticToken::{Brace, FieldName, Keyword};
         let (parse, errors) = parsed(
-            text,
+            "loadable foo { bar }",
             &[
-                (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "bar"),
-                (IsographSemanticToken::Bracket, "}"),
+                (Keyword, "loadable"),
+                (FieldName(Reference), "foo"),
+                (Brace, "{"),
+                (FieldName(Reference), "bar"),
+                (Brace, "}"),
             ],
         );
-        as_loadable(parse.reference());
-        assert_eq!(
-            errors,
-            expected(
-                EndOfDeclaration,
-                Found::Group(OpenBracket(BracketKind::Brace))
-            )
-            .with_span(span_of(text, "{ bar }"))
-            .wrap_vec(),
+        assert_eq!(errors, vec![]);
+        assert!(matches!(
+            loaded_selection(parse.reference())
+                .selection_set
+                .as_ref()
+                .map(|body| body.as_ref().map(|body| body.item.reference())),
+            Some(Ok(SelectionBody::Fields(set))) if set.0.len() == 1
+        ));
+    }
+
+    #[test]
+    fn a_match_after_loadable_belongs_to_its_field() {
+        use DeclarationOrReference::Reference;
+        use IsographSemanticToken::{Arrow, Brace, EnumMember, FieldName, Keyword};
+        let (parse, errors) = parsed(
+            "loadable match foo { Some => { bar } }",
+            &[
+                (Keyword, "loadable"),
+                (Keyword, "match"),
+                (FieldName(Reference), "foo"),
+                (Brace, "{"),
+                (EnumMember(Reference), "Some"),
+                (Arrow, "=>"),
+                (Brace, "{"),
+                (FieldName(Reference), "bar"),
+                (Brace, "}"),
+                (Brace, "}"),
+            ],
         );
+        assert_eq!(errors, vec![]);
+        assert!(matches!(
+            loaded_selection(parse.reference())
+                .selection_set
+                .as_ref()
+                .map(|body| body.as_ref().map(|body| body.item.reference())),
+            Some(Ok(SelectionBody::Match(arms))) if arms.0.len() == 1
+        ));
     }
 
     #[test]
