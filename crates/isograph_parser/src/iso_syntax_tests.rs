@@ -403,17 +403,23 @@ fn a_wrapped_type_name_resolves_through_the_payload_to_the_struct() {
 }
 
 #[test]
-fn an_unclosed_parenthesis_is_an_error() {
-    let literal = "struct Cursor(String";
-    let open = span_of(literal, "(");
-    assert_eq!(
-        parse_iso_literal(literal).errors,
-        ParseError::Bracket(BracketError::UnmatchedOpen(
-            OpenBracket(BracketKind::Parenthesis).with_span(open)
-        ))
-        .with_span(open)
-        .wrap_vec()
-    );
+fn a_missing_part_after_an_unclosed_bracket_is_not_a_second_error() {
+    for (literal, bracket, kind) in [
+        ("struct Cursor(String", "(", BracketKind::Parenthesis),
+        ("enum Size @directive(1", "(", BracketKind::Parenthesis),
+        ("enum Size<", "<", BracketKind::Angle),
+    ] {
+        let open = span_of(literal, bracket);
+        assert_eq!(
+            parse_iso_literal(literal).errors,
+            ParseError::Bracket(BracketError::UnmatchedOpen(
+                OpenBracket(kind).with_span(open)
+            ))
+            .with_span(open)
+            .wrap_vec(),
+            "{literal}"
+        );
+    }
 }
 
 #[test]

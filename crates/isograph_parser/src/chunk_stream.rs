@@ -61,9 +61,35 @@ impl GroupKind {
     }
 }
 
+/// What stands before the next item.
+#[derive(Clone, Copy)]
+enum Previous<'a> {
+    Start(u32),
+    Item(&'a WithSpan<ChunkContentItem>),
+}
+
+impl Previous<'_> {
+    fn end(self) -> u32 {
+        match self {
+            Self::Start(offset) => offset,
+            Self::Item(item) => item.location.end,
+        }
+    }
+}
+
+/// An unclosed bracket has an error of its own.
+fn is_unclosed(item: &ChunkContentItem) -> Option<()> {
+    matches!(
+        item,
+        ChunkContentItem::Group(ChunkedGroup { closing: None, .. })
+            | ChunkContentItem::UnclosedAngle(_)
+    )
+    .to_option()
+}
+
 pub(crate) struct ItemCursor<'a> {
     items: SafePeekable<ContentIter<'a>>,
-    previous_end: u32,
+    previous: Previous<'a>,
     text: &'a str,
     tokens: &'a mut Vec<RecordedToken>,
     errors: &'a mut Vec<WithSpan<AstError>>,
@@ -71,7 +97,7 @@ pub(crate) struct ItemCursor<'a> {
 
 pub(crate) struct CursorPeek<'c, 'a> {
     peek: Peek<'c, &'a WithSpan<ChunkContentItem>>,
-    previous_end: &'c mut u32,
+    previous: &'c mut Previous<'a>,
     tokens: &'c mut Vec<RecordedToken>,
 }
 
@@ -110,10 +136,10 @@ impl<'a> ChunkStream<'a> {
     ) -> Self {
         Self::from_iter(
             ContentIter::Slice(contents.iter()),
-            match contents.first() {
+            Previous::Start(match contents.first() {
                 Some(item) => item.location.start,
                 None => 0,
-            },
+            }),
             text,
             tokens,
             errors,
@@ -122,13 +148,13 @@ impl<'a> ChunkStream<'a> {
 
     fn from_iter(
         items: ContentIter<'a>,
-        previous_end: u32,
+        previous: Previous<'a>,
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> Self {
         ChunkStream(ItemCursor {
-            previous_end,
+            previous,
             items: items.safe_peekable(),
             text,
             tokens,
@@ -184,7 +210,7 @@ impl<'a> ItemCursor<'a> {
     pub(crate) fn peek(&mut self) -> Option<CursorPeek<'_, 'a>> {
         CursorPeek {
             peek: self.items.peek()?,
-            previous_end: &mut self.previous_end,
+            previous: &mut self.previous,
             tokens: self.tokens,
         }
         .wrap_some()
@@ -260,7 +286,14 @@ impl<'a> ItemCursor<'a> {
         inside.with_span(location).wrap_some()
     }
 
+    /// Reports nothing right behind an unclosed bracket, which holds everything
+    /// after it.
     pub(crate) fn report_error(&mut self, error: WithSpan<AstError>) {
+        if let Previous::Item(item) = self.previous
+            && is_unclosed(item.item.reference()).is_some()
+        {
+            return;
+        }
         self.errors.push(error);
     }
 
@@ -269,14 +302,11 @@ impl<'a> ItemCursor<'a> {
         expected: Expectation,
         first: &WithSpan<ChunkContentItem>,
     ) {
-        if matches!(
-            first.item,
-            ChunkContentItem::Group(ChunkedGroup { closing: None, .. })
-                | ChunkContentItem::UnclosedAngle(_)
-        ) || self
-            .errors
-            .last()
-            .is_some_and(|error| error.location == first.location)
+        if is_unclosed(first.item.reference()).is_some()
+            || self
+                .errors
+                .last()
+                .is_some_and(|error| error.location == first.location)
         {
             return;
         }
@@ -293,7 +323,7 @@ impl<'a> ItemCursor<'a> {
     ) -> ChunkStream<'c> {
         ChunkStream::from_iter(
             ContentIter::NonEmpty(std::iter::once(contents).chain(continuation).flatten()),
-            contents.first().location.start,
+            Previous::Start(contents.first().location.start),
             self.text,
             self.tokens,
             self.errors,
@@ -333,21 +363,22 @@ impl<'a> ItemCursor<'a> {
     ) -> Result<WithSpan<T>, WithSpan<AstError>> {
         let start = match self.items.peek() {
             Some(peek) => peek.view().location.start,
-            None => self.previous_end,
+            None => self.previous.end(),
         };
-        let before = self.previous_end;
+        let before = self.previous.end();
         let value = parse(self)?;
-        let span = if self.previous_end == before {
+        let end = self.previous.end();
+        let span = if end == before {
             Span::new(before, before)
         } else {
-            Span::new(start, self.previous_end)
+            Span::new(start, end)
         };
         value.with_span(span).wrap_ok()
     }
 
     /// The empty span after the last consumed item that is not a line break.
     fn end_span(&self) -> Span {
-        let consumed = &self.text[..self.previous_end as usize];
+        let consumed = &self.text[..self.previous.end() as usize];
         let end = consumed.trim_end().len();
         Span::from_usize(end, end)
     }
@@ -360,7 +391,7 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
 
     fn take_item(self) -> (&'c mut Vec<RecordedToken>, &'a WithSpan<ChunkContentItem>) {
         let item = self.peek.commit();
-        *self.previous_end = item.location.end;
+        *self.previous = Previous::Item(item);
         (self.tokens, item)
     }
 
