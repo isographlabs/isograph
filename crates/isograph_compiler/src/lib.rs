@@ -81,9 +81,9 @@ pub use schema::{
     EntityKeyword, EntityMember, LiteralContextOf, MemberName, MemberType, Selectable,
     SelectableKind, declared_field_keys, embedded_entity_names, entity_definitions,
     entity_literal_context, entity_named, entity_names, loadable_keys, loadable_literals,
-    member_definitions, member_type, named_type_head, selectable_definitions, selectable_kind,
-    selectable_named, selectables_for_entity, selectables_for_record, variant_signature,
-    variant_signature_of_declaration, variants_for_entity,
+    loadable_text, member_definitions, member_type, named_type_head, selectable_definitions,
+    selectable_kind, selectable_named, selectables_for_entity, selectables_for_record,
+    variant_signature, variant_signature_of_declaration, variants_for_entity,
 };
 pub use selectable_for_path::{
     SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, loadable_hover,

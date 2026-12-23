@@ -1,6 +1,7 @@
 'use strict';
 
 const { addDefault } = require('@babel/helper-module-imports');
+const { createHash } = require('crypto');
 const pathModule = require('path');
 const os = require('os');
 
@@ -72,14 +73,7 @@ function compileTag(t, path, file) {
     }
     switch (literal.kind) {
       case 'Loadable':
-        compileImportStatement(
-          t,
-          path,
-          literal.parentObjectEntityName,
-          literal.selectableName,
-          'loadable',
-          file,
-        );
+        compileImportStatement(t, path, literal.hash, file);
         break;
       case 'Field':
         if (path.parentPath.isCallExpression({ callee: path.node })) {
@@ -105,8 +99,18 @@ function compileTag(t, path, file) {
 
 const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
-const operationRegex =
-  /^\s*(?:(loadable)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?/;
+const loadableRegex = /^\s*loadable\b/;
+
+const fieldRegex =
+  /^\s*field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+)[A-Za-z_][A-Za-z0-9_]*\s*(?:<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*[A-Za-z_]/;
+
+/**
+ * The name of the folder that the compiler writes for a loadable.
+ * @param {string} raw the text between the backticks
+ */
+function loadableHash(raw) {
+  return createHash('sha256').update(raw).digest('hex').slice(0, 16);
+}
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
@@ -114,8 +118,7 @@ const operationRegex =
  *   | { kind: 'Entity' }
  *   | { kind: 'Declaration', keyword: 'struct' | 'enum' }
  *   | { kind: 'Field' }
- *   | { kind: 'Loadable', parentObjectEntityName: string,
- *       selectableName: string }
+ *   | { kind: 'Loadable', hash: string }
  * }
  **/
 function parseIsoLiteral(path) {
@@ -149,34 +152,24 @@ function parseIsoLiteral(path) {
     }
     return { kind: 'Entity' };
   }
-  const operation = operationRegex.exec(content);
-  if (operation == null || operation[2] == null || operation[4] == null) {
-    throw new Error(
-      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
-    );
+  if (loadableRegex.test(content)) {
+    return { kind: 'Loadable', hash: loadableHash(content) };
   }
-  if (operation[1] == null) {
+  if (fieldRegex.test(content)) {
     return { kind: 'Field' };
   }
-  const names = [operation[3], operation[5]].flatMap(
-    (args) => args?.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [],
+  throw new Error(
+    'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
   );
-  return {
-    kind: 'Loadable',
-    parentObjectEntityName: operation[2],
-    selectableName: [operation[4], ...names].join('$'),
-  };
 }
 
 /**
  * @param {typeof babel.types} t
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @param {string} type
- * @param {string} field
- * @param {string} artifactType
+ * @param {string} hash
  * @param {FileContext} file
  */
-function compileImportStatement(t, path, type, field, artifactType, file) {
+function compileImportStatement(t, path, hash, file) {
   const { config, filename, imports } = file;
   if (filename == null) {
     throw path.buildCodeFrameError(
@@ -191,7 +184,7 @@ function compileImportStatement(t, path, type, field, artifactType, file) {
   );
 
   const fileToArtifactDir = pathModule.relative(folder, artifactDirectory);
-  const artifactDirToArtifact = `/__isograph/${type}/loadables/${field}/${artifactType}.ts`;
+  const artifactDirToArtifact = `/__isograph/loadables/${hash}/loadable.ts`;
   let fileToArtifact = pathModule.join(
     fileToArtifactDir,
     artifactDirToArtifact,
@@ -217,7 +210,7 @@ function compileImportStatement(t, path, type, field, artifactType, file) {
   if (program.path.isProgram() && program.path.node.sourceType === 'module') {
     let id = imports.get(fileToArtifact);
     if (id == null) {
-      id = addDefault(path, fileToArtifact, { nameHint: field }).name;
+      id = addDefault(path, fileToArtifact, { nameHint: 'loadable' }).name;
       imports.set(fileToArtifact, id);
     }
 

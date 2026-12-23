@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use prelude::Postfix;
 use swc_core::{
@@ -183,13 +186,33 @@ function test() {
 }
 "#,
         r#"
-import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";
+import _loadable__ed758a4e8b08adfe from "../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";
 
 function test() {
-  const a = _Root__HomeRoute;
+  const a = _loadable__ed758a4e8b08adfe;
 }
 "#,
     );
+}
+
+#[test]
+fn the_folder_of_a_loadable_is_the_hash_of_its_text() {
+    let folders = serde_json::from_str::<BTreeMap<String, String>>(include_str!(
+        "../../typescript_artifacts/tests/fixtures/loadable_folders.json"
+    ))
+    .expect("the fixture maps texts to folders");
+    for (text, folder) in folders.reference() {
+        assert_transform(
+            no_output_directory().reference(),
+            FILE,
+            SourceType::Module,
+            format!("const a = iso(`{text}`);").as_str(),
+            format!(
+                "import _loadable__{folder} from \"../../__isograph/loadables/{folder}/loadable.ts\";\nconst a = _loadable__{folder};"
+            )
+            .as_str(),
+        );
+    }
 }
 
 #[test]
@@ -205,7 +228,7 @@ const { fragmentReference } = useLazyReference(
 );
 "#,
         r#"
-const { fragmentReference } = useLazyReference(require("../../__isograph/Root/loadables/HomeRoute/loadable.ts").default, {});
+const { fragmentReference } = useLazyReference(require("../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts").default, {});
 "#,
     );
 }
@@ -231,10 +254,10 @@ export const HomeRoute = iso(`
 });
 "#,
         r#"
-import _Root__PetFavoritePhrase from "../../__isograph/Root/loadables/PetFavoritePhrase/loadable.ts";
+import _loadable__595b4cac28a00bff from "../../__isograph/loadables/595b4cac28a00bff/loadable.ts";
 
 export const HomeRoute = function HomeRouteComponent({ data }) {
-  const { fragmentReference } = useImperativeReference(_Root__PetFavoritePhrase);
+  const { fragmentReference } = useImperativeReference(_loadable__595b4cac28a00bff);
   return "Render";
 };
 "#,
@@ -252,10 +275,10 @@ const a = iso(`loadable Root.HomeRoute`);
 const b = iso(`loadable Root.HomeRoute`);
 "#,
         r#"
-import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";
+import _loadable__ed758a4e8b08adfe from "../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";
 
-const a = _Root__HomeRoute;
-const b = _Root__HomeRoute;
+const a = _loadable__ed758a4e8b08adfe;
+const b = _loadable__ed758a4e8b08adfe;
 "#,
     );
 }
@@ -271,9 +294,9 @@ fn the_artifact_is_under_the_output_directory() {
         SourceType::Module,
         "const a = iso(`loadable Root.HomeRoute`);",
         r#"
-import _Root__HomeRoute from "../generated/__isograph/Root/loadables/HomeRoute/loadable.ts";
+import _loadable__ed758a4e8b08adfe from "../generated/__isograph/loadables/ed758a4e8b08adfe/loadable.ts";
 
-const a = _Root__HomeRoute;
+const a = _loadable__ed758a4e8b08adfe;
 "#,
     );
 }
@@ -286,9 +309,9 @@ fn an_artifact_in_the_files_directory_gets_a_dot_slash_prefix() {
         SourceType::Module,
         "const a = iso(`loadable Root.HomeRoute`);",
         r#"
-import _Root__HomeRoute from "./__isograph/Root/loadables/HomeRoute/loadable.ts";
+import _loadable__ed758a4e8b08adfe from "./__isograph/loadables/ed758a4e8b08adfe/loadable.ts";
 
-const a = _Root__HomeRoute;
+const a = _loadable__ed758a4e8b08adfe;
 "#,
     );
 }
@@ -304,9 +327,9 @@ fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
         SourceType::Module,
         "const a = iso(`loadable Root.HomeRoute`);",
         r#"
-import _Root__HomeRoute from "./src/generated/__isograph/Root/loadables/HomeRoute/loadable.ts";
+import _loadable__ed758a4e8b08adfe from "./src/generated/__isograph/loadables/ed758a4e8b08adfe/loadable.ts";
 
-const a = _Root__HomeRoute;
+const a = _loadable__ed758a4e8b08adfe;
 "#,
     );
 }
@@ -374,10 +397,10 @@ fn a_called_loadable_in_a_module_stays_a_call_of_the_import() {
         SourceType::Module,
         "const a = iso(`loadable Root.HomeRoute`)(id, iso(`loadable Root.Other`));",
         r#"
-import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";
-import _Root__Other from "../../__isograph/Root/loadables/Other/loadable.ts";
+import _loadable__ed758a4e8b08adfe from "../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";
+import _loadable__2a9b8aca114a5874 from "../../__isograph/loadables/2a9b8aca114a5874/loadable.ts";
 
-const a = _Root__HomeRoute(id, _Root__Other);
+const a = _loadable__ed758a4e8b08adfe(id, _loadable__2a9b8aca114a5874);
 "#,
     );
 }
@@ -390,7 +413,7 @@ fn a_called_loadable_in_a_script_stays_a_call_of_the_require() {
         SourceType::Script,
         "const a = iso(`loadable Root.HomeRoute`)(id);",
         r#"
-const a = require("../../__isograph/Root/loadables/HomeRoute/loadable.ts").default(id);
+const a = require("../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts").default(id);
 "#,
     );
 }
@@ -426,12 +449,15 @@ fn an_unknown_keyword_before_field_text_is_an_error() {
 }
 
 #[test]
-fn a_keyword_joined_to_the_type_is_an_error() {
-    let errors = transform_errors("export const p = iso(`fieldx.y`)(f);");
-    assert_eq!(
-        errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
-    );
+fn a_keyword_joined_to_the_next_name_is_an_error() {
+    for text in ["fieldx.y", "loadablex"] {
+        let errors = transform_errors(format!("export const p = iso(`{text}`)(f);").as_str());
+        assert_eq!(
+            errors,
+            ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."],
+            "{text}"
+        );
+    }
 }
 
 #[test]

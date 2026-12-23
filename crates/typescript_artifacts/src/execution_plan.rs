@@ -1,4 +1,4 @@
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DiagnosticResult, LoadableText};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan,
@@ -28,26 +28,28 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    text: LoadableText,
     loadable: LoadableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(execution_plan_module(db, client, loadable)?)
+    printed(execution_plan_module(db, client, text, loadable)?)
 }
 
-/// The module `<E>/loadables/<f>/execution_plan.ts` default-exports a
+/// The module `loadables/<hash>/execution_plan.ts` default-exports a
 /// function that builds the loadable's plan on the first call and returns
 /// the same plan on every later call.
 pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    text: LoadableText,
     loadable: LoadableKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let file = loadable_file(db, client, loadable.reference())?;
+    let file = loadable_file(text);
     let plan = loadable_execution_plan(db, client, loadable.field).clone_err()?;
     let path = ArtifactPath::try_from(loadable_artifact_path(
         file,

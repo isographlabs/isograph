@@ -1,13 +1,13 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
-import { LineagePage as Root__LineagePage__resolver } from '../../../../application/pages/LineagePage';
-import { term as Root__term__resolver } from '../../../../data-layer/fields';
-import Option__record_plan__c2c652a2770b4f71 from '../../../Option/record_plans/c2c652a2770b4f71';
+import { FavoritesPage as Root__FavoritesPage__resolver } from '../../../application/pages/FavoritesPage';
+import { terms as Root__terms__resolver } from '../../../data-layer/fields';
+import Term__record_plan__b9861bf7c4bdb32b from '../../Term/record_plans/b9861bf7c4bdb32b';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
-    field: Root__term__resolver,
+    field: Root__terms__resolver,
     args: [
       {
         kind: 'Variable',
@@ -16,11 +16,11 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Option__record_plan__c2c652a2770b4f71,
+    nested: Term__record_plan__b9861bf7c4bdb32b,
   },
   {
     kind: 'ConstructOpaqueField',
-    field: Root__LineagePage__resolver,
+    field: Root__FavoritesPage__resolver,
     args: [
       {
         kind: 'Variable',
@@ -29,7 +29,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: [
       {
-        alias: 'term' as SelectionName,
+        alias: 'terms' as SelectionName,
         valueIndex: 0,
       },
     ],

@@ -2,6 +2,7 @@ use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 use regex::Regex;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::{
     borrow::Cow,
     path::{Path, PathBuf},
@@ -22,13 +23,15 @@ use swc_core::{
 };
 use thiserror::Error;
 
-static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+static LOADABLE_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^loadable\b").expect("LOADABLE_REGEX is a valid regex"));
+
+static FIELD_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"^(?:(?<loadable>loadable)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))",
-        r"([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*",
-        r"([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?",
+        r"^field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+)",
+        r"[A-Za-z_][A-Za-z0-9_]*\s*(?:<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*[A-Za-z_]",
     ))
-    .expect("OPERATION_REGEX is a valid regex")
+    .expect("FIELD_REGEX is a valid regex")
 });
 
 static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
@@ -272,7 +275,7 @@ enum IsoLiteral {
     Declaration(Declaration),
     /// `field Type.name`: its call is replaced with the call's argument.
     Field,
-    /// `loadable Type.name`: replaced with a reference to its artifact. A call
+    /// `loadable`: replaced with a reference to its artifact. A call
     /// of it stays.
     Loadable(LoadableLiteral),
 }
@@ -284,7 +287,13 @@ enum Declaration {
 }
 
 impl IsoLiteral {
-    fn parse(text: &str) -> Option<IsoLiteral> {
+    fn parse(raw: &str) -> Option<IsoLiteral> {
+        let text = if raw.contains('\u{feff}') {
+            Cow::Owned(raw.replace('\u{feff}', " "))
+        } else {
+            Cow::Borrowed(raw)
+        };
+        let text = text.trim();
         if let Some(captures) = ENTITY_REGEX.captures(text) {
             return match &captures[1] {
                 "entity" => IsoLiteral::Entity.wrap_some(),
@@ -293,34 +302,31 @@ impl IsoLiteral {
                 _ => None,
             };
         }
-        let capture_group = OPERATION_REGEX.captures(text)?;
-        match capture_group.name("loadable") {
-            Some(_) => IsoLiteral::Loadable(LoadableLiteral {
-                field_type: capture_group[2].to_string(),
-                field_name: [capture_group.get(3), capture_group.get(5)]
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|group| group.as_str().split(['<', '>', ',']))
-                    .flat_map(str::split_whitespace)
-                    .fold(capture_group[4].to_owned(), |mut field, argument| {
-                        field.push('$');
-                        field.push_str(argument);
-                        field
-                    }),
-            })
-            .wrap_some(),
-            None => IsoLiteral::Field.wrap_some(),
+        if LOADABLE_REGEX.is_match(text) {
+            IsoLiteral::Loadable(LoadableLiteral::new(raw)).wrap_some()
+        } else if FIELD_REGEX.is_match(text) {
+            IsoLiteral::Field.wrap_some()
+        } else {
+            None
         }
     }
 }
 
+/// The name of the folder that the compiler writes for a loadable.
 #[derive(Debug, Clone)]
-struct LoadableLiteral {
-    pub field_type: String,
-    pub field_name: String,
-}
+struct LoadableLiteral(String);
 
 impl LoadableLiteral {
+    fn new(raw: &str) -> Self {
+        let text = raw.replace("\r\n", "\n").replace('\r', "\n");
+        let hash = Sha256::digest(text)
+            .iter()
+            .take(8)
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        Self(hash)
+    }
+
     fn build_require_expr_from_path(path: &str, unresolved_ctxt: SyntaxContext) -> Expr {
         Expr::Member(MemberExpr {
             span: DUMMY_SP,
@@ -367,10 +373,9 @@ impl LoadableLiteral {
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
         let file_to_artifact = PathBuf::from(format!(
-            "{}/{}/loadables/{}/loadable.ts",
+            "{}/loadables/{}/loadable.ts",
             file_to_artifact_dir.display(),
-            self.field_type,
-            self.field_name,
+            self.0,
         ));
 
         let file_to_artifact = if cfg!(target_os = "windows") {
@@ -418,10 +423,7 @@ impl IsoLiteralCompilerVisitor<'_> {
                 let item = if let Some(import) = imports.iter().find(|import| import.path == path) {
                     import.item.clone()
                 } else {
-                    let ident_name = format!(
-                        "_{}__{}",
-                        iso_template_literal.field_type, iso_template_literal.field_name
-                    );
+                    let ident_name = format!("_loadable__{}", iso_template_literal.0);
                     let item = Ident::new_private(ident_name.to(), DUMMY_SP);
                     imports.push(IsographImport {
                         path,
@@ -493,12 +495,8 @@ fn parse_iso_template_literal(
             return IsographTransformError::SubstitutionsNotAllowedInIsoFragments.wrap_err();
         };
 
-        let text = if first.raw.contains('\u{feff}') {
-            Cow::Owned(first.raw.replace('\u{feff}', " "))
-        } else {
-            Cow::Borrowed(first.raw.as_str())
-        };
-        return IsoLiteral::parse(text.trim()).ok_or(IsographTransformError::InvalidIsoKeyword);
+        return IsoLiteral::parse(first.raw.as_str())
+            .ok_or(IsographTransformError::InvalidIsoKeyword);
     }
     IsographTransformError::OnlyAllowedTemplateLiteral.wrap_err()
 }

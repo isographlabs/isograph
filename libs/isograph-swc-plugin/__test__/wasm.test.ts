@@ -2,6 +2,7 @@ import path from 'node:path';
 import url from 'node:url';
 import { transform } from '@swc/core';
 import { describe, expect, test } from 'vitest';
+import loadableFolders from '../../../crates/typescript_artifacts/tests/fixtures/loadable_folders.json';
 
 const pluginPath = path.join(
   path.dirname(url.fileURLToPath(import.meta.url)),
@@ -37,23 +38,24 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
     expect(code).toBe(
       [
-        'import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
-        'export const a = _Root__HomeRoute;',
+        'import _loadable__ed758a4e8b08adfe from "../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'export const a = _loadable__ed758a4e8b08adfe;',
         '',
       ].join('\n'),
     );
   });
 
-  test('the folder of a generic loadable has its type arguments', async () => {
-    const { code } = await transformWithPlugin(
-      'const pair = iso(`loadable Root.pair<Option<Number>, String>`);',
-      { root_dir: rootDir, config: {} },
-    );
+  test.each(Object.entries(loadableFolders))(
+    'the folder of %j is %s',
+    async (text, folder) => {
+      const { code } = await transformWithPlugin(`iso(\`${text}\`);`, {
+        root_dir: rootDir,
+        config: {},
+      });
 
-    expect(code).toContain(
-      '/Root/loadables/pair$Option$Number$String/loadable.ts',
-    );
-  });
+      expect(code).toContain(`/__isograph/loadables/${folder}/loadable.ts"`);
+    },
+  );
 
   test('a called field literal becomes its argument', async () => {
     const { code } = await transformWithPlugin(
@@ -92,8 +94,8 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
     expect(code).toBe(
       [
-        'import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
-        'export const a = _Root__HomeRoute(id);',
+        'import _loadable__ed758a4e8b08adfe from "../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'export const a = _loadable__ed758a4e8b08adfe(id);',
         '',
       ].join('\n'),
     );

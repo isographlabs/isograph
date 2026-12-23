@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { transform } from '@babel/core';
 import { afterAll, describe, expect, test } from 'vitest';
+import loadableFolders from '../../crates/typescript_artifacts/tests/fixtures/loadable_folders.json';
 import plugin from './BabelPluginIsograph';
 
 /** @type {string[]} */
@@ -70,7 +71,7 @@ describe('Babel plugin Isograph', () => {
       filename: 'Home.ts',
       plugins: [other, [plugin, { searchFrom: project }]],
     });
-    expect(result?.code).toContain('HomeRoute/loadable.ts');
+    expect(result?.code).toContain('/loadable.ts');
   });
 
   test('a loadable import needs a source filename', () => {
@@ -133,22 +134,22 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
+        'import _loadable from "../../../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
         'function test() {',
-        '  const a = _HomeRoute;',
+        '  const a = _loadable;',
         '}',
       ].join('\n'),
     );
   });
 
-  test('the folder of a generic loadable has its type arguments', () => {
-    const code =
-      'const pair = iso(`loadable Root.pair<Option<Number>, String>`);';
-
-    expect(transformIn(code, project)).toContain(
-      '/Root/loadables/pair$Option$Number$String/loadable.ts',
-    );
-  });
+  test.each(Object.entries(loadableFolders))(
+    'the folder of %j is %s',
+    (text, folder) => {
+      expect(transformIn(`iso(\`${text}\`);`, project)).toContain(
+        `/__isograph/loadables/${folder}/loadable.ts"`,
+      );
+    },
+  );
 
   test('should import a loadable once when it appears twice', () => {
     const code =
@@ -156,9 +157,9 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
-        'const a = _HomeRoute;',
-        'const b = _HomeRoute;',
+        'import _loadable from "../../../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'const a = _loadable;',
+        'const b = _loadable;',
       ].join('\n'),
     );
   });
@@ -174,7 +175,7 @@ describe('Babel plugin Isograph', () => {
         'script',
       ),
     ).toBe(
-      'const a = require("../../../../__isograph/Root/loadables/HomeRoute/loadable.ts").default;',
+      'const a = require("../../../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts").default;',
     );
   });
 
@@ -187,8 +188,8 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, outputProject, 'src/pages/Home.ts')).toBe(
       [
-        'import _HomeRoute from "../generated/__isograph/Root/loadables/HomeRoute/loadable.ts";',
-        'const a = _HomeRoute;',
+        'import _loadable from "../generated/__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'const a = _loadable;',
       ].join('\n'),
     );
   });
@@ -198,8 +199,8 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./__isograph/Root/loadables/HomeRoute/loadable.ts";',
-        'const a = _HomeRoute;',
+        'import _loadable from "./__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'const a = _loadable;',
       ].join('\n'),
     );
   });
@@ -213,8 +214,8 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, outputProject, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./src/generated/__isograph/Root/loadables/HomeRoute/loadable.ts";',
-        'const a = _HomeRoute;',
+        'import _loadable from "./src/generated/__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'const a = _loadable;',
       ].join('\n'),
     );
   });
@@ -312,13 +313,16 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('should reject a keyword joined to the type', () => {
-    const code = 'export const p = iso(`fieldx.y`)(f);';
+  test.each(['fieldx.y', 'loadablex'])(
+    'should reject the joined keyword in %s',
+    (text) => {
+      const code = `export const p = iso(\`${text}\`)(f);`;
 
-    expect(() => transformIn(code, project)).toThrow(
-      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
-    );
-  });
+      expect(() => transformIn(code, project)).toThrow(
+        'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+      );
+    },
+  );
 
   test('a field call preserves the spread operator', () => {
     const code = 'const a = iso(`field Root.HomeRoute`)(...fields);';

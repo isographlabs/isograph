@@ -489,7 +489,7 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
         .collect()
 }
 
-fn loadable_text(iso_literal_text: &str) -> LoadableText {
+pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
     iso_literal_text
         .replace("\r\n", "\n")
         .replace('\r', "\n")

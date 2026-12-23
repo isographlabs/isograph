@@ -2775,6 +2775,7 @@ dependencies = [
  "pico",
  "pico_macros",
  "prelude",
+ "serde_json",
  "sha2",
  "strum",
  "swc_common",

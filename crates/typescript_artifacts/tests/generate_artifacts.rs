@@ -7,6 +7,7 @@ use isograph_compiler::{
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
+use sha2::{Digest, Sha256};
 
 struct TestProfile;
 
@@ -77,6 +78,12 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
         .find(|(artifact_path, _)| artifact_path.as_str() == path)
         .map(|(_, text)| text.as_str())
         .expect("the test generated this artifact")
+}
+
+/// The path of a file in the folder of the loadable `text`.
+fn in_loadable(text: &str, file: &str) -> String {
+    let hash = format!("{:x}", Sha256::digest(text));
+    format!("loadables/{}/{file}", &hash[..16])
 }
 
 /// Assertions compare text without whitespace so that they do not depend on
@@ -224,10 +231,13 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
             iso(`loadable Root.user`);
         ",
     )]);
-    let loadable = text_at(artifacts.as_slice(), "Root/loadables/user/loadable.ts");
+    let loadable = text_at(
+        artifacts.as_slice(),
+        in_loadable("loadable Root.user", "loadable.ts").as_str(),
+    );
     assert!(
         loadable.contains(
-            "import type { Root__user__no_selection_set } from '../../../Root/fields/user/output_type';"
+            "import type { Root__user__no_selection_set } from '../../Root/fields/user/output_type';"
         ),
         "{loadable}"
     );
@@ -238,12 +248,15 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
     );
     let plan = text_at(
         artifacts.as_slice(),
-        "Root/loadables/user/execution_plan.ts",
+        in_loadable("loadable Root.user", "execution_plan.ts").as_str(),
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
 
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let page = text_at(artifacts.as_slice(), "Root/loadables/Page/loadable.ts");
+    let page = text_at(
+        artifacts.as_slice(),
+        in_loadable("loadable Root.Page", "loadable.ts").as_str(),
+    );
     assert!(
         without_whitespace(page).contains("asItemCleanupPair<Root__Page__output_type>;"),
         "{page}"
@@ -261,17 +274,11 @@ fn each_text_of_a_loadable_has_an_overload_after_those_of_declarations() {
         ",
     )]);
     let iso = text_at(artifacts.as_slice(), "iso.ts");
-    let overload = |text| {
-        format!(
-            "export function iso<T>(\n  literal: T & MatchesExactString<`{text}`, T>,\n): typeof loadable_Root__user;"
-        )
-    };
     let field = position(iso, "'field Root.user'");
-    let two_spaces = position(iso, overload("loadable  Root.user").as_str());
-    let one_space = position(iso, overload("loadable Root.user").as_str());
+    let two_spaces = position(iso, "MatchesExactString<`loadable  Root.user`, T>");
+    let one_space = position(iso, "MatchesExactString<`loadable Root.user`, T>");
     assert!(field < two_spaces, "{iso}");
     assert!(two_spaces < one_space, "{iso}");
-    assert_eq!(iso.matches("import type loadable_Root__user").count(), 1);
 }
 
 #[test]
@@ -296,7 +303,7 @@ fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = without_whitespace(text_at(
         artifacts.as_slice(),
-        "Root/loadables/Page/execution_plan.ts",
+        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
     ));
     for step in [
         "kind:'ConstructOpaqueField',field:Root__a__resolver,",
@@ -368,7 +375,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Root/loadables/Page/execution_plan.ts",
+        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
     assert!(plan.contains("nested: null"), "{plan}");
@@ -388,7 +395,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Root/loadables/Page/execution_plan.ts",
+        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
     );
     for expected in [
         "selectedWithoutSelectionSet: true",
@@ -399,7 +406,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
 
     let nested = text_at(
         artifacts.as_slice(),
-        "Root/loadables/Nested/execution_plan.ts",
+        in_loadable("loadable Root.Nested", "execution_plan.ts").as_str(),
     );
     assert!(
         nested.contains("selectedWithoutSelectionSet: false"),
@@ -431,13 +438,10 @@ fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file()
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
     assert_eq!(record_plans.len(), 1, "{record_plans:?}");
-    let import = format!(
-        "from '../../../{}'",
-        record_plans[0].trim_end_matches(".ts")
-    );
+    let import = format!("from '../../{}'", record_plans[0].trim_end_matches(".ts"));
     for loadable in [
-        "Root/loadables/A/execution_plan.ts",
-        "Root/loadables/B/execution_plan.ts",
+        in_loadable("loadable Root.A", "execution_plan.ts").as_str(),
+        in_loadable("loadable Root.B", "execution_plan.ts").as_str(),
     ] {
         let plan = text_at(artifacts.as_slice(), loadable);
         assert!(plan.contains(import.as_str()), "{import}\n{plan}");
@@ -582,7 +586,7 @@ fn a_plan_has_no_comments() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Root/loadables/Page/execution_plan.ts",
+        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
     );
     assert!(!plan.contains("//"), "{plan}");
 }
@@ -598,7 +602,7 @@ fn a_plan_without_a_selection_does_not_import_selection_name() {
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Root/loadables/Only/execution_plan.ts",
+        in_loadable("loadable Root.Only", "execution_plan.ts").as_str(),
     );
     assert!(!plan.contains("SelectionName"), "{plan}");
     assert!(
@@ -620,7 +624,7 @@ fn specifiers_keep_byte_order_by_local_name() {
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Root/loadables/Page/execution_plan.ts",
+        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
     );
     assert!(
         position(plan, "bestFriendId as Root__bestFriendId__resolver")
@@ -653,7 +657,10 @@ fn kind_is_the_first_property_of_a_step() {
             iso(`loadable Root.a`);
         ",
     )]);
-    let plan = text_at(artifacts.as_slice(), "Root/loadables/a/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        in_loadable("loadable Root.a", "execution_plan.ts").as_str(),
+    );
     assert!(
         without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
         "{plan}"
@@ -719,7 +726,10 @@ fn a_loadable_passes_an_empty_list_of_variables() {
             iso(`loadable Root.a`);
         ",
     )]);
-    let loadable = text_at(artifacts.as_slice(), "Root/loadables/a/loadable.ts");
+    let loadable = text_at(
+        artifacts.as_slice(),
+        in_loadable("loadable Root.a", "loadable.ts").as_str(),
+    );
     assert!(
         without_whitespace(loadable).contains("()=>executeLoadable(executionPlan(),[],null)"),
         "{loadable}"
@@ -772,7 +782,7 @@ fn plan_of_page(parameters: &str, page: &str) -> String {
     let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
     without_whitespace(text_at(
         artifacts.as_slice(),
-        "Root/loadables/Page/execution_plan.ts",
+        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
     ))
 }
 
@@ -815,7 +825,10 @@ fn a_loadable_takes_the_arguments_of_its_field() {
             iso(`loadable Root.a`);
         ",
     )]);
-    let loadable = text_at(artifacts.as_slice(), "Root/loadables/a/loadable.ts");
+    let loadable = text_at(
+        artifacts.as_slice(),
+        in_loadable("loadable Root.a", "loadable.ts").as_str(),
+    );
     assert!(
         without_whitespace(loadable).contains(
             "(...parameters:Root__a__parameters)=>executeLoadable(executionPlan(),parameters,null)"
@@ -848,7 +861,7 @@ fn field_paths_distinguish_repeated_parameters_from_concrete_arguments() {
 }
 
 #[test]
-fn the_folder_of_a_generic_loadable_has_its_type_arguments() {
+fn the_type_arguments_of_a_loadable_reach_its_parameters() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -858,7 +871,7 @@ fn the_folder_of_a_generic_loadable_has_its_type_arguments() {
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        "Root/loadables/pair$Option$Number$String/loadable.ts",
+        in_loadable("loadable Root.pair<Option<Number>, String>", "loadable.ts").as_str(),
     );
     assert!(
         without_whitespace(loadable).contains("$any__pair__parameters<null,Option<number>,string>")
@@ -874,7 +887,10 @@ fn a_loadable_of_a_field_on_every_type_has_the_type_argument_null() {
             iso(`loadable Root.describe`);
         ",
     )]);
-    let loadable = text_at(artifacts.as_slice(), "Root/loadables/describe/loadable.ts");
+    let loadable = text_at(
+        artifacts.as_slice(),
+        in_loadable("loadable Root.describe", "loadable.ts").as_str(),
+    );
     assert!(
         loadable.contains("$any__describe__output_type<null>"),
         "{loadable}"
@@ -1215,7 +1231,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let artifacts = generated(&[(HOME_PAGE, page)]);
     let text = without_whitespace(text_at(
         artifacts.as_slice(),
-        "Root/loadables/Page/execution_plan.ts",
+        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
     ));
     assert!(
         text.contains(

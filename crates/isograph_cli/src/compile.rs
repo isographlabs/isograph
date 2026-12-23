@@ -690,9 +690,9 @@ mod generation_tests {
         "Root/fields/HomeRoute/param_type.ts",
         "Root/fields/id/output_type.ts",
         "Root/fields/id/param_type.ts",
-        "Root/loadables/HomeRoute/execution_plan.ts",
-        "Root/loadables/HomeRoute/loadable.ts",
         "iso.ts",
+        "loadables/ed758a4e8b08adfe/execution_plan.ts",
+        "loadables/ed758a4e8b08adfe/loadable.ts",
         "tsconfig.json",
         "types.ts",
     ];
@@ -961,8 +961,8 @@ mod generation_tests {
         assert_eq!(
             deleted_paths(changes.reference()),
             [
-                "Root/loadables/HomeRoute/execution_plan.ts",
-                "Root/loadables/HomeRoute/loadable.ts"
+                "loadables/ed758a4e8b08adfe/execution_plan.ts",
+                "loadables/ed758a4e8b08adfe/loadable.ts"
             ]
         );
         assert!(written_paths(changes.reference()).contains(&"iso.ts"));
@@ -1050,14 +1050,14 @@ mod generation_tests {
         let written = written_paths(changes.reference());
         for path in [
             "iso.ts",
-            "Root/loadables/GalleryPage/execution_plan.ts",
-            "Root/loadables/GalleryPage/loadable.ts",
+            "loadables/cb94672560b5e04f/execution_plan.ts",
+            "loadables/cb94672560b5e04f/loadable.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
-            "Root/loadables/LineagePage/loadable.ts",
+            "loadables/5e5e933c971d8907/loadable.ts",
             "Root/fields/term/parameters_type.ts",
             "Root/fields/neighbor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",
-            "Root/loadables/MountRushmorePage/loadable.ts",
+            "loadables/933b546d4ffdd35f/loadable.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }

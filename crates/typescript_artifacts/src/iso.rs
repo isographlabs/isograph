@@ -84,12 +84,11 @@ where
         .map_err(Diagnostic::from)?;
     declarations.sort_by(|a, b| overload_order(a.header.as_str(), b.header.as_str()));
     let loadables = loadable_literals(db, client)
-        .iter()
-        .map(|(text, loadable)| {
-            let file = loadable_file(db, client, loadable.clone_err()?)?;
+        .keys()
+        .map(|text| {
             LoadableOverload {
                 text: text.dereference(),
-                returns: imports.loadable_type(file)?,
+                returns: imports.loadable_type(loadable_file(text.dereference()))?,
             }
             .wrap_ok()
         })

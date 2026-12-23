@@ -79,19 +79,19 @@ repos:
         name: swc plugin cargo test
         entry: cargo test --manifest-path crates/swc_isograph_plugin/Cargo.toml
         language: system
-        files: '^crates/swc_isograph_plugin/'
+        files: '^(crates/swc_isograph_plugin/|crates/typescript_artifacts/tests/fixtures/loadable_folders\.json$)'
         pass_filenames: false
       - id: babel-plugin-test
         name: babel plugin test
         entry: pnpm --filter @isograph/babel-plugin test
         language: system
-        files: '^libs/isograph-babel-plugin/'
+        files: '^(libs/isograph-babel-plugin/|crates/typescript_artifacts/tests/fixtures/loadable_folders\.json$)'
         pass_filenames: false
       - id: babel-plugin-typecheck
         name: babel plugin typecheck
         entry: pnpm --filter @isograph/babel-plugin typecheck
         language: system
-        files: '^libs/isograph-babel-plugin/'
+        files: '^(libs/isograph-babel-plugin/|crates/typescript_artifacts/tests/fixtures/loadable_folders\.json$)'
         pass_filenames: false
       - id: disposable-types-test
         name: disposable-types test

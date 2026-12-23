@@ -1,4 +1,4 @@
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DiagnosticResult, LoadableText};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, LoadableKey,
     field_argument_names, selectable_kind,
@@ -22,15 +22,16 @@ const PARAMETERS: &str = "parameters";
 pub(crate) fn loadable_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    text: LoadableText,
     loadable: LoadableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(loadable_module(db, client, loadable.reference())?)
+    printed(loadable_module(db, client, text, loadable.reference())?)
 }
 
-/// The module `Root/loadables/<f>/loadable.ts` default-exports a function
+/// The module `loadables/<hash>/loadable.ts` default-exports a function
 /// that runs the loadable's plan on the value of `Root`, with the arguments
 /// of the loadable's field that it receives. That function returns the value
 /// of the loadable's field, typed as a selection of that field without a
@@ -38,13 +39,14 @@ where
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    text: LoadableText,
     loadable: &LoadableKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let field = loadable.field;
-    let file = loadable_file(db, client, loadable)?;
+    let file = loadable_file(text);
     let kind = selectable_kind(db, client, field)
         .clone_err()?
         .dereference();

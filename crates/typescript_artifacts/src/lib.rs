@@ -18,7 +18,7 @@ mod types;
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
-    loadable_keys, record_plan_keys,
+    loadable_literals, record_plan_keys,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -72,12 +72,17 @@ where
             .into_iter()
             .flatten()
         });
-    let loadables = loadable_keys(db, client).checked()?.iter().flat_map(|key| {
-        [
-            execution_plan::execution_plan_artifact(db, client, key.clone()),
-            loadable::loadable_artifact(db, client, key.clone()),
-        ]
-    });
+    let loadables = loadable_literals(db, client)
+        .iter()
+        .map(|(text, key)| (text.dereference(), key.clone_err()?.clone()).wrap_ok())
+        .collect::<DiagnosticResult<Vec<_>>>()?
+        .into_iter()
+        .flat_map(|(text, key)| {
+            [
+                execution_plan::execution_plan_artifact(db, client, text, key.clone()),
+                loadable::loadable_artifact(db, client, text, key),
+            ]
+        });
     let record_plans = record_plan_keys(db, client)
         .clone_err()?
         .iter()

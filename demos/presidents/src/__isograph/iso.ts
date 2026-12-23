@@ -32,10 +32,6 @@ import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__term__param } from './Root/fields/term/param_type';
 import type { Root__terms__param } from './Root/fields/terms/param_type';
-import type loadable_Root__FavoritesPage from './Root/loadables/FavoritesPage/loadable';
-import type loadable_Root__GalleryPage from './Root/loadables/GalleryPage/loadable';
-import type loadable_Root__LineagePage from './Root/loadables/LineagePage/loadable';
-import type loadable_Root__MountRushmorePage from './Root/loadables/MountRushmorePage/loadable';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 import type { Term__Card__param } from './Term/fields/Card/param_type';
 import type { Term__Lineage__param } from './Term/fields/Lineage/param_type';
@@ -45,6 +41,10 @@ import type { Term__predecessor__param } from './Term/fields/predecessor/param_t
 import type { Term__president__param } from './Term/fields/president/param_type';
 import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
+import type loadable__402914b0d4593788 from './loadables/402914b0d4593788/loadable';
+import type loadable__5e5e933c971d8907 from './loadables/5e5e933c971d8907/loadable';
+import type loadable__933b546d4ffdd35f from './loadables/933b546d4ffdd35f/loadable';
+import type loadable__cb94672560b5e04f from './loadables/cb94672560b5e04f/loadable';
 import type {
   DeathReason,
   Name,
@@ -207,16 +207,16 @@ export function iso<T>(
 ) => F;
 export function iso<T>(
   literal: T & MatchesExactString<`loadable Root.FavoritesPage`, T>,
-): typeof loadable_Root__FavoritesPage;
+): typeof loadable__402914b0d4593788;
 export function iso<T>(
   literal: T & MatchesExactString<`loadable Root.GalleryPage`, T>,
-): typeof loadable_Root__GalleryPage;
+): typeof loadable__cb94672560b5e04f;
 export function iso<T>(
   literal: T & MatchesExactString<`loadable Root.LineagePage`, T>,
-): typeof loadable_Root__LineagePage;
+): typeof loadable__5e5e933c971d8907;
 export function iso<T>(
   literal: T & MatchesExactString<`loadable Root.MountRushmorePage`, T>,
-): typeof loadable_Root__MountRushmorePage;
+): typeof loadable__933b546d4ffdd35f;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

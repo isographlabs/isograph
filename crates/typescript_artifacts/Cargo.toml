@@ -28,6 +28,7 @@ tracing = { workspace = true }
 [dev-dependencies]
 indexmap = { workspace = true }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

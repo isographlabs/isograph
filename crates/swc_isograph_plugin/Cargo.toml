@@ -39,6 +39,7 @@ prelude = { path = "../prelude" }
 regex = "1.6.0"
 serde = { version = "1.0.197", features = ["derive"] }
 serde_json = "1.0.108"
+sha2 = "0.10.8"
 swc_core = { version = "84.2.0", features = ["ecma_plugin_transform", "ecma_utils"] }
 thiserror = "1.0.40"
 

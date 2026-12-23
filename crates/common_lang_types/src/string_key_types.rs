@@ -27,8 +27,6 @@ string_key_newtype!(ArgumentName);
 
 string_key_newtype!(SelectionName);
 
-string_key_newtype!(CanonicalTypeArguments);
-
 // The text of a top-level `loadable` literal, with LF line ends.
 string_key_newtype!(LoadableText);
 

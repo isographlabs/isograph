@@ -3,19 +3,16 @@
 
 use std::fmt;
 
-use common_lang_types::{
-    CanonicalTypeArguments, DiagnosticResult, EntityName, SelectableName, VariantName,
-};
+use common_lang_types::{EntityName, LoadableText, VariantName};
 use intern::Lookup;
-use intern::string_key::Intern;
-use iso_types::{IsoType, ParentKey, ParentKeyKind};
+use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ClientId, CompilationProfile, IsographDb, LoadableKey, NestedFields,
-    PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey,
-    RecordPlanReader, SelectableKey, field_declaration_diagnostic, field_type_parameters,
+    ArgumentValue, CompilationProfile, IsographDb, NestedFields, PlanVariable, ReaderBody,
+    ReaderMatch, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey, RecordPlanReader,
+    SelectableKey,
 };
 use isograph_parser::Boolean;
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
 pub(crate) const RESOLVER: &str = "resolver";
@@ -48,7 +45,7 @@ impl FieldArtifact {
     }
 }
 
-/// An artifact in the folder `{Type}/loadables/{name}` of a loadable.
+/// An artifact in the folder `loadables/{hash}` of a loadable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LoadableArtifact {
     Loadable,
@@ -124,59 +121,16 @@ pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     field_name(key, "resolver")
 }
 
+/// The folder of one text, by the hash of the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct LoadableFile {
-    entity: EntityName,
-    selectable: SelectableName,
-    arguments: CanonicalTypeArguments,
-}
+pub(crate) struct LoadableFile(u64);
 
-pub(crate) fn loadable_file<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    loadable: &LoadableKey,
-) -> DiagnosticResult<LoadableFile> {
-    let parameters = field_type_parameters(db, client, loadable.field).clone_err()?;
-    let own = loadable
-        .type_arguments
-        .get(parameters.parent.len()..)
-        .ok_or_else(|| field_declaration_diagnostic(loadable.field))?;
-    let mut arguments = String::new();
-    loadable
-        .record
-        .arguments()
-        .iter()
-        .chain(own)
-        .for_each(|argument| {
-            push_type_argument(&mut arguments, argument);
-        });
-    LoadableFile {
-        entity: loadable.record.name(),
-        selectable: loadable.field.selectable,
-        arguments: arguments.intern().to(),
-    }
-    .wrap_ok()
-}
-
-fn push_type_argument(text: &mut String, argument: &IsoType) {
-    text.push('$');
-    match argument {
-        IsoType::Parameter(name) => text.push_str(name.lookup()),
-        IsoType::Entity(entity) => {
-            text.push_str(entity.name().lookup());
-            entity
-                .arguments()
-                .iter()
-                .for_each(|ty| push_type_argument(text, ty));
-        }
-    }
+pub(crate) fn loadable_file(text: LoadableText) -> LoadableFile {
+    LoadableFile(hash_of_text(text.lookup()))
 }
 
 pub(crate) fn loadable_import_name(key: LoadableFile) -> String {
-    format!(
-        "loadable_{}__{}{}",
-        key.entity, key.selectable, key.arguments
-    )
+    format!("loadable__{:016x}", key.0)
 }
 
 pub(crate) fn variant_tag(entity: EntityName, variant: VariantName) -> String {
@@ -200,8 +154,6 @@ fn record_directory(entity: Option<EntityName>) -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RecordPlanFile {
     pub entity: Option<EntityName>,
-    /// The first 8 bytes of the SHA-256 of the text of the key, most
-    /// significant byte first.
     pub hash: u64,
 }
 
@@ -211,11 +163,16 @@ pub(crate) fn record_plan_file<TProfile: CompilationProfile>(
 ) -> RecordPlanFile {
     RecordPlanFile {
         entity: key.entity,
-        hash: Sha256::digest(text_for_hash(db, key))
-            .iter()
-            .take(8)
-            .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>()),
+        hash: hash_of_text(text_for_hash(db, key).as_str()),
     }
+}
+
+/// The first 8 bytes of the SHA-256 of `text`, most significant byte first.
+fn hash_of_text(text: &str) -> u64 {
+    Sha256::digest(text)
+        .iter()
+        .take(8)
+        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
 }
 
 /// The name of the entity of `key`, then each selection set of `key` on its own
@@ -411,11 +368,32 @@ pub(crate) fn loadable_artifact_path(key: LoadableFile, artifact: LoadableArtifa
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
 pub(crate) fn loadable_artifact_module(key: LoadableFile, artifact: LoadableArtifact) -> String {
-    format!(
-        "{}/loadables/{}{}/{}",
-        key.entity,
-        key.selectable,
-        key.arguments,
-        artifact.stem()
-    )
+    format!("loadables/{:016x}/{}", key.0, artifact.stem())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use isograph_compiler::loadable_text;
+
+    use super::{LoadableArtifact, loadable_artifact_path, loadable_file};
+
+    #[test]
+    fn the_folder_of_a_loadable_is_the_hash_of_its_text() {
+        let folders = serde_json::from_str::<BTreeMap<String, String>>(include_str!(
+            "../tests/fixtures/loadable_folders.json"
+        ))
+        .expect("the fixture maps texts to folders");
+        for (text, folder) in folders {
+            assert_eq!(
+                loadable_artifact_path(
+                    loadable_file(loadable_text(text.as_str())),
+                    LoadableArtifact::Loadable
+                ),
+                format!("loadables/{folder}/loadable.ts"),
+                "{text:?}"
+            );
+        }
+    }
 }

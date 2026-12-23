@@ -1,12 +1,12 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
-import { Stepper as Root__Stepper__resolver } from '../../../../application/components/Stepper';
-import { GalleryPage as Root__GalleryPage__resolver } from '../../../../application/pages/GalleryPage';
+import { Stepper as Root__Stepper__resolver } from '../../../application/components/Stepper';
+import { GalleryPage as Root__GalleryPage__resolver } from '../../../application/pages/GalleryPage';
 import {
   neighbor as Root__neighbor__resolver,
   term as Root__term__resolver,
-} from '../../../../data-layer/fields';
-import Option__record_plan__143bea67869a1fc6 from '../../../Option/record_plans/143bea67869a1fc6';
-import Option__record_plan__fe42928b1f1f6298 from '../../../Option/record_plans/fe42928b1f1f6298';
+} from '../../../data-layer/fields';
+import Option__record_plan__143bea67869a1fc6 from '../../Option/record_plans/143bea67869a1fc6';
+import Option__record_plan__fe42928b1f1f6298 from '../../Option/record_plans/fe42928b1f1f6298';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
