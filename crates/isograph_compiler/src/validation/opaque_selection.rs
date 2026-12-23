@@ -1,56 +1,48 @@
 use intern::string_key::Intern;
 use isograph_parser::{ParseError, Selection, SelectionBody, parse_error_in};
 use prelude::Postfix;
-use span::{Span, WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan};
 
-use super::{LiteralSite, ValidationError, unique_declaration};
-use crate::{ClientId, CompilationProfile, FileDiagnostic, IsographDb, SelectableKey};
+use super::{LiteralSite, unique_declaration};
+use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
 #[error("Field `{0}` has no target to select into.")]
 pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 
 impl SelectionSetOnFieldWithoutTargetError {
-    pub(super) fn diagnostic<TProfile: CompilationProfile>(
+    pub(super) fn removal<TProfile: CompilationProfile>(
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
         call: LiteralSite,
-        selection: Option<&Selection>,
-        nested: &WithSpan<SelectionBody>,
+        selection: &Selection,
         errors: &[WithSpan<ParseError>],
-    ) -> FileDiagnostic<ValidationError> {
-        let removal = selection.and_then(|selection| {
-            // Removing only the braces would leave the match keyword.
-            if matches!(nested.item, SelectionBody::Match(_))
-                || parse_error_in(nested.location, errors).is_some()
-            {
-                return None;
-            }
-            let source = unique_declaration(db, client, self.0)?;
-            let previous = if let Some(directives) = selection.directive_set.as_ref() {
-                directives.location
-            } else if let Some(arguments) = selection.arguments.as_ref() {
-                arguments.location
-            } else if let Some(types) = selection.type_arguments.as_ref() {
-                types.as_ref().ok()?.location
-            } else {
-                selection.name.location
-            };
-            let span = Span::new(previous.end, nested.location.end);
-            call.removal(
-                source,
-                span,
-                format!("Remove the selection set from `{}`", self.0.selectable).intern(),
-            )
-            .wrap_some()
-        });
-        FileDiagnostic {
-            code_actions: removal.into_iter().collect(),
-            ..call.diagnostic(
-                ValidationError::SelectionSetOnFieldWithoutTarget(self).with_span(nested.location),
-            )
+    ) -> Option<QuickFix> {
+        let nested = selection.selection_set.as_ref()?.as_ref().ok()?;
+        // Removing only the braces would leave the match keyword.
+        if matches!(nested.item, SelectionBody::Match(_))
+            || parse_error_in(nested.location, errors).is_some()
+        {
+            return None;
         }
+        let source = unique_declaration(db, client, self.0)?;
+        let previous = if let Some(directives) = selection.directive_set.as_ref() {
+            directives.location
+        } else if let Some(arguments) = selection.arguments.as_ref() {
+            arguments.location
+        } else if let Some(types) = selection.type_arguments.as_ref() {
+            types.as_ref().ok()?.location
+        } else {
+            selection.name.location
+        };
+        let span = Span::new(previous.end, nested.location.end);
+        call.removal(
+            source,
+            span,
+            format!("Remove the selection set from `{}`", self.0.selectable).intern(),
+        )
+        .wrap_some()
     }
 }
 
@@ -59,22 +51,30 @@ mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
 
-    use crate::compiler_errors_in_file;
     use crate::test_profile::{CLIENT, db_with};
+    use crate::{CompilerError, ValidationError, compiler_errors_in_file};
 
     #[test]
-    fn deleting_only_the_match_body_would_leave_invalid_syntax() {
-        let db = db_with(&[(
-            "src/page.ts",
-            "iso(`field String.label`) iso(`field String.page { match label { _ => {} } }`)",
-        )]);
-        let errors = compiler_errors_in_file(db.reference(), CLIENT, "src/page.ts".intern().to())
-            .as_deref()
-            .expect("the page is in the project");
-        let [problem] = errors else {
-            panic!("label has no target");
-        };
-        assert!(problem.code_actions.is_empty());
+    fn no_edit_is_offered_that_would_leave_invalid_syntax() {
+        for selection in ["match label { _ => {} }", "label { nested } 5"] {
+            let page =
+                format!("iso(`field String.label`) iso(`field String.page {{ {selection} }}`)");
+            let db = db_with(&[("src/page.ts", page.as_str())]);
+            let problem =
+                compiler_errors_in_file(db.reference(), CLIENT, "src/page.ts".intern().to())
+                    .iter()
+                    .flatten()
+                    .find(|error| {
+                        matches!(
+                            error.message,
+                            CompilerError::Validation(
+                                ValidationError::SelectionSetOnFieldWithoutTarget(_)
+                            )
+                        )
+                    })
+                    .expect("label has no target");
+            assert!(problem.code_actions.is_empty(), "{selection}");
+        }
     }
 
     #[test]

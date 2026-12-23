@@ -23,8 +23,8 @@ use iso_types::{EntityType, IsoType, TypeParameterName};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
-    IsographResolutionNode as Node, MatchArms, ParsedIsoLiteral, SelectableDeclaration,
-    SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, VariableDeclarationList,
+    IsographResolutionNode as Node, MatchArms, ParseError, ParsedIsoLiteral, SelectableDeclaration,
+    Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, VariableDeclarationList,
     items_that_parsed,
 };
 use pico_macros::memo;
@@ -252,6 +252,30 @@ impl LiteralSite {
             .to()
     }
 
+    /// `selection` is the one that a quick fix may edit.
+    fn selection_diagnostic<TProfile: CompilationProfile>(
+        self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        error: WithSpan<ValidationError>,
+        selection: Option<&Selection>,
+        parse_errors: &[WithSpan<ParseError>],
+    ) -> FileDiagnostic<ValidationError> {
+        let removal = selection.and_then(|selection| match error.item {
+            ValidationError::TooManyFieldArguments(problem) => {
+                problem.removal(db, client, self, selection, parse_errors)
+            }
+            ValidationError::SelectionSetOnFieldWithoutTarget(problem) => {
+                problem.removal(db, client, self, selection, parse_errors)
+            }
+            _ => None,
+        });
+        FileDiagnostic {
+            code_actions: removal.into_iter().collect(),
+            ..self.diagnostic(error)
+        }
+    }
+
     fn removal(
         self,
         source: SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
@@ -427,10 +451,9 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
     if let Some(parent) = parent {
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
-            field_scope(db, client, key, site, parameters.as_slice(), parse_errors)
+            field_scope(db, client, key, parameters.as_slice(), parse_errors)
         } else {
             Scope {
-                site,
                 field: key,
                 variables: None,
                 type_parameters: parameters.as_slice(),
@@ -446,7 +469,15 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                 type_source: None,
             },
             selection_set.item.reference(),
-            &mut |error| problems.push(error),
+            &mut |error, selection| {
+                problems.push(site.selection_diagnostic(
+                    db,
+                    client,
+                    error,
+                    selection,
+                    parse_errors,
+                ));
+            },
         );
     }
     problems.into_iter()
@@ -540,15 +571,16 @@ fn first_field_name(set: &SelectionSet) -> SelectionName {
         .unwrap_or_else(|| "name".intern().to())
 }
 
+/// `report` receives an error and the selection that a quick fix may edit. No
+/// text that did not parse follows this selection.
 fn validate_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
     selection_set: &SelectionSet,
-    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
+    report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
 ) {
-    let site = scope.site;
     let parsed = selection_set
         .0
         .iter()
@@ -563,7 +595,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                 let name = variant.name;
                 let Some((_, payload)) =
                     resolve_variant(db, client, parent, name.item.0, &mut |error| {
-                        report(site.diagnostic(error.with_span(name.location)));
+                        report(error.with_span(name.location), None);
                     })
                 else {
                     return;
@@ -585,10 +617,9 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                     ),
                     None if nested.item.0.is_empty() => {}
                     None => report(
-                        site.diagnostic(
-                            ValidationError::UnitVariantSelection(name.item.0)
-                                .with_span(nested.location),
-                        ),
+                        ValidationError::UnitVariantSelection(name.item.0)
+                            .with_span(nested.location),
+                        None,
                     ),
                 }
                 return;
@@ -601,7 +632,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             parent.type_,
             selection,
             scope.parse_errors,
-            &mut |error| report(site.diagnostic(error)),
+            &mut |error| report(error, None),
         ) else {
             return;
         };
@@ -613,27 +644,18 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             resolved.field,
             resolved.parameters.as_deref(),
             selection,
-            &mut site.argument_diagnostics(
-                db,
-                client,
-                complete_selection.and_then(|field| field.arguments.as_ref()),
-                scope.parse_errors,
-                report,
-            ),
+            &mut |error| report(error, complete_selection),
         );
         if let Some(Ok(nested)) = selection.selection_set.as_ref()
             && let Ok(record) = resolved.record
         {
             match record {
                 None => report(
-                    SelectionSetOnFieldWithoutTargetError(resolved.field).diagnostic(
-                        db,
-                        client,
-                        site,
-                        complete_selection,
-                        nested,
-                        scope.parse_errors,
-                    ),
+                    ValidationError::SelectionSetOnFieldWithoutTarget(
+                        SelectionSetOnFieldWithoutTargetError(resolved.field),
+                    )
+                    .with_span(nested.location),
+                    complete_selection,
                 ),
                 Some(target) => {
                     validate_body(
@@ -659,7 +681,7 @@ fn validate_body<TProfile: CompilationProfile>(
     scope: Scope<'_>,
     parent: WithSpan<ParentType<'_>>,
     body: &WithSpan<SelectionBody>,
-    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
+    report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
 ) {
     let arms = match body.item.reference() {
         SelectionBody::Fields(set) => {
@@ -673,7 +695,7 @@ fn validate_body<TProfile: CompilationProfile>(
         parent.item,
         EnumSelection::Match,
         &mut |error| {
-            report(scope.site.diagnostic(error.with_span(parent.location)));
+            report(error.with_span(parent.location), None);
         },
     ) else {
         return;
@@ -685,12 +707,13 @@ fn validate_body<TProfile: CompilationProfile>(
             return;
         };
         if !seen.insert(name.0) {
-            report(scope.site.diagnostic(
+            report(
                 ValidationError::DuplicateMatchArm(name.0).with_span(pattern.location),
-            ));
+                None,
+            );
         }
         let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |error| {
-            report(scope.site.diagnostic(error.with_span(pattern.location)));
+            report(error.with_span(pattern.location), None);
         }) else {
             return;
         };
@@ -713,7 +736,7 @@ fn validate_body<TProfile: CompilationProfile>(
                 );
             }
             None => validate_unit_arm(name.0, nested, &mut |error| {
-                report(scope.site.diagnostic(error));
+                report(error, None);
             }),
         }
     });
@@ -721,7 +744,7 @@ fn validate_body<TProfile: CompilationProfile>(
         arms.with_span(body.location),
         variants,
         seen.reference(),
-        &mut |error| report(scope.site.diagnostic(error)),
+        &mut |error| report(error, None),
     ) {
         let target = target.as_ref().map(|type_| ParentType {
             type_,

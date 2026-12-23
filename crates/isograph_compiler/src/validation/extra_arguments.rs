@@ -1,10 +1,10 @@
 use intern::string_key::Intern;
-use isograph_parser::{ArgumentList, ParseError, parse_error_in};
+use isograph_parser::{ParseError, Selection, parse_error_in};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
-use super::{LiteralSite, ValidationError, unique_declaration};
-use crate::{ClientId, CompilationProfile, FileDiagnostic, IsographDb, QuickFix, SelectableKey};
+use super::{LiteralSite, unique_declaration};
+use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Too many arguments for `{field}`. Expected {declared}, got {passed}.")]
@@ -14,39 +14,16 @@ pub struct TooManyFieldArguments {
     pub passed: usize,
 }
 
-impl LiteralSite {
-    pub(super) fn argument_diagnostics<'a, TProfile: CompilationProfile>(
-        self,
-        db: &'a IsographDb<TProfile>,
-        client: ClientId,
-        arguments: Option<&'a WithSpan<ArgumentList>>,
-        errors: &'a [WithSpan<ParseError>],
-        report: &'a mut impl FnMut(FileDiagnostic<ValidationError>),
-    ) -> impl FnMut(WithSpan<ValidationError>) + 'a {
-        let mut removal = None;
-        move |error| {
-            let mut diagnostic = self.diagnostic(error);
-            if let ValidationError::TooManyFieldArguments(problem) = diagnostic.message
-                && let Some(list) = arguments
-                && let Some(edit) =
-                    *removal.get_or_insert_with(|| problem.removal(db, client, self, list, errors))
-            {
-                diagnostic.code_actions.push(edit);
-            }
-            report(diagnostic);
-        }
-    }
-}
-
 impl TooManyFieldArguments {
-    fn removal<TProfile: CompilationProfile>(
+    pub(super) fn removal<TProfile: CompilationProfile>(
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
         call: LiteralSite,
-        list: &WithSpan<ArgumentList>,
+        selection: &Selection,
         errors: &[WithSpan<ParseError>],
     ) -> Option<QuickFix> {
+        let list = selection.arguments.as_ref()?;
         if parse_error_in(list.location, errors).is_some() {
             return None;
         }
