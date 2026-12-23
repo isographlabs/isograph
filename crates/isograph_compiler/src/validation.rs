@@ -32,7 +32,7 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, check_arguments, field_scope};
+use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
@@ -143,10 +143,10 @@ pub enum ValidationError {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "`{selected}` expects `{expected}`, but `{field}` declares `{variable}` as `{variable_type}`."
+    "`{selected}` expects `{expected}`, but `{owner}` declares `{variable}` as `{variable_type}`."
 )]
 pub struct VariableTypeMismatch {
-    pub field: SelectableKey,
+    pub owner: SelectionOwner,
     pub variable: VariableName,
     pub variable_type: IsoType,
     pub selected: SelectableKey,
@@ -154,9 +154,9 @@ pub struct VariableTypeMismatch {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Undeclared variable `{variable}` in `{field}`.")]
+#[error("Undeclared variable `{variable}` in `{owner}`.")]
 pub struct UndeclaredVariableError {
-    pub field: SelectableKey,
+    pub owner: SelectionOwner,
     pub variable: VariableName,
 }
 
@@ -172,9 +172,9 @@ pub struct MissingFieldArgument {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares `{variable}` more than once.")]
+#[error("`{owner}` declares `{variable}` more than once.")]
 pub struct DuplicateArgumentDefinition {
-    pub field: SelectableKey,
+    pub owner: SelectionOwner,
     pub variable: VariableName,
 }
 
@@ -207,7 +207,7 @@ pub enum DuplicateDefinitionError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("A selection in the selection set of `{0}` did not parse.")]
-pub struct UnparsedSelectionError(pub SelectableKey);
+pub struct UnparsedSelectionError(pub SelectionOwner);
 
 pub use crate::field_key::SelectableKey;
 
@@ -424,25 +424,22 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             )
         }));
     }
-    duplicate_argument_definition_errors(key, declaration.variable_definitions.as_ref()).for_each(
-        |(error, annotation)| {
-            problems.push(site.diagnostic(error));
-            let _ = resolve_field_type(
-                db,
-                client,
-                parameters.as_slice(),
-                annotation,
-                parse_errors,
-                &mut |error| {
-                    problems.push(site.diagnostic(error));
-                },
-            );
-        },
-    );
-    problems.extend(
-        literal_argument_name_errors(declaration.variable_definitions.as_ref())
-            .map(|error| site.diagnostic(error)),
-    );
+    let owner = SelectionOwner::Field(key);
+    let variables = declaration.variable_definitions.as_ref();
+    duplicate_argument_definition_errors(owner, variables).for_each(|(error, annotation)| {
+        problems.push(site.diagnostic(error));
+        let _ = resolve_field_type(
+            db,
+            client,
+            parameters.as_slice(),
+            annotation,
+            parse_errors,
+            &mut |error| {
+                problems.push(site.diagnostic(error));
+            },
+        );
+    });
+    problems.extend(literal_argument_name_errors(variables).map(|error| site.diagnostic(error)));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
@@ -452,7 +449,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             field_scope(db, client, key, parameters.as_slice(), parse_errors)
         } else {
             Scope {
-                field: key,
+                owner,
                 variables: None,
                 type_parameters: parameters.as_slice(),
                 parse_errors,
@@ -482,7 +479,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
 }
 
 pub(crate) fn duplicate_argument_definition_errors(
-    field: SelectableKey,
+    owner: SelectionOwner,
     variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = (WithSpan<ValidationError>, &WithSpan<TypeAnnotation>)> {
     let mut seen = BTreeSet::new();
@@ -494,7 +491,7 @@ pub(crate) fn duplicate_argument_definition_errors(
             let DuplicateKey(duplicate) =
                 insert_into_set_if_unique(&mut seen, name.item.0).err()?;
             let error = ValidationError::DuplicateArgumentDefinition(DuplicateArgumentDefinition {
-                field,
+                owner,
                 variable: duplicate,
             });
             (

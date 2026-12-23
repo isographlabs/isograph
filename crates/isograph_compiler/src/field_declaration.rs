@@ -22,7 +22,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, check_arguments, field_scope};
+use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
 use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
     type_validity,
@@ -448,7 +448,7 @@ fn argument_list_problem(
     if outside_types {
         return ().wrap_some();
     }
-    duplicate_argument_definition_errors(field, list.wrap_some())
+    duplicate_argument_definition_errors(SelectionOwner::Field(field), list.wrap_some())
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list.wrap_some()))
         .next()
@@ -484,20 +484,31 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let definitions = argument_list(literal.reference())?;
-    let parameters = field_parameters(literal.item);
-    first_arguments(field, definitions)
+    argument_definitions(
+        db,
+        client,
+        SelectionOwner::Field(field),
+        field_parameters(literal.item).as_slice(),
+        argument_list(literal.reference())?,
+        literal.parsed.errors.as_slice(),
+    )
+}
+
+/// Each parameter once, in order.
+fn argument_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: SelectionOwner,
+    type_parameters: &Slice<TypeParameterName>,
+    definitions: Option<&VariableDeclarationList>,
+    errors: &[WithSpan<ParseError>],
+) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+    first_arguments(owner, definitions)
         .map(|definition| {
             let definition = definition?;
             ArgumentDefinition {
                 name: definition.item.item.name.item.0,
-                type_: parameter_type(
-                    db,
-                    client,
-                    parameters.as_slice(),
-                    definition,
-                    literal.parsed.errors.as_slice(),
-                ),
+                type_: parameter_type(db, client, type_parameters, definition, errors),
             }
             .wrap_ok()
         })
@@ -513,7 +524,7 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let definitions = argument_list(literal.reference())?;
-    first_arguments(field, definitions)
+    first_arguments(SelectionOwner::Field(field), definitions)
         .map(|definition| definition.map(|slot| slot.item.item.name.item.0))
         .collect()
 }
@@ -534,7 +545,7 @@ fn argument_list<'a>(
 }
 
 fn first_arguments(
-    key: SelectableKey,
+    owner: SelectionOwner,
     definitions: Option<&VariableDeclarationList>,
 ) -> impl Iterator<Item = DiagnosticResult<&Slot<VariableDeclaration, UnparsedChunkItems>>> {
     let mut seen = BTreeSet::new();
@@ -544,7 +555,7 @@ fn first_arguments(
         .map(move |slot| {
             slot.item.as_ref().map_err(|_| {
                 Diagnostic::new(
-                    format!("An argument definition of `{key}` did not parse."),
+                    format!("An argument definition of `{owner}` did not parse."),
                     None,
                 )
             })
@@ -668,7 +679,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A selection in the declaration of `{0}` passes arguments that have an error.")]
-pub(crate) struct UncheckedArgumentsError(pub SelectableKey);
+pub(crate) struct UncheckedArgumentsError(pub SelectionOwner);
 
 fn reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -677,7 +688,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     selection_set: &SelectionSet,
 ) -> DiagnosticResult<ReaderSelectionSet<VariableName>> {
-    let unparsed = || Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None);
+    let unparsed = || Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None);
     let record = parent.type_;
     selection_set
         .0
@@ -693,7 +704,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
             let alias = selection
                 .response_name()
                 .ok_or_else(|| {
-                    Diagnostic::new(UnresolvedSelectionError(scope.field).to_string(), None)
+                    Diagnostic::new(UnresolvedSelectionError(scope.owner).to_string(), None)
                 })?
                 .item
                 .0;
@@ -710,7 +721,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                             resolve_variant(db, client, parent, name, &mut |error| {
                                 problem.get_or_insert(error);
                             })
-                            .ok_or_else(|| unresolved_selection(scope.field, problem))?;
+                            .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
                         let selection_set = match payload {
                             Some(ty) => nested_selection_set(
                                 db,
@@ -753,11 +764,11 @@ fn reader_selection_set<TProfile: CompilationProfile>(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A selection in the declaration of `{0}` could not be resolved.")]
-pub(crate) struct UnresolvedSelectionError(pub SelectableKey);
+pub(crate) struct UnresolvedSelectionError(pub SelectionOwner);
 
-fn unresolved_selection(field: SelectableKey, problem: Option<ValidationError>) -> Diagnostic {
+fn unresolved_selection(owner: SelectionOwner, problem: Option<ValidationError>) -> Diagnostic {
     let message = problem.map_or_else(
-        || UnresolvedSelectionError(field).to_string(),
+        || UnresolvedSelectionError(owner).to_string(),
         |error| error.to_string(),
     );
     Diagnostic::new(message, None)
@@ -790,7 +801,7 @@ fn reader_body<TProfile: CompilationProfile>(
         }
         SelectionBody::Match(arms) => arms,
     };
-    let invalid = || unresolved_selection(scope.field, None);
+    let invalid = || unresolved_selection(scope.owner, None);
     let entity = target.type_.entity_name().ok_or_else(invalid)?;
     let Some(iso_value_check::MemberNames::Complete(variants)) =
         enum_variants(db, client, target, EnumSelection::Match, &mut |_| {})
@@ -821,7 +832,7 @@ fn reader_body<TProfile: CompilationProfile>(
         {
             items_that_parsed(from_wildcard).next().ok_or_else(invalid)
         } else {
-            Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None).wrap_err()
+            Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None).wrap_err()
         }
     };
     let arms = variants
@@ -858,7 +869,7 @@ fn reader_selection<TProfile: CompilationProfile>(
     parent: &IsoType,
     selection: &Selection,
 ) -> DiagnosticResult<ReaderSelection<VariableName>> {
-    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.field).to_string(), None);
+    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None);
     let mut problem = None;
     let resolved = resolve_selection(
         db,
@@ -872,7 +883,7 @@ fn reader_selection<TProfile: CompilationProfile>(
         },
     )
     .filter(|_| problem.is_none())
-    .ok_or_else(|| unresolved_selection(scope.field, problem))?;
+    .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
     let type_arguments = resolved.type_arguments?;
     let record = resolved.record?;
     let arguments = check_arguments(

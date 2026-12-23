@@ -15,10 +15,19 @@ use span::{WithSpan, WithSpanPostfix};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
-    pub(crate) field: SelectableKey,
+    pub(crate) owner: SelectionOwner,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: Option<&'a [ArgumentDefinition]>,
     pub(crate) parse_errors: &'a [WithSpan<ParseError>],
+}
+
+/// The declaration that a selection is part of, as an error names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::Display)]
+pub enum SelectionOwner {
+    #[strum(to_string = "{0}")]
+    Field(SelectableKey),
+    #[strum(to_string = "loadable")]
+    Loadable,
 }
 
 pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
@@ -29,7 +38,7 @@ pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
     parse_errors: &'a [WithSpan<ParseError>],
 ) -> Scope<'a> {
     Scope {
-        field,
+        owner: SelectionOwner::Field(field),
         type_parameters,
         variables: field_argument_definitions(db, client, field)
             .as_deref()
@@ -68,7 +77,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
             (named, found, member_type).wrap_some()
         },
         &|report, error| {
-            report(error.map(|problem| validation_error(problem, scope.field, selected)));
+            report(error.map(|problem| validation_error(problem, scope.owner, selected)));
         },
     )
 }
@@ -115,7 +124,7 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
 
 fn validation_error(
     problem: ValueError,
-    field: SelectableKey,
+    owner: SelectionOwner,
     selected: SelectableKey,
 ) -> ValidationError {
     match problem {
@@ -129,11 +138,11 @@ fn validation_error(
         ValueError::UnknownKey(error) => ValidationError::UnknownKey(error),
         ValueError::DuplicateObjectKey(error) => ValidationError::DuplicateObjectKey(error),
         ValueError::UndeclaredVariable(variable) => {
-            ValidationError::UndeclaredVariable(UndeclaredVariableError { field, variable })
+            ValidationError::UndeclaredVariable(UndeclaredVariableError { owner, variable })
         }
         ValueError::VariableTypeMismatch((variable, expected)) => {
             ValidationError::VariableTypeMismatch(VariableTypeMismatch {
-                field,
+                owner,
                 variable: variable.name,
                 variable_type: variable.type_,
                 selected,

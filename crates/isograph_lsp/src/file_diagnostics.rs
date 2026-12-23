@@ -571,7 +571,7 @@ mod validation_tests {
             (
                 ValidationError::DuplicateArgumentDefinition(
                     isograph_compiler::DuplicateArgumentDefinition {
-                        field: key("Owner", "x"),
+                        owner: isograph_compiler::SelectionOwner::Field(key("Owner", "x")),
                         variable: "a".intern().to(),
                     },
                 ),

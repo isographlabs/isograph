@@ -27,6 +27,7 @@ mod type_parameter_for_path;
 mod validation;
 
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
+pub use check_value::SelectionOwner;
 pub use compiler_errors::{
     CompilerError, FileDiagnostic, ProfileCompilerError, QuickFix, compiler_errors_in_file,
 };
