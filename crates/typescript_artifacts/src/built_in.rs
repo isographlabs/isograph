@@ -1,39 +1,41 @@
 use intern::Lookup;
-use iso_types::BuiltIn;
+use iso_types::EntityName;
+use prelude::Postfix;
 
-use crate::module::TypeScriptKeyword;
-
+/// A type that TypeScript already has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TypeScriptForm {
-    Primitive(Primitive),
-    ReadonlyArray,
-    Alias,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Primitive {
+pub(crate) enum NativeType {
     String,
     Number,
     Boolean,
+    /// `ReadonlyArray<T>`
+    Array,
 }
 
-impl Primitive {
-    pub(crate) fn keyword(self) -> TypeScriptKeyword {
-        match self {
-            Self::String => TypeScriptKeyword::String,
-            Self::Number => TypeScriptKeyword::Number,
-            Self::Boolean => TypeScriptKeyword::Boolean,
-        }
+/// `None` when `types.ts` has a generated type for the entity.
+pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
+    match name.lookup() {
+        "String" => NativeType::String.wrap_some(),
+        "Number" => NativeType::Number.wrap_some(),
+        "Boolean" => NativeType::Boolean.wrap_some(),
+        "Array" => NativeType::Array.wrap_some(),
+        _ => None,
     }
 }
 
-pub(crate) fn typescript_form(entry: &BuiltIn) -> TypeScriptForm {
-    match entry.name.lookup() {
-        "String" => TypeScriptForm::Primitive(Primitive::String),
-        "Number" => TypeScriptForm::Primitive(Primitive::Number),
-        "Boolean" => TypeScriptForm::Primitive(Primitive::Boolean),
-        "Array" => TypeScriptForm::ReadonlyArray,
-        "Option" | "Result" | "Never" => TypeScriptForm::Alias,
-        name => panic!("the TypeScript backend must define a form for built-in {name}"),
+#[cfg(test)]
+mod tests {
+    use iso_types::{BUILT_INS, Shape};
+
+    use super::native_type;
+
+    #[test]
+    fn every_opaque_built_in_entity_has_a_native_type() {
+        assert!(
+            BUILT_INS
+                .iter()
+                .filter(|entry| entry.entity.shape == Shape::Opaque)
+                .all(|entry| native_type(entry.name).is_some())
+        );
     }
 }

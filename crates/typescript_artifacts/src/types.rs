@@ -6,9 +6,9 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::built_in::TypeScriptForm;
+use crate::built_in::native_type;
 use crate::imports::ModuleImports;
-use crate::iso_type::{form, iso_type_alias};
+use crate::iso_type::iso_type_alias;
 use crate::module::TypeScriptModule;
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -24,7 +24,7 @@ where
     let items = entity_names(db, client)
         .iter()
         .copied()
-        .filter(|name| form(name.dereference()) == TypeScriptForm::Alias)
+        .filter(|name| native_type(name.dereference()).is_none())
         .map(|name| {
             let entity = entity_host_shape(db, client, name)
                 .map_err(|error| Diagnostic::new(error.to_string(), None))?;

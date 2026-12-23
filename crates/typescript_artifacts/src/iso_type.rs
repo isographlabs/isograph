@@ -4,11 +4,10 @@ use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use iso_types::{
     EntityName, EntityType, IsoType, NamedEntity, Payload, Shape, ValueKeyName, VariantName,
-    built_in,
 };
 use prelude::Postfix;
 
-use crate::built_in::{TypeScriptForm, typescript_form};
+use crate::built_in::{NativeType, native_type};
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, TypeOwner};
 use crate::module::{
@@ -16,10 +15,6 @@ use crate::module::{
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
 use crate::names::variant_tag;
-
-pub(crate) fn form(name: EntityName) -> TypeScriptForm {
-    built_in(name).map_or(TypeScriptForm::Alias, typescript_form)
-}
 
 pub(crate) fn typescript_type(
     ty: &IsoType,
@@ -39,14 +34,18 @@ pub(crate) fn typescript_entity_type(
     owner: TypeOwner,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
-    let name = match form(entity.name()) {
-        TypeScriptForm::Primitive(primitive) => {
-            return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
+    let name = match native_type(entity.name()) {
+        Some(NativeType::String) => {
+            return TypeScriptType::Keyword(TypeScriptKeyword::String).wrap_ok();
         }
-        TypeScriptForm::ReadonlyArray => {
-            imports.identifier(LocalName::Generated("ReadonlyArray"))?
+        Some(NativeType::Number) => {
+            return TypeScriptType::Keyword(TypeScriptKeyword::Number).wrap_ok();
         }
-        TypeScriptForm::Alias => match owner {
+        Some(NativeType::Boolean) => {
+            return TypeScriptType::Keyword(TypeScriptKeyword::Boolean).wrap_ok();
+        }
+        Some(NativeType::Array) => imports.identifier(LocalName::Generated("ReadonlyArray"))?,
+        None => match owner {
             TypeOwner::Entity(_) => imports.identifier(LocalName::Alias(entity.name()))?,
             TypeOwner::Field(_) => imports.iso_type_alias(entity.name())?,
         },
@@ -66,12 +65,11 @@ pub(crate) enum WrapperForm {
 }
 
 pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
-    match payload {
-        IsoType::Entity(entity) => match form(entity.name()) {
-            TypeScriptForm::Primitive(_) => WrapperForm::BrandedPrimitive,
-            TypeScriptForm::Alias | TypeScriptForm::ReadonlyArray => WrapperForm::Object,
-        },
-        IsoType::Parameter(_) => WrapperForm::Object,
+    match payload.entity_name().and_then(native_type) {
+        Some(NativeType::String | NativeType::Number | NativeType::Boolean) => {
+            WrapperForm::BrandedPrimitive
+        }
+        Some(NativeType::Array) | None => WrapperForm::Object,
     }
 }
 
