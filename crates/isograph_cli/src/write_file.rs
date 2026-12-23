@@ -39,3 +39,40 @@ fn new_file(directory: &Path) -> io::Result<NamedTempFile> {
 fn new_file(directory: &Path) -> io::Result<NamedTempFile> {
     NamedTempFile::new_in(directory)
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::{fs, io};
+
+    use prelude::Postfix;
+    use tempfile::NamedTempFile;
+
+    use super::stage_file;
+
+    #[test]
+    fn staging_a_read_only_file_fails_and_leaves_its_contents_unchanged() -> io::Result<()> {
+        let file = NamedTempFile::new()?;
+        fs::write(file.path(), "old")?;
+        fs::set_permissions(file.path(), fs::Permissions::from_mode(0o440))?;
+
+        let error = stage_file(file.path(), "new").expect_err("the file has no write bits");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read_to_string(file.path())?, "old");
+        ().wrap_ok()
+    }
+
+    #[test]
+    fn replacing_a_writable_file_preserves_its_permissions() -> io::Result<()> {
+        let file = NamedTempFile::new()?;
+        fs::set_permissions(file.path(), fs::Permissions::from_mode(0o640))?;
+
+        stage_file(file.path(), "new")?.persist(file.path())?;
+        assert_eq!(fs::read_to_string(file.path())?, "new");
+        assert_eq!(
+            fs::metadata(file.path())?.permissions().mode() & 0o7777,
+            0o640
+        );
+        ().wrap_ok()
+    }
+}
