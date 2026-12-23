@@ -1,6 +1,7 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::ops::ControlFlow;
+use std::path::PathBuf;
 use std::process::{ExitCode, ExitStatus};
 use std::thread;
 
@@ -8,13 +9,16 @@ use crossbeam::channel::{Receiver, Sender};
 use prelude::Postfix;
 
 use crate::LspArgs;
-use crate::lsp_client::{LspError, connect};
+use crate::lsp_client::{LspError, connect, current_exe};
 use crate::lsp_frame::Frame;
 use crate::lsp_proxy::{Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle};
 
 /// The streams the proxy writes to, and what a reconnect needs.
 struct ProxyIo<'a> {
     args: &'a LspArgs,
+    /// Read once, at startup. After a rebuild replaces the file, Linux reports
+    /// the path of this process's executable with ` (deleted)` appended.
+    executable: PathBuf,
     events: Sender<ProxyEvent>,
     stdout: io::Stdout,
     daemon: TcpStream,
@@ -22,8 +26,12 @@ struct ProxyIo<'a> {
 
 #[expect(clippy::print_stderr)]
 pub fn run(args: &LspArgs) -> ExitCode {
-    let (daemon, from_daemon) = match connect(args.id.config.as_deref()) {
-        Ok(pair) => pair,
+    let connected = current_exe().and_then(|executable| {
+        let (daemon, from_daemon) = connect(executable.as_path(), args.id.config.as_deref())?;
+        (executable, daemon, from_daemon).wrap_ok()
+    });
+    let (executable, daemon, from_daemon) = match connected {
+        Ok(connected) => connected,
         Err(LspError::Start(status)) => return exit_from_status(status),
         Err(
             error @ (LspError::Discover(_)
@@ -50,6 +58,7 @@ pub fn run(args: &LspArgs) -> ExitCode {
         received.reference(),
         ProxyIo {
             args,
+            executable,
             events,
             stdout: io::stdout(),
             daemon,
@@ -133,17 +142,19 @@ fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
             let _ = write(&mut io.daemon, outgoing);
             ControlFlow::Continue(())
         }
-        ProxyEffect::Reconnect => match connect(io.args.id.config.as_deref()) {
-            Ok((daemon, from_daemon)) => {
-                spawn_daemon_reader(from_daemon, io.events.clone());
-                io.daemon = daemon;
-                ControlFlow::Continue(())
+        ProxyEffect::Reconnect => {
+            match connect(io.executable.as_path(), io.args.id.config.as_deref()) {
+                Ok((daemon, from_daemon)) => {
+                    spawn_daemon_reader(from_daemon, io.events.clone());
+                    io.daemon = daemon;
+                    ControlFlow::Continue(())
+                }
+                Err(error) => {
+                    eprintln!("reconnecting to the isograph daemon: {error}");
+                    ControlFlow::Break(exit_code(error.reference()))
+                }
             }
-            Err(error) => {
-                eprintln!("reconnecting to the isograph daemon: {error}");
-                ControlFlow::Break(exit_code(error.reference()))
-            }
-        },
+        }
         ProxyEffect::Report(error) => {
             eprintln!("{error}");
             ControlFlow::Continue(())

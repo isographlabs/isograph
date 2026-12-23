@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -65,28 +65,35 @@ impl Daemon {
         daemon
     }
 
-    fn isograph(&self, args: &[&str]) -> Output {
+    fn command(&self, executable: &Path, args: &[&str]) -> Command {
         let home = self.0.path().join("home");
         std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
-        Command::new(isograph_bin())
+        let mut command = Command::new(executable);
+        command
             .args(args)
             .current_dir(self.0.path())
             .env("HOME", home.reference())
             .env("XDG_STATE_HOME", home.join("state"))
-            .env("LOCALAPPDATA", home.join("appdata"))
+            .env("LOCALAPPDATA", home.join("appdata"));
+        command
+    }
+
+    fn isograph(&self, args: &[&str]) -> Output {
+        self.isograph_at(isograph_bin().as_path(), args)
+    }
+
+    fn isograph_at(&self, executable: &Path, args: &[&str]) -> Output {
+        self.command(executable, args)
             .output()
             .expect("the isograph binary runs")
     }
 
     fn spawn(&self, args: &[&str]) -> std::process::Child {
-        let home = self.0.path().join("home");
-        std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
-        Command::new(isograph_bin())
-            .args(args)
-            .current_dir(self.0.path())
-            .env("HOME", home.reference())
-            .env("XDG_STATE_HOME", home.join("state"))
-            .env("LOCALAPPDATA", home.join("appdata"))
+        self.spawn_at(isograph_bin().as_path(), args)
+    }
+
+    fn spawn_at(&self, executable: &Path, args: &[&str]) -> std::process::Child {
+        self.command(executable, args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -1338,10 +1345,37 @@ fn lsp_on_stdio_returns_semantic_tokens_for_an_opened_document() {
     child.wait().expect("the proxy exits");
 }
 
+/// Writes the executable to a new file at `path`, as a rebuild does. Windows
+/// can rename the file of a running executable, but cannot delete it.
+fn install_isograph(path: &Path) {
+    let previous = path.with_extension("previous");
+    let _ = std::fs::rename(path, previous.reference());
+    let _ = std::fs::remove_file(previous);
+    // Linux does not run a file that a process has open for writing. A process
+    // that another test starts inherits this process's handles until it runs
+    // its own executable, so `cp` writes the copy.
+    #[cfg(unix)]
+    {
+        let copied = Command::new("cp")
+            .arg(isograph_bin())
+            .arg(path)
+            .status()
+            .expect("unix has cp");
+        assert!(copied.success());
+    }
+    #[cfg(windows)]
+    std::fs::copy(isograph_bin(), path).expect("a test can copy the executable");
+}
+
 #[test]
-fn lsp_survives_a_daemon_restart() {
+fn lsp_survives_a_rebuild_and_a_daemon_restart() {
     let daemon = daemon_with_empty_source_files();
-    let mut child = daemon.spawn(["lsp"].reference());
+    let executable = daemon
+        .0
+        .path()
+        .join(format!("isograph{}", std::env::consts::EXE_SUFFIX));
+    install_isograph(executable.as_path());
+    let mut child = daemon.spawn_at(executable.as_path(), ["lsp"].reference());
     let mut stdin = child.stdin.take().expect("the child has stdin");
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
     write_message(
@@ -1395,7 +1429,8 @@ fn lsp_survives_a_daemon_restart() {
     let before = semantic_tokens(&mut stdin, &mut stdout, 2);
     assert_eq!(before[0].token_type, KEYWORD);
 
-    let restarted = daemon.isograph(["restart"].reference());
+    install_isograph(executable.as_path());
+    let restarted = daemon.isograph_at(executable.as_path(), ["restart"].reference());
     assert!(
         restarted.status.success(),
         "stderr: {}",

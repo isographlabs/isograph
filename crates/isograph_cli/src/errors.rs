@@ -53,7 +53,10 @@ fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
     let cwd = std::env::current_dir()
         .and_then(|cwd| cwd.canonicalize())
         .map_err(ErrorsCommandError::CurrentDir)?;
-    let (mut writer, stream) = lsp_client::connect(args.id.config.as_deref())?;
+    let (mut writer, stream) = lsp_client::connect(
+        lsp_client::current_exe()?.as_path(),
+        args.id.config.as_deref(),
+    )?;
     let mut reader = BufReader::new(stream);
     lsp_client::initialize(&mut writer, &mut reader)?;
 

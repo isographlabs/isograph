@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, Write};
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
 use lsp_types::notification::{Initialized, Notification};
@@ -25,11 +25,18 @@ pub(crate) enum LspError {
     Clone(io::Error),
 }
 
-/// Starts the daemon if needed and returns the write and read streams.
-pub(crate) fn connect(config: Option<&Path>) -> Result<(TcpStream, TcpStream), LspError> {
+pub(crate) fn current_exe() -> Result<PathBuf, LspError> {
+    std::env::current_exe().map_err(LspError::CurrentExe)
+}
+
+/// Runs `executable start`, which starts the daemon if needed, and returns the
+/// write and read streams.
+pub(crate) fn connect(
+    executable: &Path,
+    config: Option<&Path>,
+) -> Result<(TcpStream, TcpStream), LspError> {
     let (config, instance) = crate::discover::instance_for_config_path(config)?;
-    let exe = std::env::current_exe().map_err(LspError::CurrentExe)?;
-    let status = Command::new(exe)
+    let status = Command::new(executable)
         .arg("start")
         .arg("--config")
         .arg(config)
