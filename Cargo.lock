@@ -1218,8 +1218,6 @@ dependencies = [
  "intern",
  "isograph_compiler",
  "isograph_parser",
- "pico",
- "pico_macros",
  "prelude",
  "span",
  "swc_common",
@@ -1228,7 +1226,6 @@ dependencies = [
  "swc_ecma_transforms_base",
  "swc_ecma_visit",
  "thiserror 1.0.69",
- "tracing",
  "typescript_artifacts",
 ]
 
@@ -1248,7 +1245,6 @@ dependencies = [
  "pulldown-cmark",
  "span",
  "strum",
- "thiserror 1.0.69",
  "tracing",
 ]
 

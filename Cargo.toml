@@ -42,8 +42,6 @@ thiserror = "1.0.40"
 tinyvec = "1.8.1"
 tokio = { version = "1.35.0", features = ["full"] }
 tracing = "0.1.41"
-tracing-opentelemetry = "0.21"
-tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 url = { version = "2.0.0", features = ["serde"] }
 
 [workspace.lints.clippy]
