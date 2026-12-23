@@ -53,6 +53,8 @@ Bind the result of a Rust `match`, `if` or `if let` directly to an immutable loc
 
 Keep a trivial, behavior-preserving function extraction in the same PR as the change that needs it.
 
+Split a feature finely. Each PR is the smallest change that builds, passes its tests and can be reviewed by itself. For example, #1637 added `details: { ... }` to the parser, the checks, the planner, the generated files, the runtime and the editor in one PR, which was too much. A design doc lists its steps at this size.
+
 ## PR descriptions
 
 Write for someone who has not read the chat or the stack.
