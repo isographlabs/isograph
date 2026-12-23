@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, returnData } from '@isograph/runtime';
 import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import { TabTitle as President__TabTitle__resolver } from '../../../application/components/TabTitle';
@@ -73,6 +73,21 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      field: returnData,
+      args: [],
+      data: [
+        {
+          alias: 'credit' as SelectionName,
+          valueIndex: 4,
+        },
+        {
+          alias: 'url' as SelectionName,
+          valueIndex: 6,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
       field: President__Portrait__resolver,
       args: [],
       data: [
@@ -85,12 +100,8 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 2,
         },
         {
-          alias: 'portraitCredit' as SelectionName,
-          valueIndex: 4,
-        },
-        {
-          alias: 'portraitUrl' as SelectionName,
-          valueIndex: 6,
+          alias: 'portrait' as SelectionName,
+          valueIndex: 7,
         },
       ],
     },
@@ -107,7 +118,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 8,
+          valueIndex: 9,
         },
       ],
     },
@@ -118,15 +129,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'Portrait' as SelectionName,
-          valueIndex: 7,
+          valueIndex: 8,
         },
         {
           alias: 'ZoomControls' as SelectionName,
-          valueIndex: 9,
+          valueIndex: 10,
         },
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 8,
+          valueIndex: 9,
         },
       ],
     },
@@ -153,7 +164,7 @@ export default (): NestedPlan => (recordPlan ??= {
       },
       {
         alias: 'ZoomablePortrait' as SelectionName,
-        valueIndex: 10,
+        valueIndex: 11,
       },
     ]),
   ],

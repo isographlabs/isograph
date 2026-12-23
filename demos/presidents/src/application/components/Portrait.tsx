@@ -10,8 +10,10 @@ export const Portrait = iso(`
   "The image stays hidden until it has finished loading."
   {
     name
-    portraitUrl
-    portraitCredit
+    portrait: {
+      url: portraitUrl
+      credit: portraitCredit
+    }
     isFavorite
   }
 `)(({ data, self }) => {
@@ -26,8 +28,8 @@ export const Portrait = iso(`
         <img
           className={loaded ? 'portrait' : 'portrait portrait-loading'}
           onLoad={() => setLoaded(true)}
-          src={data.portraitUrl}
-          alt={`Portrait of ${data.name}. ${data.portraitCredit}.`}
+          src={data.portrait.url}
+          alt={`Portrait of ${data.name}. ${data.portrait.credit}.`}
           width={width}
           height={(width * 5) / 4}
         />

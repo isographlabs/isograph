@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, returnData } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import {
   isFavorite as President__isFavorite__resolver,
@@ -43,6 +43,21 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      field: returnData,
+      args: [],
+      data: [
+        {
+          alias: 'credit' as SelectionName,
+          valueIndex: 2,
+        },
+        {
+          alias: 'url' as SelectionName,
+          valueIndex: 3,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
       field: President__Portrait__resolver,
       args: [],
       data: [
@@ -55,12 +70,8 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 1,
         },
         {
-          alias: 'portraitCredit' as SelectionName,
-          valueIndex: 2,
-        },
-        {
-          alias: 'portraitUrl' as SelectionName,
-          valueIndex: 3,
+          alias: 'portrait' as SelectionName,
+          valueIndex: 4,
         },
       ],
     },
@@ -69,7 +80,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Portrait' as SelectionName,
-        valueIndex: 4,
+        valueIndex: 5,
       },
       {
         alias: 'name' as SelectionName,
