@@ -6,7 +6,7 @@ The [presidents demo](pathname:///demos/presidents/) is a React app that shows p
 
 The demo has four views.
 
-- The Gallery shows the selected president between his predecessor and successor. Select a smaller portrait, use Previous and Next, or press the left and right arrow keys to change presidents. The − and + buttons on the large portrait change the zoom in half steps from 1× to 3×. The × button restores the original size. Choose Favorite on the nameplate to add a medal to the portrait.
+- The Gallery shows the selected president between his predecessor and successor. Select a smaller portrait, use Previous and Next, or press the left and right arrow keys to change presidents. The − and + buttons on the large portrait change the zoom in half steps from 1× to 3×. The × button restores the original size. Choose Favorite on the nameplate to add a medal to the portrait. The “Reveal fun fact” button requests a fact about the president when you click it.
 - Lineage lists the selected president and his predecessors back to Washington.
 - Mount Rushmore shows the four presidents carved on the mountain. Selecting a face opens that president in the Gallery.
 - Favorites lists the presidents you marked in the Gallery. Each card opens the president’s first term. Grover Cleveland appears once, even if you chose Favorite during his second term.

@@ -14,6 +14,7 @@ import type { Medical__reason__param } from './Medical/fields/reason/param_type'
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
+import type { President__RevealFunFact__param } from './President/fields/RevealFunFact/param_type';
 import type { President__TabTitle__param } from './President/fields/TabTitle/param_type';
 import type { President__ZoomControls__param } from './President/fields/ZoomControls/param_type';
 import type { President__ZoomablePortrait__param } from './President/fields/ZoomablePortrait/param_type';
@@ -95,6 +96,9 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Portrait', T>,
 ): IdentityWithInput<President__Portrait__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field President.RevealFunFact', T>,
+): IdentityWithInput<President__RevealFunFact__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.TabTitle', T>,
 ): DisposableIdentityWithInput<President__TabTitle__param>;

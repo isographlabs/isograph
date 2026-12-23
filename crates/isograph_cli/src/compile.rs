@@ -1001,6 +1001,12 @@ mod generation_tests {
                 ),
             ),
             (
+                "/tmp/proj/src/application/components/RevealFunFact.tsx",
+                include_str!(
+                    "../../../demos/presidents/src/application/components/RevealFunFact.tsx"
+                ),
+            ),
+            (
                 "/tmp/proj/src/application/components/Stepper.tsx",
                 include_str!("../../../demos/presidents/src/application/components/Stepper.tsx"),
             ),

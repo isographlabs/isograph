@@ -15,7 +15,7 @@ export const GalleryPage = iso(`
         president {
           TabTitle
           ZoomablePortrait
-          loadable funFact
+          RevealFunFact
         }
         Nameplate
       }
@@ -84,6 +84,7 @@ export const GalleryPage = iso(`
                         <term.president.ZoomablePortrait />
                       </Frame>
                       <term.Nameplate />
+                      <term.president.RevealFunFact />
                     </>
                   )
                 }

@@ -479,7 +479,8 @@ button {
 
 .frame-pending .frame-note,
 .lineage-pending,
-.face-pending {
+.face-pending,
+.fun-fact-pending {
   animation: waiting 1.6s ease-in-out infinite;
 }
 
@@ -492,7 +493,8 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .frame-pending .frame-note,
   .lineage-pending,
-  .face-pending {
+  .face-pending,
+  .fun-fact-pending {
     animation: none;
   }
 }
@@ -641,6 +643,24 @@ button {
 
 .favorite-toggle:focus-visible {
   outline-color: var(--wall-ink);
+}
+
+.fun-fact {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  max-width: 28rem;
+  margin: 0.9rem auto 0;
+  text-align: center;
+}
+
+.fun-fact p {
+  margin: 0;
+  font-style: italic;
+}
+
+.fun-fact .step {
+  border-color: currentColor;
 }
 
 /* The Previous and Next buttons, on the paper under the wall. */
