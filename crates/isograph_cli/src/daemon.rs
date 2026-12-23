@@ -95,7 +95,7 @@ async fn serve<TProfile: CompilationProfile>(
         .parent()
         .expect("a config file path has a parent directory")
         .to_owned();
-    let state = match IsographState::<TProfile>::new(config_path.clone()) {
+    let mut state = match IsographState::<TProfile>::new(config_path.clone()) {
         Ok(state) => state,
         Err(error) => {
             tracing::error!(%error, "could not create the state");
@@ -135,6 +135,7 @@ async fn serve<TProfile: CompilationProfile>(
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind this event.
     let _ = event_tx.send(change.to());
+    let _ = effect_tx.send(crate::idle_shutdown::arm_idle_shutdown(&mut state));
 
     // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows
     // it calls `App::ask_to_quit`, which sends `InternalEvent::Quit` on the
@@ -470,6 +471,26 @@ mod tests {
         )
         .await;
         assert!(!port_path.exists());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_daemon_that_no_client_contacts_stops_after_the_idle_period() {
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let config_path = project.path().join("isograph.config.json");
+        std::fs::write(config_path.reference(), r#"{"source_files":["src/**"]}"#)
+            .expect("the test owns the project");
+        let started = tokio::time::Instant::now();
+        tokio::time::timeout(
+            crate::idle_shutdown::IDLE_SHUTDOWN * 2,
+            super::serve::<TestProfile>(
+                config_path,
+                project.path().join("isograph.port"),
+                crate::Filesystem::Injected,
+            ),
+        )
+        .await
+        .expect("the daemon stops");
+        assert!(started.elapsed() >= crate::idle_shutdown::IDLE_SHUTDOWN);
     }
 
     fn compile_request() -> AfterCompute {

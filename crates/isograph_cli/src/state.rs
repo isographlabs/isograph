@@ -73,6 +73,8 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub live_sessions: LiveSessions,
     pub(crate) diagnostics_debounce: Option<freddie_timer::TimerGuard>,
     pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
+    /// `None` while a client is connected.
+    pub(crate) idle_shutdown: Option<freddie_timer::TimerGuard>,
     client_ids: ClientIdSource,
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
@@ -100,6 +102,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             live_sessions: LiveSessions::default(),
             diagnostics_debounce: None,
             compile_debounce: None,
+            idle_shutdown: None,
             client_ids,
             compiler_client,
             artifact_files: ArtifactFiles::default(),
@@ -180,6 +183,7 @@ fn handle_client_connection<TProfile: CompilationProfile>(
     match event {
         ClientConnectionEvent::Started(started) => {
             let client = state.client_ids.mint();
+            state.idle_shutdown = None;
             state.live_sessions.0.insert(client, started.session);
             IsographEffect::AssignClientId(crate::effect::AssignClientIdEffect {
                 assign: started.assign,
@@ -187,19 +191,21 @@ fn handle_client_connection<TProfile: CompilationProfile>(
             })
             .wrap_vec()
         }
-        ClientConnectionEvent::Gone(client) => {
-            end_session(state, client);
-            no_effects()
-        }
+        ClientConnectionEvent::Gone(client) => end_session(state, client),
     }
 }
 
 fn end_session<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     client: ClientId,
-) {
-    state.live_sessions.0.remove(&client);
+) -> Vec<IsographEffect> {
+    let ended = state.live_sessions.0.remove(&client);
     state.db.remove_editor_buffers_of_client(client);
+    if ended.is_some() && state.live_sessions.0.is_empty() {
+        crate::idle_shutdown::arm_idle_shutdown(state).wrap_vec()
+    } else {
+        no_effects()
+    }
 }
 
 fn dispatch_lsp<TProfile: CompilationProfile>(
@@ -336,12 +342,12 @@ fn shut_down<TProfile: CompilationProfile>(
     after: crate::event::AfterCompute,
 ) -> Vec<IsographEffect> {
     let client = after.client();
-    let effects = send_lsp_response(
+    let mut effects = send_lsp_response(
         &mut state.live_sessions,
         after,
         serde_json::Value::Null.wrap_ok(),
     );
-    end_session(state, client);
+    effects.extend(end_session(state, client));
     effects
 }
 
@@ -407,7 +413,8 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     let payload = fired
         .trigger_if_matching(state.diagnostics_debounce.as_ref())
-        .or_else(|| fired.trigger_if_matching(state.compile_debounce.as_ref()));
+        .or_else(|| fired.trigger_if_matching(state.compile_debounce.as_ref()))
+        .or_else(|| fired.trigger_if_matching(state.idle_shutdown.as_ref()));
     match payload {
         Some(&TimerPayload::DiagnosticsDebounce) => {
             state.diagnostics_debounce = None;
@@ -416,6 +423,10 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
         Some(&TimerPayload::CompileDebounce) => {
             state.compile_debounce = None;
             crate::compile::compile(state)
+        }
+        Some(&TimerPayload::IdleShutdown) => {
+            tracing::info!("no client and no source change for the idle period: quitting");
+            IsographEffect::Kill.wrap_vec()
         }
         None => no_effects(),
     }
@@ -584,6 +595,7 @@ fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
     crate::diagnostics::arm_diagnostics_debounce(state)
         .into_iter()
         .chain(crate::compile::arm_compile_debounce(state))
+        .chain(crate::idle_shutdown::postpone_idle_shutdown(state))
         .collect()
 }
 
@@ -3171,8 +3183,7 @@ mod tests {
         let mut state = empty();
         let (tx, _rx) = crossbeam::channel::unbounded();
         let client = start_client(&mut state, tx);
-        let effects = handle(&mut state, ClientConnectionEvent::Gone(client).to());
-        assert!(effects.is_empty());
+        handle(&mut state, ClientConnectionEvent::Gone(client).to());
         assert!(!state.live_sessions.0.contains_key(&client));
     }
 

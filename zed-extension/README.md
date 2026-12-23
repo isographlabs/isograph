@@ -166,7 +166,7 @@ A save should produce a `textDocument/formatting` request. If no request arrives
 
 ## After rebuilding the binary
 
-`isograph lsp` talks to a daemon that keeps running after Zed closes the server. After a rebuild of `isograph`, run `isograph restart` in the project folder, then `editor: restart language server` in Zed.
+`isograph lsp` talks to a daemon that keeps running after Zed closes the server. The daemon stops after 60 minutes with no connected client, no source change and no save of the config. After a rebuild of `isograph`, run `isograph restart` in the project folder, then `editor: restart language server` in Zed.
 
 From the repository root, these commands update the daemon for the Presidents project.
 
