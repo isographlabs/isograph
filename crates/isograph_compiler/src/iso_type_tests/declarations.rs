@@ -99,6 +99,27 @@ fn a_selection_is_not_checked_against_a_header_with_a_mistake() {
 }
 
 #[test]
+fn a_payload_that_did_not_parse_is_not_reported_at_a_selection_of_its_variant() {
+    for body in [
+        "{ end { as Died { n } } }",
+        "{ match end { Died => { n } } }",
+    ] {
+        let text = format!(
+            "iso(`enum TermEnd {{ Died of(Number) }}`) iso(`field Number.n`) \
+             iso(`field String.end to TermEnd`) iso(`field String.page {body}`)"
+        );
+        assert_eq!(mistakes(text.as_str()), ["of"], "{body}");
+    }
+}
+
+#[test]
+fn text_that_cannot_be_a_part_of_a_type_does_not_hide_a_mistake_at_a_use() {
+    let text = "iso(`enum E { On 5 }`) iso(`field String.e(value: E)`) \
+                iso(`field String.page { e(E.On(1)) }`)";
+    assert_eq!(mistakes(text), ["5", "E.On(1)"]);
+}
+
+#[test]
 fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
     for (field, selection, expected) in [
         (

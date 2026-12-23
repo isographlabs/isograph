@@ -58,11 +58,15 @@ pub enum MemberNames<K, V> {
     Incomplete(BTreeMap<K, V>),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A member of this name can be in text that did not parse.")]
+pub struct UnparsedMemberError;
+
 impl<K: Ord, V> MemberNames<K, V> {
-    fn get(&self, name: &K) -> Result<Option<&V>, ()> {
+    pub fn get(&self, name: &K) -> Result<Option<&V>, UnparsedMemberError> {
         match self {
             Self::Complete(members) => members.get(name).wrap_ok(),
-            Self::Incomplete(members) => members.get(name).map(Some).ok_or(()),
+            Self::Incomplete(members) => members.get(name).map(Some).ok_or(UnparsedMemberError),
         }
     }
 }
@@ -607,7 +611,7 @@ fn check_record<TReport>(
                     }
                     None
                 }
-                Err(()) => None,
+                Err(UnparsedMemberError) => None,
             };
             let value = check(entry.item.value.reference(), known, report)?;
             unique.ok()?;

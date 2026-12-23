@@ -7,8 +7,9 @@ use intern::Lookup;
 use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    BracketError, EntityBody, EntityDeclaration, ParseError, Slot, TypeAnnotation,
-    TypeArgumentList, TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, items_that_parsed,
+    BracketError, ChunkContentItem, EntityBody, EntityDeclaration, NonBracketToken,
+    NonBracketTokenKind, ParseError, Slot, TypeAnnotation, TypeArgumentList,
+    TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -259,7 +260,8 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
                 |variant| variant.item.item.name.item.0,
                 |variant| {
                     let payload = variant.item.item.payload.as_ref().map(|_| ());
-                    if payload.is_none() && variant.extra.is_some() {
+                    let lost = variant.extra.as_ref().and_then(possible_type_or_body);
+                    if payload.is_none() && lost.is_some() {
                         return None;
                     }
                     payload.wrap_some()
@@ -308,6 +310,19 @@ fn member_names<T, K: Ord, V>(
     } else {
         MemberNames::Complete(members)
     }
+}
+
+/// `Some` when text that did not parse can be a part of the type, the payload
+/// or the body before it.
+fn possible_type_or_body(text: &WithSpan<UnparsedChunkItems>) -> Option<()> {
+    let identifier = ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier));
+    text.item
+        .0
+        .iter()
+        .any(|item| {
+            item.item == identifier || !matches!(item.item, ChunkContentItem::NonBracket(_))
+        })
+        .to_option()
 }
 
 pub(crate) fn type_validity<TProfile: CompilationProfile>(

@@ -103,9 +103,8 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
 ) -> Option<(common_lang_types::EntityName, Option<IsoType>)> {
     let selection = EnumSelection::Variant(variant);
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
-    if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection, report)?
-        && !names.contains_key(variant.reference())
-    {
+    let variants = enum_variants(db, client, parent, selection, report)?;
+    if variants.get(variant.reference()).ok()?.is_none() {
         report(ValidationError::UnknownVariant(crate::QualifiedVariant {
             entity: crate::WrittenValueType::Applied(record.clone()),
             variant,
