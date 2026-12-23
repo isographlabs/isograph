@@ -92,10 +92,12 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         source_files: &[&str],
         output_directory: Option<&Path>,
     ) -> Self {
-        let project = crate::discover::Project::for_test(source_files, output_directory);
         let mut state = Self::new(directory.join("isograph.config.json"))
             .expect("the fixture's directory is UTF-8");
-        state.db.set(project.config);
+        state.db.set(crate::discover::config_for_test(
+            source_files,
+            output_directory,
+        ));
         state
     }
 
@@ -4361,7 +4363,7 @@ mod tests {
             scan: DiskScanEvent,
         ) -> IsographEvent {
             let output_directory = Path::new(output_directory).wrap_some();
-            let config = crate::discover::Project::for_test(source_files, output_directory).config;
+            let config = crate::discover::config_for_test(source_files, output_directory);
             ConfigChangedEvent { config, scan }.to()
         }
 

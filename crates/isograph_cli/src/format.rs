@@ -55,9 +55,7 @@ fn format_project<TProfile: CompilationProfile>(
     report: &mut impl FnMut(String),
 ) -> Result<(), FormatError> {
     let config_path = discover::config_path(args.id.config.as_deref())?;
-    let globs = discover::load_project(config_path.reference())
-        .map_err(DiscoverError::Load)?
-        .globs;
+    let globs = discover::load_project(config_path.reference()).map_err(DiscoverError::Load)?;
     let directory = config_path.parent().ok_or(FormatError::NoConfigDirectory)?;
     watch::visit_source_paths(
         config_path.reference(),

@@ -9,9 +9,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
-use crate::discover::Project;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
-use crate::event::{ConfigChangedEvent, DiskScanEvent, IsographEvent};
+use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 
@@ -19,7 +18,6 @@ pub fn run<TProfile: CompilationProfile>(
     config_path: PathBuf,
     port_path: PathBuf,
     filesystem: Filesystem,
-    project: Project,
 ) {
     unwind_panics_on_this_thread();
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -32,12 +30,7 @@ pub fn run<TProfile: CompilationProfile>(
             return;
         }
     };
-    runtime.block_on(serve::<TProfile>(
-        config_path,
-        port_path,
-        filesystem,
-        project,
-    ));
+    runtime.block_on(serve::<TProfile>(config_path, port_path, filesystem));
     // Dropping the runtime would wait for a config script that never ends.
     runtime.shutdown_background();
 }
@@ -66,7 +59,6 @@ async fn serve<TProfile: CompilationProfile>(
     config_path: PathBuf,
     port_path: PathBuf,
     filesystem: Filesystem,
-    project: Project,
 ) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
@@ -118,7 +110,7 @@ async fn serve<TProfile: CompilationProfile>(
     tracing::info!(config = %config_path.display(), port, "isograph daemon up");
 
     let _hold_watch = watch_tx.clone();
-    let watcher =
+    let _watcher =
         match crate::watch::start_if_watching(filesystem, watch_tx, config_directory.reference()) {
             Ok(watcher) => watcher,
             Err(e) => {
@@ -127,15 +119,12 @@ async fn serve<TProfile: CompilationProfile>(
                 return;
             }
         };
+    // The watcher runs before this read, so a later edit is an event.
+    let (change, globs) =
+        crate::watch::read_project::<TProfile>(filesystem, config_path.reference());
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind this event.
-    let scan = if watcher.is_some() {
-        crate::watch::scan_project::<TProfile>(config_path.reference(), project.globs.reference())
-    } else {
-        DiskScanEvent::default()
-    };
-    let config = project.config;
-    let _ = event_tx.send(ConfigChangedEvent { config, scan }.to());
+    let _ = event_tx.send(change.to());
 
     // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows
     // it calls `App::ask_to_quit`, which sends `InternalEvent::Quit` on the
@@ -177,7 +166,7 @@ async fn serve<TProfile: CompilationProfile>(
             watch_rx,
             event_tx,
             config_path,
-            project.globs,
+            globs.ok(),
         ) => {}
     }
     // The session threads keep their connections open until the process
@@ -191,35 +180,37 @@ async fn run_filesystem_watcher<TProfile: CompilationProfile>(
     mut watch_rx: UnboundedReceiver<Vec<DebouncedEvent>>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: PathBuf,
-    mut globs: ProjectGlobs,
+    mut globs: Option<ProjectGlobs>,
 ) {
     while let Some(events) = watch_rx.recv().await {
         if crate::watch::config_edit(events.as_slice(), config_path.reference()) {
             let path = config_path.clone();
             // Editors get answers while a config script runs.
             let read = tokio::task::spawn_blocking(move || {
-                crate::watch::read_project::<TProfile>(path.reference())
+                crate::watch::read_project::<TProfile>(Filesystem::Watch, path.reference())
             });
             match read.await {
                 Ok((change, new_globs)) => {
                     let _ = event_tx.send(change.to());
                     if let Ok(new_globs) = new_globs {
-                        globs = new_globs;
+                        globs = new_globs.wrap_some();
                         continue;
                     }
                 }
                 Err(error) => tracing::error!(%error, "could not read the project"),
             }
         }
+        let Some(globs) = globs.as_ref() else {
+            continue;
+        };
         let Some(changes) = crate::watch::categorize_and_filter_events(
             events.as_slice(),
-            globs.reference(),
+            globs,
             config_path.reference(),
         ) else {
             continue;
         };
-        let scan =
-            crate::watch::scan::<TProfile>(config_path.reference(), globs.reference(), changes);
+        let scan = crate::watch::scan::<TProfile>(config_path.reference(), globs, changes);
         if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
             let _ = event_tx.send(scan.to());
         }
@@ -386,7 +377,6 @@ mod tests {
             project.path().join("missing/isograph.config.json"),
             port_path.clone(),
             crate::Filesystem::Watch,
-            crate::discover::Project::for_test(&[], None),
         )
         .await;
         assert!(!port_path.exists());

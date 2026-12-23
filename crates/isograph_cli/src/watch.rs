@@ -95,21 +95,23 @@ pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &Path) -> bool
     })
 }
 
-/// Reads the config and every source file that its globs match.
+/// Reads the config and every source file that its globs match. With
+/// `Filesystem::Injected`, it reads only the config.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
+    filesystem: Filesystem,
     config_path: &Path,
 ) -> (ConfigChangedEvent, DiagnosticResult<ProjectGlobs>) {
     let config = crate::discover::read_config(config_path);
     let globs = crate::discover::config_globs(config.reference());
-    let scan = globs.as_ref().map_or_else(
-        |_| DiskScanEvent::default(),
-        |globs| scan_project::<TProfile>(config_path, globs),
-    );
+    let scan = match (filesystem, globs.as_ref()) {
+        (Filesystem::Watch, Ok(globs)) => scan_project::<TProfile>(config_path, globs),
+        (Filesystem::Injected, _) | (Filesystem::Watch, Err(_)) => DiskScanEvent::default(),
+    };
     (ConfigChangedEvent { config, scan }, globs)
 }
 
 /// Reads every source file of the project.
-pub(crate) fn scan_project<TProfile: CompilationProfile>(
+fn scan_project<TProfile: CompilationProfile>(
     config_path: &Path,
     globs: &ProjectGlobs,
 ) -> DiskScanEvent {
@@ -537,7 +539,7 @@ mod tests {
                 source_files,
                 output_directory,
             );
-            let globs = crate::discover::Project::for_test(source_files, output_directory).globs;
+            let globs = crate::discover::globs_for_test(source_files, output_directory);
             Self {
                 _dir: dir,
                 config_path,
@@ -598,7 +600,7 @@ mod tests {
 
     #[test]
     fn folder_src_under_the_config_directory_is_a_source_folder() {
-        let globs = crate::discover::Project::for_test(&["src/**/*.in"], None).globs;
+        let globs = crate::discover::globs_for_test(&["src/**/*.in"], None);
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let config_path = dir.path().join("isograph.config.json");
         std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");

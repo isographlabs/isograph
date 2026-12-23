@@ -87,36 +87,38 @@ pub struct InvalidConfig {
     pub message: String,
 }
 
-/// A valid config and its globs.
-pub(crate) struct Project {
-    pub config: ConfigFile,
-    pub globs: ProjectGlobs,
+#[cfg(test)]
+pub(crate) fn config_for_test(
+    source_files: &[&str],
+    output_directory: Option<&Path>,
+) -> ConfigFile {
+    ConfigFile::Json(
+        serde_json::json!({
+            "source_files": source_files,
+            "output_directory": output_directory,
+        })
+        .to_string(),
+    )
 }
 
 #[cfg(test)]
-impl Project {
-    pub(crate) fn for_test(source_files: &[&str], output_directory: Option<&Path>) -> Self {
-        let config = ConfigFile::Json(
-            serde_json::json!({
-                "source_files": source_files,
-                "output_directory": output_directory,
-            })
-            .to_string(),
-        );
-        let globs = config_globs(config.reference()).expect("the fixture has valid source globs");
-        Self { config, globs }
-    }
+pub(crate) fn globs_for_test(
+    source_files: &[&str],
+    output_directory: Option<&Path>,
+) -> ProjectGlobs {
+    config_globs(config_for_test(source_files, output_directory).reference())
+        .expect("the fixture has valid source globs")
 }
 
-pub(crate) fn load_project(path: &Path) -> Result<Project, LoadError> {
+/// Returns the globs of the config, which must be valid.
+pub(crate) fn load_project(path: &Path) -> Result<ProjectGlobs, LoadError> {
     let config = ConfigFile::Json(config_json(path)?);
-    let globs = config_globs(config.reference()).map_err(|error| {
+    config_globs(config.reference()).map_err(|error| {
         LoadError::Invalid(InvalidConfig {
             path: path.to_owned(),
             message: error.message,
         })
-    })?;
-    Project { config, globs }.wrap_ok()
+    })
 }
 
 pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
@@ -826,9 +828,7 @@ mod tests {
         let dir = temp();
         let path = dir.path().join("isograph.config.json");
         write_file(path.reference(), "{");
-        let err = load_project(path.reference())
-            .err()
-            .expect("truncated json is not a config");
+        let err = load_project(path.reference()).expect_err("truncated json is not a config");
         let LoadError::Invalid(inner) = err else {
             panic!("expected Invalid, got {err}");
         };

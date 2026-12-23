@@ -1698,3 +1698,62 @@ fn restart_with_an_invalid_config_leaves_the_daemon_running() {
     assert_eq!(restarted.status.code(), 2.wrap_some());
     assert!(daemon.isograph(["status"].reference()).status.success());
 }
+
+#[test]
+fn an_edit_during_startup_is_applied() {
+    let Some(daemon) = new_script_project() else {
+        return;
+    };
+    write_project_file(daemon.reference(), "src/a.ts", "iso(`loadable`)");
+    // `isograph start` runs the script first, and the daemon runs it second.
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.js",
+        r#"import fs from "node:fs";
+if (fs.existsSync("ran")) {
+  fs.writeFileSync("isograph.config.js", `export default { source_files: ["src/**"] };`);
+  // On macOS a watcher that starts right after an edit can still receive the
+  // event of the edit. The wait keeps the edit hidden from such a watcher.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+}
+fs.writeFileSync("ran", "");
+export default { source_files: [] };"#,
+    );
+    start(daemon.reference());
+    poll(|| {
+        errors_text(daemon.reference())
+            .contains("a.ts:1:")
+            .to_option()
+    });
+}
+
+#[test]
+fn a_config_that_is_invalid_at_startup_can_be_fixed() {
+    let Some(daemon) = new_script_project() else {
+        return;
+    };
+    write_project_file(daemon.reference(), "src/a.ts", "iso(`loadable`)");
+    let config = "isograph.config.js";
+    // `isograph start` runs the script first, and the daemon runs it second.
+    write_project_file(
+        daemon.reference(),
+        config,
+        r#"import fs from "node:fs";
+const ran = fs.existsSync("ran");
+fs.writeFileSync("ran", "");
+export default ran ? {} : { source_files: [] };"#,
+    );
+    start(daemon.reference());
+    let text = errors_text(daemon.reference());
+    assert!(text.contains("missing field `source_files`"), "{text}");
+    write_project_file(
+        daemon.reference(),
+        config,
+        r#"export default { source_files: ["src/**"] };"#,
+    );
+    poll(|| {
+        errors_text(daemon.reference())
+            .contains("a.ts:1:")
+            .to_option()
+    });
+}
