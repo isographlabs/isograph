@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{
     Diagnostic, RelativePathToSourceFile, SelectionName, ValueKeyName, VariantName,
 };
@@ -110,31 +112,45 @@ pub fn plan_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Vec<WithFileSpan<AddressedPlanError>> {
+    plan_errors_by_file(db, client)
+        .get(path.reference())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The errors of `plan_errors` that have an address, each under the file of
+/// its address, in the order of `plan_errors`.
+#[memo]
+fn plan_errors_by_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<RelativePathToSourceFile, Vec<WithFileSpan<AddressedPlanError>>> {
+    let mut files = BTreeMap::<_, Vec<_>>::new();
     plan_errors(db, client)
         .iter()
         .filter_map(|error| match error {
-            PlanError::Addressed(addressed) => addressed_error_in_file(db, client, path, addressed),
+            PlanError::Addressed(addressed) => located_error(db, client, addressed),
             PlanError::InvalidDeclaration(_) => None,
         })
-        .collect()
+        .for_each(|(path, error)| files.entry(path).or_default().push(error));
+    files
 }
 
-fn addressed_error_in_file<TProfile: CompilationProfile>(
+fn located_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    path: RelativePathToSourceFile,
     error: &WithAddress<AddressedPlanError>,
-) -> Option<WithFileSpan<AddressedPlanError>> {
-    let field = error.location.field();
-    let declaration = field_declaration(db, client, field).as_ref()?;
-    if declaration.path != path {
-        return None;
-    }
+) -> Option<(RelativePathToSourceFile, WithFileSpan<AddressedPlanError>)> {
+    let declaration = field_declaration(db, client, error.location.field()).as_ref()?;
     let span = address_span(
         declaration.declaration.reference(),
         error.location.reference(),
     )?;
-    WithFileSpan::new(error.item.clone(), span.in_file(declaration.literal_start)).wrap_some()
+    (
+        declaration.path,
+        WithFileSpan::new(error.item.clone(), span.in_file(declaration.literal_start)),
+    )
+        .wrap_some()
 }
 
 fn address_span(
@@ -336,6 +352,36 @@ mod tests {
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
             span_of(source, "Card", 1).wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_self_selection_in_each_of_two_files_is_in_the_file_of_its_field() {
+        let first = "iso(`field Root.First { First }`) iso(`loadable Root.First`)";
+        let second = "iso(`loadable Root.Second`) iso(`field Root.Second { Second }`)";
+        let db = db_with(&[("src/a.ts", first), ("src/b.ts", second)]);
+        assert_eq!(
+            [
+                spans_in(db.reference(), "src/a.ts"),
+                spans_in(db.reference(), "src/b.ts"),
+            ],
+            [
+                span_of(first, "First", 1).wrap_vec(),
+                span_of(second, "Second", 2).wrap_vec(),
+            ]
+        );
+    }
+
+    #[test]
+    fn two_self_selections_in_one_file_are_both_errors_of_that_file() {
+        let contents = "iso(`field Root.First { First }`) iso(`loadable Root.First`) iso(`field Root.Second { Second }`) iso(`loadable Root.Second`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        assert_eq!(
+            spans_in(db.reference(), "src/a.ts"),
+            [
+                span_of(contents, "First", 1),
+                span_of(contents, "Second", 1)
+            ]
         );
     }
 

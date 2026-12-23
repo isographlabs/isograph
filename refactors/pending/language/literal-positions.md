@@ -68,8 +68,8 @@ pub fn plan_errors_in_file<TProfile: CompilationProfile>(
         .unwrap_or_default()
 }
 
-/// The errors of `plan_errors` that have an address, in the file of the
-/// address and in the order of `plan_errors`.
+/// The errors of `plan_errors` that have an address, each under the file of
+/// its address, in the order of `plan_errors`.
 #[memo]
 fn plan_errors_by_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -108,7 +108,7 @@ fn located_error<TProfile: CompilationProfile>(
 
 Without this step the grouping work grows with the number of files times the number of plan errors, and step 2 does not change that. A project without plan errors does not change.
 
-The test has two files with a plan error each. `plan_errors_in_file` returns for each file its own error.
+One test has two files with a plan error each. `plan_errors_in_file` returns for each file its own error. Another test has two loadables with a plan error each in one file. `plan_errors_in_file` returns both errors.
 
 ## Step 2: one index of the declarations
 
