@@ -422,6 +422,14 @@ mod tests {
     }
 
     #[test]
+    fn recovery_continues_after_an_unfinished_enum() {
+        let source = "enum E {[\niso(`entity After`);";
+        let literals = extract(source);
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, "entity After");
+    }
+
+    #[test]
     fn commented_literal_is_skipped() {
         let source = "// export const Foo = iso(`field Pet.fullName { id }`)(";
         assert_eq!(extract(source), vec![]);

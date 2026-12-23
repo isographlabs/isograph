@@ -44,6 +44,15 @@ tokio = { version = "1.35.0", features = ["full"] }
 tracing = "0.1.41"
 url = { version = "2.0.0", features = ["serde"] }
 
+# SWC's debug assertions fail on unfinished text, which the language server
+# parses while a user types. `better_scoped_tls`, `swc_common` and
+# `swc_ecma_transforms_base` only compile if they share the setting.
+[profile.dev.package]
+better_scoped_tls.debug-assertions = false
+swc_common.debug-assertions = false
+swc_ecma_parser.debug-assertions = false
+swc_ecma_transforms_base.debug-assertions = false
+
 [workspace.lints.clippy]
 allow_attributes = "deny"
 print_stderr = "deny"
