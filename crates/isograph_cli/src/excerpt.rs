@@ -7,14 +7,14 @@ use serde::{Deserialize, Serialize};
 const CONTEXT_LINES: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Excerpt {
+pub(crate) struct Excerpt {
     pub lines_before: Vec<String>,
     pub spanned_lines: NonEmpty<SpannedLine>,
     pub lines_after: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpannedLine {
+pub(crate) struct SpannedLine {
     pub before: String,
     pub highlight: String,
     pub after: String,

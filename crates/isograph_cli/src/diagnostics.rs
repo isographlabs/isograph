@@ -18,7 +18,9 @@ pub(crate) const DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(100);
 /// The diagnostics last sent to one client. The map holds only the paths whose
 /// last notification had a non-empty list.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PublishedDiagnostics(pub BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>);
+pub(crate) struct PublishedDiagnostics(
+    pub BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
+);
 
 #[derive(Debug, thiserror::Error)]
 enum PublishDiagnosticsError {

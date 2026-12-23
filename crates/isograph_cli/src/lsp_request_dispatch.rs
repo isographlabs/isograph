@@ -10,16 +10,16 @@ use isograph_compiler::ClientId;
 
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 
-pub type ResponseBody = Result<Value, ResponseError>;
+pub(crate) type ResponseBody = Result<Value, ResponseError>;
 
-pub struct LSPRequestDispatch<'state, TState> {
+pub(crate) struct LSPRequestDispatch<'state, TState> {
     client: ClientId,
     request: lsp_server::Request,
     state: &'state TState,
 }
 
 impl<'state, TState> LSPRequestDispatch<'state, TState> {
-    pub fn new(incoming: LspRequest, state: &'state TState) -> Self {
+    pub(crate) fn new(incoming: LspRequest, state: &'state TState) -> Self {
         LSPRequestDispatch {
             client: incoming.client,
             request: incoming.request,
@@ -30,7 +30,7 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
     /// Calls `handler` and returns `Break` when the request's method is
     /// `TRequest::METHOD`, and returns `Continue` otherwise. A chain of
     /// `on_request_sync(...)?` calls therefore runs the first matching handler.
-    pub fn on_request_sync<TRequest: Request>(
+    pub(crate) fn on_request_sync<TRequest: Request>(
         self,
         handler: impl FnOnce(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>,
     ) -> ControlFlow<ResponseBody, Self> {
@@ -44,7 +44,7 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
         )
     }
 
-    pub fn request(self) -> lsp_server::Request {
+    pub(crate) fn request(self) -> lsp_server::Request {
         self.request
     }
 }

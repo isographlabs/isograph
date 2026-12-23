@@ -44,7 +44,7 @@ pub(crate) enum SendError {
 }
 
 #[expect(clippy::print_stderr)]
-pub fn run(args: &SendArgs) -> ExitCode {
+pub(crate) fn run(args: &SendArgs) -> ExitCode {
     let result = run_inner(args);
     let _ = fs::remove_file(args.file.reference());
     match result {

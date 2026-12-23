@@ -4,7 +4,7 @@ use crate::ConfigFlag;
 use crate::discover;
 
 #[expect(clippy::print_stdout, clippy::print_stderr)]
-pub fn run(id: &ConfigFlag) -> ExitCode {
+pub(crate) fn run(id: &ConfigFlag) -> ExitCode {
     match discover::config_path(id.config.as_deref()) {
         Ok(path) => {
             println!("{}", path.display());
