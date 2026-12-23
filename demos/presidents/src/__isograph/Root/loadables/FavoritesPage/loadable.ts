@@ -4,7 +4,7 @@ import type { Root__FavoritesPage__output_type } from '../../../Root/fields/Favo
 import type { Root__FavoritesPage__parameters } from '../../../Root/fields/FavoritesPage/parameters_type';
 import executionPlan from './execution_plan';
 
-export default (record: null, ...parameters: Root__FavoritesPage__parameters) =>
-  executeLoadable(executionPlan(), parameters, record) as ItemCleanupPair<
+export default (...parameters: Root__FavoritesPage__parameters) =>
+  executeLoadable(executionPlan(), parameters, null) as ItemCleanupPair<
     Root__FavoritesPage__output_type
   >;

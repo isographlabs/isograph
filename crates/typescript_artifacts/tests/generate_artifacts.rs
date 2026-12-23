@@ -697,7 +697,7 @@ fn a_loadable_passes_an_empty_list_of_variables() {
     )]);
     let loadable = text_at(artifacts.as_slice(), "Root/loadables/a/loadable.ts");
     assert!(
-        without_whitespace(loadable).contains("executeLoadable(executionPlan(),[],record)"),
+        without_whitespace(loadable).contains("()=>executeLoadable(executionPlan(),[],null)"),
         "{loadable}"
     );
 }
@@ -782,7 +782,7 @@ fn negative_zero_is_printed_as_negative_zero() {
 }
 
 #[test]
-fn a_loadable_of_a_field_with_arguments_takes_them_after_the_record() {
+fn a_loadable_takes_the_arguments_of_its_field() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -794,7 +794,7 @@ fn a_loadable_of_a_field_with_arguments_takes_them_after_the_record() {
     let loadable = text_at(artifacts.as_slice(), "Root/loadables/a/loadable.ts");
     assert!(
         without_whitespace(loadable).contains(
-            "(record:null,...parameters:Root__a__parameters)=>executeLoadable(executionPlan(),parameters,record)"
+            "(...parameters:Root__a__parameters)=>executeLoadable(executionPlan(),parameters,null)"
         ),
         "{loadable}"
     );
@@ -838,6 +838,22 @@ fn the_folder_of_a_generic_loadable_has_its_type_arguments() {
     );
     assert!(
         without_whitespace(loadable).contains("$any__pair__parameters<null,Option<number>,string>")
+    );
+}
+
+#[test]
+fn a_loadable_of_a_field_on_every_type_has_the_type_argument_null() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const describe = iso(`field<T> T.describe`)(read);
+            iso(`loadable Root.describe`);
+        ",
+    )]);
+    let loadable = text_at(artifacts.as_slice(), "Root/loadables/describe/loadable.ts");
+    assert!(
+        loadable.contains("$any__describe__output_type<null>"),
+        "{loadable}"
     );
 }
 

@@ -86,14 +86,14 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
   test('a called loadable stays a call of the import', async () => {
     const { code } = await transformWithPlugin(
-      'export const a = iso(`loadable Root.HomeRoute`)(record);',
+      'export const a = iso(`loadable Root.HomeRoute`)(id);',
       { root_dir: rootDir, config: {} },
     );
 
     expect(code).toBe(
       [
         'import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
-        'export const a = _Root__HomeRoute(record);',
+        'export const a = _Root__HomeRoute(id);',
         '',
       ].join('\n'),
     );

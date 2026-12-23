@@ -3,7 +3,7 @@ export const ticker = iso(`
   "The price changes once per second."
 `)(subscribe);
 export const price = iso(`field Root.price @disposable { ticker }`)(render);
-iso(`loadable Root.price`)(null);
+iso(`loadable Root.price`)();
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":31}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":57}}}

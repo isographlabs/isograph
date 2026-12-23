@@ -4,7 +4,7 @@ import type { Root__GalleryPage__output_type } from '../../../Root/fields/Galler
 import type { Root__GalleryPage__parameters } from '../../../Root/fields/GalleryPage/parameters_type';
 import executionPlan from './execution_plan';
 
-export default (record: null, ...parameters: Root__GalleryPage__parameters) =>
-  executeLoadable(executionPlan(), parameters, record) as ItemCleanupPair<
+export default (...parameters: Root__GalleryPage__parameters) =>
+  executeLoadable(executionPlan(), parameters, null) as ItemCleanupPair<
     Root__GalleryPage__output_type
   >;

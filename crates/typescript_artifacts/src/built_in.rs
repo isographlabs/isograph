@@ -2,6 +2,8 @@ use intern::Lookup;
 use iso_types::EntityName;
 use prelude::Postfix;
 
+use crate::module::Expression;
+
 /// A type that TypeScript already has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NativeType {
@@ -12,6 +14,9 @@ pub(crate) enum NativeType {
     Array,
     Null,
 }
+
+/// The value of `Root`, whose type is `NativeType::Null`.
+pub(crate) const ROOT_VALUE: Expression = Expression::Null;
 
 /// `None` when `types.ts` has a generated type for the entity.
 pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {

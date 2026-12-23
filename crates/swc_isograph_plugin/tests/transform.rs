@@ -372,12 +372,12 @@ fn a_called_loadable_in_a_module_stays_a_call_of_the_import() {
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
-        "const a = iso(`loadable Root.HomeRoute`)(record, iso(`loadable Root.Other`));",
+        "const a = iso(`loadable Root.HomeRoute`)(id, iso(`loadable Root.Other`));",
         r#"
 import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";
 import _Root__Other from "../../__isograph/Root/loadables/Other/loadable.ts";
 
-const a = _Root__HomeRoute(record, _Root__Other);
+const a = _Root__HomeRoute(id, _Root__Other);
 "#,
     );
 }
@@ -388,9 +388,9 @@ fn a_called_loadable_in_a_script_stays_a_call_of_the_require() {
         no_output_directory().reference(),
         FILE,
         SourceType::Script,
-        "const a = iso(`loadable Root.HomeRoute`)(record);",
+        "const a = iso(`loadable Root.HomeRoute`)(id);",
         r#"
-const a = require("../../__isograph/Root/loadables/HomeRoute/loadable.ts").default(record);
+const a = require("../../__isograph/Root/loadables/HomeRoute/loadable.ts").default(id);
 "#,
     );
 }

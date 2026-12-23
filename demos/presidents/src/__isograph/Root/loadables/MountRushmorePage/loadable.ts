@@ -3,7 +3,7 @@ import { executeLoadable } from '@isograph/runtime';
 import type { Root__MountRushmorePage__output_type } from '../../../Root/fields/MountRushmorePage/output_type';
 import executionPlan from './execution_plan';
 
-export default (record: null) =>
-  executeLoadable(executionPlan(), [], record) as ItemCleanupPair<
+export default () =>
+  executeLoadable(executionPlan(), [], null) as ItemCleanupPair<
     Root__MountRushmorePage__output_type
   >;

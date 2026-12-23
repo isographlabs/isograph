@@ -1,6 +1,6 @@
 export const label = iso(`field Root.label { preview }`)(read);
 export const preview = iso(`field Root.preview { label }`)(read);
-iso(`loadable Root.label`)(null);
+iso(`loadable Root.label`)();
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":45}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":37},"context":{"includeDeclaration":true}}}

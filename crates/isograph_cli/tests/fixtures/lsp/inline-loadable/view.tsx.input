@@ -2,7 +2,7 @@ export const card = iso(`field Root.card`)(() => <b>card</b>);
 function open() {
   return iso(`
     loadable Root . card
-  `)(null);
+  `)();
 }
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"options":{"tabSize":2,"insertSpaces":true}}}
