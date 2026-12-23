@@ -780,6 +780,20 @@ button {
   --frame-width: min(100%, 8.5rem);
 }
 
+.next-page {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  min-height: 12rem;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.next-page p {
+  margin: 0;
+}
+
 /* Mount Rushmore: a sky, a granite bluff, and four faces in the stone. */
 .mountain {
   position: relative;

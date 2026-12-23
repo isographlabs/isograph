@@ -973,6 +973,14 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/data-layer/entities.iso"),
             ),
             (
+                "/tmp/proj/src/data-layer/connection.iso",
+                include_str!("../../../demos/presidents/src/data-layer/connection.iso"),
+            ),
+            (
+                "/tmp/proj/src/data-layer/connection.ts",
+                include_str!("../../../demos/presidents/src/data-layer/connection.ts"),
+            ),
+            (
                 "/tmp/proj/src/data-layer/fields.ts",
                 include_str!("../../../demos/presidents/src/data-layer/fields.ts"),
             ),
@@ -1025,6 +1033,10 @@ mod generation_tests {
             (
                 "/tmp/proj/src/application/pages/FavoritesPage.tsx",
                 include_str!("../../../demos/presidents/src/application/pages/FavoritesPage.tsx"),
+            ),
+            (
+                "/tmp/proj/src/application/pages/AllTermsPage.tsx",
+                include_str!("../../../demos/presidents/src/application/pages/AllTermsPage.tsx"),
             ),
             (
                 "/tmp/proj/src/application/pages/LineagePage.tsx",

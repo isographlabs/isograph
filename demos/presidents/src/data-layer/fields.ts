@@ -8,8 +8,12 @@ import {
 } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type {
+  Connection,
+  Cursor,
+  Edge,
   Name,
   Option,
+  PageInfo,
   President,
   Term,
   TermNumber,
@@ -18,7 +22,9 @@ import type {
 import { log } from '../log';
 import { favorite } from '../storage';
 import {
+  type FakeConnection,
   type FakePresident,
+  fetchConnection,
   fetchDisposable,
   fetchFunFact,
   fetchPresidents,
@@ -204,6 +210,31 @@ function termFromResponse(body: FakePresident): Term {
   });
 }
 
+function cursorFromResponse(cursor: string | null): Option<Cursor> {
+  return brand<Option<Cursor>>(
+    cursor == null
+      ? { kind: 'Option.None', value: null }
+      : { kind: 'Option.Some', value: brand<Cursor>(cursor) },
+  );
+}
+
+function connectionFromResponse(body: FakeConnection): Connection<Term> {
+  return brand<Connection<Term>>({
+    edges: body.edges.map(({ cursor, node }) =>
+      brand<Edge<Term>>({
+        cursor: brand<Cursor>(cursor),
+        node: termFromResponse(node),
+      }),
+    ),
+    pageInfo: brand<PageInfo>({
+      hasNextPage: body.pageInfo.hasNextPage,
+      hasPreviousPage: body.pageInfo.hasPreviousPage,
+      startCursor: cursorFromResponse(body.pageInfo.startCursor),
+      endCursor: cursorFromResponse(body.pageInfo.endCursor),
+    }),
+  });
+}
+
 function fetchPresident(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<Option<Term>>> {
@@ -232,6 +263,25 @@ export const terms = iso(`
     promisedRecords(
       mapPromiseWrapper(wrapper, (rows) => rows.map(termFromResponse)),
     ),
+    function cleanup() {
+      log('destroying', subject);
+      cancel();
+    },
+  ];
+});
+
+export const allTerms = iso(`
+  field Root.allTerms(
+    first: PageSize
+    after: Option<Cursor>
+  ) to Connection<Term> @disposable
+  "The terms after the cursor. None starts with Washington."
+`)(({ parameters: [first, after] }) => {
+  const subject = `Root.allTerms(${first}, ${after.value})`;
+  log('constructing', subject);
+  const [wrapper, cancel] = fetchConnection(first, after.value);
+  return [
+    promisedRecord(mapPromiseWrapper(wrapper, connectionFromResponse)),
     function cleanup() {
       log('destroying', subject);
       cancel();

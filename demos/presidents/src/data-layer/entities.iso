@@ -7,6 +7,9 @@ struct Name(String)
 struct TermNumber(Number)
 "Cleveland served as both the 22nd and the 24th president."
 
+struct PageSize(Number)
+"The largest number of terms that one request returns."
+
 struct Year(Number)
 "A calendar year, such as 1789."
 

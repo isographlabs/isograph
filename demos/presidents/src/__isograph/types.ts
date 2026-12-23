@@ -5,6 +5,15 @@ export type Assassination = {
 } & {
   readonly [nominal]: readonly ['Assassination'];
 };
+export type Connection<T> = {
+  readonly edges: ReadonlyArray<Edge<T>>;
+  readonly pageInfo: PageInfo;
+} & {
+  readonly [nominal]: readonly ['Connection', (value: T) => T];
+};
+export type Cursor = string & {
+  readonly [nominal]: readonly ['Cursor'];
+};
 export type Death = {
   readonly date: string;
   readonly reason: DeathReason;
@@ -18,6 +27,12 @@ export type DeathReason = {
 } | {
   readonly kind: 'DeathReason.Medical';
   readonly value: Medical;
+};
+export type Edge<$T> = {
+  readonly cursor: Cursor;
+  readonly node: $T;
+} & {
+  readonly [nominal]: readonly ['Edge', (value: $T) => $T];
 };
 export type Medical = {
   readonly reason: string;
@@ -38,17 +53,28 @@ export type Never = {
   readonly kind: 'Never';
   readonly value: never;
 };
-export type Option<T> =
+export type Option<$2$T> =
   & ({
     readonly kind: 'Option.None';
     readonly value: null;
   } | {
     readonly kind: 'Option.Some';
-    readonly value: T;
+    readonly value: $2$T;
   })
   & {
-    readonly [nominal]: readonly ['Option', (value: T) => T];
+    readonly [nominal]: readonly ['Option', (value: $2$T) => $2$T];
   };
+export type PageInfo = {
+  readonly endCursor: Option<Cursor>;
+  readonly hasNextPage: boolean;
+  readonly hasPreviousPage: boolean;
+  readonly startCursor: Option<Cursor>;
+} & {
+  readonly [nominal]: readonly ['PageInfo'];
+};
+export type PageSize = number & {
+  readonly [nominal]: readonly ['PageSize'];
+};
 export type President = {
   readonly id: PresidentId;
   readonly name: Name;
@@ -66,16 +92,20 @@ export type Resignation = {
 } & {
   readonly [nominal]: readonly ['Resignation'];
 };
-export type Result<$T, E> =
+export type Result<$3$T, E> =
   & ({
     readonly kind: 'Result.Err';
     readonly value: E;
   } | {
     readonly kind: 'Result.Ok';
-    readonly value: $T;
+    readonly value: $3$T;
   })
   & {
-    readonly [nominal]: readonly ['Result', (value: $T) => $T, (value: E) => E];
+    readonly [nominal]: readonly [
+      'Result',
+      (value: $3$T) => $3$T,
+      (value: E) => E,
+    ];
   };
 export type Term = {
   readonly end: Year;

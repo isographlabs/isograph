@@ -1,0 +1,25 @@
+struct Connection<T>
+"One page of a list, as the Relay connection specification defines it."
+{
+  edges: Array<Edge<T>>
+  pageInfo: PageInfo
+}
+
+struct Edge<T>
+"One item of a page and the cursor of its position in the list."
+{
+  cursor: Cursor
+  node: T
+}
+
+struct Cursor(String)
+"Only the endpoint knows what the text means."
+
+struct PageInfo
+"Whether the list continues in each direction, and from which cursors."
+{
+  hasNextPage: Boolean
+  hasPreviousPage: Boolean
+  startCursor: Option<Cursor>
+  endCursor: Option<Cursor>
+}

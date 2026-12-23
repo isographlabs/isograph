@@ -658,6 +658,51 @@ const funFacts: ReadonlyMap<string, string> = new Map([
   ['Richard Nixon', 'Richard Nixon was the first president to visit Israel.'],
 ]);
 
+type FakeEdge = { readonly cursor: string; readonly node: FakePresident };
+
+export type FakeConnection = {
+  readonly edges: ReadonlyArray<FakeEdge>;
+  readonly pageInfo: {
+    readonly hasNextPage: boolean;
+    readonly hasPreviousPage: boolean;
+    readonly startCursor: string | null;
+    readonly endCursor: string | null;
+  };
+};
+
+const cursorOf = ({ number }: FakePresident): string => btoa(`term:${number}`);
+
+/**
+ * `first` and `after` are those of
+ * https://relay.dev/graphql/connections.htm.
+ */
+export function fetchConnection(first: number, after: string | null) {
+  const query = new URLSearchParams({
+    ...(after == null ? {} : { after }),
+    first: String(first),
+  });
+  return request(`/presidents?${query}`, (): FakeConnection => {
+    // One later page in ten fails so that the demo shows Retry.
+    if (after != null && Math.random() < 0.1) {
+      throw new Error('The page request failed.');
+    }
+    const start =
+      presidents.findIndex((president) => cursorOf(president) === after) + 1;
+    const edges = presidents
+      .slice(start, start + first)
+      .map((node) => ({ cursor: cursorOf(node), node }));
+    return {
+      edges,
+      pageInfo: {
+        hasNextPage: start + first < presidents.length,
+        hasPreviousPage: start > 0,
+        startCursor: edges.at(0)?.cursor ?? null,
+        endCursor: edges.at(-1)?.cursor ?? null,
+      },
+    };
+  });
+}
+
 /** The wrapper of a cancelled request never settles. */
 function request<T>(
   url: string,

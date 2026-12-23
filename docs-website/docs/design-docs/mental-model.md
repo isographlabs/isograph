@@ -137,7 +137,7 @@ const self = {
 };
 ```
 
-`swap` writes the newly constructed fields into the cell that readers hold and disposes the previous ones. A field on the record that reads `self.refetch` gives any component on that record a refetch function. Pagination is the same pattern: the field calls `constructRecord` again for each new record and appends to a cell.
+`swap` writes the newly constructed fields into the cell that readers hold and disposes the previous ones. A field on the record that reads `self.refetch` gives any component on that record a refetch function.
 
 ### Executing a plan on a server
 
