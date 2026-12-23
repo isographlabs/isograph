@@ -39,13 +39,24 @@ pico: `docs-website/docs/design-docs/pico.md`. Read it before working on sources
 - For a single key, use `db.try_get(T::id_for_key(&key))`. It records a dependency even on a missing key. In `file_contents`, look up the client’s `EditorBuffer` before the `DiskFile`.
 - For iteration, read `tracked()` so insertions and removals invalidate the memo. Never iterate `untracked()`. A `#[tracked]` field generates getters such as `get_disk_file_map()` and `get_disk_file_map_mut()`. Writes in `handle` use `tracked()` on the mutable view.
 
-## Review before a PR is ready
+## Order of work
 
-For features, parser, type system and code generation changes, an independent subagent reviews the exact commit before owner review. Repeat review after any commit change. Simple renames, mechanical sweeps and one-line fixes are exempt.
+The owner should never wait for work that is built.
 
-- Check the PR’s scope and code against the refactor doc, both AGENTS files and `~/code/pico/plan-iso/i2/review-standards.md`. Fix findings before reporting readiness.
+- Open a PR and send its link as soon as its tests pass locally. If it needs another open PR, that branch is its base. Independent review and CI run while the owner reads. Only landing waits for them.
+- Approved work never waits for another design doc or a planned refactor. The later work adapts to it.
+- Work on every approved design at the same time, in one worktree each. A design doc still needs the owner’s approval before anything is built.
+- The stack that the owner is reviewing or has asked for lands first. A stack that conflicts with it waits.
+- When the owner describes an API, the brief for the author quotes the message in full, with earlier messages on the same feature. Before the build, send the owner the resulting types and one example, in at most 20 lines, and list each difference from the owner’s words.
+- A PR waits for the Windows jobs only when it changes the daemon, processes, paths or the config loader. The run on i2 covers Windows for the others.
+
+## Review of a PR
+
+For features, parser, type system and code generation changes, an independent subagent reviews the exact commit before it lands. A second review covers only changes of behavior, and not comments, descriptions, tests or clean rebases. Simple renames, mechanical sweeps and one-line fixes are exempt.
+
+- Check the PR’s scope and code against the refactor doc, both AGENTS files and `~/code/pico/plan-iso/i2/review-standards.md`. Fix findings before landing, and send the owner the difference if the PR was already sent.
 - For every change, identify its consumer, justify the shape against simpler alternatives and cite the upstream or i2 pattern at `path:line`. Report conflicts with the mental model even when the PR follows the refactor doc.
-- A PR that breaks a rule of "Validate on demand" or of `pico.md` is not ready, even when the code around it breaks the same rule. A fix that adds one more check for a broken part is a sign that a function asks for the wrong thing. Report that cause.
+- A PR that breaks a rule of "Validate on demand" or of `pico.md` does not land, even when the code around it breaks the same rule. A fix that adds one more check for a broken part is a sign that a function asks for the wrong thing. Report that cause.
 - A Clippy lint with only uncontroversial fixes merges after green CI. Bring design decisions to the owner.
 - A PR that only removes something that nothing uses, such as a dependency or a derive, merges after green CI without the owner’s approval.
 
