@@ -1772,3 +1772,137 @@ export default ran ? {} : { source_files: [] };"#,
             .to_option()
     });
 }
+
+/// Returns a project whose daemon is not running.
+fn new_model_project(model: &str) -> Daemon {
+    let daemon = new_project();
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":["*.iso"],"output_directory":"."}"#,
+    );
+    write_project_file(daemon.reference(), "model.iso", model);
+    daemon
+}
+
+fn read_project_file(daemon: &Daemon, relative: &str) -> String {
+    std::fs::read_to_string(daemon.0.path().join(relative)).expect("the file exists")
+}
+
+fn compile(daemon: &Daemon) -> Output {
+    daemon.isograph(["compile"].reference())
+}
+
+fn assert_compiles(daemon: &Daemon) {
+    let output = compile(daemon);
+    assert!(output.status.success(), "{}", stderr(output.reference()));
+}
+
+#[test]
+fn compile_starts_the_daemon_and_leaves_it_running() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    assert!(read_project_file(daemon.reference(), "__isograph/types.ts").contains("UserId"));
+    let status = daemon.isograph(["status"].reference());
+    assert!(stdout(status.reference()).contains("is running"));
+}
+
+#[test]
+fn compile_includes_edits_that_the_watcher_has_not_reported() {
+    let daemon = new_model_project("struct UserId(String)");
+    write_project_file(daemon.reference(), "other.iso", "struct OtherId(String)");
+    assert_compiles(daemon.reference());
+
+    write_project_file(daemon.reference(), "model.iso", "struct NewId(String)");
+    std::fs::remove_file(daemon.0.path().join("other.iso")).expect("the test wrote other.iso");
+    write_project_file(daemon.reference(), "__isograph/stale.ts", "stale");
+    std::fs::remove_file(daemon.0.path().join("__isograph/iso.ts")).expect("compile wrote iso.ts");
+    assert_compiles(daemon.reference());
+
+    let types = read_project_file(daemon.reference(), "__isograph/types.ts");
+    assert!(types.contains("NewId"), "{types}");
+    assert!(!types.contains("UserId"), "{types}");
+    assert!(!types.contains("OtherId"), "{types}");
+    assert!(!daemon.0.path().join("__isograph/stale.ts").exists());
+    read_project_file(daemon.reference(), "__isograph/iso.ts");
+}
+
+#[test]
+fn compile_uses_the_config_on_disk() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":["*.iso"],"output_directory":"generated"}"#,
+    );
+    assert_compiles(daemon.reference());
+    read_project_file(daemon.reference(), "generated/__isograph/types.ts");
+}
+
+#[test]
+fn compile_prints_an_invalid_config_and_keeps_the_artifacts() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    write_project_file(daemon.reference(), "isograph.config.json", "{}");
+    let output = compile(daemon.reference());
+    assert_eq!(output.status.code(), 1.wrap_some());
+    let errors = stdout(output.reference());
+    assert!(errors.contains("missing field `source_files`"), "{errors}");
+    assert!(read_project_file(daemon.reference(), "__isograph/types.ts").contains("UserId"));
+}
+
+#[test]
+fn compile_prints_source_errors_and_writes_nothing() {
+    let daemon = new_model_project("struct Card { id: Missing }");
+    let output = compile(daemon.reference());
+    assert_eq!(output.status.code(), 1.wrap_some());
+    let errors = stdout(output.reference());
+    assert!(errors.contains("model.iso:1:19"), "{errors}");
+    assert!(!daemon.0.path().join("__isograph").exists());
+}
+
+#[test]
+fn compile_fails_on_an_unreadable_source_and_keeps_the_artifacts() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    std::fs::write(daemon.0.path().join("model.iso"), [0xff]).expect("the test owns the project");
+    let output = compile(daemon.reference());
+    assert_eq!(output.status.code(), 2.wrap_some());
+    assert!(stderr(output.reference()).contains("model.iso"));
+    assert!(read_project_file(daemon.reference(), "__isograph/types.ts").contains("UserId"));
+}
+
+#[cfg(unix)]
+#[test]
+fn compile_fails_when_it_cannot_write_the_artifacts() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let daemon = new_model_project("struct UserId(String)");
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":["*.iso"],"output_directory":"generated"}"#,
+    );
+    let generated = daemon.0.path().join("generated");
+    std::fs::create_dir(generated.reference()).expect("the test owns the project");
+    std::fs::set_permissions(generated, std::fs::Permissions::from_mode(0o555))
+        .expect("the test owns the project");
+    let output = compile(daemon.reference());
+    assert_eq!(output.status.code(), 2.wrap_some());
+    assert!(stderr(output.reference()).contains("__isograph"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn compile_reports_a_source_path_that_is_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let daemon = new_model_project("");
+    let path = std::ffi::OsStr::from_bytes(b"invalid-\xff.iso");
+    std::fs::write(daemon.0.path().join(path), "struct Id(String)")
+        .expect("the test owns the project");
+    let output = compile(daemon.reference());
+    assert_eq!(output.status.code(), 2.wrap_some());
+    assert!(stderr(output.reference()).contains("the path is not UTF-8"));
+}

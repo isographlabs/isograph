@@ -108,6 +108,21 @@ pub(crate) enum WriteArtifactsError {
     Remove(PathError),
 }
 
+/// Makes the folder hold exactly `files`.
+pub(crate) fn replace_artifacts(
+    folder: &ArtifactFolder,
+    files: &[(ArtifactPath, String)],
+) -> Result<(), WriteArtifactsError> {
+    let mut on_disk = match read_artifact_folder(folder) {
+        ArtifactFolderRead::Files(files) => files,
+        ArtifactFolderRead::Deleted => ArtifactFiles::default(),
+    };
+    match on_disk.replace(files.iter().collect::<Vec<_>>().as_slice()) {
+        Some(changes) => write_artifacts(folder, changes),
+        None => ().wrap_ok(),
+    }
+}
+
 /// Every path that this function writes or removes is `folder` joined with the
 /// segments of an `ArtifactPath`.
 pub(crate) fn write_artifacts(
@@ -176,7 +191,7 @@ mod tests {
     use isograph_compiler::ArtifactPath;
     use prelude::Postfix;
 
-    use super::{read_artifact_folder, write_artifacts};
+    use super::{read_artifact_folder, replace_artifacts, write_artifacts};
     use crate::effect::ArtifactChanges;
     use crate::state::{ArtifactFiles, ArtifactFolder, ArtifactFolderRead};
 
@@ -326,6 +341,20 @@ mod tests {
         assert_eq!(read_artifact_folder(&folder), ArtifactFolderRead::Deleted);
         assert!(!folder.0.is_symlink());
         assert!(dir.path().join("src/important/notes.ts").exists());
+    }
+
+    #[test]
+    fn replacing_the_artifacts_deletes_every_other_file() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(dir.path(), "src/__isograph/Old/stale.ts", "stale");
+        let files = (path("iso.ts"), "iso".to_owned()).wrap_vec();
+        replace_artifacts(folder.reference(), files.as_slice())
+            .expect("the test folder is writable");
+        assert_eq!(
+            read_artifact_folder(&folder),
+            ArtifactFolderRead::Files(ArtifactFiles(files.into_iter().collect()))
+        );
     }
 
     #[test]

@@ -15,7 +15,7 @@ use prelude::Postfix;
 use crate::effect::{IsographEffect, ReadArtifactFilesEffect, no_effects};
 use crate::event::{
     ArtifactFilesReadEvent, ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent,
-    InternalEvent, IsographEvent, LiveSessions, Presence,
+    InternalEvent, IsographEvent, LiveSessions, Presence, ProjectReadEvent,
 };
 use crate::timer::TimerPayload;
 
@@ -164,6 +164,10 @@ pub fn handle<TProfile: CompilationProfile>(
         IsographEvent::Internal(internal) => handle_internal_event(state, internal),
         IsographEvent::DiskScan(scan) => handle_disk_scan(state, scan),
         IsographEvent::ConfigChanged(change) => handle_config_changed(state, change),
+        IsographEvent::ProjectRead(read) => handle_project_read(state, read),
+        IsographEvent::ArtifactsReplaced(replaced) => {
+            crate::compile::finish_compile_request(state, replaced)
+        }
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
     }
@@ -243,6 +247,11 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
         let body = crate::compile::watch_errors(state, after.client(), incoming.request.params);
         return send_lsp_response(&mut state.live_sessions, after, body);
     }
+    if incoming.request.method
+        == <crate::compile::CompileRequest as lsp_types::request::Request>::METHOD
+    {
+        return crate::compile::start_compile_request(state, after, incoming.request.params);
+    }
     let get_response = || {
         let request = crate::lsp_request_dispatch::LSPRequestDispatch::new(incoming, &state.db)
             .on_request_sync::<lsp_types::request::SemanticTokensFullRequest>(
@@ -308,7 +317,7 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
     }
 }
 
-fn send_lsp_response(
+pub(crate) fn send_lsp_response(
     sessions: &mut crate::event::LiveSessions,
     after: crate::event::AfterCompute,
     body: crate::lsp_request_dispatch::ResponseBody,
@@ -546,6 +555,27 @@ fn handle_config_changed<TProfile: CompilationProfile>(
         .into_iter()
         .chain(schedule_diagnostics_and_compile(state))
         .collect()
+}
+
+fn handle_project_read<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    event: ProjectReadEvent,
+) -> Vec<IsographEffect> {
+    let ProjectReadEvent { request, read } = event;
+    let ConfigChangedEvent { config, scan } = match read {
+        Ok(read) => read,
+        Err(error) => return crate::compile::fail_compile_request(state, request, error),
+    };
+    let previous_folder = state.artifact_folder();
+    state.db.set(config);
+    apply_disk_scan(&mut state.db, scan);
+    let mut effects = crate::diagnostics::arm_diagnostics_debounce(state);
+    effects.extend(crate::compile::compile_for_request(
+        state,
+        request,
+        previous_folder.as_ref(),
+    ));
+    effects
 }
 
 fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
@@ -823,6 +853,7 @@ mod tests {
             &crate::effect::SideEffectToken::mint(),
             effect,
             event_tx.reference(),
+            tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
         let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
         else {
@@ -876,6 +907,7 @@ mod tests {
             &crate::effect::SideEffectToken::mint(),
             effect,
             event_tx.reference(),
+            tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
         let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
         else {
@@ -923,6 +955,7 @@ mod tests {
             &crate::effect::SideEffectToken::mint(),
             effect,
             event_tx.reference(),
+            tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
         let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
         else {
@@ -3209,6 +3242,7 @@ mod tests {
             &crate::effect::SideEffectToken::mint(),
             effect,
             event_tx.reference(),
+            tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
     }
 

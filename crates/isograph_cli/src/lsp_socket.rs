@@ -449,11 +449,16 @@ mod tests {
         tokio::spawn(accept_loop(listener, session_tx));
         tokio::spawn(async move {
             while let Some(event) = session_rx.recv().await {
-                if !matches!(
-                    event,
-                    IsographEvent::Lsp(crate::event::LspEvent::Request(_))
-                ) {
-                    let _ = test_tx.send(event.clone());
+                let for_the_test = match event.reference() {
+                    IsographEvent::Lsp(crate::event::LspEvent::Request(_)) => None,
+                    IsographEvent::Lsp(lsp) => lsp.clone().to::<IsographEvent>().wrap_some(),
+                    IsographEvent::ClientConnection(client) => {
+                        client.clone().to::<IsographEvent>().wrap_some()
+                    }
+                    _ => panic!("a session posts only these events"),
+                };
+                if let Some(event) = for_the_test {
+                    let _ = test_tx.send(event);
                 }
                 let _ = loop_tx.send(event);
             }
@@ -471,7 +476,7 @@ mod tests {
             runtime.block_on(async {
                 tokio::select! {
                     () = run_event_loop(state, loop_rx, effect_tx) => {}
-                    () = run_effect_loop(effect_rx, effect_event_tx) => {}
+                    () = run_effect_loop(effect_rx, effect_event_tx, unbounded_channel().0) => {}
                 }
             });
         });

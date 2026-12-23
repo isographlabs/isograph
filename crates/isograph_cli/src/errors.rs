@@ -1,5 +1,6 @@
 use std::io::{self, BufRead, BufReader, Write};
-use std::path::Path;
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use lsp_types::notification::Notification;
@@ -8,8 +9,8 @@ use prelude::Postfix;
 
 use crate::ConfigFlag;
 use crate::compile::{
-    CompilerErrorReport, ErrorLocation, ErrorsChangedNotification, IsographErrorsRequest,
-    WatchErrorsRequest,
+    CompileRequest, CompilerErrorReport, ErrorLocation, ErrorsChangedNotification,
+    IsographErrorsRequest, WatchErrorsRequest,
 };
 use crate::excerpt::Excerpt;
 use crate::lsp_client::{self, LspClientError, LspError};
@@ -42,30 +43,65 @@ enum ErrorsCommandError {
     Print(#[from] io::Error),
 }
 
-#[expect(clippy::print_stderr)]
 pub(crate) fn run(args: &ErrorsArgs) -> ExitCode {
-    run_inner(args).unwrap_or_else(|error| {
+    exit_code(run_inner(args))
+}
+
+pub(crate) fn compile(id: &ConfigFlag) -> ExitCode {
+    exit_code(compile_inner(id))
+}
+
+#[expect(clippy::print_stderr)]
+fn exit_code(result: Result<ExitCode, ErrorsCommandError>) -> ExitCode {
+    result.unwrap_or_else(|error| {
         eprintln!("{error}");
         ExitCode::from(2)
     })
 }
 
 fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
-    let cwd = std::env::current_dir()
-        .and_then(dunce::canonicalize)
-        .map_err(ErrorsCommandError::CurrentDir)?;
-    let (mut writer, stream) = lsp_client::connect(
-        lsp_client::current_exe()?.as_path(),
-        args.id.config.as_deref(),
-    )?;
-    let mut reader = BufReader::new(stream);
-    lsp_client::initialize(&mut writer, &mut reader)?;
-
+    let cwd = current_dir()?;
     let method = if args.watch {
         WatchErrorsRequest::METHOD
     } else {
         IsographErrorsRequest::METHOD
     };
+    let (mut reader, reports) = request_reports(args.id.reference(), method)?;
+    print_reports(reports.as_slice(), cwd.as_path())?;
+    if args.watch {
+        drop(reports);
+        loop {
+            let reports = read_errors_changed(&mut reader)?;
+            writeln!(io::stdout())?;
+            print_reports(reports.as_slice(), cwd.as_path())?;
+        }
+    }
+    reports_exit_code(reports.as_slice()).wrap_ok()
+}
+
+fn compile_inner(id: &ConfigFlag) -> Result<ExitCode, ErrorsCommandError> {
+    let cwd = current_dir()?;
+    let (_, reports) = request_reports(id, CompileRequest::METHOD)?;
+    print_reports(reports.as_slice(), cwd.as_path())?;
+    reports_exit_code(reports.as_slice()).wrap_ok()
+}
+
+fn current_dir() -> Result<PathBuf, ErrorsCommandError> {
+    std::env::current_dir()
+        .and_then(dunce::canonicalize)
+        .map_err(ErrorsCommandError::CurrentDir)
+}
+
+/// Starts the daemon if needed, and returns the open connection with the
+/// daemon's answer to `method`.
+fn request_reports(
+    id: &ConfigFlag,
+    method: &'static str,
+) -> Result<(BufReader<TcpStream>, Vec<CompilerErrorReport>), ErrorsCommandError> {
+    let (mut writer, stream) =
+        lsp_client::connect(lsp_client::current_exe()?.as_path(), id.config.as_deref())?;
+    let mut reader = BufReader::new(stream);
+    lsp_client::initialize(&mut writer, &mut reader)?;
     let id = lsp_server::RequestId::from(2);
     lsp_server::Message::Request(lsp_server::Request {
         id: id.clone(),
@@ -76,21 +112,7 @@ fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
     .map_err(LspClientError::Write)?;
     let result = lsp_client::read_response(&mut reader, id.reference())?
         .ok_or(ErrorsCommandError::NoResult(method))?;
-    let reports = serde_json::from_value::<Vec<CompilerErrorReport>>(result)?;
-    print_reports(reports.as_slice(), cwd.as_path())?;
-    if args.watch {
-        drop(reports);
-        loop {
-            let reports = read_errors_changed(&mut reader)?;
-            writeln!(io::stdout())?;
-            print_reports(reports.as_slice(), cwd.as_path())?;
-        }
-    }
-    if reports.is_empty() {
-        ExitCode::SUCCESS.wrap_ok()
-    } else {
-        ExitCode::FAILURE.wrap_ok()
-    }
+    (reader, serde_json::from_value(result)?).wrap_ok()
 }
 
 fn read_errors_changed(
@@ -105,6 +127,14 @@ fn read_errors_changed(
         {
             return serde_json::from_value(notification.params).map_err(ErrorsCommandError::Decode);
         }
+    }
+}
+
+fn reports_exit_code(reports: &[CompilerErrorReport]) -> ExitCode {
+    if reports.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 

@@ -42,6 +42,9 @@ pub enum IsographEffect {
     /// Reads the generated files in the folder, or deletes the folder if it
     /// holds anything else.
     ReadArtifactFiles(ReadArtifactFilesEffect),
+    /// Reads the config and the source files for a compile request.
+    ReadProject(crate::event::AfterCompute),
+    ReplaceArtifacts(ReplaceArtifactsEffect),
 }
 
 #[derive(Debug)]
@@ -49,6 +52,17 @@ pub struct ReadArtifactFilesEffect {
     pub folder: crate::state::ArtifactFolder,
     /// The writes that come before the read.
     pub write_count: crate::state::ArtifactWriteCount,
+}
+
+/// Makes the folder hold exactly `files`, whatever it holds now.
+#[derive(Debug)]
+pub struct ReplaceArtifactsEffect {
+    /// Includes this write.
+    pub write_count: crate::state::ArtifactWriteCount,
+    pub folder: crate::state::ArtifactFolder,
+    pub files: Vec<(isograph_compiler::ArtifactPath, String)>,
+    /// The compile request that waits for the files.
+    pub request: crate::event::AfterCompute,
 }
 
 #[derive(Debug)]

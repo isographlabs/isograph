@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -14,10 +15,15 @@ use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
 use crate::effect::{
-    ArtifactChanges, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects,
+    ArtifactChanges, IsographEffect, PublishDiagnosticsEffect, ReplaceArtifactsEffect,
+    WriteArtifactsEffect, no_effects,
 };
+use crate::event::{AfterCompute, ArtifactsReplacedEvent};
 use crate::excerpt::Excerpt;
-use crate::state::{ArtifactFiles, IsographState};
+use crate::lsp_request_dispatch::{
+    ResponseBody, request_params, response_value, runtime_error_body,
+};
+use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, send_lsp_response};
 use crate::timer::TimerPayload;
 
 pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -52,6 +58,17 @@ pub(crate) fn errors_response<TProfile: CompilationProfile>(
     project_errors(input).map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))
 }
 
+/// Compiles the files that are on disk when the request arrives, and responds
+/// once the artifacts are written. The artifacts are current only when the
+/// response has no reports.
+pub(crate) enum CompileRequest {}
+
+impl lsp_types::request::Request for CompileRequest {
+    type Params = ();
+    type Result = Vec<CompilerErrorReport>;
+    const METHOD: &'static str = "isograph/compile";
+}
+
 pub(crate) enum WatchErrorsRequest {}
 
 impl lsp_types::request::Request for WatchErrorsRequest {
@@ -71,9 +88,7 @@ pub(crate) fn watch_errors<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     client: ClientId,
     params: serde_json::Value,
-) -> crate::lsp_request_dispatch::ResponseBody {
-    use crate::lsp_request_dispatch::{request_params, response_value, runtime_error_body};
-
+) -> ResponseBody {
     request_params::<WatchErrorsRequest>(params)?;
     errors_response(state.compile_input().reference())
         .and_then(|reports| {
@@ -154,16 +169,113 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
             } else {
                 no_effects()
             };
-            effects.extend(
-                state
-                    .live_sessions
-                    .0
-                    .values_mut()
-                    .filter_map(|session| notify_subscriber(session, reports.as_slice())),
-            );
+            effects.extend(notify_subscribers(state, reports.as_slice()));
             effects
         }
     }
+}
+
+fn notify_subscribers<'a, TProfile: CompilationProfile>(
+    state: &'a mut IsographState<TProfile>,
+    reports: &'a [CompilerErrorReport],
+) -> impl Iterator<Item = IsographEffect> + 'a {
+    state
+        .live_sessions
+        .0
+        .values_mut()
+        .filter_map(move |session| notify_subscriber(session, reports))
+}
+
+pub(crate) fn start_compile_request<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    request: AfterCompute,
+    params: serde_json::Value,
+) -> Vec<IsographEffect> {
+    match request_params::<CompileRequest>(params) {
+        Ok(()) => IsographEffect::ReadProject(request).wrap_vec(),
+        Err(error) => send_lsp_response(&mut state.live_sessions, request, error.wrap_err()),
+    }
+}
+
+/// `previous_folder` is the folder that `state.artifact_files` describes.
+pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    request: AfterCompute,
+    previous_folder: Option<&ArtifactFolder>,
+) -> Vec<IsographEffect> {
+    // This compile covers every change that armed the timer.
+    state.compile_debounce = None;
+    let mut effects = Vec::new();
+    match artifacts_for_request(state, &mut effects) {
+        ControlFlow::Continue((folder, files)) => {
+            state.artifact_files = ArtifactFiles(files.iter().cloned().collect());
+            effects.push(IsographEffect::ReplaceArtifacts(ReplaceArtifactsEffect {
+                write_count: state.artifact_write_count.increment(),
+                folder,
+                files,
+                request,
+            }));
+        }
+        ControlFlow::Break(body) => {
+            if state.artifact_folder().as_ref() != previous_folder {
+                effects.extend(state.read_artifact_files());
+            }
+            effects.extend(send_lsp_response(&mut state.live_sessions, request, body));
+        }
+    }
+    effects
+}
+
+/// Returns the response as `Break` if there is nothing to write.
+fn artifacts_for_request<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    effects: &mut Vec<IsographEffect>,
+) -> ControlFlow<ResponseBody, (ArtifactFolder, Vec<(ArtifactPath, String)>)> {
+    let reports = match project_errors(state.compile_input().reference()) {
+        Ok(reports) => reports,
+        Err(error) => return ControlFlow::Break(failed_body(error)),
+    };
+    tracing::info!(errors = reports.len(), "compiled for a request");
+    effects.extend(notify_subscribers(state, reports.as_slice()));
+    if !reports.is_empty() {
+        return ControlFlow::Break(reports_body(reports));
+    }
+    let Some(folder) = state.artifact_folder() else {
+        return ControlFlow::Break(reports_body(reports));
+    };
+    let client = state.compile_input().client;
+    match TProfile::HostLanguage::generate_artifacts(state.db.reference(), client) {
+        Ok(files) => ControlFlow::Continue((folder, files.into_iter().cloned().collect())),
+        Err(error) => ControlFlow::Break(failed_body(error.message)),
+    }
+}
+
+pub(crate) fn finish_compile_request<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    replaced: ArtifactsReplacedEvent,
+) -> Vec<IsographEffect> {
+    let body = match replaced.result {
+        Ok(()) => reports_body(Vec::new()),
+        Err(error) => failed_body(error),
+    };
+    send_lsp_response(&mut state.live_sessions, replaced.request, body)
+}
+
+pub(crate) fn fail_compile_request<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    request: AfterCompute,
+    error: impl std::fmt::Display,
+) -> Vec<IsographEffect> {
+    send_lsp_response(&mut state.live_sessions, request, failed_body(error))
+}
+
+fn reports_body(reports: Vec<CompilerErrorReport>) -> ResponseBody {
+    response_value::<CompileRequest>(reports.reference())
+        .map_or_else(runtime_error_body, serde_json::Value::wrap_ok)
+}
+
+fn failed_body(error: impl std::fmt::Display) -> ResponseBody {
+    runtime_error_body(LSPRuntimeError::RequestFailed(error.to_string()))
 }
 
 fn generate_artifacts<TProfile: CompilationProfile>(
@@ -719,21 +831,26 @@ mod tests {
 
 #[cfg(test)]
 mod generation_tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
 
+    use intern::string_key::Intern;
     use isograph_compiler::{ArtifactPath, CompilationProfile};
+    use lsp_server::Message;
     use prelude::Postfix;
 
     use crate::effect::{ArtifactChanges, IsographEffect};
     use crate::event::{
-        ArtifactFilesReadEvent, DiskChanged, DiskFileChanged, InternalEvent, Presence,
+        ArtifactFilesReadEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
+        ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
+        LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
     use crate::state::{
         ArtifactFiles, ArtifactFolder, ArtifactFolderRead, ArtifactWriteCount, IsographState,
         handle,
     };
     use crate::test_profile::TestProfile;
+    use crate::write_artifacts::{PathError, WriteArtifactsError};
 
     const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`loadable HomeRoute`)\n";
     const BROKEN: &str = "iso(`loadable`)";
@@ -916,6 +1033,138 @@ mod generation_tests {
         );
     }
 
+    /// Sends a compile request, and answers its disk read with one source file.
+    fn request_compile(
+        state: &mut IsographState<TestProfile>,
+        output_directory: &str,
+        text: &str,
+    ) -> (Vec<IsographEffect>, crossbeam::channel::Receiver<Message>) {
+        let (sender, messages) = crossbeam::channel::unbounded();
+        let (assign, _assigned) = crossbeam::channel::bounded(1);
+        let session = LiveSession {
+            sender,
+            capabilities: lsp_types::ClientCapabilities::default(),
+            errors_subscription: None,
+            published_diagnostics: Default::default(),
+            outstanding: Default::default(),
+        };
+        let started = handle(
+            state,
+            ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
+        );
+        let [IsographEffect::AssignClientId(assigned)] = started.as_slice() else {
+            panic!("Started returns AssignClientId");
+        };
+        let request = LspRequest {
+            client: assigned.client,
+            request: lsp_server::Request {
+                id: 1.to(),
+                method: "isograph/compile".to_owned(),
+                params: serde_json::Value::Null,
+            },
+        };
+        let [IsographEffect::ReadProject(request)] =
+            <[IsographEffect; 1]>::try_from(handle(state, LspEvent::Request(request).to()))
+                .expect("a compile request returns one effect")
+        else {
+            panic!("a compile request reads the project");
+        };
+        let read = ConfigChangedEvent {
+            config: crate::discover::config_for_test(
+                &["src/**"],
+                Path::new(output_directory).wrap_some(),
+            ),
+            scan: DiskScanEvent {
+                complete_subtrees: BTreeSet::from([PathBuf::new()]),
+                files: ("src/Home.ts".intern().to(), text.to_owned().wrap_some()).wrap_vec(),
+            },
+        }
+        .wrap_ok();
+        let effects = handle(state, ProjectReadEvent { request, read }.to());
+        (effects, messages)
+    }
+
+    fn response(
+        effects: Vec<IsographEffect>,
+        messages: &crossbeam::channel::Receiver<Message>,
+    ) -> lsp_server::Response {
+        let Some(IsographEffect::SendLspResponse(respond)) = effects.into_iter().next_back() else {
+            panic!("the last effect is the response");
+        };
+        (respond.send)(crate::effect::SideEffectToken::mint().reference());
+        let Ok(Message::Response(response)) = messages.try_recv() else {
+            panic!("the effect sends one response");
+        };
+        response
+    }
+
+    #[test]
+    fn a_compile_request_is_answered_after_its_artifacts_are_written() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Deleted.ts", BROKEN);
+        assert!(state.compile_debounce.is_some());
+        let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
+        assert!(state.compile_debounce.is_none());
+        let [
+            IsographEffect::Timer(_diagnostics),
+            IsographEffect::ReplaceArtifacts(replace),
+        ] = <[IsographEffect; 2]>::try_from(effects).expect("the read returns two effects")
+        else {
+            panic!("the read arms the diagnostics timer and writes the artifacts");
+        };
+        let replaced = ArtifactsReplacedEvent {
+            request: replace.request,
+            result: ().wrap_ok(),
+        };
+        let response = response(handle(&mut state, replaced.to()), messages.reference());
+        assert_eq!(response.result, serde_json::json!([]).wrap_some());
+    }
+
+    #[test]
+    fn a_failed_write_fails_the_request() {
+        let mut state = state();
+        let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
+        let Some(IsographEffect::ReplaceArtifacts(replace)) = effects.into_iter().next_back()
+        else {
+            panic!("the last effect writes the artifacts");
+        };
+        let error = PathError {
+            path: "/tmp/proj/src/__isograph/iso.ts".to_owned().to(),
+            source: std::io::Error::other("the disk is full"),
+        };
+        let replaced = ArtifactsReplacedEvent {
+            request: replace.request,
+            result: WriteArtifactsError::Write(error).wrap_err(),
+        };
+        let response = response(handle(&mut state, replaced.to()), messages.reference());
+        assert!(response.error.is_some());
+    }
+
+    #[test]
+    fn a_compile_request_with_source_errors_writes_nothing() {
+        let mut state = state();
+        let (effects, messages) = request_compile(&mut state, "src", BROKEN);
+        assert_eq!(effects.len(), 2);
+        let response = response(effects, messages.reference());
+        let reports = response.result.expect("source errors are a result");
+        assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
+    }
+
+    #[test]
+    fn a_compile_request_with_source_errors_reads_a_new_artifact_folder() {
+        let mut state = state();
+        let (effects, _messages) = request_compile(&mut state, "generated", BROKEN);
+        let [
+            IsographEffect::Timer(_diagnostics),
+            IsographEffect::ReadArtifactFiles(read),
+            IsographEffect::SendLspResponse(_),
+        ] = effects.as_slice()
+        else {
+            panic!("the request reads the folder that the new config names");
+        };
+        assert_eq!(read.folder.0, Path::new("/tmp/proj/generated/__isograph"));
+    }
+
     #[test]
     fn a_read_of_the_folder_from_before_the_last_write_is_repeated() {
         let read_after = |write_count: ArtifactWriteCount| {
@@ -959,6 +1208,22 @@ mod generation_tests {
             written_paths(changes(&mut state).reference()),
             ARTIFACT_FILES
         );
+    }
+
+    #[test]
+    fn a_read_of_the_folder_from_before_a_compile_request_is_repeated() {
+        let mut state = state();
+        let read = ArtifactFilesReadEvent {
+            folder: ArtifactFolderRead::Files(ArtifactFiles::default()),
+            write_count: state.artifact_write_count,
+        };
+        request_compile(&mut state, "src", HOME_ROUTE);
+        let effects = handle(&mut state, InternalEvent::ArtifactFilesRead(read).to());
+        assert!(matches!(
+            effects.first(),
+            Some(IsographEffect::ReadArtifactFiles(_))
+        ));
+        assert_ne!(state.artifact_files, ArtifactFiles::default());
     }
 
     #[test]

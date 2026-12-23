@@ -17,7 +17,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, info, warn};
 
 use crate::Filesystem;
-use crate::event::{ConfigChangedEvent, DiskScanEvent};
+use crate::event::{AfterCompute, ConfigChangedEvent, DiskScanEvent};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
@@ -41,23 +41,30 @@ pub enum SourceFileEvent {
     Rescan,
 }
 
+/// Work for the task that reads the disk.
+#[derive(Debug)]
+pub(crate) enum DiskRequest {
+    PathsChanged(Vec<DebouncedEvent>),
+    Compile(AfterCompute),
+}
+
 pub struct Watcher {
     _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
 }
 
-pub fn start_if_watching(
+pub(crate) fn start_if_watching(
     filesystem: Filesystem,
-    watch_tx: UnboundedSender<Vec<DebouncedEvent>>,
+    disk_tx: UnboundedSender<DiskRequest>,
     config_directory: &Path,
 ) -> Result<Option<Watcher>, WatchError> {
     match filesystem {
         Filesystem::Injected => None.wrap_ok(),
-        Filesystem::Watch => start(watch_tx, config_directory).map(Some),
+        Filesystem::Watch => start(disk_tx, config_directory).map(Some),
     }
 }
 
 fn start(
-    watch_tx: UnboundedSender<Vec<DebouncedEvent>>,
+    disk_tx: UnboundedSender<DiskRequest>,
     config_directory: &Path,
 ) -> Result<Watcher, WatchError> {
     let mut debouncer =
@@ -66,7 +73,7 @@ fn start(
             None,
             move |result: DebounceEventResult| match result {
                 Ok(events) => {
-                    let _ = watch_tx.send(events);
+                    let _ = disk_tx.send(DiskRequest::PathsChanged(events));
                 }
                 Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
             },
@@ -100,25 +107,54 @@ pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &Path) -> bool
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     filesystem: Filesystem,
     config_path: &Path,
+    on_unreadable: impl FnMut(UnreadableFileError),
 ) -> (ConfigChangedEvent, DiagnosticResult<ProjectGlobs>) {
     let config = crate::discover::read_config(config_path);
     let globs = crate::discover::config_globs(config.reference());
     let scan = match (filesystem, globs.as_ref()) {
-        (Filesystem::Watch, Ok(globs)) => scan_project::<TProfile>(config_path, globs),
+        (Filesystem::Watch, Ok(globs)) => {
+            scan_project::<TProfile>(config_path, globs, on_unreadable)
+        }
         (Filesystem::Injected, _) | (Filesystem::Watch, Err(_)) => DiskScanEvent::default(),
     };
     (ConfigChangedEvent { config, scan }, globs)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReadProjectError {
+    #[error("{0}")]
+    Read(#[from] UnreadableFileError),
+    #[error("could not finish reading the project: {0}")]
+    Join(#[from] tokio::task::JoinError),
+}
+
+/// Fails when any source file cannot be read. An invalid config is not a
+/// failure.
+pub(crate) fn try_read_project<TProfile: CompilationProfile>(
+    filesystem: Filesystem,
+    config_path: &Path,
+) -> Result<(ConfigChangedEvent, DiagnosticResult<ProjectGlobs>), ReadProjectError> {
+    let mut first_error = None;
+    let project = read_project::<TProfile>(filesystem, config_path, |error| {
+        first_error.get_or_insert(error);
+    });
+    match first_error {
+        Some(error) => ReadProjectError::Read(error).wrap_err(),
+        None => project.wrap_ok(),
+    }
 }
 
 /// Reads every source file of the project.
 fn scan_project<TProfile: CompilationProfile>(
     config_path: &Path,
     globs: &ProjectGlobs,
+    on_unreadable: impl FnMut(UnreadableFileError),
 ) -> DiskScanEvent {
     let scan = scan::<TProfile>(
         config_path,
         globs,
         BTreeMap::from([(PathBuf::new(), SourceFileEvent::Rescan)]),
+        on_unreadable,
     );
     info!(n = scan.files.len(), "scan finished");
     scan
@@ -136,6 +172,7 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
     config_path: &Path,
     globs: &ProjectGlobs,
     changes: BTreeMap<PathBuf, SourceFileEvent>,
+    mut on_unreadable: impl FnMut(UnreadableFileError),
 ) -> DiskScanEvent {
     let config_directory = config_directory(config_path);
     let mut scan = DiskScanEvent::default();
@@ -155,6 +192,7 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
             globs,
             path.reference(),
             action,
+            &mut on_unreadable,
         );
     }
     scan
@@ -348,24 +386,20 @@ fn rescan<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     relative: &Path,
     action: SourceFileEvent,
+    on_unreadable: &mut impl FnMut(UnreadableFileError),
 ) {
     let path = config_directory.join(relative);
     if matches!(action, SourceFileEvent::Rescan) {
         scan.complete_subtrees.insert(relative.to_owned());
     }
     let mut read = |entry: Result<PathBuf, ReadFileError>| {
-        let file = match entry {
-            Ok(file) => file,
-            Err(error) => {
-                warn!(%error, "walk");
-                scan.complete_subtrees.remove(relative);
-                return;
+        let file = entry.and_then(|file| {
+            if file == config_path {
+                return None.wrap_ok();
             }
-        };
-        if file == config_path {
-            return;
-        }
-        match read_source_file::<TProfile>(config_directory, globs, file.reference()) {
+            read_source_file::<TProfile>(config_directory, globs, file.reference())
+        });
+        match file {
             Ok(Some(file)) => {
                 debug!(path = %file.path.display(), bytes = file.text.len(), "disk present");
                 scan.files.push((file.relative, file.text.wrap_some()));
@@ -382,7 +416,7 @@ fn rescan<TProfile: CompilationProfile>(
                 } else if let Some(file) = relative_path(config_directory, error.path.reference()) {
                     scan.files.push((file, None));
                 }
-                warn_unreadable(error);
+                on_unreadable(error);
             }
         }
     };
@@ -427,7 +461,7 @@ fn read_file_error(path: &Path, error: std::io::Error) -> ReadFileError {
     }
 }
 
-fn warn_unreadable(error: UnreadableFileError) {
+pub(crate) fn warn_unreadable(error: UnreadableFileError) {
     warn!(
         error = %error.error,
         path = %error.path.display(),
@@ -461,8 +495,18 @@ pub(crate) fn read_source_file<TProfile: CompilationProfile>(
         return None.wrap_ok();
     }
     if path.to_str().is_none() {
-        warn!(path = %path.display(), "skipping non-UTF8 path");
-        return None.wrap_ok();
+        // `relative_path` returns only UTF-8 paths.
+        let included = path.strip_prefix(config_directory).is_ok_and(|relative| {
+            matches!(
+                globs.should_include_source_file::<TProfile>(relative),
+                IncludeFile::Include
+            )
+        });
+        if !included {
+            return None.wrap_ok();
+        }
+        let error = std::io::Error::new(std::io::ErrorKind::InvalidData, "the path is not UTF-8");
+        return read_file_error(path.reference(), error).wrap_err();
     }
     let Some(relative) = relative_path(config_directory, path.reference()) else {
         return None.wrap_ok();
@@ -508,7 +552,10 @@ mod tests {
     use thiserror::Error;
     use tokio::sync::mpsc::unbounded_channel;
 
-    use super::{SourceFileEvent, categorize_and_filter_events, scan, scan_project, start};
+    use super::{
+        DiskRequest, SourceFileEvent, categorize_and_filter_events, scan, scan_project, start,
+        warn_unreadable,
+    };
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
 
@@ -672,11 +719,16 @@ mod tests {
                 self.config_path.reference(),
                 self.globs.reference(),
                 changes,
+                warn_unreadable,
             )
         }
 
         fn scan_project(&self) -> DiskScanEvent {
-            scan_project::<InHostProfile>(self.config_path.reference(), self.globs.reference())
+            scan_project::<InHostProfile>(
+                self.config_path.reference(),
+                self.globs.reference(),
+                warn_unreadable,
+            )
         }
     }
 
@@ -1201,13 +1253,16 @@ mod tests {
     fn notify_interns_a_file_written_after_start() {
         let mut h = Harness::new(&["src/**/*.in"]);
         std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
-        let (watch_tx, mut watch_rx) = unbounded_channel();
-        let _watcher = start(watch_tx, h.config_directory.reference()).expect("the watcher starts");
+        let (disk_tx, mut disk_rx) = unbounded_channel();
+        let _watcher = start(disk_tx, h.config_directory.reference()).expect("the watcher starts");
         h.write("src/a.in", "a");
         while contents(h.state.reference(), "src/a.in").is_none() {
-            let events = watch_rx
+            let DiskRequest::PathsChanged(events) = disk_rx
                 .blocking_recv()
-                .expect("the watcher holds the sender while it runs");
+                .expect("the watcher holds the sender while it runs")
+            else {
+                panic!("the watcher sends only changed paths");
+            };
             let changes = categorize_and_filter_events(
                 events.as_slice(),
                 h.globs.reference(),

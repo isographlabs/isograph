@@ -3,18 +3,21 @@ use std::path::PathBuf;
 
 use freddie_timer::TimerEffect;
 use isograph_compiler::{CompilationProfile, ProjectGlobs};
-use notify_debouncer_full::DebouncedEvent;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
 use crate::effect::{
-    IsographEffect, PublishDiagnosticsEffect, ReadArtifactFilesEffect, WriteArtifactsEffect,
+    IsographEffect, PublishDiagnosticsEffect, ReadArtifactFilesEffect, ReplaceArtifactsEffect,
+    WriteArtifactsEffect,
 };
-use crate::event::{ArtifactFilesReadEvent, InternalEvent, IsographEvent};
+use crate::event::{
+    ArtifactFilesReadEvent, ArtifactsReplacedEvent, InternalEvent, IsographEvent, ProjectReadEvent,
+};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
+use crate::watch::{DiskRequest, ReadProjectError};
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: PathBuf,
@@ -64,7 +67,7 @@ async fn serve<TProfile: CompilationProfile>(
 ) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
-    let (watch_tx, watch_rx) = unbounded_channel();
+    let (disk_tx, disk_rx) = unbounded_channel::<DiskRequest>();
     let listener = match tokio::net::TcpListener::bind(std::net::SocketAddr::from((
         std::net::Ipv4Addr::LOCALHOST,
         0,
@@ -111,19 +114,24 @@ async fn serve<TProfile: CompilationProfile>(
     }
     tracing::info!(config = %config_path.display(), port, "isograph daemon up");
 
-    let _hold_watch = watch_tx.clone();
-    let _watcher =
-        match crate::watch::start_if_watching(filesystem, watch_tx, config_directory.reference()) {
-            Ok(watcher) => watcher,
-            Err(e) => {
-                tracing::error!(error = %e, "could not start the watcher");
-                let _ = std::fs::remove_file(port_path.reference());
-                return;
-            }
-        };
+    let _watcher = match crate::watch::start_if_watching(
+        filesystem,
+        disk_tx.clone(),
+        config_directory.reference(),
+    ) {
+        Ok(watcher) => watcher,
+        Err(e) => {
+            tracing::error!(error = %e, "could not start the watcher");
+            let _ = std::fs::remove_file(port_path.reference());
+            return;
+        }
+    };
     // The watcher runs before this read, so a later edit is an event.
-    let (change, globs) =
-        crate::watch::read_project::<TProfile>(filesystem, config_path.reference());
+    let (change, globs) = crate::watch::read_project::<TProfile>(
+        filesystem,
+        config_path.reference(),
+        crate::watch::warn_unreadable,
+    );
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind this event.
     let _ = event_tx.send(change.to());
@@ -162,10 +170,11 @@ async fn serve<TProfile: CompilationProfile>(
     let _hold_events = event_tx.clone();
     tokio::select! {
         () = run_event_loop(state, event_rx, effect_tx) => {}
-        () = run_effect_loop(effect_rx, event_tx.clone()) => {}
+        () = run_effect_loop(effect_rx, event_tx.clone(), disk_tx) => {}
         () = crate::lsp_socket::accept_loop(listener, event_tx.clone()) => {}
-        () = run_filesystem_watcher::<TProfile>(
-            watch_rx,
+        () = run_disk_reader::<TProfile>(
+            filesystem,
+            disk_rx,
             event_tx,
             config_path,
             globs.ok(),
@@ -178,18 +187,42 @@ async fn serve<TProfile: CompilationProfile>(
     let _ = std::fs::remove_file(port_path.reference());
 }
 
-async fn run_filesystem_watcher<TProfile: CompilationProfile>(
-    mut watch_rx: UnboundedReceiver<Vec<DebouncedEvent>>,
+async fn run_disk_reader<TProfile: CompilationProfile>(
+    filesystem: Filesystem,
+    mut disk_rx: UnboundedReceiver<DiskRequest>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: PathBuf,
     mut globs: Option<ProjectGlobs>,
 ) {
-    while let Some(events) = watch_rx.recv().await {
+    while let Some(request) = disk_rx.recv().await {
+        let events = match request {
+            DiskRequest::PathsChanged(events) => events,
+            DiskRequest::Compile(request) => {
+                let path = config_path.clone();
+                let read = tokio::task::spawn_blocking(move || {
+                    crate::watch::try_read_project::<TProfile>(filesystem, path.reference())
+                });
+                let read = match read.await {
+                    Ok(Ok((change, new_globs))) => {
+                        globs = new_globs.ok().or(globs);
+                        change.wrap_ok()
+                    }
+                    Ok(Err(error)) => error.wrap_err(),
+                    Err(error) => ReadProjectError::Join(error).wrap_err(),
+                };
+                let _ = event_tx.send(ProjectReadEvent { request, read }.to());
+                continue;
+            }
+        };
         if crate::watch::config_edit(events.as_slice(), config_path.reference()) {
             let path = config_path.clone();
             // Editors get answers while a config script runs.
             let read = tokio::task::spawn_blocking(move || {
-                crate::watch::read_project::<TProfile>(Filesystem::Watch, path.reference())
+                crate::watch::read_project::<TProfile>(
+                    Filesystem::Watch,
+                    path.reference(),
+                    crate::watch::warn_unreadable,
+                )
             });
             match read.await {
                 Ok((change, new_globs)) => {
@@ -212,7 +245,12 @@ async fn run_filesystem_watcher<TProfile: CompilationProfile>(
         ) else {
             continue;
         };
-        let scan = crate::watch::scan::<TProfile>(config_path.reference(), globs, changes);
+        let scan = crate::watch::scan::<TProfile>(
+            config_path.reference(),
+            globs,
+            changes,
+            crate::watch::warn_unreadable,
+        );
         if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
             let _ = event_tx.send(scan.to());
         }
@@ -235,19 +273,28 @@ pub(crate) async fn run_event_loop<TProfile: CompilationProfile>(
 pub(crate) async fn run_effect_loop(
     mut effect_rx: UnboundedReceiver<IsographEffect>,
     event_tx: UnboundedSender<IsographEvent>,
+    disk_tx: UnboundedSender<DiskRequest>,
 ) {
     let token = crate::effect::SideEffectToken::mint();
     while let Some(effect) = effect_rx.recv().await {
-        if perform(token.reference(), effect, event_tx.reference()).is_break() {
+        if perform(
+            token.reference(),
+            effect,
+            event_tx.reference(),
+            disk_tx.reference(),
+        )
+        .is_break()
+        {
             break;
         }
     }
 }
 
-pub fn perform(
+pub(crate) fn perform(
     token: &crate::effect::SideEffectToken,
     effect: IsographEffect,
     event_tx: &UnboundedSender<IsographEvent>,
+    disk_tx: &UnboundedSender<DiskRequest>,
 ) -> ControlFlow<()> {
     match effect {
         IsographEffect::LogHelloWorld => {
@@ -300,6 +347,34 @@ pub fn perform(
         }
         IsographEffect::ReadArtifactFiles(read) => {
             send_artifact_files(read, event_tx);
+            ControlFlow::Continue(())
+        }
+        IsographEffect::ReadProject(request) => {
+            let _ = disk_tx.send(DiskRequest::Compile(request));
+            ControlFlow::Continue(())
+        }
+        IsographEffect::ReplaceArtifacts(replace) => {
+            tracing::debug!(
+                folder = %replace.folder.0.display(),
+                files = replace.files.len(),
+                "replacing artifacts"
+            );
+            let ReplaceArtifactsEffect {
+                write_count,
+                folder,
+                files,
+                request,
+            } = replace;
+            let result =
+                crate::write_artifacts::replace_artifacts(folder.reference(), files.as_slice());
+            if result.is_err() {
+                let read = ReadArtifactFilesEffect {
+                    folder,
+                    write_count,
+                };
+                send_artifact_files(read, event_tx);
+            }
+            let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
             ControlFlow::Continue(())
         }
         IsographEffect::Timer(timer) => {
@@ -357,10 +432,13 @@ mod tests {
 
     use super::{perform, run_effect_loop, run_event_loop};
     use crate::effect::IsographEffect;
-    use crate::event::{InternalEvent, IsographEvent};
+    use crate::event::{AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions};
     use crate::state::IsographState;
     use crate::test_profile::TestProfile;
     use crate::timer::TimerPayload;
+    use crate::watch::DiskRequest;
+    use intern::string_key::Intern;
+    use isograph_compiler::ClientId;
     use prelude::Postfix;
     use tokio::sync::mpsc::unbounded_channel;
 
@@ -394,6 +472,97 @@ mod tests {
         assert!(!port_path.exists());
     }
 
+    fn compile_request() -> AfterCompute {
+        let mut sessions = LiveSessions::default();
+        sessions.0.insert(
+            ClientId(1),
+            LiveSession {
+                sender: crossbeam::channel::unbounded().0,
+                capabilities: lsp_types::ClientCapabilities::default(),
+                errors_subscription: None,
+                published_diagnostics: Default::default(),
+                outstanding: Default::default(),
+            },
+        );
+        sessions
+            .reply(ClientId(1), 1.to())
+            .and_then(|before| sessions.before_compute(before))
+            .expect("the session is live")
+    }
+
+    #[tokio::test]
+    async fn a_compile_request_updates_the_globs_of_later_file_events() {
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let directory = dunce::canonicalize(project.path()).expect("the test made the directory");
+        let config_path = directory.join("isograph.config.json");
+        let write = |file: &str, text: &str| {
+            std::fs::write(directory.join(file), text).expect("the test owns the project");
+        };
+        write("isograph.config.json", r#"{"source_files":["new.iso"]}"#);
+        write("new.iso", "");
+
+        let (disk_tx, disk_rx) = unbounded_channel();
+        let saved = notify::Event::new(notify::EventKind::Any).add_path(directory.join("new.iso"));
+        for request in [
+            DiskRequest::Compile(compile_request()),
+            DiskRequest::PathsChanged(
+                notify_debouncer_full::DebouncedEvent::new(saved, std::time::Instant::now())
+                    .wrap_vec(),
+            ),
+        ] {
+            disk_tx.send(request).expect("the receiver is alive");
+        }
+        drop(disk_tx);
+        let (event_tx, mut event_rx) = unbounded_channel();
+        super::run_disk_reader::<TestProfile>(
+            crate::Filesystem::Watch,
+            disk_rx,
+            event_tx,
+            config_path,
+            crate::discover::globs_for_test(&["old.iso"], None).wrap_some(),
+        )
+        .await;
+        assert!(matches!(
+            event_rx.recv().await,
+            Some(IsographEvent::ProjectRead(_))
+        ));
+        let Some(IsographEvent::DiskScan(scan)) = event_rx.recv().await else {
+            panic!("the save posts a scan");
+        };
+        assert_eq!(
+            scan.files,
+            [("new.iso".intern().to(), String::new().wrap_some())]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_replacement_of_the_artifacts_reads_the_folder_again() {
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let folder = project.path().join("__isograph");
+        let too_long = isograph_compiler::ArtifactPath::try_from("a".repeat(300))
+            .expect("the path has one segment");
+        let (event_tx, mut event_rx) = unbounded_channel();
+        let _ = perform(
+            &crate::effect::SideEffectToken::mint(),
+            IsographEffect::ReplaceArtifacts(crate::effect::ReplaceArtifactsEffect {
+                write_count: Default::default(),
+                folder: crate::state::ArtifactFolder(folder),
+                files: (too_long, String::new()).wrap_vec(),
+                request: compile_request(),
+            }),
+            event_tx.reference(),
+            unbounded_channel().0.reference(),
+        );
+        assert!(matches!(
+            event_rx.recv().await,
+            Some(IsographEvent::Internal(InternalEvent::ArtifactFilesRead(_)))
+        ));
+        let Some(IsographEvent::ArtifactsReplaced(replaced)) = event_rx.recv().await else {
+            panic!("the replacement posts its result");
+        };
+        assert!(replaced.result.is_err());
+    }
+
     #[tokio::test]
     async fn a_timer_effect_fires_its_event_after_a_zero_delay() {
         let (event_tx, mut event_rx) = unbounded_channel();
@@ -406,6 +575,7 @@ mod tests {
                 &crate::effect::SideEffectToken::mint(),
                 IsographEffect::Timer(timer),
                 event_tx.reference(),
+                unbounded_channel().0.reference(),
             )
             .is_continue()
         );
@@ -431,6 +601,7 @@ mod tests {
             &crate::effect::SideEffectToken::mint(),
             IsographEffect::Timer(timer),
             event_tx.reference(),
+            unbounded_channel().0.reference(),
         );
         event_tx
             .send(InternalEvent::Quit.to())
@@ -454,6 +625,7 @@ mod tests {
             &crate::effect::SideEffectToken::mint(),
             IsographEffect::Timer(timer),
             event_tx.reference(),
+            unbounded_channel().0.reference(),
         );
         drop(guard);
         tokio::task::yield_now().await;
@@ -483,7 +655,15 @@ mod tests {
                 if matches!(effect, IsographEffect::LogHelloWorld) {
                     break;
                 }
-                assert!(perform(token.reference(), effect, event_tx.reference(),).is_continue());
+                assert!(
+                    perform(
+                        token.reference(),
+                        effect,
+                        event_tx.reference(),
+                        unbounded_channel().0.reference()
+                    )
+                    .is_continue()
+                );
             }
         };
         tokio::select! {
@@ -512,7 +692,7 @@ mod tests {
             .send(IsographEffect::Kill)
             .expect("the test sends Kill");
         let (event_tx, _event_rx) = unbounded_channel();
-        run_effect_loop(effect_rx, event_tx).await;
+        run_effect_loop(effect_rx, event_tx, unbounded_channel().0).await;
         let _hold = effect_tx;
     }
 }

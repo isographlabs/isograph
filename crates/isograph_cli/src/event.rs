@@ -66,6 +66,7 @@ pub struct BeforeCompute {
     id: lsp_server::RequestId,
 }
 
+#[derive(Debug)]
 pub struct AfterCompute {
     client: ClientId,
     id: lsp_server::RequestId,
@@ -144,7 +145,20 @@ pub enum ClientConnectionEvent {
     Gone(ClientId),
 }
 
-#[derive(Clone, Debug, derive_more::From)]
+/// The project on disk at one moment after `request` arrived.
+#[derive(Debug)]
+pub(crate) struct ProjectReadEvent {
+    pub request: AfterCompute,
+    pub read: Result<ConfigChangedEvent, crate::watch::ReadProjectError>,
+}
+
+#[derive(Debug)]
+pub(crate) struct ArtifactsReplacedEvent {
+    pub request: AfterCompute,
+    pub result: Result<(), crate::write_artifacts::WriteArtifactsError>,
+}
+
+#[derive(Debug, derive_more::From)]
 #[expect(clippy::large_enum_variant)]
 pub enum IsographEvent {
     #[from]
@@ -155,6 +169,10 @@ pub enum IsographEvent {
     DiskScan(DiskScanEvent),
     #[from]
     ConfigChanged(ConfigChangedEvent),
+    #[from]
+    ProjectRead(ProjectReadEvent),
+    #[from]
+    ArtifactsReplaced(ArtifactsReplacedEvent),
     #[from]
     ClientConnection(ClientConnectionEvent),
     #[from]

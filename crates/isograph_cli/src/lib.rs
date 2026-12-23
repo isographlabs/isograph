@@ -65,6 +65,7 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
                 freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches.reference())
             }
         },
+        CliVerb::Compile(id) => errors::compile(id.reference()),
         CliVerb::Errors(args) => errors::run(args.reference()),
         CliVerb::Format(args) => format::run::<TProfile>(args),
         CliVerb::Send(args) => send::run(args.reference()),
@@ -84,6 +85,10 @@ struct Cli<TProfile: CompilationProfile> {
 enum CliVerb<TProfile: CompilationProfile> {
     #[command(flatten)]
     Lifecycle(freddie_cli::Verb<Isograph<TProfile>>),
+
+    /// Compile the files on disk and write the generated artifacts. Starts the
+    /// daemon if needed.
+    Compile(ConfigFlag),
 
     /// Print compiler errors for files on disk. Starts the daemon if needed.
     Errors(errors::ErrorsArgs),
@@ -119,7 +124,7 @@ impl<TProfile: CompilationProfile> CliVerb<TProfile> {
             Self::Errors(args) => args.id.reference(),
             Self::Format(args) => args.id.reference(),
             Self::Send(args) => args.id.reference(),
-            Self::ConfigPath(id) => id,
+            Self::Compile(id) | Self::ConfigPath(id) => id,
             Self::Lsp(args) => args.id.reference(),
         };
         id.wrap_some()
