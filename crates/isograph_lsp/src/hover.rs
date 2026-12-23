@@ -9,16 +9,18 @@ use isograph_compiler::{
     Selectable, SelectingDeclaration, SelectionDetails, SelectionParent, anonymous_field,
     document_language, entity_named, field_header, field_target, field_type_parameters,
     field_value_parameters, item_context, key_signature, key_signature_of_declaration,
-    loadable_literals, loadable_text, selection_context, selection_hover,
+    loadable_literals, loadable_text, parameter_for_argument, selection_context, selection_hover,
     target_detail_of_declaration, variable_for_path, variant_signature,
     variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
-    IsographResolutionNode, LoadableDeclaration, ParsedIsoLiteral, SelectableNameWrapperPath,
-    Selection, SelectionItem, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
-    VariableDeclaration, VariableDeclarationList, VariantNameWrapperParent, canonical_header,
-    canonical_parameters, canonical_type, items_that_parsed, resolve_offset,
+    EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, LoadableDeclaration,
+    NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath, Selection, SelectionItem,
+    SelectionNameWrapperParent, TypeAnnotationParent, ValueKeyNameWrapperParent,
+    VariableDeclaration, VariableDeclarationList, VariableNameWrapperParent,
+    VariantNameWrapperParent, canonical_header, canonical_parameters, canonical_type,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -90,7 +92,12 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 return type_parameter_hover_markdown(parameter.item.0).wrap_some();
             }
             let entity = entity_named(db, client, name.inner.0).as_ref().ok()?;
-            entity_hover_markdown(entity.name, entity.keyword, entity.description).wrap_some()
+            let hover = entity_hover_markdown(entity.name, entity.keyword, entity.description);
+            match constructed_value_parent(name) {
+                Some(parent) => value_hover_markdown(db, client, hover, parent),
+                None => hover,
+            }
+            .wrap_some()
         }
         IsographResolutionNode::ValueKeyNameWrapper(name) => {
             let signature = match name.parent.reference() {
@@ -127,14 +134,27 @@ fn hover_markdown<TProfile: CompilationProfile>(
             variant_hover_markdown(name.inner.0, signature).wrap_some()
         }
         IsographResolutionNode::VariableNameWrapper(name) => {
-            parameter_hover_markdown(variable_for_path(name)?).wrap_some()
+            let hover = parameter_hover_markdown(variable_for_path(name)?);
+            match name.parent.reference() {
+                VariableNameWrapperParent::Declaration(_) => hover,
+                VariableNameWrapperParent::Usage(parent) => {
+                    value_hover_markdown(db, client, hover, parent)
+                }
+            }
+            .wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(name) => {
             type_parameter_hover_markdown(name.inner.0).wrap_some()
         }
-        IsographResolutionNode::StringLiteralValueWrapper(_) => "`String`".to_owned().wrap_some(),
-        IsographResolutionNode::NumberValue(_) => "`Number`".to_owned().wrap_some(),
-        IsographResolutionNode::BooleanValue(_) => "`Boolean`".to_owned().wrap_some(),
+        IsographResolutionNode::StringLiteralValueWrapper(value) => {
+            value_hover_markdown(db, client, "`String`".to_owned(), value.parent.reference()).wrap_some()
+        }
+        IsographResolutionNode::NumberValue(value) => {
+            value_hover_markdown(db, client, "`Number`".to_owned(), value.parent.reference()).wrap_some()
+        }
+        IsographResolutionNode::BooleanValue(value) => {
+            value_hover_markdown(db, client, "`Boolean`".to_owned(), value.parent.reference()).wrap_some()
+        }
         IsographResolutionNode::IsographDirectiveNameWrapper(name) => match name.inner.0.lookup() {
             "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
                 .to_owned()
@@ -322,6 +342,45 @@ fn parameter_hover_markdown(parameter: &VariableDeclaration) -> String {
     let description =
         description_paragraph(parameter.description.map(|description| description.item.0));
     format!("`{name}: {ty}`{description}")
+}
+
+fn value_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    value: String,
+    parent: &NonConstantValueParent<'_>,
+) -> String {
+    let NonConstantValueParent::Argument(argument) = parent else {
+        return value;
+    };
+    match parameter_for_argument(db, client, argument) {
+        Some((field, parameter)) => format!(
+            "{value}\n\nparameter of `{}.{}`: {}",
+            canonical_type(field.parent_type.item.reference()),
+            field.name.item.0,
+            parameter_hover_markdown(parameter)
+        ),
+        None => value,
+    }
+}
+
+/// The parent of the value whose type has this name, as in `Shape { .. }`.
+fn constructed_value_parent<'p, 'a>(
+    name: &'p EntityNameWrapperPath<'a>,
+) -> Option<&'p NonConstantValueParent<'a>> {
+    let EntityNameWrapperParent::TypeAnnotation(annotation) = name.parent.reference() else {
+        return None;
+    };
+    match annotation.parent.reference() {
+        TypeAnnotationParent::Entity(value) => value.parent.reference().wrap_some(),
+        TypeAnnotationParent::Variant(value) => value.parent.reference().wrap_some(),
+        TypeAnnotationParent::FieldParent(_)
+        | TypeAnnotationParent::SelectableDeclaration(_)
+        | TypeAnnotationParent::VariableDeclaration(_)
+        | TypeAnnotationParent::RecordKeyDeclaration(_)
+        | TypeAnnotationParent::WrappedTypeItem(_)
+        | TypeAnnotationParent::TypeArgumentSlot(_) => None,
+    }
 }
 
 fn push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDeclarationList>) {

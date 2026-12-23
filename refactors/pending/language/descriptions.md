@@ -214,29 +214,44 @@ Tests: `a_parameter_can_have_a_description`, `a_described_parameter_breaks_its_l
 
 ```rust
 // from crates/isograph_compiler/src/selectable_for_path.rs
-/// The parameter that receives `argument`, and the field that declares the
-/// parameter.
+/// The parameter that receives `argument`, and the declaration of its field.
 pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     argument: &ArgumentPath<'_>,
-) -> Option<(SelectableKey, &'db VariableDeclaration)> {
+) -> Option<(&'db SelectableDeclaration, &'db VariableDeclaration)> {
     let list = argument.parent.parent.reference();
     let ArgumentListParent::Selection(selection) = list.parent.reference() else {
         return None;
     };
     let location = argument.parent.inner.item.location;
-    let index = positioned_items(list.inner.0.reference())
+    let index = positioned_items(list.inner.0.as_slice())
         .position(|argument| argument.location == location)?;
-    let set = selection.parent.parent.parent.reference();
-    let field = selectable_for_selection(db, client, set, selection.inner).ok()?;
-    let parameters = field_value_parameters(db, client, field)?;
-    let parameter = positioned_items(parameters.0.reference()).nth(index)?;
-    (field, parameter.item.reference()).wrap_some()
+    let (_, parent) = item_context(db, client, selection.parent.reference()).ok()?;
+    let name = selection.inner.name.item.0.unchecked_conversion();
+    let field = parent.key(db, client, name).ok()?;
+    let declaration = field_literal(db, client, field)?.item;
+    let parameters = declaration.variable_definitions.as_ref()?;
+    let parameter = positioned_items(parameters.item.0.as_slice()).nth(index)?;
+    (declaration, parameter.item.reference()).wrap_some()
 }
 ```
 
-`positioned_items` is the function of step 5 of [checked-declarations.md](checked-declarations.md), copied as it is there. It stops at the first item with text that did not parse, because that text can hold another item. Whichever document lands first adds it. In `avatar(1 2, x)`, hover on `1` names the parameter and hover on `x` does not.
+`positioned_items` returns the items whose position in the list is known. It stops at the first item with text that did not parse, because that text can hold another item. In `avatar(1 2, x)`, hover on `1` names the parameter and hover on `x` does not.
+
+```rust
+// from crates/isograph_parser/src/chunk.rs
+/// The items whose position in the list is known. Text that did not parse can
+/// hold an item, so an item in front of such text is the last one.
+pub fn positioned_items<T, E>(
+    slots: &[WithSpan<Result<Slot<T, E>, E>>],
+) -> impl Iterator<Item = &WithSpan<T>> {
+    let known = slots
+        .split_inclusive(|slot| !slot.item.as_ref().is_ok_and(|parsed| parsed.extra.is_none()))
+        .next();
+    items_that_parsed(known.into_iter().flatten())
+}
+```
 
 ```rust
 // from crates/isograph_lsp/src/hover.rs
@@ -251,7 +266,9 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
     };
     match parameter_for_argument(db, client, argument) {
         Some((field, parameter)) => format!(
-            "{value}\n\nparameter of `{field}`: {}",
+            "{value}\n\nparameter of `{}.{}`: {}",
+            canonical_type(field.parent_type.item.reference()),
+            field.name.item.0,
             parameter_hover_markdown(parameter)
         ),
         None => value,
@@ -261,7 +278,7 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
 
 The cases for a string, a number, a boolean and a used variable pass their text of today as `value`. So does the type name of a constructed value. Its parent comes from `constructed_value_parent<'p, 'a>(name: &'p EntityNameWrapperPath<'a>) -> Option<&'p NonConstantValueParent<'a>>`, which returns `value.parent` for the cases `Entity(value)` and `Variant(value)` of `TypeAnnotationParent`, and `None` for every other case.
 
-The line about the parameter appears also when the parameter has no description, because its name and type help at `avatar(5, true)`. A value inside a list, a record or a payload shows its text of today, because it is a part of the argument. Tests: the fixture hovers on `5`, on `Shape` and on `true`, which is inside `Shape`. A unit test covers `avatar(1 2, x)`. The expected output of the fixture `primitives` changes in one hover.
+The line about the parameter appears also when the parameter has no description, because its name and type help at `avatar(5, true)`. A value inside a list, a record or a payload shows its text of today, because it is a part of the argument. Tests: the fixture hovers on `5`, on `Shape` and on `true`, which is inside `Shape`. A unit test covers `avatar(1 2, x)`, and another one a generic parent: hover on an argument of `pick`, declared as `field<T> Option<T>.pick<U>(first: T, second: U)`, shows "parameter of `Option<T>.pick`". The expected output of the fixture `primitives` changes in one hover.
 
 ## Step 6: an error names the description that can stand there
 
@@ -390,7 +407,7 @@ Tests: `an_unknown_directive_names_what_it_stands_on` has one case per `Directiv
 
 ## Order
 
-Step 2 needs step 1, and steps 4 and 5 need step 3. Step 5 needs step 4 for the new result of `field_value_parameters`. Steps 6 and 7 need no other step.
+Step 2 needs step 1, and steps 4 and 5 need step 3. Steps 6 and 7 need no other step.
 
 - [literal-positions.md](literal-positions.md) lands first. It keeps `entity_literal` and `field_literal`, which are the readers here. Its step 4 changes the location type around `directive_set_error` and not the function's result.
 - [checked-declarations.md](checked-declarations.md) makes the description of a field, an entity and a variant `Option<Result<WithSpan<Description>, ()>>`, so that an unknown one differs from an absent one. The two new fields change with them in its step 3. Its step 2 makes the type of a key and of a parameter a `Result` and says that hover on one without a type returns `None`. `key_signature_of_declaration` and `parameter_hover_markdown` then return an `Option`. Step 6 keeps the fact on the cursor and not in the parsed item, so it does not depend on which of `None` and `Err(())` the item holds.

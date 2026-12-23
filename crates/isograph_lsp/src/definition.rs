@@ -625,6 +625,30 @@ mod tests {
     }
 
     #[test]
+    fn hover_names_the_parameter_of_an_argument_only_before_text_that_did_not_parse() {
+        let avatar = "iso(`field User.avatar(size: Number, shape: Shape)`)";
+        let usage = "iso(`field User.page(x: Shape) { avatar(1 2, x) }`)";
+        let db = db_with(&[("src/a.ts", avatar), ("src/x.ts", usage)]);
+        let hover = |needle| hover_text(db.reference(), "src/x.ts", position_of(usage, needle));
+        assert_eq!(
+            hover("1").as_deref(),
+            "`Number`\n\nparameter of `User.avatar`: `size: Number`".wrap_some()
+        );
+        assert_eq!(hover("x) }").as_deref(), "`x: Shape`".wrap_some());
+    }
+
+    #[test]
+    fn hover_on_an_argument_writes_the_parent_of_the_field_as_its_declaration_does() {
+        let pick = "iso(`field<T> Option<T>.pick<U>(first: T, second: U)`)";
+        let usage = "iso(`field Option<Number>.page { pick<String>(1, \"a\") }`)";
+        let db = db_with(&[("src/a.ts", pick), ("src/x.ts", usage)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/x.ts", position_of(usage, "1")).as_deref(),
+            "`Number`\n\nparameter of `Option<T>.pick`: `first: T`".wrap_some()
+        );
+    }
+
+    #[test]
     fn hover_does_not_confuse_a_duplicate_field_parameter_with_the_parent_parameter() {
         let field = "iso(`field<T> Option<T>.pick<T> to T`)";
         let usage = "iso(`field Option<Number>.page { pick<String> }`)";

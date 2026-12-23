@@ -316,6 +316,22 @@ pub fn items_that_parsed<'a, T: 'a, E: 'a>(
         .map(|parsed| parsed.item.reference())
 }
 
+/// The items whose position in the list is known. Text that did not parse can
+/// hold an item, so an item in front of such text is the last one.
+pub fn positioned_items<T, E>(
+    slots: &[WithSpan<Result<Slot<T, E>, E>>],
+) -> impl Iterator<Item = &WithSpan<T>> {
+    let known = slots
+        .split_inclusive(|slot| {
+            !slot
+                .item
+                .as_ref()
+                .is_ok_and(|parsed| parsed.extra.is_none())
+        })
+        .next();
+    items_that_parsed(known.into_iter().flatten())
+}
+
 fn record_leftover_item(tokens: &mut Vec<RecordedToken>, item: &WithSpan<ChunkContentItem>) {
     match item.item.reference() {
         ChunkContentItem::NonBracket(token) => {

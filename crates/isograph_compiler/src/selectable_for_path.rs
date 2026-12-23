@@ -5,9 +5,10 @@ use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName, root_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    ArmPattern, MatchArmPath, MatchArms, MatchArmsPath, SelectableDeclaration,
-    SelectableNameWrapperPath, Selection, SelectionBodyParent, SelectionItemParent,
-    SelectionSetParent, SelectionSetPath, TypeAnnotation, items_that_parsed,
+    ArgumentListParent, ArgumentPath, ArmPattern, MatchArmPath, MatchArms, MatchArmsPath,
+    SelectableDeclaration, SelectableNameWrapperPath, Selection, SelectionBodyParent,
+    SelectionItemParent, SelectionSetParent, SelectionSetPath, TypeAnnotation, VariableDeclaration,
+    items_that_parsed, positioned_items,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -400,6 +401,28 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
         selection.type_arguments.as_ref(),
     );
     (selectable, details).wrap_some()
+}
+
+/// The parameter that receives `argument`, and the declaration of its field.
+pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    argument: &ArgumentPath<'_>,
+) -> Option<(&'db SelectableDeclaration, &'db VariableDeclaration)> {
+    let list = argument.parent.parent.reference();
+    let ArgumentListParent::Selection(selection) = list.parent.reference() else {
+        return None;
+    };
+    let location = argument.parent.inner.item.location;
+    let index = positioned_items(list.inner.0.as_slice())
+        .position(|argument| argument.location == location)?;
+    let (_, parent) = item_context(db, client, selection.parent.reference()).ok()?;
+    let name = selection.inner.name.item.0.unchecked_conversion();
+    let field = parent.key(db, client, name).ok()?;
+    let declaration = field_literal(db, client, field)?.item;
+    let parameters = declaration.variable_definitions.as_ref()?;
+    let parameter = positioned_items(parameters.item.0.as_slice()).nth(index)?;
+    (declaration, parameter.item.reference()).wrap_some()
 }
 
 pub(crate) fn selectable_target(
