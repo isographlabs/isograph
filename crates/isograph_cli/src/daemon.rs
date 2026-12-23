@@ -122,14 +122,6 @@ async fn serve<TProfile: CompilationProfile>(
         boot,
         globs.reference(),
     );
-    if let Some(folder) = state.artifact_folder() {
-        let _ = event_tx.send(
-            crate::event::InternalEvent::ArtifactFilesRead(
-                crate::write_artifacts::read_artifact_files(folder.reference()),
-            )
-            .to(),
-        );
-    }
 
     // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows
     // it calls `App::ask_to_quit`, which sends `InternalEvent::Quit` on the
@@ -258,20 +250,11 @@ pub fn perform(
         IsographEffect::WriteArtifacts(write) => {
             tracing::debug!(
                 folder = %write.folder.0.display(),
-                writes = write.changes.writes.len(),
-                deletes = write.changes.deletes.len(),
+                files = write.files.len(),
                 "writing artifacts"
             );
-            let folder = write.folder.clone();
-            crate::write_artifacts::write_artifacts(*write).unwrap_or_else(|error| {
-                tracing::error!(%error, "could not write the artifacts");
-                let _ = event_tx.send(
-                    crate::event::InternalEvent::ArtifactFilesRead(
-                        crate::write_artifacts::read_artifact_files(folder.reference()),
-                    )
-                    .to(),
-                );
-            });
+            crate::write_artifacts::write_artifacts(write.reference())
+                .unwrap_or_else(|error| tracing::error!(%error, "could not write the artifacts"));
             ControlFlow::Continue(())
         }
         IsographEffect::Timer(timer) => {

@@ -41,16 +41,11 @@ pub enum IsographEffect {
     WriteArtifacts(Box<WriteArtifactsEffect>),
 }
 
+/// The folder and every file that it holds after the write.
 #[derive(Debug)]
 pub struct WriteArtifactsEffect {
     pub folder: crate::state::ArtifactFolder,
-    pub changes: ArtifactChanges,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct ArtifactChanges {
-    pub writes: std::collections::BTreeMap<isograph_compiler::ArtifactPath, String>,
-    pub deletes: std::collections::BTreeSet<isograph_compiler::ArtifactPath>,
+    pub files: std::collections::BTreeMap<isograph_compiler::ArtifactPath, String>,
 }
 
 #[derive(Debug)]

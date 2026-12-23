@@ -8,7 +8,7 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, CompilerConfig, DiskFile};
+use isograph_compiler::{ClientId, CompilationProfile, CompilerConfig, DiskFile};
 use isograph_config::IsographProjectConfig;
 use pico::Database;
 use prelude::Postfix;
@@ -39,12 +39,6 @@ impl ClientIdSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactFolder(pub std::path::PathBuf);
 
-/// The files under the artifact folder and their text. At boot the daemon reads
-/// them from disk, and after each write they are the files that the daemon last
-/// wrote.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
-
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ProjectConfigError {
     #[error("{0}")]
@@ -65,7 +59,6 @@ pub struct IsographState<TProfile: CompilationProfile> {
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
-    pub(crate) artifact_files: ArtifactFiles,
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
@@ -108,7 +101,6 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             compile_debounce: None,
             client_ids,
             compiler_client,
-            artifact_files: ArtifactFiles::default(),
         }
         .wrap_ok()
     }
@@ -345,10 +337,6 @@ fn handle_internal_event<TProfile: CompilationProfile>(
         InternalEvent::HelloWorld => IsographEffect::LogHelloWorld.wrap_vec(),
         InternalEvent::Quit => IsographEffect::Kill.wrap_vec(),
         InternalEvent::DiskChanged(change) => handle_disk_changed(state, change),
-        InternalEvent::ArtifactFilesRead(files) => {
-            state.artifact_files = files;
-            no_effects()
-        }
     }
 }
 

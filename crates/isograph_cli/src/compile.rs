@@ -1,11 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, FileDiagnostic, HostLanguage, IsographDb,
+    ClientId, CompilationProfile, FileDiagnostic, HostLanguage, IsographDb,
     compiler_errors_in_file, source_file_paths,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -13,11 +12,9 @@ use lsp_types::notification::Notification;
 use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
-use crate::effect::{
-    ArtifactChanges, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects,
-};
+use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects};
 use crate::excerpt::Excerpt;
-use crate::state::{ArtifactFiles, IsographState};
+use crate::state::IsographState;
 use crate::timer::TimerPayload;
 
 pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -164,7 +161,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
 }
 
 fn generate_artifacts<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
+    state: &IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
     let Some(folder) = state.artifact_folder() else {
         return no_effects();
@@ -176,44 +173,8 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     else {
         return no_effects();
     };
-    state
-        .artifact_files
-        .replace(files.as_slice())
-        .map(|changes| {
-            IsographEffect::WriteArtifacts(WriteArtifactsEffect { folder, changes }.boxed())
-        })
-        .into_iter()
-        .collect()
-}
-
-impl ArtifactFiles {
-    pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
-        let writes = next
-            .iter()
-            .filter(|(path, text)| self.0.get(path) != text.wrap_some())
-            .map(|artifact| artifact.dereference().clone())
-            .collect::<BTreeMap<ArtifactPath, String>>();
-        let next_paths = next
-            .iter()
-            .map(|(path, _)| path)
-            .collect::<BTreeSet<&ArtifactPath>>();
-        let deletes = self
-            .0
-            .keys()
-            .filter(|path| !next_paths.contains(path))
-            .copied()
-            .collect::<BTreeSet<ArtifactPath>>();
-        if writes.is_empty() && deletes.is_empty() {
-            return None;
-        }
-        self.0.retain(|path, _| next_paths.contains(path));
-        self.0.extend(
-            writes
-                .iter()
-                .map(|(path, text)| (path.dereference(), text.clone())),
-        );
-        ArtifactChanges { writes, deletes }.wrap_some()
-    }
+    let files = files.into_iter().cloned().collect();
+    IsographEffect::WriteArtifacts(WriteArtifactsEffect { folder, files }.boxed()).wrap_vec()
 }
 
 /// The reports are sorted by path, then by start position.
@@ -677,9 +638,9 @@ mod generation_tests {
     use isograph_compiler::{ArtifactPath, CompilationProfile};
     use prelude::Postfix;
 
-    use crate::effect::{ArtifactChanges, IsographEffect};
+    use crate::effect::IsographEffect;
     use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, Presence};
-    use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, handle};
+    use crate::state::{ArtifactFolder, IsographState, handle};
     use crate::test_profile::TestProfile;
 
     const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`loadable Root.HomeRoute`)\n";
@@ -738,33 +699,27 @@ mod generation_tests {
         crate::compile::compile(state)
     }
 
-    fn changes<TProfile: CompilationProfile>(
+    fn files<TProfile: CompilationProfile>(
         state: &mut IsographState<TProfile>,
-    ) -> ArtifactChanges {
+    ) -> BTreeMap<ArtifactPath, String> {
         let [IsographEffect::WriteArtifacts(write)] =
             <[IsographEffect; 1]>::try_from(fire(state)).expect("the fire returns one effect")
         else {
             panic!("the fire returns WriteArtifacts");
         };
         assert_eq!(write.folder, folder());
-        write.changes
+        write.files
     }
 
-    fn written_paths(changes: &ArtifactChanges) -> Vec<&str> {
-        changes.writes.keys().map(ArtifactPath::as_str).collect()
-    }
-
-    fn deleted_paths(changes: &ArtifactChanges) -> Vec<&str> {
-        changes.deletes.iter().map(ArtifactPath::as_str).collect()
+    fn paths(files: &BTreeMap<ArtifactPath, String>) -> Vec<&str> {
+        files.keys().map(ArtifactPath::as_str).collect()
     }
 
     #[test]
     fn the_first_fire_writes_iso_ts_and_tsconfig() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let changes = changes(&mut state);
-        assert_eq!(written_paths(changes.reference()), ARTIFACT_FILES);
-        assert!(changes.deletes.is_empty());
+        assert_eq!(paths(files(&mut state).reference()), ARTIFACT_FILES);
     }
 
     #[test]
@@ -776,10 +731,7 @@ mod generation_tests {
             "/tmp/proj/src/README.md",
             "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Root.Docs { id }`)(() => null);\niso(`loadable Root.Docs`)\n```\n",
         );
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ARTIFACT_FILES
-        );
+        assert_eq!(paths(files(&mut state).reference()), ARTIFACT_FILES);
     }
 
     #[test]
@@ -815,24 +767,13 @@ mod generation_tests {
     }
 
     #[test]
-    fn a_second_fire_with_no_change_writes_nothing() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        changes(&mut state);
-        assert!(fire(&mut state).is_empty());
-    }
-
-    #[test]
     fn a_parse_error_writes_nothing_until_it_is_fixed() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         present(&mut state, "/tmp/proj/src/Broken.ts", BROKEN);
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Broken.ts", "");
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ARTIFACT_FILES
-        );
+        assert_eq!(paths(files(&mut state).reference()), ARTIFACT_FILES);
     }
 
     #[test]
@@ -846,10 +787,7 @@ mod generation_tests {
         );
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Other.ts", "");
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ARTIFACT_FILES
-        );
+        assert_eq!(paths(files(&mut state).reference()), ARTIFACT_FILES);
     }
 
     #[test]
@@ -857,49 +795,16 @@ mod generation_tests {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         present(&mut state, "/tmp/proj/lib/Broken.ts", BROKEN);
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ARTIFACT_FILES
-        );
-    }
-
-    #[test]
-    fn the_first_fire_diffs_against_the_files_read_from_the_folder() {
-        let mut generated = state();
-        present(&mut generated, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let iso = changes(&mut generated)
-            .writes
-            .into_iter()
-            .find(|(path, _)| path.as_str() == "iso.ts")
-            .expect("the fire writes iso.ts");
-
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let effects = handle(
-            &mut state,
-            InternalEvent::ArtifactFilesRead(ArtifactFiles(BTreeMap::from([
-                iso,
-                (
-                    ArtifactPath::try_from("Old/x.ts".to_owned())
-                        .expect("the test path has no empty, `.` or `..` segment"),
-                    "stale".to_owned(),
-                ),
-            ])))
-            .to(),
-        );
-        assert!(effects.is_empty());
-        let changes = changes(&mut state);
-        assert!(!written_paths(changes.reference()).contains(&"iso.ts"));
-        assert_eq!(deleted_paths(changes.reference()), ["Old/x.ts"]);
+        assert_eq!(paths(files(&mut state).reference()), ARTIFACT_FILES);
     }
 
     const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer { Inner }`)(() => null);\niso(`loadable Root.Outer`)\n";
 
     #[test]
-    fn editing_only_a_resolver_body_rewrites_no_artifact() {
+    fn editing_only_a_resolver_body_changes_no_artifact() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Root.ts", INLINED);
-        changes(&mut state);
+        let before = files(&mut state);
         present(
             &mut state,
             "/tmp/proj/src/Root.ts",
@@ -910,7 +815,7 @@ mod generation_tests {
                 )
                 .as_str(),
         );
-        assert!(fire(&mut state).is_empty());
+        assert_eq!(files(&mut state), before);
     }
 
     #[test]
@@ -923,10 +828,7 @@ mod generation_tests {
         );
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ARTIFACT_FILES
-        );
+        assert_eq!(paths(files(&mut state).reference()), ARTIFACT_FILES);
     }
 
     #[test]
@@ -939,17 +841,13 @@ mod generation_tests {
         );
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ARTIFACT_FILES
-        );
+        assert_eq!(paths(files(&mut state).reference()), ARTIFACT_FILES);
     }
 
     #[test]
-    fn removing_the_loadable_literal_deletes_its_two_files() {
+    fn removing_the_loadable_literal_removes_its_two_files() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        changes(&mut state);
         present(
             &mut state,
             "/tmp/proj/src/Home.ts",
@@ -957,15 +855,13 @@ mod generation_tests {
                 .replace("iso(`loadable Root.HomeRoute`)\n", "")
                 .as_str(),
         );
-        let changes = changes(&mut state);
         assert_eq!(
-            deleted_paths(changes.reference()),
-            [
-                "Root/loadables/HomeRoute/execution_plan.ts",
-                "Root/loadables/HomeRoute/loadable.ts"
-            ]
+            paths(files(&mut state).reference()),
+            ARTIFACT_FILES
+                .into_iter()
+                .filter(|path| !path.starts_with("Root/loadables/"))
+                .collect::<Vec<_>>()
         );
-        assert!(written_paths(changes.reference()).contains(&"iso.ts"));
     }
 
     #[test]
@@ -1046,8 +942,8 @@ mod generation_tests {
                 .expect("the config directory is set"),
             vec![]
         );
-        let changes = changes(&mut state);
-        let written = written_paths(changes.reference());
+        let files = files(&mut state);
+        let written = paths(files.reference());
         for path in [
             "iso.ts",
             "Root/loadables/GalleryPage/execution_plan.ts",
