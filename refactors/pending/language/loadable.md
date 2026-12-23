@@ -174,9 +174,32 @@ The selection after `loadable` is planned on its own:
 
 ## Change 1: the value of every selection is the value of a step
 
-A record plan has two parts today: steps, and readers that build an object from the values of the steps. A reader builds a set (`readFields`) or picks an arm (`readMatch`). A selection can now be a field, a function or a nested `match` in any position, and each would need its own reader. With `returnData` of [aliased-selection-set.md](../../past/language/aliased-selection-set.md), a set is a step already. This change makes `match` a step too, so each reader is the position of one value.
+Users see no change. This change reorganizes the generated record plans, so that `loadable` can be added as one more kind of step.
 
-Users see no change. The generated record plans change.
+The demo selects the reason of a death:
+
+```text
+match reason { Assassination => { assassin } Medical => { reason } }
+```
+
+Today the runtime builds the value of this selection in two phases. First it runs steps, and the values of the steps go into an array. For Kennedy, this part of the array is:
+
+```text
+values[0] = { assassin: 'Lee Harvey Oswald' }   the arm Assassination
+values[1] = null                                the arm Medical
+```
+
+Then it calls a second kind of function, a reader. `readMatch` takes the first arm whose value is not null and returns `{ kind: 'DeathReason.Assassination', value: values[0] }`. The other reader, `readFields`, builds the object of a set.
+
+After this change the match is a step as well, so its finished value is in the array, and the reader is only the position 2:
+
+```text
+values[2] = { kind: 'DeathReason.Assassination', value: values[0] }
+```
+
+A set is a step already where it has an alias, through `returnData` of [aliased-selection-set.md](../../past/language/aliased-selection-set.md). Now every set and every match is one.
+
+The reason is what an arm can be. Today it is always a set. With this doc it can be a function, as in `Ready => loadable Card`, a field, or another `match`, and each would need its own reader. Its value can also be null, which `readMatch` takes for an arm that does not apply. When the value of every selection is in the array, a `loadable` is one more step, and it works in an arm, in a set and after another `loadable` without a rule for each position.
 
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, before
