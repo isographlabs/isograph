@@ -1,5 +1,5 @@
 {"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":40,"line":0},"start":{"character":36,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
-{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"entity **String**\n\nThe built-in type of text."},"range":{"end":{"character":25,"line":1},"start":{"character":24,"line":1}}}}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"entity **String**\n\nThe built-in type of text."},"range":{"end":{"character":20,"line":1},"start":{"character":19,"line":1}}}}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":42,"line":0},"start":{"character":41,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
 {"id":4,"jsonrpc":"2.0","result":[{"range":{"end":{"character":32,"line":0},"start":{"character":31,"line":0}},"uri":"file:///tmp/proj/src/main.ts"},{"range":{"end":{"character":35,"line":0},"start":{"character":34,"line":0}},"uri":"file:///tmp/proj/src/main.ts"},{"range":{"end":{"character":65,"line":0},"start":{"character":64,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
-{"id":5,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"`field<T> T.pair<U>(other: U) to Result<Root, String>`\n\n`T` is `Root`\n\n`U` is `String`"},"range":{"end":{"character":20,"line":1},"start":{"character":19,"line":1}}}}
+{"id":5,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"`field<T> T.pair<U>(other: U) to Result<Root, String>`\n\n`T` is `Root`\n\n`U` is `String`"},"range":{"end":{"character":15,"line":1},"start":{"character":14,"line":1}}}}

@@ -287,8 +287,8 @@ mod tests {
     #[test]
     fn a_short_loadable_stays_inline() {
         assert_eq!(
-            formatted("loadable Option < Number > . map < String >"),
-            "loadable Option<Number>.map<String>"
+            formatted("loadable   map < String >"),
+            "loadable map<String>"
         );
     }
 

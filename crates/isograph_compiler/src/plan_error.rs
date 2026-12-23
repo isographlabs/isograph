@@ -327,11 +327,11 @@ mod tests {
     }
 
     const SCHEMA: &str =
-        "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`loadable Root.Page`)";
+        "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`loadable Page`)";
 
     #[test]
     fn a_self_selection_inside_selection_sets_is_at_the_inner_selection() {
-        let source = "iso(`field Root.Card { x: { y: { Card } } }`) iso(`loadable Root.Card`)";
+        let source = "iso(`field Root.Card { x: { y: { Card } } }`) iso(`loadable Card`)";
         let db = db_with(&[("src/a.ts", source)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn a_self_selection_is_at_the_name_of_the_selection() {
-        let contents = "iso(`field Root.Page { Second }`) iso(`field Root.Second { Second }`) iso(`loadable Root.Page`)";
+        let contents = "iso(`field Root.Page { Second }`) iso(`field Root.Second { Second }`) iso(`loadable Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -413,8 +413,8 @@ mod tests {
     #[test]
     fn an_incomplete_directive_does_not_hide_a_self_selection() {
         for contents in [
-            "iso(`field Root.page { page @ }`) iso(`loadable Root.page`)",
-            "iso(`field Root.page { page }`) iso(`loadable Root.page @`)",
+            "iso(`field Root.page { page @ }`) iso(`loadable page`)",
+            "iso(`field Root.page { page }`) iso(`loadable page @`)",
         ] {
             let db = db_with(&[("src/a.ts", contents)]);
             let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
@@ -457,7 +457,7 @@ mod tests {
     #[test]
     fn an_argument_count_error_is_reported_once_by_validation() {
         let contents =
-            "iso(`field Root.name`) iso(`field Root.Page { name(1) }`) iso(`loadable Root.Page`)";
+            "iso(`field Root.name`) iso(`field Root.Page { name(1) }`) iso(`loadable Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert!(matches!(
             plan_errors(db.reference(), CLIENT).as_slice(),

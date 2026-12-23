@@ -1167,7 +1167,7 @@ mod tests {
             loadable_keys(db.reference(), CLIENT)
                 .checked()
                 .expect("the fixture contains only resolved loadables"),
-            BTreeSet::from([loadable("Root", "HomePage")]).reference()
+            BTreeSet::from([loadable("HomePage")]).reference()
         );
     }
 
@@ -1182,7 +1182,7 @@ mod tests {
             loadable_keys(db.reference(), CLIENT)
                 .checked()
                 .expect("the fixture contains only resolved loadables"),
-            BTreeSet::from([loadable("Root", "HomePage")]).reference()
+            BTreeSet::from([loadable("HomePage")]).reference()
         );
     }
 
@@ -1190,15 +1190,15 @@ mod tests {
     fn the_text_of_a_loadable_has_lf_line_ends() {
         let db = db_with(&[
             ("src/HomePage.tsx", DEMO),
-            ("src/lf.ts", "iso(`\nloadable Root.HomePage`)"),
-            ("src/crlf.ts", "iso(`\r\nloadable Root.HomePage`)"),
-            ("src/cr.ts", "iso(`\rloadable Root.HomePage`)"),
+            ("src/lf.ts", "iso(`\nloadable HomePage`)"),
+            ("src/crlf.ts", "iso(`\r\nloadable HomePage`)"),
+            ("src/cr.ts", "iso(`\rloadable HomePage`)"),
         ]);
         assert_eq!(
             loadable_literals(db.reference(), CLIENT),
             &BTreeMap::from([(
-                "\nloadable Root.HomePage".intern().to(),
-                loadable("Root", "HomePage").wrap_ok()
+                "\nloadable HomePage".intern().to(),
+                loadable("HomePage").wrap_ok()
             )])
         );
     }

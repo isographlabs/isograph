@@ -965,7 +965,7 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         std::fs::create_dir_all(src.reference()).expect("a test can create src");
         std::fs::write(
             src.join("Home.ts"),
-            "export const Home = iso(`loadable Root.HomeRoute`)\n",
+            "export const Home = iso(`loadable HomeRoute`)\n",
         )
         .expect("a test can write Home.ts");
         let daemon = Daemon(dir);
@@ -984,21 +984,21 @@ fn watch_interns_matching_files_and_skips_the_rest() {
     let src = daemon.0.path().join("src");
     std::fs::write(
         src.join("Other.ts"),
-        "export const Other = iso(`loadable Root.Other`)\n",
+        "export const Other = iso(`loadable Other`)\n",
     )
     .expect("a test can write Other.ts");
     poll(|| daemon.log_text().contains("Other.ts").to_option());
     std::fs::write(src.join("skip.rs"), "fn skip() {}\n").expect("a test can write skip.rs");
     std::fs::write(
         src.join("Home.test.ts"),
-        "export const HomeTest = iso(`loadable Root.HomeTest`)\n",
+        "export const HomeTest = iso(`loadable HomeTest`)\n",
     )
     .expect("a test can write Home.test.ts");
     // The daemon logs Later.ts after it handles the two files written before
     // it.
     std::fs::write(
         src.join("Later.ts"),
-        "export const Later = iso(`loadable Root.Later`)\n",
+        "export const Later = iso(`loadable Later`)\n",
     )
     .expect("a test can write Later.ts");
     let log = poll(|| {
@@ -1254,7 +1254,7 @@ fn absent(path: &std::path::Path) -> serde_json::Value {
     })
 }
 
-const CONTENTS: &str = "export const Home = iso(`loadable Root.HomeRoute`)";
+const CONTENTS: &str = "export const Home = iso(`loadable HomeRoute`)";
 const KEYWORD: u32 = 0;
 
 #[test]

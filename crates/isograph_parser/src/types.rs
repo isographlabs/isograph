@@ -117,7 +117,6 @@ pub struct VariantNameWrapper(pub VariantName);
 pub enum TypeAnnotationParent<'a> {
     FieldParent(SelectableDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
-    LoadableDeclaration(LoadableDeclarationPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),

@@ -86,7 +86,6 @@ fn parameter_in<'a>(
         TypeAnnotationParent::Variant(value) => {
             field_type_parameter(field_of_value(value.parent.reference())?, name)
         }
-        TypeAnnotationParent::LoadableDeclaration(_) => None,
     }
 }
 

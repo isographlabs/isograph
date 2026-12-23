@@ -1011,7 +1011,7 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_selection_set_has_an_empty_reader_selection_set() {
-        let sources = "iso(`field Root.Page {}`) iso(`loadable Root.Page`)";
+        let sources = "iso(`field Root.Page {}`) iso(`loadable Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "Page")),

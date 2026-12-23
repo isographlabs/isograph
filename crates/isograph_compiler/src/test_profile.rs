@@ -2,7 +2,6 @@ use std::path::Path;
 
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use intern::string_key::Intern;
-use iso_types::EntityHead;
 use prelude::Postfix;
 use thiserror::Error;
 
@@ -102,7 +101,7 @@ pub(crate) const DEMO: &str = "
 ";
 
 /// The loadable of the project of [`DEMO`].
-pub(crate) const DEMO_LOADABLE: &str = "iso(`loadable Root.HomePage`)";
+pub(crate) const DEMO_LOADABLE: &str = "iso(`loadable HomePage`)";
 
 pub(crate) const CLIENT: ClientId = ClientId(1);
 
@@ -129,16 +128,9 @@ pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
     )
 }
 
-pub(crate) fn loadable(entity: &str, selectable: &str) -> crate::LoadableKey {
-    let record = EntityHead::resolve(entity.intern().to(), || {
-        indexmap::set::Slice::new().wrap_some()
-    })
-    .expect("the fixture supplies the parent")
-    .apply(Vec::new())
-    .expect("the fixture uses a bare parent");
+pub(crate) fn loadable(selectable: &str) -> crate::LoadableKey {
     crate::LoadableKey {
-        record,
-        field: key(entity, selectable),
+        field: key("Root", selectable),
         type_arguments: Vec::new(),
     }
 }

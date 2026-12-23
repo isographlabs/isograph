@@ -411,11 +411,11 @@ mod tests {
     #[test]
     fn iso_literal_line_index_stops_at_the_interior_end() {
         let mut db = IsographDb::<TestProfile>::default();
-        let contents = "export const Home = iso(`loadable Root.HomeRoute`);\nconst y = 1;\n";
+        let contents = "export const Home = iso(`loadable HomeRoute`);\nconst y = 1;\n";
         db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
         assert_eq!(
             iso_literal_line_index(db.reference(), client(), path()),
-            index_through(contents, "loadable Root.HomeRoute")
+            index_through(contents, "loadable HomeRoute")
                 .wrap_some()
                 .reference()
         );
@@ -424,11 +424,11 @@ mod tests {
     #[test]
     fn two_literals_stop_at_the_second_interior_end() {
         let mut db = IsographDb::<TestProfile>::default();
-        let contents = "iso(`loadable Root.A`)\niso(`loadable Root.B`)\nconst y = 1;\n";
+        let contents = "iso(`loadable A`)\niso(`loadable B`)\nconst y = 1;\n";
         db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
         assert_eq!(
             iso_literal_line_index(db.reference(), client(), path()),
-            index_through(contents, "loadable Root.B")
+            index_through(contents, "loadable B")
                 .wrap_some()
                 .reference()
         );
@@ -437,7 +437,7 @@ mod tests {
     #[test]
     fn append_after_the_last_literal_keeps_iso_literal_line_index() {
         let mut db = IsographDb::<TestProfile>::default();
-        let contents = "export const Home = iso(`loadable Root.HomeRoute`)";
+        let contents = "export const Home = iso(`loadable HomeRoute`)";
         db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
         let before = iso_literal_line_index(db.reference(), client(), path()).clone();
         db.insert_disk_file(
@@ -454,11 +454,7 @@ mod tests {
     #[test]
     fn remove_disk_file_clears_iso_literal_line_index() {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(
-            path(),
-            SOURCE_FILE,
-            "iso(`loadable Root.HomeRoute`)".to_owned(),
-        );
+        db.insert_disk_file(path(), SOURCE_FILE, "iso(`loadable HomeRoute`)".to_owned());
         assert!(iso_literal_line_index(db.reference(), client(), path()).is_some());
         db.remove_disk_file(path());
         assert!(iso_literal_line_index(db.reference(), client(), path()).is_none());

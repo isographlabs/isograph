@@ -292,7 +292,7 @@ mod tests {
     const BROKEN: &str = "iso(`loadable`)";
     const CLEAN: &str = "export const HomeRoute = iso(`field Root.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const x = iso(`field Root.x { nope }`)(() => null)";
-    const UNDECLARED_VARIABLE: &str = "export const id = iso(`field Root.id(id: String)`)(() => null) export const Page = iso(`field Root.Page { id(missing) }`)(() => null) iso(`loadable Root.Page`)";
+    const UNDECLARED_VARIABLE: &str = "export const id = iso(`field Root.id(id: String)`)(() => null) export const Page = iso(`field Root.Page { id(missing) }`)(() => null) iso(`loadable Page`)";
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
@@ -682,7 +682,7 @@ mod generation_tests {
     use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, handle};
     use crate::test_profile::TestProfile;
 
-    const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`loadable Root.HomeRoute`)\n";
+    const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`loadable HomeRoute`)\n";
     const BROKEN: &str = "iso(`loadable`)";
 
     const ARTIFACT_FILES: [&str; 9] = [
@@ -691,8 +691,8 @@ mod generation_tests {
         "Root/fields/id/output_type.ts",
         "Root/fields/id/param_type.ts",
         "iso.ts",
-        "loadables/ed758a4e8b08adfe/execution_plan.ts",
-        "loadables/ed758a4e8b08adfe/loadable.ts",
+        "loadables/44ef28a17b84ad24/execution_plan.ts",
+        "loadables/44ef28a17b84ad24/loadable.ts",
         "tsconfig.json",
         "types.ts",
     ];
@@ -774,7 +774,7 @@ mod generation_tests {
         present(
             &mut state,
             "/tmp/proj/src/README.md",
-            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Root.Docs { id }`)(() => null);\niso(`loadable Root.Docs`)\n```\n",
+            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Root.Docs { id }`)(() => null);\niso(`loadable Docs`)\n```\n",
         );
         assert_eq!(
             written_paths(changes(&mut state).reference()),
@@ -893,7 +893,7 @@ mod generation_tests {
         assert_eq!(deleted_paths(changes.reference()), ["Old/x.ts"]);
     }
 
-    const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer { Inner }`)(() => null);\niso(`loadable Root.Outer`)\n";
+    const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer { Inner }`)(() => null);\niso(`loadable Outer`)\n";
 
     #[test]
     fn editing_only_a_resolver_body_rewrites_no_artifact() {
@@ -954,15 +954,15 @@ mod generation_tests {
             &mut state,
             "/tmp/proj/src/Home.ts",
             HOME_ROUTE
-                .replace("iso(`loadable Root.HomeRoute`)\n", "")
+                .replace("iso(`loadable HomeRoute`)\n", "")
                 .as_str(),
         );
         let changes = changes(&mut state);
         assert_eq!(
             deleted_paths(changes.reference()),
             [
-                "loadables/ed758a4e8b08adfe/execution_plan.ts",
-                "loadables/ed758a4e8b08adfe/loadable.ts"
+                "loadables/44ef28a17b84ad24/execution_plan.ts",
+                "loadables/44ef28a17b84ad24/loadable.ts"
             ]
         );
         assert!(written_paths(changes.reference()).contains(&"iso.ts"));
@@ -1050,14 +1050,14 @@ mod generation_tests {
         let written = written_paths(changes.reference());
         for path in [
             "iso.ts",
-            "loadables/cb94672560b5e04f/execution_plan.ts",
-            "loadables/cb94672560b5e04f/loadable.ts",
+            "loadables/f28f8b1b33b8480e/execution_plan.ts",
+            "loadables/f28f8b1b33b8480e/loadable.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
-            "loadables/5e5e933c971d8907/loadable.ts",
+            "loadables/a0f8c570daded760/loadable.ts",
             "Root/fields/term/parameters_type.ts",
             "Root/fields/neighbor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",
-            "loadables/933b546d4ffdd35f/loadable.ts",
+            "loadables/b7a77b7d96dea8f3/loadable.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }

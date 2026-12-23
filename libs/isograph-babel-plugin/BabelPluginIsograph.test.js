@@ -66,7 +66,7 @@ describe('Babel plugin Isograph', () => {
         },
       },
     };
-    const result = transform('iso(`loadable Root.HomeRoute`);', {
+    const result = transform('iso(`loadable HomeRoute`);', {
       babelrc: false,
       filename: 'Home.ts',
       plugins: [other, [plugin, { searchFrom: project }]],
@@ -76,7 +76,7 @@ describe('Babel plugin Isograph', () => {
 
   test('a loadable import needs a source filename', () => {
     expect(() =>
-      transform('iso(`loadable Root.HomeRoute`);', {
+      transform('iso(`loadable HomeRoute`);', {
         babelrc: false,
         plugins: [[plugin, { searchFrom: project }]],
       }),
@@ -130,11 +130,11 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('should transform a loadable in a module to an import', () => {
-    const code = `function test() { const a=iso(\`loadable Root.HomeRoute\`); }`;
+    const code = `function test() { const a=iso(\`loadable HomeRoute\`); }`;
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _loadable from "../../../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'import _loadable from "../../../../__isograph/loadables/44ef28a17b84ad24/loadable.ts";',
         'function test() {',
         '  const a = _loadable;',
         '}',
@@ -153,11 +153,11 @@ describe('Babel plugin Isograph', () => {
 
   test('should import a loadable once when it appears twice', () => {
     const code =
-      'const a = iso(`loadable Root.HomeRoute`); const b = iso(`loadable Root.HomeRoute`);';
+      'const a = iso(`loadable HomeRoute`); const b = iso(`loadable HomeRoute`);';
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _loadable from "../../../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'import _loadable from "../../../../__isograph/loadables/44ef28a17b84ad24/loadable.ts";',
         'const a = _loadable;',
         'const b = _loadable;',
       ].join('\n'),
@@ -165,7 +165,7 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('should transform a loadable in a script to a require call', () => {
-    const code = 'const a = iso(`loadable Root.HomeRoute`);';
+    const code = 'const a = iso(`loadable HomeRoute`);';
 
     expect(
       transformIn(
@@ -175,7 +175,7 @@ describe('Babel plugin Isograph', () => {
         'script',
       ),
     ).toBe(
-      'const a = require("../../../../__isograph/loadables/ed758a4e8b08adfe/loadable.ts").default;',
+      'const a = require("../../../../__isograph/loadables/44ef28a17b84ad24/loadable.ts").default;',
     );
   });
 
@@ -184,22 +184,22 @@ describe('Babel plugin Isograph', () => {
       source_files: ['src/**'],
       output_directory: 'src/generated',
     });
-    const code = 'const a = iso(`loadable Root.HomeRoute`);';
+    const code = 'const a = iso(`loadable HomeRoute`);';
 
     expect(transformIn(code, outputProject, 'src/pages/Home.ts')).toBe(
       [
-        'import _loadable from "../generated/__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'import _loadable from "../generated/__isograph/loadables/44ef28a17b84ad24/loadable.ts";',
         'const a = _loadable;',
       ].join('\n'),
     );
   });
 
   test('should prefix ./ when the artifact is in the same folder', () => {
-    const code = 'const a = iso(`loadable Root.HomeRoute`);';
+    const code = 'const a = iso(`loadable HomeRoute`);';
 
     expect(transformIn(code, project, 'File.ts')).toBe(
       [
-        'import _loadable from "./__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'import _loadable from "./__isograph/loadables/44ef28a17b84ad24/loadable.ts";',
         'const a = _loadable;',
       ].join('\n'),
     );
@@ -210,11 +210,11 @@ describe('Babel plugin Isograph', () => {
       source_files: ['src/**'],
       output_directory: 'src/generated',
     });
-    const code = 'const a = iso(`loadable Root.HomeRoute`);';
+    const code = 'const a = iso(`loadable HomeRoute`);';
 
     expect(transformIn(code, outputProject, 'File.ts')).toBe(
       [
-        'import _loadable from "./src/generated/__isograph/loadables/ed758a4e8b08adfe/loadable.ts";',
+        'import _loadable from "./src/generated/__isograph/loadables/44ef28a17b84ad24/loadable.ts";',
         'const a = _loadable;',
       ].join('\n'),
     );

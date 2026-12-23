@@ -157,7 +157,7 @@ mod tests {
         db.insert_disk_file(
             schema,
             SOURCE_FILE,
-            "export const User = iso(`entity User`) export const user = iso(`field Root.user(id: String) to User`)(() => null) iso(`loadable Root.Page`)".to_owned(),
+            "export const User = iso(`entity User`) export const user = iso(`field Root.user(id: String) to User`)(() => null) iso(`loadable Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
@@ -778,25 +778,17 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_loadable_checks_its_entity_then_its_field() {
+    fn a_loadable_checks_its_field() {
         for (loadable, error) in [
             (
-                "Ownr.missing",
-                ("Entity `Ownr` is not defined.", "Ownr").wrap_some(),
-            ),
-            (
-                "Owner.missing",
-                ("A loadable must start at `Root`, not at `Owner`.", "Owner").wrap_some(),
-            ),
-            (
-                "Owner.displayName",
-                ("A loadable must start at `Root`, not at `Owner`.", "Owner").wrap_some(),
-            ),
-            (
-                "Root.missing",
+                "missing",
                 ("Field `Root.missing` is not defined.", "missing").wrap_some(),
             ),
-            ("Root.page", None),
+            (
+                "Root.page",
+                ("Field `Root.Root` is not defined.", "Root").wrap_some(),
+            ),
+            ("page", None),
         ] {
             let contents = format!("iso(`loadable {loadable}`)");
             let errors = errors_in(
@@ -867,7 +859,7 @@ mod validation_tests {
     #[test]
     fn a_page_and_its_loadable_have_no_error() {
         assert_eq!(
-            errors_in([PAGE, "iso(`loadable Root.Page`)"].join(" ").as_str(), &[]),
+            errors_in([PAGE, "iso(`loadable Page`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
@@ -875,7 +867,7 @@ mod validation_tests {
     #[test]
     fn a_loadable_on_a_field_declared_with_to_has_no_error() {
         assert_eq!(
-            errors_in([PAGE, "iso(`loadable Root.user`)"].join(" ").as_str(), &[]),
+            errors_in([PAGE, "iso(`loadable user`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
@@ -965,7 +957,7 @@ mod validation_tests {
 
     #[test]
     fn a_declaration_that_does_not_parse_has_no_validation_errors() {
-        for contents in ["iso(`field Ownr.`)", "iso(`loadable Ownr.`)", "iso(`  `)"] {
+        for contents in ["iso(`field Ownr.`)", "iso(`loadable`)", "iso(`  `)"] {
             assert_eq!(errors_in(contents, &[]), Vec::new(), "{contents:?}");
             let db = db_with(&[("src/a.ts", contents)]);
             assert!(
@@ -984,7 +976,7 @@ mod validation_tests {
 
     #[test]
     fn a_directive_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`loadable Root.Page @loadable`)", &[]);
+        let errors = errors_in("iso(`loadable Page @loadable`)", &[]);
         assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
     }
 
@@ -1097,7 +1089,7 @@ mod validation_tests {
 
     #[test]
     fn disposable_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`loadable Root.HomePage @disposable`)", &[ROOT]);
+        let errors = errors_in("iso(`loadable HomePage @disposable`)", &[ROOT]);
         assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
     }
 

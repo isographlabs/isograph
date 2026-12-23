@@ -276,7 +276,7 @@ mod tests {
     fn a_duplicated_field_has_every_definition_but_only_the_first_hover() {
         let first = "iso(`field Root.name to String`)";
         let later = "iso(`field Root.name to Number`)";
-        let usage = "iso(`loadable Root.name`)";
+        let usage = "iso(`loadable name`)";
         let db = db_with(&[
             ("src/b.ts", later),
             ("src/a.ts", first),
@@ -293,35 +293,6 @@ mod tests {
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", at).as_deref(),
             "field **Root.name**: **String**".wrap_some()
-        );
-    }
-
-    #[test]
-    fn a_loadable_on_another_type_keeps_hover_and_definition() {
-        let field = "iso(`field Pet.name`)";
-        let usage = "iso(`loadable Pet.name`)";
-        let db = db_with(&[
-            ("src/Pet.ts", PET),
-            ("src/a.ts", field),
-            ("src/x.ts", usage),
-        ]);
-        let at = position_of(usage, "name");
-        assert_eq!(
-            definition(db.reference(), "src/x.ts", at),
-            located("src/a.ts", field, "name").wrap_vec()
-        );
-        assert_eq!(
-            hover_text(db.reference(), "src/x.ts", at).as_deref(),
-            "field **Pet.name**".wrap_some()
-        );
-        let pet = position_of(usage, "Pet");
-        assert_eq!(
-            definition(db.reference(), "src/x.ts", pet),
-            located("src/Pet.ts", PET, "Pet").wrap_vec()
-        );
-        assert_eq!(
-            hover_text(db.reference(), "src/x.ts", pet).as_deref(),
-            "entity **Pet**".wrap_some()
         );
     }
 
@@ -358,7 +329,7 @@ mod tests {
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
         let broken = "iso(`field Root.fullName { ) }`)";
-        let usage = "iso(`loadable Root.fullName`)";
+        let usage = "iso(`loadable fullName`)";
         let db = db_with(&[("src/fullName.ts", broken), ("src/use.ts", usage)]);
         assert_eq!(
             definition(db.reference(), "src/use.ts", position_of(usage, "fullName")),
@@ -368,7 +339,7 @@ mod tests {
 
     #[test]
     fn a_clients_buffer_counts_for_that_client_only() {
-        let usage = "iso(`loadable Root.name`)";
+        let usage = "iso(`loadable name`)";
         let field = "iso(`field Root.name`)";
         let mut db = db_with(&[("src/use.ts", usage)]);
         db.set_editor_buffer(client(), path("src/name.ts"), SOURCE_FILE, field.to_owned());
@@ -496,7 +467,7 @@ mod tests {
 
     #[test]
     fn an_invalid_application_does_not_navigate_to_a_bare_field() {
-        let usage = "iso(`loadable Root<Number>.name`)";
+        let usage = "iso(`field Root<Number>.page { name }`)";
         let db = db_with(&[("src/a.ts", "iso(`field Root.name`)"), ("src/x.ts", usage)]);
         assert!(definition(db.reference(), "src/x.ts", position_of(usage, "name")).is_empty());
     }

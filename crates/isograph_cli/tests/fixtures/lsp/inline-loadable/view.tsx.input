@@ -1,10 +1,10 @@
 export const card = iso(`field Root.card`)(() => <b>card</b>);
 function open() {
   return iso(`
-    loadable Root . card
+    loadable   card
   `)();
 }
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"options":{"tabSize":2,"insertSpaces":true}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"reason":1}}
-{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"position":{"line":3,"character":20}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.tsx"},"position":{"line":3,"character":15}}}

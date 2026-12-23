@@ -389,6 +389,17 @@ fn a_field_rename_cannot_overlap_a_generic_field_or_capture_an_unknown_selection
 }
 
 #[test]
+fn a_loadable_of_a_missing_field_does_not_block_a_rename_on_another_type() {
+    let text = "iso(`field String.a`); iso(`loadable broken`)";
+    let db = db_with(&[(FIELD, text)]);
+    let name = occurrence(text, "a", 0);
+    assert_eq!(
+        rename(db.reference(), CLIENT, path(FIELD), name.start, "broken"),
+        BTreeMap::from([(path(FIELD), name.wrap_vec())]).wrap_ok()
+    );
+}
+
+#[test]
 fn an_entity_rename_cannot_capture_a_type_parameter_in_another_file() {
     let model = "src/model.iso";
     let declaration = "struct Box(Number)";

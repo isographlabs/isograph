@@ -1,4 +1,4 @@
 {"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."},"range":{"end":{"character":32,"line":1},"start":{"character":31,"line":1}}}}
 {"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **Root.ticker**: **Number**\n\nThe price changes once per second."},"range":{"end":{"character":58,"line":4},"start":{"character":57,"line":4}}}}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":42,"line":4},"start":{"character":37,"line":4}},"uri":"file:///tmp/proj/src/main.ts"}]}
-{"id":4,"jsonrpc":"2.0","result":{"data":[1,2,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,6,1,16,0,7,2,0,0,0,3,6,1,0,0,7,1,5,0,0,1,10,5,0,1,2,36,7,8,2,26,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,5,2,16,0,6,1,5,0,0,1,10,5,0,0,11,1,8,0,0,2,6,1,0,0,7,1,8,0,1,5,8,0,0,0,9,4,1,0,0,4,1,8,0,0,1,5,2,0]}}
+{"id":4,"jsonrpc":"2.0","result":{"data":[1,2,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,6,1,16,0,7,2,0,0,0,3,6,1,0,0,7,1,5,0,0,1,10,5,0,1,2,36,7,8,2,26,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,5,2,16,0,6,1,5,0,0,1,10,5,0,0,11,1,8,0,0,2,6,1,0,0,7,1,8,0,1,5,8,0,0,0,9,5,2,0]}}

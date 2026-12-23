@@ -148,13 +148,12 @@ mod tests {
 
     #[test]
     fn entity_names_outside_declarations_are_entity_references() {
-        let contents = "iso(`entity Pet`) iso(`loadable Root.Home`) \
+        let contents = "iso(`entity Pet`) iso(`loadable Home`) \
                         iso(`field Pet.x(id: ID, ids: Key) to Owner`) \
                         iso(`field Pet.y to Pet`) iso(`field Pet.z to Pet`)";
         assert_eq!(
             references_beside(&[], contents),
             vec![
-                named(entity("Root"), "Root"),
                 named(selectable("Root", "Home"), "Home"),
                 named(entity("Pet"), "Pet"),
                 named(entity("ID"), "ID"),

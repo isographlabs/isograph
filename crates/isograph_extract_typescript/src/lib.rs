@@ -253,11 +253,11 @@ mod tests {
 
     #[test]
     fn unexported_loadable() {
-        let source = "iso(`loadable Query.HomeRoute`)";
+        let source = "iso(`loadable HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).const_export_name, None);
-        assert_eq!(extracted[0].iso_literal_text, "loadable Query.HomeRoute");
+        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
         assert_eq!(
             super::context(&extracted[0]).associated_js_function,
@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn tagged_template() {
-        let source = "iso`loadable Query.HomeRoute`";
+        let source = "iso`loadable HomeRoute`";
         assert!(editable(source).is_empty());
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
@@ -281,7 +281,7 @@ mod tests {
             super::context(&extracted[0]).associated_js_function,
             AssociatedJsFunction::Absent
         );
-        assert_eq!(extracted[0].iso_literal_text, "loadable Query.HomeRoute");
+        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
@@ -453,7 +453,7 @@ export const Bar = iso(`field Pet.bar { id }`)(";
     fn two_literals_in_one_file() {
         let source = "\
 export const fullName = iso(`field Pet.fullName { id }`)(
-iso(`loadable Query.HomeRoute`)";
+iso(`loadable HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 2);
         assert_eq!(
@@ -461,7 +461,7 @@ iso(`loadable Query.HomeRoute`)";
             interned_export("fullName").wrap_some()
         );
         assert_eq!(super::context(&extracted[1]).const_export_name, None);
-        assert_eq!(extracted[1].iso_literal_text, "loadable Query.HomeRoute");
+        assert_eq!(extracted[1].iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
@@ -474,7 +474,7 @@ export const HomeRoute = iso(`
     }
   }
 `)(function HomeRouteComponent({ data }) {
-  iso(`loadable Query.PetFavoritePhrase`);
+  iso(`loadable PetFavoritePhrase`);
 });";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 2);
@@ -487,10 +487,7 @@ export const HomeRoute = iso(`
             AssociatedJsFunction::Present
         );
         assert_eq!(super::context(&extracted[1]).const_export_name, None);
-        assert_eq!(
-            extracted[1].iso_literal_text,
-            "loadable Query.PetFavoritePhrase"
-        );
+        assert_eq!(extracted[1].iso_literal_text, "loadable PetFavoritePhrase");
         assert_eq!(
             super::context(&extracted[1]).associated_js_function,
             AssociatedJsFunction::Absent
@@ -504,7 +501,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn const_without_export_has_no_name() {
-        let source = "const Foo = iso(`loadable Query.HomeRoute`)";
+        let source = "const Foo = iso(`loadable HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).const_export_name, None);
@@ -512,7 +509,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn extra_space_before_equals_preserves_the_export_name() {
-        let source = "export const Foo  = iso(`loadable Query.HomeRoute`)";
+        let source = "export const Foo  = iso(`loadable HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(
@@ -523,7 +520,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn no_space_after_equals_preserves_the_export_name() {
-        let source = "export const Foo =iso(`loadable Query.HomeRoute`)";
+        let source = "export const Foo =iso(`loadable HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(
@@ -534,16 +531,16 @@ export const HomeRoute = iso(`
 
     #[test]
     fn trailing_comma_after_the_template() {
-        let source = "iso(`loadable Query.HomeRoute`,)";
+        let source = "iso(`loadable HomeRoute`,)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable Query.HomeRoute");
+        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
     }
 
     #[test]
     fn function_call_without_close_paren() {
-        let source = "iso(`loadable Query.HomeRoute`";
+        let source = "iso(`loadable HomeRoute`";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
@@ -555,21 +552,18 @@ export const HomeRoute = iso(`
 
     #[test]
     fn whitespace_between_iso_and_backtick() {
-        let source = "iso( `loadable Query.HomeRoute`)";
+        let source = "iso( `loadable HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable Query.HomeRoute");
+        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
     fn multiline_literal() {
-        let source = "iso(`\nloadable Query.HomeRoute\n`)";
+        let source = "iso(`\nloadable HomeRoute\n`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(
-            extracted[0].iso_literal_text,
-            "\nloadable Query.HomeRoute\n"
-        );
+        assert_eq!(extracted[0].iso_literal_text, "\nloadable HomeRoute\n");
         assert_eq!(
             &source[extracted[0].iso_literal_start_index.0
                 ..extracted[0].iso_literal_start_index.0 + extracted[0].iso_literal_text.len()],
@@ -579,12 +573,12 @@ export const HomeRoute = iso(`
 
     #[test]
     fn double_quoted_string_is_not_extracted() {
-        assert_eq!(extract("iso(\"loadable Query.HomeRoute\")"), vec![]);
+        assert_eq!(extract("iso(\"loadable HomeRoute\")"), vec![]);
     }
 
     #[test]
     fn double_slash_without_space_starts_a_comment() {
-        let source = "//iso(`loadable Query.HomeRoute`)";
+        let source = "//iso(`loadable HomeRoute`)";
         assert_eq!(extract(source), vec![]);
     }
 
@@ -700,12 +694,12 @@ mod memo_tests {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         assert!(extract_iso_literals(&db, client(), path).is_none());
-        intern_file(&mut db, path, "iso(`loadable Query.HomeRoute`)");
+        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
         let extracted = extract_iso_literals(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable Query.HomeRoute");
+        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
     }
 
     #[test]
@@ -754,9 +748,9 @@ mod memo_tests {
         let path = intern_path("src/a.ts");
         let source = "\
 export const fullName = iso(`field Pet.fullName { id }`)(
-iso(`loadable Query.HomeRoute`)";
+iso(`loadable HomeRoute`)";
         let first = "field Pet.fullName { id }";
-        let second = "loadable Query.HomeRoute";
+        let second = "loadable HomeRoute";
         intern_file(&mut db, path, source);
         let extracted = extract_iso_literals(&db, client(), path)
             .as_ref()
@@ -790,12 +784,12 @@ iso(`loadable Query.HomeRoute`)";
             path,
             "export const fullName = iso(`field Pet.fullName { id }`)(",
         );
-        intern_file(&mut db, path, "iso(`loadable Query.HomeRoute`)");
+        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
         let extracted = extract_iso_literals(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].iso_literal_text, "loadable Query.HomeRoute");
+        assert_eq!(extracted[0].iso_literal_text, "loadable HomeRoute");
         assert!(super::context(&extracted[0]).const_export_name.is_none());
     }
 
@@ -803,7 +797,7 @@ iso(`loadable Query.HomeRoute`)";
     fn absent_then_extract_is_none() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable Query.HomeRoute`)");
+        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
         db.remove_disk_file(path);
         assert!(extract_iso_literals(&db, client(), path).is_none());
     }
@@ -811,7 +805,7 @@ iso(`loadable Query.HomeRoute`)";
     #[test]
     fn parsed_loadable_has_no_errors() {
         let db = IsographDb::<TestProfile>::default();
-        let parsed = parsed_iso_literal(&db, "loadable Query.HomeRoute".to_owned());
+        let parsed = parsed_iso_literal(&db, "loadable HomeRoute".to_owned());
         assert!(parsed.errors.is_empty());
         assert!(matches!(
             iso_literal_item(parsed),
@@ -846,7 +840,7 @@ iso(`loadable Query.HomeRoute`)";
     #[test]
     fn parsed_iso_literal_of_the_same_text_matches_after_unrelated_file() {
         let mut db = IsographDb::<TestProfile>::default();
-        let text = "loadable Query.HomeRoute".to_owned();
+        let text = "loadable HomeRoute".to_owned();
         let first = parsed_iso_literal(&db, text.clone()).clone();
         let second = parsed_iso_literal(&db, text.clone()).clone();
         assert_eq!(first, second);
@@ -866,7 +860,7 @@ iso(`loadable Query.HomeRoute`)";
 
     #[test]
     fn tagged_template_is_missing_parentheses() {
-        let (_db, _path, extraction, parsed) = one_literal("iso`loadable Query.HomeRoute`");
+        let (_db, _path, extraction, parsed) = one_literal("iso`loadable HomeRoute`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
             WithFileSpan::new(TypeScriptHostError::MissingParentheses, extraction.span())
@@ -887,7 +881,7 @@ iso(`loadable Query.HomeRoute`)";
 
     #[test]
     fn loadable_without_export_is_valid() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`loadable Query.HomeRoute`)");
+        let (_db, _path, extraction, parsed) = one_literal("iso(`loadable HomeRoute`)");
         assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
     }
 
@@ -1009,7 +1003,7 @@ iso(`loadable Query.HomeRoute`)";
 
     #[test]
     fn host_error_span_is_the_extraction_span() {
-        let (_db, _path, extraction, parsed) = one_literal("iso`loadable Query.HomeRoute`");
+        let (_db, _path, extraction, parsed) = one_literal("iso`loadable HomeRoute`");
         let errors = TypeScriptHostLanguage::literal_errors(&extraction, &parsed);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].location, extraction.span());
@@ -1017,7 +1011,7 @@ iso(`loadable Query.HomeRoute`)";
 
     #[test]
     fn valid_extraction_has_no_errors() {
-        let (_db, _path, extraction, parsed) = one_literal("iso(`loadable Query.HomeRoute`)");
+        let (_db, _path, extraction, parsed) = one_literal("iso(`loadable HomeRoute`)");
         assert!(parsed.errors.is_empty());
         assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
     }
@@ -1042,7 +1036,7 @@ iso(`loadable Query.HomeRoute`)";
 
     #[test]
     fn host_errors_in_file_are_file_absolute() {
-        let source = "const a = 1;\niso`loadable Query.HomeRoute`";
+        let source = "const a = 1;\niso`loadable HomeRoute`";
         let (db, path, extraction, _parsed) = one_literal(source);
         assert_eq!(
             iso_literal_host_errors_in_file(&db, client(), path).clone(),
@@ -1104,7 +1098,7 @@ iso(`loadable Query.HomeRoute`)";
     fn one_loadable_is_one_pair() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable Query.HomeRoute`)");
+        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
         let extract = extract_iso_literals(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
@@ -1125,11 +1119,6 @@ iso(`loadable Query.HomeRoute`)";
         );
         assert_eq!(
             literals[0].1.tokens[1].item,
-            IsographSemanticToken::Type(DeclarationOrReference::Reference)
-        );
-        assert_eq!(literals[0].1.tokens[2].item, IsographSemanticToken::Period);
-        assert_eq!(
-            literals[0].1.tokens[3].item,
             IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
         );
     }
@@ -1210,7 +1199,7 @@ iso(`loadable Query.HomeRoute`)";
         intern_file(
             &mut db,
             path,
-            "iso(`loadable Query.HomeRoute`)\niso(`field User.Avatar { name }`)",
+            "iso(`loadable HomeRoute`)\niso(`field User.Avatar { name }`)",
         );
         let extract = extract_iso_literals(&db, client(), path)
             .as_ref()
@@ -1266,7 +1255,7 @@ iso(`loadable Query.HomeRoute`)";
     fn prefix_with_newline_moves_start_index_and_keeps_tree() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`loadable HomeRoute`)";
         intern_file(&mut db, path, contents);
         let before = parsed_iso_literals_in_file(&db, client(), path)
             .as_ref()
@@ -1294,7 +1283,7 @@ iso(`loadable Query.HomeRoute`)";
     fn prefix_with_emoji_is_a_byte_offset() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`loadable HomeRoute`)";
         intern_file(&mut db, path, contents);
         let prefix = "const x = \"😀\";\n";
         let prefixed = prefix.to_owned() + contents;
@@ -1316,7 +1305,7 @@ iso(`loadable Query.HomeRoute`)";
     fn append_after_the_literal_is_eq() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`loadable HomeRoute`)";
         intern_file(&mut db, path, contents);
         let before = parsed_iso_literals_in_file(&db, client(), path)
             .as_ref()
@@ -1340,7 +1329,7 @@ iso(`loadable Query.HomeRoute`)";
         intern_file(
             &mut db,
             path,
-            "export const Home = iso(`loadable Query.HomeRoute`)",
+            "export const Home = iso(`loadable HomeRoute`)",
         );
         let extract_before = extract_iso_literals(&db, client(), path)
             .as_ref()
@@ -1353,7 +1342,7 @@ iso(`loadable Query.HomeRoute`)";
         intern_file(
             &mut db,
             path,
-            "export const Page = iso(`loadable Query.HomeRoute`)",
+            "export const Page = iso(`loadable HomeRoute`)",
         );
         let extract_after = extract_iso_literals(&db, client(), path)
             .as_ref()
@@ -1380,7 +1369,7 @@ iso(`loadable Query.HomeRoute`)";
     fn remove_disk_file_clears_parsed_iso_literals_in_file() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable Query.HomeRoute`)");
+        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
         assert!(parsed_iso_literals_in_file(&db, client(), path).is_some());
         db.remove_disk_file(path);
         assert!(parsed_iso_literals_in_file(&db, client(), path).is_none());
@@ -1489,7 +1478,7 @@ iso(`loadable Query.HomeRoute`)";
     fn iso_literal_parse_errors_follow_each_clients_text() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable Query.HomeRoute`)");
+        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
         db.set_editor_buffer(ClientId(1), path, SOURCE_FILE, "iso(`loadable`)".to_owned());
         assert!(
             !iso_literal_parse_errors_in_file(&db, ClientId(1), path)

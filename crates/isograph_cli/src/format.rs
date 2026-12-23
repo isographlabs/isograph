@@ -308,12 +308,12 @@ mod tests {
                 .expect("the fixture is valid TypeScript")
         };
         let line =
-            "  const screen = iso(`loadable Root.MountRushmorePage`)(null, initialParameters)";
+            "  const screen = iso(`loadable MountRushmorePage`)(undefined, initialParameters)";
         assert_eq!(line.len(), 80);
         assert_eq!(format(line), None);
         assert_eq!(
             format(format!("{line};").as_str()).as_deref(),
-            "  const screen = iso(`\n    loadable Root.MountRushmorePage\n  `)(null, initialParameters);".wrap_some()
+            "  const screen = iso(`\n    loadable MountRushmorePage\n  `)(undefined, initialParameters);".wrap_some()
         );
     }
 }

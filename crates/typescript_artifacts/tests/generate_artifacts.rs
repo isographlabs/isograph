@@ -30,7 +30,7 @@ const FOUR_KINDS: &str = "
     export const c = iso(`field Root.c to Array<User>`)(() => null);
     export const d = iso(`field Root.d to User @disposable`)(() => null);
     export const Page = iso(`field Root.Page { a, b, c, d }`)(() => null);
-    iso(`loadable Root.Page`);
+    iso(`loadable Page`);
 ";
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -228,12 +228,12 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
         "
             export const User = iso(`entity User`)<null>();
             export const user = iso(`field Root.user to User`)(() => null);
-            iso(`loadable Root.user`);
+            iso(`loadable user`);
         ",
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.user", "loadable.ts").as_str(),
+        in_loadable("loadable user", "loadable.ts").as_str(),
     );
     assert!(
         loadable.contains(
@@ -248,14 +248,14 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
     );
     let plan = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.user", "execution_plan.ts").as_str(),
+        in_loadable("loadable user", "execution_plan.ts").as_str(),
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
 
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let page = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "loadable.ts").as_str(),
+        in_loadable("loadable Page", "loadable.ts").as_str(),
     );
     assert!(
         without_whitespace(page).contains("asItemCleanupPair<Root__Page__output_type>;"),
@@ -269,14 +269,14 @@ fn each_text_of_a_loadable_has_an_overload_after_those_of_declarations() {
         HOME_PAGE,
         "
             export const user = iso(`field Root.user`)(() => null);
-            iso(`loadable Root.user`);
-            iso(`loadable  Root.user`);
+            iso(`loadable user`);
+            iso(`loadable  user`);
         ",
     )]);
     let iso = text_at(artifacts.as_slice(), "iso.ts");
     let field = position(iso, "'field Root.user'");
-    let two_spaces = position(iso, "MatchesExactString<`loadable  Root.user`, T>");
-    let one_space = position(iso, "MatchesExactString<`loadable Root.user`, T>");
+    let two_spaces = position(iso, "MatchesExactString<`loadable  user`, T>");
+    let one_space = position(iso, "MatchesExactString<`loadable user`, T>");
     assert!(field < two_spaces, "{iso}");
     assert!(two_spaces < one_space, "{iso}");
 }
@@ -303,7 +303,7 @@ fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = without_whitespace(text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
+        in_loadable("loadable Page", "execution_plan.ts").as_str(),
     ));
     for step in [
         "kind:'ConstructOpaqueField',field:Root__a__resolver,",
@@ -375,7 +375,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
+        in_loadable("loadable Page", "execution_plan.ts").as_str(),
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
     assert!(plan.contains("nested: null"), "{plan}");
@@ -389,13 +389,13 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
             export const name = iso(`field User.name`)(() => null);
             export const Page = iso(`field Root.Page { user, name: user { name } }`)(() => null);
             export const Nested = iso(`field Root.Nested { user { name } }`)(() => null);
-            iso(`loadable Root.Page`);
-            iso(`loadable Root.Nested`);
+            iso(`loadable Page`);
+            iso(`loadable Nested`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
+        in_loadable("loadable Page", "execution_plan.ts").as_str(),
     );
     for expected in [
         "selectedWithoutSelectionSet: true",
@@ -406,7 +406,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
 
     let nested = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Nested", "execution_plan.ts").as_str(),
+        in_loadable("loadable Nested", "execution_plan.ts").as_str(),
     );
     assert!(
         nested.contains("selectedWithoutSelectionSet: false"),
@@ -432,16 +432,16 @@ fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file()
             export const name = iso(`field User.name`)(() => null);
             export const A = iso(`field Root.A { user { name } }`)(() => null);
             export const B = iso(`field Root.B { user { name } }`)(() => null);
-            iso(`loadable Root.A`);
-            iso(`loadable Root.B`);
+            iso(`loadable A`);
+            iso(`loadable B`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
     assert_eq!(record_plans.len(), 1, "{record_plans:?}");
     let import = format!("from '../../{}'", record_plans[0].trim_end_matches(".ts"));
     for loadable in [
-        in_loadable("loadable Root.A", "execution_plan.ts").as_str(),
-        in_loadable("loadable Root.B", "execution_plan.ts").as_str(),
+        in_loadable("loadable A", "execution_plan.ts").as_str(),
+        in_loadable("loadable B", "execution_plan.ts").as_str(),
     ] {
         let plan = text_at(artifacts.as_slice(), loadable);
         assert!(plan.contains(import.as_str()), "{import}\n{plan}");
@@ -456,7 +456,7 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         iso(`enum Mode { Off }`);
         export const mode = iso(`field Root.mode to Mode`)(get);
         export const page = iso(`field Root.page { mode { hidden: as Off {} } }`)(read);
-        iso(`loadable Root.page`);
+        iso(`loadable page`);
     ",
     )]);
     let records = record_plan_paths(artifacts.as_slice());
@@ -506,8 +506,8 @@ fn option_plans_keep_distinct_payload_imports_for_the_same_empty_reader() {
         export const get = iso(`field Root.get<T> to Option<T>`)(getRecord);
         export const a = iso(`field Root.a { get<Number> { as Some {} } }`)(read);
         export const b = iso(`field Root.b { get<String> { as Some {} } }`)(read);
-        iso(`loadable Root.a`);
-        iso(`loadable Root.b`);
+        iso(`loadable a`);
+        iso(`loadable b`);
     ",
     )]);
     let imports = artifacts
@@ -536,8 +536,8 @@ fn plans_importing_distinct_nested_targets_have_different_paths() {
             export const source = iso(`field String.source<T> to T`)(get);
             export const a = iso(`field Root.a { start { source<Number> {} } }`)(read);
             export const b = iso(`field Root.b { start { source<Boolean> {} } }`)(read);
-            iso(`loadable Root.a`);
-            iso(`loadable Root.b`);
+            iso(`loadable a`);
+            iso(`loadable b`);
         ",
     )]);
     let paths = record_plan_paths(artifacts.as_slice());
@@ -557,7 +557,7 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
             export const bestFriend = iso(`field User.bestFriend to User`)(() => null);
             export const Card = iso(`field User.Card { bestFriend { Card } }`)(() => null);
             export const Page = iso(`field Root.Page { user { Card } }`)(() => null);
-            iso(`loadable Root.Page`);
+            iso(`loadable Page`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -586,7 +586,7 @@ fn a_plan_has_no_comments() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
+        in_loadable("loadable Page", "execution_plan.ts").as_str(),
     );
     assert!(!plan.contains("//"), "{plan}");
 }
@@ -597,12 +597,12 @@ fn a_plan_without_a_selection_does_not_import_selection_name() {
         HOME_PAGE,
         "
             export const Only = iso(`field Root.Only`)(() => null);
-            iso(`loadable Root.Only`);
+            iso(`loadable Only`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Only", "execution_plan.ts").as_str(),
+        in_loadable("loadable Only", "execution_plan.ts").as_str(),
     );
     assert!(!plan.contains("SelectionName"), "{plan}");
     assert!(
@@ -619,12 +619,12 @@ fn specifiers_keep_byte_order_by_local_name() {
             export const bestFriend = iso(`field Root.bestFriend`)(() => null);
             export const bestFriendId = iso(`field Root.bestFriendId`)(() => null);
             export const Page = iso(`field Root.Page { bestFriend, bestFriendId }`)(() => null);
-            iso(`loadable Root.Page`);
+            iso(`loadable Page`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
+        in_loadable("loadable Page", "execution_plan.ts").as_str(),
     );
     assert!(
         position(plan, "bestFriendId as Root__bestFriendId__resolver")
@@ -654,12 +654,12 @@ fn kind_is_the_first_property_of_a_step() {
         HOME_PAGE,
         "
             export const a = iso(`field Root.a`)(() => null);
-            iso(`loadable Root.a`);
+            iso(`loadable a`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.a", "execution_plan.ts").as_str(),
+        in_loadable("loadable a", "execution_plan.ts").as_str(),
     );
     assert!(
         without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
@@ -723,12 +723,12 @@ fn a_loadable_passes_an_empty_list_of_variables() {
         HOME_PAGE,
         "
             export const a = iso(`field Root.a`)(() => null);
-            iso(`loadable Root.a`);
+            iso(`loadable a`);
         ",
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.a", "loadable.ts").as_str(),
+        in_loadable("loadable a", "loadable.ts").as_str(),
     );
     assert!(
         without_whitespace(loadable).contains("()=>executeLoadable(executionPlan(),[],null)"),
@@ -776,13 +776,13 @@ fn plan_of_page(parameters: &str, page: &str) -> String {
         "
             export const a = iso(`field Root.a({parameters})`)(() => null);
             export const Page = iso(`{page}`)(() => null);
-            iso(`loadable Root.Page`);
+            iso(`loadable Page`);
         "
     );
     let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
     without_whitespace(text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
+        in_loadable("loadable Page", "execution_plan.ts").as_str(),
     ))
 }
 
@@ -822,12 +822,12 @@ fn a_loadable_takes_the_arguments_of_its_field() {
         "
             export const Int = iso(`entity Int`)<number>();
             export const a = iso(`field Root.a(size: Int)`)(() => null);
-            iso(`loadable Root.a`);
+            iso(`loadable a`);
         ",
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.a", "loadable.ts").as_str(),
+        in_loadable("loadable a", "loadable.ts").as_str(),
     );
     assert!(
         without_whitespace(loadable).contains(
@@ -866,12 +866,12 @@ fn the_type_arguments_of_a_loadable_reach_its_parameters() {
         HOME_PAGE,
         "
             export const pair = iso(`field<T> T.pair<U, V>(first: U, second: V)`)(f);
-            iso(`loadable Root.pair<Option<Number>, String>`);
+            iso(`loadable pair<Option<Number>, String>`);
         ",
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.pair<Option<Number>, String>", "loadable.ts").as_str(),
+        in_loadable("loadable pair<Option<Number>, String>", "loadable.ts").as_str(),
     );
     assert!(
         without_whitespace(loadable).contains("$any__pair__parameters<null,Option<number>,string>")
@@ -884,12 +884,12 @@ fn a_loadable_of_a_field_on_every_type_has_the_type_argument_null() {
         HOME_PAGE,
         "
             export const describe = iso(`field<T> T.describe`)(read);
-            iso(`loadable Root.describe`);
+            iso(`loadable describe`);
         ",
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.describe", "loadable.ts").as_str(),
+        in_loadable("loadable describe", "loadable.ts").as_str(),
     );
     assert!(
         loadable.contains("$any__describe__output_type<null>"),
@@ -922,8 +922,8 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
             export const name = iso(`field User.name(length: Number)`)(() => null);
             export const A = iso(`field Root.A { user { name(1) } }`)(() => null);
             export const B = iso(`field Root.B { user { name(2) } }`)(() => null);
-            iso(`loadable Root.A`);
-            iso(`loadable Root.B`);
+            iso(`loadable A`);
+            iso(`loadable B`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -963,7 +963,7 @@ fn a_field_literal_that_is_not_exported_is_an_error() {
         HOME_PAGE,
         "
             iso(`field Root.Only`)(() => null);
-            iso(`loadable Root.Only`);
+            iso(`loadable Only`);
         ",
     )]);
     assert_eq!(
@@ -978,7 +978,7 @@ fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
         HOME_PAGE,
         "
             export const Only = iso(`field Root.Only`)(() => null);
-            iso(`loadable Root.Only`);
+            iso(`loadable Only`);
         ",
     )];
     let mut db = sources(files.as_slice());
@@ -999,7 +999,7 @@ fn a_source_file_with_no_path_from_the_artifact_folder_is_an_error() {
         HOME_PAGE,
         "
             export const Only = iso(`field Root.Only`)(() => null);
-            iso(`loadable Root.Only`);
+            iso(`loadable Only`);
         ",
     )];
     let mut db = sources(files.as_slice());
@@ -1022,7 +1022,7 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
         HOME_PAGE,
         "
             export const Page = iso(`field Root.Page { nope }`)(() => null);
-            iso(`loadable Root.Page`);
+            iso(`loadable Page`);
         ",
     )]);
     assert_eq!(
@@ -1086,7 +1086,7 @@ fn a_nested_match_wraps_the_selected_tagged_union_once() {
                 None => {}
             }
         }`)(render);
-        iso(`loadable Root.page`);
+        iso(`loadable page`);
         ",
     )]);
     let params = without_whitespace(text_at(
@@ -1129,7 +1129,7 @@ fn wildcard_arms_use_concrete_tags_and_generic_fields() {
         export const page = iso(`field Root.page {
             match event { Closed => {}, _ => { describe } }
         }`)(render);
-        iso(`loadable Root.page`);
+        iso(`loadable page`);
         ",
     )]);
     let params = without_whitespace(text_at(
@@ -1184,7 +1184,7 @@ fn arm_order_does_not_change_record_plan_files() {
                 "
             export const lookup = iso(`field Root.lookup to Option<String>`)(fetch);
             export const page = iso(`field Root.page {{ match lookup {{ {arms} }} }}`)(read);
-            iso(`loadable Root.page`);
+            iso(`loadable page`);
         "
             )
             .as_str(),
@@ -1226,12 +1226,12 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let page = "
         export const title = iso(`field Root.title`)(read);
         export const Page = iso(`field Root.Page { details: { title } }`)(read);
-        iso(`loadable Root.Page`);
+        iso(`loadable Page`);
     ";
     let artifacts = generated(&[(HOME_PAGE, page)]);
     let text = without_whitespace(text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Root.Page", "execution_plan.ts").as_str(),
+        in_loadable("loadable Page", "execution_plan.ts").as_str(),
     ));
     assert!(
         text.contains(
@@ -1269,7 +1269,7 @@ fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
 fn an_alias_of_a_field_and_of_a_selection_set_have_different_record_plan_files() {
     let plan_paths = |selection: &str| {
         let page = format!(
-            "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read); iso(`loadable Root.Page`);"
+            "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read); iso(`loadable Page`);"
         );
         let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
         record_plan_paths(artifacts.as_slice())

@@ -208,8 +208,8 @@ mod tests {
                  iso(`field<T> T.option to Option<String>`) \
                  iso(`field Option<String>.x {{ {selection_set} }}`) \
                  iso(`field Option<String>.reader {{ x }}`) \
-                 iso(`field Root.A {{ option {{ x }} }}`) iso(`loadable Root.A`) \
-                 iso(`field Root.B {{ option {{ reader }} }}`) iso(`loadable Root.B`)"
+                 iso(`field Root.A {{ option {{ x }} }}`) iso(`loadable A`) \
+                 iso(`field Root.B {{ option {{ reader }} }}`) iso(`loadable B`)"
             );
             let mut db = IsographDb::<TestProfile>::default();
             db.insert_disk_file(path(), SOURCE_FILE, source.clone());
@@ -287,7 +287,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`loadable Root.Missing`) iso(` `)".to_owned(),
+            "iso(`loadable Missing`) iso(` `)".to_owned(),
         );
         let errors = errors(db.reference()).expect("the file has text");
         assert!(matches!(

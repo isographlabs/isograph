@@ -19,7 +19,7 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{EntityType, IsoType, TypeParameterName};
+use iso_types::{IsoType, TypeParameterName};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
@@ -139,8 +139,6 @@ pub enum ValidationError {
     ParentMismatch(Box<ParentMismatch>),
     #[error("{0}")]
     SelectionTypeArgumentCount(SelectionTypeArgumentCountError),
-    #[error("A loadable must start at `Root`, not at `{0}`.")]
-    LoadableNotOnRoot(EntityType),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

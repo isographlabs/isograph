@@ -156,8 +156,8 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// Returns the plan of `loadable entity.selectable`. The last value of the
-/// plan is the value of the loadable's field.
+/// The plan of a `loadable` that selects `field`. The last value of the plan is
+/// the value of `field`.
 #[memo]
 pub fn loadable_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -183,8 +183,8 @@ pub fn loadable_execution_plan<TProfile: CompilationProfile>(
     plan.wrap_ok()
 }
 
-/// Returns the arguments with which the plan of `loadable entity.selectable`
-/// calls the loadable's field: the loadable's own arguments, in order.
+/// The arguments with which the plan of a `loadable` calls `field`. They are the
+/// arguments of the loadable's function, in order.
 #[memo]
 pub fn loadable_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -1871,7 +1871,7 @@ mod tests {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.value to T`) \
              iso(`field<T> T.label`) iso(`field Root.box to Box<String>`) \
-             iso(`field Root.Page { box { value { label } } }`) iso(`loadable Root.Page`)",
+             iso(`field Root.Page { box { value { label } } }`) iso(`loadable Page`)",
         );
         let keys = keys_of(db.reference()).expect("the box has a value");
         assert!(
@@ -1886,7 +1886,7 @@ mod tests {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.next to Box<Option<T>>`) \
              iso(`field<T> Box<T>.List { next { List } }`) iso(`field Root.box to Box<String>`) \
-             iso(`field Root.Page { box { List } }`) iso(`loadable Root.Page`)",
+             iso(`field Root.Page { box { List } }`) iso(`loadable Page`)",
         );
         let keys = keys_of(db.reference()).expect("the list recurses on a new box");
         assert_eq!(keys.len(), 1);
@@ -1977,7 +1977,7 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_declaration_selection_set_has_an_empty_plan_selection_set() {
-        let sources = "iso(`field Root.Page {}`) iso(`loadable Root.Page`)";
+        let sources = "iso(`field Root.Page {}`) iso(`loadable Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         let page = key("Root", "Page");
         let plan = plan_of(db.reference(), page).expect("the fixture's plan derives");
@@ -2438,7 +2438,7 @@ mod tests {
         ));
     }
 
-    const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`loadable Root.Page`)";
+    const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`loadable Page`)";
 
     fn tree_keys(fields: &str) -> Result<usize, String> {
         keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
@@ -2529,7 +2529,7 @@ mod tests {
     fn a_loadable_on_a_field_declared_with_to_selects_it_without_a_selection_set() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`loadable Root.user`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`loadable user`)",
         )]);
         let user = key("Root", "user");
         let plan = plan_of(db.reference(), user).expect("the fixture's plan derives");
@@ -2541,10 +2541,7 @@ mod tests {
 
     #[test]
     fn a_loadable_on_a_field_declared_without_to_has_an_opaque_last_step() {
-        let db = db_with(&[(
-            "src/a.ts",
-            "iso(`field Root.Page`) iso(`loadable Root.Page`)",
-        )]);
+        let db = db_with(&[("src/a.ts", "iso(`field Root.Page`) iso(`loadable Page`)")]);
         let plan =
             plan_of(db.reference(), key("Root", "Page")).expect("the fixture's plan derives");
         assert_eq!(
@@ -2558,7 +2555,7 @@ mod tests {
 
     #[test]
     fn a_loadable_on_a_field_that_is_not_defined_is_a_lookup_error() {
-        let db = db_with(&[("src/a.ts", "iso(`loadable Root.nope`)")]);
+        let db = db_with(&[("src/a.ts", "iso(`loadable nope`)")]);
         assert_eq!(
             plan_of(db.reference(), key("Root", "nope")),
             message("Field `Root.nope` is not defined.").wrap_err()
@@ -2580,7 +2577,7 @@ mod tests {
     #[test]
     fn a_key_that_two_loadables_reach_is_listed_once() {
         let db = db_with_readers(
-            "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`loadable Root.A`) iso(`loadable Root.B`)",
+            "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`loadable A`) iso(`loadable B`)",
         );
         let plan = plan_of(db.reference(), key("Root", "A")).expect("the fixture's plan derives");
         assert_eq!(
@@ -2594,14 +2591,14 @@ mod tests {
 
     #[test]
     fn no_key_is_listed_when_no_selection_has_a_nested_selection_set() {
-        let db = page_db("iso(`field Root.Page`) iso(`loadable Root.Page`)");
+        let db = page_db("iso(`field Root.Page`) iso(`loadable Page`)");
         assert_eq!(keys_of(db.reference()), vec![].wrap_ok());
     }
 
     #[test]
     fn the_error_of_a_record_plan_two_levels_below_a_loadable_is_the_error_of_the_keys() {
         let db = page_db(
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Root.Page { user { bestFriend { name(1) } } }`) iso(`loadable Root.Page`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Root.Page { user { bestFriend { name(1) } } }`) iso(`loadable Page`)",
         );
         assert_eq!(
             keys_of(db.reference()),
@@ -2703,7 +2700,7 @@ mod tests {
     #[test]
     fn plan_errors_holds_the_error_of_each_failing_loadable() {
         let db = page_db(
-            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.A { user(x) }`) iso(`field Root.B { user(y) }`) iso(`loadable Root.A`) iso(`loadable Root.B`)",
+            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.A { user(x) }`) iso(`field Root.B { user(y) }`) iso(`loadable A`) iso(`loadable B`)",
         );
         assert_eq!(
             plan_errors(db.reference(), CLIENT)

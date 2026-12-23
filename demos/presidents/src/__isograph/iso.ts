@@ -41,10 +41,10 @@ import type { Term__predecessor__param } from './Term/fields/predecessor/param_t
 import type { Term__president__param } from './Term/fields/president/param_type';
 import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
-import type loadable__402914b0d4593788 from './loadables/402914b0d4593788/loadable';
-import type loadable__5e5e933c971d8907 from './loadables/5e5e933c971d8907/loadable';
-import type loadable__933b546d4ffdd35f from './loadables/933b546d4ffdd35f/loadable';
-import type loadable__cb94672560b5e04f from './loadables/cb94672560b5e04f/loadable';
+import type loadable__a0f8c570daded760 from './loadables/a0f8c570daded760/loadable';
+import type loadable__b7a77b7d96dea8f3 from './loadables/b7a77b7d96dea8f3/loadable';
+import type loadable__b97797bb23945850 from './loadables/b97797bb23945850/loadable';
+import type loadable__f28f8b1b33b8480e from './loadables/f28f8b1b33b8480e/loadable';
 import type {
   DeathReason,
   Name,
@@ -206,17 +206,17 @@ export function iso<T>(
   field: F,
 ) => F;
 export function iso<T>(
-  literal: T & MatchesExactString<`loadable Root.FavoritesPage`, T>,
-): typeof loadable__402914b0d4593788;
+  literal: T & MatchesExactString<`loadable FavoritesPage`, T>,
+): typeof loadable__b97797bb23945850;
 export function iso<T>(
-  literal: T & MatchesExactString<`loadable Root.GalleryPage`, T>,
-): typeof loadable__cb94672560b5e04f;
+  literal: T & MatchesExactString<`loadable GalleryPage`, T>,
+): typeof loadable__f28f8b1b33b8480e;
 export function iso<T>(
-  literal: T & MatchesExactString<`loadable Root.LineagePage`, T>,
-): typeof loadable__5e5e933c971d8907;
+  literal: T & MatchesExactString<`loadable LineagePage`, T>,
+): typeof loadable__a0f8c570daded760;
 export function iso<T>(
-  literal: T & MatchesExactString<`loadable Root.MountRushmorePage`, T>,
-): typeof loadable__933b546d4ffdd35f;
+  literal: T & MatchesExactString<`loadable MountRushmorePage`, T>,
+): typeof loadable__b7a77b7d96dea8f3;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

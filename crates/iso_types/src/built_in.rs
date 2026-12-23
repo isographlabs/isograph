@@ -16,7 +16,7 @@ pub struct BuiltIn {
     pub entity: NamedEntity,
 }
 
-pub static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
+pub(crate) static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
 
 pub static BUILT_INS: LazyLock<[BuiltIn; 8]> = LazyLock::new(|| {
     let t = "T".intern().to::<TypeParameterName>();

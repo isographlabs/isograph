@@ -1,6 +1,6 @@
 entity Site
 field Root.page
-loadable Root.page
+loadable page
 struct Page(String)
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/host.iso"}}}

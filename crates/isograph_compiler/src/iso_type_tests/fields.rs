@@ -259,7 +259,7 @@ fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_ta
 
 #[test]
 fn loadable_type_arguments_put_the_inferred_types_first() {
-    let db = db_with_fixture("iso(`field<T> T.get<U>(key: U)`) iso(`loadable Root.get<String>`)");
+    let db = db_with_fixture("iso(`field<T> T.get<U>(key: U)`) iso(`loadable get<String>`)");
     let loadables = loadable_keys(db.reference(), CLIENT)
         .checked()
         .expect("the loadable supplies both type arguments");

@@ -86,10 +86,10 @@ mod tests {
     #[test]
     fn a_loadable_lists_the_kind_of_the_selectable_it_names() {
         assert_eq!(
-            kinds("loadable Root.HomePage"),
+            kinds("loadable HomePage"),
             (SelectableKind::Opaque, "HomePage").wrap_vec()
         );
-        assert_eq!(kinds("loadable Root.missing"), vec![]);
+        assert_eq!(kinds("loadable missing"), vec![]);
     }
 
     #[test]

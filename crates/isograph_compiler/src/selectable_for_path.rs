@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
 use indexmap::set::Slice;
-use iso_types::{IsoType, TypeParameterName};
+use iso_types::{IsoType, TypeParameterName, root_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, MatchArmPath, MatchArms, MatchArmsPath, SelectableDeclaration,
@@ -155,12 +155,9 @@ impl SelectionParent {
         )
     }
 
-    pub fn of_loadable<TProfile: CompilationProfile>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        loadable: &LoadableDeclaration,
-    ) -> Self {
-        Self::of_annotation(db, client, Slice::new(), loadable.parent_type.reference())
+    /// The record that a top-level `loadable` reads.
+    pub fn root() -> Self {
+        Self::Typed(root_type())
     }
 
     fn of_annotation<TProfile: CompilationProfile>(
@@ -397,8 +394,9 @@ pub fn loadable_hover<'db, TProfile: CompilationProfile>(
     client: ClientId,
     loadable: &LoadableDeclaration,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
-    let parent = SelectionParent::of_loadable(db, client, loadable);
-    let lookup = parent.lookup(db, client, loadable.name.item.0).ok()?;
+    let lookup = SelectionParent::root()
+        .lookup(db, client, loadable.name.item.0)
+        .ok()?;
     let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
     let details = lookup.details(db, client, Slice::new(), loadable.type_arguments.as_ref());
     (selectable, details).wrap_some()
@@ -425,8 +423,8 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<SelectableKey> {
     let name = selectable_name_path.inner.0;
     match selectable_name_path.parent.reference() {
-        SelectableNameWrapperParent::LoadableDeclaration(loadable) => {
-            SelectionParent::of_loadable(db, client, loadable.inner).key(db, client, name)
+        SelectableNameWrapperParent::LoadableDeclaration(_) => {
+            SelectionParent::root().key(db, client, name)
         }
         SelectableNameWrapperParent::SelectableDeclaration(field) => {
             SelectionParent::of_declaration(db, client, field.inner).declaration_key(name)
@@ -520,7 +518,7 @@ mod tests {
             pet_x
         );
         assert_eq!(
-            declaration_name_at(db.reference(), "loadable Root.X", "X").err(),
+            declaration_name_at(db.reference(), "loadable X", "X").err(),
             selectable_named_error(db.reference(), "Root", "X")
         );
     }

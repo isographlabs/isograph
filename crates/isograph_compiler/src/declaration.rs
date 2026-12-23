@@ -558,15 +558,6 @@ pub(crate) enum TypeResolutionError {
     Invalid,
 }
 
-pub(crate) fn resolve_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    annotation: &WithSpan<TypeAnnotation>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Result<EntityType, TypeResolutionError> {
-    resolve_entity_type_with(db, client, Slice::new(), annotation, report)
-}
-
 pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

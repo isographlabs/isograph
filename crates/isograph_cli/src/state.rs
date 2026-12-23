@@ -1600,9 +1600,9 @@ mod tests {
     }
 
     const HOME_URI: &str = "file:///tmp/proj/src/Home.ts";
-    const HOME_DISK: &str = "export const Home = iso(`loadable Root.HomeRoute`)";
+    const HOME_DISK: &str = "export const Home = iso(`loadable HomeRoute`)";
     const FIELD_X: &str = "iso(`field Root.x{id}`)";
-    const LOADABLE_A: &str = "iso(`loadable Root.A`)";
+    const LOADABLE_A: &str = "iso(`loadable A`)";
 
     fn lsp_type(token: lsp_types::SemanticToken) -> lsp_types::SemanticTokenType {
         isograph_lsp::semantic_token_legend().token_types[token.token_type as usize].clone()
@@ -1909,7 +1909,7 @@ mod tests {
             did_open_markdown(
                 one.client,
                 README_URI,
-                "# Home\n\n```iso\nloadable Root.HomeRoute\n```\n",
+                "# Home\n\n```iso\nloadable HomeRoute\n```\n",
             ),
         );
         let token = first_token(semantic_tokens(&mut state, &one, README_URI));
@@ -1930,7 +1930,7 @@ mod tests {
         let one = live_client(&mut state);
         let notes = "file:///tmp/proj/notes.mdown";
         let a = "file:///tmp/proj/a.md";
-        let text = "```iso\nloadable Root.HomeRoute\n```\n";
+        let text = "```iso\nloadable HomeRoute\n```\n";
         handle(&mut state, did_open_markdown(one.client, notes, text));
         handle(&mut state, did_open(one.client, a, text));
         assert_eq!(
@@ -2060,12 +2060,10 @@ mod tests {
 
     #[test]
     fn an_unresolved_loadable_has_no_hover() {
-        let text = "iso(`loadable User.HomeRoute`)";
+        let text = "iso(`loadable HomeRoute`)";
         let hover = |needle: &str| hover_on_disk(text, 0, column(text, needle));
-        assert_eq!(hover("User"), None);
         assert_eq!(hover("HomeRoute"), None);
         assert_eq!(hover("loadable"), None);
-        assert_eq!(hover("."), None);
     }
 
     #[test]
@@ -2182,7 +2180,7 @@ mod tests {
     }
 
     const DECLARED: &str = "iso(`field Pet.x(id: ID) { id }`)";
-    const LOADABLE_USER_X: &str = "iso(`loadable User.X`)";
+    const LOADABLE_X: &str = "iso(`loadable X`)";
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
 
@@ -2194,8 +2192,7 @@ mod tests {
             (DECLARED, column(DECLARED, "Pet")),
             (DECLARED, column(DECLARED, "ID")),
             (DECLARED, column(DECLARED, "{ id") + 2),
-            (LOADABLE_USER_X, column(LOADABLE_USER_X, "User")),
-            (LOADABLE_USER_X, column(LOADABLE_USER_X, "X")),
+            (LOADABLE_X, column(LOADABLE_X, "X")),
             (NESTED, column(NESTED, "owner")),
             (NESTED, column(NESTED, "name")),
             (ALIASED, column(ALIASED, "b:")),
@@ -2238,7 +2235,7 @@ mod tests {
         let others = [
             (DECLARED, column(DECLARED, "field")),
             (DECLARED, column(DECLARED, "{")),
-            (LOADABLE_USER_X, column(LOADABLE_USER_X, "loadable")),
+            (LOADABLE_X, column(LOADABLE_X, "loadable")),
         ];
         for (text, character) in undeclared_schema_name_positions().chain(others) {
             assert_eq!(
@@ -2670,19 +2667,13 @@ mod tests {
         let last = first + "HomeRoute".len() as u32 - 1;
         assert_eq!(highlights(&mut state, &one, HOME_URI, 0, first), expected);
         assert_eq!(highlights(&mut state, &one, HOME_URI, 0, last), expected);
-        assert_eq!(
-            highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, "Root")),
-            highlight_of(0, HOME_DISK, "Root")
-        );
     }
 
     #[test]
     fn highlight_on_a_period_is_the_period() {
-        let mut state = with_disk_home();
-        let one = live_client(&mut state);
         assert_eq!(
-            highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, ".")),
-            highlight_of(0, HOME_DISK, ".")
+            highlights_on_disk(FIELD_X, 0, column(FIELD_X, ".")),
+            highlight_of(0, FIELD_X, ".")
         );
     }
 
@@ -2691,10 +2682,16 @@ mod tests {
         let mut state = with_disk_home();
         let one = live_client(&mut state);
         assert_eq!(
-            highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, " Root")),
+            highlights(
+                &mut state,
+                &one,
+                HOME_URI,
+                0,
+                column(HOME_DISK, " HomeRoute")
+            ),
             Vec::new().wrap_some()
         );
-        let trailing = "iso(`loadable Root.A  `)";
+        let trailing = "iso(`loadable A  `)";
         assert_eq!(
             highlights_on_disk(trailing, 0, column(trailing, "  `") + 1),
             Vec::new().wrap_some()
@@ -2738,8 +2735,8 @@ mod tests {
     fn highlight_in_two_literals_is_each_literals_token() {
         let text = format!("{LOADABLE_A}\n{FIELD_X}");
         assert_eq!(
-            highlights_on_disk(&text, 0, column(LOADABLE_A, "Root")),
-            highlight_of(0, LOADABLE_A, "Root")
+            highlights_on_disk(&text, 0, column(LOADABLE_A, "A")),
+            highlight_of(0, LOADABLE_A, "A")
         );
         assert_eq!(
             highlights_on_disk(&text, 1, column(FIELD_X, "id")),
@@ -2755,14 +2752,11 @@ mod tests {
     #[test]
     fn highlight_after_a_wide_char_is_in_utf16_columns() {
         let text = format!("const s = \"😀\"; {LOADABLE_A}");
-        let start = column(&text, "Root");
-        assert_eq!(
-            start,
-            text.find("Root").expect("the fixture has Root") as u32 - 2
-        );
+        let start = column(&text, "A");
+        assert_eq!(start, text.find('A').expect("the fixture has A") as u32 - 2);
         assert_eq!(
             highlights_on_disk(&text, 0, start),
-            text_highlight(0, start, start + 4)
+            text_highlight(0, start, start + 1)
         );
     }
 
@@ -2779,8 +2773,14 @@ mod tests {
         );
         assert_eq!(highlights(&mut state, &two, HOME_URI, 0, id), None);
         assert_eq!(
-            highlights(&mut state, &two, HOME_URI, 0, column(HOME_DISK, "Root")),
-            highlight_of(0, HOME_DISK, "Root")
+            highlights(
+                &mut state,
+                &two,
+                HOME_URI,
+                0,
+                column(HOME_DISK, "HomeRoute")
+            ),
+            highlight_of(0, HOME_DISK, "HomeRoute")
         );
     }
 
@@ -2803,7 +2803,7 @@ mod tests {
                 ClientId(1),
                 lsp_server::RequestId::from(1),
                 lsp_types::request::HoverRequest::METHOD,
-                hover_params(HOME_URI, 0, column(HOME_DISK, "Root")),
+                hover_params(HOME_URI, 0, column(HOME_DISK, "HomeRoute")),
             ),
         );
         assert!(effects.is_empty());

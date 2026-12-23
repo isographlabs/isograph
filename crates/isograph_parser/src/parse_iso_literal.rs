@@ -77,9 +77,6 @@ pub enum EntityBody {
 pub struct LoadableDeclaration {
     #[resolve_field]
     #[parent_variant(LoadableDeclaration)]
-    pub parent_type: WithSpan<TypeAnnotation>,
-    #[resolve_field]
-    #[parent_variant(LoadableDeclaration)]
     pub name: WithSpan<SelectableNameWrapper>,
     #[resolve_field(ok)]
     #[parent_variant(LoadableDeclaration)]
@@ -356,7 +353,6 @@ fn parse_iso_literal_item(
 
 fn parse_type_dot_name(
     cursor: &mut ItemCursor<'_>,
-    name_role: DeclarationOrReference,
 ) -> Result<(WithSpan<TypeAnnotation>, WithSpan<SelectableName>), WithSpan<AstError>> {
     let parent_type = parse_type_annotation(cursor)?;
     cursor
@@ -364,7 +360,7 @@ fn parse_type_dot_name(
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Period)))?;
     let name = require_interned_identifier(
         cursor,
-        IsographSemanticToken::FieldName(name_role),
+        IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
         Expectation::Token(NonBracketTokenKind::Identifier),
     )?;
     (parent_type, name).wrap_ok()
@@ -452,12 +448,15 @@ fn consume_entity_braces(
 }
 
 fn parse_loadable(cursor: &mut ItemCursor<'_>) -> Result<LoadableDeclaration, WithSpan<AstError>> {
-    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Reference)?;
+    let name = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+        Expectation::Selection,
+    )?;
     let type_arguments = consume_type_argument_list(cursor);
     let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
     LoadableDeclaration {
-        parent_type,
         name: name.map(SelectableNameWrapper),
         type_arguments,
         directive_set,
@@ -469,7 +468,7 @@ fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectableDeclaration, WithSpan<AstError>> {
     let parent_type_parameters = consume_field_type_parameter_list(cursor);
-    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Declaration)?;
+    let (parent_type, name) = parse_type_dot_name(cursor)?;
     let type_parameters = consume_field_type_parameter_list(cursor);
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
@@ -556,9 +555,7 @@ mod tests {
         tokenize,
     };
     use Expectation::EndOfDeclaration;
-    use NonBracketTokenKind::{
-        At, Comma, ErrorNumberLiteralTrailingInvalid, Identifier, LineBreak, Period,
-    };
+    use NonBracketTokenKind::{At, Comma, Identifier, LineBreak, NumberLiteral, Period};
 
     fn parsed_root(
         text: &str,
@@ -718,16 +715,11 @@ mod tests {
 
     #[test]
     fn a_loadable_declaration_parses_with_tight_spans() {
-        let text = "loadable Query.foo";
+        let text = "loadable foo";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -736,14 +728,9 @@ mod tests {
         );
         let declaration = as_loadable(parse.reference());
         assert_eq!(
-            declaration.parent_type.item.name.item,
-            EntityNameWrapper("Query".intern().to())
-        );
-        assert_eq!(
             declaration.name.item,
             SelectableNameWrapper("foo".intern().to())
         );
-        assert_eq!(declaration.parent_type.location, span_of(text, "Query"));
         assert_eq!(declaration.name.location, span_of(text, "foo"));
         assert_eq!(errors, vec![]);
         assert_eq!(parse.location, Span::from_usize(0, text.len()));
@@ -751,20 +738,11 @@ mod tests {
 
     #[test]
     fn surrounding_line_breaks_and_interior_spaces_are_insignificant() {
-        for text in [
-            "\n  loadable Query.foo\n",
-            "\n\nloadable Query.foo",
-            "loadable Query . foo",
-        ] {
+        for text in ["\n  loadable foo\n", "\n\nloadable foo", "loadable   foo"] {
             let (parse, errors) = parsed(
                 text,
                 &[
                     (IsographSemanticToken::Keyword, "loadable"),
-                    (
-                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                        "Query",
-                    ),
-                    (IsographSemanticToken::Period, "."),
                     (
                         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                         "foo",
@@ -772,11 +750,6 @@ mod tests {
                 ],
             );
             let declaration = as_loadable(parse.reference());
-            assert_eq!(
-                declaration.parent_type.location,
-                span_of(text, "Query"),
-                "for literal {text:?}"
-            );
             assert_eq!(
                 declaration.name.location,
                 span_of(text, "foo"),
@@ -819,14 +792,12 @@ mod tests {
 
     #[test]
     fn a_comma_before_loadable_is_not_skipped() {
-        let text = ",loadable Query.foo";
+        let text = ",loadable foo";
         let (_, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Content, ","),
                 (IsographSemanticToken::Content, "loadable"),
-                (IsographSemanticToken::Content, "Query"),
-                (IsographSemanticToken::Content, "."),
                 (IsographSemanticToken::Content, "foo"),
             ],
         );
@@ -840,15 +811,13 @@ mod tests {
 
     #[test]
     fn two_leading_commas_fail_at_the_first() {
-        let text = ",,loadable Query.foo";
+        let text = ",,loadable foo";
         let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Content, ","),
                 (IsographSemanticToken::Content, ","),
                 (IsographSemanticToken::Content, "loadable"),
-                (IsographSemanticToken::Content, "Query"),
-                (IsographSemanticToken::Content, "."),
                 (IsographSemanticToken::Content, "foo"),
             ],
         );
@@ -878,16 +847,11 @@ mod tests {
 
     #[test]
     fn an_unclosed_group_after_a_loadable_keeps_its_name() {
-        let text = "loadable Query.foo (";
+        let text = "loadable foo (";
         let parsed = parsed_with_errors(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -952,16 +916,11 @@ mod tests {
 
     #[test]
     fn a_final_comma_after_the_declaration_is_an_error() {
-        for text in ["loadable Query.foo,", "\nloadable Query.foo,\n"] {
+        for text in ["loadable foo,", "\nloadable foo,\n"] {
             let (parse, errors) = parsed(
                 text,
                 &[
                     (IsographSemanticToken::Keyword, "loadable"),
-                    (
-                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                        "Query",
-                    ),
-                    (IsographSemanticToken::Period, "."),
                     (
                         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                         "foo",
@@ -982,16 +941,11 @@ mod tests {
 
     #[test]
     fn a_comma_then_a_second_declaration_is_leftover_at_the_comma() {
-        let text = "loadable Query.foo, field User.name";
+        let text = "loadable foo, field User.name";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1022,16 +976,11 @@ mod tests {
 
     #[test]
     fn a_second_declaration_on_the_next_line_is_leftover() {
-        let text = "loadable Query.foo\nfield User.name";
+        let text = "loadable foo\nfield User.name";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1054,20 +1003,18 @@ mod tests {
 
     #[test]
     fn loadable_name_on_the_next_line_fails_at_the_line_break() {
-        let text = "loadable\nQuery.foo";
+        let text = "loadable\nfoo";
         let keyword_end = span_of(text, "loadable").end;
         let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (IsographSemanticToken::Content, "Query"),
-                (IsographSemanticToken::Content, "."),
                 (IsographSemanticToken::Content, "foo"),
             ],
         );
         assert_eq!(
             errors,
-            expected(Expectation::TypeAnnotation, Found::Token(LineBreak),)
+            expected(Expectation::Selection, Found::Token(LineBreak))
                 .with_span(Span::new(keyword_end, keyword_end + 1))
                 .wrap_vec(),
         );
@@ -1136,75 +1083,62 @@ mod tests {
     }
 
     #[test]
-    fn each_missing_loadable_part_reports_at_its_position() {
+    fn a_loadable_without_a_name_expects_a_selection() {
         let bare = "loadable";
         let keyword_end = span_of(bare, "loadable").end;
         assert_no_declaration(
             bare,
-            expected(Expectation::TypeAnnotation, Found::EndOfChunk),
+            expected(Expectation::Selection, Found::EndOfChunk),
             Span::new(keyword_end, keyword_end),
             &[(IsographSemanticToken::Keyword, "loadable")],
         );
 
-        let numeric = "loadable 42.foo";
+        let numeric = "loadable 42";
         assert_no_declaration(
             numeric,
-            expected(
-                Expectation::TypeAnnotation,
-                Found::Token(ErrorNumberLiteralTrailingInvalid),
-            ),
-            span_of(numeric, "42."),
+            expected(Expectation::Selection, Found::Token(NumberLiteral)),
+            span_of(numeric, "42"),
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (IsographSemanticToken::Error, "42."),
-                (IsographSemanticToken::Content, "foo"),
-            ],
-        );
-
-        let dotless = "loadable Query foo";
-        assert_no_declaration(
-            dotless,
-            expected(token(Period), Found::Token(Identifier)),
-            span_of(dotless, "foo"),
-            &[
-                (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Content, "foo"),
-            ],
-        );
-
-        let nameless = "loadable Query.";
-        let dot_end = span_of(nameless, ".").end;
-        assert_no_declaration(
-            nameless,
-            expected(token(Identifier), Found::EndOfChunk),
-            Span::new(dot_end, dot_end),
-            &[
-                (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
+                (IsographSemanticToken::Number, "42"),
             ],
         );
     }
 
     #[test]
-    fn a_trailing_comma_after_a_loadable_is_extra() {
-        let text = "loadable Query.foo,";
+    fn a_type_after_loadable_is_read_as_the_name() {
+        let text = "loadable Root.foo";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
                 (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "Root",
                 ),
-                (IsographSemanticToken::Period, "."),
+                (IsographSemanticToken::Content, "."),
+                (IsographSemanticToken::Content, "foo"),
+            ],
+        );
+        assert_eq!(
+            as_loadable(parse.reference()).name.location,
+            span_of(text, "Root")
+        );
+        assert_eq!(
+            errors,
+            expected(EndOfDeclaration, Found::Token(Period))
+                .with_span(span_of(text, "."))
+                .wrap_vec(),
+        );
+    }
+
+    #[test]
+    fn a_trailing_comma_after_a_loadable_is_extra() {
+        let text = "loadable foo,";
+        let (parse, errors) = parsed(
+            text,
+            &[
+                (IsographSemanticToken::Keyword, "loadable"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1241,7 +1175,7 @@ mod tests {
         assert!(errors.iter().any(|error| {
             error.item
                 == expected(
-                    Expectation::TypeAnnotation,
+                    Expectation::Selection,
                     Found::Token(NonBracketTokenKind::Error),
                 )
         }));
@@ -1249,16 +1183,11 @@ mod tests {
 
     #[test]
     fn leftover_then_a_trailing_comma_are_both_extra() {
-        let text = "loadable Query.foo bar,";
+        let text = "loadable foo bar,";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1281,31 +1210,19 @@ mod tests {
 
     #[test]
     fn a_failed_form_that_consumed_every_item_still_has_extra() {
-        let text = "loadable Query.";
-        let (unparsed, _) = unparsed_declaration(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-            ],
-        );
-        assert_eq!(
-            tokens_span(unparsed.reference()),
-            span_of(text, "loadable Query.")
-        );
+        let text = "loadable";
+        let (unparsed, _) =
+            unparsed_declaration(text, &[(IsographSemanticToken::Keyword, "loadable")]);
+        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "loadable"));
     }
 
     #[test]
     fn a_failed_form_puts_unread_remainder_in_extra() {
-        let text = "loadable Foo.$ asdf";
+        let text = "field Foo.$ asdf";
         let (unparsed, errors) = unparsed_declaration(
             text,
             &[
-                (IsographSemanticToken::Keyword, "loadable"),
+                (IsographSemanticToken::Keyword, "field"),
                 (
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Foo",
@@ -1324,16 +1241,11 @@ mod tests {
 
     #[test]
     fn a_trailing_comma_after_a_loadable_resolves_to_the_comma() {
-        let text = "loadable Query.foo,";
+        let text = "loadable foo,";
         let (parse, _) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1349,16 +1261,11 @@ mod tests {
 
     #[test]
     fn tokens_after_a_complete_loadable_are_leftover() {
-        let text = "loadable Query.foo bar";
+        let text = "loadable foo bar";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1378,16 +1285,11 @@ mod tests {
 
     #[test]
     fn a_selection_set_on_a_loadable_is_leftover() {
-        let text = "loadable Query.foo { bar }";
+        let text = "loadable foo { bar }";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1538,16 +1440,11 @@ mod tests {
 
     #[test]
     fn an_unknown_directive_name_parses() {
-        let text = "loadable Query.foo @notARealDirective";
+        let text = "loadable foo @notARealDirective";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1712,16 +1609,11 @@ mod tests {
 
     #[test]
     fn a_loadable_directive_parses() {
-        let text = "loadable Query.foo @lazyLoad";
+        let text = "loadable foo @lazyLoad";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1783,17 +1675,12 @@ mod tests {
 
     #[test]
     fn at_without_a_name_keeps_the_loadable() {
-        let text = "loadable Query.foo @";
+        let text = "loadable foo @";
         let end = span_of(text, "@").end;
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1857,16 +1744,11 @@ mod tests {
 
     #[test]
     fn leftover_after_a_loadable_resolves_to_the_leftover_token() {
-        let text = "loadable Query.foo bar";
+        let text = "loadable foo bar";
         let (parse, _) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1882,16 +1764,11 @@ mod tests {
 
     #[test]
     fn a_gap_after_the_item_resolves_to_the_slot() {
-        let text = "loadable Query.foo bar";
+        let text = "loadable foo bar";
         let (parse, _) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -1910,39 +1787,24 @@ mod tests {
 
     #[test]
     fn names_resolve_to_their_leaves_and_the_rest_to_the_declaration() {
-        let text = "loadable Query.foo";
+        let text = "loadable foo";
         let (parse, _) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
                 ),
             ],
         );
-        if let IsographResolutionNode::EntityNameWrapper(name) =
-            parse.resolve((), span_of(text, "Query"))
-            && let EntityNameWrapperParent::TypeAnnotation(annotation) = name.parent
-            && let crate::TypeAnnotationParent::LoadableDeclaration(declaration) = annotation.parent
-        {
-            assert_eq!(declaration.inner.name.location, span_of(text, "foo"));
-        } else {
-            panic!("expected the loadable's parent type");
-        }
         match parse.resolve((), span_of(text, "foo")) {
             IsographResolutionNode::SelectableNameWrapper(_) => {}
             node => panic!("expected the selectable name leaf, got {node:?}"),
         }
         for span in [
             span_of(text, "loadable"),
-            span_of(text, "."),
-            Span::new(span_of(text, "loadable").end, span_of(text, "Query").start),
+            Span::new(span_of(text, "loadable").end, span_of(text, "foo").start),
         ] {
             match parse.resolve((), span) {
                 IsographResolutionNode::LoadableDeclaration(_) => {}
@@ -2325,16 +2187,11 @@ mod tests {
 
     #[test]
     fn consume_line_breaks_does_not_record_them() {
-        let text = "\nloadable Query.foo\n";
+        let text = "\nloadable foo\n";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -2560,16 +2417,11 @@ mod tests {
 
     #[test]
     fn a_loadable_carries_no_description() {
-        let text = "loadable Query.foo \"nope\"";
+        let text = "loadable foo \"nope\"";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -4001,16 +3853,11 @@ mod tests {
 
     #[test]
     fn two_directives_on_a_loadable_stay_in_one_list() {
-        let text = "loadable Query.foo @a @b";
+        let text = "loadable foo @a @b";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -4721,16 +4568,11 @@ mod tests {
 
     #[test]
     fn a_loadable_directive_with_arguments_parses() {
-        let text = "loadable Query.foo @lazyLoad(1)";
+        let text = "loadable foo @lazyLoad(1)";
         let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
@@ -4903,18 +4745,14 @@ mod tests {
     }
 
     #[test]
-    fn resolve_offset_of_loadable_names_and_punctuation() {
-        let text = "loadable Query.HomeRoute";
-        assert_eq!(
-            resolved_name(text, span_of(text, "Query")),
-            "EntityNameWrapper".to_owned().wrap_some()
-        );
+    fn resolve_offset_of_a_loadable() {
+        let text = "loadable HomeRoute";
         assert_eq!(
             resolved_name(text, span_of(text, "HomeRoute")),
             "SelectableNameWrapper".to_owned().wrap_some()
         );
         assert_eq!(
-            resolved_name(text, span_of(text, ".")),
+            resolved_name(text, span_of(text, "loadable")),
             "LoadableDeclaration".to_owned().wrap_some()
         );
     }
@@ -5376,16 +5214,11 @@ mod tests {
             IsographResolutionNode::EntityDeclaration(_) => {}
             node => panic!("expected the declaration at {trailing}, got {node:?}"),
         }
-        let loadable = "\n  loadable Query.foo\n";
+        let loadable = "\n  loadable foo\n";
         let (parse, _) = parsed(
             loadable,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",

@@ -44,7 +44,7 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
              iso(`field TermEnd.label`) iso(`field Root.term to Term`) \
              iso(`field Root.end(end: TermEnd) to TermEnd`) \
              iso(`field Root.page {{ term, end(TermEnd.Elected) {{ as Elected {{}} }} }}`) \
-             iso(`loadable Root.page`)"
+             iso(`loadable page`)"
         );
         assert_eq!(mistakes(text.as_str()), [mistake], "{declaration}");
     }
@@ -465,7 +465,6 @@ fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
         "iso(`field String.x<T>(a: T<>, b: Missing<5>)`)",
         "iso(`field Missing<>.x`)",
         "iso(`field String.x to Array<Missing<>>`)",
-        "iso(`loadable Missing<>.x`)",
     ] {
         let db = db_with_fixture(source);
         assert_eq!(

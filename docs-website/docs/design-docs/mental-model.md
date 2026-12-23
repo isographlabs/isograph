@@ -100,7 +100,7 @@ This section records a direction. Nothing in it beyond the first subsection is i
 
 ### The default: a field fetches for itself
 
-Executing `loadable Root.HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
+Executing `loadable HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
 
 1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
 2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
@@ -444,14 +444,14 @@ struct Loadable {
 `selectable` is the selectable that a selection of its name resolves to on `Root`. `type_arguments` are the selectable's own type arguments, as in a selection.
 
 ```iso
-loadable Root.HomePage
+loadable HomePage
 ```
 
 ```iso
-loadable Root.printId<User>
+loadable printId<User>
 ```
 
-Every loadable starts at `Root`. The application does not pass a record, because `Root` has one value and the generated code supplies it. The application passes only the arguments of the selectable.
+Every loadable starts at `Root`, so the literal does not write a type. The application does not pass a record, because `Root` has one value and the generated code supplies it. The application passes only the arguments of the selectable.
 
 A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument, as in `field Root.at<T>(record: T) to T`.
 
@@ -488,7 +488,7 @@ field Root.HomePage {
 ```
 
 ```iso
-loadable Root.HomePage
+loadable HomePage
 ```
 
 Named entities: `User`, and the built-in `Root`.
@@ -550,7 +550,7 @@ field Root.HomePage(id: ID) {
 ```
 
 ```iso
-loadable Root.HomePage
+loadable HomePage
 ```
 
 Named entities the plugin provides: `Query`, `User`, `ID`. `String` and `Root` are built-in entities of the iso types.

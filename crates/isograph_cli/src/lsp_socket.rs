@@ -1067,7 +1067,7 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/Home.ts"),
                 presence: Presence::Present(
-                    "export const Home = iso(`loadable Root.HomeRoute`)".to_owned(),
+                    "export const Home = iso(`loadable HomeRoute`)".to_owned(),
                 ),
             })),
         )
@@ -1353,7 +1353,7 @@ mod tests {
                     DiskFileChanged {
                         path: PathBuf::from("/tmp/proj/src/Home.ts"),
                         presence: Presence::Present(
-                            "export const Home = iso(`loadable Root.HomeRoute`)".to_owned(),
+                            "export const Home = iso(`loadable HomeRoute`)".to_owned(),
                         ),
                     },
                 )))
