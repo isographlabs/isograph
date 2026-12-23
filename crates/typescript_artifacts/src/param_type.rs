@@ -13,6 +13,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{ImportedName, LocalName, ModuleImports};
+use crate::loadable::loadable_function_type;
 use crate::module::{
     MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
@@ -108,6 +109,9 @@ fn object_type<TProfile: CompilationProfile>(
                     ReaderSelectionItem::SelectionSet(set) => {
                         object_type(db, client, owner, set, imports)?
                     }
+                    ReaderSelectionItem::Loadable(loadable) => TypeScriptType::Function(
+                        loadable_function_type(db, client, owner, loadable, imports)?.boxed(),
+                    ),
                     ReaderSelectionItem::Variant(variant) => TypeScriptType::Union(vec![
                         object_type(
                             db,
@@ -163,7 +167,7 @@ fn nested_type<TProfile: CompilationProfile>(
     }
 }
 
-fn selected_type<TProfile: CompilationProfile>(
+pub(crate) fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: SelectableKey,
@@ -200,7 +204,7 @@ fn selected_type<TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn type_without_selection_set(
+fn type_without_selection_set(
     field: SelectableKey,
     kind: SelectableKind,
     args: Vec<TypeScriptType>,

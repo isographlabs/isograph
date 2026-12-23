@@ -460,6 +460,28 @@ mod tests {
     }
 
     #[test]
+    fn a_duplicate_parameter_of_a_loadable_does_not_hide_a_self_selection() {
+        let contents = "iso(`field Root.user(id: Number)`) iso(`field Root.Page { loadable(id: Number, id: Number) user(id), Second }`) iso(`field Root.Second { Second }`) iso(`loadable Page`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
+            .as_ref()
+            .expect("the fixture writes src/a.ts");
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [duplicate, self_selection] if matches!(
+                    duplicate.message,
+                    CompilerError::Validation(ValidationError::DuplicateArgumentDefinition(_))
+                ) && matches!(
+                    self_selection.message,
+                    CompilerError::Plan(AddressedPlanError::SelfSelection(_))
+                )
+            ),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
     fn an_incomplete_directive_or_loadable_does_not_hide_a_self_selection() {
         for contents in [
             "iso(`field Root.page { page @ }`) iso(`loadable page`)",

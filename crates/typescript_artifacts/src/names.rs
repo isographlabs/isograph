@@ -8,8 +8,8 @@ use intern::Lookup;
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
     ArgumentValue, CompilationProfile, IsographDb, NestedFields, PlanVariable, ReaderBody,
-    ReaderMatch, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey, RecordPlanReader,
-    SelectableKey,
+    ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey,
+    RecordPlanReader, SelectableKey,
 };
 use isograph_parser::Boolean;
 use prelude::Postfix;
@@ -246,28 +246,41 @@ fn push_selection_set_text(
                 text.push(':');
                 push_selection_set_text(text, set);
             }
+            ReaderSelectionItem::Loadable(loadable) => {
+                text.push_str(alias.lookup());
+                text.push_str(":loadable ");
+                text.push_str(loadable.parameters.len().to_string().as_str());
+                text.push('(');
+                push_separated(text, loadable.captured.iter().copied(), push_variable_text);
+                text.push_str(") ");
+                push_selection_text(text, loadable.selection.reference());
+            }
             ReaderSelectionItem::Field(selection) => {
-                let key = selection.name;
-                if alias.lookup() != key.selectable.lookup() {
+                if alias.lookup() != selection.name.selectable.lookup() {
                     text.push_str(alias.lookup());
                     text.push(':');
                 }
-                let name = format!("{}.{}{}", key.entity(), key.selectable, parent_suffix(key));
-                text.push_str(name.as_str());
-                if !selection.arguments.is_empty() {
-                    text.push('(');
-                    push_separated(text, selection.arguments.iter(), push_argument_value_text);
-                    text.push(')');
-                }
-                match selection.selection_set.as_ref() {
-                    Some(Ok(nested)) => push_nested_text(text, nested),
-                    Some(Err(_)) => text.push('!'),
-                    None => {}
-                }
+                push_selection_text(text, selection);
             }
         },
     );
     text.push('}');
+}
+
+fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
+    let key = selection.name;
+    let name = format!("{}.{}{}", key.entity(), key.selectable, parent_suffix(key));
+    text.push_str(name.as_str());
+    if !selection.arguments.is_empty() {
+        text.push('(');
+        push_separated(text, selection.arguments.iter(), push_argument_value_text);
+        text.push(')');
+    }
+    match selection.selection_set.as_ref() {
+        Some(Ok(nested)) => push_nested_text(text, nested),
+        Some(Err(_)) => text.push('!'),
+        None => {}
+    }
 }
 
 /// Calls `push` for each item, with one space between two items.
@@ -284,12 +297,14 @@ fn push_separated<T>(
     });
 }
 
+fn push_variable_text(text: &mut String, variable: PlanVariable) {
+    text.push('$');
+    text.push_str(variable.0.to_string().as_str());
+}
+
 fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariable>) {
     match value {
-        ArgumentValue::Variable(variable) => {
-            text.push('$');
-            text.push_str(variable.0.to_string().as_str());
-        }
+        ArgumentValue::Variable(variable) => push_variable_text(text, variable.dereference()),
         ArgumentValue::String(string) => {
             text.push('"');
             text.extend(string.lookup().escape_debug());

@@ -170,6 +170,19 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
     Field(ReaderSelection<TVariable, TTypeArguments>),
     Variant(ReaderVariant<TVariable, TTypeArguments>),
     SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments>),
+    Loadable(ReaderLoadable<TVariable, TTypeArguments>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
+    /// The variables that the function's parameters bind, in order.
+    pub parameters: Vec<TVariable>,
+    /// The type of each parameter, in order. A plan has no types.
+    pub parameter_types: TTypeArguments,
+    /// The variables of the enclosing field that `selection` uses, each once,
+    /// in the order of first use.
+    pub captured: Vec<TVariable>,
+    pub selection: ReaderSelection<TVariable, TTypeArguments>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -495,20 +508,21 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
     .collect()
 }
 
-/// The parameters of `declaration`, then the variables of `scope`, so that the
-/// first one with a name is the nearest declaration. `Err` when the variables
-/// of `scope` are unknown.
+/// The parameters of `declaration`, and the variables that its selection can
+/// use. These are the parameters and then the variables of `scope`, so that
+/// the first one with a name is the nearest declaration. `Err` when the
+/// variables of `scope` are unknown.
 pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     declaration: &LoadableDeclaration,
-) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+) -> DiagnosticResult<(Vec<ArgumentDefinition>, Vec<ArgumentDefinition>)> {
     let enclosing = scope
         .variables
         .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None))?;
     let list = declaration.variable_definitions.as_ref();
-    argument_definitions(
+    let parameters = argument_definitions(
         db,
         client,
         scope.owner,
@@ -516,8 +530,9 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
         list.map(|list| list.item.reference()),
         scope.parse_errors,
     )
-    .chain(enclosing.iter().cloned().map(Ok))
-    .collect()
+    .collect::<DiagnosticResult<Vec<_>>>()?;
+    let variables = [parameters.as_slice(), enclosing].concat();
+    (parameters, variables).wrap_ok()
 }
 
 /// Each parameter once, in order.
@@ -784,7 +799,9 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                     SelectionItem::SelectionSet(set) => ReaderSelectionItem::SelectionSet(
                         reader_selection_set(db, client, scope, parent, set)?,
                     ),
-                    SelectionItem::Loadable(_) => return selections.wrap_ok(),
+                    SelectionItem::Loadable(loadable) => ReaderSelectionItem::Loadable(
+                        reader_loadable(db, client, scope, parent, loadable)?,
+                    ),
                 };
                 entry.insert(value);
             }
@@ -891,6 +908,76 @@ fn reader_body<TProfile: CompilationProfile>(
         })
         .collect::<DiagnosticResult<_>>()?;
     ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
+}
+
+/// `Err` when a parameter or the selection has an error.
+pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    loadable: &LoadableDeclaration,
+) -> DiagnosticResult<ReaderLoadable<VariableName>> {
+    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None);
+    let selection = loadable
+        .selection
+        .as_ref()
+        .map_err(|()| Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None))?;
+    let (definitions, variables) = loadable_variables(db, client, scope, loadable)?;
+    let parameters = definitions
+        .iter()
+        .map(|parameter| parameter.name)
+        .collect::<Vec<_>>();
+    let parameter_types = definitions
+        .into_iter()
+        .map(|parameter| parameter.type_.map_err(|_| unchecked()))
+        .collect::<DiagnosticResult<_>>()?;
+    let selection = reader_selection(
+        db,
+        client,
+        Scope {
+            variables: variables.as_slice().wrap_some(),
+            ..scope
+        },
+        parent.type_,
+        selection.item.reference(),
+    )?;
+    let mut captured = IndexSet::new();
+    selection.arguments.iter().for_each(|argument| {
+        for_each_variable(argument, &mut |name| {
+            if !parameters.contains(name) {
+                captured.insert(name.dereference());
+            }
+        });
+    });
+    ReaderLoadable {
+        parameters,
+        parameter_types,
+        captured: captured.into_iter().collect(),
+        selection,
+    }
+    .wrap_ok()
+}
+
+fn for_each_variable<TVariable>(
+    value: &ArgumentValue<TVariable>,
+    visit: &mut impl FnMut(&TVariable),
+) {
+    match value {
+        ArgumentValue::Variable(variable) => visit(variable),
+        ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => {}
+        ArgumentValue::Object(record) => record
+            .entries
+            .values()
+            .for_each(|entry| for_each_variable(entry, visit)),
+        ArgumentValue::List(items) => items.iter().for_each(|item| for_each_variable(item, visit)),
+        ArgumentValue::Wrapper(wrapper) => for_each_variable(wrapper.payload.reference(), visit),
+        ArgumentValue::Variant(variant) => {
+            if let Some(payload) = variant.payload.as_ref() {
+                for_each_variable(payload, visit);
+            }
+        }
+    }
 }
 
 pub(crate) fn reader_selection<TProfile: CompilationProfile>(
@@ -1155,6 +1242,9 @@ mod tests {
                 }
                 ReaderSelectionItem::Variant(variant) => (alias.lookup(), variant.variant.lookup()),
                 ReaderSelectionItem::SelectionSet(_) => (alias.lookup(), alias.lookup()),
+                ReaderSelectionItem::Loadable(loadable) => {
+                    (alias.lookup(), loadable.selection.name.selectable.lookup())
+                }
             })
             .collect::<Vec<_>>()
     }

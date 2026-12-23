@@ -27,7 +27,7 @@ mod test_profile;
 mod type_parameter_for_path;
 mod validation;
 
-pub use anonymous_field::{AnonymousField, anonymous_field};
+pub use anonymous_field::anonymous_field;
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use check_value::SelectionOwner;
 pub use compiler_errors::{
@@ -56,11 +56,11 @@ pub use execution_plan::{
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedFields,
     NestedSelectionSet, ObjectArgumentValue, ParameterTypeError, PlanVariable, ReaderBody,
-    ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
-    TargetTypeError, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
-    field_argument_names, field_declaration, field_declaration_diagnostic, field_header,
-    field_parent, field_target, field_type_parameters, field_value_parameters,
-    selectable_reader_selection_set, target_detail_of_declaration,
+    ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+    ReaderVariant, TargetTypeError, VariantArgumentValue, WrapperArgumentValue,
+    field_argument_definitions, field_argument_names, field_declaration,
+    field_declaration_diagnostic, field_header, field_parent, field_target, field_type_parameters,
+    field_value_parameters, selectable_reader_selection_set, target_detail_of_declaration,
 };
 pub use field_key::FieldOwner;
 pub use file_span::{FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan};

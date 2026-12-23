@@ -13,9 +13,10 @@ use prelude::{ErrClone, Postfix};
 use crate::anonymous_field::anonymous_field;
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, NestedFields, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderMatch,
-    ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
-    WrapperArgumentValue, field_argument_names, field_target, selectable_reader_selection_set,
+    ArgumentValue, NestedFields, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
+    ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
+    VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
+    selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -50,6 +51,8 @@ pub enum PlanStep {
     Variant(VariantStep),
     /// Its value is the object of the selection set.
     SelectionSet(PlanSelectionSet),
+    /// Its value is a function.
+    Loadable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,11 +80,12 @@ impl ReaderVariant<PlanVariable, ()> {
     }
 }
 
-/// Variants depend only on the input record, so they precede every field
-/// that could read them.
+/// Variants and loadables depend on no other step, so they precede every
+/// field that could read them.
 #[derive(Default)]
 struct StepOrder<'db> {
     variants: BTreeMap<VariantKey, BTreeSet<NestedSelections<'db>>>,
+    loadables: BTreeSet<&'db ReaderLoadable<PlanVariable, ()>>,
     fields: IndexMap<StepKey<'db>, StepField<'db>>,
 }
 
@@ -159,33 +163,24 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// The last value of the plan is the value of the anonymous field.
+/// The last value of the plan is the value of the selection.
 #[memo]
 pub fn loadable_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
 ) -> Result<ExecutionPlan, PlanError> {
-    let field = anonymous_field(db, client, text)
+    let declared = anonymous_field(db, client, text)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
-    let variables = (0..field.parameters.len())
-        .map(|index| ArgumentValue::Variable(PlanVariable(index)))
-        .collect::<Vec<_>>();
-    let received = field
-        .parameters
-        .iter()
-        .map(|parameter| parameter.name)
-        .zip(variables.iter())
-        .collect::<BTreeMap<_, _>>();
-    let selection = compose_selection(received.reference(), field.selection.reference());
+    let loadable = compose_loadable(BTreeMap::new().reference(), declared);
     let mut step_order = StepOrder::default();
     insert_selection(
         db,
         client,
         &mut step_order,
         &mut Vec::new(),
-        StepKey::of(selection.reference()),
+        StepKey::of(loadable.selection.reference()),
         None,
     )?;
     let (plan, _) = steps(db, step_order);
@@ -274,6 +269,9 @@ fn compose_selection_set(
                     ReaderSelectionItem::SelectionSet(set) => {
                         ReaderSelectionItem::SelectionSet(compose_selection_set(received, set))
                     }
+                    ReaderSelectionItem::Loadable(loadable) => {
+                        ReaderSelectionItem::Loadable(compose_loadable(received, loadable))
+                    }
                 };
                 (alias.dereference(), item)
             })
@@ -346,13 +344,26 @@ fn compose_value(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
     value: &ArgumentValue<VariableName>,
 ) -> ArgumentValue<PlanVariable> {
-    let compose = |child| compose_value(received, child);
+    replace_variables(value, &mut |name| {
+        received_value(received, name.dereference()).clone()
+    })
+}
+
+fn received_value<'a>(
+    received: &BTreeMap<VariableName, &'a ArgumentValue<PlanVariable>>,
+    name: VariableName,
+) -> &'a ArgumentValue<PlanVariable> {
+    received
+        .get(name.reference())
+        .expect("check_value accepts only declared variables and each has a received value")
+}
+
+fn replace_variables<TVariable>(
+    value: &ArgumentValue<TVariable>,
+    replace: &mut impl FnMut(&TVariable) -> ArgumentValue<PlanVariable>,
+) -> ArgumentValue<PlanVariable> {
     match value {
-        ArgumentValue::Variable(name) => received
-            .get(name)
-            .expect("check_value accepts only declared variables and each has a received value")
-            .dereference()
-            .clone(),
+        ArgumentValue::Variable(variable) => replace(variable),
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
         ArgumentValue::Number(number) => ArgumentValue::Number(number.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
@@ -361,15 +372,20 @@ fn compose_value(
             entries: record
                 .entries
                 .iter()
-                .map(|(key, entry)| (key.dereference(), compose(entry)))
+                .map(|(key, entry)| (key.dereference(), replace_variables(entry, replace)))
                 .collect(),
         }),
-        ArgumentValue::List(items) => ArgumentValue::List(items.iter().map(compose).collect()),
+        ArgumentValue::List(items) => ArgumentValue::List(
+            items
+                .iter()
+                .map(|item| replace_variables(item, replace))
+                .collect(),
+        ),
         ArgumentValue::Wrapper(wrapper) => ArgumentValue::Wrapper(
             WrapperArgumentValue {
                 entity: wrapper.entity,
                 declared_payload: wrapper.declared_payload.clone(),
-                payload: compose(wrapper.payload.reference()),
+                payload: replace_variables(wrapper.payload.reference(), replace),
             }
             .boxed(),
         ),
@@ -377,10 +393,55 @@ fn compose_value(
             VariantArgumentValue {
                 entity: variant.entity,
                 variant: variant.variant,
-                payload: variant.payload.as_ref().map(compose),
+                payload: variant
+                    .payload
+                    .as_ref()
+                    .map(|payload| replace_variables(payload, replace)),
             }
             .boxed(),
         ),
+    }
+}
+
+/// Numbers the variables of the function: `captured`, then its parameters.
+/// `captured` of the result holds the variables of the enclosing plan.
+fn compose_loadable(
+    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
+    loadable: &ReaderLoadable<VariableName>,
+) -> ReaderLoadable<PlanVariable, ()> {
+    let mut captured = IndexSet::new();
+    let mut values = loadable
+        .captured
+        .iter()
+        .copied()
+        .map(|name| {
+            let value = replace_variables(received_value(received, name), &mut |variable| {
+                let (index, _) = captured.insert_full(variable.dereference());
+                ArgumentValue::Variable(PlanVariable(index))
+            });
+            (name, value)
+        })
+        .collect::<Vec<_>>();
+    let parameters = (captured.len()..)
+        .map(PlanVariable)
+        .take(loadable.parameters.len())
+        .collect::<Vec<_>>();
+    values.extend(
+        loadable
+            .parameters
+            .iter()
+            .copied()
+            .zip(parameters.iter().copied().map(ArgumentValue::Variable)),
+    );
+    let inside = values
+        .iter()
+        .map(|(name, value)| (name.dereference(), value))
+        .collect::<BTreeMap<_, _>>();
+    ReaderLoadable {
+        selection: compose_selection(inside.reference(), loadable.selection.reference()),
+        parameters,
+        parameter_types: (),
+        captured: captured.into_iter().collect(),
     }
 }
 
@@ -486,6 +547,10 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
                 parents.pop();
                 return ().wrap_ok();
             }
+            ReaderSelectionItem::Loadable(loadable) => {
+                step_order.loadables.insert(loadable);
+                return ().wrap_ok();
+            }
         };
         let step_key = StepKey::of(selection);
         if !step_order.fields.contains_key(step_key.reference())
@@ -542,7 +607,9 @@ fn steps<'db, TProfile: CompilationProfile>(
     step_order: StepOrder<'db>,
 ) -> (ExecutionPlan, ValuePositions<'db>) {
     let mut positions = ValuePositions::default();
-    let mut steps = Vec::with_capacity(step_order.variants.len() + step_order.fields.len());
+    let mut steps = Vec::with_capacity(
+        step_order.variants.len() + step_order.loadables.len() + step_order.fields.len(),
+    );
     steps.extend(step_order.variants.into_iter().map(|(key, sets)| {
         distinct_readers(sets.iter().map(|set| set.reader()))
             .for_each(|reader| positions.push(ReaderItem::Variant((key, reader))));
@@ -552,6 +619,10 @@ fn steps<'db, TProfile: CompilationProfile>(
             variant,
             nested: record_plan_key(db, sets),
         })
+    }));
+    steps.extend(step_order.loadables.into_iter().map(|loadable| {
+        positions.push(ReaderItem::Loadable(loadable));
+        PlanStep::Loadable
     }));
     step_order.fields.into_iter().for_each(|(key, field)| {
         let data = field
@@ -905,6 +976,7 @@ fn push_field_selections(
                 parents.pop();
                 return;
             }
+            ReaderSelectionItem::Loadable(_) => return,
             ReaderSelectionItem::Variant(variant) => {
                 ReaderBody::Fields(variant.selection_set.reference()).wrap_some()
             }
@@ -1060,7 +1132,7 @@ impl ExecutionPlan {
     fn nested_keys(&self) -> impl Iterator<Item = &RecordPlanKey> {
         self.0.iter().filter_map(|step| match step {
             PlanStep::Variant(variant) => variant.nested.reference().wrap_some(),
-            PlanStep::SelectionSet(_) => None,
+            PlanStep::SelectionSet(_) | PlanStep::Loadable => None,
             PlanStep::Field(field) => match field.target.reference() {
                 ExecutionPlanStepTarget::Opaque => None,
                 ExecutionPlanStepTarget::To(to) => to.nested.as_ref(),
@@ -1147,6 +1219,7 @@ enum ReaderItem<'db> {
     Field((StepKey<'db>, Option<Reader<'db>>)),
     Variant((VariantKey, Reader<'db>)),
     SelectionSet(Reader<'db>),
+    Loadable(&'db ReaderLoadable<PlanVariable, ()>),
 }
 
 impl<'db> ReaderItem<'db> {
@@ -1177,6 +1250,7 @@ fn reader_fields(
                 )),
             )),
             ReaderSelectionItem::SelectionSet(set) => ReaderItem::selection_set(set),
+            ReaderSelectionItem::Loadable(loadable) => ReaderItem::Loadable(loadable),
         };
         (alias.dereference(), reader)
     })
@@ -1244,9 +1318,10 @@ impl<'db> ValuePositions<'db> {
             ReaderItem::Field((key, Some(_))) => self.0.get(item).copied().unwrap_or_else(|| {
                 self.0[ReaderItem::Field((key.dereference(), None)).reference()]
             }),
-            ReaderItem::Field((_, None)) | ReaderItem::Variant(_) | ReaderItem::SelectionSet(_) => {
-                self.0[item]
-            }
+            ReaderItem::Field((_, None))
+            | ReaderItem::Variant(_)
+            | ReaderItem::SelectionSet(_)
+            | ReaderItem::Loadable(_) => self.0[item],
         }
     }
 
@@ -1449,7 +1524,7 @@ mod tests {
     fn field_step(step: &PlanStep) -> Option<&ExecutionPlanStep> {
         match step {
             PlanStep::Field(field) => field.wrap_some(),
-            PlanStep::Variant(_) | PlanStep::SelectionSet(_) => None,
+            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable => None,
         }
     }
 
@@ -2243,6 +2318,45 @@ mod tests {
                         select("user", 0),
                     ])
                     .wrap_some()
+                )),
+            ]
+        );
+    }
+
+    #[test]
+    fn two_loadables_that_differ_in_the_names_of_their_parameters_share_a_step() {
+        let plan = page_plan(
+            "iso(`field Root.user(id: Number)`) iso(`field Root.Page { a: loadable(x: Number) user(x), b: loadable(y: Number) user(y) }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            plan.0,
+            vec![
+                PlanStep::Loadable,
+                PlanStep::Field(opaque(
+                    key("Root", "Page"),
+                    NO_DIRECTIVE,
+                    selections(vec![select("a", 0), select("b", 0)]).wrap_some()
+                )),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_field_and_a_loadable_of_the_field_have_a_step_each() {
+        let plan = page_plan(
+            "iso(`field Root.user`) iso(`field Root.Page { user, later: loadable user }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            plan.0,
+            vec![
+                PlanStep::Loadable,
+                PlanStep::Field(opaque(key("Root", "user"), NO_DIRECTIVE, None)),
+                PlanStep::Field(opaque(
+                    key("Root", "Page"),
+                    NO_DIRECTIVE,
+                    selections(vec![select("later", 0), select("user", 1)]).wrap_some()
                 )),
             ]
         );

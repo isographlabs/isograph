@@ -902,24 +902,6 @@ fn a_loadable_of_a_field_on_every_type_has_the_type_argument_null() {
 }
 
 #[test]
-fn a_loadable_in_a_field_changes_no_file() {
-    let files_with = |selections: &str| {
-        let page = format!(
-            "
-                export const a = iso(`field Root.a(id: Number)`)(() => null);
-                export const Page = iso(`field Root.Page {{ {selections} }}`)(() => null);
-                iso(`loadable Page`);
-            "
-        );
-        generated(&[(HOME_PAGE, page.as_str())])
-    };
-    assert_eq!(
-        files_with("a(1), later: loadable(id: Number) a(id)"),
-        files_with("a(1)")
-    );
-}
-
-#[test]
 fn reserved_argument_names_get_escaped_tuple_labels() {
     let artifacts = generated(&[(
         HOME_PAGE,
@@ -1283,7 +1265,40 @@ fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
 }
 
 #[test]
-fn an_alias_of_a_field_and_of_a_selection_set_have_different_record_plan_files() {
+fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
+    let page = "
+        export const photo = iso(`field User.photo(size: Number)`)(read);
+        export const Page = iso(`
+            field User.Page {
+                loadable name
+                later: loadable friend
+                loadable(size: Number) photo(size)
+            }
+        `)(read);
+        export const Box = iso(`struct Box<T> { value: T }`);
+        export const both = iso(`field<T> Box<T>.both<U>(left: T, right: U)`)(read);
+        export const Pair = iso(`
+            field<T> Box<T>.Pair(left: T) { loadable(right: T) both<T>(left, right) }
+        `)(read);
+    ";
+    let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
+    for (path, expected) in [
+        (
+            "User/fields/Page/param_type.ts",
+            "readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__no_selection_set>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;",
+        ),
+        (
+            "Box/fields/Pair/param_type.ts",
+            "readonlyboth:(right:T)=>ItemCleanupPair<Box__both__output_type<T,T>>;",
+        ),
+    ] {
+        let text = without_whitespace(text_at(artifacts.as_slice(), path));
+        assert!(text.contains(expected), "{text}");
+    }
+}
+
+#[test]
+fn an_alias_of_a_field_a_selection_set_and_a_loadable_have_different_record_plan_files() {
     let plan_paths = |selection: &str| {
         let page = format!(
             "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read); iso(`loadable Page`);"
@@ -1296,4 +1311,5 @@ fn an_alias_of_a_field_and_of_a_selection_set_have_different_record_plan_files()
     };
     assert_ne!(plan_paths("details: name"), plan_paths("details: { name }"));
     assert_ne!(plan_paths("a: { name }"), plan_paths("b: { name }"));
+    assert_ne!(plan_paths("a: name"), plan_paths("a: loadable name"));
 }

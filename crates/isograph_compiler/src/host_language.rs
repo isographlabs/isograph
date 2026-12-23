@@ -1,11 +1,11 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::{DiagnosticResult, LoadableText};
+use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
-    AnonymousField, ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, WithFileSpan,
+    ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, ReaderLoadable, WithFileSpan,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,7 +115,7 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
-        field: &AnonymousField,
+        loadable: &ReaderLoadable<VariableName>,
     ) -> DiagnosticResult<String>;
 
     /// The generated file of a top-level literal.

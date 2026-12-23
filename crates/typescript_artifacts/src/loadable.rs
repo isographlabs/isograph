@@ -1,8 +1,8 @@
-use common_lang_types::{DiagnosticResult, LoadableText};
+use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    AnonymousField, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    anonymous_field, selectable_kind,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderLoadable,
+    SelectableKey, anonymous_field,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -15,7 +15,7 @@ use crate::module::{
     TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
-use crate::param_type::type_without_selection_set;
+use crate::param_type::selected_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
 const PARAMETERS: &str = "parameters";
@@ -44,7 +44,7 @@ pub(crate) fn loadable_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let field = anonymous_field(db, client, text).clone_err()?;
+    let loadable = anonymous_field(db, client, text).clone_err()?;
     let file = loadable_file(text);
     let mut imports = ModuleImports::default();
     let plan = Expression::Call(
@@ -54,7 +54,7 @@ where
         }
         .boxed(),
     );
-    let function = loadable_function_type(db, client, field, &mut imports)?;
+    let function = literal_function_type(db, client, loadable, &mut imports)?;
     let (rest, arguments) = if function.params.is_empty() {
         (None, Expression::Array(Vec::new()))
     } else {
@@ -119,37 +119,44 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
 pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: &AnonymousField,
+    loadable: &ReaderLoadable<VariableName>,
 ) -> DiagnosticResult<String> {
     let mut imports = ModuleImports::default();
-    let function = loadable_function_type(db, client, field, &mut imports)?;
+    let function = literal_function_type(db, client, loadable, &mut imports)?;
     swc::type_text(TypeScriptType::Function(function.boxed()).reference())
 }
 
-/// `(<parameters>) => ItemCleanupPair<value>`
-fn loadable_function_type<TProfile: CompilationProfile>(
+/// The type of the function that a top-level `loadable` returns.
+fn literal_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: &AnonymousField,
+    loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<FunctionType> {
-    let selected = field.selection.name;
-    let params = field
+    loadable_function_type(db, client, loadable.selection.name, loadable, imports)
+}
+
+/// `(<parameters>) => ItemCleanupPair<value>`
+pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: SelectableKey,
+    loadable: &ReaderLoadable<VariableName>,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<FunctionType> {
+    let value = selected_type(db, client, owner, loadable.selection.reference(), imports)?;
+    let params = loadable
         .parameters
         .iter()
-        .map(|parameter| {
+        .zip(loadable.parameter_types.iter())
+        .map(|(name, type_)| {
             TypedName {
-                name: Identifier::escape_reserved(parameter.name.lookup())?,
-                type_: imports.iso_type(selected, parameter.type_.reference())?,
+                name: Identifier::escape_reserved(name.lookup())?,
+                type_: imports.iso_type(owner, type_)?,
             }
             .wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    let kind = selectable_kind(db, client, selected)
-        .clone_err()?
-        .dereference();
-    let types = imports.type_arguments(selected, field.selection.type_arguments.as_slice())?;
-    let value = type_without_selection_set(selected, kind, types, imports)?;
     FunctionType {
         type_params: Vec::new(),
         params,

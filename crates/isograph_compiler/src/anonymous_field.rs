@@ -1,74 +1,43 @@
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use indexmap::set::Slice;
 use intern::Lookup;
-use iso_types::{Parameter, root_type};
+use iso_types::root_type;
 use isograph_parser::parse_iso_literal;
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::check_value::{Scope, SelectionOwner};
-use crate::field_declaration::{
-    ReaderSelection, UncheckedArgumentsError, loadable_variables, reader_selection,
-};
-use crate::validation::UnparsedSelectionError;
+use crate::field_declaration::{ReaderLoadable, reader_loadable};
+use crate::validation::{ParentType, UnparsedSelectionError};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// A selected field with declared parameters.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AnonymousField {
-    /// The position of a parameter is the index of its plan variable.
-    pub parameters: Vec<Parameter>,
-    pub selection: ReaderSelection<VariableName>,
-}
-
-/// The anonymous field of a top-level literal. `Err` when a parameter or the
+/// The `loadable` of a top-level literal. `Err` when a parameter or the
 /// selection has an error.
 #[memo]
 pub fn anonymous_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
-) -> DiagnosticResult<AnonymousField> {
+) -> DiagnosticResult<ReaderLoadable<VariableName>> {
     #[cfg(test)]
     tests::count_run(text);
     let owner = SelectionOwner::Loadable;
-    let unparsed = || Diagnostic::new(UnparsedSelectionError(owner).to_string(), None);
-    let unchecked = || Diagnostic::new(UncheckedArgumentsError(owner).to_string(), None);
     let parsed = parse_iso_literal(text.lookup());
-    let declaration = parsed.loadable().ok_or_else(unparsed)?;
-    let selection = declaration.selection.as_ref().map_err(|()| unparsed())?;
+    let loadable = parsed
+        .loadable()
+        .ok_or_else(|| Diagnostic::new(UnparsedSelectionError(owner).to_string(), None))?;
     let scope = Scope {
         owner,
         type_parameters: Slice::new(),
         variables: [].as_slice().wrap_some(),
         parse_errors: parsed.errors.as_slice(),
     };
-    let variables = loadable_variables(db, client, scope, declaration)?;
-    let parameters = variables
-        .iter()
-        .map(|definition| {
-            Parameter {
-                name: definition.name,
-                type_: definition.type_.clone().map_err(|_| unchecked())?,
-            }
-            .wrap_ok()
-        })
-        .collect::<DiagnosticResult<Vec<_>>>()?;
-    let scope = Scope {
-        variables: variables.as_slice().wrap_some(),
-        ..scope
+    let root = root_type();
+    let parent = ParentType {
+        type_: root.reference(),
+        type_source: None,
     };
-    AnonymousField {
-        parameters,
-        selection: reader_selection(
-            db,
-            client,
-            scope,
-            root_type().reference(),
-            selection.item.reference(),
-        )?,
-    }
-    .wrap_ok()
+    reader_loadable(db, client, scope, parent, loadable)
 }
 
 #[cfg(test)]

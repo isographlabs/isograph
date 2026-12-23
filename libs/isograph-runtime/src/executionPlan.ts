@@ -10,7 +10,8 @@ type ExecutionPlanStep =
   | ConstructFieldStep
   | ConstructDisposableFieldStep
   | ConstructOpaqueFieldStep
-  | ConstructDisposableOpaqueFieldStep;
+  | ConstructDisposableOpaqueFieldStep
+  | LoadableStep;
 
 /**
  * Calls the function of a field declared with `to` and without `@disposable`.
@@ -65,6 +66,11 @@ type ConstructDisposableOpaqueFieldStep = {
   readonly field: DisposableOpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
+};
+
+/** Appends a function. */
+type LoadableStep = {
+  readonly kind: 'Loadable';
 };
 
 /**
@@ -266,6 +272,12 @@ function runPlan(
   const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
+    if (step.kind === 'Loadable') {
+      values.push(() => {
+        throw new Error('`loadable` does not run yet.');
+      });
+      continue;
+    }
     const input: FieldInput = {
       data: step.data == null ? null : selectionData(step.data, values),
       parameters: substitute(step.args, variables),

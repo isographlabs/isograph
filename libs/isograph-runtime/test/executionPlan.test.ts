@@ -320,6 +320,28 @@ describe('executeLoadable', () => {
       expect(log).toEqual(['construct name', 'construct Page']);
     });
 
+    test('a call of a loadable throws, and the other values of the set are there', () => {
+      const plan: ExecutionPlan = [
+        { kind: 'Loadable' },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('name', () => 'Grace'),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('later', 0), select('name', 1)],
+        },
+      ];
+      const [value] = executeLoadable(plan, [], null);
+      const data = value as { readonly later: () => void };
+      expect(data).toMatchObject({ name: 'Grace' });
+      expect(() => data.later()).toThrow('`loadable` does not run yet.');
+    });
+
     test('a field without braces receives null as data', () => {
       const plan: ExecutionPlan = [
         {

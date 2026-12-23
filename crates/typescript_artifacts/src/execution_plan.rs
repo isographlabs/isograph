@@ -149,6 +149,7 @@ fn plan_expression<TProfile: CompilationProfile>(
             PlanStep::Field(field) => step_expression(db, field, imports),
             PlanStep::Variant(variant) => variant_step_expression(db, variant, imports),
             PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports),
+            PlanStep::Loadable => loadable_step_expression(),
         })
         .collect::<Result<_, _>>()
         .map(Expression::Array)
@@ -188,6 +189,11 @@ fn selection_set_step_expression(
         selection_set_expression(selection_set, imports)?,
         None,
     )
+}
+
+fn loadable_step_expression() -> Result<Expression, IdentifierError> {
+    Expression::Object(property("kind", Expression::String("Loadable".to_owned()))?.wrap_vec())
+        .wrap_ok()
 }
 
 fn step_expression<TProfile: CompilationProfile>(

@@ -452,7 +452,10 @@ fn validate_loadable<TProfile: CompilationProfile>(
         db,
         client,
         Scope {
-            variables: variables.as_deref().ok(),
+            variables: variables
+                .as_ref()
+                .ok()
+                .map(|(_, variables)| variables.as_slice()),
             ..scope
         },
         parent,

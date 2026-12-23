@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName};
+use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariableName};
 use intern::string_key::Intern;
 use prelude::Postfix;
 use thiserror::Error;
@@ -9,7 +9,7 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
 use crate::validation::SelectableKey;
-use crate::{AnonymousField, ArtifactPath, ClientId, IsographDb};
+use crate::{ArtifactPath, ClientId, IsographDb, ReaderLoadable};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -76,7 +76,7 @@ impl HostLanguage for TestHostLanguage {
     fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
-        _field: &AnonymousField,
+        _loadable: &ReaderLoadable<VariableName>,
     ) -> DiagnosticResult<String> {
         String::new().wrap_ok()
     }

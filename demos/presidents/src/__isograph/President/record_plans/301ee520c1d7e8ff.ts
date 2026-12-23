@@ -20,6 +20,9 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
+      kind: 'Loadable',
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
       args: [],
@@ -32,7 +35,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 1,
         },
       ],
     },
@@ -59,7 +62,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'name' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 3,
         },
       ],
     },
@@ -78,11 +81,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'credit' as SelectionName,
-          valueIndex: 4,
+          valueIndex: 5,
         },
         {
           alias: 'url' as SelectionName,
-          valueIndex: 6,
+          valueIndex: 7,
         },
       ],
     },
@@ -93,15 +96,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 1,
         },
         {
           alias: 'name' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 3,
         },
         {
           alias: 'portrait' as SelectionName,
-          valueIndex: 7,
+          valueIndex: 8,
         },
       ],
     },
@@ -118,7 +121,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 9,
+          valueIndex: 10,
         },
       ],
     },
@@ -129,15 +132,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'Portrait' as SelectionName,
-          valueIndex: 8,
+          valueIndex: 9,
         },
         {
           alias: 'ZoomControls' as SelectionName,
-          valueIndex: 10,
+          valueIndex: 11,
         },
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 9,
+          valueIndex: 10,
         },
       ],
     },
@@ -146,25 +149,29 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'NameplateControls' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 2,
       },
       {
         alias: 'name' as SelectionName,
-        valueIndex: 3,
+        valueIndex: 4,
       },
       {
         alias: 'portraitCredit' as SelectionName,
-        valueIndex: 4,
+        valueIndex: 5,
       },
     ]),
     readFields([
       {
         alias: 'TabTitle' as SelectionName,
-        valueIndex: 5,
+        valueIndex: 6,
       },
       {
         alias: 'ZoomablePortrait' as SelectionName,
-        valueIndex: 11,
+        valueIndex: 12,
+      },
+      {
+        alias: 'funFact' as SelectionName,
+        valueIndex: 0,
       },
     ]),
   ],

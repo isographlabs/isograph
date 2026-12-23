@@ -439,7 +439,7 @@ mod tests {
         fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
             _db: &isograph_compiler::IsographDb<TProfile>,
             _client: isograph_compiler::ClientId,
-            _field: &isograph_compiler::AnonymousField,
+            _loadable: &isograph_compiler::ReaderLoadable<common_lang_types::VariableName>,
         ) -> common_lang_types::DiagnosticResult<String> {
             String::new().wrap_ok()
         }
