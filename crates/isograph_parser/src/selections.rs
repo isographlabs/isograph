@@ -7,9 +7,10 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::types::consume_type_argument_list;
 use crate::{
     ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
-    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper,
-    consume_argument_list, consume_directives, require_interned_identifier,
+    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    LoadableDeclarationPath, NonBracketToken, NonBracketTokenKind, Slot, TypeArgumentList,
+    UnparsedChunkItems, VariantNameWrapper, consume_argument_list, consume_directives,
+    require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -40,7 +41,7 @@ impl AliasedSelection {
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum SelectionItem {
-    Field(Selection),
+    Field(#[parent_variant(AliasedSelection)] Selection),
     Variant(VariantSelection),
     /// Its selections belong to the record of the enclosing selection set.
     SelectionSet(#[parent_variant(AliasedSelection)] SelectionSet),
@@ -69,7 +70,7 @@ impl SelectionItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Selection {
     #[resolve_field]
     #[parent_variant(Selection)]
@@ -175,7 +176,15 @@ pub type SelectionSlotPath<'a> =
 pub type AliasedSelectionPath<'a> =
     PositionResolutionPath<&'a AliasedSelection, SelectionSlotPath<'a>>;
 
-pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, AliasedSelectionPath<'a>>;
+/// The place where a selection stands, which decides the record it reads.
+#[derive(Debug)]
+pub enum SelectionItemParent<'a> {
+    AliasedSelection(AliasedSelectionPath<'a>),
+    /// The record is `Root`.
+    Loadable(LoadableDeclarationPath<'a>),
+}
+
+pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, SelectionItemParent<'a>>;
 
 pub type VariantSelectionPath<'a> =
     PositionResolutionPath<&'a VariantSelection, AliasedSelectionPath<'a>>;
@@ -310,23 +319,36 @@ fn parse_selection_item(
         && cursor
             .consume_keyword("match", IsographSemanticToken::Keyword)
             .is_some();
+    let field = parse_field(cursor, expected_name)?;
+    SelectionItem::Field(Selection {
+        selection_set: if is_match {
+            consume_match_arms(cursor).wrap_some()
+        } else {
+            consume_selection_set(cursor).map(|set| set.map(SelectionBody::Fields).wrap_ok())
+        },
+        ..field
+    })
+    .wrap_ok()
+}
+
+/// `foo<User>(id) @bar`
+pub(crate) fn parse_field(
+    cursor: &mut ItemCursor<'_>,
+    expected_name: Expectation,
+) -> Result<Selection, WithSpan<AstError>> {
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
         expected_name,
     )?
     .map(SelectionNameWrapper);
-    SelectionItem::Field(Selection {
+    Selection {
         name,
         type_arguments: consume_type_argument_list(cursor),
         arguments: consume_argument_list(cursor),
         directive_set: consume_directives(cursor),
-        selection_set: if is_match {
-            consume_match_arms(cursor).wrap_some()
-        } else {
-            consume_selection_set(cursor).map(|set| set.map(SelectionBody::Fields).wrap_ok())
-        },
-    })
+        selection_set: None,
+    }
     .wrap_ok()
 }
 

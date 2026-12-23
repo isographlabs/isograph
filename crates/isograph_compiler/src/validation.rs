@@ -17,15 +17,16 @@ use common_lang_types::{
     DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
     ValueKeyName, VariableName, VariantName,
 };
+use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{IsoType, TypeParameterName};
+use iso_types::{IsoType, TypeParameterName, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
-    IsographResolutionNode as Node, MatchArms, ParseError, ParsedIsoLiteral, SelectableDeclaration,
-    Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, VariableDeclarationList,
-    items_that_parsed,
+    IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParseError, ParsedIsoLiteral,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
+    UnparsedChunkItems, VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -35,10 +36,10 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
-use crate::field_declaration::field_header_check;
+use crate::field_declaration::{field_header_check, loadable_variables};
 use crate::resolve_selection::{
-    enum_variants, field_key, loadable_resolution, resolve_field_type, resolve_selection,
-    resolve_variant, wildcard_payload,
+    enum_variants, field_key, resolve_field_type, resolve_selection, resolve_variant,
+    wildcard_payload,
 };
 use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, SourceIsoLiteralItem, entity_named,
@@ -343,19 +344,60 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Loadable(declaration) => {
-            let mut errors = Vec::new();
-            loadable_resolution(db, client, declaration, parse_errors, &mut |error| {
-                errors.push(error);
-            });
-            errors
-                .into_iter()
-                .chain(directive_set_error::<EmptyDirectiveSet>(
-                    declaration.directive_set.as_ref(),
-                ))
-                .map(move |error| site.diagnostic(error))
-                .boxed()
+            loadable_errors(db, client, site, declaration, parsed).boxed()
         }
     }
+}
+
+fn loadable_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    site: LiteralSite,
+    declaration: &LoadableDeclaration,
+    parsed: &ParsedIsoLiteral,
+) -> impl Iterator<Item = FileDiagnostic<ValidationError>> + use<TProfile> {
+    let owner = SelectionOwner::Loadable;
+    let parse_errors = parsed.errors.as_slice();
+    let list = declaration.variable_definitions.as_ref();
+    let mut problems = Vec::new();
+    let mut report = |error| problems.push(site.diagnostic(error));
+    list.into_iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .for_each(|variable| {
+            let type_ = variable.item.type_.reference();
+            let _ = resolve_field_type(db, client, Slice::new(), type_, parse_errors, &mut report);
+        });
+    duplicate_argument_definition_errors(owner, list)
+        .map(|(error, _)| error)
+        .chain(literal_argument_name_errors(list))
+        .for_each(&mut report);
+    let Ok(selection) = declaration.selection.as_ref() else {
+        return problems.into_iter();
+    };
+    directive_set_error::<EmptyDirectiveSet>(selection.item.directive_set.as_ref())
+        .into_iter()
+        .for_each(&mut report);
+    let variables = loadable_variables(db, client, declaration, parse_errors);
+    validate_selection(
+        db,
+        client,
+        Scope {
+            owner,
+            type_parameters: Slice::new(),
+            variables: variables.as_deref().ok(),
+            parse_errors,
+        },
+        ParentType {
+            type_: root_type().reference(),
+            type_source: None,
+        },
+        selection.item.reference(),
+        parsed.extra(),
+        &mut |error, selection| {
+            problems.push(site.selection_diagnostic(db, client, error, selection, parse_errors));
+        },
+    );
+    problems.into_iter()
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
@@ -620,54 +662,75 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                 return;
             }
         };
-        let Some(resolved) = resolve_selection(
-            db,
-            client,
-            scope.type_parameters,
-            parent.type_,
-            selection,
-            scope.parse_errors,
-            &mut |error| report(error, None),
-        ) else {
-            return;
-        };
-        let complete_selection = slot.extra.is_none().to_option().map(|()| selection);
-        check_arguments(
+        validate_selection(
             db,
             client,
             scope,
-            resolved.field,
-            resolved.parameters.as_deref(),
+            parent,
             selection,
-            &mut |error| report(error, complete_selection),
+            slot.extra.as_ref(),
+            report,
         );
-        if let Some(Ok(nested)) = selection.selection_set.as_ref()
-            && let Ok(record) = resolved.record
-        {
-            match record {
-                None => report(
-                    ValidationError::SelectionSetOnFieldWithoutTarget(
-                        SelectionSetOnFieldWithoutTargetError(resolved.field),
-                    )
-                    .with_span(nested.location),
-                    complete_selection,
-                ),
-                Some(target) => {
-                    validate_body(
-                        db,
-                        client,
-                        scope,
-                        selection.name.map(|name| ParentType {
-                            type_: target.reference(),
-                            type_source: TypeSource::Field(name.0).wrap_some(),
-                        }),
-                        nested,
-                        report,
-                    );
-                }
+    });
+}
+
+/// `extra` holds the items that did not parse after the selection.
+fn validate_selection<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    selection: &Selection,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
+) {
+    let Some(resolved) = resolve_selection(
+        db,
+        client,
+        scope.type_parameters,
+        parent.type_,
+        selection,
+        scope.parse_errors,
+        &mut |error| report(error, None),
+    ) else {
+        return;
+    };
+    let complete_selection = extra.is_none().to_option().map(|()| selection);
+    check_arguments(
+        db,
+        client,
+        scope,
+        resolved.field,
+        resolved.parameters.as_deref(),
+        selection,
+        &mut |error| report(error, complete_selection),
+    );
+    if let Some(Ok(nested)) = selection.selection_set.as_ref()
+        && let Ok(record) = resolved.record
+    {
+        match record {
+            None => report(
+                ValidationError::SelectionSetOnFieldWithoutTarget(
+                    SelectionSetOnFieldWithoutTargetError(resolved.field),
+                )
+                .with_span(nested.location),
+                complete_selection,
+            ),
+            Some(target) => {
+                validate_body(
+                    db,
+                    client,
+                    scope,
+                    selection.name.map(|name| ParentType {
+                        type_: target.reference(),
+                        type_source: TypeSource::Field(name.0).wrap_some(),
+                    }),
+                    nested,
+                    report,
+                );
             }
         }
-    });
+    }
 }
 
 fn validate_body<TProfile: CompilationProfile>(

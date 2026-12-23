@@ -1,16 +1,18 @@
 use common_lang_types::{DiagnosticResult, LoadableText};
+use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, LoadableKey,
-    field_argument_names, selectable_kind,
+    AnonymousField, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
+    anonymous_field, selectable_kind,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
+use crate::identifier::Identifier;
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Expression, TypeScriptItem, TypeScriptModule,
-    TypedName,
+    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, TupleMember,
+    TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
 use crate::param_type::type_without_selection_set;
@@ -23,33 +25,27 @@ pub(crate) fn loadable_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
-    loadable: LoadableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(loadable_module(db, client, text, loadable.reference())?)
+    printed(loadable_module(db, client, text)?)
 }
 
 /// The module `loadables/<hash>/loadable.ts` default-exports a function
 /// that runs the loadable's plan on the value of `Root`, with the arguments
-/// of the loadable's field that it receives. That function returns the value
-/// of the loadable's field, typed as a selection of that field without a
-/// selection set.
+/// that it receives. That function returns the value of the selected field,
+/// typed as a selection of that field without a selection set.
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
-    loadable: &LoadableKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let field = loadable.field;
+    let field = anonymous_field(db, client, text).clone_err()?;
     let file = loadable_file(text);
-    let kind = selectable_kind(db, client, field)
-        .clone_err()?
-        .dereference();
     let mut imports = ModuleImports::default();
     let plan = Expression::Call(
         CallExpression {
@@ -58,16 +54,23 @@ where
         }
         .boxed(),
     );
-    let definitions = field_argument_names(db, client, field).clone_err()?;
-    let types = imports.type_arguments(field, loadable.type_arguments.as_slice())?;
-    let (rest, arguments) = if definitions.is_empty() {
+    let function = loadable_function_type(db, client, field, &mut imports)?;
+    let (rest, arguments) = if function.params.is_empty() {
         (None, Expression::Array(Vec::new()))
     } else {
         let parameters = imports.identifier(LocalName::Generated(PARAMETERS))?;
+        let members = function
+            .params
+            .into_iter()
+            .map(|parameter| TupleMember {
+                label: parameter.name,
+                type_: parameter.type_,
+            })
+            .collect();
         (
             TypedName {
                 name: parameters,
-                type_: imports.parameters_type(field, types.clone())?,
+                type_: TypeScriptType::Tuple(members),
             }
             .wrap_some(),
             Expression::Identifier(parameters),
@@ -80,8 +83,6 @@ where
         }
         .boxed(),
     );
-    let item_type = type_without_selection_set(field, kind, types, &mut imports)?;
-    let result_type = imports.item_cleanup_pair(item_type)?;
     let path = ArtifactPath::try_from(loadable_artifact_path(file, LoadableArtifact::Loadable))?;
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
@@ -91,7 +92,7 @@ where
             body: Expression::As(
                 AsExpression {
                     expression: executed,
-                    type_: result_type,
+                    type_: function.return_type,
                 }
                 .boxed(),
             ),
@@ -103,6 +104,38 @@ where
         imports: imports.statements(db, client, path)?,
         path,
         items,
+    }
+    .wrap_ok()
+}
+
+/// `(<parameters>) => ItemCleanupPair<value>`
+fn loadable_function_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: &AnonymousField,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<FunctionType> {
+    let selected = field.selection.name;
+    let params = field
+        .parameters
+        .iter()
+        .map(|parameter| {
+            TypedName {
+                name: Identifier::escape_reserved(parameter.name.lookup())?,
+                type_: imports.iso_type(selected, parameter.type_.reference())?,
+            }
+            .wrap_ok()
+        })
+        .collect::<DiagnosticResult<Vec<_>>>()?;
+    let kind = selectable_kind(db, client, selected)
+        .clone_err()?
+        .dereference();
+    let types = imports.type_arguments(selected, field.selection.type_arguments.as_slice())?;
+    let value = type_without_selection_set(selected, kind, types, imports)?;
+    FunctionType {
+        type_params: Vec::new(),
+        params,
+        return_type: imports.item_cleanup_pair(value)?,
     }
     .wrap_ok()
 }

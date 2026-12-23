@@ -815,7 +815,7 @@ iso(`loadable HomeRoute`)";
         let parsed = parsed_iso_literal(&db, "loadable".to_owned());
         assert!(matches!(
             iso_literal_item(parsed),
-            Err(UnparsedIsoLiteral::Tokens(_))
+            Ok(IsoLiteralItem::Loadable(_))
         ));
         assert!(!parsed.errors.is_empty());
     }

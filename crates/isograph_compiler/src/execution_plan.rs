@@ -2,12 +2,15 @@ use std::cmp::Ordering;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectionName, VariableName, VariantName};
+use common_lang_types::{
+    DiagnosticResult, EntityName, LoadableText, SelectionName, VariableName, VariantName,
+};
 use indexmap::{IndexMap, IndexSet};
 use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::anonymous_field::anonymous_field;
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentValue, NestedFields, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderMatch,
@@ -18,7 +21,7 @@ use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, SelectionStep, ValueStep, WithAddress,
 };
-use crate::schema::{declared_field_keys, loadable_keys};
+use crate::schema::{declared_field_keys, loadable_literals};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
@@ -156,48 +159,37 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// The plan of a `loadable` that selects `field`. The last value of the plan is
-/// the value of `field`.
+/// The last value of the plan is the value of the anonymous field.
 #[memo]
 pub fn loadable_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: SelectableKey,
+    text: LoadableText,
 ) -> Result<ExecutionPlan, PlanError> {
-    let mut step_order = StepOrder::default();
-    let arguments = loadable_arguments(db, client, field)
+    let field = anonymous_field(db, client, text)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
+    let variables = (0..field.parameters.len())
+        .map(|index| ArgumentValue::Variable(PlanVariable(index)))
+        .collect::<Vec<_>>();
+    let received = field
+        .parameters
+        .iter()
+        .map(|parameter| parameter.name)
+        .zip(variables.iter())
+        .collect::<BTreeMap<_, _>>();
+    let selection = compose_selection(received.reference(), field.selection.reference());
+    let mut step_order = StepOrder::default();
     insert_selection(
         db,
         client,
         &mut step_order,
         &mut Vec::new(),
-        StepKey {
-            field,
-            arguments: arguments.as_slice(),
-        },
+        StepKey::of(selection.reference()),
         None,
     )?;
     let (plan, _) = steps(db, step_order);
     plan.wrap_ok()
-}
-
-/// The arguments with which the plan of a `loadable` calls `field`. They are the
-/// arguments of the loadable's function, in order.
-#[memo]
-pub fn loadable_arguments<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<Vec<ArgumentValue<PlanVariable>>> {
-    field_argument_names(db, client, field)
-        .clone_err()?
-        .iter()
-        .enumerate()
-        .map(|(index, _)| ArgumentValue::Variable(PlanVariable(index)))
-        .collect::<Vec<_>>()
-        .wrap_ok()
 }
 
 /// The selection set with each variable replaced by its received value.
@@ -759,8 +751,9 @@ struct WalkedPlans {
     errors: IndexSet<PlanError>,
 }
 
-/// Walks the plan of each loadable of `client` in order, then each record
-/// plan that an `Ok` plan reaches, in the order in which it is first reached.
+/// Walks the plan of each loadable of `client` without an error in order, then
+/// each record plan that an `Ok` plan reaches, in the order in which it is
+/// first reached.
 /// The record plans are not walked when `growing_argument_check` is `Err`,
 /// because their keys would not end.
 fn walk_plans<TProfile: CompilationProfile>(
@@ -781,10 +774,11 @@ fn walk_plans<TProfile: CompilationProfile>(
             .boxed(),
         ));
     }
-    loadable_keys(db, client)
-        .keys
+    loadable_literals(db, client)
         .iter()
-        .map(|loadable| loadable_execution_plan(db, client, loadable.field))
+        .copied()
+        .filter(|text| anonymous_field(db, client, text.dereference()).is_ok())
+        .map(|text| loadable_execution_plan(db, client, text))
         .for_each(|plan| match plan {
             Ok(plan) => walked.keys.extend(plan.nested_keys().cloned()),
             Err(error) => {
@@ -1322,6 +1316,7 @@ mod tests {
         ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
         SelectionStep, ValueStep,
     };
+    use crate::schema::loadable_text;
     use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key};
     use crate::validation::SelectableKey;
     use crate::{
@@ -1339,27 +1334,27 @@ mod tests {
             disposable: DisposableDirectiveParameters {},
         });
 
+    const PAGE: &str = "loadable Page";
+
+    /// The database has `files` and a file with the literal [`PAGE`].
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
+        db.insert_disk_file("src/loadable.ts".intern().to(), format!("iso(`{PAGE}`)"));
         for (path, contents) in files {
             db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
         }
         db
     }
 
-    fn plan_of(
-        db: &IsographDb<TestProfile>,
-        loadable: SelectableKey,
-    ) -> Result<ExecutionPlan, String> {
-        loadable_execution_plan(db, CLIENT, loadable)
+    fn plan_of(db: &IsographDb<TestProfile>, literal: &str) -> Result<ExecutionPlan, String> {
+        loadable_execution_plan(db, CLIENT, loadable_text(literal))
             .clone()
             .map_err(|error| error.to_string())
     }
 
     fn page_plan_error(sources: &str) -> PlanError {
         let db = page_db(sources);
-        let page = key("Root", "Page");
-        loadable_execution_plan(db.reference(), CLIENT, page)
+        loadable_execution_plan(db.reference(), CLIENT, loadable_text(PAGE))
             .clone()
             .expect_err("the fixture's plan fails")
     }
@@ -1382,11 +1377,11 @@ mod tests {
     }
 
     fn page_plan(sources: &str) -> Result<ExecutionPlan, String> {
-        plan_of(page_db(sources).reference(), key("Root", "Page"))
+        plan_of(page_db(sources).reference(), PAGE)
     }
 
     fn page_plan_in(db: &IsographDb<TestProfile>) -> ExecutionPlan {
-        plan_of(db, key("Root", "Page")).expect("the fixture's plan derives")
+        plan_of(db, PAGE).expect("the fixture's plan derives")
     }
 
     fn message(message: &str) -> String {
@@ -1600,7 +1595,7 @@ mod tests {
     }
 
     fn demo_plan(db: &IsographDb<TestProfile>) -> ExecutionPlan {
-        plan_of(db, key("Root", "HomePage")).expect("the demo's plan derives")
+        plan_of(db, "loadable HomePage").expect("the demo's plan derives")
     }
 
     #[test]
@@ -1742,9 +1737,11 @@ mod tests {
             "iso(`field Root.choice to Option<String>`) \
              iso(`field String.at(i: Number)`) iso(`field String.size`) \
              iso(`field Option<String>.Badge(i: Number) { as Some { at(i) } }`) \
-             iso(`field Root.Page(i: Number) { choice { Badge(i), as Some { at(i) }, card: as Some { at(i), size } } }`)",
+             iso(`field Root.Page(i: Number) { choice { Badge(i), as Some { at(i) }, card: as Some { at(i), size } } }`) \
+             iso(`loadable(i: Number) Page(i)`)",
         );
-        let page = page_plan_in(db.reference());
+        let page = plan_of(db.reference(), "loadable(i: Number) Page(i)")
+            .expect("the fixture's plan derives");
         let option = nested_under(
             db.reference(),
             step(page.reference(), key("Root", "choice")),
@@ -1793,9 +1790,11 @@ mod tests {
              iso(`field Root.Page(i: Number) { \
                 a: match choice { None => {}, Some => { x: at(i) } }, \
                 b: match choice { Some => { y: at(i) }, None => {} } \
-             }`)",
+             }`) \
+             iso(`loadable(i: Number) Page(i)`)",
         );
-        let page = page_plan_in(db.reference());
+        let page = plan_of(db.reference(), "loadable(i: Number) Page(i)")
+            .expect("the fixture's plan derives");
         let option = nested_under(
             db.reference(),
             step(page.reference(), key("Root", "choice")),
@@ -1841,9 +1840,11 @@ mod tests {
     fn a_generic_payload_and_a_concrete_payload_share_one_parent_reader() {
         let db = page_db(
             "iso(`field Root.choice<T> to Option<T>`) \
-             iso(`field Root.Page<U>(x: U) { a: choice<U> { as Some {} }, b: choice<Number> { as Some {} } }`)",
+             iso(`field Root.Page<U>(x: U) { a: choice<U> { as Some {} }, b: choice<Number> { as Some {} } }`) \
+             iso(`loadable Page<String>(\"x\")`)",
         );
-        let page = page_plan_in(db.reference());
+        let page = plan_of(db.reference(), r#"loadable Page<String>("x")"#)
+            .expect("the fixture's plan derives");
         let option = nested_under(
             db.reference(),
             step(page.reference(), key("Root", "choice")),
@@ -1905,11 +1906,13 @@ mod tests {
 
     #[test]
     fn a_parameter_does_not_hide_the_concrete_target_of_a_shared_step() {
-        let plan = page_plan(
+        let db = page_db(
             "iso(`field Root.source<T> to T`) \
-             iso(`field Root.Page<U>(x: U) { a: source<U> {}, b: source<Number> {} }`)",
-        )
-        .expect("the generic page selects an unresolved and a concrete target");
+             iso(`field Root.Page<U>(x: U) { a: source<U> {}, b: source<Number> {} }`) \
+             iso(`loadable Page<String>(\"x\")`)",
+        );
+        let plan = plan_of(db.reference(), r#"loadable Page<String>("x")"#)
+            .expect("the generic page selects an unresolved and a concrete target");
         let nested = nested_key(step(plan.reference(), key("Root", "source")));
         assert_eq!(
             nested.entity,
@@ -1969,12 +1972,9 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_declaration_selection_set_has_an_empty_plan_selection_set() {
-        let sources = "iso(`field Root.Page {}`) iso(`loadable Page`)";
-        let db = db_with(&[("src/a.ts", sources)]);
-        let page = key("Root", "Page");
-        let plan = plan_of(db.reference(), page).expect("the fixture's plan derives");
+        let plan = page_plan("iso(`field Root.Page {}`)").expect("the fixture's plan derives");
         assert_eq!(
-            step(plan.reference(), page).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![]).wrap_some()
         );
     }
@@ -2385,16 +2385,20 @@ mod tests {
     }
 
     #[test]
-    fn the_field_of_a_loadable_receives_each_argument_of_the_loadable_at_its_position() {
-        let plan = page_plan("iso(`field Root.Page(a: Number, b: Number)`)")
-            .expect("the fixture's plan derives");
+    fn the_field_of_a_loadable_receives_the_arguments_that_the_literal_writes() {
+        let literal = "loadable(x: Number, y: Number) Page(y, x, x, 7)";
+        let field = "iso(`field Root.Page(a: Number, b: Number, c: Number, d: Number)`)";
+        let db = page_db(format!("{field} iso(`{literal}`)").as_str());
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
         assert_eq!(
             fields_and_arguments(plan.reference()),
             (
                 key("Root", "Page"),
                 vec![
-                    ArgumentValue::Variable(PlanVariable(0)),
                     ArgumentValue::Variable(PlanVariable(1)),
+                    ArgumentValue::Variable(PlanVariable(0)),
+                    ArgumentValue::Variable(PlanVariable(0)),
+                    ArgumentValue::Number("7".intern().to()),
                 ]
             )
                 .wrap_vec()
@@ -2523,7 +2527,7 @@ mod tests {
             "iso(`entity User`) iso(`field Root.user to User`) iso(`loadable user`)",
         )]);
         let user = key("Root", "user");
-        let plan = plan_of(db.reference(), user).expect("the fixture's plan derives");
+        let plan = plan_of(db.reference(), "loadable user").expect("the fixture's plan derives");
         assert_eq!(
             step(plan.reference(), user).target,
             ExecutionPlanStepTarget::To(without_selection_set())
@@ -2532,9 +2536,7 @@ mod tests {
 
     #[test]
     fn a_loadable_on_a_field_declared_without_to_has_an_opaque_last_step() {
-        let db = db_with(&[("src/a.ts", "iso(`field Root.Page`) iso(`loadable Page`)")]);
-        let plan =
-            plan_of(db.reference(), key("Root", "Page")).expect("the fixture's plan derives");
+        let plan = page_plan("iso(`field Root.Page`)").expect("the fixture's plan derives");
         assert_eq!(
             plan.0
                 .last()
@@ -2546,16 +2548,13 @@ mod tests {
 
     #[test]
     fn a_loadable_on_a_field_that_is_not_defined_is_a_lookup_error() {
-        let db = db_with(&[("src/a.ts", "iso(`loadable nope`)")]);
         assert_eq!(
-            plan_of(db.reference(), key("Root", "nope")),
-            message("Field `Root.nope` is not defined.").wrap_err()
+            page_plan(""),
+            message("Field `Root.Page` is not defined.").wrap_err()
         );
         assert!(matches!(
-            loadable_execution_plan(db.reference(), CLIENT, key("Root", "nope")),
-            Err(PlanError::InvalidDeclaration(
-                InvalidDeclarationError::Lookup(_)
-            ))
+            page_plan_error(""),
+            PlanError::InvalidDeclaration(InvalidDeclarationError::Lookup(_))
         ));
     }
 
@@ -2570,7 +2569,7 @@ mod tests {
         let db = db_with_readers(
             "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`loadable A`) iso(`loadable B`)",
         );
-        let plan = plan_of(db.reference(), key("Root", "A")).expect("the fixture's plan derives");
+        let plan = plan_of(db.reference(), "loadable A").expect("the fixture's plan derives");
         assert_eq!(
             keys_of(db.reference()),
             nested_key(step(plan.reference(), key("Root", "user")))

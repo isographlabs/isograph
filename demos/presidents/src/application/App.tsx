@@ -25,13 +25,19 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`loadable GalleryPage`)(route.number);
+      return iso(`loadable(termNumber: TermNumber) GalleryPage(termNumber)`)(
+        route.number,
+      );
     case 'Lineage':
-      return iso(`loadable LineagePage`)(route.number);
+      return iso(`loadable(termNumber: TermNumber) LineagePage(termNumber)`)(
+        route.number,
+      );
     case 'MountRushmore':
       return iso(`loadable MountRushmorePage`)();
     case 'Favorites':
-      return iso(`loadable FavoritesPage`)(favoriteIds());
+      return iso(`loadable(ids: Array<PresidentId>) FavoritesPage(ids)`)(
+        favoriteIds(),
+      );
   }
 }
 

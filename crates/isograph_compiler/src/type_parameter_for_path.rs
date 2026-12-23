@@ -1,13 +1,18 @@
 use common_lang_types::{TypeParameterName, VariableName};
+use indexmap::IndexSet;
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
-    IsographFieldDirectiveListParent, NonConstantValueParent, SelectableDeclaration,
-    SelectionBodyParent, SelectionSetParent, TypeAnnotationParent, TypeArgumentListParent,
-    TypeParameterList, TypeParameterNameWrapper, VariableDeclaration, VariableNameWrapperParent,
-    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, items_that_parsed,
+    IsographFieldDirectiveListParent, LoadableDeclaration, NonConstantValueParent,
+    SelectableDeclaration, SelectionBodyParent, SelectionItemParent, SelectionSetParent,
+    TypeAnnotationParent, TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper,
+    VariableDeclaration, VariableDeclarationList, VariableDeclarationListParent,
+    VariableNameWrapperParent, VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent,
+    items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
+
+use crate::field_declaration::field_parameters;
 
 pub fn variable_for_path<'a>(
     path: &VariableNameWrapperPath<'a>,
@@ -20,11 +25,44 @@ pub fn variable_for_path<'a>(
     }
 }
 
+/// The declaration that a node of a selection is part of.
+#[derive(Clone, Copy)]
+pub enum SelectingDeclaration<'a> {
+    Selectable(&'a SelectableDeclaration),
+    Loadable(&'a LoadableDeclaration),
+}
+
+impl<'a> SelectingDeclaration<'a> {
+    fn variable_definitions(self) -> Option<&'a WithSpan<VariableDeclarationList>> {
+        match self {
+            Self::Selectable(field) => field.variable_definitions.as_ref(),
+            Self::Loadable(loadable) => loadable.variable_definitions.as_ref(),
+        }
+    }
+
+    pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {
+        match self {
+            Self::Selectable(field) => field_parameters(field),
+            Self::Loadable(_) => IndexSet::new(),
+        }
+    }
+
+    fn type_parameter(
+        self,
+        name: TypeParameterName,
+    ) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
+        match self {
+            Self::Selectable(field) => field_type_parameter(field, name),
+            Self::Loadable(_) => None,
+        }
+    }
+}
+
 fn field_variable(
-    field: &SelectableDeclaration,
+    declaration: SelectingDeclaration<'_>,
     name: VariableName,
 ) -> Option<&VariableDeclaration> {
-    let list = field.variable_definitions.as_ref()?;
+    let list = declaration.variable_definitions()?;
     items_that_parsed(list.item.0.reference())
         .map(|variable| variable.item.reference())
         .find(|variable| variable.name.item.0 == name)
@@ -58,7 +96,12 @@ fn parameter_in<'a>(
             field_type_parameter(field.inner, name)
         }
         TypeAnnotationParent::VariableDeclaration(variable) => {
-            field_type_parameter(variable.parent.parent.parent.inner, name)
+            match variable.parent.parent.parent.reference() {
+                VariableDeclarationListParent::SelectableDeclaration(field) => {
+                    field_type_parameter(field.inner, name)
+                }
+                VariableDeclarationListParent::Loadable(_) => None,
+            }
         }
         TypeAnnotationParent::RecordKeyDeclaration(key) => {
             entity_type_parameter(key.parent.parent.parent.inner, name)
@@ -74,17 +117,15 @@ fn parameter_in<'a>(
             TypeArgumentListParent::TypeAnnotation(annotation) => {
                 parameter_in(annotation.parent.reference(), name)
             }
-            TypeArgumentListParent::Selection(selection) => field_type_parameter(
-                enclosing_field(selection.parent.parent.parent.parent.reference()),
-                name,
-            ),
-            TypeArgumentListParent::LoadableDeclaration(_) => None,
+            TypeArgumentListParent::Selection(selection) => {
+                field_of_item(selection.parent.reference()).type_parameter(name)
+            }
         },
         TypeAnnotationParent::Entity(value) => {
-            field_type_parameter(field_of_value(value.parent.reference())?, name)
+            field_of_value(value.parent.reference())?.type_parameter(name)
         }
         TypeAnnotationParent::Variant(value) => {
-            field_type_parameter(field_of_value(value.parent.reference())?, name)
+            field_of_value(value.parent.reference())?.type_parameter(name)
         }
     }
 }
@@ -125,9 +166,20 @@ fn field_type_parameter(
     })
 }
 
-fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> &'a SelectableDeclaration {
+fn field_of_item<'a>(parent: &SelectionItemParent<'a>) -> SelectingDeclaration<'a> {
     match parent {
-        SelectionSetParent::SelectableDeclaration(field) => field.inner,
+        SelectionItemParent::AliasedSelection(selection) => {
+            enclosing_field(selection.parent.parent.parent.reference())
+        }
+        SelectionItemParent::Loadable(loadable) => SelectingDeclaration::Loadable(loadable.inner),
+    }
+}
+
+fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> SelectingDeclaration<'a> {
+    match parent {
+        SelectionSetParent::SelectableDeclaration(field) => {
+            SelectingDeclaration::Selectable(field.inner)
+        }
         SelectionSetParent::Selection(parent) => field_of_body(parent),
         SelectionSetParent::VariantSelection(parent) => {
             enclosing_field(parent.parent.parent.parent.parent.reference())
@@ -138,7 +190,7 @@ fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> &'a SelectableDeclara
     }
 }
 
-fn field_of_value<'a>(parent: &NonConstantValueParent<'a>) -> Option<&'a SelectableDeclaration> {
+fn field_of_value<'a>(parent: &NonConstantValueParent<'a>) -> Option<SelectingDeclaration<'a>> {
     match parent {
         NonConstantValueParent::List(item) => field_of_value(item.parent.parent.parent.reference()),
         NonConstantValueParent::ObjectEntry(entry) => {
@@ -154,34 +206,31 @@ fn field_of_value<'a>(parent: &NonConstantValueParent<'a>) -> Option<&'a Selecta
     }
 }
 
-fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<&'a SelectableDeclaration> {
+fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<SelectingDeclaration<'a>> {
     match parent {
         ArgumentListParent::Selection(selection) => {
-            enclosing_field(selection.parent.parent.parent.parent.reference()).wrap_some()
+            field_of_item(selection.parent.reference()).wrap_some()
         }
         ArgumentListParent::IsographFieldDirective(directive) => {
             match directive.parent.parent.reference() {
                 IsographFieldDirectiveListParent::SelectableDeclaration(field) => {
-                    field.inner.wrap_some()
+                    SelectingDeclaration::Selectable(field.inner).wrap_some()
                 }
                 IsographFieldDirectiveListParent::VariantSelection(selection) => {
                     enclosing_field(selection.parent.parent.parent.parent.reference()).wrap_some()
                 }
                 IsographFieldDirectiveListParent::Selection(selection) => {
-                    enclosing_field(selection.parent.parent.parent.parent.reference()).wrap_some()
+                    field_of_item(selection.parent.reference()).wrap_some()
                 }
-                IsographFieldDirectiveListParent::EntityDeclaration(_)
-                | IsographFieldDirectiveListParent::LoadableDeclaration(_) => None,
+                IsographFieldDirectiveListParent::EntityDeclaration(_) => None,
             }
         }
     }
 }
 
-fn field_of_body<'a>(parent: &SelectionBodyParent<'a>) -> &'a SelectableDeclaration {
+fn field_of_body<'a>(parent: &SelectionBodyParent<'a>) -> SelectingDeclaration<'a> {
     match parent {
-        SelectionBodyParent::Field(selection) => {
-            enclosing_field(selection.parent.parent.parent.parent.reference())
-        }
+        SelectionBodyParent::Field(selection) => field_of_item(selection.parent.reference()),
         SelectionBodyParent::MatchArm(arm) => field_of_body(arm.parent.parent.parent.reference()),
     }
 }

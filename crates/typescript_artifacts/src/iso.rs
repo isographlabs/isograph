@@ -84,7 +84,7 @@ where
         .map_err(Diagnostic::from)?;
     declarations.sort_by(|a, b| overload_order(a.header.as_str(), b.header.as_str()));
     let loadables = loadable_literals(db, client)
-        .keys()
+        .iter()
         .map(|text| {
             LoadableOverload {
                 text: text.dereference(),

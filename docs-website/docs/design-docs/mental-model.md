@@ -365,7 +365,7 @@ struct Directive {
 
 A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes every argument that the selectable defines, in the order of the parameters.
 
-An argument is a value. The first argument of a selection is passed to the first parameter of the selectable, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
+An argument is a value. The first argument of a selection is passed to the first parameter of the selectable, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration or `loadable`. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
 
 `user(id)` passes the variable `id` to the first parameter of `Root.user`. `paint(Size.Compact)` passes a variant of `enum Size`.
 
@@ -432,30 +432,32 @@ In TypeScript, the function of a field that selects itself needs a return type a
 
 ## Loadable
 
-A loadable is a selectable on `Root` that the application asks the runtime to construct. Its value is the value of a selection of that selectable with no selection set.
+A loadable is an anonymous field on `Root`: declared parameters and a selection of one selectable. It has no name and no function of its own. Its value is the value of its selection.
 
 ```rust
 struct Loadable {
-    selectable: Selectable,
-    type_arguments: Vec<IsoType>,
+    parameters: Vec<Parameter>,
+    selection: Selection,
 }
 ```
-
-`selectable` is the selectable that a selection of its name resolves to on `Root`. `type_arguments` are the selectable's own type arguments, as in a selection.
 
 ```iso
 loadable HomePage
 ```
 
 ```iso
-loadable printId<User>
+loadable(id: UserId) UserPage(id)
 ```
 
-Every loadable starts at `Root`, so the literal does not write a type. The application does not pass a record, because `Root` has one value and the generated code supplies it. The application passes only the arguments of the selectable.
+```iso
+loadable(id: UserId) printId<User>(id)
+```
 
-A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument, as in `field Root.at<T>(record: T) to T`.
+A loadable gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written.
 
-A loadable does not create a selectable. It marks one that already exists.
+A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument.
+
+A loadable is not a selectable, because no selection can name it.
 
 ## Example
 
@@ -508,7 +510,7 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Root.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Root.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
 
-Loadable: selectable `Root.HomePage`.
+Loadable: no parameters, and the selection `HomePage` of `Root.HomePage`.
 
 ## Example with a GraphQL plugin
 
@@ -550,7 +552,7 @@ field Root.HomePage(id: ID) {
 ```
 
 ```iso
-loadable HomePage
+loadable(id: ID) HomePage(id)
 ```
 
 Named entities the plugin provides: `Query`, `User`, `ID`. `String` and `Root` are built-in entities of the iso types.
@@ -572,4 +574,4 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Root.HomePage`: `query { user(id) { Avatar, friends { name } } }`. `query` is a selection of `Root.query` with a nested set on `Query`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's parameter `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
 
-Loadable: selectable `Root.HomePage`.
+Loadable: the parameter `id: ID`, and the selection `HomePage(id)` of `Root.HomePage`, whose argument is the variable `id`.

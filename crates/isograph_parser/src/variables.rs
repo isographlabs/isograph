@@ -6,12 +6,13 @@ use span::WithSpan;
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::{
     AstError, BracketKind, DeclarationOrReference, Expectation, IsographResolutionNode,
-    IsographSemanticToken, SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems,
-    VariableNameWrapper, parse_name_colon, parse_type_annotation, require_interned_identifier,
+    IsographSemanticToken, LoadableDeclarationPath, SelectableDeclarationPath, Slot,
+    TypeAnnotation, UnparsedChunkItems, VariableNameWrapper, parse_name_colon,
+    parse_type_annotation, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = VariableDeclarationListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariableDeclarationList(
     #[resolve_field]
     pub  Vec<WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
@@ -28,8 +29,14 @@ pub struct VariableDeclaration {
     pub type_: WithSpan<TypeAnnotation>,
 }
 
+#[derive(Debug)]
+pub enum VariableDeclarationListParent<'a> {
+    SelectableDeclaration(SelectableDeclarationPath<'a>),
+    Loadable(LoadableDeclarationPath<'a>),
+}
+
 pub type VariableDeclarationListPath<'a> =
-    PositionResolutionPath<&'a VariableDeclarationList, SelectableDeclarationPath<'a>>;
+    PositionResolutionPath<&'a VariableDeclarationList, VariableDeclarationListParent<'a>>;
 
 pub type VariableDeclarationSlotPath<'a> = PositionResolutionPath<
     &'a Slot<VariableDeclaration, UnparsedChunkItems>,

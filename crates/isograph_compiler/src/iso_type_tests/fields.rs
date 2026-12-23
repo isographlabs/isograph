@@ -1,6 +1,6 @@
 use super::{FIXTURE, db_with, db_with_fixture, fixture_errors};
 use crate::test_profile::CLIENT;
-use crate::{DuplicateDefinitionError, ValidationError, loadable_keys};
+use crate::{DuplicateDefinitionError, ValidationError, anonymous_field, loadable_text};
 use iso_types::{CommonRecord, IsoType};
 use prelude::Postfix;
 
@@ -259,13 +259,14 @@ fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_ta
 
 #[test]
 fn loadable_type_arguments_put_the_inferred_types_first() {
-    let db = db_with_fixture("iso(`field<T> T.get<U>(key: U)`) iso(`loadable get<String>`)");
-    let loadables = loadable_keys(db.reference(), CLIENT)
-        .checked()
+    let literal = r#"loadable get<String>("key")"#;
+    let db = db_with_fixture(format!("iso(`field<T> T.get<U>(key: U)`) iso(`{literal}`)").as_str());
+    let field = anonymous_field(db.reference(), CLIENT, loadable_text(literal))
+        .as_ref()
         .expect("the loadable supplies both type arguments");
-    let loadable = loadables.first().expect("the fixture contains a loadable");
     assert!(
-        loadable
+        field
+            .selection
             .type_arguments
             .iter()
             .map(IsoType::to_string)

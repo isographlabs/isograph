@@ -5,17 +5,16 @@ use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
     HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, SelectableKey,
-    SelectionParent, WithFileSpan, editable_calls, entity_definitions,
-    entity_for_selection_set_path, entity_name_error, field_parent, member_definitions,
-    overlapping_field_definitions, parsed_iso_literals_in_file, selectable_named,
-    source_file_paths, variable_name_error, variant_name_error,
+    SelectingDeclaration, SelectionParent, WithFileSpan, editable_calls, entity_definitions,
+    entity_for_selection_set_path, entity_name_error, field_parent, item_context,
+    member_definitions, overlapping_field_definitions, parsed_iso_literals_in_file,
+    selectable_named, source_file_paths, variable_name_error, variant_name_error,
 };
 use isograph_parser::{
     ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
-    SelectableDeclaration, SelectableNameWrapperParent, SelectionBodyParent,
-    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, SelectionSlotPath,
-    VariableNameWrapperParent, VariantNameWrapperParent, identifier, items_that_parsed,
-    resolve_offset,
+    SelectionBodyParent, SelectionItemParent, SelectionNameWrapperParent, SelectionSetParent,
+    SelectionSetPath, SelectionSlotPath, VariableNameWrapperParent, VariantNameWrapperParent,
+    identifier, items_that_parsed, resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -246,10 +245,10 @@ fn checked_selection_parent<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     set: &SelectionSetPath<'a>,
-) -> LSPRuntimeResult<(&'a SelectableDeclaration, SelectionParent)> {
+) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
     let (declaration, parent) = match set.parent.reference() {
         SelectionSetParent::SelectableDeclaration(declaration) => (
-            declaration.inner,
+            SelectingDeclaration::Selectable(declaration.inner),
             SelectionParent::of_declaration(db, client, declaration.inner),
         ),
         SelectionSetParent::Selection(body) => return checked_body_parent(db, client, body),
@@ -275,11 +274,18 @@ fn checked_body_parent<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     body: &SelectionBodyParent<'a>,
-) -> LSPRuntimeResult<(&'a SelectableDeclaration, SelectionParent)> {
+) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
     let (declaration, parent) = match body {
         SelectionBodyParent::Field(field) => {
-            let (declaration, parent) =
-                checked_selection_parent(db, client, field.parent.parent.parent.reference())?;
+            let (declaration, parent) = match field.parent.reference() {
+                SelectionItemParent::AliasedSelection(selection) => {
+                    checked_selection_parent(db, client, selection.parent.parent.reference())?
+                }
+                SelectionItemParent::Loadable(loadable) => (
+                    SelectingDeclaration::Loadable(loadable.inner),
+                    SelectionParent::root(),
+                ),
+            };
             let lookup = parent
                 .lookup(db, client, field.inner.name.item.0.unchecked_conversion())
                 .map_err(|_| LSPRuntimeError::ExpectedError)?;
@@ -551,9 +557,12 @@ fn reference_node<TProfile: CompilationProfile>(
 fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
     match node {
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
-            SelectionNameWrapperParent::Selection(field) => {
-                field.parent.parent.reference().wrap_some()
-            }
+            SelectionNameWrapperParent::Selection(field) => match field.parent.reference() {
+                SelectionItemParent::AliasedSelection(selection) => {
+                    selection.parent.reference().wrap_some()
+                }
+                SelectionItemParent::Loadable(_) => None,
+            },
             SelectionNameWrapperParent::AliasedSelection(_) => None,
         },
         Node::VariantNameWrapper(name) => match name.parent.reference() {
@@ -573,10 +582,12 @@ fn reference_parent<TProfile: CompilationProfile>(
     client: ClientId,
     node: &Node<'_>,
 ) -> Option<SelectionParent> {
-    if let Node::SelectableNameWrapper(field) = node
-        && let SelectableNameWrapperParent::LoadableDeclaration(_) = field.parent
+    if let Node::SelectionNameWrapper(name) = node
+        && let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
     {
-        return SelectionParent::root().wrap_some();
+        return item_context(db, client, selection.parent.reference())
+            .ok()
+            .map(|(_, parent)| parent);
     }
     entity_for_selection_set_path(db, client, selection_slot(node)?.parent.reference()).ok()
 }

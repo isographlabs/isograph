@@ -776,28 +776,58 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_loadable_checks_its_field() {
-        for (loadable, error) in [
+    fn a_loadable_checks_its_parameters_and_its_selection() {
+        for (loadable, expected) in [
             (
-                "missing",
-                ("Field `Root.missing` is not defined.", "missing").wrap_some(),
+                " missing",
+                [("Field `Root.missing` is not defined.", "missing")].as_slice(),
             ),
             (
-                "Root.page",
-                ("Field `Root.Root` is not defined.", "Root").wrap_some(),
+                " Root.page",
+                [("Field `Root.Root` is not defined.", "Root")].as_slice(),
             ),
-            ("page", None),
+            (
+                " page",
+                [("Missing argument `size` for `Root.page`.", "page")].as_slice(),
+            ),
+            (
+                " page(n)",
+                [("Undeclared variable `n` in `loadable`.", "n")].as_slice(),
+            ),
+            (
+                "(n: Number, n: Number) page(n)",
+                [("`loadable` declares `n` more than once.", "n")].as_slice(),
+            ),
+            (
+                "(n: Missing) page(1)",
+                [("Entity `Missing` is not defined.", "Missing")].as_slice(),
+            ),
+            (
+                "(true: Boolean) page(1)",
+                [("Naming variables `true` or `false` is not allowed.", "true")].as_slice(),
+            ),
+            (
+                "(n: String ]) page(n)",
+                [(
+                    "`Root.page` expects `Number`, but `loadable` declares `n` as `String`.",
+                    "n",
+                )]
+                .as_slice(),
+            ),
+            ("(n: Number) page(n)", [].as_slice()),
         ] {
-            let contents = format!("iso(`loadable {loadable}`)");
+            let contents = format!("iso(`loadable{loadable}`)");
             let errors = errors_in(
                 contents.as_str(),
-                &[("src/page.ts", "iso(`field Root.page`)")],
+                &[("src/page.ts", "iso(`field Root.page(size: Number)`)")],
             );
             assert!(
                 errors
                     .iter()
                     .map(|(error, text)| (error.to_string(), text.as_str()))
-                    .eq(error.map(|(message, text)| (message.to_owned(), text))),
+                    .eq(expected
+                        .iter()
+                        .map(|(message, text)| (message.to_string(), text.dereference()))),
                 "{loadable}: {errors:?}"
             );
         }

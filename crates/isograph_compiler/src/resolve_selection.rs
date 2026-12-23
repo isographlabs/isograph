@@ -3,11 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent, root_type};
+use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
-use isograph_parser::{
-    LoadableDeclaration, ParseError, Selection, TypeAnnotation, TypeArgumentList, items_that_parsed,
-};
+use isograph_parser::{ParseError, Selection, TypeAnnotation, TypeArgumentList, items_that_parsed};
 use nonempty::NonEmpty;
 use pico_macros::memo;
 use prelude::Postfix;
@@ -318,12 +316,6 @@ pub(crate) fn resolve_field_type<TProfile: CompilationProfile>(
     )
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct LoadableKey {
-    pub field: SelectableKey,
-    pub type_arguments: Vec<IsoType>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
     "`{field}` is on {}, and this record's type is `{record}`.",
@@ -434,7 +426,6 @@ fn written_arguments<TProfile: CompilationProfile>(
 }
 
 struct Instantiation {
-    field: SelectableKey,
     type_arguments: Vec<IsoType>,
     bindings: BTreeMap<TypeParameterName, IsoType>,
 }
@@ -479,7 +470,6 @@ fn instantiate<TProfile: CompilationProfile>(
         })?;
     type_arguments.extend(own);
     Instantiation {
-        field,
         type_arguments,
         bindings,
     }
@@ -631,33 +621,6 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
         type_arguments: applied.type_arguments.wrap_ok(),
         parameters: parameters.wrap_some(),
         record,
-    }
-    .wrap_some()
-}
-
-pub(crate) fn loadable_resolution<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &LoadableDeclaration,
-    errors: &[WithSpan<ParseError>],
-    report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<LoadableKey> {
-    let own = written_arguments(
-        db,
-        client,
-        Slice::new(),
-        declaration.type_arguments.as_ref(),
-        errors,
-        report,
-    );
-    let name = declaration.name.map(|name| name.0);
-    let (field, bindings) = resolve_on_record(db, client, root_type().reference(), name, report)?;
-    let applied = instantiate(db, client, field, bindings, own?, &mut |error| {
-        report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
-    })?;
-    LoadableKey {
-        field: applied.field,
-        type_arguments: applied.type_arguments,
     }
     .wrap_some()
 }

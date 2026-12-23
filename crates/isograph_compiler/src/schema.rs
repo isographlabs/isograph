@@ -12,8 +12,7 @@ use iso_types::{
 use isograph_parser::{
     BracketError, EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError,
     ParsedIsoLiteral, RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation,
-    UnparsedChunkItems, VariantDeclaration, canonical_entity_name, canonical_type,
-    items_that_parsed,
+    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -27,12 +26,12 @@ use crate::declaration_index::{DeclaredName, declaration_index, literals_declari
 use crate::field_declaration::{
     field_declaration_diagnostic, field_target, target_detail_of_declaration,
 };
-use crate::resolve_selection::{loadable_resolution, selected_field};
+use crate::resolve_selection::selected_field;
 use crate::validation::{SelectableKey, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
-    IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, LoadableKey, NameProblem,
-    fields_named, parsed_iso_literals_in_file,
+    IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, NameProblem, fields_named,
+    parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -411,13 +410,13 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeclarationKeys<K> {
-    pub(crate) keys: BTreeSet<K>,
+pub struct DeclarationKeys {
+    pub(crate) keys: BTreeSet<SelectableKey>,
     error: Option<Diagnostic>,
 }
 
-impl<K: Ord> DeclarationKeys<K> {
-    fn of(results: impl Iterator<Item = DiagnosticResult<K>>) -> Self {
+impl DeclarationKeys {
+    fn of(results: impl Iterator<Item = DiagnosticResult<SelectableKey>>) -> Self {
         let mut error = None;
         let keys = results
             .filter_map(|result| match result {
@@ -431,7 +430,7 @@ impl<K: Ord> DeclarationKeys<K> {
         Self { keys, error }
     }
 
-    pub fn checked(&self) -> DiagnosticResult<&BTreeSet<K>> {
+    pub fn checked(&self) -> DiagnosticResult<&BTreeSet<SelectableKey>> {
         match self.error.as_ref() {
             Some(error) => error.clone().wrap_err(),
             None => self.keys.reference().wrap_ok(),
@@ -439,56 +438,16 @@ impl<K: Ord> DeclarationKeys<K> {
     }
 }
 
-#[memo]
-pub fn loadable_keys<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> DeclarationKeys<LoadableKey> {
-    DeclarationKeys::of(loadable_literals(db, client).values().cloned())
-}
-
-/// The loadable that each text of a top-level `loadable` literal selects.
+/// Each text of a top-level `loadable`.
 #[memo]
 pub fn loadable_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeMap<LoadableText, DiagnosticResult<LoadableKey>> {
+) -> BTreeSet<LoadableText> {
     literals_declaring(db, client, DeclaredName::Loadable)
         .iter()
         .filter_map(|literal| literal_item(db, literal.dereference()))
-        .filter_map(|source| {
-            let IsoLiteralItem::Loadable(declaration) = source.item else {
-                return None;
-            };
-            let unresolved = || {
-                Diagnostic::new(
-                    format!(
-                        "The loadable for field `{}` could not be resolved.",
-                        declaration.name.item.0
-                    ),
-                    None,
-                )
-            };
-            let mut problem = None;
-            let key = loadable_resolution(
-                db,
-                client,
-                declaration,
-                source.parsed.errors.as_slice(),
-                &mut |error| {
-                    problem.get_or_insert(error.item);
-                },
-            )
-            .filter(|_| problem.is_none())
-            .ok_or_else(|| {
-                problem.map_or_else(unresolved, |error| Diagnostic::new(error.to_string(), None))
-            });
-            (
-                loadable_text(source.extraction.iso_literal_text.as_str()),
-                key,
-            )
-                .wrap_some()
-        })
+        .map(|source| loadable_text(source.extraction.iso_literal_text.as_str()))
         .collect()
 }
 
@@ -504,7 +463,7 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> DeclarationKeys<SelectableKey> {
+) -> DeclarationKeys {
     DeclarationKeys::of(
         field_names(db, client)
             .iter()
@@ -836,10 +795,6 @@ pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLite
 }
 
 impl<THost: HostLanguage, TItem> SourceIsoLiteralItem<'_, THost, TItem> {
-    pub(crate) fn unparsed_rest(&self) -> Option<&WithSpan<UnparsedChunkItems>> {
-        self.parsed.item.as_ref().ok()?.item.extra.as_ref()
-    }
-
     /// Finds an unmatched bracket before `body` or at its opening bracket.
     pub(crate) fn unmatched_bracket_before(&self, body: Option<Span>) -> Option<()> {
         self.parsed
@@ -978,10 +933,10 @@ mod tests {
 
     use super::{
         EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
-        entity_definitions, loadable_keys, loadable_literals, selectable_definitions,
+        entity_definitions, loadable_literals, loadable_text, selectable_definitions,
         selectable_kind,
     };
-    use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, loadable};
+    use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key};
 
     const KINDS: &str = "
         iso(`entity User`)
@@ -1192,42 +1147,21 @@ mod tests {
             assert!(fields.contains(field.reference()), "{field}");
         }
         assert_eq!(
-            loadable_keys(db.reference(), CLIENT)
-                .checked()
-                .expect("the fixture contains only resolved loadables"),
-            BTreeSet::from([loadable("HomePage")]).reference()
-        );
-    }
-
-    #[test]
-    fn a_loadable_written_in_two_files_is_one_key() {
-        let db = db_with(&[
-            ("src/HomePage.tsx", DEMO),
-            ("src/App.tsx", DEMO_LOADABLE),
-            ("src/Other.tsx", DEMO_LOADABLE),
-        ]);
-        assert_eq!(
-            loadable_keys(db.reference(), CLIENT)
-                .checked()
-                .expect("the fixture contains only resolved loadables"),
-            BTreeSet::from([loadable("HomePage")]).reference()
+            loadable_literals(db.reference(), CLIENT),
+            &BTreeSet::from([loadable_text("loadable HomePage")])
         );
     }
 
     #[test]
     fn the_text_of_a_loadable_has_lf_line_ends() {
         let db = db_with(&[
-            ("src/HomePage.tsx", DEMO),
             ("src/lf.ts", "iso(`\nloadable HomePage`)"),
             ("src/crlf.ts", "iso(`\r\nloadable HomePage`)"),
             ("src/cr.ts", "iso(`\rloadable HomePage`)"),
         ]);
         assert_eq!(
             loadable_literals(db.reference(), CLIENT),
-            &BTreeMap::from([(
-                "\nloadable HomePage".intern().to(),
-                loadable("HomePage").wrap_ok()
-            )])
+            &BTreeSet::from([loadable_text("\nloadable HomePage")])
         );
     }
 
@@ -1280,11 +1214,6 @@ mod tests {
                 .expect("the fixture contains only resolved field parents"),
             &BTreeSet::new()
         );
-        assert_eq!(
-            loadable_keys(db.reference(), CLIENT)
-                .checked()
-                .expect("the fixture contains only resolved loadables"),
-            &BTreeSet::new()
-        );
+        assert_eq!(loadable_literals(db.reference(), CLIENT), &BTreeSet::new());
     }
 }

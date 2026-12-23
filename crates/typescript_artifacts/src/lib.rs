@@ -74,13 +74,11 @@ where
         });
     let loadables = loadable_literals(db, client)
         .iter()
-        .map(|(text, key)| (text.dereference(), key.clone_err()?.clone()).wrap_ok())
-        .collect::<DiagnosticResult<Vec<_>>>()?
-        .into_iter()
-        .flat_map(|(text, key)| {
+        .copied()
+        .flat_map(|text| {
             [
-                execution_plan::execution_plan_artifact(db, client, text, key.clone()),
-                loadable::loadable_artifact(db, client, text, key),
+                execution_plan::execution_plan_artifact(db, client, text),
+                loadable::loadable_artifact(db, client, text),
             ]
         });
     let record_plans = record_plan_keys(db, client)

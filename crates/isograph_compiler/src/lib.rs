@@ -1,3 +1,4 @@
+mod anonymous_field;
 mod artifacts;
 mod check_value;
 mod compiler_errors;
@@ -26,6 +27,7 @@ mod test_profile;
 mod type_parameter_for_path;
 mod validation;
 
+pub use anonymous_field::{AnonymousField, anonymous_field};
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use check_value::SelectionOwner;
 pub use compiler_errors::{
@@ -49,7 +51,7 @@ pub use execution_plan::{
     ExecutionPlanStepTarget, GrowingArgumentError, MatchProjection, NestedPlan, PlanReader,
     PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, SelfSelectionError, ToStep,
     ValueIndex, VariantStep, composed_selection_set, declared_field, growing_argument_check,
-    loadable_arguments, loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
+    loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedFields,
@@ -80,25 +82,27 @@ pub use project_config::{
 pub use project_globs::ProjectGlobs;
 use resolve_selection::fields_named;
 pub use resolve_selection::{
-    LoadableKey, ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,
+    ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,
     overlapping_field_definitions,
 };
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
     EntityKeyword, EntityMember, LiteralContextOf, MemberName, MemberType, Selectable,
     SelectableKind, declared_field_keys, embedded_entity_names, entity_definitions,
-    entity_literal_context, entity_named, entity_names, loadable_keys, loadable_literals,
-    loadable_text, member_definitions, member_type, named_type_head, selectable_definitions,
-    selectable_kind, selectable_named, selectables_for_entity, selectables_for_record,
-    variant_signature, variant_signature_of_declaration, variants_for_entity,
+    entity_literal_context, entity_named, entity_names, loadable_literals, loadable_text,
+    member_definitions, member_type, named_type_head, selectable_definitions, selectable_kind,
+    selectable_named, selectables_for_entity, selectables_for_record, variant_signature,
+    variant_signature_of_declaration, variants_for_entity,
 };
 pub use selectable_for_path::{
-    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, loadable_hover,
-    selectable_for_selectable_name_path, selectable_for_selection, selection_hover,
+    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, item_context,
+    selectable_for_selectable_name_path, selection_context, selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use selection_walk::{ResolvedPath, for_each_resolved_path};
-pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
+pub use type_parameter_for_path::{
+    SelectingDeclaration, type_parameter_for_path, variable_for_path,
+};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateResponseName, EnumSelection, ExpectedEnumError, LiteralMismatch, MissingFieldArgument,

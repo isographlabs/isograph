@@ -20,7 +20,7 @@ module.exports = {
 
 ## What does it do?
 
-This package replaces a `loadable` literal with an import of its generated artifact. For example, ``iso(`loadable HomePage`)`` might get replaced with an import of `"../__isograph/loadables/9a06ce09530a2f85/loadable.ts"`. In a file Babel parses as a script, it becomes `require("../__isograph/loadables/9a06ce09530a2f85/loadable.ts").default` instead.
+This package replaces a `loadable` literal with an import of its generated artifact. For example, ``iso(`loadable(id: UserId) UserPage(id)`)`` might get replaced with an import of `"../__isograph/loadables/d6ba88a1ffc3f2f9/loadable.ts"`. In a file Babel parses as a script, it becomes `require("../__isograph/loadables/d6ba88a1ffc3f2f9/loadable.ts").default` instead.
 
 The folder is named by a hash of the text between the backticks. The plugin therefore has to run on the source file, before another tool rewrites the literal.
 

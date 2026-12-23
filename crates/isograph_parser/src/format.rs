@@ -290,6 +290,10 @@ mod tests {
             formatted("loadable   map < String >"),
             "loadable map<String>"
         );
+        assert_eq!(
+            formatted("loadable ( n:Number )foo ( Option<Number> . Some ( n ) )"),
+            "loadable(n: Number) foo(Option<Number>.Some(n))"
+        );
     }
 
     #[test]

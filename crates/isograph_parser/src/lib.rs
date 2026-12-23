@@ -63,16 +63,16 @@ pub use parse_iso_literal::{
     Description, DescriptionParent, DescriptionPath, EntityBody, EntityDeclaration,
     EntityDeclarationPath, EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath,
     IsoLiteralItem, IsoLiteralParse, IsoLiteralParsePath, LoadableDeclaration,
-    LoadableDeclarationPath, MissingBody, ParsedIsoLiteral, SelectableDeclaration,
-    SelectableDeclarationPath, SelectableNameWrapper, SelectableNameWrapperParent,
+    LoadableDeclarationPath, LoadableKeyword, LoadableKeywordPath, MissingBody, ParsedIsoLiteral,
+    SelectableDeclaration, SelectableDeclarationPath, SelectableNameWrapper,
     SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal, resolve_offset,
 };
 pub use selections::{
     AliasedSelection, AliasedSelectionPath, ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath,
     MatchArms, MatchArmsPath, Selection, SelectionBody, SelectionBodyParent, SelectionItem,
-    SelectionNameWrapper, SelectionNameWrapperParent, SelectionNameWrapperPath, SelectionPath,
-    SelectionSet, SelectionSetParent, SelectionSetPath, SelectionSlotPath, VariantSelection,
-    VariantSelectionPath, Wildcard, WildcardPath,
+    SelectionItemParent, SelectionNameWrapper, SelectionNameWrapperParent,
+    SelectionNameWrapperPath, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
+    SelectionSlotPath, VariantSelection, VariantSelectionPath, Wildcard, WildcardPath,
 };
 pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{
@@ -91,8 +91,8 @@ pub use types::{
     WrappedTypePath,
 };
 pub use variables::{
-    VariableDeclaration, VariableDeclarationList, VariableDeclarationListPath,
-    VariableDeclarationPath, VariableDeclarationSlotPath,
+    VariableDeclaration, VariableDeclarationList, VariableDeclarationListParent,
+    VariableDeclarationListPath, VariableDeclarationPath, VariableDeclarationSlotPath,
 };
 
 pub(crate) use arguments::{consume_argument_list, parse_name_colon, require_interned_identifier};
@@ -103,7 +103,7 @@ pub(crate) use directives::consume_directives;
 pub(crate) use matched_brackets::{BracketItem, Bracketed, MatchedBrackets, match_brackets};
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};
 pub(crate) use parse_error::DECLARATION_KEYWORD;
-pub(crate) use selections::consume_selection_set;
+pub(crate) use selections::{consume_selection_set, parse_field};
 pub(crate) use string_value::intern_block_string_value;
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::tokenize;

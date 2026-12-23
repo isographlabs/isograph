@@ -53,6 +53,7 @@ impl RecordedToken {
             Token::At | Token::Type(_) => Layout::SpaceBefore,
             Token::Description => Layout::OwnLine,
             Token::Comma => Layout::Separator,
+            Token::Period => Layout::Tight,
             Token::TypeParameter
             | Token::EnumMember(_)
             | Token::FieldName(_)
@@ -62,7 +63,6 @@ impl RecordedToken {
             | Token::Number
             | Token::String
             | Token::Boolean
-            | Token::Period
             | Token::Content
             | Token::Error
             | Token::AngleBracket

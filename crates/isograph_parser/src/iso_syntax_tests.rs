@@ -406,6 +406,7 @@ fn a_wrapped_type_name_resolves_through_the_payload_to_the_struct() {
 fn a_missing_part_after_an_unclosed_bracket_is_not_a_second_error() {
     for (literal, bracket, kind) in [
         ("struct Cursor(String", "(", BracketKind::Parenthesis),
+        ("loadable(id: Number", "(", BracketKind::Parenthesis),
         ("enum Size @directive(1", "(", BracketKind::Parenthesis),
         ("enum Size<", "<", BracketKind::Angle),
     ] {

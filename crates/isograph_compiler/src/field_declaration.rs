@@ -14,9 +14,9 @@ use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    ArmPattern, ParseError, SelectableDeclaration, Selection, SelectionBody, SelectionItem,
-    SelectionSet, Slot, TypeAnnotation, TypeParameterList, UnparsedChunkItems, VariableDeclaration,
-    VariableDeclarationList, items_that_parsed,
+    ArmPattern, LoadableDeclaration, ParseError, SelectableDeclaration, Selection, SelectionBody,
+    SelectionItem, SelectionSet, Slot, TypeAnnotation, TypeParameterList, UnparsedChunkItems,
+    VariableDeclaration, VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -396,7 +396,7 @@ pub(crate) fn field_header_diagnostic(field: SelectableKey) -> Diagnostic {
 fn lost_header_text(
     literal: &SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
 ) -> Option<()> {
-    if literal.unparsed_rest().is_some() {
+    if literal.parsed.extra().is_some() {
         return ().wrap_some();
     }
     let body = literal.item.selection_set.as_ref().map(|set| set.location);
@@ -491,6 +491,23 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         field_parameters(literal.item).as_slice(),
         argument_list(literal.reference())?,
         literal.parsed.errors.as_slice(),
+    )
+}
+
+pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &LoadableDeclaration,
+    errors: &[WithSpan<ParseError>],
+) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+    let list = declaration.variable_definitions.as_ref();
+    argument_definitions(
+        db,
+        client,
+        SelectionOwner::Loadable,
+        Slice::new(),
+        list.map(|list| list.item.reference()),
+        errors,
     )
 }
 
@@ -862,7 +879,7 @@ fn reader_body<TProfile: CompilationProfile>(
     ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
 }
 
-fn reader_selection<TProfile: CompilationProfile>(
+pub(crate) fn reader_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,

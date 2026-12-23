@@ -292,7 +292,7 @@ fn member_names<T, K: Ord, V>(
                 entry.insert(value);
             }
         });
-    if literal.unparsed_rest().is_some()
+    if literal.parsed.extra().is_some()
         || literal.parsed.errors.iter().any(|error| {
             body.contains(error.location)
                 && matches!(
@@ -632,7 +632,7 @@ fn lost_type_parameters<TProfile: CompilationProfile>(
     if literal.item.type_parameters.is_some() {
         return None;
     }
-    if literal.unparsed_rest().is_some() {
+    if literal.parsed.extra().is_some() {
         return ().wrap_some();
     }
     match literal.item.body.as_ref()? {

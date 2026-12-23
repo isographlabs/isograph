@@ -10,9 +10,9 @@ use crate::parse_iso_literal::consume_description;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
     EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
-    IsographSemanticToken, LoadableDeclarationPath, NonBracketToken, NonBracketTokenKind,
-    SelectableDeclarationPath, Slot, UnparsedChunkItems, ValueKeyNameWrapper,
-    VariableDeclarationPath, parse_name_colon, require_interned_identifier,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, SelectableDeclarationPath, Slot,
+    UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon,
+    require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -130,7 +130,6 @@ pub enum TypeAnnotationParent<'a> {
 pub enum TypeArgumentListParent<'a> {
     TypeAnnotation(PathLink<'a, TypeAnnotationPath<'a>>),
     Selection(crate::SelectionPath<'a>),
-    LoadableDeclaration(LoadableDeclarationPath<'a>),
 }
 
 #[derive(Debug)]

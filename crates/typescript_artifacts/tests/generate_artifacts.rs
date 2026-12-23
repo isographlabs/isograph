@@ -757,18 +757,18 @@ fn the_input_of_a_field_with_arguments_has_their_tuple_type_as_parameters() {
     );
 }
 
-fn plan_of_page(parameters: &str, page: &str) -> String {
+fn plan_of_page(parameters: &str, page: &str, loadable: &str) -> String {
     let source = format!(
         "
             export const a = iso(`field Root.a({parameters})`)(() => null);
             export const Page = iso(`{page}`)(() => null);
-            iso(`loadable Page`);
+            iso(`{loadable}`);
         "
     );
     let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
     without_whitespace(text_at(
         artifacts.as_slice(),
-        in_loadable("loadable Page", "execution_plan.ts").as_str(),
+        in_loadable(loadable, "execution_plan.ts").as_str(),
     ))
 }
 
@@ -777,6 +777,7 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
     let plan = plan_of_page(
         "b: Boolean, f: Boolean, i: Number, l: Array<Number>, s: String",
         "field Root.Page(x: Number) { a(true, false, 1, [x], \"text\") }",
+        "loadable(x: Number) Page(x)",
     );
     for expected in [
         "args:[{kind:'Literal',value:true",
@@ -791,33 +792,45 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
 
 #[test]
 fn a_negative_integer_argument_is_printed_with_its_sign() {
-    let plan = plan_of_page("value: Number", "field Root.Page { a(-7) }");
+    let plan = plan_of_page(
+        "value: Number",
+        "field Root.Page { a(-7) }",
+        "loadable Page",
+    );
     assert!(plan.contains("args:[{kind:'Literal',value:-7"), "{plan}");
 }
 
 #[test]
 fn negative_zero_is_printed_as_negative_zero() {
-    let plan = plan_of_page("value: Number", "field Root.Page { a(-0) }");
+    let plan = plan_of_page(
+        "value: Number",
+        "field Root.Page { a(-0) }",
+        "loadable Page",
+    );
     assert!(plan.contains("args:[{kind:'Literal',value:-0"), "{plan}");
 }
 
 #[test]
-fn a_loadable_takes_the_arguments_of_its_field() {
+fn a_parameter_of_a_loadable_does_not_shadow_an_import() {
+    let literal = "loadable(executeLoadable: Int) a(executeLoadable)";
     let artifacts = generated(&[(
         HOME_PAGE,
-        "
+        format!(
+            "
             export const Int = iso(`entity Int`)<number>();
             export const a = iso(`field Root.a(size: Int)`)(() => null);
-            iso(`loadable a`);
-        ",
+            iso(`{literal}`);
+        "
+        )
+        .as_str(),
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable a", "loadable.ts").as_str(),
+        in_loadable(literal, "loadable.ts").as_str(),
     );
     assert!(
         without_whitespace(loadable).contains(
-            "(...parameters:Root__a__parameters)=>executeLoadable(executionPlan(),parameters,null)"
+            "(...parameters:readonly[executeLoadable:Int])=>executeLoadable(executionPlan(),parameters,null)"
         ),
         "{loadable}"
     );
@@ -847,20 +860,25 @@ fn field_paths_distinguish_repeated_parameters_from_concrete_arguments() {
 }
 
 #[test]
-fn the_type_arguments_of_a_loadable_reach_its_parameters() {
+fn the_type_arguments_of_a_loadable_reach_its_result() {
+    let literal = "loadable(first: Option<Number>) pair<Option<Number>, String>(first, \"x\")";
     let artifacts = generated(&[(
         HOME_PAGE,
-        "
+        format!(
+            "
             export const pair = iso(`field<T> T.pair<U, V>(first: U, second: V)`)(f);
-            iso(`loadable pair<Option<Number>, String>`);
-        ",
+            iso(`{literal}`);
+        "
+        )
+        .as_str(),
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        in_loadable("loadable pair<Option<Number>, String>", "loadable.ts").as_str(),
+        in_loadable(literal, "loadable.ts").as_str(),
     );
     assert!(
-        without_whitespace(loadable).contains("$any__pair__parameters<null,Option<number>,string>")
+        without_whitespace(loadable)
+            .contains("$any__pair__output_type<null,Option<number>,string>")
     );
 }
 

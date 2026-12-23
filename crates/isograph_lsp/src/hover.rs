@@ -8,16 +8,16 @@ use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileOffset,
     FileSpan, IsographDb, LiteralId, LiteralSpan, MemberType, ParentKeyKind, Selectable,
-    SelectionDetails, document_language, entity_named, field_header, field_target,
-    field_type_parameters, field_value_parameters, loadable_hover, member_type, parse_error_in,
-    selection_hover, target_detail_of_declaration, variable_for_path, variant_signature,
-    variant_signature_of_declaration,
+    SelectingDeclaration, SelectionDetails, SelectionParent, document_language, entity_named,
+    field_header, field_target, field_type_parameters, field_value_parameters, item_context,
+    member_type, parse_error_in, selection_context, selection_hover, target_detail_of_declaration,
+    variable_for_path, variant_signature, variant_signature_of_declaration,
 };
 use isograph_parser::{
-    IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
-    SelectableNameWrapperPath, Selection, SelectionItem, SelectionNameWrapperParent,
-    SelectionSetPath, ValueKeyNameWrapperParent, VariantNameWrapperParent, canonical_entity_name,
-    canonical_header, canonical_parameters, canonical_type, items_that_parsed, resolve_offset,
+    IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperPath, Selection, SelectionItem,
+    SelectionNameWrapperParent, ValueKeyNameWrapperParent, VariantNameWrapperParent,
+    canonical_entity_name, canonical_header, canonical_parameters, canonical_type,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -62,13 +62,16 @@ fn hover_markdown<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                let set = selection.parent.parent.parent.reference();
-                selection_hover_markdown(db, client, set, selection.inner)
+                let context = item_context(db, client, selection.parent.reference()).ok()?;
+                selection_hover_markdown(db, client, context, selection.inner)
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
-                    SelectionItem::Field(field) => selection_hover_markdown(db, client, set, field),
+                    SelectionItem::Field(field) => {
+                        let context = selection_context(db, client, set).ok()?;
+                        selection_hover_markdown(db, client, context, field)
+                    }
                     SelectionItem::SelectionSet(_) => None,
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
@@ -151,6 +154,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::LoadableDeclaration(_)
+        | IsographResolutionNode::LoadableKeyword(_)
         | IsographResolutionNode::SelectableDeclaration(_)
         | IsographResolutionNode::Description(_)
         | IsographResolutionNode::UnparsedChunkItems(_)
@@ -216,13 +220,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
     parsed: &ParsedIsoLiteral,
     name: &SelectableNameWrapperPath<'_>,
 ) -> Option<String> {
-    let field = match name.parent.reference() {
-        SelectableNameWrapperParent::SelectableDeclaration(declaration) => declaration.inner,
-        SelectableNameWrapperParent::LoadableDeclaration(loadable) => {
-            let (selectable, details) = loadable_hover(db, client, loadable.inner)?;
-            return field_hover_markdown(db, client, selectable, details).wrap_some();
-        }
-    };
+    let field = name.parent.inner;
     let target = target_detail_of_declaration(db, client, field, parsed.errors.as_slice());
     let description = field.description.map(|description| description.item.0);
     let arguments = field
@@ -276,10 +274,10 @@ fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display)
 fn selection_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    set: &SelectionSetPath<'_>,
+    context: (SelectingDeclaration<'_>, SelectionParent),
     selection: &Selection,
 ) -> Option<String> {
-    let (selectable, details) = selection_hover(db, client, set, selection)?;
+    let (selectable, details) = selection_hover(db, client, context, selection)?;
     field_hover_markdown(db, client, selectable, details).wrap_some()
 }
 

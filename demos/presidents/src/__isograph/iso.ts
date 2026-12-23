@@ -41,10 +41,10 @@ import type { Term__predecessor__param } from './Term/fields/predecessor/param_t
 import type { Term__president__param } from './Term/fields/president/param_type';
 import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
-import type loadable__a0f8c570daded760 from './loadables/a0f8c570daded760/loadable';
+import type loadable__7405ffdfb3036a57 from './loadables/7405ffdfb3036a57/loadable';
+import type loadable__8bb7c5c71eafc064 from './loadables/8bb7c5c71eafc064/loadable';
 import type loadable__b7a77b7d96dea8f3 from './loadables/b7a77b7d96dea8f3/loadable';
-import type loadable__b97797bb23945850 from './loadables/b97797bb23945850/loadable';
-import type loadable__f28f8b1b33b8480e from './loadables/f28f8b1b33b8480e/loadable';
+import type loadable__eba049909dfb55be from './loadables/eba049909dfb55be/loadable';
 import type {
   DeathReason,
   Name,
@@ -206,17 +206,32 @@ export function iso<T>(
   field: F,
 ) => F;
 export function iso<T>(
-  literal: T & MatchesExactString<`loadable FavoritesPage`, T>,
-): typeof loadable__b97797bb23945850;
-export function iso<T>(
-  literal: T & MatchesExactString<`loadable GalleryPage`, T>,
-): typeof loadable__f28f8b1b33b8480e;
-export function iso<T>(
-  literal: T & MatchesExactString<`loadable LineagePage`, T>,
-): typeof loadable__a0f8c570daded760;
-export function iso<T>(
   literal: T & MatchesExactString<`loadable MountRushmorePage`, T>,
 ): typeof loadable__b7a77b7d96dea8f3;
+export function iso<T>(
+  literal:
+    & T
+    & MatchesExactString<
+      `loadable(ids: Array<PresidentId>) FavoritesPage(ids)`,
+      T
+    >,
+): typeof loadable__7405ffdfb3036a57;
+export function iso<T>(
+  literal:
+    & T
+    & MatchesExactString<
+      `loadable(termNumber: TermNumber) GalleryPage(termNumber)`,
+      T
+    >,
+): typeof loadable__eba049909dfb55be;
+export function iso<T>(
+  literal:
+    & T
+    & MatchesExactString<
+      `loadable(termNumber: TermNumber) LineagePage(termNumber)`,
+      T
+    >,
+): typeof loadable__8bb7c5c71eafc064;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

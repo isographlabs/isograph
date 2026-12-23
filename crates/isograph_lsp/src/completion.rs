@@ -8,9 +8,10 @@ use isograph_compiler::{
     selectables_for_entity, selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
-    AliasedSelection, ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionBodyParent,
-    SelectionItem, SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath,
-    VariantNameWrapperParent, items_that_parsed, resolve_offset,
+    AliasedSelection, ArmPattern, IsoLiteralItem, IsographResolutionNode, LoadableDeclaration,
+    MatchArmsPath, SelectionBodyParent, SelectionItem, SelectionItemParent,
+    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -88,7 +89,12 @@ fn completion_items<TProfile: CompilationProfile>(
             if before.ends_with('}') =>
         {
             match body {
-                SelectionBodyParent::Field(field) => (field.parent.parent.parent.reference(), None),
+                SelectionBodyParent::Field(field) => match field.parent.reference() {
+                    SelectionItemParent::AliasedSelection(selection) => {
+                        (selection.parent.parent.reference(), None)
+                    }
+                    SelectionItemParent::Loadable(_) => return None,
+                },
                 SelectionBodyParent::MatchArm(arm) => {
                     return match_items(db, client, arm.parent.parent.reference(), before.len());
                 }
@@ -116,7 +122,10 @@ fn completion_items<TProfile: CompilationProfile>(
             (set, None)
         }
         IsographResolutionNode::Selection(field) => {
-            let slot = field.parent.parent.reference();
+            let SelectionItemParent::AliasedSelection(selection) = field.parent.reference() else {
+                return None;
+            };
+            let slot = selection.parent.reference();
             let item = slot.inner.item.reference();
             if after_as(item) {
                 return variant_items(db, client, slot.parent.reference(), item);
@@ -125,7 +134,10 @@ fn completion_items<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => {
             let selection = match name.parent.reference() {
-                SelectionNameWrapperParent::Selection(field) => field.parent.reference(),
+                SelectionNameWrapperParent::Selection(field) => match field.parent.reference() {
+                    SelectionItemParent::AliasedSelection(selection) => selection,
+                    SelectionItemParent::Loadable(_) => return root_items(db, client).wrap_some(),
+                },
                 SelectionNameWrapperParent::AliasedSelection(selection) => selection,
             };
             let SelectionItem::Field(_) = selection.inner.item.item.reference() else {
@@ -173,10 +185,22 @@ fn completion_items<TProfile: CompilationProfile>(
                 slot.inner.item.reference(),
             );
         }
-        IsographResolutionNode::IsoLiteralSlot(_)
-        | IsographResolutionNode::ChunkedRoot(_)
+        IsographResolutionNode::LoadableDeclaration(loadable) => {
+            return (selection_start(loadable.inner) == end)
+                .to_option()
+                .map(|()| root_items(db, client));
+        }
+        IsographResolutionNode::IsoLiteralSlot(literal) => {
+            let IsoLiteralItem::Loadable(loadable) = literal.inner.item.item.reference() else {
+                return None;
+            };
+            return (selection_start(loadable) == end)
+                .to_option()
+                .map(|()| root_items(db, client));
+        }
+        IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
-        | IsographResolutionNode::LoadableDeclaration(_)
+        | IsographResolutionNode::LoadableKeyword(_)
         | IsographResolutionNode::SelectableDeclaration(_)
         | IsographResolutionNode::Description(_)
         | IsographResolutionNode::EntityNameWrapper(_)
@@ -251,6 +275,32 @@ fn completion_items<TProfile: CompilationProfile>(
             SelectionItem::SelectionSet(_) => None,
         })
         .collect::<BTreeSet<SelectableName>>();
+    field_items(db, client, parent, selected.reference()).wrap_some()
+}
+
+/// The end of what a `loadable` has before its selection.
+fn selection_start(loadable: &LoadableDeclaration) -> usize {
+    loadable
+        .variable_definitions
+        .as_ref()
+        .map_or(loadable.keyword.location, |list| list.location)
+        .as_usize_range()
+        .end
+}
+
+fn root_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<lsp_types::CompletionItem> {
+    field_items(db, client, SelectionParent::root(), &BTreeSet::new())
+}
+
+fn field_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: SelectionParent,
+    selected: &BTreeSet<SelectableName>,
+) -> Vec<lsp_types::CompletionItem> {
     match parent {
         SelectionParent::Typed(record) => selectables_for_record(db, client, record),
         SelectionParent::Written(name) | SelectionParent::Incomplete(name) => {
@@ -260,8 +310,7 @@ fn completion_items<TProfile: CompilationProfile>(
     .iter()
     .filter(|selectable| !selected.contains(&selectable.name))
     .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::FIELD))
-    .collect::<Vec<_>>()
-    .wrap_some()
+    .collect()
 }
 
 fn match_items<TProfile: CompilationProfile>(
@@ -554,8 +603,24 @@ mod tests {
     }
 
     #[test]
+    fn a_loadable_offers_the_fields_of_root() {
+        for loadable in [
+            "loadable |",
+            "loadable na|",
+            "loadable(id: String) |",
+            "loadable(id: String) na|",
+        ] {
+            let marked = format!("iso(`field Root.page`) iso(`{loadable}`)");
+            assert_eq!(labels_at(marked.as_str()), labels(&["page"]), "{marked}");
+        }
+    }
+
+    #[test]
     fn inside_a_literal_but_not_in_a_selection_set_is_empty() {
         for marked in [
+            "iso(`field Root.page`) iso(`load|able`)",
+            "iso(`field Root.page`) iso(`loadable|`)",
+            "iso(`field Root.page`) iso(`loadable(|)`)",
             "iso(`fi|eld Pet.card { }`)",
             "iso(`field Pet.card { name(1|) }`)",
             "iso(`|field Pet.card { }`)",

@@ -119,10 +119,3 @@ pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
         selectable.intern().to::<SelectableName>(),
     )
 }
-
-pub(crate) fn loadable(selectable: &str) -> crate::LoadableKey {
-    crate::LoadableKey {
-        field: key("Root", selectable),
-        type_arguments: Vec::new(),
-    }
-}

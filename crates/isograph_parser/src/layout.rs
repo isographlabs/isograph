@@ -3,6 +3,8 @@ use prelude::Postfix;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
     Plain,
+    /// No space on either side, unless the neighbor asks for one.
+    Tight,
     SpaceBefore,
     SpaceAfter,
     Spaced,
@@ -28,7 +30,9 @@ enum Gap {
 }
 
 fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
-    use Layout::{BlankLine, Close, Open, OwnLine, Separator, SpaceAfter, SpaceBefore, Spaced};
+    use Layout::{
+        BlankLine, Close, Open, OwnLine, Plain, Separator, SpaceAfter, SpaceBefore, Spaced,
+    };
     match (previous, next) {
         (_, Separator | BlankLine) => Gap::Inline(""),
         (BlankLine, _) if matches!(group, Group::Block) => Gap::BlankLine,
@@ -37,9 +41,12 @@ fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
         (Open(_), Close) => Gap::Inline(""),
         (Open(_), _) | (_, Close) if matches!(group, Group::Padded) => Gap::Inline(" "),
         (Separator | BlankLine, _) => Gap::Inline(", "),
-        (Open(_), _) | (_, Close | Open(Group::Inline)) => Gap::Inline(""),
+        (Open(_), _) | (_, Close | Open(Group::Inline)) | (Spaced, Open(Group::Compact)) => {
+            Gap::Inline("")
+        }
         (Spaced | SpaceAfter, _)
-        | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded)) => Gap::Inline(" "),
+        | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded))
+        | (Close, Plain) => Gap::Inline(" "),
         _ => Gap::Inline(""),
     }
 }

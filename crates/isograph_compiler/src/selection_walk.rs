@@ -3,15 +3,14 @@ use std::collections::HashMap;
 use common_lang_types::{EntityName, VariantName};
 use isograph_parser::{
     ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, ParsedIsoLiteral,
-    SelectableNameWrapperParent, SelectionBodyParent, SelectionSetParent, SelectionSetPath,
+    SelectionBodyParent, SelectionItemParent, SelectionSetParent, SelectionSetPath,
     VariantNameWrapperParent,
 };
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKey, SelectionParent,
-    selectable_for_selectable_name_path,
+    ClientId, CompilationProfile, IsographDb, SelectableKey, SelectingDeclaration, SelectionParent,
 };
 
 /// A selected name resolved on its parent, or another syntax path.
@@ -78,19 +77,17 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 );
             }
         }
-        Node::SelectableNameWrapper(name)
-            if matches!(
-                name.parent,
-                SelectableNameWrapperParent::LoadableDeclaration(_)
-            ) =>
-        {
-            let key = selectable_for_selectable_name_path(db, client, name).ok()?;
-            return ResolvedPath::Field(key)
-                .with_span(path.location)
-                .wrap_some();
-        }
         Node::Selection(selection) => {
-            let parent = parent_of(selection.parent.parent.parent.reference())?;
+            let root;
+            let parent = match selection.parent.reference() {
+                SelectionItemParent::AliasedSelection(selection) => {
+                    parent_of(selection.parent.parent.reference())?
+                }
+                SelectionItemParent::Loadable(_) => {
+                    root = SelectionParent::root();
+                    root.reference()
+                }
+            };
             let name = selection.inner.name;
             let lookup = parent
                 .lookup(db, client, name.item.0.unchecked_conversion())
@@ -99,7 +96,12 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
             if let Some(Ok(set)) = selection.inner.selection_set.as_ref()
                 && let Ok(parse) = parsed.item.as_ref()
                 && let IsoLiteralItem::Selectable(field) = parse.item.item.item.reference()
-                && let Ok(nested) = lookup.nested(db, client, field, selection.inner)
+                && let Ok(nested) = lookup.nested(
+                    db,
+                    client,
+                    SelectingDeclaration::Selectable(field),
+                    selection.inner,
+                )
             {
                 parents.insert(set.location, nested);
             }

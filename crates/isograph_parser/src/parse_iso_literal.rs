@@ -9,16 +9,15 @@ use crate::DeclarationKeyword;
 use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
 use crate::string_value::intern_quoted_string;
-use crate::types::consume_type_argument_list;
 use crate::{
     AstError, BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
     Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
-    NonBracketTokenKind, ParseError, RecordDeclaration, RecordedToken, SelectionSet, Slot,
-    TypeAnnotation, TypeAnnotationPath, TypeArgumentList, TypeParameterList, UnparsedChunkItems,
+    NonBracketTokenKind, ParseError, RecordDeclaration, RecordedToken, Selection, SelectionSet,
+    Slot, TypeAnnotation, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclarationList, VariantDeclarationPath, VariantList,
     WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
     consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
-    match_brackets, parse_record_declaration, parse_stream, parse_type_annotation,
+    match_brackets, parse_field, parse_record_declaration, parse_stream, parse_type_annotation,
     parse_variant_list, require_interned_identifier, tokenize,
 };
 
@@ -72,19 +71,23 @@ pub enum EntityBody {
     Enum(VariantList),
 }
 
+/// `loadable(id: FooId) foo(id)`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = IsoLiteralParsePath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct LoadableDeclaration {
     #[resolve_field]
-    #[parent_variant(LoadableDeclaration)]
-    pub name: WithSpan<SelectableNameWrapper>,
-    #[resolve_field(ok)]
-    #[parent_variant(LoadableDeclaration)]
-    pub type_arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
+    pub keyword: WithSpan<LoadableKeyword>,
     #[resolve_field]
-    #[parent_variant(LoadableDeclaration)]
-    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+    #[parent_variant(Loadable)]
+    pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
+    #[resolve_field(ok)]
+    #[parent_variant(Loadable)]
+    pub selection: Result<WithSpan<Selection>, ()>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = LoadableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct LoadableKeyword;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = IsoLiteralParsePath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -96,12 +99,12 @@ pub struct SelectableDeclaration {
     #[parent_variant(FieldParent)]
     pub parent_type: WithSpan<TypeAnnotation>,
     #[resolve_field]
-    #[parent_variant(SelectableDeclaration)]
     pub name: WithSpan<SelectableNameWrapper>,
     #[resolve_field(ok)]
     #[parent_variant(SelectableDeclaration)]
     pub type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     #[resolve_field]
+    #[parent_variant(SelectableDeclaration)]
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
     #[resolve_field(ok)]
     #[parent_variant(SelectableDeclaration)]
@@ -128,10 +131,7 @@ impl SelectableDeclaration {
 pub struct EntityNameWrapper(pub common_lang_types::EntityName);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display, ResolvePosition)]
-#[resolve_position(
-    parent_type = SelectableNameWrapperParent<'a>,
-    resolved_node = IsographResolutionNode<'a>
-)]
+#[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectableNameWrapper(pub common_lang_types::SelectableName);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -151,17 +151,14 @@ pub enum EntityNameWrapperParent<'a> {
     TypeAnnotation(TypeAnnotationPath<'a>),
 }
 
-#[derive(Debug)]
-pub enum SelectableNameWrapperParent<'a> {
-    LoadableDeclaration(LoadableDeclarationPath<'a>),
-    SelectableDeclaration(SelectableDeclarationPath<'a>),
-}
-
 pub type EntityDeclarationPath<'a> =
     PositionResolutionPath<&'a EntityDeclaration, IsoLiteralParsePath<'a>>;
 
 pub type LoadableDeclarationPath<'a> =
     PositionResolutionPath<&'a LoadableDeclaration, IsoLiteralParsePath<'a>>;
+
+pub type LoadableKeywordPath<'a> =
+    PositionResolutionPath<&'a LoadableKeyword, LoadableDeclarationPath<'a>>;
 
 pub type SelectableDeclarationPath<'a> =
     PositionResolutionPath<&'a SelectableDeclaration, IsoLiteralParsePath<'a>>;
@@ -172,7 +169,7 @@ pub type EntityNameWrapperPath<'a> =
     PositionResolutionPath<&'a EntityNameWrapper, EntityNameWrapperParent<'a>>;
 
 pub type SelectableNameWrapperPath<'a> =
-    PositionResolutionPath<&'a SelectableNameWrapper, SelectableNameWrapperParent<'a>>;
+    PositionResolutionPath<&'a SelectableNameWrapper, SelectableDeclarationPath<'a>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedIsoLiteral {
@@ -197,6 +194,18 @@ impl ParsedIsoLiteral {
                 &mut visit,
             ),
         }
+    }
+
+    pub fn loadable(&self) -> Option<&LoadableDeclaration> {
+        match self.item.as_ref().ok()?.item.item.item.reference() {
+            IsoLiteralItem::Loadable(declaration) => declaration.wrap_some(),
+            IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
+        }
+    }
+
+    /// The items after the declaration that did not parse.
+    pub fn extra(&self) -> Option<&WithSpan<UnparsedChunkItems>> {
+        self.item.as_ref().ok()?.item.extra.as_ref()
     }
 
     pub(crate) fn outer_group(&self) -> Group {
@@ -337,7 +346,8 @@ fn parse_iso_literal_item(
         Ok(DeclarationKeyword::Struct) => IsoLiteralItem::Entity(parse_struct(cursor)?).wrap_ok(),
         Ok(DeclarationKeyword::Enum) => IsoLiteralItem::Entity(parse_enum(cursor)?).wrap_ok(),
         Ok(DeclarationKeyword::Loadable) => {
-            IsoLiteralItem::Loadable(parse_loadable(cursor)?).wrap_ok()
+            let keyword = LoadableKeyword.with_span(keyword.location);
+            IsoLiteralItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok()
         }
         Ok(DeclarationKeyword::Field) => {
             IsoLiteralItem::Selectable(parse_selectable_declaration(cursor)?).wrap_ok()
@@ -447,21 +457,26 @@ fn consume_entity_braces(
     body
 }
 
-fn parse_loadable(cursor: &mut ItemCursor<'_>) -> Result<LoadableDeclaration, WithSpan<AstError>> {
-    let name = require_interned_identifier(
-        cursor,
-        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-        Expectation::Selection,
-    )?;
-    let type_arguments = consume_type_argument_list(cursor);
-    let directive_set = consume_directives(cursor);
-    cursor.consume_line_breaks();
-    LoadableDeclaration {
-        name: name.map(SelectableNameWrapper),
-        type_arguments,
-        directive_set,
+/// The rest of `loadable(id: FooId) foo(id)` after `keyword`.
+///
+/// Consumes line breaks only after a selection, so that `loadable`, a line
+/// break and `foo` report one error.
+fn parse_loadable(
+    cursor: &mut ItemCursor<'_>,
+    keyword: WithSpan<LoadableKeyword>,
+) -> LoadableDeclaration {
+    let variable_definitions = consume_variable_declaration_list(cursor);
+    let selection = cursor
+        .spanning(|cursor| parse_field(cursor, Expectation::Selection))
+        .map_err(|error| cursor.report_error(error));
+    if selection.is_ok() {
+        cursor.consume_line_breaks();
     }
-    .wrap_ok()
+    LoadableDeclaration {
+        keyword,
+        variable_definitions,
+        selection,
+    }
 }
 
 fn parse_selectable_declaration(
@@ -661,6 +676,22 @@ mod tests {
         }
     }
 
+    fn loaded_selection(parse: &WithSpan<IsoLiteralParse>) -> &Selection {
+        as_loadable(parse)
+            .selection
+            .as_ref()
+            .expect("the fixture selects a field")
+            .item
+            .reference()
+    }
+
+    fn set_parent(selection: crate::SelectionPath<'_>) -> SelectionSetParent<'_> {
+        let crate::SelectionItemParent::AliasedSelection(selection) = selection.parent else {
+            panic!("the fixture selects the field in a set")
+        };
+        selection.parent.parent.parent
+    }
+
     fn as_selectable(parse: &WithSpan<IsoLiteralParse>) -> &SelectableDeclaration {
         match parsed_item(parse) {
             IsoLiteralItem::Selectable(declaration) => declaration,
@@ -726,12 +757,12 @@ mod tests {
                 ),
             ],
         );
-        let declaration = as_loadable(parse.reference());
+        let selection = loaded_selection(parse.reference());
         assert_eq!(
-            declaration.name.item,
-            SelectableNameWrapper("foo".intern().to())
+            selection.name.item,
+            SelectionNameWrapper("foo".intern().to())
         );
-        assert_eq!(declaration.name.location, span_of(text, "foo"));
+        assert_eq!(selection.name.location, span_of(text, "foo"));
         assert_eq!(errors, vec![]);
         assert_eq!(parse.location, Span::from_usize(0, text.len()));
     }
@@ -749,9 +780,8 @@ mod tests {
                     ),
                 ],
             );
-            let declaration = as_loadable(parse.reference());
             assert_eq!(
-                declaration.name.location,
+                loaded_selection(parse.reference()).name.location,
                 span_of(text, "foo"),
                 "for literal {text:?}"
             );
@@ -847,7 +877,7 @@ mod tests {
 
     #[test]
     fn an_unclosed_group_after_a_loadable_keeps_its_name() {
-        let text = "loadable foo (";
+        let text = "loadable foo {";
         let parsed = parsed_with_errors(
             text,
             &[
@@ -856,7 +886,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
                 ),
-                (IsographSemanticToken::Bracket, "("),
+                (IsographSemanticToken::Bracket, "{"),
             ],
         );
         assert!(
@@ -864,7 +894,7 @@ mod tests {
         );
         let parse = parsed.item.expect("the fixture has a loadable");
         assert_eq!(
-            as_loadable(parse.reference()).name.location,
+            loaded_selection(parse.reference()).name.location,
             span_of(text, "foo")
         );
     }
@@ -1005,7 +1035,7 @@ mod tests {
     fn loadable_name_on_the_next_line_fails_at_the_line_break() {
         let text = "loadable\nfoo";
         let keyword_end = span_of(text, "loadable").end;
-        let (unparsed, errors) = unparsed_declaration(
+        let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
@@ -1018,10 +1048,7 @@ mod tests {
                 .with_span(Span::new(keyword_end, keyword_end + 1))
                 .wrap_vec(),
         );
-        assert_eq!(
-            tokens_span(unparsed.reference()),
-            Span::new(keyword_end, text.len() as u32),
-        );
+        assert!(as_loadable(parse.reference()).selection.is_err());
     }
 
     #[test]
@@ -1086,23 +1113,81 @@ mod tests {
     fn a_loadable_without_a_name_expects_a_selection() {
         let bare = "loadable";
         let keyword_end = span_of(bare, "loadable").end;
-        assert_no_declaration(
-            bare,
-            expected(Expectation::Selection, Found::EndOfChunk),
-            Span::new(keyword_end, keyword_end),
-            &[(IsographSemanticToken::Keyword, "loadable")],
+        let (parse, errors) = parsed(bare, &[(IsographSemanticToken::Keyword, "loadable")]);
+        assert_eq!(
+            errors,
+            expected(Expectation::Selection, Found::EndOfChunk)
+                .with_span(Span::new(keyword_end, keyword_end))
+                .wrap_vec(),
         );
+        let declaration = as_loadable(parse.reference());
+        assert_eq!(declaration.keyword.location, span_of(bare, "loadable"));
+        assert!(declaration.selection.is_err());
 
         let numeric = "loadable 42";
-        assert_no_declaration(
+        let (_, errors) = parsed(
             numeric,
-            expected(Expectation::Selection, Found::Token(NumberLiteral)),
-            span_of(numeric, "42"),
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
                 (IsographSemanticToken::Number, "42"),
             ],
         );
+        assert_eq!(
+            errors,
+            expected(Expectation::Selection, Found::Token(NumberLiteral))
+                .with_span(span_of(numeric, "42"))
+                .wrap_vec(),
+        );
+    }
+
+    #[test]
+    fn a_loadable_declares_parameters_and_passes_arguments() {
+        use DeclarationOrReference::{Declaration, Reference};
+        use IsographSemanticToken::{Colon, FieldName, Keyword, Parenthesis, Type, Variable};
+        let text = "loadable(id: FooId) foo(id)";
+        let (parse, errors) = parsed(
+            text,
+            &[
+                (Keyword, "loadable"),
+                (Parenthesis, "("),
+                (Variable(Declaration), "id"),
+                (Colon, ":"),
+                (Type(Reference), "FooId"),
+                (Parenthesis, ")"),
+                (FieldName(Reference), "foo"),
+                (Parenthesis, "("),
+                (Variable(Reference), "id"),
+                (Parenthesis, ")"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        let declaration = as_loadable(parse.reference());
+        let parameters = declaration
+            .variable_definitions
+            .as_ref()
+            .expect("the fixture declares a parameter");
+        assert_eq!(parameters.location, span_of(text, "(id: FooId)"));
+        let selection = declaration
+            .selection
+            .as_ref()
+            .expect("the fixture selects a field");
+        assert_eq!(selection.location, span_of(text, "foo(id)"));
+    }
+
+    #[test]
+    fn a_loadable_without_a_selection_keeps_its_parameters() {
+        let text = "loadable(n: Number)";
+        let parsed = parse_iso_literal(text);
+        let end = text.len() as u32;
+        assert_eq!(
+            parsed.errors,
+            expected(Expectation::Selection, Found::EndOfChunk)
+                .to::<ParseError>()
+                .with_span(Span::new(end, end))
+                .wrap_vec(),
+        );
+        let declaration = parsed.loadable().expect("the fixture is a loadable");
+        assert!(declaration.variable_definitions.is_some());
     }
 
     #[test]
@@ -1121,7 +1206,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            as_loadable(parse.reference()).name.location,
+            loaded_selection(parse.reference()).name.location,
             span_of(text, "Root")
         );
         assert_eq!(
@@ -1163,7 +1248,7 @@ mod tests {
     #[test]
     fn leftover_dollars_after_loadable_are_extra() {
         let text = "loadable $ $";
-        let (unparsed, errors) = unparsed_declaration(
+        let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "loadable"),
@@ -1171,7 +1256,11 @@ mod tests {
                 (IsographSemanticToken::Error, "$"),
             ],
         );
-        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "$ $"));
+        let extra = first_slot(parse.reference())
+            .extra
+            .as_ref()
+            .expect("the dollars are extra");
+        assert_eq!(extra.location, span_of(text, "$ $"));
         assert!(errors.iter().any(|error| {
             error.item
                 == expected(
@@ -1210,10 +1299,10 @@ mod tests {
 
     #[test]
     fn a_failed_form_that_consumed_every_item_still_has_extra() {
-        let text = "loadable";
+        let text = "field";
         let (unparsed, _) =
-            unparsed_declaration(text, &[(IsographSemanticToken::Keyword, "loadable")]);
-        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "loadable"));
+            unparsed_declaration(text, &[(IsographSemanticToken::Keyword, "field")]);
+        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "field"));
     }
 
     #[test]
@@ -1455,7 +1544,7 @@ mod tests {
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
-            as_loadable(parse.reference())
+            loaded_selection(parse.reference())
                 .directive_set
                 .as_ref()
                 .expect("the fixture carries a directive")
@@ -1624,7 +1713,7 @@ mod tests {
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
-            as_loadable(parse.reference()).name.location,
+            loaded_selection(parse.reference()).name.location,
             span_of(text, "foo")
         );
     }
@@ -1688,7 +1777,7 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
             ],
         );
-        let directives = as_loadable(parse.reference())
+        let directives = loaded_selection(parse.reference())
             .directive_set
             .as_ref()
             .expect("the fixture writes @");
@@ -1799,17 +1888,17 @@ mod tests {
             ],
         );
         match parse.resolve((), span_of(text, "foo")) {
-            IsographResolutionNode::SelectableNameWrapper(_) => {}
-            node => panic!("expected the selectable name leaf, got {node:?}"),
+            IsographResolutionNode::SelectionNameWrapper(_) => {}
+            node => panic!("expected the selection name leaf, got {node:?}"),
         }
-        for span in [
-            span_of(text, "loadable"),
-            Span::new(span_of(text, "loadable").end, span_of(text, "foo").start),
-        ] {
-            match parse.resolve((), span) {
-                IsographResolutionNode::LoadableDeclaration(_) => {}
-                node => panic!("expected the declaration leaf at {span}, got {node:?}"),
-            }
+        match parse.resolve((), span_of(text, "loadable")) {
+            IsographResolutionNode::LoadableKeyword(_) => {}
+            node => panic!("expected the keyword leaf, got {node:?}"),
+        }
+        let gap = Span::new(span_of(text, "loadable").end, span_of(text, "foo").start);
+        match parse.resolve((), gap) {
+            IsographResolutionNode::LoadableDeclaration(_) => {}
+            node => panic!("expected the declaration leaf, got {node:?}"),
         }
     }
 
@@ -2810,22 +2899,17 @@ mod tests {
             node => panic!("expected the declaration at `to`, got {node:?}"),
         }
         match parse.resolve((), span_of(text, "BestFriend")) {
-            IsographResolutionNode::SelectableNameWrapper(name) => match name.parent {
-                SelectableNameWrapperParent::SelectableDeclaration(declaration) => {
-                    assert_eq!(
-                        declaration
-                            .inner
-                            .target_type
-                            .as_ref()
-                            .and_then(|target| target.as_ref().ok())
-                            .map(|target| target.location),
-                        span_of(text, "Owner").wrap_some(),
-                    );
-                }
-                parent @ SelectableNameWrapperParent::LoadableDeclaration(_) => {
-                    panic!("expected a field parent, got {parent:?}")
-                }
-            },
+            IsographResolutionNode::SelectableNameWrapper(name) => {
+                assert_eq!(
+                    name.parent
+                        .inner
+                        .target_type
+                        .as_ref()
+                        .and_then(|target| target.as_ref().ok())
+                        .map(|target| target.location),
+                    span_of(text, "Owner").wrap_some(),
+                );
+            }
             node => panic!("expected the field name leaf, got {node:?}"),
         }
         match parse.resolve((), span_of(text, "Owner")) {
@@ -2846,7 +2930,7 @@ mod tests {
                     panic!("expected a field")
                 };
                 assert!(matches!(
-                    field.parent.parent.parent.parent,
+                    set_parent(field),
                     SelectionSetParent::SelectableDeclaration(_)
                 ));
             }
@@ -2928,13 +3012,17 @@ mod tests {
                 };
                 assert_eq!(field.inner.name.location, span_of(text, "name"));
                 let SelectionSetParent::Selection(crate::SelectionBodyParent::Field(object)) =
-                    field.parent.parent.parent.parent
+                    set_parent(field)
                 else {
                     panic!("expected a nested-selection parent")
                 };
                 assert_eq!(object.inner.name.location, span_of(text, "pet"));
+                let crate::SelectionItemParent::AliasedSelection(pet) = object.parent.reference()
+                else {
+                    panic!("expected a selection in a set")
+                };
                 let SelectionSetParent::SelectableDeclaration(declaration) =
-                    object.parent.parent.parent.parent.reference()
+                    pet.parent.parent.parent.reference()
                 else {
                     panic!("expected the declaration at the top")
                 };
@@ -3869,7 +3957,7 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        let directives = as_loadable(parse.reference())
+        let directives = loaded_selection(parse.reference())
             .directive_set
             .as_ref()
             .expect("the fixture carries directives");
@@ -4585,7 +4673,7 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        let arguments = as_loadable(parse.reference())
+        let arguments = loaded_selection(parse.reference())
             .directive_set
             .as_ref()
             .expect("the fixture carries a directive")
@@ -4686,7 +4774,7 @@ mod tests {
             if let IsographResolutionNode::SelectionNameWrapper(name) = path.item
                 && let SelectionNameWrapperParent::Selection(field) = name.parent
             {
-                let owner = match field.parent.parent.parent.parent {
+                let owner = match set_parent(field) {
                     SelectionSetParent::SelectableDeclaration(declaration) => {
                         declaration.inner.name.location
                     }
@@ -4749,11 +4837,11 @@ mod tests {
         let text = "loadable HomeRoute";
         assert_eq!(
             resolved_name(text, span_of(text, "HomeRoute")),
-            "SelectableNameWrapper".to_owned().wrap_some()
+            "SelectionNameWrapper".to_owned().wrap_some()
         );
         assert_eq!(
             resolved_name(text, span_of(text, "loadable")),
-            "LoadableDeclaration".to_owned().wrap_some()
+            "LoadableKeyword".to_owned().wrap_some()
         );
     }
 

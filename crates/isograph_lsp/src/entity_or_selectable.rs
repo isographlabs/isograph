@@ -2,12 +2,12 @@ use crate::reference_index::ReferenceTarget;
 use common_lang_types::{EntityName, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
-    entity_for_selection_set_path, selectable_for_selectable_name_path, selectable_for_selection,
-    type_parameter_for_path, variable_for_path,
+    SelectionParent, entity_for_selection_set_path, item_context,
+    selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode, SelectableNameWrapperParent, Selection,
-    SelectionItem, SelectionNameWrapperParent, SelectionSetPath, ValueKeyNameWrapperParent,
+    EntityNameWrapperParent, IsographResolutionNode, Selection, SelectionItem,
+    SelectionNameWrapperParent, SelectionSetPath, ValueKeyNameWrapperParent,
     ValueKeyNameWrapperPath, VariantNameWrapperParent,
 };
 use prelude::Postfix;
@@ -35,12 +35,9 @@ pub(crate) fn schema_declaration_name(node: &IsographResolutionNode<'_>) -> Opti
             }
             EntityNameWrapperParent::TypeAnnotation(_) => None,
         },
-        IsographResolutionNode::SelectableNameWrapper(name) => match name.parent.reference() {
-            SelectableNameWrapperParent::SelectableDeclaration(field) => {
-                field.inner.name.location.wrap_some()
-            }
-            SelectableNameWrapperParent::LoadableDeclaration(_) => None,
-        },
+        IsographResolutionNode::SelectableNameWrapper(name) => {
+            name.parent.inner.name.location.wrap_some()
+        }
         IsographResolutionNode::ValueKeyNameWrapper(name) => match name.parent.reference() {
             ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
                 key.inner.key.location.wrap_some()
@@ -110,13 +107,16 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                let set = selection.parent.parent.parent.reference();
-                selection_target(db, client, set, selection.inner)
+                let (_, parent) = item_context(db, client, selection.parent.reference()).ok()?;
+                selection_target(db, client, parent.reference(), selection.inner)
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
-                    SelectionItem::Field(field) => selection_target(db, client, set, field),
+                    SelectionItem::Field(field) => {
+                        let parent = entity_for_selection_set_path(db, client, set).ok()?;
+                        selection_target(db, client, parent.reference(), field)
+                    }
                     SelectionItem::SelectionSet(_) => None,
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
@@ -129,6 +129,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::LoadableDeclaration(_)
+        | IsographResolutionNode::LoadableKeyword(_)
         | IsographResolutionNode::SelectableDeclaration(_)
         | IsographResolutionNode::Description(_)
         | IsographResolutionNode::UnparsedChunkItems(_)
@@ -192,10 +193,11 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
 fn selection_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    set: &SelectionSetPath<'_>,
+    parent: &SelectionParent,
     selection: &Selection,
 ) -> Option<NavigationTarget> {
-    selectable_for_selection(db, client, set, selection)
+    parent
+        .key(db, client, selection.name.item.0.unchecked_conversion())
         .ok()
         .map(ReferenceTarget::Selectable)
         .map(NavigationTarget::Schema)
