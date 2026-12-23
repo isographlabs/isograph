@@ -58,7 +58,7 @@ Generated file: [__isograph/loadables/eba049909dfb55be/loadable.ts](file:///User
 The compiler writes it when the project has no errors.
 ~~~
 
-If the literal has an error, hover shows the parameters and "This literal has an error, so it has no generated file." In a Markdown document hover shows only the parameters, because no file is generated for a document. If the parameters did not parse, hover shows `loadable` alone.
+If the literal has an error, hover shows the parameters and "This literal has an error, so it has no generated file." In a Markdown document hover shows only the parameters, because no file is generated for a document. If the parameters did not parse, hover shows `loadable` in their place, with the sentence about the error. If the config has no `output_directory`, hover shows the path as text and leaves out "The compiler writes it when the project has no errors.", because the compiler writes no files.
 
 The editor decides whether it opens a `file:` link from a hover. I have not tested this in VS Code or Zed. The path is readable text in either case.
 
@@ -634,8 +634,8 @@ pub struct AnonymousField {
     pub selection: ReaderSelection<VariableName>,
 }
 
-/// The anonymous field of a top-level literal. `Err` when the literal has an
-/// error.
+/// The anonymous field of a top-level literal. `Err` when a parameter or the
+/// selection has an error.
 #[memo]
 pub fn anonymous_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -651,13 +651,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         .dereference();
     let parsed = parse_iso_literal(text.lookup());
     let parse_errors = parsed.errors.as_slice();
-    if let Some(error) = parse_errors.first() {
-        return Diagnostic::new(error.item.to_string(), None).wrap_err();
-    }
     let declaration = parsed.loadable().ok_or_else(unparsed)?;
-    if let Some(error) = loadable_errors(db, client, site, declaration, parsed.reference()).next() {
-        return Diagnostic::new(error.message.to_string(), None).wrap_err();
-    }
     let selection = declaration.selection.as_ref().map_err(|()| unparsed())?;
     let variables = loadable_variables(db, client, declaration, parse_errors)?;
     let parameters = variables
@@ -693,7 +687,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
 
 `Parameter` is the struct of `iso_types` with a name and an `IsoType`. `reader_selection` exists and resolves one selected field. `ParsedIsoLiteral::loadable` returns the `LoadableDeclaration` of a literal that has one.
 
-The text is the key of the memo, because the meaning of a literal depends only on its text and on the declarations that it names. An edit elsewhere in the file does not change the result.
+The text is the key of the memo, because the meaning of a literal depends only on its text and on the declarations that it names. An edit elsewhere in the file does not change the result. An error that does not concern the parameters or the selection, such as an unfinished directive, leaves the result available, so the checks of the plan still report their own errors.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, before
@@ -863,7 +857,7 @@ pub fn item_context<'a, TProfile: CompilationProfile>(
 ```
 
 - `enclosing_field`, `field_of_body`, `field_of_value`, `field_of_arguments` and `field_variable` use `SelectingDeclaration`. A type in a `loadable` names no type parameter.
-- `selection_hover`, `selectable_for_selection` and `reference_parent` in `rename.rs` call `item_context`. `resolve_path` in `selection_walk.rs` takes `SelectionParent::root()` for a selection under a `loadable`.
+- The callers of `selection_hover` pass it the result of `item_context`, and `reference_parent` in `rename.rs` calls `item_context`. `selectable_for_selection` is deleted, because its callers take the parent from `item_context`. `resolve_path` in `selection_walk.rs` takes `SelectionParent::root()` for a selection under a `loadable`.
 - `SelectionParent::of_loadable`, `loadable_hover`, and the cases for `LoadableDeclaration` in `rename.rs`, `hover.rs`, `selection_walk.rs` and `entity_or_selectable.rs` are deleted.
 - Completion offers the fields of `Root` after the keyword or the parameters. Before this step it offers nothing in a `loadable`.
 
@@ -959,6 +953,8 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
 ```
 
 `swc::type_text(type_: &TypeScriptType) -> DiagnosticResult<String>` prints one type with the emitter that `swc::print` uses for a module.
+
+Hover shows the sentence about the error when `compiler_errors_in_file` has an error inside the literal. The type and the path are shown only without such an error.
 
 The adapter in `isograph_cli` knows the folder of the project, so it builds the link. `hover_markdown` calls the new parameter at `IsographResolutionNode::LoadableKeyword`:
 
