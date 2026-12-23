@@ -2,6 +2,10 @@
 
 Every connection has a field `List`. The caller selects what one row shows and renders a row. `List` loads the pages and shows the loading state, Retry and More.
 
+## Use a connection
+
+The All terms page selects `List` on the connection and `Card` on each row. `List` is a component, and its child is a function that renders one row.
+
 ```tsx
 // from demos/presidents/src/application/pages/AllTermsPage.tsx, after
 export const AllTermsPage = iso(`
@@ -14,21 +18,52 @@ export const AllTermsPage = iso(`
   }
 `)(({ data }) => {
   const { List } = data.termsConnection;
-  return ({ onSelect }: SelectProps) => (
-    <ol className="favorites">
-      <List>
-        {({ Card }) => (
-          <li>
-            <Card onSelect={onSelect} />
-          </li>
-        )}
-      </List>
-    </ol>
-  );
+  return function AllTermsPageComponent({ onSelect }: SelectProps) {
+    return (
+      <main>
+        <h2 className="headline">All terms</h2>
+        <Suspense fallback={<p className="blank">Loading…</p>}>
+          <List>{({ Card }) => <Card onSelect={onSelect} />}</List>
+        </Suspense>
+      </main>
+    );
+  };
 });
 ```
 
-TypeScript infers the type of the row from the selection. A row here has only `Card`.
+`App` loads the page as it loads every other page. This call sends the request for the first ten terms.
+
+```tsx
+// from demos/presidents/src/application/App.tsx, in `load`, after
+case 'AllTerms':
+  return iso(`loadable AllTermsPage`)(brand<PageSize>(10));
+```
+
+What the user sees:
+
+- Loading… appears under the heading until the first ten terms arrive.
+- The next ten load when the end of the list is near, with Loading… under the list.
+- When a request fails, the terms stay and Retry appears under them.
+- After the last term, nothing appears under the list.
+
+Another page can show other fields of the same list. TypeScript infers the type of the row from the selection, so this row has only `number` and `yearsInOffice`. This example is not in the PR.
+
+```tsx
+termsConnection(pageSize) {
+  List {
+    number
+    yearsInOffice
+  }
+}
+
+<List>
+  {({ number, yearsInOffice }) => (
+    <>
+      {number}: {yearsInOffice}
+    </>
+  )}
+</List>
+```
 
 ## A new connection
 
@@ -155,9 +190,11 @@ export const List = iso(`
       const state = getPromiseState(latest);
       return (
         <>
-          {[...edges, ...results].map(({ cursor, node }) => (
-            <Fragment key={cursor}>{children(node)}</Fragment>
-          ))}
+          <ol className="favorites">
+            {[...edges, ...results].map(({ cursor, node }) => (
+              <li key={cursor}>{children(node)}</li>
+            ))}
+          </ol>
           {state.kind === 'Pending' && <p>Loading…</p>}
           {state.kind === 'Err' && (
             <button onClick={state.error.retry}>Retry</button>
@@ -172,7 +209,7 @@ export const List = iso(`
 }));
 ```
 
-- The first request starts when the page is constructed, before React renders. The page needs a Suspense boundary for it.
+- The first request starts when the page is constructed, before React renders. `List` suspends until it arrives, so the page puts a Suspense boundary around it.
 - The later pages belong to the component, through [`useConnectionSpecPagination`](https://github.com/isographlabs/isograph/pull/1663). Unmounting the list disposes them.
 - `List` owns its requests. Another field on the connection, such as a total count, would send its own.
 - The demo loads the next page when the end of the list is near, in place of the button.
@@ -182,4 +219,4 @@ export const List = iso(`
 
 One PR replaces #1664: the types and `List` above, `termsConnection`, and the All terms page. The compiler and the runtime do not change. The PR does not use `loadable`.
 
-A small project with this code compiles and type checks. A test loads three pages, fails one and retries it, and checks that every row and every request is disposed, with and without StrictMode.
+A small project with this code and two pages that select different fields compiles and type checks. A test loads three pages, fails one and retries it, and checks that every row and every request is disposed, with and without StrictMode.
