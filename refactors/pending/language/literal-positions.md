@@ -1505,9 +1505,37 @@ In `declared_names_in_file` only the source of the item changes:
 
 `entity_literal_context` and `field_literal_context` read `literal.context` where they read `extraction.context`.
 
-`editable_calls` and `document_iso_literals` read `extract_iso_literals`, as today. Hover, completion, formatting and semantic tokens find the literal at the cursor through `document_iso_literals`, as today.
+### `extract_iso_literals` is private
 
-The tests that read `parsed_iso_literals_in_file` read `iso_literals_in_file` and `iso_literal_starts_in_file`.
+`extract_iso_literals` returns a literal together with its position. It becomes private to `iso_literals.rs`, where the two memos and `editable_calls` read it, and `lib.rs` no longer exports it. A caller outside that file gets the literals of a source file and their positions only from the two memos.
+
+`document_iso_literals` reads the two memos for a host file:
+
+```rust
+// from crates/isograph_lsp/src/markdown.rs, before, in document_iso_literals
+        DocumentLanguage::HostLanguage => extract_iso_literals(db, client, path)
+            .as_ref()?
+            .iter()
+            .map(|extraction| DocumentIsoLiteral {
+                iso_literal_text: extraction.iso_literal_text.clone(),
+                iso_literal_start_index: extraction.iso_literal_start_index,
+            })
+            .collect::<Vec<_>>(),
+// after
+        DocumentLanguage::HostLanguage => iso_literals_in_file(db, client, path)
+            .as_ref()?
+            .iter()
+            .zip(iso_literal_starts_in_file(db, client, path).as_ref()?)
+            .map(|(literal, start)| DocumentIsoLiteral {
+                iso_literal_text: literal.iso_literal_text.clone(),
+                iso_literal_start_index: start.dereference(),
+            })
+            .collect::<Vec<_>>(),
+```
+
+Hover, completion, formatting and semantic tokens find the literal at the cursor through `document_iso_literals`, as today.
+
+The tests in `isograph_extract_typescript` that call `extract_iso_literals` call `TypeScriptHostLanguage::extract_iso_literals_from_text` when they assert what is extracted from a text, and the two memos when they assert what the database returns. The tests that read `parsed_iso_literals_in_file` read the two memos.
 
 ### What runs after a literal is inserted
 
@@ -1523,7 +1551,14 @@ After a struct is inserted above three types, `resolved_declaration`, `construct
 
 ### pico.md
 
-In "Iso literals", the paragraph on `parsed_iso_literals_in_file` becomes:
+In "Memo", `extract_iso_literals` loses `pub`. In "Iso literals", `document_iso_literals` has these two lines in place of `+ extract_iso_literals(client, path) for a host file`, and the chain of `hover_for_position` has the two memos between `document_iso_literals` and `extract_iso_literals`:
+
+```text
+  + iso_literals_in_file(client, path) for a host file
+  + iso_literal_starts_in_file(client, path) for a host file
+```
+
+The paragraph on `parsed_iso_literals_in_file` becomes:
 
 ```text
 iso_literals_in_file(client, path)
@@ -1539,7 +1574,7 @@ iso_literal(LiteralId)
   + vec[index]
 ```
 
-"The compile reads `iso_literals_in_file`, which has the `context` that the schema and the host-language errors need. A function whose answer has a position in the file also reads `iso_literal_starts_in_file`, and no other function does."
+"The compile reads `iso_literals_in_file`, which has the `context` that the schema and the host-language errors need. A function whose answer has a position in the file also reads `iso_literal_starts_in_file`, and no other function does. The document-scoped LSP methods read `DocumentIsoLiteral`, which has no `context`."
 
 ### Tests
 
@@ -1556,7 +1591,7 @@ The times are medians of 5 runs of a release build with `project_errors` and `ge
 
 ## Order with other docs
 
-No step of this doc needs a step of [checked-declarations.md](checked-declarations.md), and no step of that doc needs one of this doc. Steps 1 and 2 can land before its step 1. Its parser changes are to lists, optional parts and bodies. Of a declaration, the index reads only the name. I read both docs for this and did not build the two together.
+All five steps land before [checked-declarations.md](checked-declarations.md), and none of them needs a step of that doc. Its parser changes are to lists, optional parts and bodies. Of a declaration, the index reads only the name. I read both docs for this and did not build the two together.
 
 Steps 1 and 2 share little with that doc. Steps 3 and 4 share most of `validation.rs` with it, and that doc deletes many of the parameters that steps 3 and 4 pass on.
 
@@ -1569,7 +1604,7 @@ Whichever of these lands second makes the change:
 
 ## Properties that change
 
-- `LiteralId` is public in `isograph_compiler`.
+- `LiteralId` is public in `isograph_compiler`. `extract_iso_literals` is private to `iso_literals.rs`.
 - `fields_named` returns parents. `KeyedField::overlaps` holds `FieldOverlap`, whose `earlier` is a position in the list of the name.
 - `Entity` and `Selectable` have no location. `DuplicateSelectableError::earlier` is a `LiteralId`.
 - `QuickFix::span` is relative to the literal, `call` is gone, and `declaration` is a `LiteralId`. `FileDiagnostic` has no quick fixes.
@@ -1580,8 +1615,7 @@ The order of definitions, the order of errors, the first definition of a name an
 
 ## Decisions for the owner
 
-- I would land steps 1 and 2 now, and steps 3 to 5 after checked-declarations.md, which rewrites the functions that steps 3 and 4 change. The cost of waiting is that a blank line still runs the checks of its file.
-- If the work ends after step 3, the memos that read the declaration of a field still run when a blank line is added above it, because the literal and its start are one memo until step 5.
+- All five steps land before [checked-declarations.md](checked-declarations.md). This is settled.
 - `LiteralId` moves to `isograph_compiler`, and a Markdown document and a source file use the same type. I hold this. A second type with the same three fields would need a conversion at each use in the editor. The cost is that the compiler does not reject the `LiteralId` of a Markdown literal, for which it reads the file as a source file.
 - Validation errors are one memo per literal. I hold this. An edit checks one literal, and the quick fixes keep their type. The cost is one more memo per literal.
 - The text of a literal stays a `String`. It is copied in `extract_iso_literals`, `iso_literals_in_file`, `iso_literal` and the key of `parsed_iso_literal`. An interned text would remove the copies. I hold that as a separate change, because no step depends on it.
