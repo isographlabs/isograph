@@ -68,12 +68,12 @@ fn clean_block_string(source: &str) -> String {
         .enumerate()
         .map(|(i, line)| {
             if i == 0 {
-                line.to_string()
+                line
             } else {
-                line.chars().skip(common_indent).collect::<String>()
+                line.get(common_indent..).unwrap_or_default()
             }
         })
-        .collect::<VecDeque<String>>();
+        .collect::<VecDeque<_>>();
 
     while formatted_lines
         .front()
