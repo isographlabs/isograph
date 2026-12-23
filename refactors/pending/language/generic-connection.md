@@ -43,7 +43,7 @@ What the user sees:
 
 - Loading… appears under the heading until the first ten terms arrive.
 - The next ten load when the end of the list is near, with Loading… under the list.
-- When a request fails, the terms stay and Retry appears under them.
+- When a later request fails, the terms stay and Retry appears under them. When the first request fails, `List` throws the error to the nearest error boundary and there is no Retry.
 - After the last term, nothing appears under the list.
 
 Another page can show other fields of the same list. TypeScript infers the type of the row from the selection, so this row has only `number` and `yearsInOffice`. This example is not in the PR.
