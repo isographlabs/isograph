@@ -108,6 +108,24 @@ pub struct ConfigChangedEvent {
 `IsographEvent` gains the variant `ConfigChanged(ConfigChangedEvent)`.
 
 ```rust
+// from crates/isograph_cli/src/effect.rs
+#[derive(Debug)]
+pub enum IsographEffect {
+    LogHelloWorld,
+    Kill,
+    SendLspResponse(Box<SendLspResponseEffect>),
+    PublishDiagnostics(Box<PublishDiagnosticsEffect>),
+    AssignClientId(AssignClientIdEffect),
+    Timer(TimerEffect<TimerPayload>),
+    WriteArtifacts(Box<WriteArtifactsEffect>),
+    /// Reads the generated files in the folder.
+    ReadArtifactFiles(crate::state::ArtifactFolder),
+}
+```
+
+`ReadArtifactFiles` is new. Its result is the event `InternalEvent::ArtifactFilesRead`, which exists. `ArtifactFiles` and `IsographState.artifact_files` keep their types.
+
+```rust
 // from crates/isograph_cli/src/compile.rs
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompilerErrorReport {
@@ -231,7 +249,7 @@ pub struct InvalidConfig {
 
 `ConfigFile::Unreadable` has a reader in this step. Step 5 adds the code that creates it.
 
-Tests: `an_invalid_config_is_an_error_of_every_reader` in `project_config.rs`, and `start_with_an_invalid_glob_exits_1` in `cli.rs`.
+Tests: `an_invalid_config_is_an_error_of_every_reader` in `project_config.rs`, and `start_with_an_invalid_glob_exits_2` in `cli.rs`. `isograph start` exits with 2 for every config that it cannot load. Today it exits with 1 for an invalid glob, because only the daemon finds that error.
 
 ## Step 3: whether a path is a source file is a memo
 
@@ -410,7 +428,7 @@ The task awaits the load on a blocking thread, so editors get answers while a sc
 
 After an invalid config the loop goes on to the other changes of the same batch. After a valid one the scan has read them.
 
-`handle` sets the source, applies the scan and arms the diagnostics and the compile:
+`handle` sets the source, applies the scan and arms the diagnostics and the compile. If the artifact folder changed, it first asks for the files in the new folder:
 
 ```rust
 // from crates/isograph_cli/src/state.rs
@@ -418,13 +436,38 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: ConfigChangedEvent,
 ) -> Vec<IsographEffect> {
+    let old_folder = state.artifact_folder();
     state.db.set(change.config);
     if let Err(error) = apply_disk_scan(state, change.scan) {
         tracing::warn!(%error, "disk scan");
     }
-    schedule_diagnostics_and_compile(state)
+    state
+        .artifact_folder()
+        .filter(|folder| old_folder.as_ref() != folder.wrap_some())
+        .map(IsographEffect::ReadArtifactFiles)
+        .into_iter()
+        .chain(schedule_diagnostics_and_compile(state))
+        .collect()
 }
+
+// from crates/isograph_cli/src/daemon.rs
+// In perform.
+        IsographEffect::ReadArtifactFiles(folder) => {
+            let files = crate::write_artifacts::read_artifact_files(folder.reference());
+            let _ = event_tx.send(crate::event::InternalEvent::ArtifactFilesRead(files).to());
+            ControlFlow::Continue(())
+        }
 ```
+
+A compile writes only the files that differ from `state.artifact_files`, so these must be the files of the current folder. The order of the effects guarantees it:
+
+- The effect loop performs one effect at a time. The read runs after every write that was queued before it, so it reads what those writes left, also when the folder changes and changes back.
+- Only the compile timer starts a compile. `handle` replaces the guard of the timer, so a timer from before the edit does not match and starts nothing. The new timer is scheduled by an effect behind the read, so `ArtifactFilesRead` is handled before that timer fires.
+- A failed write sends `ArtifactFilesRead` for its own folder. A write to the old folder was queued before the read of the new one, so the event of the new folder is handled last.
+
+If the folder did not change, nothing is read, and a write in progress stays remembered. A config that cannot be parsed has no artifact folder, and neither has one without `output_directory`. The next config with an `output_directory` therefore reads its folder, also if it is the folder from before.
+
+The read blocks the daemon, as a write does. It happens once per change of the folder.
 
 `project_errors` puts the error of `project_globs` first in its list. A list that is not empty already prevents the write. The report needs the path of the config, so `IsographState` and `CompileInput` gain `config_path`, and `IsographState::new` takes the path in place of its directory. The handler of `isograph/errors` becomes a closure that captures it, as the handler of folding ranges captures the capabilities.
 
@@ -432,8 +475,8 @@ fn handle_config_changed<TProfile: CompilationProfile>(
 
 Tests:
 
-- `state.rs`: `an_invalid_config_is_an_error_and_writes_nothing`, `hover_answers_while_the_config_is_invalid`, `a_fixed_config_compiles_with_its_new_globs`.
-- `cli.rs`: `an_edit_of_the_config_changes_the_source_files`, and `stop_works_while_a_config_script_runs`, which skips without Node.
+- `state.rs`: `an_invalid_config_is_an_error_and_writes_nothing`, `hover_answers_while_the_config_is_invalid`, `a_fixed_config_compiles_with_its_new_globs`, `a_new_output_directory_reads_its_folder_before_the_timers_are_scheduled`, `the_same_output_directory_does_not_read_the_folder`, `a_fixed_config_reads_its_folder_again`.
+- `cli.rs`: `an_edit_of_the_config_changes_the_source_files`, `an_edit_of_the_output_directory_writes_every_file_to_the_new_folder`, and `stop_works_while_a_config_script_runs`, which skips without Node.
 - `errors.rs`: `an_error_without_a_location_prints_its_path_and_message`.
 
 ## Step 6: the watcher starts before the config is loaded
