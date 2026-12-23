@@ -48,6 +48,12 @@ jobs:
       - name: Test @isograph/disposable-types
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/disposable-types test
+      - name: Test @isograph/reference-counted-pointer
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/reference-counted-pointer test
+      - name: Test @isograph/react-disposable-state
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/react-disposable-state test
       - name: Test the runtime
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/runtime test
