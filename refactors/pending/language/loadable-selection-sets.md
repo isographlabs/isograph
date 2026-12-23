@@ -1,6 +1,6 @@
 # `loadable` in front of any selection
 
-[anonymous-fields.md](anonymous-fields.md) lets a top-level `loadable` select one field. This doc lets it select anything that a selection set can contain: a set, a field with a set, `match foo { ... }` and `as V { ... }`. It also lets a `loadable` declare type parameters.
+[anonymous-fields.md](anonymous-fields.md) lets a top-level `loadable` select one field without a selection set. This doc adds the selection set, and it lets the `loadable` select several fields at once.
 
 ```tsx
 // from demos/presidents/src/application/pages/FavoritesPage.tsx, after
@@ -20,59 +20,176 @@ const [data, cleanup] = loadFavorites(ids);
 
 Before, the application had to declare a field for each set that it wanted to load. `Root.FavoritesPage` of the presidents demo exists only so that a `loadable` can name it.
 
-## What the user writes and gets
+The steps, in the order in which we build them:
+
+1. The field can have a selection set: `loadable(n: TermNumber) term(n) { number Card }`.
+2. A set can be loaded: `loadable { MountRushmorePage settings }`.
+3. A `loadable` can declare type parameters.
+4. The favorites page of the demo loads a set.
+
+Each step is one PR, except that step 2 has a refactor in front of it. The steps of [anonymous-fields.md](anonymous-fields.md) land first. [loadable.md](loadable.md) follows, with `loadable` inside a field.
+
+## Step 1: the field can have a selection set
+
+```text
+loadable(n: TermNumber) term(n) { number Card }
+loadable(n: TermNumber) match term(n) { Some => { Card } None => {} }
+```
+
+The function returns what the same selection gives inside a field, in a pair with a cleanup.
+
+- A parameter can be used inside the braces.
+- An error inside the braces has the text and the place that it has inside a `field`.
+- Hover, go-to-definition, references, rename and completion work inside the braces.
+- The selection starts on the line of the text before it, as the braces of a field do. The formatter gives a loadable with braces its own lines, like a field, and keeps a loadable without braces on one line.
+
+`LoadableDeclaration.selection` stays a `Selection`, which already has a `selection_set`. A `match` is stored there too. Only the parser has to fill it:
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after
+/// `foo<Number>(1) { ... }` or `match foo<Number>(1) { ... }`.
+pub(crate) fn parse_field_with_body(
+    cursor: &mut ItemCursor<'_>,
+    expected_name: Expectation,
+) -> Result<Selection, WithSpan<AstError>>
+```
+
+This is the end of `parse_selection_item`, from the word `match` on. `parse_selection_item` and `parse_loadable` call it.
+
+```rust
+// from crates/isograph_parser/src/parse_iso_literal.rs, after
+impl LoadableDeclaration {
+    /// `Compact` for a field without a selection set, and `Block` otherwise.
+    fn outer_group(&self) -> Group
+}
+```
+
+`ParsedIsoLiteral::outer_group` calls it for a `loadable`, which always had `Compact`.
+
+- Checks: `loadable_errors` calls `selection_syntax_errors(parsed, report)`, as a `field` does. It visits the whole literal and reports a name that appears twice, a missing alias and a directive on a selection, so it replaces `directive_set_error`. `validate_selection` checks the set already.
+- Plan: `loadable_execution_plan` passes the nested selection to `insert_selection`, where it passes `None` today.
+- Type: `loadable_function_type` calls `selected_type` in place of `type_without_selection_set`.
+
+The tests are the tokens, the format and the plan of a field with a set and with `match`, a parameter that is used only inside the braces, each error above, the generated function type, and the editor inside the braces in the fixture `anonymous-field`.
+
+## Step 2: a set can be loaded
 
 ```text
 loadable { MountRushmorePage settings }
-loadable(n: TermNumber) term(n) { number Card }
-loadable(n: TermNumber) match term(n) { Some => { Card } None => {} }
-loadable<T>(record: T) at<T>(record) { describe }
+loadable(id: UserId) { user(id) { name } settings }
 ```
 
-One rule gives the value of each selection, at the top level and in a set:
+The value is an object with one property for each item. `loadable {}` gives `{}`. One call constructs everything in the set, equal selections share one construction, and the cleanup disposes it in reverse order.
 
-- The value of a field is what the field gives its reader. With a set, the field applies its own structure to the object of the set.
-- The value of a set is an object with one property for each item. `loadable {}` gives `{}`.
-- The value of `as V { ... }` is the object of the set on the payload, or null.
-- The value of `match foo { ... }` is a tagged union with the value of the arm.
+A set needs an alias inside another set, because an alias names a property of the enclosing object. At the top level there is no such object, and the set needs no alias. After the closing `}` of the outer set, completion offers nothing, as in a field.
 
-`loadable<T>(p) S` gives a function of the type `<T>(p) => ItemCleanupPair<the value of S>`. Each call constructs everything in `S`, equal selections share one construction, and the cleanup disposes it in reverse order.
+`Root` has no variants, so `loadable as Some { name }` has the error that `as` has on every type that is not an enum.
 
-A set needs an alias inside another set, because an alias names a property of the enclosing object. At the top level there is no such object, and the set needs no alias.
+### One function for a selection
 
-The selection starts on the line of the text before it, as the braces of a field do. The formatter gives a loadable with braces its own lines, like a field, and keeps a loadable without braces on one line.
+A selection set checks, resolves and prints its items in loops. A `loadable` has one item and no set around it, so the body of each loop becomes a function over one item. This is a behavior-preserving refactor and a PR of its own, before the rest of this step.
 
-### Type parameters
-
-A `loadable` declares type parameters directly after the keyword. These examples use `field Root.at<T>(record: T) to T`, which [implicit-root.md](../../past/language/implicit-root.md#records-of-other-types) shows, and a field `Root.find<T, U>(items: Array<T>, key: U)`:
-
-```text
-loadable<T, U>(items: Array<T>, key: U) find<T, U>(items, key)
-loadable<T> empty<T>
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+/// `extra` holds the items that did not parse after the selection.
+pub(crate) fn validate_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    item: &SelectionItem,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
+)
 ```
 
-```ts
-// the types of the two functions
-<T, U>(items: ReadonlyArray<T>, key: U) => ItemCleanupPair<...>
-<T>() => ItemCleanupPair<...>
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, after
+pub(crate) fn reader_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    item: &SelectionItem,
+) -> DiagnosticResult<ReaderSelectionItem<VariableName>>
 ```
 
-A `field` has two lists, one for its parent type and one for itself. A `loadable` writes no parent type, so it has one list, and the caller of the function supplies every type.
+```rust
+// from crates/typescript_artifacts/src/param_type.rs, after
+/// The type of the value that a selection reads.
+pub(crate) fn item_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: TypeOwner,
+    item: &ReaderSelectionItem<VariableName>,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType>
+```
 
-TypeScript infers `T` and `U` from the arguments of the call. The `T` of `empty<T>` stands in no parameter, so the caller writes it: `iso(...)<User>()`. Without it, TypeScript uses `unknown`. A declared field `empty` has the same property.
+The value of a set belongs to no field, so the file of a loadable needs an owner of its own for the names in it:
 
-### Errors
+```rust
+// from crates/typescript_artifacts/src/imports.rs, after
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TypeOwner {
+    Entity(EntityName),
+    Field(SelectableKey),
+    Loadable,
+}
+```
 
-An error inside the selection has the text and the place that it has inside a `field`. The new errors are:
+`iso_type`, `type_arguments` and `typescript_parameters` receive a `TypeOwner` too, in place of a `SelectableKey`.
 
-- `loadable<T> foo`: "The type parameter `T` is not used."
-- `loadable<T, T>` and `loadable<User>`, where `User` is a type, have the messages that a field has today.
+### Parser
 
-`Root` has no variants, so `loadable as Some { name }` has the error that `as` has on every type that is not an enum. The literal selects a field first: `loadable term(n) { as Some { name } }`.
+```rust
+// from crates/isograph_parser/src/parse_iso_literal.rs, before, in struct LoadableDeclaration
+    pub selection: Result<WithSpan<Selection>, ()>,
+```
 
-## The generated files
+```rust
+// from crates/isograph_parser/src/parse_iso_literal.rs, after, in struct LoadableDeclaration
+    pub selection: Result<WithSpan<SelectionItem>, ()>,
+```
 
-The files of a literal stay where they are. The plan of a set ends in the step that builds the object:
+`parse_loadable` calls `parse_selection_item`, the function that a selection set calls after an alias, so the same text parses to the same node in both places. A `SelectionItem`, a `VariantSelection` and a set can now stand after a `loadable`, so each has the `SelectionItemParent` of anonymous-fields.md as its parent:
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after
+/// The place where a selection stands, which decides the record it reads.
+#[derive(Debug)]
+pub enum SelectionItemParent<'a> {
+    AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
+    /// The record is `Root`.
+    Loadable(LoadableDeclarationPath<'a>),
+}
+
+#[derive(Debug)]
+pub enum SelectionSetParent<'a> {
+    SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
+    Selection(SelectionBodyParent<'a>),
+    VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
+    /// The set is itself the selection in this place.
+    Item(SelectionItemParent<'a>),
+}
+```
+
+### Compiler and generated files
+
+```rust
+// from crates/isograph_compiler/src/anonymous_field.rs, before, in struct AnonymousField
+    pub selection: ReaderSelection<VariableName>,
+```
+
+```rust
+// from crates/isograph_compiler/src/anonymous_field.rs, after, in struct AnonymousField
+    pub selection: ReaderSelectionItem<VariableName>,
+```
+
+- `loadable_errors` calls `validate_item`, `anonymous_field` calls `reader_item`, and `loadable_function_type` calls `item_type` with `TypeOwner::Loadable`.
+- `loadable_execution_plan` plans the selection as the only item of a set, with the alias `value`. It calls `compose_selection_set`, `insert_selection_set` and `plan_selection_set`, which exist. The last value of the plan is then the value of the selection, because `plan_selection_set` adds the `returnData` step of [aliased-selection-set.md](../../past/language/aliased-selection-set.md) for a set inside a set.
+
+The plan of the literal at the top of this doc:
 
 ```ts
 // generated by crates/typescript_artifacts/src/execution_plan.rs
@@ -96,436 +213,37 @@ export default (): ExecutionPlan => (executionPlan ??= [
 ]);
 ```
 
-The last value of a plan is always the value of the anonymous field, so `executeLoadable` does not change:
-
-- A field is the last step of its own plan, because the fields that it reads come first.
-- `match foo { ... }` is a step of `foo` whose reader picks the arm.
-- A set ends in the `returnData` step of [aliased-selection-set.md](../../past/language/aliased-selection-set.md).
-
-I ran the plan of a set through the executor on i2. It returns the object, returns `{}` for an empty set, and disposes the fields in reverse order.
-
-## Change 1: `match` is a selection
-
-A loadable holds one selection without an alias, and so does an arm. Two types describe such a selection today: `SelectionItem`, and `SelectionBody` for the braces after a field or in an arm. A `match` is not a `SelectionItem`. It is a field whose body is a list of arms. This change makes `match` a kind of `SelectionItem` and removes `SelectionBody`, so every function over a `SelectionItem` works for a loadable and for an arm. The same literals parse, the same errors are reported, and the same files are generated.
-
-A slot of a selection set holds an `AliasedSelection { reader_alias, item: WithSpan<SelectionItem> }`.
-
-```rust
-// from crates/isograph_parser/src/selections.rs, before
-pub enum SelectionItem {
-    Field(Selection),
-    Variant(VariantSelection),
-    SelectionSet(SelectionSet),
-}
-
-pub struct Selection {
-    pub name: WithSpan<SelectionNameWrapper>,
-    pub type_arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
-    pub arguments: Option<WithSpan<ArgumentList>>,
-    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    pub selection_set: Option<Result<WithSpan<SelectionBody>, ()>>,
-}
-
-pub enum SelectionBody {
-    Fields(SelectionSet),
-    Match(MatchArms),
-}
-
-pub struct MatchArm {
-    pub pattern: WithSpan<ArmPattern>,
-    pub body: Result<WithSpan<SelectionBody>, ()>,
-}
-
-pub enum SelectionBodyParent<'a> {
-    Field(PathLink<'a, SelectionPath<'a>>),
-    MatchArm(PathLink<'a, MatchArmPath<'a>>),
-}
-```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-/// A selection reads one value from one record.
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub enum SelectionItem {
-    Field(Selection),
-    Variant(VariantSelection),
-    SelectionSet(#[parent_variant(Item)] SelectionSet),
-    Match(MatchSelection),
-}
-
-/// `match foo { Some => { name } None => {} }`
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct MatchSelection {
-    /// `None` matches the record that the selection reads.
-    #[resolve_field]
-    #[parent_variant(MatchOperand, recursive)]
-    pub operand: Option<WithSpan<Box<SelectionItem>>>,
-    #[resolve_field(ok)]
-    pub arms: Result<WithSpan<MatchArms>, ()>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct Selection {
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub name: WithSpan<SelectionNameWrapper>,
-    #[resolve_field(ok)]
-    #[parent_variant(Selection)]
-    pub type_arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub arguments: Option<WithSpan<ArgumentList>>,
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    #[resolve_field]
-    #[parent_variant(Selection, recursive)]
-    pub selection_set: Option<WithSpan<SelectionSet>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = MatchArmSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct MatchArm {
-    #[resolve_field]
-    pub pattern: WithSpan<ArmPattern>,
-    #[resolve_field(ok)]
-    #[parent_variant(MatchArm, recursive)]
-    pub body: Result<WithSpan<SelectionItem>, ()>,
-}
-
-/// The place where a selection stands, which decides the record it reads.
-#[derive(Debug)]
-pub enum SelectionItemParent<'a> {
-    AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
-    MatchOperand(PathLink<'a, MatchSelectionPath<'a>>),
-    MatchArm(PathLink<'a, MatchArmPath<'a>>),
-    /// The record is `Root`.
-    Loadable(LoadableDeclarationPath<'a>),
-}
-
-#[derive(Debug)]
-pub enum SelectionSetParent<'a> {
-    SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
-    /// The set after a field, which reads the target of the field.
-    Selection(PathLink<'a, SelectionPath<'a>>),
-    VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
-    /// The set is itself the selection in this place.
-    Item(SelectionItemParent<'a>),
-}
-
-pub type MatchSelectionPath<'a> =
-    PositionResolutionPath<&'a MatchSelection, SelectionItemParent<'a>>;
-pub type MatchArmsPath<'a> = PositionResolutionPath<&'a MatchArms, MatchSelectionPath<'a>>;
-```
-
-`match foo { ... }` parses to a `Match` whose operand is the field `foo` without a set. An arm `Some => match { ... }` holds a `Match` without an operand, and any other arm holds a `SelectionSet`. The parser produces no other operand and no other arm. As today, `match` is a keyword only before a name on the same line in a set, and `match` without an operand parses only after `=>`.
-
-`AliasedSelection::response_name` uses the default name of its item:
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-impl SelectionItem {
-    /// The name of the value when the selection has no alias.
-    pub fn default_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
-        match self {
-            Self::Field(field) => field.name.wrap_some(),
-            Self::Variant(variant) => variant
-                .name
-                .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
-                .wrap_some(),
-            Self::Match(matched) => matched.operand.as_ref()?.item.default_name(),
-            Self::SelectionSet(_) => None,
-        }
-    }
-}
-```
-
-### The resolved selection
-
-The compiler has the same two types, `ReaderSelectionItem` and `ReaderBody`. `ReaderSelectionItem` stays, for three reasons. It is the resolved form of `SelectionItem`, and the parser's counterpart of `ReaderBody` disappears. The map of a selection set already holds it. `ReaderBody` is generic over what its two variants hold, because the parser's result, a borrowed form, a key and a generated reader all use it, and one enum of selections needs none of that.
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, before
-pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
-    Field(ReaderSelection<TVariable, TTypeArguments>),
-    Variant(ReaderVariant<TVariable, TTypeArguments>),
-    SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments>),
-}
-
-pub enum ReaderBody<F, M> {
-    Fields(F),
-    Match(M),
-}
-
-pub type NestedSelectionSet<V, A = Vec<IsoType>> =
-    ReaderBody<NestedFields<V, A>, ReaderMatch<V, A>>;
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-/// A selection with its names resolved.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
-    Field(Box<ReaderSelection<TVariable, TTypeArguments>>),
-    Variant(ReaderVariant<TVariable, TTypeArguments>),
-    SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments>),
-    Match(ReaderMatch<TVariable, TTypeArguments>),
-}
-
-/// The selection on the target of a field or on the payload of an arm.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct NestedSelectionSet<TVariable, TTypeArguments = Vec<IsoType>> {
-    pub selection: ReaderSelectionItem<TVariable, TTypeArguments>,
-    /// Unit variants and unresolved type parameters have no outer entity.
-    pub entity: Option<EntityName>,
-}
-```
-
-`Field` is boxed because a field holds a `NestedSelectionSet`, which now holds a `ReaderSelectionItem`. `ReaderVariant` keeps its `NestedFields`, because `as V` takes only a set. `ReaderMatch` keeps its fields. `match foo { ... }` resolves to the field `foo` whose nested selection is a `Match`, so the planner receives what it receives today.
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, before
-pub type RecordPlanReader = ReaderBody<
-    MemoRef<ReaderSelectionSet<PlanVariable, ()>>,
-    MemoRef<ReaderMatch<PlanVariable, ()>>,
->;
-
-pub type PlanReader = ReaderBody<PlanSelectionSet, MatchProjection>;
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
-pub type RecordPlanReader = MemoRef<ReaderSelectionItem<PlanVariable, ()>>;
-
-/// How a record plan makes the data of one selection from its values.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PlanReader {
-    Fields(PlanSelectionSet),
-    Match(MatchProjection),
-}
-```
-
-### One function for a selection
-
-Each pass over a selection set is a loop with a `match` over the item. The body of each loop becomes a function over one item, and the function over a set calls it. Change 2 calls these functions for the selection of a loadable.
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after
-/// `extra` holds the items that did not parse after the selection.
-pub(crate) fn validate_item<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    scope: Scope<'_>,
-    parent: WithSpan<ParentType<'_>>,
-    item: &SelectionItem,
-    extra: Option<&WithSpan<UnparsedChunkItems>>,
-    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
-)
-```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-pub(crate) fn reader_item<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    scope: Scope<'_>,
-    parent: WithSpan<ParentType<'_>>,
-    item: WithSpan<&SelectionItem>,
-) -> DiagnosticResult<ReaderSelectionItem<VariableName>>
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
-pub(crate) fn compose_item(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    item: &ReaderSelectionItem<VariableName>,
-) -> ReaderSelectionItem<PlanVariable, ()>
-
-/// Adds the steps whose values `item` reads. `parents` holds the steps from
-/// the declaration to `item`, outermost first.
-fn insert_item<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
-    client: ClientId,
-    step_order: &mut StepOrder<'db>,
-    entered: &mut Vec<SelectableKey>,
-    parents: &mut Vec<SelectionStep>,
-    item: &'db ReaderSelectionItem<PlanVariable, ()>,
-) -> Result<(), PlanError>
-```
-
-```rust
-// from crates/typescript_artifacts/src/param_type.rs, after
-/// The type of the value that a selection reads.
-pub(crate) fn item_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    owner: SelectableKey,
-    item: &ReaderSelectionItem<VariableName>,
-    imports: &mut ModuleImports,
-) -> DiagnosticResult<TypeScriptType>
-```
-
-```rust
-// from crates/typescript_artifacts/src/names.rs, after
-/// Appends the text that the hash of a plan is made of.
-fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()>)
-```
-
-`item_context` of anonymous-fields.md gets one arm for each variant of `SelectionItemParent`, and `selection_body_context` becomes part of it. The functions that take a `SelectionBody` or a `ReaderBody` today, such as `validate_body`, `compose_nested`, `push_nested_selections`, `nested_type` and `push_nested_text`, become part of the functions over one item. `validate_item` replaces `validate_selection` and its caller's `match` over the item. The parent has a span because the error for `match` on a type that is not an enum points at the name that has the type.
-
-`selection_syntax_errors` checks the directives of an item at `Node::AliasedSelection` today. The operand of a `match` has no `AliasedSelection`, so the check moves to `Node::Selection` and `Node::VariantSelection`, which every field and every variant has in every position. `SelectionItem::directive_set` has no production reader then and is deleted. The tests in `directive_set.rs` read the directives of the field.
-
-I built this change together with the alias prefactor in a copy of i2 at `0b5354b73`, with other type names. The presidents demo regenerated with no change in its 111 files, and no language server fixture changed.
-
-## Change 2: any selection after `loadable`
-
-### Parser
-
-```rust
-// from crates/isograph_parser/src/parse_iso_literal.rs, before, in struct LoadableDeclaration
-    pub selection: Result<WithSpan<Selection>, ()>,
-```
-
-```rust
-// from crates/isograph_parser/src/parse_iso_literal.rs, after, in struct LoadableDeclaration
-    pub selection: Result<WithSpan<SelectionItem>, ()>,
-```
-
-`parse_loadable` calls `parse_selection_item` in place of `parse_field`. `parse_selection_item` is the function that a selection set calls after an alias, so the same text parses to the same node in both places.
-
-```rust
-// from crates/isograph_parser/src/parse_iso_literal.rs, before, in ParsedIsoLiteral::outer_group
-            Ok(IsoLiteralItem::Loadable(_)) => Group::Compact,
-```
-
-```rust
-// from crates/isograph_parser/src/parse_iso_literal.rs, after, in ParsedIsoLiteral::outer_group
-            Ok(IsoLiteralItem::Loadable(loadable)) => loadable.outer_group(),
-```
-
-```rust
-// from crates/isograph_parser/src/parse_iso_literal.rs, after
-impl LoadableDeclaration {
-    fn outer_group(&self) -> Group {
-        match self
-            .selection
-            .as_ref()
-            .map(|selection| selection.item.reference())
-        {
-            Ok(SelectionItem::Field(Selection {
-                selection_set: None,
-                ..
-            })) => Group::Compact,
-            Ok(_) | Err(()) => Group::Block,
-        }
-    }
-}
-```
-
-### Checks and the anonymous field
-
-`loadable_errors` calls two functions that a field calls for its selection set. `selection_syntax_errors(parsed, report)` visits the whole literal and reports a name that appears twice, a missing alias and a directive on a selection, so it replaces `directive_set_error`. `validate_item` replaces `validate_selection`:
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after, at the end of loadable_errors
-        ParentType {
-            type_: root_type().reference(),
-            type_source: None,
-        }
-        .with_span(declaration.keyword.location),
-        selection.item.reference(),
-        parsed.extra(),
-        &mut |error| problems.push(error),
-    );
-    problems.into_iter()
-```
-
-```rust
-// from crates/isograph_compiler/src/anonymous_field.rs, before, in struct AnonymousField
-    pub selection: ReaderSelection<VariableName>,
-```
-
-```rust
-// from crates/isograph_compiler/src/anonymous_field.rs, after, in struct AnonymousField
-    pub selection: ReaderSelectionItem<VariableName>,
-```
-
-The memo `anonymous_field` calls `reader_item` in place of `reader_selection`, with the same parent as `loadable_errors`.
-
-### Plan
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after, in loadable_execution_plan
-    let selection = compose_item(received.reference(), field.selection.reference());
-    let mut step_order = StepOrder::default();
-    insert_item(
-        db,
-        client,
-        &mut step_order,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        selection.reference(),
-    )?;
-    let (mut plan, mut positions) = steps(db, step_order);
-    if let ReaderSelectionItem::SelectionSet(set) = selection.reference() {
-        let data = positions.plan_selection_set(set, &mut plan.0);
-        plan.0.push(PlanStep::SelectionSet(data));
-    }
-    plan.wrap_ok()
-```
+The runtime does not change. I ran the plan of a set through the executor on i2. It returns the object, returns `{}` for an empty set, and disposes the fields in reverse order.
 
 A plan error always points into the declaration of a field, so the addresses in `plan_error.rs` do not change. No field can select an anonymous field, so it is part of no cycle.
 
-### Generated files
+In the section "Loadable" of [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md), "a selection of one selectable" becomes "a selection", the field `selection` of the struct has the type `SelectionItem`, and the examples gain the second literal of this step. The section adds: "The value of the last one is an object with `user` and `settings`."
 
-The value of a set belongs to no field, so the file of a loadable needs an owner of its own for the names in it:
+The tests are the tokens and the format of `loadable {}` and of a set with items, a line break before the `{`, which is an error, a missing field and a name that appears twice in the set, the plan and the function file of a set and of an empty set, `executeLoadable` with a plan that ends in `returnData`, and the editor inside the braces. The Babel plugin, the SWC plugin and the compiler give a text that starts with `loadable {` the same hash.
 
-```rust
-// from crates/typescript_artifacts/src/imports.rs, after
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum TypeOwner {
-    Entity(EntityName),
-    Field(SelectableKey),
-    Loadable,
-}
-```
+## Step 3: a `loadable` declares type parameters
 
-`item_type`, `iso_type`, `type_arguments` and `typescript_parameters` receive a `TypeOwner` in place of a `SelectableKey`. `loadable_function_type` passes `TypeOwner::Loadable` and has one expression for the value of every selection:
-
-```rust
-// from crates/typescript_artifacts/src/loadable.rs, before, in loadable_function_type
-    let kind = selectable_kind(db, client, selected)
-        .clone_err()?
-        .dereference();
-    let types = imports.type_arguments(selected, field.selection.type_arguments.as_slice())?;
-    let value = type_without_selection_set(selected, kind, types, imports)?;
-```
-
-```rust
-// from crates/typescript_artifacts/src/loadable.rs, after, in loadable_function_type
-    let owner = TypeOwner::Loadable;
-    let value = item_type(db, client, owner, field.selection.reference(), imports)?;
-```
-
-### Editor
-
-Hover, go-to-definition, references, rename and completion work inside the braces, because the walks go through `SelectionItemParent`. After the closing `}` of the outer set, completion offers nothing, as in a field.
-
-### mental-model.md
-
-In the section "Loadable", "a selection of one selectable" becomes "a selection", the field `selection` of the struct has the type `SelectionItem`, and the examples gain these two:
+A `loadable` declares type parameters directly after the keyword. These examples use `field Root.at<T>(record: T) to T`, which [implicit-root.md](../../past/language/implicit-root.md#records-of-other-types) shows, and a field `Root.find<T, U>(items: Array<T>, key: U)`:
 
 ```text
-loadable(id: UserId) user(id) { name }
-loadable(id: UserId) { user(id) { name } settings }
+loadable<T, U>(items: Array<T>, key: U) find<T, U>(items, key)
+loadable<T> empty<T>
 ```
 
-The section adds: "The value of the last one is an object with `user` and `settings`."
+```ts
+// the types of the two functions
+<T, U>(items: ReadonlyArray<T>, key: U) => ItemCleanupPair<...>
+<T>() => ItemCleanupPair<...>
+```
 
-## Change 3: type parameters
+A `field` has two lists, one for its parent type and one for itself. A `loadable` writes no parent type, so it has one list, and the caller of the function supplies every type.
+
+TypeScript infers `T` and `U` from the arguments of the call. The `T` of `empty<T>` stands in no parameter, so the caller writes it: `iso(...)<User>()`. Without it, TypeScript uses `unknown`. A declared field `empty` has the same property.
+
+The errors are:
+
+- `loadable<T> foo`: "The type parameter `T` is not used."
+- `loadable<T, T>` and `loadable<User>`, where `User` is a type, have the messages that a field has today.
 
 ```rust
 // from crates/isograph_parser/src/parse_iso_literal.rs, after, in struct LoadableDeclaration
@@ -655,7 +373,9 @@ In the editor, `SelectingDeclaration` gains the method that `type_parameter_for_
 
 Hover on the keyword shows the type parameters in the header and in the type of the function. In [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md), the struct `Loadable` gains `type_parameters: Vec<TypeParameterName>`, and the section adds: "A `loadable` can declare type parameters, as in `loadable<T>(record: T) at<T>(record) { describe }`. The caller of the function supplies them."
 
-## Change 4: the favorites page is a selection set
+The tests are the tokens of a list with and without parameters after it, the three errors, the function file of `loadable<T>(record: T) at<T>(record) { describe }`, hover and rename on a type parameter, and the hash of a text that starts with `loadable<T>(` in both plugins and in the compiler.
+
+## Step 4: the favorites page loads a set
 
 `Root.FavoritesPage` exists only so that `loadable` can name it. No other selection uses it. The page becomes a function that calls a loadable.
 
@@ -699,36 +419,11 @@ The JSX stays. The function ends with `return [FavoritesPageComponent, cleanup];
 
 The user sees the same page. In the Log tab the line for the page names the page instead of the field.
 
-## Tests
-
-- Parser: `loadable` before a field with a set, a set, `as` and `match` gives the expected tokens and spans, with type parameters, parameters, both and neither. `loadable {}` parses, and a line break before the `{` is an error. A loadable with braces formats to its own lines, and one without stays on one line.
-- Validation: `loadable<T> foo`, `loadable<T, T>` and `loadable<User>` have the given errors. A missing field, a name that appears twice and a missing alias inside the braces have the errors of a field.
-- Plan: the plan of a set ends in a `PlanStep::SelectionSet`, and the plan of an empty set is that step alone. The plan of a field with a set is the plan of that field.
-- Generated files: the function file of a set, of `match`, of a field with a type argument `Array<Option<Number>>` and of `loadable<T>(record: T) at<T>(record) { describe }`.
-- Plugins: a text that starts with `loadable<T>(` and a text that starts with `loadable {` have the same hash in both plugins and in the compiler.
-- Runtime, in `executionPlan.test.ts`: `executeLoadable` returns the object of a plan that ends in `returnData`, and its cleanup disposes the fields in reverse order.
-- Language server, in the fixture `anonymous-field`: hover, go-to-definition, references, rename and completion inside the braces, and hover and rename on a type parameter.
-
 ## What stays special
 
 - A set in a selection set needs an alias, and a set after a top-level `loadable` does not, because no object holds its value.
 - A `loadable` has one list of type parameters and a `field` has two, because only a `field` writes a parent type.
-- A set ends its plan in a `returnData` step. Every other selection already is the last step of its plan.
 
 ## Open questions
 
 There are none.
-
-## Steps
-
-Each step is one PR. Each builds and passes its tests without the next one. The steps of [anonymous-fields.md](anonymous-fields.md) land first.
-
-1. The parser has `SelectionItem::Match`, and `SelectionBody` is deleted (change 1). The compiler and the language server read the new type. Behavior-preserving refactor.
-2. The compiler has `ReaderSelectionItem::Match`, and `ReaderBody` is deleted (change 1). Behavior-preserving refactor. It depends on step 1.
-3. `validate_item`, `reader_item`, `compose_item` and `insert_item` each work on one selection (change 1). Behavior-preserving refactor. It depends on step 2.
-4. `item_type` and `push_item_text` in `typescript_artifacts` each work on one selection (change 1), and they receive a `TypeOwner` (change 2). Behavior-preserving refactor. It depends on step 2.
-5. Any selection stands after a top-level `loadable` (change 2). The user writes `loadable { a b }` and `loadable match foo { ... }`. It depends on steps 3 and 4.
-6. `loadable` declares type parameters (change 3). It depends on step 5.
-7. The favorites page of the demo loads a selection set (change 4). The user sees the same page. It depends on step 5.
-
-[loadable.md](loadable.md) follows, with `loadable` in a selection.
