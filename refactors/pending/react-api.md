@@ -41,7 +41,7 @@ The demo changed after this doc was written. These questions come from that chan
 The generated file of an entrypoint exports a function. That function is everything an application has.
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>.ts, for `loadable(number: Int) GalleryPage(number)`
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `loadable(number: Int) GalleryPage(number)`
 export default (
   ...parameters: readonly [number: typeof Int__entity]
 ) =>
@@ -543,7 +543,7 @@ Upstream carries four type parameters through `IsographEntrypoint` (`../isograph
 In i2 the entrypoint is a function, and its type states everything. The generated function takes a rest parameter with the tuple of the declared parameters ([anonymous-fields.md](language/anonymous-fields.md#the-generated-files)).
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>.ts, for `loadable(number: Int) GalleryPage(number)`
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `loadable(number: Int) GalleryPage(number)`
 export default (
   ...parameters: readonly [number: typeof Int__entity]
 ) =>
@@ -555,7 +555,7 @@ export default (
 The function of a literal without parameters takes none.
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>.ts, for `loadable MountRushmorePage`
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `loadable MountRushmorePage`
 export default () =>
   executeLoadable(executionPlan(), [], null) as ItemCleanupPair<
     Root__MountRushmorePage__output_type
@@ -576,7 +576,7 @@ The generated files need no new type. `Parameters<typeof entrypoint>` and `Retur
 
 Upstream's entrypoint artifact is an object with `kind: 'Entrypoint'`, the network request info, the normalization AST and the reader (`../isograph/libs/isograph-react/src/core/entrypoint.ts:77-93`). `useLazyReference` checks the `kind` at run time (`../isograph/libs/isograph-react/src/react/useLazyReference.ts:42-48`).
 
-This design changes no generated file and neither transform. The hooks and `loadEntrypoint` take the function that `loadables/<hash>.ts` exports.
+This design changes no generated file and neither transform. The hooks and `loadEntrypoint` take the function that `loadables/<hash>/loadable.ts` exports.
 
 The hooks and `loadEntrypoint` accept every function that returns an `ItemCleanupPair`. No type marks a generated entrypoint, and nothing checks at run time that the function is one. The demo's `App` passes its own function `load`, which calls a generated entrypoint (section "The demo").
 
