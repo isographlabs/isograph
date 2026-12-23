@@ -3,7 +3,8 @@ import('node:url')
   .then(({ pathToFileURL }) => import(pathToFileURL(path).href))
   .then((m) => {
     const config = m.default ?? m;
-    process.stdout.write(JSON.stringify(config));
+    // A timer or an open handle in the config would keep the process running.
+    process.stdout.write(JSON.stringify(config), () => process.exit(0));
   })
   .catch((err) => {
     console.error(err);
