@@ -46,6 +46,7 @@ For features, parser, type system and code generation changes, an independent su
 - Check the PR’s scope and code against the refactor doc, both AGENTS files and `~/code/pico/plan-iso/i2/review-standards.md`. Fix findings before reporting readiness.
 - For every change, identify its consumer, justify the shape against simpler alternatives and cite the upstream or i2 pattern at `path:line`. Report conflicts with the mental model even when the PR follows the refactor doc.
 - A Clippy lint with only uncontroversial fixes merges after green CI. Bring design decisions to the owner.
+- A PR that only removes something that nothing uses, such as a dependency or a derive, merges after green CI without the owner’s approval.
 
 ## Choose the narrowest reader
 
