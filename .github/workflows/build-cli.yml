@@ -33,14 +33,19 @@ jobs:
       RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
-      # The key hashes every input of the job. An exact hit means these inputs
-      # already passed, and the remaining steps are skipped.
+      # A rename can change an import without changing any file contents.
+      - name: Hash the input paths and contents
+        id: inputs
+        shell: bash
+        run: |
+          key=$(git ls-tree HEAD -- crates relay-crates demos Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml .github/workflows/ci.yml .github/workflows/build-cli.yml | git hash-object --stdin)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Check for a previous pass
         id: passed
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-isograph-bin-test-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
+          key: passed-isograph-bin-test-${{ inputs.target }}-${{ steps.inputs.outputs.key }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         shell: bash
@@ -64,6 +69,18 @@ jobs:
         env:
           ISOGRAPH_BIN: ${{ github.workspace }}/target/${{ inputs.target }}/release/${{ inputs.build-name }}
         run: cargo test --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --tests
+      - name: Check the Presidents demo's generated artifacts
+        if: steps.passed.outputs.cache-hit != 'true' && inputs.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          isograph=target/${{ inputs.target }}/release/${{ inputs.build-name }}
+          project=$(mktemp -d)
+          config=$project/demos/presidents/isograph.config.json
+          trap '"$isograph" stop --config "$config" || true; rm -rf "$project"' EXIT
+          artifacts=demos/presidents/src/__isograph
+          git archive HEAD demos/presidents | tar -x -C "$project" --exclude="$artifacts"
+          "$isograph" compile --config "$config"
+          git diff --no-index -- "$artifacts" "$project/$artifacts"
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
