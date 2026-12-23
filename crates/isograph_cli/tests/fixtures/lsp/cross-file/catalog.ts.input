@@ -1,2 +1,3 @@
 export const Catalog = iso(`entity Catalog "A list of books in print."`)<null>();
 export const book = iso(`field Catalog.book(id: Number) to Book "Looks up the ISBN."`)(findBook);
+export const catalog = iso(`field Root.catalog to Catalog`)(openCatalog);

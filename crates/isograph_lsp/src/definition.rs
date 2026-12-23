@@ -274,9 +274,9 @@ mod tests {
 
     #[test]
     fn a_duplicated_field_has_every_definition_but_only_the_first_hover() {
-        let first = "iso(`field Pet.name to String`)";
-        let later = "iso(`field Pet.name to Number`)";
-        let usage = "iso(`loadable Pet.name`)";
+        let first = "iso(`field Root.name to String`)";
+        let later = "iso(`field Root.name to Number`)";
+        let usage = "iso(`loadable Root.name`)";
         let db = db_with(&[
             ("src/b.ts", later),
             ("src/a.ts", first),
@@ -292,7 +292,7 @@ mod tests {
         );
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", at).as_deref(),
-            "field **Pet.name**: **String**".wrap_some()
+            "field **Root.name**: **String**".wrap_some()
         );
     }
 
@@ -328,8 +328,8 @@ mod tests {
 
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
-        let broken = "iso(`field Pet.fullName { ) }`)";
-        let usage = "iso(`loadable Pet.fullName`)";
+        let broken = "iso(`field Root.fullName { ) }`)";
+        let usage = "iso(`loadable Root.fullName`)";
         let db = db_with(&[("src/fullName.ts", broken), ("src/use.ts", usage)]);
         assert_eq!(
             definition(db.reference(), "src/use.ts", position_of(usage, "fullName")),
@@ -339,18 +339,14 @@ mod tests {
 
     #[test]
     fn a_clients_buffer_counts_for_that_client_only() {
-        let usage = "iso(`loadable Pet.fullName`)";
+        let usage = "iso(`loadable Root.name`)";
+        let field = "iso(`field Root.name`)";
         let mut db = db_with(&[("src/use.ts", usage)]);
-        db.set_editor_buffer(
-            client(),
-            path("src/fullName.ts"),
-            SOURCE_FILE,
-            FULL_NAME.to_owned(),
-        );
-        let at = position_of(usage, "fullName");
+        db.set_editor_buffer(client(), path("src/name.ts"), SOURCE_FILE, field.to_owned());
+        let at = position_of(usage, "name");
         assert_eq!(
             definition(db.reference(), "src/use.ts", at),
-            located("src/fullName.ts", FULL_NAME, "fullName").wrap_vec()
+            located("src/name.ts", field, "name").wrap_vec()
         );
         assert!(
             definition_at_lsp_position(db.reference(), ClientId(2), path("src/use.ts"), at)
@@ -459,9 +455,9 @@ mod tests {
     }
 
     #[test]
-    fn a_loadable_hover_substitutes_both_parent_and_field_parameters() {
+    fn a_selection_hover_substitutes_both_parent_and_field_parameters() {
         let field = "iso(`field<T> Option<T>.pair<U> to Result<T, U>`)";
-        let usage = "iso(`loadable Option<Number>.pair<String>`)";
+        let usage = "iso(`field Option<Number>.page { pair<String> }`)";
         let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(usage, "pair")).as_deref(),
@@ -471,11 +467,8 @@ mod tests {
 
     #[test]
     fn an_invalid_application_does_not_navigate_to_a_bare_field() {
-        let usage = "iso(`loadable String<Number>.name`)";
-        let db = db_with(&[
-            ("src/a.ts", "iso(`field String.name`)"),
-            ("src/x.ts", usage),
-        ]);
+        let usage = "iso(`loadable Root<Number>.name`)";
+        let db = db_with(&[("src/a.ts", "iso(`field Root.name`)"), ("src/x.ts", usage)]);
         assert!(definition(db.reference(), "src/x.ts", position_of(usage, "name")).is_empty());
     }
 
@@ -551,8 +544,8 @@ mod tests {
     #[test]
     fn references_exclude_uses_of_the_same_name_on_a_different_parent() {
         let fields = "iso(`field Option<Number>.item`) iso(`field Option<String>.item`)";
-        let number = "iso(`loadable Option<Number>.item`)";
-        let text = "iso(`loadable Option<String>.item`)";
+        let number = "iso(`field Option<Number>.page { item }`)";
+        let text = "iso(`field Option<String>.page { item }`)";
         let db = db_with(&[
             ("src/a.ts", fields),
             ("src/b.ts", number),
@@ -567,7 +560,7 @@ mod tests {
             panic!("the first declaration has a reference")
         };
         let start = position_of(number, "item");
-        let end = position_of(number, "`)");
+        let end = position_of(number, " }");
         assert_eq!(
             found.references,
             std::collections::BTreeMap::from([(
@@ -612,7 +605,7 @@ mod tests {
     #[test]
     fn hover_does_not_confuse_a_duplicate_field_parameter_with_the_parent_parameter() {
         let field = "iso(`field<T> Option<T>.pick<T> to T`)";
-        let usage = "iso(`loadable Option<Number>.pick<String>`)";
+        let usage = "iso(`field Option<Number>.page { pick<String> }`)";
         let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(usage, "pick")).as_deref(),

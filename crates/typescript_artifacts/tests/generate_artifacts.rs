@@ -426,25 +426,23 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         HOME_PAGE,
         "
         iso(`enum Mode { Off }`);
-        export const page = iso(`field Mode.page { hidden: as Off {} }`)(read);
-        iso(`loadable Mode.page`);
+        export const mode = iso(`field Root.mode to Mode`)(get);
+        export const page = iso(`field Root.page { mode { hidden: as Off {} } }`)(read);
+        iso(`loadable Root.page`);
     ",
     )]);
-    let plan = without_whitespace(text_at(
-        artifacts.as_slice(),
-        "Mode/loadables/page/execution_plan.ts",
-    ));
+    let records = record_plan_paths(artifacts.as_slice());
+    let plan = without_whitespace(text_at(artifacts.as_slice(), records[0]));
     assert!(
-        plan.contains("import{selectVariant}from'@isograph/runtime'"),
+        plan.contains("import{readFields,selectVariant}from'@isograph/runtime'"),
         "{plan}"
     );
     assert!(plan.contains("field:selectVariant('Mode.Off')"), "{plan}");
-    let records = record_plan_paths(artifacts.as_slice());
-    let reader = without_whitespace(text_at(artifacts.as_slice(), records[0]));
+    let reader = without_whitespace(text_at(artifacts.as_slice(), records[1]));
     assert!(reader.contains("readFields([])"), "{reader}");
     let params = without_whitespace(text_at(
         artifacts.as_slice(),
-        "Mode/fields/page/param_type.ts",
+        "Root/fields/page/param_type.ts",
     ));
     assert!(
         params.contains("readonlyhidden:Record<PropertyKey,never>|null"),
@@ -477,11 +475,11 @@ fn option_plans_keep_distinct_payload_imports_for_the_same_empty_reader() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-        export const get = iso(`field String.get<T> to Option<T>`)(getRecord);
-        export const a = iso(`field String.a { get<Number> { as Some {} } }`)(read);
-        export const b = iso(`field String.b { get<String> { as Some {} } }`)(read);
-        iso(`loadable String.a`);
-        iso(`loadable String.b`);
+        export const get = iso(`field Root.get<T> to Option<T>`)(getRecord);
+        export const a = iso(`field Root.a { get<Number> { as Some {} } }`)(read);
+        export const b = iso(`field Root.b { get<String> { as Some {} } }`)(read);
+        iso(`loadable Root.a`);
+        iso(`loadable Root.b`);
     ",
     )]);
     let imports = artifacts
@@ -506,12 +504,12 @@ fn plans_importing_distinct_nested_targets_have_different_paths() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const start = iso(`field Boolean.start to String`)(go);
+            export const start = iso(`field Root.start to String`)(go);
             export const source = iso(`field String.source<T> to T`)(get);
-            export const a = iso(`field Boolean.a { start { source<Number> {} } }`)(read);
-            export const b = iso(`field Boolean.b { start { source<Boolean> {} } }`)(read);
-            iso(`loadable Boolean.a`);
-            iso(`loadable Boolean.b`);
+            export const a = iso(`field Root.a { start { source<Number> {} } }`)(read);
+            export const b = iso(`field Root.b { start { source<Boolean> {} } }`)(read);
+            iso(`loadable Root.a`);
+            iso(`loadable Root.b`);
         ",
     )]);
     let paths = record_plan_paths(artifacts.as_slice());
@@ -590,20 +588,19 @@ fn specifiers_keep_byte_order_by_local_name() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const User = iso(`entity User`)<null>();
-            export const bestFriend = iso(`field User.bestFriend`)(() => null);
-            export const bestFriendId = iso(`field User.bestFriendId`)(() => null);
-            export const Page = iso(`field User.Page { bestFriend, bestFriendId }`)(() => null);
-            iso(`loadable User.Page`);
+            export const bestFriend = iso(`field Root.bestFriend`)(() => null);
+            export const bestFriendId = iso(`field Root.bestFriendId`)(() => null);
+            export const Page = iso(`field Root.Page { bestFriend, bestFriendId }`)(() => null);
+            iso(`loadable Root.Page`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "User/loadables/Page/execution_plan.ts",
+        "Root/loadables/Page/execution_plan.ts",
     );
     assert!(
-        position(plan, "bestFriendId as User__bestFriendId__resolver")
-            < position(plan, "bestFriend as User__bestFriend__resolver"),
+        position(plan, "bestFriendId as Root__bestFriendId__resolver")
+            < position(plan, "bestFriend as Root__bestFriend__resolver"),
         "{plan}"
     );
 }
@@ -827,20 +824,20 @@ fn field_paths_distinguish_repeated_parameters_from_concrete_arguments() {
 }
 
 #[test]
-fn a_generic_loadable_uses_the_record_arguments_before_the_field_arguments() {
+fn the_folder_of_a_generic_loadable_has_its_type_arguments() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const pair = iso(`field<T> Array<T>.pair<U>(value: U)`)(f);
-            iso(`loadable Array<Option<Number>>.pair<String>`);
+            export const pair = iso(`field<T> T.pair<U, V>(first: U, second: V)`)(f);
+            iso(`loadable Root.pair<Option<Number>, String>`);
         ",
     )]);
     let loadable = text_at(
         artifacts.as_slice(),
-        "Array/loadables/pair$Option$Number$String/loadable.ts",
+        "Root/loadables/pair$Option$Number$String/loadable.ts",
     );
     assert!(
-        without_whitespace(loadable).contains("Array__pair__parameters<Option<number>,string>")
+        without_whitespace(loadable).contains("$any__pair__parameters<null,Option<number>,string>")
     );
 }
 
@@ -1025,23 +1022,23 @@ fn a_nested_match_wraps_the_selected_tagged_union_once() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-        export const lookup = iso(`field String.lookup to Option<Result<String, Number>>`)(fetch);
+        export const lookup = iso(`field Root.lookup to Option<Result<String, Number>>`)(fetch);
         export const label = iso(`field String.label`)(read);
-        export const page = iso(`field String.page {
+        export const page = iso(`field Root.page {
             owner: match lookup {
                 Some => match { Ok => { label }, Err => {} }
                 None => {}
             }
         }`)(render);
-        iso(`loadable String.page`);
+        iso(`loadable Root.page`);
         ",
     )]);
     let params = without_whitespace(text_at(
         artifacts.as_slice(),
-        "String/fields/page/param_type.ts",
+        "Root/fields/page/param_type.ts",
     ));
     assert!(
-        params.contains("readonlyowner:ReturnType<typeofString__lookup__read<"),
+        params.contains("readonlyowner:ReturnType<typeofRoot__lookup__read<"),
         "{params}"
     );
     for expected in [
@@ -1071,17 +1068,17 @@ fn wildcard_arms_use_concrete_tags_and_generic_fields() {
         HOME_PAGE,
         "
         iso(`enum Event { Closed, Moved(Number), Assigned(String) }`);
-        export const event = iso(`field String.event to Event`)(fetch);
+        export const event = iso(`field Root.event to Event`)(fetch);
         export const describe = iso(`field<T> T.describe`)(read);
-        export const page = iso(`field String.page {
+        export const page = iso(`field Root.page {
             match event { Closed => {}, _ => { describe } }
         }`)(render);
-        iso(`loadable String.page`);
+        iso(`loadable Root.page`);
         ",
     )]);
     let params = without_whitespace(text_at(
         artifacts.as_slice(),
-        "String/fields/page/param_type.ts",
+        "Root/fields/page/param_type.ts",
     ));
     assert!(
         params.contains("readonlykind:'Event.Closed';readonlyvalue:null;"),
@@ -1129,9 +1126,9 @@ fn arm_order_does_not_change_record_plan_files() {
             HOME_PAGE,
             format!(
                 "
-            export const lookup = iso(`field String.lookup to Option<String>`)(fetch);
-            export const page = iso(`field String.page {{ match lookup {{ {arms} }} }}`)(read);
-            iso(`loadable String.page`);
+            export const lookup = iso(`field Root.lookup to Option<String>`)(fetch);
+            export const page = iso(`field Root.page {{ match lookup {{ {arms} }} }}`)(read);
+            iso(`loadable Root.page`);
         "
             )
             .as_str(),
@@ -1171,17 +1168,18 @@ fn a_selection_set_on_the_same_record_is_an_object_in_the_parameter_type() {
 #[test]
 fn the_step_of_a_selection_set_returns_its_data() {
     let page = "
-        export const Page = iso(`field User.Page { details: { name } }`)(read);
-        iso(`loadable User.Page`);
+        export const title = iso(`field Root.title`)(read);
+        export const Page = iso(`field Root.Page { details: { title } }`)(read);
+        iso(`loadable Root.Page`);
     ";
-    let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
+    let artifacts = generated(&[(HOME_PAGE, page)]);
     let text = without_whitespace(text_at(
         artifacts.as_slice(),
-        "User/loadables/Page/execution_plan.ts",
+        "Root/loadables/Page/execution_plan.ts",
     ));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'name'asSelectionName,valueIndex:0,},],}"
+            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0,},],}"
         ),
         "{text}"
     );
@@ -1215,7 +1213,7 @@ fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
 fn an_alias_of_a_field_and_of_a_selection_set_have_different_record_plan_files() {
     let plan_paths = |selection: &str| {
         let page = format!(
-            "export const Page = iso(`field User.Page {{ friend {{ {selection} }} }}`)(read); iso(`loadable User.Page`);"
+            "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read); iso(`loadable Root.Page`);"
         );
         let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
         record_plan_paths(artifacts.as_slice())

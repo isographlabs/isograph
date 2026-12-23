@@ -830,7 +830,7 @@ mod validation_tests {
     fn a_struct_is_a_valid_target_and_parent() {
         assert!(
             errors_in(
-                "iso(`field Cursor.x to Cursor`) iso(`loadable Cursor.x`)",
+                "iso(`field Cursor.x to Cursor`)",
                 &[("src/Cursor.ts", "iso(`struct Cursor(String)`)")]
             )
             .is_empty()

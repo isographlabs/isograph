@@ -44,14 +44,14 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
     );
   });
 
-  test('a generic loadable imports the record arguments before the field arguments', async () => {
+  test('the folder of a generic loadable has its type arguments', async () => {
     const { code } = await transformWithPlugin(
-      'const pair = iso(`loadable Array<Option<Number>>.pair<String>`);',
+      'const pair = iso(`loadable Root.pair<Option<Number>, String>`);',
       { root_dir: rootDir, config: {} },
     );
 
     expect(code).toContain(
-      '/Array/loadables/pair$Option$Number$String/loadable.ts',
+      '/Root/loadables/pair$Option$Number$String/loadable.ts',
     );
   });
 

@@ -208,7 +208,8 @@ mod tests {
                  iso(`field<T> T.option to Option<String>`) \
                  iso(`field Option<String>.x {{ {selection_set} }}`) \
                  iso(`field Option<String>.reader {{ x }}`) \
-                 iso(`loadable Option<String>.x`) iso(`loadable Option<String>.reader`)"
+                 iso(`field Root.A {{ option {{ x }} }}`) iso(`loadable Root.A`) \
+                 iso(`field Root.B {{ option {{ reader }} }}`) iso(`loadable Root.B`)"
             );
             let mut db = IsographDb::<TestProfile>::default();
             db.insert_disk_file(path(), SOURCE_FILE, source.clone());

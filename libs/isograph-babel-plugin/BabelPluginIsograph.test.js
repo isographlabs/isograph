@@ -141,12 +141,12 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('a generic loadable imports the record arguments before the field arguments', () => {
+  test('the folder of a generic loadable has its type arguments', () => {
     const code =
-      'const pair = iso(`loadable Array<Option<Number>>.pair<String>`);';
+      'const pair = iso(`loadable Root.pair<Option<Number>, String>`);';
 
     expect(transformIn(code, project)).toContain(
-      '/Array/loadables/pair$Option$Number$String/loadable.ts',
+      '/Root/loadables/pair$Option$Number$String/loadable.ts',
     );
   });
 

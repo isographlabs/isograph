@@ -413,8 +413,8 @@ mod tests {
     #[test]
     fn an_incomplete_directive_does_not_hide_a_self_selection() {
         for contents in [
-            "iso(`field String.page { page @ }`) iso(`loadable String.page`)",
-            "iso(`field String.page { page }`) iso(`loadable String.page @`)",
+            "iso(`field Root.page { page @ }`) iso(`loadable Root.page`)",
+            "iso(`field Root.page { page }`) iso(`loadable Root.page @`)",
         ] {
             let db = db_with(&[("src/a.ts", contents)]);
             let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))

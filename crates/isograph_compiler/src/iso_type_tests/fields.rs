@@ -1,6 +1,6 @@
 use super::{FIXTURE, db_with, db_with_fixture, fixture_errors};
 use crate::test_profile::CLIENT;
-use crate::{DuplicateDefinitionError, ValidationError, field_parent, loadable_keys};
+use crate::{DuplicateDefinitionError, ValidationError, loadable_keys};
 use iso_types::{CommonRecord, IsoType};
 use prelude::Postfix;
 
@@ -211,28 +211,18 @@ fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
     let db = db_with_fixture(
         "iso(`field Array<Number>.first`) \
          iso(`field<T> Array<T>.first`) \
-         iso(`field Array<String>.first`) \
-         iso(`loadable Array<String>.first`)",
+         iso(`field Array<String>.first to String`) \
+         iso(`field String.length`) \
+         iso(`field Root.strings to Array<String>`) \
+         iso(`field Root.page { strings { first { length } } }`)",
     );
-    let errors = fixture_errors(db.reference());
     assert!(matches!(
-        errors.as_slice(),
+        fixture_errors(db.reference()).as_slice(),
         [(
             _,
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(_))
         )]
     ));
-    let loadable = loadable_keys(db.reference(), CLIENT)
-        .checked()
-        .expect("the loadable has no errors")
-        .first()
-        .expect("the fixture declares a loadable");
-    assert_eq!(
-        field_parent(db.reference(), CLIENT, loadable.field),
-        IsoType::Entity(loadable.record.clone())
-            .wrap_ok()
-            .reference()
-    );
 }
 
 #[test]
@@ -269,21 +259,17 @@ fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_ta
 
 #[test]
 fn loadable_type_arguments_put_the_inferred_types_first() {
-    let db = db_with_fixture(
-        "iso(`field<T> Array<T>.get<U>(key: U) to T`) \
-         iso(`loadable Array<Number>.get<String>`)",
-    );
+    let db = db_with_fixture("iso(`field<T> T.get<U>(key: U)`) iso(`loadable Root.get<String>`)");
     let loadables = loadable_keys(db.reference(), CLIENT)
         .checked()
         .expect("the loadable supplies both type arguments");
     let loadable = loadables.first().expect("the fixture contains a loadable");
-    assert_eq!(loadable.record.to_string(), "Array<Number>");
     assert!(
         loadable
             .type_arguments
             .iter()
             .map(IsoType::to_string)
-            .eq(["Number", "String"])
+            .eq(["Root", "String"])
     );
 }
 

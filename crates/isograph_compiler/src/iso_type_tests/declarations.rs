@@ -41,10 +41,10 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
     ] {
         let text = format!(
             "iso(`{declaration}`) iso(`struct Term {{ end: TermEnd }}`) \
-             iso(`field TermEnd.label`) iso(`field String.term to Term`) \
-             iso(`field String.end(end: TermEnd) to TermEnd`) \
-             iso(`field String.page {{ term, end(TermEnd.Elected) {{ as Elected {{}} }} }}`) \
-             iso(`loadable String.page`)"
+             iso(`field TermEnd.label`) iso(`field Root.term to Term`) \
+             iso(`field Root.end(end: TermEnd) to TermEnd`) \
+             iso(`field Root.page {{ term, end(TermEnd.Elected) {{ as Elected {{}} }} }}`) \
+             iso(`loadable Root.page`)"
         );
         assert_eq!(mistakes(text.as_str()), [mistake], "{declaration}");
     }

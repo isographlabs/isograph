@@ -1870,14 +1870,14 @@ mod tests {
     fn a_box_value_uses_its_resolved_type_even_with_only_a_universal_child() {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.value to T`) \
-             iso(`field<T> T.label`) iso(`field Box<String>.Page { value { label } }`) \
-             iso(`loadable Box<String>.Page`)",
+             iso(`field<T> T.label`) iso(`field Root.box to Box<String>`) \
+             iso(`field Root.Page { box { value { label } } }`) iso(`loadable Root.Page`)",
         );
         let keys = keys_of(db.reference()).expect("the box has a value");
-        assert_eq!(keys.len(), 1);
-        assert_eq!(
-            keys[0].entity,
-            "String".intern().to::<EntityName>().wrap_some()
+        assert!(
+            keys.iter()
+                .map(|key| key.entity)
+                .eq(["Box", "String"].map(|name| name.intern().to::<EntityName>().wrap_some()))
         );
     }
 
@@ -1885,7 +1885,8 @@ mod tests {
     fn recursive_type_arguments_do_not_grow_the_plan() {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.next to Box<Option<T>>`) \
-             iso(`field<T> Box<T>.List { next { List } }`) iso(`loadable Box<String>.List`)",
+             iso(`field<T> Box<T>.List { next { List } }`) iso(`field Root.box to Box<String>`) \
+             iso(`field Root.Page { box { List } }`) iso(`loadable Root.Page`)",
         );
         let keys = keys_of(db.reference()).expect("the list recurses on a new box");
         assert_eq!(keys.len(), 1);
