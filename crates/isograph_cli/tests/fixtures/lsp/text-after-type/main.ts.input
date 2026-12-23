@@ -1,0 +1,11 @@
+export const page = iso(`field String.page { of(Range { start: 1 }), box { inner(4) { half } } }`)(read);
+iso(`struct Range { start: Number extra }`);
+iso(`struct Box<T>(T)`);
+export const of = iso(`field String.of(range: Range)`)(read);
+export const box = iso(`field String.box to Box<Number>`)(read);
+export const inner = iso(`field<T> Box<T>.inner(key: T) to T T`)(read);
+export const half = iso(`field Number.half`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":56}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":86}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":88}}}

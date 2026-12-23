@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Expected a comma, a line break, or '}', found identifier (e.g. 'x' or 'Foo').","range":{"end":{"character":39,"line":1},"start":{"character":34,"line":1}},"severity":1,"source":"isograph"},{"message":"Expected the end of the declaration, found identifier (e.g. 'x' or 'Foo').","range":{"end":{"character":62,"line":5},"start":{"character":61,"line":5}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"key **start** of `Range`, of type `Number`"},"range":{"end":{"character":57,"line":0},"start":{"character":56,"line":0}}}}
+{"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":42,"line":6},"start":{"character":38,"line":6}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"kind":5,"label":"half"}]}

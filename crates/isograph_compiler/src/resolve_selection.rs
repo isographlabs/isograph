@@ -19,7 +19,8 @@ use crate::declaration::{
     resolve_type_arguments, resolve_type_with,
 };
 use crate::field_declaration::{
-    field_header_diagnostic, field_header_problem, parameters_parsed, parent_parameters,
+    checked_field_target, field_header_diagnostic, field_header_problem, parameters_parsed,
+    parent_parameters,
 };
 use crate::schema::source_iso_literal_items;
 use crate::validation::ParentType;
@@ -103,9 +104,8 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
 ) -> Option<(common_lang_types::EntityName, Option<IsoType>)> {
     let selection = EnumSelection::Variant(variant);
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
-    if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection, report)?
-        && !names.contains_key(variant.reference())
-    {
+    let variants = enum_variants(db, client, parent, selection, report)?;
+    if variants.get(variant.reference()).ok()?.is_none() {
         report(ValidationError::UnknownVariant(crate::QualifiedVariant {
             entity: crate::WrittenValueType::Applied(record.clone()),
             variant,
@@ -412,7 +412,7 @@ fn unmatched<TProfile: CompilationProfile>(
 
 pub(crate) type TypeArguments = Result<WithSpan<Box<TypeArgumentList>>, ()>;
 
-fn written_arguments<TProfile: CompilationProfile>(
+pub(crate) fn written_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: &Slice<TypeParameterName>,
@@ -553,10 +553,13 @@ fn without_parameters(ty: &IsoType) -> Option<&IsoType> {
 pub(crate) struct ResolvedSelection {
     pub field: SelectableKey,
     /// `Err` when the field's header has a mistake.
-    pub type_arguments: DiagnosticResult<Vec<IsoType>>,
-    /// `None` when the field's header has a mistake.
-    pub parameters: Option<Vec<ArgumentDefinition>>,
+    pub header: DiagnosticResult<AppliedHeader>,
     pub record: DiagnosticResult<Option<IsoType>>,
+}
+
+pub(crate) struct AppliedHeader {
+    pub type_arguments: Vec<IsoType>,
+    pub parameters: Vec<ArgumentDefinition>,
 }
 
 pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
@@ -581,7 +584,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     let applied = instantiate(db, client, field, bindings, own?, &mut |error| {
         report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
     });
-    let target = field_target(db, client, field)
+    let target = checked_field_target(db, client, field)
         .as_ref()
         .map_err(Clone::clone);
     if field_header_problem(db, client, field).is_some() {
@@ -604,8 +607,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
         });
         return ResolvedSelection {
             field,
-            type_arguments: field_header_diagnostic(field).wrap_err(),
-            parameters: None,
+            header: field_header_diagnostic(field).wrap_err(),
             record,
         }
         .wrap_some();
@@ -631,8 +633,11 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     });
     ResolvedSelection {
         field,
-        type_arguments: applied.type_arguments.wrap_ok(),
-        parameters: parameters.wrap_some(),
+        header: AppliedHeader {
+            type_arguments: applied.type_arguments,
+            parameters,
+        }
+        .wrap_ok(),
         record,
     }
     .wrap_some()

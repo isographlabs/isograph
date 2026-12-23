@@ -16,6 +16,11 @@ pub enum ValueError {
     DuplicateObjectKey(ValueKeyName),
     UndeclaredVariable(VariableName),
     VariableTypeMismatch((Parameter, IsoType)),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArgumentError {
+    Value(ValueError),
     MissingFieldArgument(VariableName),
     TooManyFieldArguments((usize, usize)),
 }

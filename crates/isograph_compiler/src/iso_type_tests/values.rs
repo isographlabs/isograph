@@ -212,16 +212,23 @@ fn an_extra_generic_record_checks_members_with_independent_types() {
 }
 
 #[test]
-fn a_broken_payload_type_does_not_make_a_declared_argument_surplus() {
+fn a_value_whose_declared_type_is_broken_still_reports_an_undeclared_variable() {
     for (declaration, value) in [
         ("struct Broken(Missing)", "Broken(missing)"),
         ("enum Broken { Bad(Missing) }", "Broken.Bad(missing)"),
+        ("struct Broken { a: Missing }", "Broken { a: missing }"),
+        ("struct Broken", "Broken(missing)"),
+        ("enum Broken { Bad of(Number) }", "Broken.Bad(missing)"),
     ] {
         let errors = selection_errors(
             &format!("iso(`{declaration}`) iso(`field String.use(value: Broken)`)"),
             &format!("use({value})"),
         );
-        assert!(errors.is_empty(), "{errors:?}");
+        assert!(
+            matches!(errors.as_slice(), [(name, ValidationError::UndeclaredVariable(_))]
+                if name == "missing"),
+            "{errors:?}"
+        );
     }
 }
 

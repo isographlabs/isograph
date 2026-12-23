@@ -1,4 +1,3 @@
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{EntityName, VariantName};
@@ -7,8 +6,9 @@ use intern::Lookup;
 use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    BracketError, EntityBody, EntityDeclaration, ParseError, Slot, TypeAnnotation,
-    TypeArgumentList, TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, items_that_parsed,
+    BracketError, ChunkContentItem, EntityBody, EntityDeclaration, NonBracketToken,
+    NonBracketTokenKind, ParseError, Slot, TypeAnnotation, TypeArgumentList,
+    TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -130,10 +130,9 @@ fn resolved_declaration<TProfile: CompilationProfile>(
     let invalid = NameProblem::InvalidDeclaration(name);
     let errors = literal.parsed.errors.as_slice();
     let type_parameters = resolved_type_parameters(db, client, literal.item, errors)?;
-    let shape = match literal.item.body.as_ref() {
+    let shape = match entity_body(literal.reference())? {
         None => Shape::Opaque,
         Some(body) => {
-            let body = body.as_ref().map_err(|_| invalid)?;
             if parse_error_in(body.location, errors).is_some() {
                 return invalid.wrap_err();
             }
@@ -155,6 +154,21 @@ fn resolved_declaration<TProfile: CompilationProfile>(
         shape,
     }
     .wrap_ok()
+}
+
+/// `None` for an opaque entity. `Err` when the body can be in text that did not
+/// parse.
+fn entity_body<'a>(
+    literal: &SourceIsoLiteralItem<'a, impl HostLanguage, EntityDeclaration>,
+) -> Result<Option<&'a WithSpan<EntityBody>>, NameProblem> {
+    let invalid = NameProblem::InvalidDeclaration(literal.item.name.item.0);
+    let Some(body) = literal.item.body.as_ref() else {
+        return match literal.unparsed_rest().and_then(possible_type_or_body) {
+            Some(()) => invalid.wrap_err(),
+            None => None.wrap_ok(),
+        };
+    };
+    body.as_ref().map(Some).map_err(|_| invalid)
 }
 
 fn resolve_body(
@@ -227,10 +241,9 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
         .ok_or(UnknownEntityError(name))?;
     let errors = literal.parsed.errors.as_slice();
     let parameters = resolved_type_parameters(db, client, literal.item, errors)?;
-    let shape = match literal.item.body.as_ref() {
+    let shape = match entity_body(literal.reference())? {
         None => ConstructorShape::Opaque,
-        Some(Err(_)) => return NameProblem::InvalidDeclaration(name).wrap_err(),
-        Some(Ok(body)) => match body.item.reference() {
+        Some(body) => match body.item.reference() {
             EntityBody::Wrapper(wrapper) => {
                 ConstructorShape::Wrapper(resolve_wrapper(wrapper, &|annotation| {
                     if annotation_is_unparsed(annotation, errors).is_some() {
@@ -250,7 +263,10 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
                 literal.reference(),
                 record.0.as_slice(),
                 |member| member.item.item.key.item.0,
-                |_| ().wrap_some(),
+                |key| {
+                    let lost = key.extra.as_ref().and_then(possible_type_or_body);
+                    lost.is_none().to_option()
+                },
             )),
             EntityBody::Enum(variants) => ConstructorShape::Enum(member_names(
                 body.location,
@@ -259,7 +275,8 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
                 |variant| variant.item.item.name.item.0,
                 |variant| {
                     let payload = variant.item.item.payload.as_ref().map(|_| ());
-                    if payload.is_none() && variant.extra.is_some() {
+                    let lost = variant.extra.as_ref().and_then(possible_type_or_body);
+                    if payload.is_none() && lost.is_some() {
                         return None;
                     }
                     payload.wrap_some()
@@ -286,28 +303,60 @@ fn member_names<T, K: Ord, V>(
         .iter()
         .filter_map(|slot| slot.item.as_ref().ok())
         .for_each(|slot| {
-            if let Entry::Vacant(entry) = members.entry(name(slot))
-                && let Some(value) = value(slot)
-            {
-                entry.insert(value);
-            }
+            members.entry(name(slot)).or_insert_with(|| value(slot));
         });
+    let members = members
+        .into_iter()
+        .filter_map(|(name, value)| (name, value?).wrap_some())
+        .collect();
     if literal.unparsed_rest().is_some()
-        || literal.parsed.errors.iter().any(|error| {
-            body.contains(error.location)
-                && matches!(
-                    error.item,
-                    ParseError::Bracket(BracketError::UnmatchedOpen(_))
-                )
-        })
-        || slots
-            .iter()
-            .any(|slot| !slot.item.as_ref().is_ok_and(|slot| slot.extra.is_none()))
+        || lost_item(body, slots, literal.parsed.errors.as_slice()).is_some()
     {
         MemberNames::Incomplete(members)
     } else {
         MemberNames::Complete(members)
     }
+}
+
+/// `Some` when text that did not parse can be a part of the type, the payload
+/// or the body before it. A comma or the name of another key ends that part.
+pub(crate) fn possible_type_or_body(text: &WithSpan<UnparsedChunkItems>) -> Option<()> {
+    let is_token = |item: &WithSpan<ChunkContentItem>, kind| {
+        item.item == ChunkContentItem::NonBracket(NonBracketToken(kind))
+    };
+    let items = text.item.0.reference();
+    items
+        .iter()
+        .enumerate()
+        .take_while(|(index, item)| {
+            !is_token(item, NonBracketTokenKind::Comma)
+                && !items
+                    .get(index + 1)
+                    .is_some_and(|next| is_token(next, NonBracketTokenKind::Colon))
+        })
+        .any(|(_, item)| {
+            is_token(item, NonBracketTokenKind::Identifier)
+                || !matches!(item.item, ChunkContentItem::NonBracket(_))
+        })
+        .to_option()
+}
+
+/// `Some` when an item of the list can be in text that did not parse.
+pub(crate) fn lost_item<T>(
+    list: Span,
+    slots: &[WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>],
+    errors: &[WithSpan<ParseError>],
+) -> Option<()> {
+    (errors.iter().any(|error| {
+        list.contains(error.location)
+            && matches!(
+                error.item,
+                ParseError::Bracket(BracketError::UnmatchedOpen(_))
+            )
+    }) || slots
+        .iter()
+        .any(|slot| !slot.item.as_ref().is_ok_and(|slot| slot.extra.is_none())))
+    .to_option()
 }
 
 pub(crate) fn type_validity<TProfile: CompilationProfile>(

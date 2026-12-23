@@ -11,7 +11,7 @@ pub use iso_value_check::{
     Constructor, ConstructorShapeMismatch, LiteralMismatch, NameMismatch, QualifiedVariant,
     WrittenTypeMismatch, WrittenValueType,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
@@ -23,22 +23,23 @@ use iso_types::{IsoType, TypeParameterName};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
-    IsographResolutionNode as Node, MatchArms, ParsedIsoLiteral, SelectableDeclaration,
-    SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, VariableDeclarationList,
-    items_that_parsed,
+    IsographResolutionNode as Node, MatchArms, ParsedIsoLiteral, SelectableDeclaration, Selection,
+    SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, UnparsedChunkItems,
+    VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, check_arguments, field_scope};
+pub use crate::check_value::SelectedField;
+use crate::check_value::{Scope, check_argument_values, check_arguments};
 use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
-use crate::field_declaration::field_header_check;
+use crate::field_declaration::{field_header_check, variables_of_declaration};
 use crate::resolve_selection::{
     enum_variants, field_key, loadable_resolution, resolve_field_type, resolve_selection,
-    resolve_variant, wildcard_payload,
+    resolve_variant, wildcard_payload, written_arguments,
 };
 use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, SourceIsoLiteralItem, entity_named,
@@ -149,7 +150,7 @@ pub struct VariableTypeMismatch {
     pub field: SelectableKey,
     pub variable: VariableName,
     pub variable_type: IsoType,
-    pub selected: SelectableKey,
+    pub selected: SelectedField,
     pub expected: IsoType,
 }
 
@@ -423,30 +424,25 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         return problems.into_iter();
     };
     selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
-    if let Some(parent) = parent {
-        let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
-            field_scope(db, client, key, site, parameters.as_slice(), parse_errors)
-        } else {
-            Scope {
-                site,
-                field: key,
-                variables: None,
-                type_parameters: parameters.as_slice(),
-                parse_errors,
-            }
-        };
-        validate_selection_set(
-            db,
-            client,
-            scope,
-            ParentType {
-                type_: parent.reference(),
-                type_source: None,
-            },
-            selection_set.item.reference(),
-            &mut |error| problems.push(error),
-        );
-    }
+    let variables =
+        variables_of_declaration(db, client, parameters.as_slice(), declaration, parse_errors);
+    validate_selection_set(
+        db,
+        client,
+        Scope {
+            site,
+            field: key,
+            variables: variables.reference(),
+            type_parameters: parameters.as_slice(),
+            parse_errors,
+        },
+        parent.as_ref().map(|type_| ParentType {
+            type_,
+            type_source: None,
+        }),
+        selection_set.item.reference(),
+        &mut |error| problems.push(error),
+    );
     problems.into_iter()
 }
 
@@ -538,11 +534,13 @@ fn first_field_name(set: &SelectionSet) -> SelectionName {
         .unwrap_or_else(|| "name".intern().to())
 }
 
+/// `parent` is `None` when the type that the set selects on is not known. The
+/// set is then checked for mistakes that do not depend on the type.
 fn validate_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: ParentType<'_>,
+    parent: Option<ParentType<'_>>,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(FileDiagnostic<ValidationError>),
 ) {
@@ -551,131 +549,168 @@ fn validate_selection_set<TProfile: CompilationProfile>(
         .0
         .iter()
         .filter_map(|slot| slot.item.as_ref().ok());
-    parsed.for_each(|slot| {
-        let selection = match slot.item.item.item.item.reference() {
-            SelectionItem::Field(field) => field,
-            SelectionItem::SelectionSet(set) => {
-                return validate_selection_set(db, client, scope, parent, set, report);
-            }
-            SelectionItem::Variant(variant) => {
-                let name = variant.name;
-                let Some((_, payload)) =
-                    resolve_variant(db, client, parent, name.item.0, &mut |error| {
-                        report(site.diagnostic(error.with_span(name.location)));
-                    })
-                else {
-                    return;
-                };
-                let Ok(nested) = variant.selection_set.as_ref() else {
-                    return;
-                };
-                match payload {
-                    Some(target) => validate_selection_set(
-                        db,
-                        client,
-                        scope,
-                        ParentType {
-                            type_: target.reference(),
-                            type_source: TypeSource::Payload(name.item.0).wrap_some(),
-                        },
-                        nested.item.reference(),
-                        report,
-                    ),
-                    None if nested.item.0.is_empty() => {}
-                    None => report(
-                        site.diagnostic(
-                            ValidationError::UnitVariantSelection(name.item.0)
-                                .with_span(nested.location),
-                        ),
-                    ),
-                }
+    parsed.for_each(|slot| match slot.item.item.item.item.reference() {
+        SelectionItem::Field(field) => {
+            let extra = slot.extra.as_ref();
+            validate_selection(db, client, scope, parent, field, extra, report);
+        }
+        SelectionItem::SelectionSet(set) => {
+            validate_selection_set(db, client, scope, parent, set, report);
+        }
+        SelectionItem::Variant(variant) => {
+            let name = variant.name;
+            let resolved = parent.and_then(|parent| {
+                resolve_variant(db, client, parent, name.item.0, &mut |error| {
+                    report(site.diagnostic(error.with_span(name.location)));
+                })
+            });
+            let Ok(nested) = variant.selection_set.as_ref() else {
                 return;
-            }
-        };
-        let Some(resolved) = resolve_selection(
+            };
+            let target = match resolved.as_ref() {
+                Some((_, None)) => {
+                    if !nested.item.0.is_empty() {
+                        report(
+                            site.diagnostic(
+                                ValidationError::UnitVariantSelection(name.item.0)
+                                    .with_span(nested.location),
+                            ),
+                        );
+                    }
+                    return;
+                }
+                Some((_, Some(type_))) => ParentType {
+                    type_,
+                    type_source: TypeSource::Payload(name.item.0).wrap_some(),
+                }
+                .wrap_some(),
+                None => None,
+            };
+            validate_selection_set(db, client, scope, target, nested.item.reference(), report);
+        }
+    });
+}
+
+fn validate_selection<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: Option<ParentType<'_>>,
+    selection: &Selection,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    report: &mut impl FnMut(FileDiagnostic<ValidationError>),
+) {
+    let site = scope.site;
+    let nested = selection
+        .selection_set
+        .as_ref()
+        .and_then(|nested| nested.as_ref().ok());
+    let mut report_error = |error| report(site.diagnostic(error));
+    let resolved = if let Some(parent) = parent {
+        resolve_selection(
             db,
             client,
             scope.type_parameters,
             parent.type_,
             selection,
             scope.parse_errors,
-            &mut |error| report(site.diagnostic(error)),
-        ) else {
-            return;
-        };
-        let complete_selection = slot.extra.is_none().to_option().map(|()| selection);
-        check_arguments(
+            &mut report_error,
+        )
+    } else {
+        let _ = written_arguments(
             db,
             client,
-            scope,
-            resolved.field,
-            resolved.parameters.as_deref(),
-            selection,
-            &mut site.argument_diagnostics(
+            scope.type_parameters,
+            selection.type_arguments.as_ref(),
+            scope.parse_errors,
+            &mut report_error,
+        );
+        None
+    };
+    let Some(resolved) = resolved else {
+        let selected = SelectedField::Unresolved(selection.name.item.0);
+        check_argument_values(db, client, scope, selected, selection, &mut report_error);
+        if let Some(nested) = nested {
+            validate_body(db, client, scope, None, nested, report);
+        }
+        return;
+    };
+    let complete_selection = extra.is_none().to_option().map(|()| selection);
+    match resolved.header.as_ref() {
+        Ok(header) => {
+            check_arguments(
                 db,
                 client,
-                complete_selection.and_then(|field| field.arguments.as_ref()),
-                scope.parse_errors,
-                report,
-            ),
-        );
-        if let Some(Ok(nested)) = selection.selection_set.as_ref()
-            && let Ok(record) = resolved.record
-        {
-            match record {
-                None => report(
-                    SelectionSetOnFieldWithoutTargetError(resolved.field).diagnostic(
-                        db,
-                        client,
-                        site,
-                        complete_selection,
-                        nested,
-                        scope.parse_errors,
-                    ),
+                scope,
+                resolved.field,
+                header.parameters.as_slice(),
+                selection,
+                &mut site.argument_diagnostics(
+                    db,
+                    client,
+                    complete_selection.and_then(|field| field.arguments.as_ref()),
+                    scope.parse_errors,
+                    report,
                 ),
-                Some(target) => {
-                    validate_body(
-                        db,
-                        client,
-                        scope,
-                        selection.name.map(|name| ParentType {
-                            type_: target.reference(),
-                            type_source: TypeSource::Field(name.0).wrap_some(),
-                        }),
-                        nested,
-                        report,
-                    );
-                }
-            }
+            );
         }
-    });
+        Err(_) => {
+            let selected = SelectedField::Resolved(resolved.field);
+            check_argument_values(db, client, scope, selected, selection, &mut report_error);
+        }
+    }
+    let Some(nested) = nested else {
+        return;
+    };
+    let target = match resolved.record.as_ref() {
+        Ok(None) => {
+            report(
+                SelectionSetOnFieldWithoutTargetError(resolved.field).diagnostic(
+                    db,
+                    client,
+                    site,
+                    complete_selection,
+                    nested,
+                    scope.parse_errors,
+                ),
+            );
+            return;
+        }
+        Ok(Some(type_)) => selection
+            .name
+            .map(|name| ParentType {
+                type_,
+                type_source: TypeSource::Field(name.0).wrap_some(),
+            })
+            .wrap_some(),
+        Err(_) => None,
+    };
+    validate_body(db, client, scope, target, nested, report);
 }
 
+/// `parent` is `None` when the type that the body selects on is not known.
 pub(crate) fn validate_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: WithSpan<ParentType<'_>>,
+    parent: Option<WithSpan<ParentType<'_>>>,
     body: &WithSpan<SelectionBody>,
     report: &mut impl FnMut(FileDiagnostic<ValidationError>),
 ) {
     let arms = match body.item.reference() {
         SelectionBody::Fields(set) => {
-            return validate_selection_set(db, client, scope, parent.item, set, report);
+            let parent = parent.map(|parent| parent.item);
+            return validate_selection_set(db, client, scope, parent, set, report);
         }
         SelectionBody::Match(arms) => arms,
     };
-    let Some(variants) = enum_variants(
-        db,
-        client,
-        parent.item,
-        EnumSelection::Match,
-        &mut |error| {
+    let matched = parent.and_then(|parent| {
+        let report = &mut |error: ValidationError| {
             report(scope.site.diagnostic(error.with_span(parent.location)));
-        },
-    ) else {
-        return;
-    };
+        };
+        enum_variants(db, client, parent.item, EnumSelection::Match, report)
+            .map(|variants| (parent.item, variants))
+    });
     let mut seen = BTreeSet::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();
@@ -687,43 +722,41 @@ pub(crate) fn validate_body<TProfile: CompilationProfile>(
                 ValidationError::DuplicateMatchArm(name.0).with_span(pattern.location),
             ));
         }
-        let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |error| {
-            report(scope.site.diagnostic(error.with_span(pattern.location)));
-        }) else {
-            return;
-        };
+        let resolved = matched.and_then(|(parent, _)| {
+            resolve_variant(db, client, parent, name.0, &mut |error| {
+                report(scope.site.diagnostic(error.with_span(pattern.location)));
+            })
+        });
         let Ok(nested) = arm.item.body.as_ref() else {
             return;
         };
-        match payload {
-            Some(target) => {
-                validate_body(
-                    db,
-                    client,
-                    scope,
-                    ParentType {
-                        type_: target.reference(),
-                        type_source: TypeSource::Payload(name.0).wrap_some(),
-                    }
-                    .with_span(pattern.location),
-                    nested,
-                    report,
-                );
+        let target = match resolved.as_ref() {
+            Some((_, None)) => {
+                return validate_unit_arm(name.0, nested, &mut |error| {
+                    report(scope.site.diagnostic(error));
+                });
             }
-            None => validate_unit_arm(name.0, nested, &mut |error| {
-                report(scope.site.diagnostic(error));
-            }),
-        }
+            Some((_, Some(type_))) => ParentType {
+                type_,
+                type_source: TypeSource::Payload(name.0).wrap_some(),
+            }
+            .with_span(pattern.location)
+            .wrap_some(),
+            None => None,
+        };
+        validate_body(db, client, scope, target, nested, report);
     });
     if let Some((target, nested)) = check_coverage(
         arms.with_span(body.location),
-        variants,
+        matched.map(|(_, variants)| variants),
         seen.reference(),
         &mut |error| report(scope.site.diagnostic(error)),
     ) {
-        let target = target.as_ref().map(|type_| ParentType {
-            type_,
-            type_source: None,
+        let target = target.as_ref().map(|target| {
+            target.as_ref().map(|type_| ParentType {
+                type_,
+                type_source: None,
+            })
         });
         validate_body(db, client, scope, target, nested, report);
     }
@@ -739,12 +772,14 @@ fn validate_unit_arm(
     }
 }
 
+/// Returns the type and the body of a last arm `_`. The type is `None` when the
+/// variants that the arm handles are not known.
 fn check_coverage<'a>(
     arms: WithSpan<&'a MatchArms>,
-    variants: &MemberNames<VariantName, Option<()>>,
+    variants: Option<&MemberNames<VariantName, Option<()>>>,
     seen: &BTreeSet<VariantName>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<(WithSpan<IsoType>, &'a WithSpan<SelectionBody>)> {
+) -> Option<(Option<WithSpan<IsoType>>, &'a WithSpan<SelectionBody>)> {
     let slots = arms.item.0.as_slice();
     let (prefix, last) = slots.split_at(slots.len().saturating_sub(1));
     let misplaced = items_that_parsed(prefix)
@@ -755,29 +790,33 @@ fn check_coverage<'a>(
         .count();
     let wildcard = items_that_parsed(last)
         .find(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)));
-    let MemberNames::Complete(names) = variants else {
-        return None;
-    };
-    if slots.iter().any(|slot| slot.item.is_err()) {
-        return None;
-    }
-    let Some(arm) = wildcard else {
-        if misplaced != 0 {
-            return None;
+    let names = match variants {
+        Some(MemberNames::Complete(names)) if slots.iter().all(|slot| slot.item.is_ok()) => {
+            names.wrap_some()
         }
-        names
-            .keys()
-            .filter(|name| !seen.contains(*name))
-            .for_each(|variant| {
-                report(ValidationError::MissingMatchArm(*variant).with_span(arms.location));
-            });
+        _ => None,
+    };
+    let Some(arm) = wildcard else {
+        if misplaced == 0 {
+            names
+                .into_iter()
+                .flat_map(BTreeMap::keys)
+                .filter(|name| !seen.contains(*name))
+                .for_each(|variant| {
+                    report(ValidationError::MissingMatchArm(*variant).with_span(arms.location));
+                });
+        }
         return None;
     };
     let body = arm.item.body.as_ref().ok()?;
+    let Some(names) = names else {
+        return (None, body).wrap_some();
+    };
     let target = wildcard_payload(names, seen)
         .inspect_err(|unit| {
             validate_unit_arm(unit.dereference(), body, report);
         })
-        .ok()?;
-    (target.with_span(arm.item.pattern.location), body).wrap_some()
+        .ok()?
+        .with_span(arm.item.pattern.location);
+    (target.wrap_some(), body).wrap_some()
 }

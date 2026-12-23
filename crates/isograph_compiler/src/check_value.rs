@@ -4,12 +4,12 @@ use crate::resolve_selection::resolve_field_type;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb,
     MissingFieldArgument, SelectableKey, TooManyFieldArguments, UndeclaredVariableError,
-    ValidationError, VariableTypeMismatch, WrittenValueType, field_argument_definitions,
+    ValidationError, VariableTypeMismatch, WrittenValueType,
 };
-use common_lang_types::VariableName;
+use common_lang_types::{EntityName, SelectionName, VariableName};
 use indexmap::set::Slice;
-use iso_types::{IsoType, NamedEntity, TypeParameterName};
-use iso_value_check::{ConstructorShape, ValueError};
+use iso_types::{IsoType, MemberName, NamedEntity, TypeParameterName};
+use iso_value_check::{ArgumentError, ConstructorShape, ValueError, Variables};
 use isograph_parser::{ParseError, Selection, ValueType};
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -19,27 +19,17 @@ pub(crate) struct Scope<'a> {
     pub(crate) site: LiteralSite,
     pub(crate) field: SelectableKey,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
-    pub(crate) variables: Option<&'a [ArgumentDefinition]>,
+    pub(crate) variables: &'a Variables,
     pub(crate) parse_errors: &'a [WithSpan<ParseError>],
 }
 
-pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    site: LiteralSite,
-    type_parameters: &'a Slice<TypeParameterName>,
-    parse_errors: &'a [WithSpan<ParseError>],
-) -> Scope<'a> {
-    Scope {
-        site,
-        field,
-        type_parameters,
-        variables: field_argument_definitions(db, client, field)
-            .as_deref()
-            .ok(),
-        parse_errors,
-    }
+/// The field that a selection names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum SelectedField {
+    #[strum(to_string = "{0}")]
+    Resolved(SelectableKey),
+    #[strum(to_string = "{0}")]
+    Unresolved(SelectionName),
 }
 
 pub(crate) fn check_arguments<TProfile: CompilationProfile>(
@@ -47,7 +37,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     client: ClientId,
     scope: Scope<'_>,
     selected: SelectableKey,
-    declared: Option<&[ArgumentDefinition]>,
+    declared: &[ArgumentDefinition],
     selection: &Selection,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
@@ -59,22 +49,37 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
         report,
         &|written, report| {
             let (named, found) = resolve_constructor(db, client, written, scope, report)?;
-            let entity = written.item.name.item.0;
-            let member_type = move |member| {
-                let (_, ty) =
-                    crate::member_type(db, client, crate::EntityMember { entity, member })
-                        .as_ref()?;
-                match ty {
-                    crate::MemberType::Key((_, ty)) => ty.wrap_some(),
-                    crate::MemberType::Variant((_, payload)) => payload.as_ref(),
-                }
-            };
+            let member_type = member_type_of(db, client, written.item.name.item.0);
             (named, found, member_type).wrap_some()
         },
         &|report, error| {
-            report(error.map(|problem| validation_error(problem, scope.field, selected)));
+            report(error.map(|problem| argument_error(problem, scope.field, selected)));
         },
     )
+}
+
+pub(crate) fn check_argument_values<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    selected: SelectedField,
+    selection: &Selection,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    iso_value_check::check_argument_values(
+        scope.variables,
+        scope.parse_errors,
+        selection,
+        report,
+        &|written, report| {
+            let (named, found) = resolve_constructor(db, client, written, scope, report)?;
+            let member_type = member_type_of(db, client, written.item.name.item.0);
+            (named, found, member_type).wrap_some()
+        },
+        &|report, error| {
+            report(error.map(|problem| value_error(problem, scope.field, selected)));
+        },
+    );
 }
 
 fn resolve_constructor<'db, TProfile: CompilationProfile>(
@@ -117,10 +122,50 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     (named, found).wrap_some()
 }
 
-fn validation_error(
-    problem: ValueError,
+fn member_type_of<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> impl Fn(MemberName) -> Option<&'db IsoType> {
+    move |member| {
+        let (_, ty) =
+            crate::member_type(db, client, crate::EntityMember { entity, member }).as_ref()?;
+        match ty {
+            crate::MemberType::Key((_, ty)) => ty.wrap_some(),
+            crate::MemberType::Variant((_, payload)) => payload.as_ref(),
+        }
+    }
+}
+
+fn argument_error(
+    problem: ArgumentError,
     field: SelectableKey,
     selected: SelectableKey,
+) -> ValidationError {
+    match problem {
+        ArgumentError::Value(problem) => {
+            value_error(problem, field, SelectedField::Resolved(selected))
+        }
+        ArgumentError::MissingFieldArgument(variable) => {
+            ValidationError::MissingFieldArgument(MissingFieldArgument {
+                field: selected,
+                variable,
+            })
+        }
+        ArgumentError::TooManyFieldArguments((declared, passed)) => {
+            ValidationError::TooManyFieldArguments(TooManyFieldArguments {
+                field: selected,
+                declared,
+                passed,
+            })
+        }
+    }
+}
+
+fn value_error(
+    problem: ValueError,
+    field: SelectableKey,
+    selected: SelectedField,
 ) -> ValidationError {
     match problem {
         ValueError::LiteralMismatch(error) => ValidationError::LiteralMismatch(error),
@@ -142,19 +187,6 @@ fn validation_error(
                 variable_type: variable.type_,
                 selected,
                 expected,
-            })
-        }
-        ValueError::MissingFieldArgument(variable) => {
-            ValidationError::MissingFieldArgument(MissingFieldArgument {
-                field: selected,
-                variable,
-            })
-        }
-        ValueError::TooManyFieldArguments((declared, passed)) => {
-            ValidationError::TooManyFieldArguments(TooManyFieldArguments {
-                field: selected,
-                declared,
-                passed,
             })
         }
     }

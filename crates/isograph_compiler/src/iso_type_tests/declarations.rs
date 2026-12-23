@@ -38,6 +38,7 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
         ("enum TermEnd { Elected, Died(Missing) }", "Missing"),
         ("enum TermEnd<T, T> { Elected }", "T"),
         ("enum TermEnd {} Elected", "Elected"),
+        ("entity TermEnd { Elected }", "{ Elected }"),
     ] {
         let text = format!(
             "iso(`{declaration}`) iso(`struct Term {{ end: TermEnd }}`) \
@@ -98,6 +99,90 @@ fn a_selection_is_not_checked_against_a_header_with_a_mistake() {
 }
 
 #[test]
+fn a_payload_that_did_not_parse_is_not_reported_at_a_selection_of_its_variant() {
+    let text = "iso(`enum TermEnd { Died of(Number) }`) iso(`field Number.n`) \
+                iso(`field String.end to TermEnd`) \
+                iso(`field String.page { end { as Died { n } } }`)";
+    assert_eq!(mistakes(text), ["of"]);
+}
+
+#[test]
+fn a_variant_with_two_definitions_is_not_checked_against_the_second() {
+    let text = "iso(`enum E { Off of(Number), Off }`) iso(`field String.e(value: E)`) \
+                iso(`field String.page { e(E.Off(1)) }`)";
+    assert_eq!(mistakes(text), ["of", "Off"]);
+}
+
+#[test]
+fn text_that_cannot_be_a_part_of_a_type_does_not_hide_a_mistake_at_a_use() {
+    for (text, expected) in [
+        (
+            "iso(`field String.n to String,`) iso(`field String.page { n { zzz } }`)",
+            [",", "zzz"],
+        ),
+        (
+            "iso(`entity Mode,`) iso(`field String.e(value: Mode)`) \
+             iso(`field String.page { e(Mode.On) }`)",
+            [",", "Mode.On"],
+        ),
+        (
+            "iso(`struct R { a: Number b: Number }`) iso(`field String.e(value: R)`) \
+             iso(`field String.page { e(R { a: true }) }`)",
+            ["b", "true"],
+        ),
+    ] {
+        assert_eq!(mistakes(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn an_undeclared_variable_is_reported_under_a_target_that_is_not_known() {
+    for body in [
+        "{ s(x) }",
+        "{ record: { s(x) } }",
+        "{ as Some { s(x) } }",
+        "{ match s { Some => { s(x) } } }",
+        "{ match s { _ => { s(x) } } }",
+    ] {
+        let text = format!(
+            "iso(`field String.n to String extra`) iso(`field String.page {{ n {body} }}`)"
+        );
+        assert_eq!(mistakes(text.as_str()), ["extra", "x"], "{body}");
+    }
+}
+
+#[test]
+fn a_type_is_not_known_when_the_text_after_it_did_not_parse() {
+    for text in [
+        "iso(`field String.s`) iso(`field String.n to Number extra`) \
+         iso(`field String.page { n { s } }`)",
+        "iso(`struct R { a: Number extra }`) iso(`field String.r(value: R)`) \
+         iso(`field String.page { r(R { a: \"text\" }) }`)",
+    ] {
+        assert_eq!(mistakes(text), ["extra"], "{text}");
+    }
+}
+
+#[test]
+fn a_mistake_in_the_arguments_of_a_field_is_not_reported_in_its_body() {
+    for (arguments, body, expected) in [
+        ("(a: Number b: Boolean)", "{ e(b) }", ["b"].as_slice()),
+        ("(a: Number, b: Boolean c: String)", "{ e(a) }", &["c", "a"]),
+        ("(a: Number,, b: Boolean)", "{ e(x) }", &[",", "x"]),
+        ("(a: Number, a: Boolean)", "{ e(a) }", &["a"]),
+        ("(a: Number, a: Boolean)", "{ e(x) }", &["a", "x"]),
+        ("", "{ e(x)", &["{", "x"]),
+        ("(a: Boolean)", "{ e(x) } extra", &["extra", "x"]),
+        ("<5>(a: Boolean)", "{ e(x) }", &["5", "x"]),
+    ] {
+        let text = format!(
+            "iso(`field String.e(value: Boolean)`) iso(`field String.page{arguments} {body}`)"
+        );
+        assert_eq!(mistakes(text.as_str()), expected, "{arguments} {body}");
+    }
+}
+
+#[test]
 fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
     for (field, selection, expected) in [
         (
@@ -108,7 +193,7 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
         (
             "e(a: Missing, b: Number)",
             "e(x, true, 1)",
-            &["Missing", "1", "true"],
+            &["Missing", "1", "x", "true"],
         ),
         (
             "e(a: Number, a: Number) to String",
@@ -352,7 +437,7 @@ fn a_failed_record_slot_invalidates_its_dependents() {
 }
 
 #[test]
-fn trailing_syntax_does_not_invalidate_an_entity_used_by_another_declaration() {
+fn trailing_syntax_of_an_entity_is_not_reported_at_a_type_that_uses_it() {
     let db = db_with_fixture("iso(`entity User extra`) iso(`struct Account(User)`)");
     assert_eq!(
         iso_literal_parse_errors_in_file(db.reference(), CLIENT, fixture_path())

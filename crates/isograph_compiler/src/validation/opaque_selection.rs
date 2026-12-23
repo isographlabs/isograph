@@ -4,6 +4,7 @@ use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use super::{LiteralSite, ValidationError, unique_declaration};
+use crate::directive_set::field_directive_set;
 use crate::{ClientId, CompilationProfile, FileDiagnostic, IsographDb, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
@@ -28,6 +29,8 @@ impl SelectionSetOnFieldWithoutTargetError {
                 return None;
             }
             let source = unique_declaration(db, client, self.0)?;
+            // `field String.f @ User` declares a target with a mistake.
+            field_directive_set(db, client, self.0).as_ref().ok()?;
             let previous = if let Some(directives) = selection.directive_set.as_ref() {
                 directives.location
             } else if let Some(arguments) = selection.arguments.as_ref() {

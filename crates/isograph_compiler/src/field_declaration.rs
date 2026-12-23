@@ -3,6 +3,7 @@ pub use iso_value_check::{
     ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterTypeError,
     VariantArgumentValue, WrapperArgumentValue,
 };
+use iso_value_check::{MemberNames, Variables};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,7 +12,6 @@ use common_lang_types::{
     VariableName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
-use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, ParseError, SelectableDeclaration, Selection, SelectionBody, SelectionItem,
@@ -22,10 +22,10 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, check_arguments, field_scope};
+use crate::check_value::{Scope, check_arguments};
 use crate::declaration::{
-    TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
-    type_validity,
+    TypeResolutionError, annotation_is_unparsed, check_type_parameter, lost_item, parse_error_in,
+    possible_type_or_body, type_validity,
 };
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_field_type, resolve_selection,
@@ -327,6 +327,31 @@ pub fn field_target<TProfile: CompilationProfile>(
     .map_err(Diagnostic::from)
 }
 
+/// The target that a selection set is checked against. `Err` also when text
+/// that did not parse can be a part of the type.
+#[memo]
+pub(crate) fn checked_field_target<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<Option<IsoType>> {
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let declaration = literal.item;
+    if declaration.target_type.is_some()
+        && declaration.directive_set.is_none()
+        && declaration.description.is_none()
+        && declaration.selection_set.is_none()
+        && literal
+            .unparsed_rest()
+            .and_then(possible_type_or_body)
+            .is_some()
+    {
+        return TargetTypeError::Unparsed.to::<Diagnostic>().wrap_err();
+    }
+    field_target(db, client, field).clone()
+}
+
 fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
     ty.name.item.0 == parameter.unchecked_conversion::<EntityName>()
         || ty
@@ -473,6 +498,36 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     (parent, scope)
 }
 
+/// The type of each variable in the body of a declaration. The type is `Err`
+/// when the name has several definitions.
+pub(crate) fn variables_of_declaration<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parameters: &Slice<TypeParameterName>,
+    declaration: &SelectableDeclaration,
+    errors: &[WithSpan<ParseError>],
+) -> Variables {
+    let Some(list) = declaration.variable_definitions.as_ref() else {
+        return MemberNames::Complete(BTreeMap::new());
+    };
+    let slots = list.item.0.as_slice();
+    let mut variables = BTreeMap::new();
+    slots
+        .iter()
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .for_each(|slot| {
+            variables
+                .entry(slot.item.item.name.item.0)
+                .and_modify(|type_| *type_ = ParameterTypeError::Invalid.wrap_err())
+                .or_insert_with(|| parameter_type(db, client, parameters, slot, errors));
+        });
+    if lost_item(list.location, slots, errors).is_some() {
+        MemberNames::Incomplete(variables)
+    } else {
+        MemberNames::Complete(variables)
+    }
+}
+
 /// Returns the first argument definition of each name of
 /// `field entity.selectable`, in the order of the declaration. `Err` when the
 /// field is not defined or when a definition did not parse.
@@ -589,42 +644,22 @@ fn field_validity<TProfile: CompilationProfile>(
     };
     let declaration = source.item;
     let errors = source.parsed.errors.as_slice();
-    if parameters_parsed(declaration.type_parameters.as_ref(), errors).is_none()
-        || declaration
-            .variable_definitions
-            .as_ref()
-            .is_some_and(|list| parse_error_in(list.location, errors).is_some())
-        || declaration.target_type.as_ref().is_some_and(|target| {
-            target.is_err()
-                || target
-                    .as_ref()
-                    .is_ok_and(|ty| annotation_is_unparsed(ty, errors).is_some())
-        })
-        || declaration
-            .variable_definitions
-            .iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .any(|var| matches!(var.item.name.item.0.lookup(), "true" | "false"))
-    {
-        return FieldValidity::Invalid;
-    }
-    let mut validity = FieldValidity::Valid;
-    field_header_check(db, client, declaration, errors, &mut |_| {
-        validity = FieldValidity::Invalid;
-    });
     let parameters = field_parameters(declaration);
-    let invalid_type = std::iter::once(declaration.parent_type.reference())
-        .chain(header_types(declaration))
-        .any(|annotation| {
-            record_type(db, client, parameters.as_slice(), annotation)
-                .ok()
-                .and_then(|ty| type_validity(db, client, ty.reference()))
-                .is_none()
-        });
-    if invalid_type {
-        return FieldValidity::Invalid;
+    let has_valid_type = |annotation: &WithSpan<TypeAnnotation>| {
+        annotation_is_unparsed(annotation, errors).is_none()
+            && record_type(db, client, parameters.as_slice(), annotation)
+                .is_ok_and(|ty| type_validity(db, client, ty.reference()).is_some())
+    };
+    if field_header_problem(db, client, key).is_some()
+        || matches!(declaration.target_type, Some(Err(())))
+        || !std::iter::once(declaration.parent_type.reference())
+            .chain(header_types(declaration))
+            .all(has_valid_type)
+    {
+        FieldValidity::Invalid
+    } else {
+        FieldValidity::Valid
     }
-    validity
 }
 
 #[memo]
@@ -652,17 +687,24 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         .as_ref()
         .map_err(Clone::clone)?;
     let parameters = field_parameters(literal.item);
-    let scope = field_scope(
+    let parse_errors = literal.parsed.errors.as_slice();
+    let variables = variables_of_declaration(
         db,
         client,
-        field,
-        crate::compiler_errors::LiteralSite {
+        parameters.as_slice(),
+        literal.item,
+        parse_errors,
+    );
+    let scope = Scope {
+        site: crate::compiler_errors::LiteralSite {
             path: literal.path,
             span: literal.extraction.span(),
         },
-        parameters.as_slice(),
-        literal.parsed.errors.as_slice(),
-    );
+        field,
+        type_parameters: parameters.as_slice(),
+        variables: variables.reference(),
+        parse_errors,
+    };
     let parent = ParentType {
         type_: parent,
         type_source: None,
@@ -796,9 +838,16 @@ fn checked_reader_body<TProfile: CompilationProfile>(
         // A field may exist on every concrete payload without being declared
         // on an unconstrained parameter. Expansion loses that distinction.
         let mut error = None;
-        crate::validation::validate_body(db, client, scope, target, nested, &mut |problem| {
-            error.get_or_insert(problem.message);
-        });
+        crate::validation::validate_body(
+            db,
+            client,
+            scope,
+            target.wrap_some(),
+            nested,
+            &mut |problem| {
+                error.get_or_insert(problem.message);
+            },
+        );
         if let Some(problem) = error {
             return Diagnostic::new(problem.to_string(), None).wrap_err();
         }
@@ -886,21 +935,21 @@ fn reader_selection<TProfile: CompilationProfile>(
     )
     .filter(|_| problem.is_none())
     .ok_or_else(|| unresolved_selection(scope.field, problem))?;
-    let type_arguments = resolved.type_arguments?;
+    let header = resolved.header?;
     let record = resolved.record?;
     let arguments = check_arguments(
         db,
         client,
         scope,
         resolved.field,
-        resolved.parameters.as_deref(),
+        header.parameters.as_slice(),
         selection,
         &mut |_| {},
     )
     .ok_or_else(unchecked)?;
     ReaderSelection {
         name: resolved.field,
-        type_arguments,
+        type_arguments: header.type_arguments,
         arguments,
         selection_set: selection
             .selection_set

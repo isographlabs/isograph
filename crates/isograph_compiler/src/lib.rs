@@ -97,7 +97,7 @@ pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateResponseName, EnumSelection, ExpectedEnumError, LiteralMismatch, MissingFieldArgument,
-    NameMismatch, NonEnumType, QualifiedVariant, SelectableKey,
+    NameMismatch, NonEnumType, QualifiedVariant, SelectableKey, SelectedField,
     SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments, TypeSource,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
     VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType,
