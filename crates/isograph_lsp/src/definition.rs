@@ -601,6 +601,30 @@ mod tests {
     }
 
     #[test]
+    fn hover_on_a_key_survives_a_mistake_in_its_type() {
+        let declaration = "iso(`struct Bad { a: Array<,> }`)";
+        let value = "iso(`field Root.page { show(Bad { a: 1 }) }`)";
+        let db = db_with(&[("src/a.ts", declaration), ("src/x.ts", value)]);
+        for (file, contents) in [("src/a.ts", declaration), ("src/x.ts", value)] {
+            assert_eq!(
+                hover_text(db.reference(), file, position_of(contents, "a:")).as_deref(),
+                "key **a** of `Bad`, of type `Array<?>`".wrap_some()
+            );
+        }
+    }
+
+    #[test]
+    fn hover_on_a_declared_key_shows_the_type_that_this_declaration_writes() {
+        let first = "iso(`struct Range { from: Number }`)";
+        let second = "iso(`struct Range { from: String }`)";
+        let db = db_with(&[("src/a.ts", first), ("src/b.ts", second)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/b.ts", position_of(second, "from")).as_deref(),
+            "key **from** of `Range`, of type `String`".wrap_some()
+        );
+    }
+
+    #[test]
     fn hover_does_not_confuse_a_duplicate_field_parameter_with_the_parent_parameter() {
         let field = "iso(`field<T> Option<T>.pick<T> to T`)";
         let usage = "iso(`field Option<Number>.page { pick<String> }`)";

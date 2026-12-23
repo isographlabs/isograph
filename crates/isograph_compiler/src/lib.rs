@@ -87,13 +87,15 @@ pub use resolve_selection::{
 };
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
-    EntityKeyword, EntityMember, LiteralContextOf, MemberName, MemberType, Selectable,
+    EntityKeyword, EntityMember, KeySignature, LiteralContextOf, MemberName, Selectable,
     SelectableKind, declared_field_keys, embedded_entity_names, entity_definitions,
-    entity_literal_context, entity_named, entity_names, loadable_literals, loadable_text,
-    member_definitions, member_type, named_type_head, selectable_definitions, selectable_kind,
-    selectable_named, selectables_for_entity, selectables_for_record, variant_signature,
+    entity_literal_context, entity_named, entity_names, key_signature,
+    key_signature_of_declaration, loadable_literals, loadable_text, member_definitions,
+    named_type_head, selectable_definitions, selectable_kind, selectable_named,
+    selectables_for_entity, selectables_for_record, variant_signature,
     variant_signature_of_declaration, variants_for_entity,
 };
+use schema::{MemberType, member_type};
 pub use selectable_for_path::{
     SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, item_context,
     selectable_for_selectable_name_path, selection_context, selection_hover,

@@ -213,7 +213,7 @@ pub(crate) fn entity_of_selection_set<TProfile: CompilationProfile>(
         .entity_name()
 }
 
-pub(crate) fn key_member(path: &ValueKeyNameWrapperPath<'_>) -> EntityMember {
+fn key_member(path: &ValueKeyNameWrapperPath<'_>) -> EntityMember {
     let entity = match path.parent.reference() {
         ValueKeyNameWrapperParent::ObjectEntry(entry) => {
             entry.parent.parent.parent.inner.entity.item.name.item.0

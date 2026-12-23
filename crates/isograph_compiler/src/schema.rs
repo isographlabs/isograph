@@ -163,7 +163,7 @@ pub struct EntityMember {
 pub use iso_types::MemberName;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MemberType {
+pub(crate) enum MemberType {
     Key((ValueKeyName, IsoType)),
     Variant((VariantName, Option<IsoType>)),
 }
@@ -311,8 +311,37 @@ fn variant_candidate(
     }
 }
 
+/// What a hover shows about a key of a record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeySignature {
+    /// The parent as its declaration writes it, like `Pair<T>`.
+    pub parent: String,
+    pub type_: String,
+}
+
+pub fn key_signature<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    key: ValueKeyName,
+) -> Option<KeySignature> {
+    let literal = entity_literal(db, client, entity).ok()??;
+    let declaration = record_keys(literal.item, key).next()?;
+    key_signature_of_declaration(literal.item, declaration).wrap_some()
+}
+
+pub fn key_signature_of_declaration(
+    parent: &EntityDeclaration,
+    key: &RecordKeyDeclaration,
+) -> KeySignature {
+    KeySignature {
+        parent: canonical_entity_name(parent),
+        type_: canonical_type(key.type_.item.reference()),
+    }
+}
+
 #[memo]
-pub fn member_type<TProfile: CompilationProfile>(
+pub(crate) fn member_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     member: EntityMember,

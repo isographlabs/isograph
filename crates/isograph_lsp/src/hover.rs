@@ -1,29 +1,28 @@
-use std::fmt::Display;
-
 use common_lang_types::{
     DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
     ValueKeyName, VariantName,
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember,
-    FileOffset, FileSpan, HostLanguage, IsographDb, LiteralId, LiteralSpan, MemberType,
-    ParentKeyKind, Selectable, SelectingDeclaration, SelectionDetails, SelectionParent,
-    anonymous_field, document_language, entity_named, field_header, field_target,
-    field_type_parameters, field_value_parameters, item_context, loadable_literals, loadable_text,
-    member_type, parse_error_in, selection_context, selection_hover, target_detail_of_declaration,
-    variable_for_path, variant_signature, variant_signature_of_declaration,
+    ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
+    FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
+    Selectable, SelectingDeclaration, SelectionDetails, SelectionParent, anonymous_field,
+    document_language, entity_named, field_header, field_target, field_type_parameters,
+    field_value_parameters, item_context, key_signature, key_signature_of_declaration,
+    loadable_literals, loadable_text, selection_context, selection_hover,
+    target_detail_of_declaration, variable_for_path, variant_signature,
+    variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     IsographResolutionNode, LoadableDeclaration, ParsedIsoLiteral, SelectableNameWrapperPath,
     Selection, SelectionItem, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
-    VariantNameWrapperParent, canonical_entity_name, canonical_header, canonical_parameters,
-    canonical_type, items_that_parsed, resolve_offset,
+    VariantNameWrapperParent, canonical_header, canonical_parameters, canonical_type,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{entity_of_selection_set, key_member};
+use crate::entity_or_selectable::entity_of_selection_set;
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
 
@@ -60,7 +59,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
     node: IsographResolutionNode<'_>,
     artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<String> {
-    let LiteralId { client, path, .. } = literal_id;
+    let client = literal_id.client;
     match node.reference() {
         IsographResolutionNode::SelectableNameWrapper(name) => {
             selectable_name_hover(db, client, parsed, name)
@@ -94,27 +93,16 @@ fn hover_markdown<TProfile: CompilationProfile>(
             entity_hover_markdown(entity.name, entity.keyword, entity.description).wrap_some()
         }
         IsographResolutionNode::ValueKeyNameWrapper(name) => {
-            member_hover(db, client, key_member(name)).or_else(|| {
-                let key = match name.parent.reference() {
-                    ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => key,
-                    ValueKeyNameWrapperParent::ObjectEntry(_) => return None,
-                };
-                let errors = parsed.errors.as_slice();
-                if parse_error_in(key.inner.type_.location, errors).is_some()
-                    || matches!(document_language(db, client, path), DocumentLanguage::Markdown)
-                {
-                    return None;
+            let signature = match name.parent.reference() {
+                ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+                    key_signature_of_declaration(key.parent.parent.parent.inner, key.inner)
                 }
-                let declaration = key.parent.parent.parent.inner;
-                if let Some(parameters) = declaration.type_parameters.as_ref()
-                    && parse_error_in(parameters.as_ref().ok()?.location, errors).is_some()
-                {
-                    return None;
+                ValueKeyNameWrapperParent::ObjectEntry(entry) => {
+                    let entity = entry.parent.parent.parent.inner.entity.item.name.item.0;
+                    key_signature(db, client, entity, name.inner.0)?
                 }
-                let parent = canonical_entity_name(declaration);
-                let ty = canonical_type(key.inner.type_.item.reference());
-                key_hover_markdown(name.inner.0, parent, ty).wrap_some()
-            })
+            };
+            key_hover_markdown(name.inner.0, signature.reference()).wrap_some()
         }
         IsographResolutionNode::Wildcard(_) => "This arm handles every variant without a named arm.".to_owned().wrap_some(),
         IsographResolutionNode::VariantNameWrapper(name) => {
@@ -315,19 +303,9 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-fn member_hover<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    member: EntityMember,
-) -> Option<String> {
-    let (parent, MemberType::Key((key, ty))) = member_type(db, client, member).as_ref()? else {
-        return None;
-    };
-    key_hover_markdown(key.dereference(), parent, ty).wrap_some()
-}
-
-fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
-    format!("key **{key}** of `{parent}`, of type `{ty}`")
+fn key_hover_markdown(key: ValueKeyName, signature: &KeySignature) -> String {
+    let KeySignature { parent, type_ } = signature;
+    format!("key **{key}** of `{parent}`, of type `{type_}`")
 }
 
 fn selection_hover_markdown<TProfile: CompilationProfile>(
@@ -348,10 +326,12 @@ fn variant_hover_markdown(
         Some(ty) => format!("variant **{name}** of `{parent}`, with a payload of type `{ty}`"),
         None => format!("variant **{name}** of `{parent}`"),
     };
-    match description {
-        Some(description) => format!("{header}\n\n{description}"),
-        None => header,
-    }
+    let description = description_paragraph(description.dereference());
+    format!("{header}{description}")
+}
+
+fn description_paragraph(description: Option<DescriptionValue>) -> String {
+    description.map_or_else(String::new, |description| format!("\n\n{description}"))
 }
 
 fn field_hover_markdown<TProfile: CompilationProfile>(
@@ -421,8 +401,7 @@ fn entity_hover_markdown(
     keyword: EntityKeyword,
     description: Option<DescriptionValue>,
 ) -> String {
-    let description =
-        description.map_or_else(String::new, |description| format!("\n\n{description}"));
+    let description = description_paragraph(description);
     format!("{keyword} **{name}**{description}")
 }
 
@@ -443,8 +422,7 @@ fn generic_field_hover_markdown(
         format!("<{names}>")
     };
     let target = target.map_or_else(String::new, |target| format!(" to {target}"));
-    let description =
-        description.map_or_else(String::new, |description| format!("\n\n{description}"));
+    let description = description_paragraph(description);
     let arguments = arguments.unwrap_or_default();
     format!("`{header}{own}{arguments}{target}`{description}")
 }
@@ -455,8 +433,7 @@ fn selectable_hover_markdown(
     target: Option<String>,
     description: Option<DescriptionValue>,
 ) -> String {
-    let description =
-        description.map_or_else(String::new, |description| format!("\n\n{description}"));
+    let description = description_paragraph(description);
     let target = target.map_or_else(String::new, |target| format!(": **{target}**"));
     format!("field **{parent}.{name}**{target}{description}")
 }
