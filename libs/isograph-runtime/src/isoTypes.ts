@@ -10,6 +10,14 @@ export type MatchesWhitespaceAndString<TString extends string, T> =
   Whitespace<T> extends `${TString}${string}` ? T : never;
 
 /**
+ * `T` when it is `TString`, including the whitespace. TypeScript offers a
+ * parameter type of `TString` itself as a completion in every `iso` literal.
+ */
+export type MatchesExactString<TString extends string, T> = T extends TString
+  ? T
+  : never;
+
+/**
  * The type of `iso` for a field declared without `to`. The type of the field's
  * value is inferred from its function.
  */

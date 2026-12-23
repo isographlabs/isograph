@@ -98,6 +98,7 @@ pub(crate) enum RuntimeTypeName {
     Entity,
     ExecutionPlan,
     IdentityWithInput,
+    MatchesExactString,
     MatchesWhitespaceAndString,
     NestedPlan,
     #[strum(serialize = "nominal")]

@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
-    SelectableName, ValueKeyName, VariantName,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
+    RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
+use intern::string_key::Intern;
 use iso_types::{
     BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
 };
@@ -442,35 +443,58 @@ pub fn loadable_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> DeclarationKeys<LoadableKey> {
-    DeclarationKeys::of(source_iso_literal_items(db, client).filter_map(|source| {
-        let IsoLiteralItem::Loadable(declaration) = source.item else {
-            return None;
-        };
-        let unresolved = || {
-            Diagnostic::new(
-                format!(
-                    "The loadable for field `{}` could not be resolved.",
-                    declaration.name.item.0
-                ),
-                None,
+    DeclarationKeys::of(loadable_literals(db, client).values().cloned())
+}
+
+/// The loadable that each text of a top-level `loadable` literal selects.
+#[memo]
+pub fn loadable_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<LoadableText, DiagnosticResult<LoadableKey>> {
+    source_iso_literal_items(db, client)
+        .filter_map(|source| {
+            let IsoLiteralItem::Loadable(declaration) = source.item else {
+                return None;
+            };
+            let unresolved = || {
+                Diagnostic::new(
+                    format!(
+                        "The loadable for field `{}` could not be resolved.",
+                        declaration.name.item.0
+                    ),
+                    None,
+                )
+            };
+            let mut problem = None;
+            let key = loadable_resolution(
+                db,
+                client,
+                declaration,
+                source.parsed.errors.as_slice(),
+                &mut |error| {
+                    problem.get_or_insert(error.item);
+                },
             )
-        };
-        let mut problem = None;
-        loadable_resolution(
-            db,
-            client,
-            declaration,
-            source.parsed.errors.as_slice(),
-            &mut |error| {
-                problem.get_or_insert(error.item);
-            },
-        )
-        .filter(|_| problem.is_none())
-        .ok_or_else(|| {
-            problem.map_or_else(unresolved, |error| Diagnostic::new(error.to_string(), None))
+            .filter(|_| problem.is_none())
+            .ok_or_else(|| {
+                problem.map_or_else(unresolved, |error| Diagnostic::new(error.to_string(), None))
+            });
+            (
+                loadable_text(source.extraction.iso_literal_text.as_str()),
+                key,
+            )
+                .wrap_some()
         })
-        .wrap_some()
-    }))
+        .collect()
+}
+
+fn loadable_text(iso_literal_text: &str) -> LoadableText {
+    iso_literal_text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .intern()
+        .to()
 }
 
 #[memo]
@@ -926,7 +950,8 @@ mod tests {
 
     use super::{
         EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
-        entity_definitions, loadable_keys, selectable_definitions, selectable_kind,
+        entity_definitions, loadable_keys, loadable_literals, selectable_definitions,
+        selectable_kind,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, loadable};
 
@@ -1158,6 +1183,23 @@ mod tests {
                 .checked()
                 .expect("the fixture contains only resolved loadables"),
             BTreeSet::from([loadable("Root", "HomePage")]).reference()
+        );
+    }
+
+    #[test]
+    fn the_text_of_a_loadable_has_lf_line_ends() {
+        let db = db_with(&[
+            ("src/HomePage.tsx", DEMO),
+            ("src/lf.ts", "iso(`\nloadable Root.HomePage`)"),
+            ("src/crlf.ts", "iso(`\r\nloadable Root.HomePage`)"),
+            ("src/cr.ts", "iso(`\rloadable Root.HomePage`)"),
+        ]);
+        assert_eq!(
+            loadable_literals(db.reference(), CLIENT),
+            &BTreeMap::from([(
+                "\nloadable Root.HomePage".intern().to(),
+                loadable("Root", "HomePage").wrap_ok()
+            )])
         );
     }
 

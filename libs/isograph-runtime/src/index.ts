@@ -28,6 +28,7 @@ export {
   type DisposableIdentityWithInput,
   type Entity,
   type IdentityWithInput,
+  type MatchesExactString,
   type MatchesWhitespaceAndString,
   type nominal,
   type Unbranded,

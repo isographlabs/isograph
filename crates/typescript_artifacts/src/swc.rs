@@ -16,13 +16,13 @@ use swc_ecma_ast::{
     ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit,
     Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr, Null, Number,
     ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat, SimpleAssignTarget,
-    Stmt, Str, ThrowStmt, TsAsExpr, TsConditionalType, TsEntityName, TsFnOrConstructorType,
-    TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind,
-    TsLit, TsLitType, TsParenthesizedType, TsPropertySignature, TsQualifiedName, TsTupleElement,
-    TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator,
-    TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
-    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp,
-    VarDecl, VarDeclKind, VarDeclarator,
+    Stmt, Str, ThrowStmt, TplElement, TsAsExpr, TsConditionalType, TsEntityName,
+    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType,
+    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType, TsPropertySignature,
+    TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
+    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
+    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
+    TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -233,6 +233,7 @@ fn type_operand(ty: &TypeScriptType, minimum: TypePrecedence) -> Box<TsType> {
         TypeScriptType::Keyword(_)
         | TypeScriptType::Reference(_)
         | TypeScriptType::StringLiteral(_)
+        | TypeScriptType::TemplateLiteral(_)
         | TypeScriptType::Object(_)
         | TypeScriptType::IndexedAccess(_) => TypePrecedence::Postfix,
     };
@@ -271,6 +272,20 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         TypeScriptType::StringLiteral(text) => TsType::TsLitType(TsLitType {
             span: DUMMY_SP,
             lit: TsLit::Str(string(text.as_str())),
+        }),
+        TypeScriptType::TemplateLiteral(raw) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Tpl(TsTplLitType {
+                span: DUMMY_SP,
+                types: Vec::new(),
+                quasis: TplElement {
+                    span: DUMMY_SP,
+                    tail: true,
+                    cooked: None,
+                    raw: raw.as_str().to(),
+                }
+                .wrap_vec(),
+            }),
         }),
         TypeScriptType::Intersection(types) => TsType::TsUnionOrIntersectionType(
             TsUnionOrIntersectionType::TsIntersectionType(TsIntersectionType {

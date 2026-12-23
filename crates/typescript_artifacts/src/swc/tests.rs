@@ -99,6 +99,19 @@ fn the_printer_preserves_type_operand_grouping() {
 }
 
 #[test]
+fn a_template_literal_type_keeps_its_raw_text() {
+    let text = "\n  \\` \\${ \\\\ \\u0041 é ' ";
+    let output = print(&mut module(
+        "Result",
+        vec![],
+        TypeScriptType::TemplateLiteral(text.to_owned()),
+    ))
+    .expect("the test module prints");
+
+    assert_eq!(output, format!("export type Result = `{text}`;\n"));
+}
+
+#[test]
 fn a_repeated_application_shares_the_outer_type_and_leaves_a_small_argument_inline() {
     let bc = apply("B", named("C"));
     let abc = apply("A", bc.clone());

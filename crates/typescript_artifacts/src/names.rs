@@ -131,11 +131,11 @@ pub(crate) struct LoadableFile {
     arguments: CanonicalTypeArguments,
 }
 
-pub(crate) fn loadable_file<'a, TProfile: CompilationProfile>(
+pub(crate) fn loadable_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    loadable: &'a LoadableKey,
-) -> DiagnosticResult<(LoadableFile, &'a [IsoType])> {
+    loadable: &LoadableKey,
+) -> DiagnosticResult<LoadableFile> {
     let parameters = field_type_parameters(db, client, loadable.field).clone_err()?;
     let own = loadable
         .type_arguments
@@ -150,12 +150,12 @@ pub(crate) fn loadable_file<'a, TProfile: CompilationProfile>(
         .for_each(|argument| {
             push_type_argument(&mut arguments, argument);
         });
-    let file = LoadableFile {
+    LoadableFile {
         entity: loadable.record.name(),
         selectable: loadable.field.selectable,
         arguments: arguments.intern().to(),
-    };
-    (file, own).wrap_ok()
+    }
+    .wrap_ok()
 }
 
 fn push_type_argument(text: &mut String, argument: &IsoType) {

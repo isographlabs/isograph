@@ -29,6 +29,9 @@ string_key_newtype!(SelectionName);
 
 string_key_newtype!(CanonicalTypeArguments);
 
+// The text of a top-level `loadable` literal, with LF line ends.
+string_key_newtype!(LoadableText);
+
 string_key_newtype!(CurrentWorkingDirectory);
 
 impl Singleton for CurrentWorkingDirectory {

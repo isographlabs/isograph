@@ -47,7 +47,7 @@ pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let (file, _) = loadable_file(db, client, loadable.reference())?;
+    let file = loadable_file(db, client, loadable.reference())?;
     let plan = loadable_execution_plan(db, client, loadable.field).clone_err()?;
     let path = ArtifactPath::try_from(loadable_artifact_path(
         file,

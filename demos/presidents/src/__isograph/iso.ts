@@ -3,6 +3,7 @@ import type {
   ConstructedField,
   DisposableIdentityWithInput,
   IdentityWithInput,
+  MatchesExactString,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Assassination__assassin__param } from './Assassination/fields/assassin/param_type';
@@ -205,16 +206,16 @@ export function iso<T>(
   field: F,
 ) => F;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'loadable Root.FavoritesPage', T>,
+  literal: T & MatchesExactString<`loadable Root.FavoritesPage`, T>,
 ): typeof loadable_Root__FavoritesPage;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'loadable Root.GalleryPage', T>,
+  literal: T & MatchesExactString<`loadable Root.GalleryPage`, T>,
 ): typeof loadable_Root__GalleryPage;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'loadable Root.LineagePage', T>,
+  literal: T & MatchesExactString<`loadable Root.LineagePage`, T>,
 ): typeof loadable_Root__LineagePage;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'loadable Root.MountRushmorePage', T>,
+  literal: T & MatchesExactString<`loadable Root.MountRushmorePage`, T>,
 ): typeof loadable_Root__MountRushmorePage;
 export function iso(_literal: string): never {
   throw new Error(

@@ -44,7 +44,7 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let field = loadable.field;
-    let (file, _) = loadable_file(db, client, loadable)?;
+    let file = loadable_file(db, client, loadable)?;
     let kind = selectable_kind(db, client, field)
         .clone_err()?
         .dereference();

@@ -251,6 +251,30 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
 }
 
 #[test]
+fn each_text_of_a_loadable_has_an_overload_after_those_of_declarations() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const user = iso(`field Root.user`)(() => null);
+            iso(`loadable Root.user`);
+            iso(`loadable  Root.user`);
+        ",
+    )]);
+    let iso = text_at(artifacts.as_slice(), "iso.ts");
+    let overload = |text| {
+        format!(
+            "export function iso<T>(\n  literal: T & MatchesExactString<`{text}`, T>,\n): typeof loadable_Root__user;"
+        )
+    };
+    let field = position(iso, "'field Root.user'");
+    let two_spaces = position(iso, overload("loadable  Root.user").as_str());
+    let one_space = position(iso, overload("loadable Root.user").as_str());
+    assert!(field < two_spaces, "{iso}");
+    assert!(two_spaces < one_space, "{iso}");
+    assert_eq!(iso.matches("import type loadable_Root__user").count(), 1);
+}
+
+#[test]
 fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));

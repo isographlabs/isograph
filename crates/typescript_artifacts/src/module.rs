@@ -122,6 +122,8 @@ pub(crate) enum TypeScriptType {
     Reference(TypeReference),
     /// `'<text>'`
     StringLiteral(String),
+    /// `` `<raw text>` ``
+    TemplateLiteral(String),
     /// `A & B`
     Intersection(Vec<TypeScriptType>),
     /// `A | B`

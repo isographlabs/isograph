@@ -10,7 +10,8 @@ pub use names::{
 };
 
 pub use built_in::{BUILT_INS, BuiltIn, ROOT, built_in};
-pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, type_arguments_text};
+pub(crate) use iso_type::type_arguments_text;
+pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError};
 pub use matching::{
     CommonRecord, ParentKey, ParentKeyEntity, ParentKeyId, ParentKeyKind, common_record,
     match_parent, parent_key,

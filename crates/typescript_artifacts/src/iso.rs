@@ -1,12 +1,13 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
-use iso_types::{EntityType, IsoType, type_arguments_text};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, LoadableText};
+use intern::Lookup;
+use iso_types::{EntityType, IsoType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
-    LoadableKey, SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys,
-    embedded_entity_names, field_directive_set, field_header, field_target, loadable_keys,
+    SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys, embedded_entity_names,
+    field_directive_set, field_header, field_target, loadable_literals,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -52,12 +53,12 @@ where
     let implementation_parameter = imports.identifier(LocalName::Generated("_literal"))?;
     let error = imports.identifier(LocalName::Generated("Error"))?;
     let entities = embedded_entity_names(db, client);
-    let mut overloads = declared_field_keys(db, client)
+    let mut declarations = declared_field_keys(db, client)
         .checked()?
         .iter()
         .map(|key| {
             let key = key.dereference();
-            let literal = field_header(db, client, key).clone_err()?.clone();
+            let header = field_header(db, client, key).clone_err()?.clone();
             let target = field_target(db, client, key).clone_err()?;
             let directives = field_directive_set(db, client, key).clone_err()?;
             let type_params = imports.field_parameters(db, client, key)?;
@@ -71,27 +72,33 @@ where
                 entities,
                 &mut imports,
             )?;
-            Overload { literal, returns }.wrap_ok()
+            DeclarationOverload { header, returns }.wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     entities
         .iter()
         .try_for_each(|(name, keyword)| {
             entity_overload(name.dereference(), keyword.dereference(), &mut imports)
-                .map(|overload| overloads.push(overload))
+                .map(|overload| declarations.push(overload))
         })
         .map_err(Diagnostic::from)?;
-    loadable_keys(db, client)
-        .checked()?
+    declarations.sort_by(|a, b| overload_order(a.header.as_str(), b.header.as_str()));
+    let loadables = loadable_literals(db, client)
         .iter()
-        .try_for_each(|loadable| {
-            loadable_overload(db, client, loadable, &mut imports)
-                .map(|overload| overloads.push(overload))
-        })?;
+        .map(|(text, loadable)| {
+            let file = loadable_file(db, client, loadable.clone_err()?)?;
+            LoadableOverload {
+                text: text.dereference(),
+                returns: imports.loadable_type(file)?,
+            }
+            .wrap_ok()
+        })
+        .collect::<DiagnosticResult<Vec<_>>>()?;
     let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
-    overloads.sort_by(|a, b| overload_order(a.literal.as_str(), b.literal.as_str()));
-    let items = overloads
+    let items = declarations
         .into_iter()
+        .map(Overload::Declaration)
+        .chain(loadables.into_iter().map(Overload::Loadable))
         .map(|overload| {
             overload
                 .signature(&mut imports)
@@ -123,34 +130,52 @@ where
     .wrap_ok()
 }
 
-struct Overload {
-    literal: String,
+enum Overload {
+    Declaration(DeclarationOverload),
+    Loadable(LoadableOverload),
+}
+
+/// `iso<T>(literal: T & MatchesWhitespaceAndString<'<header>', T>)`
+struct DeclarationOverload {
+    header: String,
+    returns: TypeScriptType,
+}
+
+/// ``iso<T>(literal: T & MatchesExactString<`<text>`, T>)``
+struct LoadableOverload {
+    text: LoadableText,
     returns: TypeScriptType,
 }
 
 impl Overload {
-    /// ```ts
-    /// iso<T>(literal: T & MatchesWhitespaceAndString<'<literal>', T>):
-    ///   <returns>
-    /// ```
     fn signature(self, imports: &mut ModuleImports) -> Result<FunctionSignature, IdentifierError> {
-        let literal_type_param = imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?;
-        let literal_type = || TypeScriptType::reference(literal_type_param);
+        let (matches, text, returns) = match self {
+            Self::Declaration(DeclarationOverload { header, returns }) => (
+                RuntimeTypeName::MatchesWhitespaceAndString,
+                TypeScriptType::StringLiteral(header),
+                returns,
+            ),
+            Self::Loadable(LoadableOverload { text, returns }) => (
+                RuntimeTypeName::MatchesExactString,
+                TypeScriptType::TemplateLiteral(text.lookup().to_owned()),
+                returns,
+            ),
+        };
+        let literal = imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?;
+        let matches = imports
+            .generic_runtime_type(matches, vec![text, TypeScriptType::reference(literal)])?;
         FunctionSignature {
             name: imports.identifier(LocalName::Generated(ISO))?,
-            type_params: TypeParam::unconstrained(literal_type_param).wrap_vec(),
+            type_params: TypeParam::unconstrained(literal).wrap_vec(),
             params: TypedName {
                 name: imports.identifier(LocalName::Generated("literal"))?,
                 type_: TypeScriptType::Intersection(vec![
-                    literal_type(),
-                    imports.generic_runtime_type(
-                        RuntimeTypeName::MatchesWhitespaceAndString,
-                        vec![TypeScriptType::StringLiteral(self.literal), literal_type()],
-                    )?,
+                    TypeScriptType::reference(literal),
+                    matches,
                 ]),
             }
             .wrap_vec(),
-            return_type: self.returns,
+            return_type: returns,
         }
         .wrap_ok()
     }
@@ -275,34 +300,15 @@ fn entity_overload(
     name: EntityName,
     keyword: EntityKeyword,
     imports: &mut ModuleImports,
-) -> Result<Overload, IdentifierError> {
-    Overload {
-        literal: format!("{keyword} {name}"),
+) -> Result<DeclarationOverload, IdentifierError> {
+    DeclarationOverload {
+        header: format!("{keyword} {name}"),
         returns: match keyword {
             EntityKeyword::Entity => imports.runtime_type(RuntimeTypeName::Entity)?,
             EntityKeyword::Struct | EntityKeyword::Enum => {
                 TypeScriptType::Keyword(TypeScriptKeyword::Void)
             }
         },
-    }
-    .wrap_ok()
-}
-
-fn loadable_overload<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    loadable: &LoadableKey,
-    imports: &mut ModuleImports,
-) -> DiagnosticResult<Overload> {
-    let (file, own) = loadable_file(db, client, loadable)?;
-    Overload {
-        literal: format!(
-            "loadable {}.{}{}",
-            loadable.record,
-            loadable.field.selectable,
-            type_arguments_text(own)
-        ),
-        returns: imports.loadable_type(file)?,
     }
     .wrap_ok()
 }
