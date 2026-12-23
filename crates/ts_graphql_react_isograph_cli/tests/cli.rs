@@ -308,6 +308,12 @@ fn start_with_a_garbage_leftover_port_file_then_send() {
 fn start_with_a_closed_leftover_port_then_send() {
     let daemon = Daemon::start();
     let path = port_file_path(daemon.reference());
+    let mut port_file = serde_json::from_str::<serde_json::Value>(
+        std::fs::read_to_string(path.reference())
+            .expect("the port file")
+            .reference(),
+    )
+    .expect("the port file is JSON");
     let _ = daemon.isograph(STOP);
     let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
         .expect("binding an ephemeral port");
@@ -316,11 +322,12 @@ fn start_with_a_closed_leftover_port_then_send() {
         .expect("the leftover listener has an address")
         .port();
     drop(listener);
-    std::fs::write(
-        path.reference(),
-        serde_json::json!({ "port": port, "pid": std::process::id() }).to_string(),
-    )
-    .expect("a test can write a leftover port file");
+    // `build` stays, because another process can listen on the port by now, and
+    // `start` refuses a daemon of another build.
+    port_file["port"] = port.to();
+    port_file["pid"] = std::process::id().to();
+    std::fs::write(path.reference(), port_file.to_string())
+        .expect("a test can write a leftover port file");
     let started = daemon.isograph(["start", "--filesystem", "injected"].reference());
     assert!(
         started.status.success(),
