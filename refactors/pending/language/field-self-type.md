@@ -60,7 +60,7 @@ A use: the [mutations design](../runtime/mutations.md#where-a-mutation-lives) ca
 
 The cost is that a reader of `self` gets the whole record. Its contents are plain data: `self.president` is the raw president, without the fields that a selection constructs. The reader also depends on the shape of the struct and not on the fields declared on it.
 
-Nothing has to be built. The open choice is whether each project writes that line or i2 provides the field on every type. Upstream provides `__link` on every object, which is a reference to the record and not its data (`../isograph/crates/isograph_schema/src/validated_isograph_schema/add_link_fields.rs:14-38`).
+Nothing has to be built. A project that wants the field declares it, and i2 does not provide it. Upstream provides `__link` on every object, which is a reference to the record and not its data (`../isograph/crates/isograph_schema/src/validated_isograph_schema/add_link_fields.rs:14-38`).
 
 ## A TypeScript type
 
