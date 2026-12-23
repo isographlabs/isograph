@@ -13,7 +13,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, info, warn};
 
 use crate::Filesystem;
-use crate::event::{DiskScanEvent, IsographEvent};
+use crate::event::DiskScanEvent;
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
@@ -41,94 +41,77 @@ pub struct Watcher {
     _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
 }
 
-/// A running watcher and the files that matched when it started.
-pub struct StartedWatcher {
-    pub watcher: Watcher,
-    pub boot: BTreeMap<PathBuf, SourceFileEvent>,
-}
-
 pub fn start_if_watching(
     filesystem: Filesystem,
-    watch_tx: UnboundedSender<BTreeMap<PathBuf, SourceFileEvent>>,
-    config_path: &Path,
-    globs: ProjectGlobs,
-) -> Result<Option<StartedWatcher>, WatchError> {
+    watch_tx: UnboundedSender<Vec<DebouncedEvent>>,
+    config_directory: &Path,
+) -> Result<Option<Watcher>, WatchError> {
     match filesystem {
         Filesystem::Injected => None.wrap_ok(),
-        Filesystem::Watch => start(watch_tx, config_path, globs).map(Some),
+        Filesystem::Watch => start(watch_tx, config_directory).map(Some),
     }
 }
 
 fn start(
-    watch_tx: UnboundedSender<BTreeMap<PathBuf, SourceFileEvent>>,
-    config_path: &Path,
-    globs: ProjectGlobs,
-) -> Result<StartedWatcher, WatchError> {
-    let config_directory = config_path
-        .parent()
-        .expect("a config file path has a parent directory")
-        .to_owned();
-    let tx = watch_tx.clone();
-    let globs_for_events = globs.clone();
-    let config_path_for_events = config_path.to_owned();
+    watch_tx: UnboundedSender<Vec<DebouncedEvent>>,
+    config_directory: &Path,
+) -> Result<Watcher, WatchError> {
     let mut debouncer =
         new_debouncer(
             DEBOUNCE,
             None,
             move |result: DebounceEventResult| match result {
                 Ok(events) => {
-                    if let Some(source_file_events) = categorize_and_filter_events(
-                        events.as_slice(),
-                        globs_for_events.reference(),
-                        config_path_for_events.reference(),
-                    ) {
-                        let _ = tx.send(source_file_events);
-                    }
+                    let _ = watch_tx.send(events);
                 }
                 Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
             },
         )
         .map_err(WatchError::Notify)?;
     debouncer
-        .watch(config_directory.reference(), RecursiveMode::Recursive)
+        .watch(config_directory, RecursiveMode::Recursive)
         .map_err(|source| {
             WatchError::Watch(WatchRoot {
-                path: config_directory.clone(),
+                path: config_directory.to_owned(),
                 source,
             })
         })?;
-    let mut boot = BTreeMap::new();
-    visit_source_paths(
-        config_path,
-        config_directory.reference(),
-        globs.reference(),
-        Symlinks::Follow,
-        |entry| match entry {
-            Ok(path) => {
-                boot.insert(path, SourceFileEvent::ReadFile);
-            }
-            Err(error) => warn!(%error, "walk"),
-        },
-    );
-    info!(n = boot.len(), "scan finished");
-    StartedWatcher {
-        watcher: Watcher {
-            _debouncer: debouncer,
-        },
-        boot,
+    Watcher {
+        _debouncer: debouncer,
     }
     .wrap_ok()
 }
 
-pub fn apply<TProfile: CompilationProfile>(
-    event_tx: &UnboundedSender<IsographEvent>,
-    config_directory: &Path,
+/// Reads every source file of the project.
+pub(crate) fn scan_project<TProfile: CompilationProfile>(
     config_path: &Path,
-    events: BTreeMap<PathBuf, SourceFileEvent>,
     globs: &ProjectGlobs,
-) {
+) -> DiskScanEvent {
+    let config_directory = config_directory(config_path).to_owned();
+    let scan = scan::<TProfile>(
+        config_path,
+        globs,
+        BTreeMap::from([(config_directory, SourceFileEvent::Rescan)]),
+    );
+    info!(n = scan.files.len(), "scan finished");
+    scan
+}
+
+fn config_directory(config_path: &Path) -> &Path {
+    config_path
+        .parent()
+        .expect("a config file path has a parent directory")
+}
+
+/// Reads what changed at the paths of `changes`.
+pub(crate) fn scan<TProfile: CompilationProfile>(
+    config_path: &Path,
+    globs: &ProjectGlobs,
+    changes: BTreeMap<PathBuf, SourceFileEvent>,
+) -> DiskScanEvent {
+    let config_directory = config_directory(config_path);
     let mut scan = DiskScanEvent::default();
-    for (path, action) in events {
+    for (path, action) in changes {
         // Path ordering puts each directory before its children.
         if path
             .ancestors()
@@ -146,12 +129,10 @@ pub fn apply<TProfile: CompilationProfile>(
             action,
         );
     }
-    if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
-        let _ = event_tx.send(scan.to());
-    }
+    scan
 }
 
-fn categorize_and_filter_events(
+pub(crate) fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &Path,
@@ -208,22 +189,25 @@ pub(crate) enum Symlinks {
     Skip,
 }
 
+/// Visits the source paths in `folder`, which is `config_directory` or a folder
+/// in it.
 pub(crate) fn visit_source_paths(
     config_path: &Path,
-    directory: &Path,
+    config_directory: &Path,
+    folder: &Path,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
     mut visit: impl FnMut(Result<PathBuf, ReadFileError>),
 ) {
-    visit_files(directory, directory, globs, symlinks, &mut |result| {
+    visit_files(folder, config_directory, globs, symlinks, &mut |result| {
         let path = match result {
             Ok(entry) => entry.path(),
             Err(error) => return visit(error.wrap_err()),
         };
         if path != config_path
-            && !globs.is_in_artifact_folder(path.reference(), directory)
+            && !globs.is_in_artifact_folder(path.reference(), config_directory)
             && path
-                .strip_prefix(directory)
+                .strip_prefix(config_directory)
                 .is_ok_and(|relative| globs.source_files.contains(relative))
         {
             visit(path.wrap_ok());
@@ -251,7 +235,9 @@ fn visit_files(
         if matches!(symlinks, Symlinks::Skip) && path.is_symlink() {
             return;
         }
-        if !path.is_dir() {
+        // `is_dir` fails in a folder that can be listed but not searched.
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir()) || path.is_dir();
+        if !is_folder {
             visit(entry.wrap_ok());
         } else if !globs.is_in_artifact_folder(path.reference(), config_directory) {
             visit_files(path.reference(), config_directory, globs, symlinks, visit);
@@ -270,7 +256,7 @@ fn rescan<TProfile: CompilationProfile>(
     if matches!(action, SourceFileEvent::Rescan) {
         scan.complete_subtrees.insert(path.to_owned());
     }
-    let mut read = |entry: Result<&Path, ReadFileError>| {
+    let mut read = |entry: Result<PathBuf, ReadFileError>| {
         let file = match entry {
             Ok(file) => file,
             Err(error) => {
@@ -282,7 +268,7 @@ fn rescan<TProfile: CompilationProfile>(
         if file == config_path {
             return;
         }
-        match read_source_file::<TProfile>(config_directory, globs, file) {
+        match read_source_file::<TProfile>(config_directory, globs, file.reference()) {
             Ok(Some((path, text))) => {
                 debug!(path = %path.display(), bytes = text.len(), "disk present");
                 scan.files.push((path, text.wrap_some()));
@@ -304,18 +290,16 @@ fn rescan<TProfile: CompilationProfile>(
         }
     };
     if matches!(action, SourceFileEvent::Rescan) && path.is_dir() {
-        visit_files(
-            path,
+        visit_source_paths(
+            config_path,
             config_directory,
+            path,
             globs,
             Symlinks::Follow,
-            &mut |entry| match entry {
-                Ok(entry) => read(entry.path().as_path().wrap_ok()),
-                Err(error) => read(error.wrap_err()),
-            },
+            read,
         );
     } else {
-        read(path.wrap_ok());
+        read(path.to_owned().wrap_ok());
     }
 }
 
@@ -407,8 +391,8 @@ mod tests {
     use thiserror::Error;
     use tokio::sync::mpsc::unbounded_channel;
 
-    use super::{SourceFileEvent, apply, categorize_and_filter_events, start};
-    use crate::event::IsographEvent;
+    use super::{SourceFileEvent, categorize_and_filter_events, scan, scan_project, start};
+    use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
 
     #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -482,8 +466,6 @@ mod tests {
         config_path: PathBuf,
         config_directory: PathBuf,
         state: IsographState<InHostProfile>,
-        event_tx: tokio::sync::mpsc::UnboundedSender<IsographEvent>,
-        event_rx: tokio::sync::mpsc::UnboundedReceiver<IsographEvent>,
         globs: ProjectGlobs,
     }
 
@@ -507,14 +489,11 @@ mod tests {
                 output_directory,
             );
             let globs = crate::discover::Project::for_test(source_files, output_directory).globs;
-            let (event_tx, event_rx) = unbounded_channel();
             Self {
                 _dir: dir,
                 config_path,
                 config_directory,
                 state,
-                event_tx,
-                event_rx,
                 globs,
             }
         }
@@ -550,23 +529,21 @@ mod tests {
             self.ingest(changes.unwrap_or_default());
         }
 
-        fn ingest(&mut self, events: BTreeMap<PathBuf, SourceFileEvent>) {
-            if let Some(event) = self.posted(events) {
-                handle(&mut self.state, event);
-            }
+        fn ingest(&mut self, changes: BTreeMap<PathBuf, SourceFileEvent>) {
+            let scan = self.scan(changes);
+            handle(&mut self.state, scan.to());
         }
 
-        fn posted(&mut self, events: BTreeMap<PathBuf, SourceFileEvent>) -> Option<IsographEvent> {
-            apply::<InHostProfile>(
-                self.event_tx.reference(),
-                self.config_directory.reference(),
+        fn scan(&self, changes: BTreeMap<PathBuf, SourceFileEvent>) -> DiskScanEvent {
+            scan::<InHostProfile>(
                 self.config_path.reference(),
-                events,
                 self.globs.reference(),
-            );
-            let event = self.event_rx.try_recv().ok();
-            assert!(self.event_rx.is_empty(), "a batch posts at most one event");
-            event
+                changes,
+            )
+        }
+
+        fn scan_project(&self) -> DiskScanEvent {
+            scan_project::<InHostProfile>(self.config_path.reference(), self.globs.reference())
         }
     }
 
@@ -805,13 +782,10 @@ mod tests {
     }
 
     #[test]
-    fn empty_source_files_boot_posts_nothing() {
+    fn the_scan_of_a_project_without_source_files_reads_nothing() {
         let h = Harness::new(&[]);
         h.write("src/a.in", "a");
-        let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        assert!(started.boot.is_empty());
+        assert!(h.scan_project().files.is_empty());
     }
 
     #[test]
@@ -855,18 +829,13 @@ mod tests {
     }
 
     #[test]
-    fn boot_skips_the_output_directorys_isograph_folder() {
-        let mut h = Harness::with_output(&["**/*.in"], Path::new("src").wrap_some());
+    fn the_scan_of_the_project_skips_the_output_directorys_isograph_folder() {
+        let h = Harness::with_output(&["**/*.in"], Path::new("src").wrap_some());
         h.write("src/__isograph/a.in", "skip");
         h.write("src/b.in", "keep");
-        let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        h.ingest(started.boot);
-        assert!(contents(h.state.reference(), "src/__isograph/a.in").is_none());
         assert_eq!(
-            contents(h.state.reference(), "src/b.in").as_deref(),
-            "keep".wrap_some()
+            h.scan_project().files,
+            (h.abs("src/b.in"), "keep".to_owned().wrap_some()).wrap_vec()
         );
     }
 
@@ -889,7 +858,7 @@ mod tests {
 
     #[test]
     fn a_content_edit_needs_no_subtree_reconciliation() {
-        let mut h = Harness::new(&["src/**/*.in"]);
+        let h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "new");
         let edit = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
             .add_path(h.abs("src/a.in"));
@@ -899,9 +868,7 @@ mod tests {
             h.config_path.reference(),
         )
         .expect("the edited file is a source");
-        assert!(
-            matches!(h.posted(changes), Some(IsographEvent::DiskScan(scan)) if scan.complete_subtrees.is_empty())
-        );
+        assert!(h.scan(changes).complete_subtrees.is_empty());
     }
 
     #[test]
@@ -928,9 +895,9 @@ mod tests {
             h.config_path.reference(),
         )
         .expect("the directories are inside the project");
-        let event = h.posted(changes).expect("the directories were scanned");
-        assert!(matches!(event, IsographEvent::DiskScan(ref scan) if scan.files.len() == 1));
-        handle(&mut h.state, event);
+        let scan = h.scan(changes);
+        assert_eq!(scan.files.len(), 1);
+        handle(&mut h.state, scan.to());
         assert!(contents(h.state.reference(), "src/a/old.in").is_none());
         assert!(contents(h.state.reference(), "src/b/old.in").is_none());
         assert!(contents(h.state.reference(), "src/ab/old.in").is_some());
@@ -1001,41 +968,38 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
-    fn boot_interns_a_file_written_before_start() {
+    fn a_folder_that_cannot_be_searched_keeps_the_files_below_it() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
         let mut h = Harness::new(&["src/**/*.in"]);
-        h.write("src/a.in", "a");
-        let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        h.ingest(started.boot);
-        assert_eq!(
-            contents(h.state.reference(), "src/a.in").as_deref(),
-            "a".wrap_some()
-        );
+        h.write("src/locked/folder/a.in", "a");
+        let rescan = Event::new(EventKind::Any).add_path(h.abs("src"));
+        h.ingest_event(rescan.clone());
+        let locked = h.abs("src/locked");
+        set_permissions(locked.reference(), Permissions::from_mode(0o444))
+            .expect("a test can change its folder");
+        h.ingest_event(rescan);
+        set_permissions(locked, Permissions::from_mode(0o755))
+            .expect("a test can change its folder");
+        assert!(contents(h.state.reference(), "src/locked/folder/a.in").is_some());
     }
 
+    #[cfg(unix)]
     #[test]
-    fn boot_is_not_sent_on_the_watch_channel() {
-        let h = Harness::new(&["src/**/*.in"]);
+    fn a_symlink_loop_outside_the_globs_does_not_hide_a_deleted_file() {
+        let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
-        let (watch_tx, mut watch_rx) = unbounded_channel();
-        let started = start(watch_tx.clone(), h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        assert_eq!(started.boot.len(), 1);
-        assert!(matches!(
-            started.boot.get(h.abs("src/a.in").reference()),
-            Some(SourceFileEvent::ReadFile)
-        ));
-        // The watcher never sends an empty batch.
-        watch_tx
-            .send(BTreeMap::new())
-            .expect("the test holds the receiver");
-        let first = watch_rx.blocking_recv().expect("the test holds a sender");
-        assert!(
-            first.is_empty(),
-            "start sent {first:?} on the watch channel"
-        );
+        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
+        assert!(contents(h.state.reference(), "src/a.in").is_some());
+        let link = h.abs("src/loop");
+        std::os::unix::fs::symlink(link.reference(), link.reference())
+            .expect("a test can create a symlink");
+        std::fs::remove_file(h.abs("src/a.in")).expect("the test wrote src/a.in");
+        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
+        assert!(contents(h.state.reference(), "src/a.in").is_none());
     }
 
     #[test]
@@ -1043,13 +1007,19 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
         let (watch_tx, mut watch_rx) = unbounded_channel();
-        let _started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
+        let _watcher = start(watch_tx, h.config_directory.reference()).expect("the watcher starts");
         h.write("src/a.in", "a");
-        let events = watch_rx
-            .blocking_recv()
-            .expect("the watcher holds the sender while it runs");
-        h.ingest(events);
+        while contents(h.state.reference(), "src/a.in").is_none() {
+            let events = watch_rx
+                .blocking_recv()
+                .expect("the watcher holds the sender while it runs");
+            let changes = categorize_and_filter_events(
+                events.as_slice(),
+                h.globs.reference(),
+                h.config_path.reference(),
+            );
+            h.ingest(changes.unwrap_or_default());
+        }
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()

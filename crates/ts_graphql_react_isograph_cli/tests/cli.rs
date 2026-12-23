@@ -1351,7 +1351,7 @@ fn send_prefix_increments_delta_line_and_keeps_keyword() {
 }
 
 #[test]
-fn semantic_tokens_right_after_a_watch_start_see_the_boot_scan() {
+fn semantic_tokens_see_the_boot_scan_and_a_later_edit_on_disk() {
     let dir = tempfile::tempdir().expect("a test can create a temp directory");
     std::fs::create_dir_all(dir.path().join("src")).expect("a test can create src");
     std::fs::write(dir.path().join("src/Home.ts"), CONTENTS).expect("a test can write a source");
@@ -1374,6 +1374,13 @@ fn semantic_tokens_right_after_a_watch_start_see_the_boot_scan() {
         .expect("the boot scan interned this path");
     assert_eq!(tokens[0].token_type, KEYWORD);
     assert_eq!(tokens[0].length, 8);
+    std::fs::write(path.reference(), "").expect("a test can edit a source");
+    poll(|| {
+        client
+            .semantic_tokens_full(file_uri(path.reference()).as_str())
+            .is_some_and(|tokens| tokens.is_empty())
+            .to_option()
+    });
 }
 
 #[test]

@@ -62,6 +62,7 @@ fn format_project<TProfile: CompilationProfile>(
     watch::visit_source_paths(
         config_path.reference(),
         directory,
+        directory,
         globs.reference(),
         watch::Symlinks::Skip,
         |file| {

@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use freddie_timer::TimerEffect;
 use isograph_compiler::{CompilationProfile, ProjectGlobs};
+use notify_debouncer_full::DebouncedEvent;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
@@ -14,7 +14,6 @@ use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
-use crate::watch::SourceFileEvent;
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: PathBuf,
@@ -96,32 +95,24 @@ async fn serve<TProfile: CompilationProfile>(
     tracing::info!(config = %config_path.display(), port, "isograph daemon up");
 
     let _hold_watch = watch_tx.clone();
-    let started = match crate::watch::start_if_watching(
-        filesystem,
-        watch_tx,
-        config_path.reference(),
-        project.globs.clone(),
-    ) {
-        Ok(started) => started,
-        Err(e) => {
-            tracing::error!(error = %e, "could not start the watcher");
-            let _ = std::fs::remove_file(port_path.reference());
-            return;
-        }
-    };
-    let (_watcher, boot) = match started {
-        Some(crate::watch::StartedWatcher { watcher, boot }) => (watcher.wrap_some(), boot),
-        None => (None, BTreeMap::new()),
-    };
+    let watcher =
+        match crate::watch::start_if_watching(filesystem, watch_tx, config_directory.reference()) {
+            Ok(watcher) => watcher,
+            Err(e) => {
+                tracing::error!(error = %e, "could not start the watcher");
+                let _ = std::fs::remove_file(port_path.reference());
+                return;
+            }
+        };
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind these events.
-    crate::watch::apply::<TProfile>(
-        event_tx.reference(),
-        config_directory.reference(),
-        config_path.reference(),
-        boot,
-        project.globs.reference(),
-    );
+    if watcher.is_some() {
+        let scan = crate::watch::scan_project::<TProfile>(
+            config_path.reference(),
+            project.globs.reference(),
+        );
+        let _ = event_tx.send(scan.to());
+    }
     if let Some(folder) = state.artifact_folder() {
         let _ = event_tx.send(
             crate::event::InternalEvent::ArtifactFilesRead(
@@ -170,7 +161,6 @@ async fn serve<TProfile: CompilationProfile>(
         () = run_filesystem_watcher::<TProfile>(
             watch_rx,
             event_tx,
-            config_directory,
             config_path,
             project.globs,
         ) => {}
@@ -183,20 +173,24 @@ async fn serve<TProfile: CompilationProfile>(
 }
 
 async fn run_filesystem_watcher<TProfile: CompilationProfile>(
-    mut watch_rx: UnboundedReceiver<BTreeMap<PathBuf, SourceFileEvent>>,
+    mut watch_rx: UnboundedReceiver<Vec<DebouncedEvent>>,
     event_tx: UnboundedSender<IsographEvent>,
-    config_directory: PathBuf,
     config_path: PathBuf,
     globs: ProjectGlobs,
 ) {
     while let Some(events) = watch_rx.recv().await {
-        crate::watch::apply::<TProfile>(
-            event_tx.reference(),
-            config_directory.reference(),
-            config_path.reference(),
-            events,
+        let Some(changes) = crate::watch::categorize_and_filter_events(
+            events.as_slice(),
             globs.reference(),
-        );
+            config_path.reference(),
+        ) else {
+            continue;
+        };
+        let scan =
+            crate::watch::scan::<TProfile>(config_path.reference(), globs.reference(), changes);
+        if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
+            let _ = event_tx.send(scan.to());
+        }
     }
 }
 
