@@ -30,6 +30,7 @@ mod validation;
 pub use anonymous_field::anonymous_field;
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use check_value::SelectionOwner;
+use compiler_errors::LiteralDiagnostic;
 pub use compiler_errors::{
     CompilerError, FileDiagnostic, ProfileCompilerError, QuickFix, compiler_errors_in_file,
 };
@@ -116,6 +117,6 @@ pub use validation::{
     NameMismatch, NonEnumType, QualifiedVariant, SelectableKey,
     SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments, TypeSource,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
-    VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType,
+    VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType, iso_literal_validation_errors,
     iso_literal_validation_errors_in_file, variable_name_error,
 };

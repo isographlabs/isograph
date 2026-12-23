@@ -3,7 +3,7 @@ use isograph_parser::{ParseError, Selection, SelectionBody, parse_error_in};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
-use super::{LiteralSite, unique_declaration};
+use super::{removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
@@ -15,7 +15,6 @@ impl SelectionSetOnFieldWithoutTargetError {
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        call: LiteralSite,
         selection: &Selection,
         errors: &[WithSpan<ParseError>],
     ) -> Option<QuickFix> {
@@ -26,7 +25,7 @@ impl SelectionSetOnFieldWithoutTargetError {
         {
             return None;
         }
-        let source = unique_declaration(db, client, self.0)?;
+        let (declaration, _) = unique_declaration(db, client, self.0)?;
         let previous = if let Some(directives) = selection.directive_set.as_ref() {
             directives.location
         } else if let Some(arguments) = selection.arguments.as_ref() {
@@ -37,8 +36,8 @@ impl SelectionSetOnFieldWithoutTargetError {
             selection.name.location
         };
         let span = Span::new(previous.end, nested.location.end);
-        call.removal(
-            source,
+        removal(
+            declaration,
             span,
             format!("Remove the selection set from `{}`", self.0.selectable).intern(),
         )
@@ -52,7 +51,7 @@ mod tests {
     use prelude::Postfix;
 
     use crate::test_profile::{CLIENT, db_with};
-    use crate::{CompilerError, ValidationError, compiler_errors_in_file};
+    use crate::{LiteralId, ValidationError, iso_literal_validation_errors};
 
     #[test]
     fn no_edit_is_offered_that_would_leave_invalid_syntax() {
@@ -60,19 +59,20 @@ mod tests {
             let page =
                 format!("iso(`field String.label`) iso(`field String.page {{ {selection} }}`)");
             let db = db_with(&[("src/page.ts", page.as_str())]);
-            let problem =
-                compiler_errors_in_file(db.reference(), CLIENT, "src/page.ts".intern().to())
-                    .iter()
-                    .flatten()
-                    .find(|error| {
-                        matches!(
-                            error.message,
-                            CompilerError::Validation(
-                                ValidationError::SelectionSetOnFieldWithoutTarget(_)
-                            )
-                        )
-                    })
-                    .expect("label has no target");
+            let literal = LiteralId {
+                client: CLIENT,
+                path: "src/page.ts".intern().to(),
+                index: 1,
+            };
+            let problem = iso_literal_validation_errors(db.reference(), literal)
+                .iter()
+                .find(|error| {
+                    matches!(
+                        error.message,
+                        ValidationError::SelectionSetOnFieldWithoutTarget(_)
+                    )
+                })
+                .expect("label has no target");
             assert!(problem.code_actions.is_empty(), "{selection}");
         }
     }
@@ -84,9 +84,12 @@ mod tests {
             ("src/take.ts", "iso(`field String.take(n: Number)`)"),
             ("src/page.ts", page),
         ]);
-        let errors = compiler_errors_in_file(db.reference(), CLIENT, "src/page.ts".intern().to())
-            .as_deref()
-            .expect("the page is in the project");
+        let literal = LiteralId {
+            client: CLIENT,
+            path: "src/page.ts".intern().to(),
+            index: 0,
+        };
+        let errors = iso_literal_validation_errors(db.reference(), literal).as_slice();
         let [problem] = errors else {
             panic!("the only invalid selection is the set under take");
         };
@@ -94,7 +97,10 @@ mod tests {
             panic!("take has no target");
         };
         assert_eq!(fix.title, "Remove the selection set from `take`");
-        assert_eq!(&page[fix.span.0.as_usize_range()], " { nested }");
+        assert_eq!(
+            &page["iso(`".len()..][fix.span.0.as_usize_range()],
+            " { nested }"
+        );
         assert_eq!(fix.replacement, "");
     }
 }

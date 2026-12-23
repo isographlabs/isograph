@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, HashMap};
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DocumentLanguage, FileSpan, IsographDb, document_language,
-    iso_literal_validation_errors_in_file,
+    ClientId, CompilationProfile, DocumentLanguage, FileSpan, IsographDb, LiteralId,
+    document_language, iso_literal_validation_errors, parsed_iso_literals_in_file,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, Range,
@@ -30,18 +30,34 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
     ) {
         return None;
     }
-    let errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
+    let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     let index = iso_literal_line_index(db, client, path).as_ref()?;
     let mut actions = BTreeMap::new();
-    errors
+    literals
         .iter()
-        .flat_map(|error| error.code_actions.iter().map(move |fix| (error, fix)))
-        .filter_map(|(error, fix)| {
-            let range = index.range(error.location);
+        .enumerate()
+        .flat_map(|(literal, (extraction, _))| {
+            let start = extraction.iso_literal_start_index;
+            let literal = LiteralId {
+                client,
+                path,
+                index: literal,
+            };
+            iso_literal_validation_errors(db, literal)
+                .iter()
+                .flat_map(move |error| {
+                    error
+                        .code_actions
+                        .iter()
+                        .map(move |fix| (literal, start, error, fix))
+                })
+        })
+        .filter_map(|(literal, start, error, fix)| {
+            let range = index.range(error.location.in_file(start));
             if !overlaps(params.range, range) {
                 return None;
             }
-            let span = fix.editable_span(db, client)?;
+            let span = fix.editable_span(db, literal)?;
             let edit = (span.0, fix.title.lookup(), fix.replacement.lookup());
             (edit, diagnostic(range, error.message.to_string())).wrap_some()
         })

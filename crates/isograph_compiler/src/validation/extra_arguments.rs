@@ -3,7 +3,7 @@ use isograph_parser::{ParseError, Selection, parse_error_in};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
-use super::{LiteralSite, unique_declaration};
+use super::{removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -19,7 +19,6 @@ impl TooManyFieldArguments {
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        call: LiteralSite,
         selection: &Selection,
         errors: &[WithSpan<ParseError>],
     ) -> Option<QuickFix> {
@@ -27,7 +26,7 @@ impl TooManyFieldArguments {
         if parse_error_in(list.location, errors).is_some() {
             return None;
         }
-        let source = unique_declaration(db, client, self.field)?;
+        let (declaration, source) = unique_declaration(db, client, self.field)?;
         if let Some(parameters) = source.item.variable_definitions.as_ref()
             && parse_error_in(parameters.location, source.parsed.errors.as_slice()).is_some()
         {
@@ -38,8 +37,8 @@ impl TooManyFieldArguments {
             Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
             None => list.location,
         };
-        call.removal(
-            source,
+        removal(
+            declaration,
             span,
             format!("Remove extra arguments from `{}`", self.field.selectable).intern(),
         )
@@ -52,8 +51,8 @@ mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
 
-    use crate::compiler_errors_in_file;
     use crate::test_profile::{CLIENT, db_with};
+    use crate::{LiteralId, iso_literal_validation_errors};
 
     #[test]
     fn each_surplus_diagnostic_carries_the_same_edit_for_all_extra_arguments() {
@@ -62,9 +61,12 @@ mod tests {
             ("src/take.ts", "iso(`field String.take(n: Number)`)"),
             ("src/page.ts", page),
         ]);
-        let errors = compiler_errors_in_file(db.reference(), CLIENT, "src/page.ts".intern().to())
-            .as_deref()
-            .expect("the page is in the project");
+        let literal = LiteralId {
+            client: CLIENT,
+            path: "src/page.ts".intern().to(),
+            index: 0,
+        };
+        let errors = iso_literal_validation_errors(db.reference(), literal).as_slice();
         let [first, second, mismatch] = errors else {
             panic!("the selection passes two extra arguments and a boolean instead of a number");
         };
@@ -74,7 +76,10 @@ mod tests {
         assert_eq!(second.code_actions, first.code_actions);
         assert!(mismatch.code_actions.is_empty());
         assert_eq!(fix.title, "Remove extra arguments from `take`");
-        assert_eq!(&page[fix.span.0.as_usize_range()], ", [2, 3], 4");
+        assert_eq!(
+            &page["iso(`".len()..][fix.span.0.as_usize_range()],
+            ", [2, 3], 4"
+        );
         assert_eq!(fix.replacement, "");
     }
 }

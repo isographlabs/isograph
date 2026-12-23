@@ -6,19 +6,23 @@ use prelude::Postfix;
 
 use crate::{
     AddressedPlanError, ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb,
-    ValidationError, editable_calls, iso_literal_host_errors_in_file,
-    iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file, plan_errors_in_file,
+    LiteralId, LiteralSpan, ValidationError, editable_calls, iso_literal_host_errors_in_file,
+    iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
+    parsed_iso_literals_in_file, plan_errors_in_file,
 };
 
-pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan, QuickFix>;
+pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
 
+/// An error in one iso literal.
+pub(crate) type LiteralDiagnostic<E> = common_lang_types::Diagnostic<E, LiteralSpan, QuickFix>;
+
+/// An edit of the literal that holds the error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuickFix {
     pub title: StringKey,
-    pub(crate) span: FileSpan,
+    pub(crate) span: LiteralSpan,
     pub replacement: StringKey,
-    pub(crate) call: LiteralSite,
-    pub(crate) declaration: LiteralSite,
+    pub(crate) declaration: LiteralId,
 }
 
 impl QuickFix {
@@ -26,26 +30,24 @@ impl QuickFix {
     pub fn editable_span<TProfile: CompilationProfile>(
         &self,
         db: &IsographDb<TProfile>,
-        client: ClientId,
+        literal: LiteralId,
     ) -> Option<FileSpan> {
-        [self.call, self.declaration]
+        [literal, self.declaration]
             .into_iter()
-            .try_for_each(|site| {
-                editable_calls(db, client, site.path)
+            .try_for_each(|literal| {
+                let (extraction, _) = parsed_iso_literals_in_file(db, literal.client, literal.path)
                     .as_ref()?
-                    .binary_search_by_key(site.span.0.reference(), |range| range.0)
+                    .get(literal.index)?;
+                editable_calls(db, literal.client, literal.path)
+                    .as_ref()?
+                    .binary_search_by_key(extraction.span().0.reference(), |range| range.0)
                     .ok()
                     .map(|_| ())
             })?;
-        self.span.wrap_some()
+        self.span
+            .in_file(iso_literal_start(db, literal)?)
+            .wrap_some()
     }
-}
-
-/// The literal that holds an item.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LiteralSite {
-    pub(crate) path: RelativePathToSourceFile,
-    pub(crate) span: FileSpan,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

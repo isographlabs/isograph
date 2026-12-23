@@ -1,6 +1,6 @@
 use isograph_compiler::iso_literal_parse_errors_in_file;
 use lsp_types::request::{CodeActionRequest, Request};
-use lsp_types::{CodeAction, CodeActionKind, Position, Range};
+use lsp_types::{CodeAction, CodeActionKind, Position, Range, TextEdit};
 use prelude::Postfix;
 use serde_json::json;
 
@@ -164,6 +164,33 @@ fn a_stale_diagnostic_cannot_remove_an_argument_the_field_now_accepts() {
         }),
     );
     assert_eq!(result, json!([]));
+}
+
+#[test]
+fn a_quick_fix_after_a_blank_line_is_added_above_edits_the_same_text() {
+    let mut state = with_config();
+    let (client, rx) = diagnostics_client(&mut state);
+    let armed = handle(&mut state, did_open(client, X_URI, SURPLUS));
+    published(fire(&mut state, armed), rx.reference());
+    let moved = format!("\n{SURPLUS}");
+    handle(&mut state, change(client, X_URI, moved.as_str()));
+    let result = request_result(
+        &mut state,
+        &TestClient { client, rx },
+        CodeActionRequest::METHOD,
+        json!({
+            "textDocument": { "uri": X_URI },
+            "range": Range::new(Position::new(0, 0), Position::new(3, 0)),
+            "context": { "diagnostics": [] }
+        }),
+    );
+    let edits =
+        serde_json::from_value::<Vec<TextEdit>>(result[0]["edit"]["changes"][X_URI].clone())
+            .expect("the surplus argument has a fix");
+    assert_eq!(
+        apply_text_edits(moved.as_str(), edits.as_slice()),
+        moved.replace("name(1)", "name")
+    );
 }
 
 #[test]

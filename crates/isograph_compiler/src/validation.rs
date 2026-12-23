@@ -34,7 +34,6 @@ use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
-use crate::compiler_errors::LiteralSite;
 use crate::declaration::check_type_parameter;
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::directive_set::DirectiveSetError;
@@ -50,7 +49,7 @@ use crate::schema::{
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic,
-    HostLanguage, IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, QuickFix,
+    IsographDb, LiteralDiagnostic, LiteralId, LiteralSpan, QuickFix,
     SelectableDeclarationDirectiveSet, directive_set, parsed_iso_literals_in_file,
 };
 use crate::{ParentMismatch, SelectionTypeArgumentCountError};
@@ -247,85 +246,81 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<FileDiagnostic<ValidationError>>> {
-    let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
-    literals
+    parsed_iso_literals_in_file(db, client, path)
+        .as_ref()?
         .iter()
         .enumerate()
-        .flat_map(|(index, (extraction, parsed))| -> ValidationErrors<'_> {
+        .flat_map(|(index, (extraction, _))| {
             let literal = LiteralId {
                 client,
                 path,
                 index,
             };
-            let site = LiteralSite {
-                path,
-                span: extraction.span(),
-            };
-            match extraction.declaration(parsed) {
-                Err(error) => {
-                    std::iter::once(site.diagnostic(error.map(ValidationError::Standalone))).boxed()
-                }
-                Ok(None) => std::iter::empty().boxed(),
-                Ok(Some(item)) => item_validation_errors(db, literal, site, item, parsed),
-            }
+            let start = extraction.iso_literal_start_index;
+            iso_literal_validation_errors(db, literal)
+                .iter()
+                .map(move |error| {
+                    FileDiagnostic::new(error.message.clone(), error.location.in_file(start))
+                })
         })
         .collect::<Vec<_>>()
         .wrap_some()
 }
 
-type ValidationErrors<'a> = Box<dyn Iterator<Item = FileDiagnostic<ValidationError>> + 'a>;
-
-impl LiteralSite {
-    fn start(self) -> IsoLiteralStartIndex {
-        IsoLiteralStartIndex(self.span.0.start as usize)
+#[memo]
+pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> Vec<LiteralDiagnostic<ValidationError>> {
+    let literals = parsed_iso_literals_in_file(db, literal.client, literal.path);
+    let Some((extraction, parsed)) = literals
+        .as_ref()
+        .and_then(|literals| literals.get(literal.index))
+    else {
+        return Vec::new();
+    };
+    match extraction.declaration(parsed) {
+        Err(error) => literal_diagnostic(error.map(ValidationError::Standalone)).wrap_vec(),
+        Ok(None) => Vec::new(),
+        Ok(Some(item)) => item_validation_errors(db, literal, item, parsed).collect(),
     }
+}
 
-    fn diagnostic(self, error: WithSpan<ValidationError>) -> FileDiagnostic<ValidationError> {
-        error
-            .map_location(|location| LiteralSpan(location).in_file(self.start()))
-            .to()
-    }
+type ValidationErrors<'a> = Box<dyn Iterator<Item = LiteralDiagnostic<ValidationError>> + 'a>;
 
-    /// `selection` is the one that a quick fix may edit.
-    fn selection_diagnostic<TProfile: CompilationProfile>(
-        self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        error: WithSpan<ValidationError>,
-        selection: Option<&Selection>,
-        parse_errors: &[WithSpan<ParseError>],
-    ) -> FileDiagnostic<ValidationError> {
-        let removal = selection.and_then(|selection| match error.item {
-            ValidationError::TooManyFieldArguments(problem) => {
-                problem.removal(db, client, self, selection, parse_errors)
-            }
-            ValidationError::SelectionSetOnFieldWithoutTarget(problem) => {
-                problem.removal(db, client, self, selection, parse_errors)
-            }
-            _ => None,
-        });
-        FileDiagnostic {
-            code_actions: removal.into_iter().collect(),
-            ..self.diagnostic(error)
+fn literal_diagnostic(error: WithSpan<ValidationError>) -> LiteralDiagnostic<ValidationError> {
+    error.map_location(LiteralSpan).to()
+}
+
+/// `selection` is the one that a quick fix may edit.
+fn selection_diagnostic<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    error: WithSpan<ValidationError>,
+    selection: Option<&Selection>,
+    parse_errors: &[WithSpan<ParseError>],
+) -> LiteralDiagnostic<ValidationError> {
+    let removal = selection.and_then(|selection| match error.item {
+        ValidationError::TooManyFieldArguments(problem) => {
+            problem.removal(db, client, selection, parse_errors)
         }
-    }
-
-    fn removal(
-        self,
-        source: SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
-        span: Span,
-        title: StringKey,
-    ) -> QuickFix {
-        QuickFix {
-            title,
-            span: LiteralSpan(span).in_file(self.start()),
-            replacement: "".intern(),
-            call: self,
-            declaration: LiteralSite {
-                path: source.path,
-                span: source.extraction.span(),
-            },
+        ValidationError::SelectionSetOnFieldWithoutTarget(problem) => {
+            problem.removal(db, client, selection, parse_errors)
         }
+        _ => None,
+    });
+    LiteralDiagnostic {
+        code_actions: removal.into_iter().collect(),
+        ..literal_diagnostic(error)
+    }
+}
+
+fn removal(declaration: LiteralId, span: Span, title: StringKey) -> QuickFix {
+    QuickFix {
+        title,
+        span: LiteralSpan(span),
+        replacement: "".intern(),
+        declaration,
     }
 }
 
@@ -333,17 +328,18 @@ fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
-    let mut declarations =
-        source_selectable_definitions(db, client, field).map(|(_, source)| source);
-    let source = declarations.next()?;
-    declarations.next().is_none().to_option().map(|()| source)
+) -> Option<(
+    LiteralId,
+    SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>,
+)> {
+    let mut declarations = source_selectable_definitions(db, client, field);
+    let first = declarations.next()?;
+    declarations.next().is_none().to_option().map(|()| first)
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     literal: LiteralId,
-    site: LiteralSite,
     item: &'a IsoLiteralItem,
     parsed: &'a ParsedIsoLiteral,
 ) -> ValidationErrors<'a> {
@@ -368,22 +364,22 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                     DirectiveTarget::Entity(keyword_of(declaration)),
                     declaration.directive_set.as_ref(),
                 ))
-                .map(move |error| site.diagnostic(error))
+                .map(literal_diagnostic)
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            selectable_declaration_errors(db, literal, site, declaration, parsed)
+            selectable_declaration_errors(db, literal, declaration, parsed)
                 .chain(
                     directive_set_error::<SelectableDeclarationDirectiveSet>(
                         DirectiveTarget::Field,
                         declaration.directive_set.as_ref(),
                     )
-                    .map(|error| site.diagnostic(error)),
+                    .map(literal_diagnostic),
                 )
                 .boxed()
         }
         IsoLiteralItem::Loadable(declaration) => {
-            loadable_errors(db, client, site, declaration, parsed).boxed()
+            loadable_errors(db, client, declaration, parsed).boxed()
         }
     }
 }
@@ -391,16 +387,15 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
 fn loadable_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    site: LiteralSite,
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = FileDiagnostic<ValidationError>> + use<TProfile> {
+) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> + use<TProfile> {
     let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
     let mut type_parameters = IndexSet::new();
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, &mut type_parameters, parameter, &mut |error| {
-            problems.push(site.diagnostic(error));
+            problems.push(literal_diagnostic(error));
         });
     });
     validate_loadable(
@@ -419,11 +414,21 @@ fn loadable_errors<TProfile: CompilationProfile>(
         declaration,
         parsed.extra(),
         &mut |error, selection| {
-            problems.push(site.selection_diagnostic(db, client, error, selection, parse_errors));
+            problems.push(selection_diagnostic(
+                db,
+                client,
+                error,
+                selection,
+                parse_errors,
+            ));
         },
     );
-    unused_parameter_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
-    selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
+    unused_parameter_errors(parsed, &mut |error| {
+        problems.push(literal_diagnostic(error));
+    });
+    selection_syntax_errors(parsed, &mut |error| {
+        problems.push(literal_diagnostic(error));
+    });
     let directives = declaration
         .selection
         .as_ref()
@@ -431,7 +436,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         .and_then(|selection| selection.item.directive_set());
     problems.extend(
         directive_set_error::<EmptyDirectiveSet>(DirectiveTarget::Loadable, directives)
-            .map(|error| site.diagnostic(error)),
+            .map(literal_diagnostic),
     );
     problems.into_iter()
 }
@@ -586,16 +591,15 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
 fn selectable_declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-    site: LiteralSite,
     declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = FileDiagnostic<ValidationError>> {
+) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> {
     let client = literal.client;
     let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
     let (parent, parameters) =
         field_header_check(db, client, declaration, parse_errors, &mut |error| {
-            problems.push(site.diagnostic(error));
+            problems.push(literal_diagnostic(error));
         });
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
@@ -614,7 +618,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                     .0,
                 record: overlap.record.clone(),
             };
-            site.diagnostic(
+            literal_diagnostic(
                 ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
                     duplicate,
                 ))
@@ -626,7 +630,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let owner = SelectionOwner::Field(key);
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
-        problems.push(site.diagnostic(error));
+        problems.push(literal_diagnostic(error));
         let _ = resolve_field_type(
             db,
             client,
@@ -634,16 +638,20 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             annotation,
             parse_errors,
             &mut |error| {
-                problems.push(site.diagnostic(error));
+                problems.push(literal_diagnostic(error));
             },
         );
     });
-    problems.extend(literal_argument_name_errors(variables).map(|error| site.diagnostic(error)));
+    problems.extend(literal_argument_name_errors(variables).map(literal_diagnostic));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
-    selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
-    unused_parameter_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
+    selection_syntax_errors(parsed, &mut |error| {
+        problems.push(literal_diagnostic(error));
+    });
+    unused_parameter_errors(parsed, &mut |error| {
+        problems.push(literal_diagnostic(error));
+    });
     if let Some(parent) = parent {
         let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
             field_scope(db, client, key, parameters.as_slice(), parse_errors)
@@ -665,7 +673,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             },
             selection_set.item.reference(),
             &mut |error, selection| {
-                problems.push(site.selection_diagnostic(
+                problems.push(selection_diagnostic(
                     db,
                     client,
                     error,
@@ -1047,13 +1055,41 @@ fn check_coverage<'a>(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use intern::string_key::Intern;
     use pico::Database;
+    use pico_macros::memo;
     use prelude::Postfix;
 
-    use super::iso_literal_validation_errors_in_file;
-    use crate::ConfigFile;
+    use super::{iso_literal_validation_errors, iso_literal_validation_errors_in_file};
     use crate::test_profile::{CLIENT, db_with};
+    use crate::{CompilationProfile, ConfigFile, IsographDb, LiteralId};
+
+    static ERROR_READS: AtomicUsize = AtomicUsize::new(0);
+
+    #[memo]
+    fn error_count<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        literal: LiteralId,
+    ) -> usize {
+        ERROR_READS.fetch_add(1, Ordering::SeqCst);
+        iso_literal_validation_errors(db, literal).len()
+    }
+
+    #[test]
+    fn a_reader_of_the_errors_of_a_literal_does_not_run_after_the_literal_moves() {
+        let literal = LiteralId {
+            client: CLIENT,
+            path: "src/a.ts".intern().to(),
+            index: 0,
+        };
+        let mut db = db_with(&[("src/a.ts", "iso(`field Missing.a`)")]);
+        assert_eq!(error_count(db.reference(), literal), 1.reference());
+        db.insert_disk_file(literal.path, "\niso(`field Missing.a`)".to_owned());
+        error_count(db.reference(), literal);
+        assert_eq!(ERROR_READS.load(Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn an_entity_in_a_file_that_is_not_a_source_file_is_not_a_duplicate() {

@@ -1008,7 +1008,7 @@ This test fails on `i2` with 2 runs and passes with the prototype:
 
 ## Step 4: a validation error has a position in its literal
 
-The errors of one literal are a memo with the key `LiteralId`, and hold no position in the file. After step 5 an edit of one literal does not check the others in its file.
+The errors of one literal are a memo with the key `LiteralId`, and hold no position in the file. After step 5 an edit of one literal does not compute the validation errors of the others in its file.
 
 ```rust
 // from crates/isograph_compiler/src/compiler_errors.rs, before
@@ -1038,7 +1038,7 @@ pub(crate) struct LiteralSite {
 pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
 
 /// An error in one iso literal.
-pub type LiteralDiagnostic<E> = common_lang_types::Diagnostic<E, LiteralSpan, QuickFix>;
+pub(crate) type LiteralDiagnostic<E> = common_lang_types::Diagnostic<E, LiteralSpan, QuickFix>;
 
 /// An edit of the literal that holds the error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1176,7 +1176,7 @@ fn unique_declaration<TProfile: CompilationProfile>(
 }
 ```
 
-`LiteralSite` is deleted, and three of its methods are now functions. Every `site.diagnostic(error)` becomes `literal_diagnostic(error)`, and the one `site.selection_diagnostic(..)` becomes `selection_diagnostic(..)`. `item_validation_errors` and `selectable_declaration_errors` lose the parameter `site`, and the second returns `impl Iterator<Item = LiteralDiagnostic<ValidationError>>`.
+`LiteralSite` is deleted, and three of its methods are now functions. Every `site.diagnostic(error)` becomes `literal_diagnostic(error)`, and each `site.selection_diagnostic(..)` becomes `selection_diagnostic(..)`. `item_validation_errors`, `selectable_declaration_errors` and `loadable_errors` lose the parameter `site`, and the last two return an iterator of `LiteralDiagnostic<ValidationError>`.
 
 The two methods that make a quick fix lose the parameter `call`:
 
@@ -1611,11 +1611,6 @@ All five steps land before [checked-declarations.md](checked-declarations.md), a
 
 Steps 1 and 2 share little with that doc. Steps 3 and 4 share most of `validation.rs` with it, and that doc deletes many of the parameters that steps 3 and 4 pass on.
 
-Whichever of these lands second makes the change:
-
-- [anonymous-fields.md](anonymous-fields.md): after step 2, `loadable_sites` reads `literals_declaring(db, client, DeclaredName::Loadable)`, because `source_iso_literal_items` is deleted. After step 4, `loadable_sites`, `loadable_site` and `loadable_errors` have a `LiteralId` where they have a `LiteralSite`.
-- [loadable.md](../../past/language/loadable.md): the "before" of `loadable_errors` has the parameter `site: LiteralSite`, which step 4 removes.
-
 ## Properties that change
 
 - `LiteralId` is public in `isograph_compiler`. `extract_iso_literals` is private to `iso_literals.rs`.
@@ -1631,5 +1626,5 @@ The order of definitions, the order of errors, the first definition of a name an
 
 - All five steps land before [checked-declarations.md](checked-declarations.md). This is settled.
 - `LiteralId` moves to `isograph_compiler`, and a Markdown document and a source file use the same type. I hold this. A second type with the same three fields would need a conversion at each use in the editor. The cost is that the compiler does not reject the `LiteralId` of a Markdown literal, for which it reads the file as a source file.
-- Validation errors are one memo per literal. I hold this. An edit checks one literal, and the quick fixes keep their type. The cost is one more memo per literal.
+- Validation errors are one memo per literal. I hold this. An edit computes the validation errors of one literal, and the quick fixes keep their type. The cost is one more memo per literal.
 - The text of a literal stays a `String`. It is copied in `extract_iso_literals`, `iso_literals_in_file`, `iso_literal` and the key of `parsed_iso_literal`. An interned text would remove the copies. I hold that as a separate change, because no step depends on it.
