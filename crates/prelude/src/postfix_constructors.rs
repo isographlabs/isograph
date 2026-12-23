@@ -21,6 +21,7 @@ const RUST_ROOTS: &[&str] = &[
     "crates/common_lang_types",
     "crates/graphql_schema_parser",
     "crates/iso_types",
+    "crates/iso_value_check",
     "crates/isograph_cli",
     "crates/isograph_config",
     "crates/isograph_lsp",
@@ -35,6 +36,7 @@ const RUST_ROOTS: &[&str] = &[
     "crates/string_key_newtype",
     "crates/swc_isograph_plugin",
     "crates/tests",
+    "crates/typescript_artifacts",
     "crates/u64_newtypes",
 ];
 
