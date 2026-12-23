@@ -10,16 +10,16 @@ use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
 use crate::string_value::intern_quoted_string;
 use crate::{
-    AliasedSelectionPath, AstError, BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD,
-    DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
-    IsographSemanticToken, NonBracketTokenKind, ParseError, RecordDeclaration,
-    RecordKeyDeclarationPath, RecordedToken, Selection, SelectionSet, Slot, TypeAnnotation,
+    AstError, BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
+    Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    NonBracketTokenKind, ParseError, RecordDeclaration, RecordKeyDeclarationPath, RecordedToken,
+    Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot, TypeAnnotation,
     TypeAnnotationPath, TypeParameterList, UnparsedChunkItems, UnparsedChunkItemsParent,
     VariableDeclarationList, VariableDeclarationPath, VariantDeclarationPath, VariantList,
-    WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
-    consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
-    match_brackets, parse_field, parse_record_declaration, parse_stream, parse_type_annotation,
-    parse_variant_list, require_interned_identifier, tokenize,
+    VariantSelection, WrappedType, chunk, consume_directives, consume_selection_set,
+    consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
+    intern_block_string_value, match_brackets, parse_field, parse_record_declaration, parse_stream,
+    parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -82,8 +82,29 @@ pub struct LoadableDeclaration {
     #[parent_variant(Loadable)]
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
     #[resolve_field(ok)]
-    #[parent_variant(Loadable)]
-    pub selection: Result<WithSpan<Selection>, ()>,
+    #[parent_variant(Loadable, recursive)]
+    pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
+}
+
+impl LoadableDeclaration {
+    fn outer_group(&self) -> Group {
+        let selection = self.selection.as_ref();
+        match selection.map(|selection| selection.item.as_ref()) {
+            Ok(
+                SelectionItem::Field(Selection {
+                    selection_set: Some(Ok(_)),
+                    ..
+                })
+                | SelectionItem::Variant(VariantSelection {
+                    selection_set: Ok(_),
+                    ..
+                })
+                | SelectionItem::SelectionSet(_),
+            ) => Group::Block,
+            Ok(SelectionItem::Loadable(loadable)) => loadable.outer_group(),
+            Ok(SelectionItem::Field(_) | SelectionItem::Variant(_)) | Err(()) => Group::Compact,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ResolvePosition)]
@@ -163,7 +184,7 @@ pub enum LoadableDeclarationParent<'a> {
     /// The record is `Root`.
     Literal(IsoLiteralParsePath<'a>),
     /// The record is the one that the selection set reads.
-    Selection(AliasedSelectionPath<'a>),
+    Selection(SelectionItemParent<'a>),
 }
 
 pub type LoadableDeclarationPath<'a> =
@@ -226,11 +247,7 @@ impl ParsedIsoLiteral {
             .as_ref()
             .map(|parsed| parsed.item.item.item.reference())
         {
-            Ok(IsoLiteralItem::Loadable(LoadableDeclaration {
-                selection: Ok(selection),
-                ..
-            })) if matches!(selection.item.selection_set, Some(Ok(_))) => Group::Block,
-            Ok(IsoLiteralItem::Loadable(_)) => Group::Compact,
+            Ok(IsoLiteralItem::Loadable(loadable)) => loadable.outer_group(),
             Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_)) | Err(_) => Group::Block,
         }
     }
@@ -483,7 +500,10 @@ pub(crate) fn parse_loadable(
 ) -> LoadableDeclaration {
     let variable_definitions = consume_variable_declaration_list(cursor);
     let selection = cursor
-        .spanning(|cursor| parse_field(cursor, Expectation::Selection))
+        .spanning(|cursor| {
+            parse_field(cursor, Expectation::Selection)
+                .map(|field| SelectionItem::Field(field).boxed())
+        })
         .map_err(|error| cursor.report_error(error));
     if selection.is_ok() {
         cursor.consume_line_breaks();
@@ -703,20 +723,28 @@ mod tests {
         }
     }
 
-    fn loaded_selection(parse: &WithSpan<IsoLiteralParse>) -> &Selection {
+    fn loaded_item(parse: &WithSpan<IsoLiteralParse>) -> &SelectionItem {
         as_loadable(parse)
             .selection
             .as_ref()
-            .expect("the fixture selects a field")
+            .expect("the fixture has a selection")
             .item
             .reference()
     }
 
-    fn set_parent(selection: crate::SelectionPath<'_>) -> SelectionSetParent<'_> {
-        let crate::SelectionItemParent::AliasedSelection(selection) = selection.parent else {
+    fn loaded_selection(parse: &WithSpan<IsoLiteralParse>) -> &Selection {
+        let SelectionItem::Field(selection) = loaded_item(parse) else {
+            panic!("the fixture selects a field")
+        };
+        selection
+    }
+
+    fn set_parent<'a, 'b>(selection: &'b crate::SelectionPath<'a>) -> &'b SelectionSetParent<'a> {
+        let crate::SelectionItemParent::AliasedSelection(selection) = selection.parent.reference()
+        else {
             panic!("the fixture selects the field in a set")
         };
-        selection.parent.parent.parent
+        selection.parent.parent.parent.reference()
     }
 
     fn as_selectable(parse: &WithSpan<IsoLiteralParse>) -> &SelectableDeclaration {
@@ -2982,7 +3010,7 @@ mod tests {
                     panic!("expected a field")
                 };
                 assert!(matches!(
-                    set_parent(field),
+                    set_parent(field.reference()),
                     SelectionSetParent::SelectableDeclaration(_)
                 ));
             }
@@ -3064,7 +3092,7 @@ mod tests {
                 };
                 assert_eq!(field.inner.name.location, span_of(text, "name"));
                 let SelectionSetParent::Selection(crate::SelectionBodyParent::Field(object)) =
-                    set_parent(field)
+                    set_parent(field.reference())
                 else {
                     panic!("expected a nested-selection parent")
                 };
@@ -4828,7 +4856,7 @@ mod tests {
             if let IsographResolutionNode::SelectionNameWrapper(name) = path.item
                 && let SelectionNameWrapperParent::Selection(field) = name.parent
             {
-                let owner = match set_parent(field) {
+                let owner = match set_parent(field.reference()) {
                     SelectionSetParent::SelectableDeclaration(declaration) => {
                         declaration.inner.name.location
                     }

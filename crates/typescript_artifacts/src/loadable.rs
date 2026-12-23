@@ -15,7 +15,7 @@ use crate::module::{
     TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
-use crate::param_type::selected_type;
+use crate::param_type::item_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
 const PARAMETERS: &str = "parameters";
@@ -132,8 +132,7 @@ fn literal_function_type<TProfile: CompilationProfile>(
     loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<FunctionType> {
-    let owner = TypeOwner::Field(loadable.selection.name);
-    loadable_function_type(db, client, owner, loadable, imports)
+    loadable_function_type(db, client, TypeOwner::Loadable, loadable, imports)
 }
 
 /// `(<parameters>) => ItemCleanupPair<value>`
@@ -144,7 +143,7 @@ pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
     loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<FunctionType> {
-    let value = selected_type(db, client, owner, loadable.selection.reference(), imports)?;
+    let value = item_type(db, client, owner, loadable.selection.reference(), imports)?;
     let params = loadable
         .parameters
         .iter()

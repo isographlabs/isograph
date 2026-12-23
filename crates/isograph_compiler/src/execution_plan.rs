@@ -6,7 +6,6 @@ use common_lang_types::{
     DiagnosticResult, EntityName, LoadableText, SelectionName, VariableName, VariantName,
 };
 use indexmap::{IndexMap, IndexSet};
-use intern::string_key::Intern;
 use iso_types::root_type;
 use pico::MemoRef;
 use pico_macros::memo;
@@ -18,7 +17,7 @@ use crate::field_declaration::{
     ArgumentValue, NestedFields, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
     ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
     VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
-    for_each_selection, for_each_variable, selectable_reader_selection_set,
+    for_each_selection, for_each_variable, loaded_alias, selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -185,20 +184,12 @@ pub fn loadable_execution_plan<TProfile: CompilationProfile>(
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
     let loadable = compose_loadable(BTreeMap::new().reference(), declared);
-    let mut step_order = StepOrder::default();
-    insert_selection(
-        db,
-        client,
-        &mut step_order,
-        &mut Vec::new(),
-        StepKey::of(loadable.selection.reference()),
-        loadable
-            .selection
-            .nested_for_plan()
-            .map(|nested| NestedSelections(nested.as_ref())),
-    )?;
-    let (plan, _) = steps(db, root_type().entity_name(), step_order);
-    plan.wrap_ok()
+    let step = loadable_step(db, root_type().entity_name(), loadable.reference());
+    nested_record_plan(db, client, step.plan)
+        .clone_err()?
+        .steps
+        .clone()
+        .wrap_ok()
 }
 
 /// The selection set with each variable replaced by its received value.
@@ -265,32 +256,31 @@ fn compose_selection_set(
         selection_set
             .0
             .iter()
-            .map(|(alias, selection)| {
-                let item = match selection {
-                    ReaderSelectionItem::Field(field) => {
-                        ReaderSelectionItem::Field(compose_selection(received, field))
-                    }
-                    ReaderSelectionItem::Variant(variant) => {
-                        ReaderSelectionItem::Variant(ReaderVariant {
-                            entity: variant.entity,
-                            variant: variant.variant,
-                            selection_set: compose_fields(
-                                received,
-                                variant.selection_set.reference(),
-                            ),
-                        })
-                    }
-                    ReaderSelectionItem::SelectionSet(set) => {
-                        ReaderSelectionItem::SelectionSet(compose_selection_set(received, set))
-                    }
-                    ReaderSelectionItem::Loadable(loadable) => {
-                        ReaderSelectionItem::Loadable(compose_loadable(received, loadable))
-                    }
-                };
-                (alias.dereference(), item)
-            })
+            .map(|(alias, item)| (alias.dereference(), compose_item(received, item)))
             .collect(),
     )
+}
+
+fn compose_item(
+    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
+    item: &ReaderSelectionItem<VariableName>,
+) -> ReaderSelectionItem<PlanVariable, ()> {
+    match item {
+        ReaderSelectionItem::Field(field) => {
+            ReaderSelectionItem::Field(compose_selection(received, field))
+        }
+        ReaderSelectionItem::Variant(variant) => ReaderSelectionItem::Variant(ReaderVariant {
+            entity: variant.entity,
+            variant: variant.variant,
+            selection_set: compose_fields(received, variant.selection_set.reference()),
+        }),
+        ReaderSelectionItem::SelectionSet(set) => {
+            ReaderSelectionItem::SelectionSet(compose_selection_set(received, set))
+        }
+        ReaderSelectionItem::Loadable(loadable) => {
+            ReaderSelectionItem::Loadable(compose_loadable(received, loadable))
+        }
+    }
 }
 
 impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
@@ -452,7 +442,7 @@ fn compose_loadable(
         .map(|(name, value)| (name.dereference(), value))
         .collect::<BTreeMap<_, _>>();
     ReaderLoadable {
-        selection: compose_selection(inside.reference(), loadable.selection.reference()),
+        selection: compose_item(inside.reference(), loadable.selection.reference()).boxed(),
         parameters,
         parameter_types: (),
         captured: captured.into_iter().collect(),
@@ -661,8 +651,8 @@ fn loadable_step<TProfile: CompilationProfile>(
     loadable: &ReaderLoadable<PlanVariable, ()>,
 ) -> LoadableStep {
     let selection_set = ReaderSelectionSet(BTreeMap::from([(
-        "value".intern().to::<SelectionName>(),
-        ReaderSelectionItem::Field(loadable.selection.clone()),
+        loaded_alias(),
+        loadable.selection.as_ref().clone(),
     )]));
     LoadableStep {
         plan: RecordPlanKey {

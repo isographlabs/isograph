@@ -50,7 +50,7 @@ fn typescript_entity_type(
         Some(NativeType::Array) => imports.identifier(LocalName::Generated("ReadonlyArray"))?,
         None => match owner {
             TypeOwner::Entity(_) => imports.identifier(LocalName::Alias(entity.name()))?,
-            TypeOwner::Field(_) => imports.iso_type_alias(entity.name())?,
+            TypeOwner::Field(_) | TypeOwner::Loadable => imports.iso_type_alias(entity.name())?,
         },
     };
     let arguments = entity

@@ -12,10 +12,11 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
-    LoadableDeclarationPath, ParsedIsoLiteral, SelectionBodyParent, SelectionNameWrapperParent,
-    SelectionSetParent, SelectionSetPath, SelectionSlotPath, VariableDeclarationListParent,
-    VariableDeclarationPath, VariableNameWrapperParent, VariableNameWrapperPath,
-    VariantNameWrapperParent, identifier, items_that_parsed, resolve_offset,
+    LoadableDeclarationPath, ParsedIsoLiteral, SelectionBodyParent, SelectionItemParent,
+    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, SelectionSlotPath,
+    VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
+    VariableNameWrapperPath, VariantNameWrapperParent, identifier, items_that_parsed,
+    resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -254,12 +255,10 @@ fn checked_selection_parent<'a, TProfile: CompilationProfile>(
             SelectionParent::of_declaration(db, client, declaration.inner),
         ),
         SelectionSetParent::Selection(body) => return checked_body_parent(db, client, body),
-        SelectionSetParent::AliasedSelection(selection) => {
-            return checked_selection_parent(db, client, selection.parent.parent.reference());
-        }
+        SelectionSetParent::Item(parent) => return checked_item_parent(db, client, parent),
         SelectionSetParent::VariantSelection(variant) => {
             let (declaration, parent) =
-                checked_selection_parent(db, client, variant.parent.parent.parent.reference())?;
+                checked_item_parent(db, client, variant.parent.reference())?;
             let name = variant.inner.name.item.0;
             check_variant(db, client, parent.reference(), name)?;
             let payload = parent
@@ -272,6 +271,21 @@ fn checked_selection_parent<'a, TProfile: CompilationProfile>(
     (declaration, parent).wrap_ok()
 }
 
+fn checked_item_parent<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &SelectionItemParent<'a>,
+) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
+    match parent.enclosing_item() {
+        Ok(selection) => checked_selection_parent(db, client, selection.parent.parent.reference()),
+        Err(loadable) => (
+            SelectingDeclaration::Loadable(loadable),
+            SelectionParent::root(),
+        )
+            .wrap_ok(),
+    }
+}
+
 fn checked_body_parent<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -279,15 +293,7 @@ fn checked_body_parent<'a, TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
     let (declaration, parent) = match body {
         SelectionBodyParent::Field(field) => {
-            let (declaration, parent) = match field.parent.enclosing_item() {
-                Ok(selection) => {
-                    checked_selection_parent(db, client, selection.parent.parent.reference())?
-                }
-                Err(loadable) => (
-                    SelectingDeclaration::Loadable(loadable),
-                    SelectionParent::root(),
-                ),
-            };
+            let (declaration, parent) = checked_item_parent(db, client, field.parent.reference())?;
             let lookup = parent
                 .lookup(db, client, field.inner.name.item.0.unchecked_conversion())
                 .map_err(|_| LSPRuntimeError::ExpectedError)?;
@@ -466,9 +472,17 @@ fn share_scope(
 fn parameter_scope(parameter: &VariableDeclarationPath<'_>) -> Option<Span> {
     match parameter.parent.parent.parent.reference() {
         VariableDeclarationListParent::Loadable(LoadableDeclarationPath {
-            parent: LoadableDeclarationParent::Selection(selection),
+            parent: LoadableDeclarationParent::Selection(parent),
             ..
-        }) => selection.inner.item.location.wrap_some(),
+        }) => match parent {
+            SelectionItemParent::AliasedSelection(selection) => {
+                selection.inner.item.location.wrap_some()
+            }
+            SelectionItemParent::Loadable(outer) => {
+                let selection = outer.inner.selection.as_ref().ok()?;
+                selection.location.wrap_some()
+            }
+        },
         VariableDeclarationListParent::SelectableDeclaration(_)
         | VariableDeclarationListParent::Loadable(LoadableDeclarationPath {
             parent: LoadableDeclarationParent::Literal(_),
@@ -599,24 +613,20 @@ fn reference_node<TProfile: CompilationProfile>(
 }
 
 fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
-    match node {
+    let item = match node {
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
-            SelectionNameWrapperParent::Selection(field) => {
-                let selection = field.parent.enclosing_item().ok()?;
-                selection.parent.reference().wrap_some()
-            }
-            SelectionNameWrapperParent::AliasedSelection(_) => None,
+            SelectionNameWrapperParent::Selection(field) => field.parent.reference(),
+            SelectionNameWrapperParent::AliasedSelection(_) => return None,
         },
         Node::VariantNameWrapper(name) => match name.parent.reference() {
-            VariantNameWrapperParent::Selection(variant) => {
-                variant.parent.parent.reference().wrap_some()
-            }
+            VariantNameWrapperParent::Selection(variant) => variant.parent.reference(),
             VariantNameWrapperParent::Value(_)
             | VariantNameWrapperParent::MatchArm(_)
-            | VariantNameWrapperParent::Declaration(_) => None,
+            | VariantNameWrapperParent::Declaration(_) => return None,
         },
-        _ => None,
-    }
+        _ => return None,
+    };
+    item.enclosing_item().ok()?.parent.reference().wrap_some()
 }
 
 fn reference_parent<TProfile: CompilationProfile>(

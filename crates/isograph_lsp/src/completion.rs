@@ -101,11 +101,22 @@ fn completion_items<TProfile: CompilationProfile>(
         IsographResolutionNode::SelectionSet(SelectionSetPath {
             parent: SelectionSetParent::VariantSelection(variant),
             ..
-        }) if before.ends_with('}') => (variant.parent.parent.parent.reference(), None),
+        }) if before.ends_with('}') => (
+            variant
+                .parent
+                .enclosing_item()
+                .ok()?
+                .parent
+                .parent
+                .reference(),
+            None,
+        ),
         IsographResolutionNode::SelectionSet(SelectionSetPath {
-            parent: SelectionSetParent::AliasedSelection(selection),
+            parent: SelectionSetParent::Item(item),
             ..
-        }) if before.ends_with('}') => (selection.parent.parent.reference(), None),
+        }) if before.ends_with('}') => {
+            (item.enclosing_item().ok()?.parent.parent.reference(), None)
+        }
         IsographResolutionNode::SelectionSet(SelectionSetPath {
             parent: SelectionSetParent::SelectableDeclaration(_),
             ..
@@ -155,7 +166,12 @@ fn completion_items<TProfile: CompilationProfile>(
                     match_items(db, client, arm.parent.parent.reference(), before.len())
                 }
                 VariantNameWrapperParent::Selection(variant) => {
-                    let slot = variant.parent.parent.reference();
+                    let SelectionItemParent::AliasedSelection(selection) =
+                        variant.parent.reference()
+                    else {
+                        return None;
+                    };
+                    let slot = selection.parent.reference();
                     variant_items(
                         db,
                         client,
@@ -178,7 +194,11 @@ fn completion_items<TProfile: CompilationProfile>(
             {
                 return None;
             }
-            let slot = variant.parent.parent.reference();
+            let SelectionItemParent::AliasedSelection(selection) = variant.parent.reference()
+            else {
+                return None;
+            };
+            let slot = selection.parent.reference();
             return variant_items(
                 db,
                 client,
@@ -192,10 +212,15 @@ fn completion_items<TProfile: CompilationProfile>(
                 LoadableDeclarationParent::Literal(_) => {
                     return root_items(db, client).wrap_some();
                 }
-                LoadableDeclarationParent::Selection(selection) => (
-                    selection.parent.parent.reference(),
-                    selection.inner.wrap_some(),
-                ),
+                LoadableDeclarationParent::Selection(parent) => {
+                    let Ok(selection) = parent.enclosing_item() else {
+                        return root_items(db, client).wrap_some();
+                    };
+                    (
+                        selection.parent.parent.reference(),
+                        selection.inner.wrap_some(),
+                    )
+                }
             }
         }
         IsographResolutionNode::IsoLiteralSlot(literal) => {

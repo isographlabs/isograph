@@ -175,19 +175,33 @@ fn parsed_selection<'a>(
         let SelectionStep::Alias(alias) = step else {
             return None;
         };
-        selection_set = match selection_with_alias(selection_set, alias.dereference())? {
-            SelectionItem::Variant(variant) => {
-                variant.selection_set.as_ref().ok()?.item.reference()
-            }
-            SelectionItem::SelectionSet(set) => set,
-            item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
-                let field = item.selected_field()?;
-                let body = field.selection_set.as_ref()?.as_ref().ok()?;
-                fields_in_body(body.item.reference(), &mut parents)?
-            }
-        };
+        let item = selection_with_alias(selection_set, alias.dereference())?;
+        selection_set = fields_in_item(item, &mut parents)?;
     }
     selection_with_alias(selection_set, address.alias)?.selected_field()
+}
+
+fn fields_in_item<'a>(
+    item: &'a SelectionItem,
+    parents: &mut std::slice::Iter<'_, SelectionStep>,
+) -> Option<&'a SelectionSet> {
+    match item {
+        SelectionItem::Variant(variant) => variant
+            .selection_set
+            .as_ref()
+            .ok()?
+            .item
+            .reference()
+            .wrap_some(),
+        SelectionItem::SelectionSet(set) => set.wrap_some(),
+        SelectionItem::Loadable(loadable) => {
+            fields_in_item(loadable.selection.as_ref().ok()?.item.reference(), parents)
+        }
+        SelectionItem::Field(field) => {
+            let body = field.selection_set.as_ref()?.as_ref().ok()?;
+            fields_in_body(body.item.reference(), parents)
+        }
+    }
 }
 
 fn fields_in_body<'a>(

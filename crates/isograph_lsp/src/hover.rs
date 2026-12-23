@@ -128,7 +128,8 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
                 VariantNameWrapperParent::Selection(selection) => {
-                    let entity = entity_of_selection_set(db, client, selection.parent.parent.parent.reference())?;
+                    let (_, parent) = item_context(db, client, selection.parent.reference()).ok()?;
+                    let entity = parent.entity_name()?;
                     variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
             };

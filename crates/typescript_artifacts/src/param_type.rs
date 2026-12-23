@@ -112,7 +112,7 @@ fn object_type<TProfile: CompilationProfile>(
 }
 
 /// The type of the value that a selection reads.
-fn item_type<TProfile: CompilationProfile>(
+pub(crate) fn item_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: TypeOwner,
@@ -177,7 +177,7 @@ fn nested_type<TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn selected_type<TProfile: CompilationProfile>(
+fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: TypeOwner,

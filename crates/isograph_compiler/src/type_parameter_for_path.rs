@@ -109,9 +109,8 @@ fn parameter_in<'a>(
                 VariableDeclarationListParent::Loadable(loadable) => {
                     match loadable.parent.reference() {
                         LoadableDeclarationParent::Literal(_) => None,
-                        LoadableDeclarationParent::Selection(selection) => {
-                            enclosing_field(selection.parent.parent.parent.reference(), &mut |_| {})
-                                .type_parameter(name)
+                        LoadableDeclarationParent::Selection(parent) => {
+                            field_of_item(parent, &mut |_| {}).type_parameter(name)
                         }
                     }
                 }
@@ -192,9 +191,9 @@ fn field_of_item<'a>(
         }
         SelectionItemParent::Loadable(loadable) => match loadable.parent.reference() {
             LoadableDeclarationParent::Literal(_) => SelectingDeclaration::Loadable(loadable.inner),
-            LoadableDeclarationParent::Selection(selection) => {
+            LoadableDeclarationParent::Selection(parent) => {
                 visit_loadable(loadable.inner);
-                enclosing_field(selection.parent.parent.parent.reference(), visit_loadable)
+                field_of_item(parent, visit_loadable)
             }
         },
     }
@@ -209,13 +208,10 @@ fn enclosing_field<'a>(
             SelectingDeclaration::Selectable(field.inner)
         }
         SelectionSetParent::Selection(parent) => field_of_body(parent, visit_loadable),
-        SelectionSetParent::VariantSelection(parent) => enclosing_field(
-            parent.parent.parent.parent.parent.reference(),
-            visit_loadable,
-        ),
-        SelectionSetParent::AliasedSelection(selection) => {
-            enclosing_field(selection.parent.parent.parent.reference(), visit_loadable)
+        SelectionSetParent::VariantSelection(variant) => {
+            field_of_item(variant.parent.reference(), visit_loadable)
         }
+        SelectionSetParent::Item(parent) => field_of_item(parent, visit_loadable),
     }
 }
 
@@ -258,11 +254,9 @@ fn field_of_arguments<'a>(
                 IsographFieldDirectiveListParent::SelectableDeclaration(field) => {
                     SelectingDeclaration::Selectable(field.inner).wrap_some()
                 }
-                IsographFieldDirectiveListParent::VariantSelection(selection) => enclosing_field(
-                    selection.parent.parent.parent.parent.reference(),
-                    visit_loadable,
-                )
-                .wrap_some(),
+                IsographFieldDirectiveListParent::VariantSelection(selection) => {
+                    field_of_item(selection.parent.reference(), visit_loadable).wrap_some()
+                }
                 IsographFieldDirectiveListParent::Selection(selection) => {
                     field_of_item(selection.parent.reference(), visit_loadable).wrap_some()
                 }

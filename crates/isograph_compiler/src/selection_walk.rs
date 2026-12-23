@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use common_lang_types::{EntityName, VariantName};
 use isograph_parser::{
-    ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, ParsedIsoLiteral,
-    SelectionBodyParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
+    ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, LoadableDeclarationParent,
+    ParsedIsoLiteral, SelectionBodyParent, SelectionItemParent, SelectionSetParent,
+    SelectionSetPath, VariantNameWrapperParent,
 };
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
@@ -27,8 +28,15 @@ fn body_span(parent: &SelectionBodyParent<'_>) -> Option<Span> {
     body.as_ref().ok().map(|body| body.location)
 }
 
-// Only brace-delimited groups index the map. Each consumes a distinct
-// opening brace, even if the closing brace is missing.
+fn item_span(parent: &SelectionItemParent<'_>) -> Option<Span> {
+    match parent.enclosing_item() {
+        Ok(selection) => set_span(selection.parent.parent.reference()),
+        Err(loadable) => loadable.selection.as_ref().ok()?.location.wrap_some(),
+    }
+}
+
+// Brace-delimited groups and the selection of a top-level `loadable` index the
+// map. Each starts at a distinct token, even if the closing brace is missing.
 fn set_span(set: &SelectionSetPath<'_>) -> Option<Span> {
     let group = match set.parent.reference() {
         SelectionSetParent::SelectableDeclaration(field) => field.inner.selection_set.as_ref()?,
@@ -36,10 +44,7 @@ fn set_span(set: &SelectionSetPath<'_>) -> Option<Span> {
         SelectionSetParent::VariantSelection(variant) => {
             variant.inner.selection_set.as_ref().ok()?
         }
-        // The set selects from the record of its enclosing set.
-        SelectionSetParent::AliasedSelection(selection) => {
-            return set_span(selection.parent.parent.reference());
-        }
+        SelectionSetParent::Item(parent) => return item_span(parent),
     };
     group.location.wrap_some()
 }
@@ -73,7 +78,7 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
     path: &'a WithSpan<Node<'a>>,
     parents: &mut HashMap<Span, SelectionParent>,
 ) -> Option<WithSpan<ResolvedPath<'a>>> {
-    let parent_of = |set: &SelectionSetPath<'_>| parents.get(set_span(set)?.reference());
+    let parent_of = |item: &SelectionItemParent<'_>| parents.get(item_span(item)?.reference());
     let node = path.item.reference();
     match node {
         Node::SelectableDeclaration(field) => {
@@ -84,15 +89,15 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 );
             }
         }
+        Node::LoadableDeclaration(loadable) => {
+            if let LoadableDeclarationParent::Literal(_) = loadable.parent
+                && let Ok(selection) = loadable.inner.selection.as_ref()
+            {
+                parents.insert(selection.location, SelectionParent::root());
+            }
+        }
         Node::Selection(selection) => {
-            let root;
-            let parent = match selection.parent.enclosing_item() {
-                Ok(selection) => parent_of(selection.parent.parent.reference())?,
-                Err(_) => {
-                    root = SelectionParent::root();
-                    root.reference()
-                }
-            };
+            let parent = parent_of(selection.parent.reference())?;
             let name = selection.inner.name;
             let lookup = parent
                 .lookup(db, client, name.item.0.unchecked_conversion())
@@ -109,7 +114,7 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 .wrap_some();
         }
         Node::VariantSelection(variant) => {
-            let parent = parent_of(variant.parent.parent.parent.reference())?;
+            let parent = parent_of(variant.parent.reference())?;
             let entity = parent.entity_name()?;
             let name = variant.inner.name;
             if let Ok(set) = variant.inner.selection_set.as_ref()

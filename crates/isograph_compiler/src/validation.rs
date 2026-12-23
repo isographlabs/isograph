@@ -410,7 +410,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         .selection
         .as_ref()
         .ok()
-        .and_then(|selection| selection.item.directive_set.as_ref());
+        .and_then(|selection| selection.item.directive_set());
     problems.extend(
         directive_set_error::<EmptyDirectiveSet>(DirectiveTarget::Loadable, directives)
             .map(|error| site.diagnostic(error)),
@@ -449,7 +449,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
         return;
     };
     let variables = loadable_variables(db, client, scope, loadable);
-    validate_selection(
+    validate_item(
         db,
         client,
         Scope {

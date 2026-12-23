@@ -1,6 +1,8 @@
 use super::{FIXTURE, db_with, db_with_fixture, fixture_errors};
 use crate::test_profile::CLIENT;
-use crate::{DuplicateDefinitionError, ValidationError, anonymous_field, loadable_text};
+use crate::{
+    DuplicateDefinitionError, ReaderSelectionItem, ValidationError, anonymous_field, loadable_text,
+};
 use iso_types::{CommonRecord, IsoType};
 use prelude::Postfix;
 
@@ -281,9 +283,11 @@ fn loadable_type_arguments_put_the_inferred_types_first() {
     let field = anonymous_field(db.reference(), CLIENT, loadable_text(literal))
         .as_ref()
         .expect("the loadable supplies both type arguments");
+    let ReaderSelectionItem::Field(selection) = field.selection.as_ref() else {
+        panic!("the fixture selects a field")
+    };
     assert!(
-        field
-            .selection
+        selection
             .type_arguments
             .iter()
             .map(IsoType::to_string)

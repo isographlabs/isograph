@@ -82,7 +82,8 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                     )?
                 }
                 VariantNameWrapperParent::Selection(variant) => {
-                    entity_of_selection_set(db, client, variant.parent.parent.parent.reference())?
+                    let (_, parent) = item_context(db, client, variant.parent.reference()).ok()?;
+                    parent.entity_name()?
                 }
             };
             NavigationTarget::variant(entity, path.inner.0).wrap_some()

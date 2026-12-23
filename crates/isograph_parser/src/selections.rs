@@ -1,3 +1,5 @@
+use std::ops::Deref;
+
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
@@ -29,6 +31,7 @@ pub struct AliasedSelection {
     #[parent_variant(AliasedSelection)]
     pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
     #[resolve_field]
+    #[parent_variant(AliasedSelection, recursive)]
     pub item: WithSpan<SelectionItem>,
 }
 
@@ -40,12 +43,12 @@ impl AliasedSelection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum SelectionItem {
-    Field(#[parent_variant(AliasedSelection)] Selection),
+    Field(Selection),
     Variant(VariantSelection),
-    /// Its selections belong to the record of the enclosing selection set.
-    SelectionSet(#[parent_variant(AliasedSelection)] SelectionSet),
+    /// Its selections read the record that the item reads.
+    SelectionSet(#[parent_variant(Item)] SelectionSet),
     Loadable(#[parent_variant(Selection)] LoadableDeclaration),
 }
 
@@ -53,7 +56,8 @@ impl SelectionItem {
     /// The name of the value when the selection has no alias.
     pub fn default_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
         match self {
-            Self::Field(_) | Self::Loadable(_) => self.selected_field().map(|field| field.name),
+            Self::Field(field) => field.name.wrap_some(),
+            Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.default_name(),
             Self::Variant(variant) => variant
                 .name
                 .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
@@ -64,7 +68,8 @@ impl SelectionItem {
 
     pub fn directive_set(&self) -> Option<&WithSpan<IsographFieldDirectiveList>> {
         match self {
-            Self::Field(_) | Self::Loadable(_) => self.selected_field()?.directive_set.as_ref(),
+            Self::Field(field) => field.directive_set.as_ref(),
+            Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.directive_set(),
             Self::Variant(variant) => variant.directive_set.as_ref(),
             Self::SelectionSet(_) => None,
         }
@@ -74,10 +79,7 @@ impl SelectionItem {
     pub fn selected_field(&self) -> Option<&Selection> {
         match self {
             Self::Field(field) => field.wrap_some(),
-            Self::Loadable(loadable) => {
-                let selection = loadable.selection.as_ref().ok()?;
-                selection.item.reference().wrap_some()
-            }
+            Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.selected_field(),
             Self::Variant(_) | Self::SelectionSet(_) => None,
         }
     }
@@ -151,7 +153,7 @@ pub type MatchArmPath<'a> = PositionResolutionPath<&'a MatchArm, MatchArmSlotPat
 pub type WildcardPath<'a> = PositionResolutionPath<&'a Wildcard, MatchArmPath<'a>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariantSelection {
     #[resolve_field]
     #[parent_variant(Selection)]
@@ -173,7 +175,8 @@ pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
     Selection(SelectionBodyParent<'a>),
     VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
-    AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
+    /// The set is itself the selection in this place.
+    Item(SelectionItemParent<'a>),
 }
 
 #[derive(Debug)]
@@ -193,9 +196,9 @@ pub type AliasedSelectionPath<'a> =
 /// The place where a selection stands, which decides the record it reads.
 #[derive(Debug)]
 pub enum SelectionItemParent<'a> {
-    AliasedSelection(AliasedSelectionPath<'a>),
+    AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
     /// The record is the one of the `loadable`.
-    Loadable(LoadableDeclarationPath<'a>),
+    Loadable(PathLink<'a, LoadableDeclarationPath<'a>>),
 }
 
 impl<'a> SelectionItemParent<'a> {
@@ -203,9 +206,9 @@ impl<'a> SelectionItemParent<'a> {
     /// `loadable` of a literal, which is in no selection set.
     pub fn enclosing_item(&self) -> Result<&AliasedSelectionPath<'a>, &'a LoadableDeclaration> {
         match self {
-            Self::AliasedSelection(selection) => selection.wrap_ok(),
+            Self::AliasedSelection(selection) => selection.deref().wrap_ok(),
             Self::Loadable(loadable) => match loadable.parent.reference() {
-                LoadableDeclarationParent::Selection(selection) => selection.wrap_ok(),
+                LoadableDeclarationParent::Selection(parent) => parent.enclosing_item(),
                 LoadableDeclarationParent::Literal(_) => loadable.inner.wrap_err(),
             },
         }
@@ -215,7 +218,7 @@ impl<'a> SelectionItemParent<'a> {
 pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, SelectionItemParent<'a>>;
 
 pub type VariantSelectionPath<'a> =
-    PositionResolutionPath<&'a VariantSelection, AliasedSelectionPath<'a>>;
+    PositionResolutionPath<&'a VariantSelection, SelectionItemParent<'a>>;
 
 pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;

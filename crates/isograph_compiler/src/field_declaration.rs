@@ -12,6 +12,7 @@ use common_lang_types::{
 };
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
+use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, ParseError, SelectableDeclaration, Selection, SelectionBody,
@@ -183,7 +184,7 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
     /// The variables of the enclosing field that `selection` uses, each once,
     /// in the order of first use.
     pub captured: Vec<TVariable>,
-    pub selection: ReaderSelection<TVariable, TTypeArguments>,
+    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -927,6 +928,11 @@ fn reader_body<TProfile: CompilationProfile>(
     ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
 }
 
+/// The alias of what a `loadable` loads, as the only item of a set.
+pub(crate) fn loaded_alias() -> SelectionName {
+    "value".intern().to()
+}
+
 /// `Err` when a parameter or the selection has an error.
 pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -949,44 +955,37 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         .into_iter()
         .map(|parameter| parameter.type_.map_err(|_| unchecked()))
         .collect::<DiagnosticResult<_>>()?;
-    let selection = reader_selection(
+    let selection = reader_item(
         db,
         client,
         Scope {
             variables: variables.as_slice().wrap_some(),
             ..scope
         },
-        parent.type_,
+        parent,
         selection.item.reference(),
     )?;
     let mut captured = IndexSet::new();
-    let mut capture = |argument: &ArgumentValue<_>, parameters: &[VariableName]| {
-        for_each_variable(argument, &mut Vec::new(), &mut |name: &VariableName, _| {
-            if !parameters.contains(name) {
-                captured.insert(name.dereference());
-            }
-        });
-    };
-    selection
-        .arguments
-        .iter()
-        .for_each(|argument| capture(argument, parameters.as_slice()));
-    if let Some(Ok(body)) = selection.selection_set.as_ref() {
-        for_each_selection_in_body(
-            body,
-            &mut Vec::new(),
-            &mut parameters.clone(),
-            &mut |selection, _, _, parameters| {
-                let arguments = selection.arguments.iter();
-                arguments.for_each(|argument| capture(argument, parameters));
-            },
-        );
-    }
+    for_each_selection_in_item(
+        selection.reference(),
+        loaded_alias(),
+        &mut Vec::new(),
+        &mut parameters.clone(),
+        &mut |selection, _, _, parameters| {
+            selection.arguments.iter().for_each(|argument| {
+                for_each_variable(argument, &mut Vec::new(), &mut |name, _| {
+                    if !parameters.contains(name) {
+                        captured.insert(name.dereference());
+                    }
+                });
+            });
+        },
+    );
     ReaderLoadable {
         parameters,
         parameter_types,
         captured: captured.into_iter().collect(),
-        selection,
+        selection: selection.boxed(),
     }
     .wrap_ok()
 }
@@ -1039,37 +1038,50 @@ pub(crate) fn for_each_selection<'a>(
     ),
 ) {
     selection_set.0.iter().for_each(|(alias, item)| {
-        let step = SelectionStep::Alias(alias.dereference());
-        let (selection, own_parameters) = match item {
-            ReaderSelectionItem::SelectionSet(set)
-            | ReaderSelectionItem::Variant(ReaderVariant {
-                selection_set:
-                    NestedFields {
-                        selections: set, ..
-                    },
-                ..
-            }) => {
-                parents.push(step);
-                for_each_selection(set, parents, parameters, visit);
-                parents.pop();
-                return;
-            }
-            ReaderSelectionItem::Field(selection) => (selection, [].as_slice()),
-            ReaderSelectionItem::Loadable(loadable) => (
-                loadable.selection.reference(),
-                loadable.parameters.as_slice(),
-            ),
-        };
-        let enclosing = parameters.len();
-        parameters.extend_from_slice(own_parameters);
-        visit(selection, alias.dereference(), parents, parameters);
-        if let Some(Ok(body)) = selection.selection_set.as_ref() {
-            parents.push(step);
-            for_each_selection_in_body(body, parents, parameters, visit);
+        for_each_selection_in_item(item, alias.dereference(), parents, parameters, visit);
+    });
+}
+
+fn for_each_selection_in_item<'a>(
+    item: &'a ReaderSelectionItem<VariableName>,
+    alias: SelectionName,
+    parents: &mut Vec<SelectionStep>,
+    parameters: &mut Vec<VariableName>,
+    visit: &mut impl FnMut(
+        &'a ReaderSelection<VariableName>,
+        SelectionName,
+        &[SelectionStep],
+        &[VariableName],
+    ),
+) {
+    match item {
+        ReaderSelectionItem::SelectionSet(set)
+        | ReaderSelectionItem::Variant(ReaderVariant {
+            selection_set: NestedFields {
+                selections: set, ..
+            },
+            ..
+        }) => {
+            parents.push(SelectionStep::Alias(alias));
+            for_each_selection(set, parents, parameters, visit);
             parents.pop();
         }
-        parameters.truncate(enclosing);
-    });
+        ReaderSelectionItem::Loadable(loadable) => {
+            let enclosing = parameters.len();
+            parameters.extend_from_slice(loadable.parameters.as_slice());
+            let item = loadable.selection.reference();
+            for_each_selection_in_item(item, alias, parents, parameters, visit);
+            parameters.truncate(enclosing);
+        }
+        ReaderSelectionItem::Field(selection) => {
+            visit(selection, alias, parents, parameters);
+            if let Some(Ok(body)) = selection.selection_set.as_ref() {
+                parents.push(SelectionStep::Alias(alias));
+                for_each_selection_in_body(body, parents, parameters, visit);
+                parents.pop();
+            }
+        }
+    }
 }
 
 fn for_each_selection_in_body<'a>(
@@ -1097,7 +1109,7 @@ fn for_each_selection_in_body<'a>(
     }
 }
 
-pub(crate) fn reader_selection<TProfile: CompilationProfile>(
+fn reader_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
@@ -1353,17 +1365,19 @@ mod tests {
             .expect("the fixture's field has a selection set")
             .0
             .iter()
-            .map(|(alias, selection)| match selection {
-                ReaderSelectionItem::Field(field) => {
-                    (alias.lookup(), field.name.selectable.lookup())
-                }
-                ReaderSelectionItem::Variant(variant) => (alias.lookup(), variant.variant.lookup()),
-                ReaderSelectionItem::SelectionSet(_) => (alias.lookup(), alias.lookup()),
-                ReaderSelectionItem::Loadable(loadable) => {
-                    (alias.lookup(), loadable.selection.name.selectable.lookup())
-                }
-            })
+            .map(|(alias, item)| (alias.lookup(), name_of(alias.lookup(), item)))
             .collect::<Vec<_>>()
+    }
+
+    fn name_of(alias: &'static str, item: &ReaderSelectionItem<VariableName>) -> &'static str {
+        match item {
+            ReaderSelectionItem::Field(field) => field.name.selectable.lookup(),
+            ReaderSelectionItem::Variant(variant) => variant.variant.lookup(),
+            ReaderSelectionItem::SelectionSet(_) => alias,
+            ReaderSelectionItem::Loadable(loadable) => {
+                name_of(alias, loadable.selection.reference())
+            }
+        }
     }
 
     #[test]

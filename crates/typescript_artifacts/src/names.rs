@@ -231,40 +231,38 @@ fn push_selection_set_text(
     selection_set: &ReaderSelectionSet<PlanVariable, ()>,
 ) {
     text.push('{');
-    push_separated(
-        text,
-        selection_set.0.iter(),
-        |text, (alias, item)| match item {
-            ReaderSelectionItem::Variant(variant) => {
-                text.push_str(alias.lookup());
-                text.push_str(":as ");
-                text.push_str(variant_tag(variant.entity, variant.variant).as_str());
-                push_field_set_text(text, variant.selection_set.reference());
-            }
-            ReaderSelectionItem::SelectionSet(set) => {
+    push_separated(text, selection_set.0.iter(), |text, (alias, item)| {
+        match item {
+            ReaderSelectionItem::Field(selection)
+                if alias.lookup() == selection.name.selectable.lookup() => {}
+            _ => {
                 text.push_str(alias.lookup());
                 text.push(':');
-                push_selection_set_text(text, set);
             }
-            ReaderSelectionItem::Loadable(loadable) => {
-                text.push_str(alias.lookup());
-                text.push_str(":loadable ");
-                text.push_str(loadable.parameters.len().to_string().as_str());
-                text.push('(');
-                push_separated(text, loadable.captured.iter().copied(), push_variable_text);
-                text.push_str(") ");
-                push_selection_text(text, loadable.selection.reference());
-            }
-            ReaderSelectionItem::Field(selection) => {
-                if alias.lookup() != selection.name.selectable.lookup() {
-                    text.push_str(alias.lookup());
-                    text.push(':');
-                }
-                push_selection_text(text, selection);
-            }
-        },
-    );
+        }
+        push_item_text(text, item);
+    });
     text.push('}');
+}
+
+fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()>) {
+    match item {
+        ReaderSelectionItem::Variant(variant) => {
+            text.push_str("as ");
+            text.push_str(variant_tag(variant.entity, variant.variant).as_str());
+            push_field_set_text(text, variant.selection_set.reference());
+        }
+        ReaderSelectionItem::SelectionSet(set) => push_selection_set_text(text, set),
+        ReaderSelectionItem::Loadable(loadable) => {
+            text.push_str("loadable ");
+            text.push_str(loadable.parameters.len().to_string().as_str());
+            text.push('(');
+            push_separated(text, loadable.captured.iter().copied(), push_variable_text);
+            text.push_str(") ");
+            push_item_text(text, loadable.selection.reference());
+        }
+        ReaderSelectionItem::Field(selection) => push_selection_text(text, selection),
+    }
 }
 
 fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
