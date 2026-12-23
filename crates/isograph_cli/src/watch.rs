@@ -2,11 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use globset::Glob;
-use isograph_compiler::{
-    CompilationProfile, FileMembership, HostLanguage, IncludeFile, IsoSourceKind,
-};
-use isograph_config::ISOGRAPH_FOLDER;
+use isograph_compiler::{CompilationProfile, IncludeFile, ProjectGlobs};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
@@ -33,13 +29,6 @@ pub enum WatchError {
     Watch(WatchRoot),
     #[error("could not start the notify watcher: {0}")]
     Notify(notify::Error),
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("invalid source_files glob {glob}: {source}")]
-pub struct InvalidGlob {
-    pub glob: String,
-    pub source: globset::Error,
 }
 
 #[derive(Debug)]
@@ -159,116 +148,6 @@ pub fn apply<TProfile: CompilationProfile>(
     }
     if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
         let _ = event_tx.send(scan.to());
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct ProjectGlobs {
-    source_files: Globs,
-    /// This is `<output_directory>/__isograph`, or `__isograph` when the config
-    /// has no `output_directory`.
-    artifact_folder: PathBuf,
-}
-
-impl ProjectGlobs {
-    pub(crate) fn parse(
-        source_files: &[String],
-        output_directory: Option<&Path>,
-    ) -> Result<Self, InvalidGlob> {
-        ProjectGlobs {
-            source_files: Globs::parse(source_files)?,
-            artifact_folder: output_directory
-                .unwrap_or(Path::new(""))
-                .join(ISOGRAPH_FOLDER),
-        }
-        .wrap_ok()
-    }
-
-    /// The folder is relative to the config's directory.
-    pub(crate) fn artifact_folder(&self) -> &Path {
-        self.artifact_folder.as_path()
-    }
-
-    fn is_in_artifact_folder(&self, path: &Path, config_directory: &Path) -> bool {
-        path.starts_with(config_directory.join(self.artifact_folder.reference()))
-    }
-
-    pub(crate) fn should_include_source_file<TProfile: CompilationProfile>(
-        &self,
-        relative: &Path,
-    ) -> IncludeFile {
-        let artifacts = self.artifact_folder();
-        if relative.starts_with(artifacts.strip_prefix(".").unwrap_or(artifacts))
-            || !self.source_files.contains(relative)
-        {
-            return IncludeFile::Skip;
-        }
-        match IsoSourceKind::of_path(relative) {
-            IsoSourceKind::Standalone => IncludeFile::Include,
-            IsoSourceKind::Embedded => TProfile::HostLanguage::should_include_source_file(relative),
-        }
-    }
-
-    pub(crate) fn membership<TProfile: CompilationProfile>(
-        &self,
-        relative: &Path,
-    ) -> FileMembership {
-        FileMembership {
-            source_file: self.should_include_source_file::<TProfile>(relative),
-        }
-    }
-}
-
-/// A list of include globs and `!` exclude globs, in which the last pattern
-/// that matches a path decides.
-#[derive(Clone)]
-pub(crate) struct Globs {
-    patterns: Vec<GlobPattern>,
-}
-
-#[derive(Clone)]
-struct GlobPattern {
-    exclude: ExcludeGlob,
-    matcher: globset::GlobMatcher,
-}
-
-#[derive(Clone, Copy)]
-enum ExcludeGlob {
-    Include,
-    Exclude,
-}
-
-impl Globs {
-    pub(crate) fn parse(globs: &[String]) -> Result<Self, InvalidGlob> {
-        let patterns = globs
-            .iter()
-            .map(|raw| {
-                let (exclude, glob_str) = match raw.strip_prefix('!') {
-                    Some(rest) => (ExcludeGlob::Exclude, rest),
-                    None => (ExcludeGlob::Include, raw.as_str()),
-                };
-                let matcher = Glob::new(glob_str)
-                    .map_err(|source| InvalidGlob {
-                        glob: raw.clone(),
-                        source,
-                    })?
-                    .compile_matcher();
-                GlobPattern { exclude, matcher }.wrap_ok()
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Globs { patterns }.wrap_ok()
-    }
-
-    pub(crate) fn contains(&self, relative: &Path) -> bool {
-        let last_match = self
-            .patterns
-            .iter()
-            .rev()
-            .find(|pattern| pattern.matcher.is_match(relative));
-        match last_match.map(|pattern| pattern.exclude.reference()) {
-            Some(ExcludeGlob::Include) => true,
-            Some(ExcludeGlob::Exclude) | None => false,
-        }
     }
 }
 
@@ -515,7 +394,9 @@ mod tests {
     use std::time::Instant;
 
     use intern::string_key::Intern;
-    use isograph_compiler::{CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction};
+    use isograph_compiler::{
+        CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, ProjectGlobs,
+    };
     use isograph_config::ISOGRAPH_FOLDER;
     use notify::{
         Event, EventKind,
@@ -526,7 +407,7 @@ mod tests {
     use thiserror::Error;
     use tokio::sync::mpsc::unbounded_channel;
 
-    use super::{Globs, ProjectGlobs, SourceFileEvent, apply, categorize_and_filter_events, start};
+    use super::{SourceFileEvent, apply, categorize_and_filter_events, start};
     use crate::event::IsographEvent;
     use crate::state::{IsographState, handle};
 
@@ -687,24 +568,6 @@ mod tests {
             assert!(self.event_rx.is_empty(), "a batch posts at most one event");
             event
         }
-    }
-
-    #[test]
-    fn globs_last_match_wins_and_empty_contains_nothing() {
-        let ts = Globs::parse(&["src/**/*.ts".to_owned()]).expect("valid glob");
-        assert!(ts.contains(Path::new("src/a.ts")));
-        assert!(!ts.contains(Path::new("src/a.tsx")));
-        assert!(!ts.contains(Path::new("lib/a.ts")));
-        let with_exclude =
-            Globs::parse(&["src/**/*.ts".to_owned(), "!src/**/*.test.ts".to_owned()])
-                .expect("valid glob");
-        assert!(with_exclude.contains(Path::new("src/a.ts")));
-        assert!(!with_exclude.contains(Path::new("src/a.test.ts")));
-        let empty = Globs::parse(&[]).expect("empty is valid");
-        assert!(!empty.contains(Path::new("src/a.ts")));
-        let inn = Globs::parse(&["src/**/*.in".to_owned()]).expect("valid glob");
-        assert!(inn.contains(Path::new("src/a.in")));
-        assert!(!inn.contains(Path::new("src")));
     }
 
     #[test]

@@ -13,6 +13,7 @@ mod iso_literals;
 #[cfg(test)]
 mod iso_type_tests;
 mod plan_error;
+mod project_globs;
 mod resolve_selection;
 mod schema;
 mod selectable_for_path;
@@ -71,6 +72,7 @@ pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, SelectionStep, ValueStep, WithAddress, plan_errors_in_file,
 };
+pub use project_globs::{InvalidGlob, ProjectGlobs};
 use resolve_selection::fields_named;
 pub use resolve_selection::{
     LoadableKey, ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,

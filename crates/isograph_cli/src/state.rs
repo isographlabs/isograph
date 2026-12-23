@@ -8,7 +8,9 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, CompilerConfig, DiskFile};
+use isograph_compiler::{
+    ArtifactPath, ClientId, CompilationProfile, CompilerConfig, DiskFile, InvalidGlob, ProjectGlobs,
+};
 use isograph_config::IsographProjectConfig;
 use pico::Database;
 use prelude::Postfix;
@@ -19,7 +21,6 @@ use crate::event::{
     Presence,
 };
 use crate::timer::TimerPayload;
-use crate::watch::ProjectGlobs;
 
 pub use isograph_compiler::IsographDb;
 
@@ -48,7 +49,7 @@ pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ProjectConfigError {
     #[error("{0}")]
-    SourceFilesGlob(#[from] crate::watch::InvalidGlob),
+    SourceFilesGlob(#[from] InvalidGlob),
     #[error("the artifact folder's path is not UTF-8")]
     ArtifactFolderNotUtf8,
     #[error("the config directory is not UTF-8")]

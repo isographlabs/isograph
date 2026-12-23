@@ -6,8 +6,8 @@ use std::process::ExitCode;
 
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
-    standalone_declaration_error,
+    CompilationProfile, FileSpan, HostLanguage, InvalidGlob, IsoLiteralStartIndex, IsoSourceKind,
+    LiteralSpan, ProjectGlobs, standalone_declaration_error,
 };
 use isograph_lsp::LineIndex;
 use isograph_parser::{
@@ -18,7 +18,7 @@ use prelude::Postfix;
 
 use crate::ConfigFlag;
 use crate::discover::{self, DiscoverError};
-use crate::watch::{self, InvalidGlob, ProjectGlobs};
+use crate::watch;
 
 #[derive(clap::Args)]
 pub(crate) struct FormatArgs {

@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use freddie_timer::TimerEffect;
-use isograph_compiler::CompilationProfile;
+use isograph_compiler::{CompilationProfile, ProjectGlobs};
 use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -14,7 +14,7 @@ use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
-use crate::watch::{ProjectGlobs, SourceFileEvent};
+use crate::watch::SourceFileEvent;
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: PathBuf,

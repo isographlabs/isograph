@@ -8,6 +8,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage, IsoSourceKind, IsographDb,
+    ProjectGlobs,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
@@ -16,7 +17,6 @@ use tracing::warn;
 
 use crate::effect::{IsographEffect, no_effects};
 use crate::state::IsographState;
-use crate::watch::ProjectGlobs;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum UriPathError {
