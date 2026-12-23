@@ -49,7 +49,9 @@ export function useConnectionSpecPagination<TEdge, TCursor>(
     return {
       results,
       latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => {
-        const { hasNextPage, endCursor } = (value ?? firstPage).pageInfo;
+        const { hasNextPage, endCursor }: PageInfo<TCursor> = (
+          value ?? firstPage
+        ).pageInfo;
         return {
           fetchMore: hasNextPage
             ? (count) => fetchMore(count, endCursor)
