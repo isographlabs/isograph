@@ -67,19 +67,19 @@ fn format_project<TProfile: CompilationProfile>(
             let source = file.and_then(|path| {
                 watch::read_source_file::<TProfile>(directory, globs.reference(), path.reference())
             });
-            let (path, contents) = match source {
+            let watch::SourceFile {
+                path,
+                relative,
+                text: contents,
+            } = match source {
                 Ok(Some(file)) => file,
                 Ok(None) => return,
                 Err(error) => return report(error.to_string()),
             };
-            let is_in_project =
-                watch::relative_path(directory, path.reference()).is_some_and(|relative| {
-                    matches!(
-                        relative.as_ref().components().next(),
-                        Some(Component::Normal(_))
-                    )
-                });
-            if !is_in_project {
+            if !matches!(
+                relative.as_ref().components().next(),
+                Some(Component::Normal(_))
+            ) {
                 return report(format!("{} is outside the project", path.display()));
             }
             let Ok(Some(formatted)) =

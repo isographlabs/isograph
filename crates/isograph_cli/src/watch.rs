@@ -115,11 +115,10 @@ fn scan_project<TProfile: CompilationProfile>(
     config_path: &Path,
     globs: &ProjectGlobs,
 ) -> DiskScanEvent {
-    let config_directory = config_directory(config_path).to_owned();
     let scan = scan::<TProfile>(
         config_path,
         globs,
-        BTreeMap::from([(config_directory, SourceFileEvent::Rescan)]),
+        BTreeMap::from([(PathBuf::new(), SourceFileEvent::Rescan)]),
     );
     info!(n = scan.files.len(), "scan finished");
     scan
@@ -131,7 +130,8 @@ fn config_directory(config_path: &Path) -> &Path {
         .expect("a config file path has a parent directory")
 }
 
-/// Reads what changed at the paths of `changes`.
+/// Reads what changed at the paths of `changes`, which are relative to the
+/// config directory.
 pub(crate) fn scan<TProfile: CompilationProfile>(
     config_path: &Path,
     globs: &ProjectGlobs,
@@ -167,7 +167,7 @@ pub(crate) fn categorize_and_filter_events(
 ) -> Option<BTreeMap<PathBuf, SourceFileEvent>> {
     let directory = config_path.parent()?;
     if events.iter().any(|event| event.need_rescan()) {
-        return BTreeMap::from([(directory.to_owned(), SourceFileEvent::Rescan)]).wrap_some();
+        return BTreeMap::from([(PathBuf::new(), SourceFileEvent::Rescan)]).wrap_some();
     }
     let mut changes = BTreeMap::new();
     for event in events {
@@ -191,14 +191,14 @@ pub(crate) fn categorize_and_filter_events(
                 | EventKind::Create(_)
                 | EventKind::Remove(_)
                 | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => {
-                    changes.insert(path.clone(), SourceFileEvent::Rescan);
+                    changes.insert(relative.to_owned(), SourceFileEvent::Rescan);
                 }
                 EventKind::Modify(ModifyKind::Data(_)) => {
                     if !globs.source_files.contains(relative) {
                         continue;
                     }
                     changes
-                        .entry(path.clone())
+                        .entry(relative.to_owned())
                         .or_insert(SourceFileEvent::ReadFile);
                 }
             }
@@ -346,18 +346,19 @@ fn rescan<TProfile: CompilationProfile>(
     config_directory: &Path,
     config_path: &Path,
     globs: &ProjectGlobs,
-    path: &Path,
+    relative: &Path,
     action: SourceFileEvent,
 ) {
+    let path = config_directory.join(relative);
     if matches!(action, SourceFileEvent::Rescan) {
-        scan.complete_subtrees.insert(path.to_owned());
+        scan.complete_subtrees.insert(relative.to_owned());
     }
     let mut read = |entry: Result<PathBuf, ReadFileError>| {
         let file = match entry {
             Ok(file) => file,
             Err(error) => {
                 warn!(%error, "walk");
-                scan.complete_subtrees.remove(path);
+                scan.complete_subtrees.remove(relative);
                 return;
             }
         };
@@ -365,21 +366,21 @@ fn rescan<TProfile: CompilationProfile>(
             return;
         }
         match read_source_file::<TProfile>(config_directory, globs, file.reference()) {
-            Ok(Some((path, text))) => {
-                debug!(path = %path.display(), bytes = text.len(), "disk present");
-                scan.files.push((path, text.wrap_some()));
+            Ok(Some(file)) => {
+                debug!(path = %file.path.display(), bytes = file.text.len(), "disk present");
+                scan.files.push((file.relative, file.text.wrap_some()));
             }
             Ok(None) => {}
             Err(ReadFileError::NotFound(_)) => {
                 if matches!(action, SourceFileEvent::ReadFile) {
-                    scan.complete_subtrees.insert(path.to_owned());
+                    scan.complete_subtrees.insert(relative.to_owned());
                 }
             }
             Err(ReadFileError::Unreadable(error)) => {
-                if error.path.is_file() {
-                    scan.files.push((error.path.clone(), None));
-                } else {
-                    scan.complete_subtrees.remove(path);
+                if !error.path.is_file() {
+                    scan.complete_subtrees.remove(relative);
+                } else if let Some(file) = relative_path(config_directory, error.path.reference()) {
+                    scan.files.push((file, None));
                 }
                 warn_unreadable(error);
             }
@@ -389,13 +390,13 @@ fn rescan<TProfile: CompilationProfile>(
         visit_source_paths(
             config_path,
             config_directory,
-            path,
+            path.reference(),
             globs,
             Symlinks::Follow,
             read,
         );
     } else {
-        read(path.to_owned().wrap_ok());
+        read(path.wrap_ok());
     }
 }
 
@@ -440,12 +441,19 @@ pub(crate) fn relative_path(folder: &Path, path: &Path) -> Option<RelativePathTo
     relative_path_from_absolute_and_working_directory(folder.to_str()?.intern().to(), path).ok()
 }
 
+pub(crate) struct SourceFile {
+    /// Absolute, with every link resolved.
+    pub path: PathBuf,
+    pub relative: RelativePathToSourceFile,
+    pub text: String,
+}
+
 /// Returns `None` when `path` is not a source file.
 pub(crate) fn read_source_file<TProfile: CompilationProfile>(
     config_directory: &Path,
     globs: &ProjectGlobs,
     path: &Path,
-) -> Result<Option<(PathBuf, String)>, ReadFileError> {
+) -> Result<Option<SourceFile>, ReadFileError> {
     let path = dunce::canonicalize(path).map_err(|error| read_file_error(path, error))?;
     let metadata = std::fs::metadata(path.reference())
         .map_err(|error| read_file_error(path.reference(), error))?;
@@ -469,9 +477,15 @@ pub(crate) fn read_source_file<TProfile: CompilationProfile>(
         IncludeFile::Skip => return None.wrap_ok(),
         IncludeFile::Include => {}
     }
-    let contents = std::fs::read_to_string(path.reference())
+    let text = std::fs::read_to_string(path.reference())
         .map_err(|error| read_file_error(path.reference(), error))?;
-    (path, contents).wrap_some().wrap_ok()
+    SourceFile {
+        path,
+        relative,
+        text,
+    }
+    .wrap_some()
+    .wrap_ok()
 }
 
 #[cfg(test)]
@@ -674,7 +688,7 @@ mod tests {
         std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
         let src = dir.path().join("src");
         std::fs::create_dir_all(src.reference()).expect("a test can create src");
-        let event = Event::new(EventKind::Any).add_path(src.clone());
+        let event = Event::new(EventKind::Any).add_path(src);
         let changes = categorize_and_filter_events(
             &[DebouncedEvent::new(event, Instant::now())],
             globs.reference(),
@@ -682,7 +696,7 @@ mod tests {
         )
         .expect("src is inside the project");
         assert!(matches!(
-            changes.get(src.reference()),
+            changes.get(Path::new("src")),
             Some(SourceFileEvent::Rescan)
         ));
     }
@@ -692,10 +706,14 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         h.write("src/b.rs", "b");
-        let a = h.abs("src/a.in");
-        let b = h.abs("src/b.rs");
-        h.ingest(BTreeMap::from([(a, SourceFileEvent::ReadFile)]));
-        h.ingest(BTreeMap::from([(b, SourceFileEvent::ReadFile)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/a.in"),
+            SourceFileEvent::ReadFile,
+        )]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/b.rs"),
+            SourceFileEvent::ReadFile,
+        )]));
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
@@ -715,8 +733,10 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         h.write("src/b.rs", "b");
-        let src = h.abs("src");
-        h.ingest(BTreeMap::from([(src, SourceFileEvent::Rescan)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src"),
+            SourceFileEvent::Rescan,
+        )]));
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
@@ -729,7 +749,10 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
-        h.ingest(BTreeMap::from([(a.clone(), SourceFileEvent::ReadFile)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/a.in"),
+            SourceFileEvent::ReadFile,
+        )]));
         let removed = Event::new(EventKind::Remove(RemoveKind::File)).add_path(a.clone());
         std::fs::remove_file(a).expect("the test wrote src/a.in");
         h.ingest_event(removed);
@@ -756,9 +779,11 @@ mod tests {
     fn remove_of_folder_src_is_folder_removed() {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
-        let a = h.abs("src/a.in");
         let src = h.abs("src");
-        h.ingest(BTreeMap::from([(a, SourceFileEvent::ReadFile)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/a.in"),
+            SourceFileEvent::ReadFile,
+        )]));
         let removed = Event::new(EventKind::Remove(RemoveKind::Folder)).add_path(src.clone());
         std::fs::remove_dir_all(src).expect("the test wrote src/a.in");
         h.ingest_event(removed);
@@ -861,7 +886,10 @@ mod tests {
         h.write("src/a.in", "a");
         let from = h.abs("src/a.in");
         let to = h.abs("src/b.in");
-        h.ingest(BTreeMap::from([(from.clone(), SourceFileEvent::ReadFile)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/a.in"),
+            SourceFileEvent::ReadFile,
+        )]));
         h.rename(from, to);
         assert!(contents(h.state.reference(), "src/a.in").is_none());
         assert_eq!(
@@ -875,7 +903,10 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let from = h.abs("src/a.in");
-        h.ingest(BTreeMap::from([(from.clone(), SourceFileEvent::ReadFile)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/a.in"),
+            SourceFileEvent::ReadFile,
+        )]));
         assert!(contents(h.state.reference(), "src/a.in").is_some());
         h.rename(from, h.abs("src/a.bak"));
         assert!(contents(h.state.reference(), "src/a.in").is_none());
@@ -889,7 +920,7 @@ mod tests {
         let from = h.abs("src");
         let to = h.abs("dst");
         h.ingest(BTreeMap::from([(
-            h.abs("src/a.in"),
+            PathBuf::from("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         h.rename(from, to);
@@ -913,11 +944,11 @@ mod tests {
         h.write(&format!("{ISOGRAPH_FOLDER}/a.in"), "skip");
         h.write("src/__isograph/b.in", "keep");
         h.ingest(BTreeMap::from([(
-            h.abs(&format!("{ISOGRAPH_FOLDER}/a.in")),
+            PathBuf::from(format!("{ISOGRAPH_FOLDER}/a.in")),
             SourceFileEvent::ReadFile,
         )]));
         h.ingest(BTreeMap::from([(
-            h.abs("src/__isograph/b.in"),
+            PathBuf::from("src/__isograph/b.in"),
             SourceFileEvent::ReadFile,
         )]));
         assert!(contents(h.state.reference(), &format!("{ISOGRAPH_FOLDER}/a.in")).is_none());
@@ -933,11 +964,11 @@ mod tests {
         h.write("src/__isograph/a.in", "skip");
         h.write(&format!("{ISOGRAPH_FOLDER}/b.in"), "keep");
         h.ingest(BTreeMap::from([(
-            h.abs("src/__isograph/a.in"),
+            PathBuf::from("src/__isograph/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         h.ingest(BTreeMap::from([(
-            h.abs(&format!("{ISOGRAPH_FOLDER}/b.in")),
+            PathBuf::from(format!("{ISOGRAPH_FOLDER}/b.in")),
             SourceFileEvent::ReadFile,
         )]));
         assert!(contents(h.state.reference(), "src/__isograph/a.in").is_none());
@@ -954,7 +985,7 @@ mod tests {
         h.write("src/b.in", "keep");
         assert_eq!(
             h.scan_project().files,
-            (h.abs("src/b.in"), "keep".to_owned().wrap_some()).wrap_vec()
+            (interned("src/b.in"), "keep".to_owned().wrap_some()).wrap_vec()
         );
     }
 
@@ -1031,9 +1062,15 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
-        h.ingest(BTreeMap::from([(a.clone(), SourceFileEvent::ReadFile)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/a.in"),
+            SourceFileEvent::ReadFile,
+        )]));
         std::fs::write(a.reference(), [0xff, 0xfe]).expect("a test can write a file");
-        h.ingest(BTreeMap::from([(a, SourceFileEvent::ReadFile)]));
+        h.ingest(BTreeMap::from([(
+            PathBuf::from("src/a.in"),
+            SourceFileEvent::ReadFile,
+        )]));
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
@@ -1156,7 +1193,7 @@ mod tests {
         std::os::unix::fs::symlink(".", h.abs("src/loop")).expect("the test owns the project");
         assert_eq!(
             h.scan_project().files,
-            [(h.abs("src/a.in"), "a".to_owned().wrap_some())]
+            [(interned("src/a.in"), "a".to_owned().wrap_some())]
         );
     }
 

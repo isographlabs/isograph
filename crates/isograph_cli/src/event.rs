@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::ClientId;
 use prelude::Postfix;
 
@@ -170,10 +171,11 @@ pub struct ConfigChangedEvent {
 
 #[derive(Clone, Debug, Default)]
 pub struct DiskScanEvent {
-    /// Only a complete walk proves that unlisted files disappeared.
+    /// Relative to the config directory. Only a complete walk proves that
+    /// unlisted files disappeared.
     pub complete_subtrees: BTreeSet<PathBuf>,
     /// A file we could list but not read has no new text.
-    pub files: Vec<(PathBuf, Option<String>)>,
+    pub files: Vec<(RelativePathToSourceFile, Option<String>)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -457,12 +457,8 @@ fn handle_disk_scan<TProfile: CompilationProfile>(
     scan: DiskScanEvent,
 ) -> Vec<IsographEffect> {
     match apply_disk_scan(&mut state.db, scan) {
-        Ok(DiskScanResult::Changed) => schedule_diagnostics_and_compile(state),
-        Ok(DiskScanResult::Unchanged) => no_effects(),
-        Err(error) => {
-            tracing::warn!(%error, "disk scan");
-            no_effects()
-        }
+        DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
+        DiskScanResult::Unchanged => no_effects(),
     }
 }
 
@@ -474,26 +470,19 @@ enum DiskScanResult {
 fn apply_disk_scan<TProfile: CompilationProfile>(
     db: &mut IsographDb<TProfile>,
     scan: DiskScanEvent,
-) -> Result<DiskScanResult, DiskChangedPathError> {
-    let roots = scan
-        .complete_subtrees
-        .into_iter()
-        .map(|path| {
-            relative_path_to_source_file(db, path.reference()).map(|root| root.as_ref().to_owned())
-        })
-        .collect::<Result<BTreeSet<_>, _>>()?;
+) -> DiskScanResult {
+    let roots = scan.complete_subtrees;
     let files = scan
         .files
         .into_iter()
         .map(|(path, contents)| {
-            let relative = relative_path_to_source_file(db, path.reference())?;
             let updated = contents.filter(|text| {
-                db.try_get(DiskFile::id_for_key(relative.reference()))
+                db.try_get(DiskFile::id_for_key(path.reference()))
                     .is_none_or(|old| old.contents != *text)
             });
-            (relative, updated).wrap_ok()
+            (path, updated)
         })
-        .collect::<Result<BTreeMap<_, _>, DiskChangedPathError>>()?;
+        .collect::<BTreeMap<_, _>>();
     let removed = if roots.is_empty() {
         Vec::new()
     } else {
@@ -516,7 +505,7 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
         .filter_map(|(path, contents)| contents.map(|text| (path, text)))
         .peekable();
     if removed.is_empty() && writes.peek().is_none() {
-        return DiskScanResult::Unchanged.wrap_ok();
+        return DiskScanResult::Unchanged;
     }
     for path in removed {
         db.remove_disk_file(path);
@@ -524,7 +513,7 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
     for (path, contents) in writes {
         db.insert_disk_file(path, contents);
     }
-    DiskScanResult::Changed.wrap_ok()
+    DiskScanResult::Changed
 }
 
 fn handle_config_changed<TProfile: CompilationProfile>(
@@ -532,9 +521,7 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     change: ConfigChangedEvent,
 ) -> Vec<IsographEffect> {
     state.db.set(change.config);
-    if let Err(error) = apply_disk_scan(&mut state.db, change.scan) {
-        tracing::warn!(%error, "disk scan");
-    }
+    apply_disk_scan(&mut state.db, change.scan);
     // The compile timer must start after the read, because a compile writes the
     // files that differ from `artifact_files`.
     state
@@ -4457,12 +4444,8 @@ mod tests {
             disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`loadable`)");
             handle(&mut state, invalid());
             let scan = DiskScanEvent {
-                complete_subtrees: BTreeSet::from([PathBuf::from("/tmp/proj")]),
-                files: (
-                    PathBuf::from("/tmp/proj/lib/x.ts"),
-                    CLEAN.to_owned().wrap_some(),
-                )
-                    .wrap_vec(),
+                complete_subtrees: BTreeSet::from([PathBuf::new()]),
+                files: (interned("lib/x.ts"), CLEAN.to_owned().wrap_some()).wrap_vec(),
             };
             handle(&mut state, valid(&["lib/**"], "one", scan));
             let effects = compile(&mut state);
