@@ -14,9 +14,11 @@ An edit of the config takes effect without `isograph restart`. The database hold
   ```
 
 - While the config is invalid, editors answer as before the edit. The source files are the files that the daemon read with the last valid config.
-- `isograph start` and `isograph restart` still refuse an invalid config, and a running daemon keeps running. An invalid glob is now part of that check. Today `start` reports only that the daemon exited.
-- A config script that never ends delays every later change of a file until `isograph restart`. `isograph stop` works meanwhile.
+- A command that needs a daemon uses the running one and does not read the config first. A command that has to start a daemon refuses an invalid config, and `isograph restart` does so before it stops the running daemon. An invalid glob is now part of that check. Today `start` reports only that the daemon exited.
+- A config script that never ends delays every later change of a file, and a fix of the script itself, until the daemon is stopped. `isograph stop` works meanwhile, but the Node process of the script keeps running after it.
 - After `output_directory` changes, the old `__isograph` folder stays on disk.
+- After someone deletes the `__isograph` folder, a save of the config writes its files again.
+- The daemon always compiles at startup. Today a project without any source file does not compile until a file changes. With `--filesystem injected` the daemon reads no source files, so it also removes the generated files of a project that has sources.
 - An edit of a file that a config script imports is not noticed. Saving the config itself runs the script again.
 
 Upstream also keeps the settings in a singleton source (`isograph_schema/src/isograph_database.rs:72`), but it holds the parsed `CompilerConfig`, and `create_config` panics on an invalid one. On an edit upstream replaces the whole state (`isograph_compiler/src/watch.rs:47`). Here the open connections and editor buffers are part of the state, so the state stays and only the source changes.
@@ -97,10 +99,11 @@ These types move from `crates/isograph_cli/src/watch.rs` with their methods. The
 
 ```rust
 // from crates/isograph_cli/src/event.rs
+/// A new version of the config, and of the source files that its globs match.
 #[derive(Clone, Debug)]
 pub struct ConfigChangedEvent {
     pub config: isograph_compiler::ConfigFile,
-    /// The files that match the globs of `config`. Empty if it is invalid.
+    /// Empty if the config is invalid.
     pub scan: DiskScanEvent,
 }
 ```
@@ -236,6 +239,11 @@ pub(crate) struct Project {
 
 pub(crate) fn load_project(path: &Path) -> Result<Project, LoadError>;
 
+pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
+    CompilerConfig::parse(config)
+        .and_then(|config| ProjectGlobs::new(config.reference())?.wrap_ok())
+}
+
 #[derive(Debug)]
 pub struct InvalidConfig {
     pub path: PathBuf,
@@ -251,25 +259,10 @@ pub struct InvalidConfig {
 
 Tests: `an_invalid_config_is_an_error_of_every_reader` in `project_config.rs`, and `start_with_an_invalid_glob_exits_2` in `cli.rs`. `isograph start` exits with 2 for every config that it cannot load. Today it exits with 1 for an invalid glob, because only the daemon finds that error.
 
-## Step 3: whether a path is a source file is a memo
+## Step 3: the list of source files comes from the config
 
 ```rust
 // from crates/isograph_compiler/src/database.rs
-#[memo]
-pub fn include_source_file<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    path: RelativePathToSourceFile,
-) -> IncludeFile {
-    match project_globs(db) {
-        Ok(globs) => globs.should_include_source_file::<TProfile>(path.as_ref()),
-        // The files on disk were read with the last valid config.
-        Err(_) => match db.try_get(DiskFile::id_for_key(path.reference())) {
-            Some(_) => IncludeFile::Include,
-            None => IncludeFile::Skip,
-        },
-    }
-}
-
 /// Returns the source file paths on disk and the paths of `client`'s editor
 /// buffers.
 #[memo]
@@ -277,27 +270,40 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<RelativePathToSourceFile> {
-    db.get_disk_file_map()
-        .tracked()
-        .0
-        .keys()
-        .copied()
-        .chain(
-            db.get_editor_buffer_map()
-                .tracked()
-                .0
-                .keys()
-                .filter(|key| key.client == client)
-                .map(|key| key.path),
-        )
-        .filter(|path| matches!(include_source_file(db, *path), IncludeFile::Include))
-        .collect()
+    let disk_files = db.get_disk_file_map();
+    let on_disk = disk_files.tracked().0.keys().copied();
+    match project_globs(db) {
+        Ok(globs) => on_disk
+            .chain(db.all_editor_buffer_paths_of_client(client))
+            .filter(|path| {
+                matches!(
+                    globs.should_include_source_file::<TProfile>(path.as_ref()),
+                    IncludeFile::Include
+                )
+            })
+            .collect(),
+        // The files on disk were read with the last valid config.
+        Err(_) => on_disk.collect(),
+    }
 }
+
+// In impl IsographDb.
+    pub fn editor_buffer_paths_of_client(
+        &self,
+        client: ClientId,
+    ) -> BTreeSet<RelativePathToSourceFile> {
+        source_file_paths(self, client)
+            .intersection(self.all_editor_buffer_paths_of_client(client).reference())
+            .copied()
+            .collect()
+    }
 ```
+
+The list reads the globs once and matches each path itself. With one memo per path, Pico would check each of these memos after every edit. With 4000 files, the list then takes 615 µs after a save of a file. Without them it takes about 1 µs. A new or removed file, and an opened or closed buffer, match every path again. That takes 0.3 ms with 4000 files and one glob, and 0.7 ms with five globs. If the config is invalid, the list does not depend on the text of any file.
 
 The rule for an invalid config is needed because an empty list would stop most answers. With no source files, the fixtures of the language server lose 34 of 63 hovers, 56 of 78 definitions, 22 of 22 renames, 21 of 32 references and 16 of 23 completions. The colors of 4 of 21 files change. Formatting, folding and highlights do not read the list.
 
-`IsographDb::insert_disk_file`, `set_editor_buffer` and `open_editor_buffer` lose the parameter `membership: FileMembership`. `did_open`, `did_change` and `apply_disk_changed` lose `globs`. `editor_buffer_paths_of_client` filters `all_editor_buffer_paths_of_client` with the memo. These go away: `SourcePathMap`, `FileMembership`, `ProjectGlobs::membership` and `IsographState.globs`.
+`IsographDb::insert_disk_file`, `set_editor_buffer` and `open_editor_buffer` lose the parameter `membership: FileMembership`. `did_open`, `did_change` and `apply_disk_changed` lose `globs`. These go away: `SourcePathMap`, `FileMembership`, `ProjectGlobs::membership` and `IsographState.globs`.
 
 Today each write of a file's text marks the map of files as changed. After this step only a new path does, as `set_editor_buffer` already does it:
 
@@ -312,7 +318,7 @@ Today each write of a file's text marks the map of files as changed. After this 
     }
 ```
 
-Tests in `database.rs`: `an_edit_of_a_file_does_not_list_the_source_files_again` counts the runs of a memo that reads the tracked map of files, as `source_file_paths` does, `new_globs_change_the_source_files_without_a_new_scan`, and `an_invalid_config_keeps_the_files_on_disk_as_source_files`. The tests that pass `IncludeFile::Skip` today set a `ConfigFile` whose globs do not match.
+Tests in `database.rs`: `an_edit_of_a_file_does_not_list_the_source_files_again` counts the runs of a memo that reads the tracked map of files, as `source_file_paths` does, `a_removal_of_an_unknown_path_does_not_list_the_source_files_again`, `new_globs_change_the_source_files_without_a_new_scan`, `an_invalid_config_keeps_the_files_on_disk_as_source_files`, and `an_invalid_config_drops_an_editor_buffer_without_a_file_on_disk`. The tests that pass `IncludeFile::Skip` today set a `ConfigFile` whose globs do not match.
 
 ## Step 4: the watcher task filters the events
 
@@ -370,18 +376,30 @@ async fn run_filesystem_watcher<TProfile: CompilationProfile>(
 
 ## Step 5: an edit of the config reloads it
 
+The daemon watches every file that it reads, and when it gets a new version, it puts that version into a source. The config is one of these files. A new config can match other source files, so the daemon reads the config and the files together and sends both in one event. It sends the same event at startup.
+
 ```rust
 // from crates/isograph_cli/src/watch.rs
 /// Loading the config can cause access events, which are not edits.
-pub(crate) fn config_edit<'a>(
-    events: &'a [DebouncedEvent],
-    config_path: &Path,
-) -> Option<&'a DebouncedEvent> {
-    events.iter().find(|event| {
+pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &Path) -> bool {
+    events.iter().any(|event| {
         event.need_rescan()
             || (!matches!(event.kind, EventKind::Access(_))
                 && event.paths.iter().any(|path| path == config_path))
     })
+}
+
+/// Reads the config and every source file that its globs match.
+pub(crate) fn read_project<TProfile: CompilationProfile>(
+    config_path: &Path,
+) -> (ConfigChangedEvent, DiagnosticResult<ProjectGlobs>) {
+    let config = crate::discover::read_config(config_path);
+    let globs = crate::discover::config_globs(config.reference());
+    let scan = globs.as_ref().map_or_else(
+        |_| DiskScanEvent::default(),
+        |globs| scan_project::<TProfile>(config_path, globs),
+    );
+    (ConfigChangedEvent { config, scan }, globs)
 }
 
 // from crates/isograph_cli/src/discover.rs
@@ -392,43 +410,40 @@ pub(crate) fn read_config(path: &Path) -> ConfigFile {
         ConfigFile::Json,
     )
 }
-```
 
-The task awaits the load on a blocking thread, so editors get answers while a script runs. Later file events wait in the channel. The globs in the task are those of the last valid config.
-
-```rust
 // from crates/isograph_cli/src/daemon.rs
 // In the loop of run_filesystem_watcher, before categorize_and_filter_events.
-        if crate::watch::config_edit(events.as_slice(), config_path.reference()).is_some() {
+        if crate::watch::config_edit(events.as_slice(), config_path.reference()) {
             let path = config_path.clone();
-            let config = tokio::task::spawn_blocking(move || {
-                crate::discover::read_config(path.reference())
-            })
-            .await
-            .unwrap_or_else(|error| ConfigFile::Unreadable(error.to_string()));
-            let new_globs = CompilerConfig::parse(config.reference())
-                .and_then(|config| ProjectGlobs::new(config.reference())?.wrap_ok());
-            match new_globs {
-                Ok(new_globs) => {
-                    globs = new_globs;
-                    let scan = crate::watch::scan_project::<TProfile>(
-                        config_path.reference(),
-                        globs.reference(),
-                    );
-                    let _ = event_tx.send(ConfigChangedEvent { config, scan }.to());
-                    continue;
+            // Editors get answers while a config script runs.
+            let read = tokio::task::spawn_blocking(move || {
+                crate::watch::read_project::<TProfile>(path.reference())
+            });
+            match read.await {
+                Ok((change, new_globs)) => {
+                    let _ = event_tx.send(change.to());
+                    if let Ok(new_globs) = new_globs {
+                        globs = new_globs;
+                        continue;
+                    }
                 }
-                Err(_) => {
-                    let scan = DiskScanEvent::default();
-                    let _ = event_tx.send(ConfigChangedEvent { config, scan }.to());
-                }
+                Err(error) => tracing::error!(%error, "could not read the project"),
             }
         }
+
+// In serve, in place of the scan and the read of the generated files.
+    let scan = if watcher.is_some() {
+        crate::watch::scan_project::<TProfile>(config_path.reference(), project.globs.reference())
+    } else {
+        DiskScanEvent::default()
+    };
+    let config = project.config;
+    let _ = event_tx.send(ConfigChangedEvent { config, scan }.to());
 ```
 
-After an invalid config the loop goes on to the other changes of the same batch. After a valid one the scan has read them.
+The globs in the task are those of the last valid config. After an invalid config the loop goes on to the other changes of the same batch. After a valid one `read_project` has read them.
 
-`handle` sets the source, applies the scan and arms the diagnostics and the compile. If the artifact folder changed, it first asks for the files in the new folder:
+`handle` sets the sources and starts a compile:
 
 ```rust
 // from crates/isograph_cli/src/state.rs
@@ -436,52 +451,81 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: ConfigChangedEvent,
 ) -> Vec<IsographEffect> {
-    let old_folder = state.artifact_folder();
     state.db.set(change.config);
-    if let Err(error) = apply_disk_scan(state, change.scan) {
+    if let Err(error) = apply_disk_scan(&mut state.db, change.scan) {
         tracing::warn!(%error, "disk scan");
     }
+    // The compile timer must start after the read, because a compile writes the
+    // files that differ from `artifact_files`.
     state
         .artifact_folder()
-        .filter(|folder| old_folder.as_ref() != folder.wrap_some())
         .map(IsographEffect::ReadArtifactFiles)
         .into_iter()
         .chain(schedule_diagnostics_and_compile(state))
         .collect()
 }
 
+// apply_disk_scan only writes, and its caller schedules the timers.
+enum DiskScanResult {
+    Changed,
+    Unchanged,
+}
+
+fn apply_disk_scan<TProfile: CompilationProfile>(
+    db: &mut IsographDb<TProfile>,
+    scan: DiskScanEvent,
+) -> Result<DiskScanResult, DiskChangedPathError>;
+
 // from crates/isograph_cli/src/daemon.rs
-// In perform.
+// In perform. A failed write calls the same function.
         IsographEffect::ReadArtifactFiles(folder) => {
-            let files = crate::write_artifacts::read_artifact_files(folder.reference());
-            let _ = event_tx.send(crate::event::InternalEvent::ArtifactFilesRead(files).to());
+            send_artifact_files(folder.reference(), event_tx);
             ControlFlow::Continue(())
         }
+
+fn send_artifact_files(
+    folder: &crate::state::ArtifactFolder,
+    event_tx: &UnboundedSender<IsographEvent>,
+) {
+    let files = crate::write_artifacts::read_artifact_files(folder);
+    let _ = event_tx.send(crate::event::InternalEvent::ArtifactFilesRead(files).to());
+}
 ```
 
-A compile writes only the files that differ from `state.artifact_files`, so these must be the files of the current folder. The order of the effects guarantees it:
+The list of the generated files on disk is the one part that is not a source: the daemon writes these files and does not watch them. A compile writes only the files that differ from this list, so the folder has to be read after each edit of the config, before the next compile. `handle` does not read the disk, so it returns an effect. Effects run one at a time and in order, so the read follows every earlier write and comes before the timer of the next compile.
 
-- The effect loop performs one effect at a time. The read runs after every write that was queued before it, so it reads what those writes left, also when the folder changes and changes back.
-- Only the compile timer starts a compile. `handle` replaces the guard of the timer, so a timer from before the edit does not match and starts nothing. The new timer is scheduled by an effect behind the read, so `ArtifactFilesRead` is handled before that timer fires.
-- A failed write sends `ArtifactFilesRead` for its own folder. A write to the old folder was queued before the read of the new one, so the event of the new folder is handled last.
+`IsographState::new` takes the path of the config in place of its directory and its text, because the first event sets the text. `project_errors` puts the error of `project_globs` first in its list. A list that is not empty already prevents the write. The report needs the path of the config, so `IsographState` and `CompileInput` have the field `config_path`, and the handler of `isograph/errors` becomes a closure that captures it, as the handler of folding ranges captures the capabilities.
 
-If the folder did not change, nothing is read, and a write in progress stays remembered. A config that cannot be parsed has no artifact folder, and neither has one without `output_directory`. The next config with an `output_directory` therefore reads its folder, also if it is the folder from before.
+A running daemon now knows about an invalid config, so `isograph start` loads the config only if no daemon runs. `isograph errors` and `isograph lsp` run `isograph start` first, so they reach the running daemon too.
 
-The read blocks the daemon, as a write does. It happens once per change of the folder.
-
-`project_errors` puts the error of `project_globs` first in its list. A list that is not empty already prevents the write. The report needs the path of the config, so `IsographState` and `CompileInput` gain `config_path`, and `IsographState::new` takes the path in place of its directory. The handler of `isograph/errors` becomes a closure that captures it, as the handler of folding ranges captures the capabilities.
+```rust
+// from crates/isograph_cli/src/start.rs
+// In instance_for_start, in place of the load of the config.
+    let loaded =
+        discover::instance_for_config_path(id.config.as_deref()).and_then(|(path, instance)| {
+            let holder = freddie_single_instance::holder_at(instance.lock_file());
+            // A running daemon reports an invalid config itself.
+            if matches!(verb, Verb::Start(_)) && matches!(holder, Ok(Held::By(_) | Held::Unnamed)) {
+                return ().wrap_ok();
+            }
+            // A config that fails to load must leave the current daemon running.
+            discover::load_project(path.reference())
+                .map(drop)
+                .map_err(discover::DiscoverError::Load)
+        });
+```
 
 `daemon::run` ends with `runtime.shutdown_background()`. Dropping the runtime would wait for a script that never ends, and `isograph stop` would hang.
 
 Tests:
 
-- `state.rs`: `an_invalid_config_is_an_error_and_writes_nothing`, `hover_answers_while_the_config_is_invalid`, `a_fixed_config_compiles_with_its_new_globs`, `a_new_output_directory_reads_its_folder_before_the_timers_are_scheduled`, `the_same_output_directory_does_not_read_the_folder`, `a_fixed_config_reads_its_folder_again`.
-- `cli.rs`: `an_edit_of_the_config_changes_the_source_files`, `an_edit_of_the_output_directory_writes_every_file_to_the_new_folder`, and `stop_works_while_a_config_script_runs`, which skips without Node.
+- `state.rs`: `an_invalid_config_is_an_error_and_writes_nothing`, `hover_answers_while_the_config_is_invalid`, `a_fixed_config_compiles_with_its_new_globs`, `a_new_output_directory_reads_its_folder_before_the_timers_are_scheduled`, `a_fixed_config_reads_its_folder_again`.
+- `cli.rs`: `an_edit_of_the_config_changes_the_source_files`, `an_edit_of_the_output_directory_writes_every_file_to_the_new_folder`, `errors_prints_the_invalid_config_of_a_running_daemon`, `restart_with_an_invalid_config_leaves_the_daemon_running`, and `stop_works_while_a_config_script_runs`, which skips without Node.
 - `errors.rs`: `an_error_without_a_location_prints_its_path_and_message`.
 
 ## Step 6: the watcher starts before the config is loaded
 
-An edit between the first load and the registration of the watcher would be lost. After step 4 the watcher needs no globs, so `serve` registers it first. An edit after the registration is an event in the channel, and step 5 handles it.
+An edit between the first load and the registration of the watcher would be lost. After step 4 the watcher needs no globs, so `serve` registers it first and then calls `read_project`, as an edit does. An edit after the registration is an event in the channel, and step 5 handles it.
 
 ```rust
 // from crates/isograph_cli/src/daemon.rs
@@ -495,14 +539,30 @@ pub fn run<TProfile: CompilationProfile>(
     port_path: PathBuf,
     filesystem: Filesystem,
 );
+
+// In serve, after the watcher starts. This replaces the scan of step 5.
+    // The watcher runs before this read, so a later edit is an event.
+    let (change, globs) =
+        crate::watch::read_project::<TProfile>(filesystem, config_path.reference());
+    let _ = event_tx.send(change.to());
+
+// run_filesystem_watcher takes `globs.ok()`, so its parameter becomes an Option.
+// In its loop, after the edit of the config and before categorize_and_filter_events:
+        let Some(globs) = globs.as_ref() else {
+            continue;
+        };
 ```
 
-The port file comes before the watcher, as today, because registering a large folder takes seconds and `isograph start` waits 5 seconds for that file. It now also comes before the load. `isograph start` loads the config itself before it starts the daemon, so an invalid config is still its error. If the config becomes invalid between these two loads, the daemon logs the error, removes the port file and exits.
+The globs are `None` until the first valid config. The task skips the events of source files until then, and the first valid config reads every source file.
+
+`read_project` gains the parameter `filesystem: Filesystem`. With `Filesystem::Injected` it reads only the config, and an edit passes `Filesystem::Watch`. `load_project` returns only the `ProjectGlobs`, and the struct `Project` goes away.
+
+The port file comes before the watcher, as today, because registering a large folder takes seconds and `isograph start` waits 5 seconds for that file. It now also comes before the load. `isograph start` still loads the config itself before it starts a daemon, so it reports an invalid config as today. If the config becomes invalid between these two loads, the daemon keeps running and reports it as an error of the project, as after an edit. The next valid config is applied.
 
 A connection that arrives before the loops run waits, as it does today during the scan.
 
-Test: `an_edit_during_startup_is_applied` in `cli.rs`. Its config is a script that prints its settings and, on its second run, edits the config file. The second run is the daemon's own load, so the edit falls after the registration.
+Tests in `cli.rs`: `an_edit_during_startup_is_applied` and `a_config_that_is_invalid_at_startup_can_be_fixed`. The config is a script that does something else on its second run, which is the daemon's own load. In the first test that run edits the config file, so the edit falls after the registration.
 
 ## Documents
 
-Steps 2, 3 and 5 update `docs-website/docs/design-docs/pico.md` (the database, the singletons) and `docs-website/docs/design-docs/event-model.md` (the events, the order at startup).
+Steps 2, 3, 5 and 6 update `docs-website/docs/design-docs/pico.md` (the database, the singletons) and `docs-website/docs/design-docs/event-model.md` (the events, the order at startup).
