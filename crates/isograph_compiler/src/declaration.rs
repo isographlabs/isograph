@@ -250,7 +250,10 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
                 literal.reference(),
                 record.0.as_slice(),
                 |member| member.item.item.key.item.0,
-                |_| ().wrap_some(),
+                |key| {
+                    let lost = key.extra.as_ref().and_then(possible_type_or_body);
+                    lost.is_none().to_option()
+                },
             )),
             EntityBody::Enum(variants) => ConstructorShape::Enum(member_names(
                 body.location,
@@ -312,14 +315,23 @@ fn member_names<T, K: Ord, V>(
 }
 
 /// `Some` when text that did not parse can be a part of the type, the payload
-/// or the body before it.
+/// or the body before it. The name of another key ends that part.
 fn possible_type_or_body(text: &WithSpan<UnparsedChunkItems>) -> Option<()> {
-    let identifier = ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier));
-    text.item
-        .0
+    let is_token = |item: &WithSpan<ChunkContentItem>, kind| {
+        item.item == ChunkContentItem::NonBracket(NonBracketToken(kind))
+    };
+    let items = text.item.0.reference();
+    items
         .iter()
-        .any(|item| {
-            item.item == identifier || !matches!(item.item, ChunkContentItem::NonBracket(_))
+        .enumerate()
+        .take_while(|(index, _)| {
+            !items
+                .get(index + 1)
+                .is_some_and(|next| is_token(next, NonBracketTokenKind::Colon))
+        })
+        .any(|(_, item)| {
+            is_token(item, NonBracketTokenKind::Identifier)
+                || !matches!(item.item, ChunkContentItem::NonBracket(_))
         })
         .to_option()
 }
