@@ -185,7 +185,9 @@ export function App() {
                 boundaries of the page's own. */}
             <Suspense fallback={null}>
               <Page
-                onSelect={(number) => navigate({ kind: 'Gallery', number })}
+                onSelect={(termNumber) =>
+                  navigate({ kind: 'Gallery', number: termNumber })
+                }
               />
             </Suspense>
           </div>

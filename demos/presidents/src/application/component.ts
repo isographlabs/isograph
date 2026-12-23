@@ -5,7 +5,7 @@ import type { TermNumber } from '../__isograph/types';
 export type Component<TProps> = (props: TProps) => ReactNode;
 
 /** Puts the president with that number on show in the Gallery. */
-export type SelectPresident = (number: TermNumber) => void;
+export type SelectPresident = (termNumber: TermNumber) => void;
 
 export type SelectProps = {
   readonly onSelect: SelectPresident;
