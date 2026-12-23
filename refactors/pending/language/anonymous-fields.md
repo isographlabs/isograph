@@ -386,6 +386,8 @@ pub type VariableDeclarationListPath<'a> =
 
 `TypeAnnotationParent`, `TypeArgumentListParent` and `IsographFieldDirectiveListParent` lose their variant `LoadableDeclaration`. `SelectableNameWrapperParent` would have one variant left and is deleted, so the parent of `SelectableNameWrapperPath` is `SelectableDeclarationPath`. `parse_type_dot_name` has one caller left and loses the parameter `name_role`.
 
+`ItemCursor::report_error` reports nothing when the error finds the end of the contents behind an unclosed bracket, because the bracket has its own error. So `loadable(id: Number` is one error. `ItemCursor` keeps the previous item in place of its end to know this, and `report_leftover` uses the same test for an unclosed bracket.
+
 The formatter prints `loadable(id: FooId) foo(id)`. Today a keyword puts a space before a parenthesis, and a closing parenthesis has no space before a name. A period after a closing bracket, as in `Option<Number>.Some(5)`, must stay without a space.
 
 ```rust
@@ -597,13 +599,31 @@ fn unused_parameter_errors(
 
 ### The anonymous field and its plan
 
-`loadable_literals` maps each text to its place, because `anonymous_field` resolves the text:
+`loadable_literals` returns the texts. `anonymous_field` needs the place of its literal for the checks that it shares with the diagnostics, and reads it from `loadable_site`. The result of `loadable_site` changes only when that literal moves, so an edit above another `loadable` does not run `anonymous_field` again.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after
-/// Each text of a top-level `loadable`, with the first literal that has it.
+/// Each text of a top-level `loadable`.
 #[memo]
 pub fn loadable_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeSet<LoadableText> {
+    loadable_sites(db, client).keys().copied().collect()
+}
+
+/// The first literal that has `text`.
+#[memo]
+pub(crate) fn loadable_site<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    text: LoadableText,
+) -> Option<LiteralSite> {
+    loadable_sites(db, client).get(text.reference()).copied()
+}
+
+#[memo]
+fn loadable_sites<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<LoadableText, LiteralSite> {
@@ -622,7 +642,7 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
 }
 ```
 
-`LiteralSite` becomes `pub`, because `typescript_artifacts` reads the keys of this map.
+`DeclarationKeys` loses its type parameter, because `declared_field_keys` is the only function left that returns it.
 
 ```rust
 // from crates/isograph_compiler/src/anonymous_field.rs, after
@@ -645,10 +665,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     let owner = SelectionOwner::Loadable;
     let unparsed = || Diagnostic::new(UnparsedSelectionError(owner).to_string(), None);
     let unchecked = || Diagnostic::new(UncheckedArgumentsError(owner).to_string(), None);
-    let site = loadable_literals(db, client)
-        .get(text.reference())
-        .ok_or_else(unparsed)?
-        .dereference();
+    let site = loadable_site(db, client, text).ok_or_else(unparsed)?;
     let parsed = parse_iso_literal(text.lookup());
     let parse_errors = parsed.errors.as_slice();
     let declaration = parsed.loadable().ok_or_else(unparsed)?;
@@ -735,7 +752,7 @@ pub fn loadable_execution_plan<TProfile: CompilationProfile>(
 }
 ```
 
-`compose_selection` replaces each variable by its position, as it does for a selection in a field. `walk_plans` takes the plan of each key of `loadable_literals` whose `anonymous_field` is `Ok`. The errors of the other literals come from the checks.
+`compose_selection` replaces each variable by its position, as it does for a selection in a field. `walk_plans` takes the plan of each text of `loadable_literals` whose `anonymous_field` is `Ok`. The errors of the other literals come from the checks.
 
 `LoadableKey`, `loadable_resolution`, `loadable_keys` and `loadable_arguments` are deleted.
 
@@ -802,7 +819,7 @@ fn loadable_function_type<TProfile: CompilationProfile>(
     };
 ```
 
-`loadable_module(db, client, text)` reads `field` from `anonymous_field` and casts the result to `function.return_type`. The rest of it stays as [implicit-root.md](../../past/language/implicit-root.md) leaves it. `generate_artifacts` makes one `loadable_artifact` and one `execution_plan_artifact` for each key of `loadable_literals`.
+`loadable_module(db, client, text)` reads `field` from `anonymous_field` and casts the result to `function.return_type`. The rest of it stays as [implicit-root.md](../../past/language/implicit-root.md) leaves it. `generate_artifacts` makes one `loadable_artifact` and one `execution_plan_artifact` for each text of `loadable_literals`.
 
 ### Editor
 
@@ -954,7 +971,9 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
 
 `swc::type_text(type_: &TypeScriptType) -> DiagnosticResult<String>` prints one type with the emitter that `swc::print` uses for a module.
 
-Hover shows the sentence about the error when `compiler_errors_in_file` has an error inside the literal. The type and the path are shown only without such an error.
+Hover shows the sentence about the error when `compiler_errors_in_file` has an error inside the literal. The type and the path are shown only without such an error. When the function type cannot be computed although the literal has no error, hover leaves the type out.
+
+`hover.rs` puts `ISOGRAPH_FOLDER` before the path, so `isograph_lsp` depends on `isograph_config`. It encodes the parentheses of the URI, because an unbalanced parenthesis breaks a Markdown link.
 
 The adapter in `isograph_cli` knows the folder of the project, so it builds the link. `hover_markdown` calls the new parameter at `IsographResolutionNode::LoadableKeyword`:
 
@@ -998,7 +1017,7 @@ fn artifact_uri<TProfile: CompilationProfile>(
 - Plan: a literal that passes its parameters in another order, one twice, and a constant gives a last step with those arguments.
 - Generated files: the function file and the overload of a field with arguments, without arguments and with a type argument. A parameter with the name `executeLoadable` does not change what the function calls. Two literals with equal text give one folder and one overload.
 - Plugins: a text on one line, a text with CRLF, and a text with `` \` `` and `\u0041` have the same hash in the Babel plugin, the SWC plugin and the compiler. Every suite reads one file with the texts and their hashes. The SWC test runs on source text, so it also shows that `raw` keeps CRLF.
-- Dependency tracking: a change of a field's description runs no `anonymous_field` again whose literal does not select the field.
+- Dependency tracking: `anonymous_field` does not run again after a change of the description of a field in another file that the literal does not select, or after a new line above another `loadable`.
 - Language server, in a new fixture `crates/isograph_cli/tests/fixtures/lsp/anonymous-field`: hover on the keyword of a valid literal, of a literal with an error and in a Markdown document. Hover, go-to-definition, references and rename on a parameter and on the field, and completion after the parameters.
 
 ## What stays special
