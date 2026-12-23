@@ -57,17 +57,6 @@ macro_rules! u64_newtype {
     };
 }
 
-#[macro_export]
-macro_rules! u64_conversion {
-    (from: $from:ident, to: $to:ident) => {
-        impl From<$from> for $to {
-            fn from(other: $from) -> Self {
-                Self(other.0)
-            }
-        }
-    };
-}
-
 #[cfg(test)]
 #[expect(
     dead_code,
