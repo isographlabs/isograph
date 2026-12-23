@@ -320,28 +320,6 @@ describe('executeLoadable', () => {
       expect(log).toEqual(['construct name', 'construct Page']);
     });
 
-    test('a call of a loadable throws, and the other values of the set are there', () => {
-      const plan: ExecutionPlan = [
-        { kind: 'Loadable' },
-        {
-          kind: 'ConstructOpaqueField',
-          field: opaque('name', () => 'Grace'),
-          args: [],
-          data: null,
-        },
-        {
-          kind: 'ConstructOpaqueField',
-          field: opaque('Page', ({ data }) => data),
-          args: [],
-          data: [select('later', 0), select('name', 1)],
-        },
-      ];
-      const [value] = executeLoadable(plan, [], null);
-      const data = value as { readonly later: () => void };
-      expect(data).toMatchObject({ name: 'Grace' });
-      expect(() => data.later()).toThrow('`loadable` does not run yet.');
-    });
-
     test('a field without braces receives null as data', () => {
       const plan: ExecutionPlan = [
         {
@@ -1872,6 +1850,139 @@ describe('executeLoadable', () => {
           },
         },
       });
+    });
+  });
+
+  describe('a loadable in a field', () => {
+    type Later = (
+      ...parameters: ReadonlyArray<unknown>
+    ) => ItemCleanupPair<unknown>;
+
+    /** The plan of a `loadable` in front of `field`. */
+    const planOf = (
+      field: (input: Input) => ItemCleanupPair<unknown>,
+      args: ReadonlyArray<number>,
+    ): (() => NestedPlan) => {
+      const plan: NestedPlan = {
+        steps: [
+          {
+            kind: 'ConstructDisposableOpaqueField',
+            field,
+            args: args.map((index) => ({ kind: 'Variable', index })),
+            data: null,
+          },
+        ],
+        selectionSets: [readFields([select('value', 0)])],
+      };
+      return () => plan;
+    };
+
+    test('each call constructs the field on the record that the function was read from, and its cleanup is separate from the cleanup of the page', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructDisposableField',
+          field: () => [
+            applyDirectly(null, 'user record'),
+            () => log.push('dispose user'),
+          ],
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: () => ({
+            steps: [
+              {
+                kind: 'Loadable',
+                plan: planOf(
+                  disposableOpaque('foo', ({ self }) => ({ self })),
+                  [],
+                ),
+                captured: [],
+              },
+            ],
+            selectionSets: [
+              readFields([select('foo', 0)]),
+              readFields([select('later', 0)]),
+            ],
+          }),
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('one', 0), select('two', 1)],
+        },
+      ];
+      const [value, disposePage] = executeLoadable(plan, [], null);
+      const { one, two } = value as {
+        readonly one: { readonly foo: Later };
+        readonly two: { readonly later: Later };
+      };
+      expect(log).toEqual(['construct Page']);
+      disposePage();
+      const [first, disposeFirst] = one.foo();
+      const [second, disposeSecond] = two.later();
+      expect(first).toEqual({ self: 'user record' });
+      expect(second).toEqual({ self: 'user record' });
+      expect(second).not.toBe(first);
+      disposeFirst();
+      expect(log).toEqual([
+        'construct Page',
+        'dispose user',
+        'construct foo',
+        'construct foo',
+        'dispose foo',
+      ]);
+      disposeSecond();
+      expect(log.slice(5)).toEqual(['dispose foo']);
+    });
+
+    test('the variables of the plan are the captured ones and then the arguments of the call, and the field does not receive an extra argument', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'Loadable',
+          plan: planOf(
+            disposableOpaque('termsAfter', ({ parameters }) => parameters),
+            [1, 0],
+          ),
+          captured: [1],
+        },
+      ];
+      const [firstPage] = executeLoadable(plan, ['other', 20], null);
+      expect((firstPage as Later)('cursor', 'event')[0]).toEqual([
+        'cursor',
+        20,
+      ]);
+    });
+
+    test('a field that loads itself runs its plan again for each call', () => {
+      const results: NestedPlan = {
+        steps: [
+          {
+            kind: 'Loadable',
+            plan: () => results,
+            captured: [],
+          },
+          {
+            kind: 'ConstructOpaqueField',
+            field: ({ data, parameters }: Input) => ({
+              page: parameters[0],
+              nextPage: data!['nextPage'],
+            }),
+            args: [{ kind: 'Variable', index: 0 }],
+            data: [select('nextPage', 0)],
+          },
+        ],
+        selectionSets: [readFields([select('value', 1)])],
+      };
+      type Results = {
+        readonly page: number;
+        readonly nextPage: (next: number) => ItemCleanupPair<Results>;
+      };
+      const [value] = executeLoadable(results.steps, [1], null);
+      const [second] = (value as Results).nextPage(2);
+      const [third] = second.nextPage(3);
+      const [fourth] = third.nextPage(4);
+      expect([second.page, third.page, fourth.page]).toEqual([2, 3, 4]);
     });
   });
 

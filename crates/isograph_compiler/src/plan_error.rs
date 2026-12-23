@@ -187,12 +187,7 @@ fn parsed_selection<'a>(
             }
         };
     }
-    match selection_with_alias(selection_set, address.alias)? {
-        SelectionItem::Field(field) => field.wrap_some(),
-        SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) | SelectionItem::Loadable(_) => {
-            None
-        }
-    }
+    selection_with_alias(selection_set, address.alias)?.selected_field()
 }
 
 fn fields_in_body<'a>(
@@ -442,6 +437,16 @@ mod tests {
     #[test]
     fn a_growing_argument_in_an_expanded_wildcard_points_to_its_source_variable() {
         let contents = "iso(`field<T> T.next to Option<T>`) iso(`field<T> T.walk<U>(value: U) { match next { None => {}, _ => { walk<Array<U>>([value]) } } }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        assert_eq!(
+            spans_in(db.reference(), "src/a.ts"),
+            span_of(contents, "value", 1).wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_growing_argument_under_a_loadable_is_at_the_variable_of_the_field() {
+        let contents = "iso(`field Root.walk<T>(value: T) { loadable(next: T) walk<Array<T>>([next, value]) }`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),

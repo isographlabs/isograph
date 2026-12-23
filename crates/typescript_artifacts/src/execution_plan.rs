@@ -2,9 +2,9 @@ use common_lang_types::{DiagnosticResult, LoadableText};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan,
-    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, MatchProjection,
-    NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
-    SelectableDeclarationDirectiveSet, ToStep, VariantStep, loadable_execution_plan,
+    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadableStep,
+    MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
+    RecordPlanKey, SelectableDeclarationDirectiveSet, ToStep, VariantStep, loadable_execution_plan,
     nested_record_plan,
 };
 use isograph_parser::Boolean;
@@ -149,7 +149,7 @@ fn plan_expression<TProfile: CompilationProfile>(
             PlanStep::Field(field) => step_expression(db, field, imports),
             PlanStep::Variant(variant) => variant_step_expression(db, variant, imports),
             PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports),
-            PlanStep::Loadable => loadable_step_expression(),
+            PlanStep::Loadable(loadable) => loadable_step_expression(db, loadable, imports),
         })
         .collect::<Result<_, _>>()
         .map(Expression::Array)
@@ -191,9 +191,25 @@ fn selection_set_step_expression(
     )
 }
 
-fn loadable_step_expression() -> Result<Expression, IdentifierError> {
-    Expression::Object(property("kind", Expression::String("Loadable".to_owned()))?.wrap_vec())
-        .wrap_ok()
+fn loadable_step_expression<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    step: &LoadableStep,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let captured = step
+        .captured
+        .iter()
+        .map(|variable| Expression::Number(variable.0))
+        .collect();
+    Expression::Object(vec![
+        property("kind", Expression::String("Loadable".to_owned()))?,
+        property(
+            "plan",
+            imports.record_plan(record_plan_file(db, step.plan.reference()))?,
+        )?,
+        property("captured", Expression::Array(captured))?,
+    ])
+    .wrap_ok()
 }
 
 fn step_expression<TProfile: CompilationProfile>(

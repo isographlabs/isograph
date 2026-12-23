@@ -15,12 +15,15 @@ import {
   zoom as President__zoom__resolver,
 } from '../../../data-layer/fields';
 import Name__record_plan__11a01b0949fd2786 from '../../Name/record_plans/11a01b0949fd2786';
+import President__record_plan__8498e0db37537d18 from './8498e0db37537d18';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'Loadable',
+      plan: President__record_plan__8498e0db37537d18,
+      captured: [],
     },
     {
       kind: 'ConstructOpaqueField',

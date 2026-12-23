@@ -993,16 +993,21 @@ pub(crate) fn for_each_variable<TVariable>(
 }
 
 /// `visit` receives each field that `selection_set` selects at any depth, its
-/// alias, and the steps to the set that contains it, after those that
-/// `parents` already holds.
+/// alias, the steps to the set that contains it, after those that `parents`
+/// already holds, and the parameters of the `loadable` in front of it.
 pub(crate) fn for_each_selection<'a>(
     selection_set: &'a ReaderSelectionSet<VariableName>,
     parents: &mut Vec<SelectionStep>,
-    visit: &mut impl FnMut(&'a ReaderSelection<VariableName>, SelectionName, &[SelectionStep]),
+    visit: &mut impl FnMut(
+        &'a ReaderSelection<VariableName>,
+        SelectionName,
+        &[SelectionStep],
+        &[VariableName],
+    ),
 ) {
     selection_set.0.iter().for_each(|(alias, item)| {
         let step = SelectionStep::Alias(alias.dereference());
-        let selection = match item {
+        let (selection, parameters) = match item {
             ReaderSelectionItem::SelectionSet(set)
             | ReaderSelectionItem::Variant(ReaderVariant {
                 selection_set:
@@ -1016,10 +1021,13 @@ pub(crate) fn for_each_selection<'a>(
                 parents.pop();
                 return;
             }
-            ReaderSelectionItem::Field(selection) => selection,
-            ReaderSelectionItem::Loadable(_) => return,
+            ReaderSelectionItem::Field(selection) => (selection, [].as_slice()),
+            ReaderSelectionItem::Loadable(loadable) => (
+                loadable.selection.reference(),
+                loadable.parameters.as_slice(),
+            ),
         };
-        visit(selection, alias.dereference(), parents);
+        visit(selection, alias.dereference(), parents, parameters);
         if let Some(Ok(body)) = selection.selection_set.as_ref() {
             parents.push(step);
             for_each_selection_in_body(body, parents, visit);
@@ -1031,7 +1039,12 @@ pub(crate) fn for_each_selection<'a>(
 fn for_each_selection_in_body<'a>(
     body: &'a NestedSelectionSet<VariableName>,
     parents: &mut Vec<SelectionStep>,
-    visit: &mut impl FnMut(&'a ReaderSelection<VariableName>, SelectionName, &[SelectionStep]),
+    visit: &mut impl FnMut(
+        &'a ReaderSelection<VariableName>,
+        SelectionName,
+        &[SelectionStep],
+        &[VariableName],
+    ),
 ) {
     match body {
         ReaderBody::Fields(fields) => {

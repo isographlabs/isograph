@@ -435,6 +435,41 @@ fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file()
 }
 
 #[test]
+fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
+    let literal = "loadable(pageSize: Number) Page(pageSize)";
+    let page = format!(
+        "
+        export const termsAfter = iso(`field Root.termsAfter(after: Number, count: Number)`)(get);
+        export const Page = iso(`
+            field Root.Page(pageSize: Number) {{
+                firstPage: loadable(after: Number) termsAfter(after, pageSize)
+            }}
+        `)(read);
+        iso(`{literal}`);
+    "
+    );
+    let artifacts = generated(&[(HOME_PAGE, page.as_str())]);
+    let record_plans = record_plan_paths(artifacts.as_slice());
+    let [record_plan] = record_plans.as_slice() else {
+        panic!("{record_plans:?}");
+    };
+    let hash = record_plan
+        .trim_start_matches("Root/record_plans/")
+        .trim_end_matches(".ts");
+    let plan = without_whitespace(text_at(
+        artifacts.as_slice(),
+        in_loadable(literal, "execution_plan.ts").as_str(),
+    ));
+    let step = format!("{{kind:'Loadable',plan:Root__record_plan__{hash},captured:[0,],}}");
+    assert!(plan.contains(step.as_str()), "{plan}");
+    let record_plan = without_whitespace(text_at(artifacts.as_slice(), record_plan));
+    assert!(
+        record_plan.contains("args:[{kind:'Variable',index:1,},{kind:'Variable',index:0,},]"),
+        "{record_plan}"
+    );
+}
+
+#[test]
 fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() {
     let artifacts = generated(&[(
         HOME_PAGE,

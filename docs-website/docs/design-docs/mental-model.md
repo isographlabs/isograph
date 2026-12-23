@@ -200,7 +200,7 @@ struct AnonymousEntity {
 
 The Rust types of the iso types in this document are those of `refactors/past/language/iso-types.md`: `NamedEntity`, `Shape`, `Payload` and `IsoType` in "Declarations" and "Types". A declaration as written is a node of the parser, `isograph_parser`: `EntityDeclaration` with its `EntityBody`, `SelectableDeclaration`, `TypeAnnotation` for a written type, `VariableDeclaration` for a parameter, and `NonConstantValue` for a value. A `TypeAnnotation` is what the literal writes, and an `IsoType` is the resolved type. An `EntityBody` is what a declaration writes, and a `Shape` is that body with each written type resolved. An entity declared with the keyword `entity` is an opaque entity, and its shape is `Shape::Opaque`.
 
-A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>` and `Root`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. The value checker assigns text to `String`, numbers to `Number`, booleans to `Boolean` and lists to `Array<T>` for the expected element type `T`. An application starts at `Root`: each loadable loads a field of `Root`. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` is `null`.
+A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>` and `Root`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. The value checker assigns text to `String`, numbers to `Number`, booleans to `Boolean` and lists to `Array<T>` for the expected element type `T`. An application starts at `Root`: each `loadable` literal loads a field of `Root`. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` is `null`.
 
 A named entity may take type parameters. A type is a named entity applied to type arguments, such as `Option<Cursor>` or `Array<Number>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
 
@@ -427,7 +427,7 @@ A selectable declaration may have a selection set on its parent type. A selectio
 
 A selection can also be a selection set on the current record, under an alias: `details: { name }`. The alias is required, because there is no name to use in its place. Its selections belong to the current record, so a field selected inside and outside the braces with equal arguments is constructed once, and the rule about a field's own value applies inside the braces. The braces are a namespace of aliases of their own.
 
-The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the type after `to` of `User.friend`, with the type parameters replaced, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record.
+The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the type after `to` of `User.friend`, with the type parameters replaced, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record. A selection under `loadable` does not count as part of a chain, because it runs later, when the component calls the function.
 
 In TypeScript, the function of a field that selects itself needs a return type annotation when the type of one of its return expressions depends on the field's own value. TypeScript infers the output type of a field from its function, so without the annotation `tsc` reports TS7024 on the function. When several fields select each other, an annotation on one of the functions is enough.
 
@@ -459,6 +459,16 @@ A loadable gives the application a function with one argument for each parameter
 A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument.
 
 A loadable is not a selectable, because no selection can name it.
+
+`loadable` also stands inside a field, in front of a selected field:
+
+```text
+field Root.Page {
+  loadable(id: UserId) user(id)
+}
+```
+
+The value of the selection is a function. Each call constructs the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function captures the variables of the field that the selection uses.
 
 ## Example
 

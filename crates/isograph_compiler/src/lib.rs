@@ -48,10 +48,11 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, GrowingArgumentError, MatchProjection, NestedPlan, PlanReader,
-    PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, SelfSelectionError, ToStep,
-    ValueIndex, VariantStep, composed_selection_set, declared_field, growing_argument_check,
-    loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
+    ExecutionPlanStepTarget, GrowingArgumentError, LoadableStep, MatchProjection, NestedPlan,
+    PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, SelfSelectionError,
+    ToStep, ValueIndex, VariantStep, composed_selection_set, declared_field,
+    growing_argument_check, loadable_execution_plan, nested_record_plan, plan_errors,
+    record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedFields,

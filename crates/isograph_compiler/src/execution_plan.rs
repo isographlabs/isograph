@@ -6,6 +6,8 @@ use common_lang_types::{
     DiagnosticResult, EntityName, LoadableText, SelectionName, VariableName, VariantName,
 };
 use indexmap::{IndexMap, IndexSet};
+use intern::string_key::Intern;
+use iso_types::root_type;
 use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -51,8 +53,17 @@ pub enum PlanStep {
     Variant(VariantStep),
     /// Its value is the object of the selection set.
     SelectionSet(PlanSelectionSet),
-    /// Its value is a function.
-    Loadable,
+    Loadable(LoadableStep),
+}
+
+/// A step whose value is a function that runs `plan` on the record of this
+/// step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadableStep {
+    /// It has one selection set with one item.
+    pub plan: RecordPlanKey,
+    /// The first variables of `plan`. The parameters follow them.
+    pub captured: Vec<PlanVariable>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -183,7 +194,7 @@ pub fn loadable_execution_plan<TProfile: CompilationProfile>(
         StepKey::of(loadable.selection.reference()),
         None,
     )?;
-    let (plan, _) = steps(db, step_order);
+    let (plan, _) = steps(db, root_type().entity_name(), step_order);
     plan.wrap_ok()
 }
 
@@ -602,8 +613,10 @@ fn self_selection(
     .wrap_some()
 }
 
+/// `entity` is the entity of the record that the plan runs on.
 fn steps<'db, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    entity: Option<EntityName>,
     step_order: StepOrder<'db>,
 ) -> (ExecutionPlan, ValuePositions<'db>) {
     let mut positions = ValuePositions::default();
@@ -622,7 +635,7 @@ fn steps<'db, TProfile: CompilationProfile>(
     }));
     steps.extend(step_order.loadables.into_iter().map(|loadable| {
         positions.push(ReaderItem::Loadable(loadable));
-        PlanStep::Loadable
+        PlanStep::Loadable(loadable_step(db, entity, loadable))
     }));
     step_order.fields.into_iter().for_each(|(key, field)| {
         let data = field
@@ -637,6 +650,28 @@ fn steps<'db, TProfile: CompilationProfile>(
         }));
     });
     (ExecutionPlan(steps), positions)
+}
+
+fn loadable_step<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    entity: Option<EntityName>,
+    loadable: &ReaderLoadable<PlanVariable, ()>,
+) -> LoadableStep {
+    let selection_set = ReaderSelectionSet(BTreeMap::from([(
+        "value".intern().to::<SelectionName>(),
+        ReaderSelectionItem::Field(loadable.selection.clone()),
+    )]));
+    LoadableStep {
+        plan: RecordPlanKey {
+            entity,
+            nested_selection_sets: RecordPlanReader::Fields(pico::intern_ref(
+                db,
+                selection_set.reference(),
+            ))
+            .wrap_vec(),
+        },
+        captured: loadable.captured.clone(),
+    }
 }
 
 fn step_target<'db, TProfile: CompilationProfile>(
@@ -775,7 +810,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
             ().wrap_ok()
         }
     })?;
-    let (mut steps, mut positions) = steps(db, step_order);
+    let (mut steps, mut positions) = steps(db, key.entity, step_order);
     let selection_sets = distinct_readers(readers.into_iter())
         .map(|reader| match reader.0 {
             ReaderBody::Fields(fields) => {
@@ -955,13 +990,16 @@ fn push_passed_variables<TProfile: CompilationProfile>(
     for_each_selection(
         selection_set,
         &mut Vec::new(),
-        &mut |selection, alias, parents| {
+        &mut |selection, alias, parents, parameters| {
             let Ok(names) = field_argument_names(db, client, selection.name) else {
                 return;
             };
             let arguments = selection.arguments.iter().zip(names).enumerate();
             arguments.for_each(|(position, (argument, name))| {
                 for_each_variable(argument, &mut Vec::new(), &mut |variable, steps| {
+                    if parameters.contains(variable) {
+                        return;
+                    }
                     let inside = if steps.is_empty() {
                         None
                     } else {
@@ -1034,12 +1072,12 @@ fn route(
 }
 
 impl ExecutionPlan {
-    /// The key that each step of a field with a nested selection set holds, in
-    /// step order.
+    /// The key of the record plan that each step holds, in step order.
     fn nested_keys(&self) -> impl Iterator<Item = &RecordPlanKey> {
         self.0.iter().filter_map(|step| match step {
             PlanStep::Variant(variant) => variant.nested.reference().wrap_some(),
-            PlanStep::SelectionSet(_) | PlanStep::Loadable => None,
+            PlanStep::Loadable(loadable) => loadable.plan.reference().wrap_some(),
+            PlanStep::SelectionSet(_) => None,
             PlanStep::Field(field) => match field.target.reference() {
                 ExecutionPlanStepTarget::Opaque => None,
                 ExecutionPlanStepTarget::To(to) => to.nested.as_ref(),
@@ -1286,9 +1324,10 @@ mod tests {
 
     use super::{
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-        ExecutionPlanStepTarget, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey,
-        ToStep, ValueIndex, composed_selection_set, declared_field, growing_argument_check,
-        loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
+        ExecutionPlanStepTarget, LoadableStep, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,
+        RecordPlanKey, ToStep, ValueIndex, composed_selection_set, declared_field,
+        growing_argument_check, loadable_execution_plan, nested_record_plan, plan_errors,
+        record_plan_keys,
     };
     use crate::field_declaration::{
         ArgumentValue, NestedFields, PlanVariable, ReaderSelectionItem, ReaderSelectionSet,
@@ -1431,7 +1470,7 @@ mod tests {
     fn field_step(step: &PlanStep) -> Option<&ExecutionPlanStep> {
         match step {
             PlanStep::Field(field) => field.wrap_some(),
-            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable => None,
+            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_) => None,
         }
     }
 
@@ -2230,22 +2269,26 @@ mod tests {
         );
     }
 
+    fn loadable_step(plan: &ExecutionPlan) -> &LoadableStep {
+        plan.0
+            .iter()
+            .find_map(|step| match step {
+                PlanStep::Loadable(loadable) => loadable.wrap_some(),
+                PlanStep::Field(_) | PlanStep::Variant(_) | PlanStep::SelectionSet(_) => None,
+            })
+            .expect("the fixture's plan has a loadable")
+    }
+
     #[test]
     fn two_loadables_that_differ_in_the_names_of_their_parameters_share_a_step() {
         let plan = page_plan(
             "iso(`field Root.user(id: Number)`) iso(`field Root.Page { a: loadable(x: Number) user(x), b: loadable(y: Number) user(y) }`)",
         )
         .expect("the fixture's plan derives");
+        assert_eq!(plan.0.len(), 2);
         assert_eq!(
-            plan.0,
-            vec![
-                PlanStep::Loadable,
-                PlanStep::Field(opaque(
-                    key("Root", "Page"),
-                    NO_DIRECTIVE,
-                    selections(vec![select("a", 0), select("b", 0)]).wrap_some()
-                )),
-            ]
+            step(plan.reference(), key("Root", "Page")).data,
+            selections(vec![select("a", 0), select("b", 0)]).wrap_some()
         );
     }
 
@@ -2256,17 +2299,74 @@ mod tests {
         )
         .expect("the fixture's plan derives");
         assert_eq!(
-            plan.0,
-            vec![
-                PlanStep::Loadable,
-                PlanStep::Field(opaque(key("Root", "user"), NO_DIRECTIVE, None)),
-                PlanStep::Field(opaque(
-                    key("Root", "Page"),
-                    NO_DIRECTIVE,
-                    selections(vec![select("later", 0), select("user", 1)]).wrap_some()
-                )),
-            ]
+            fields(plan.reference()).collect::<Vec<_>>(),
+            [key("Root", "user"), key("Root", "Page")]
         );
+        assert_eq!(
+            step(plan.reference(), key("Root", "Page")).data,
+            selections(vec![select("later", 0), select("user", 1)]).wrap_some()
+        );
+    }
+
+    #[test]
+    fn the_plan_of_a_loadable_numbers_what_it_captures_and_then_its_parameters() {
+        let page = "loadable(other: Number, size: Number) Page(other, size)";
+        let number = |text: &str| ArgumentValue::Number(text.intern().to());
+        for (literal, captured, after, page_size) in [
+            (
+                page,
+                PlanVariable(1).wrap_vec(),
+                PlanVariable(1),
+                ArgumentValue::Variable(PlanVariable(0)),
+            ),
+            (
+                "loadable Constant",
+                Vec::new(),
+                PlanVariable(0),
+                number("20"),
+            ),
+        ] {
+            let db = page_db(
+                format!(
+                    "iso(`field Root.termsAfter(after: Number, count: Number)`) \
+                     iso(`field Root.Page(other: Number, pageSize: Number) {{ firstPage: loadable(after: Number) termsAfter(after, pageSize) }}`) \
+                     iso(`field Root.Constant {{ Page(1, 20) }}`) iso(`{page}`)"
+                )
+                .as_str(),
+            );
+            let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+            let loadable = loadable_step(plan.reference());
+            assert_eq!(loadable.captured, captured);
+            assert_eq!(
+                loadable.plan.entity,
+                "Root".intern().to::<EntityName>().wrap_some()
+            );
+            let record_plan = nested_record_plan(db.reference(), CLIENT, loadable.plan.clone())
+                .clone_err()
+                .expect("the fixture's record plan derives");
+            assert_eq!(
+                fields_and_arguments(record_plan.steps.reference()),
+                (
+                    key("Root", "termsAfter"),
+                    vec![ArgumentValue::Variable(after), page_size]
+                )
+                    .wrap_vec()
+            );
+        }
+    }
+
+    #[test]
+    fn a_field_that_loads_itself_has_one_record_plan_key() {
+        for source in [
+            "iso(`field Root.Results(after: Number) { nextPage: loadable(next: Number) Results(next) }`) iso(`loadable(after: Number) Results(after)`)",
+            "iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: loadable(next: Number) Results([next], after) }`) iso(`loadable(after: Number) Results([], after)`)",
+        ] {
+            assert_eq!(
+                keys_of(page_db(source).reference()).map(|keys| keys.len()),
+                Ok(1),
+                "{source}"
+            );
+        }
     }
 
     #[test]
@@ -2716,6 +2816,16 @@ mod tests {
                 steps: ValueStep::Item(0).wrap_vec(),
             })
         );
+    }
+
+    #[test]
+    fn an_argument_does_not_grow_when_it_contains_a_parameter_of_the_loadable() {
+        let db = page_db(
+            "iso(`field Root.Results(after: Option<Number>, size: Number) { nextPage: loadable(cursor: Number) NextPage(cursor, size) }`) \
+             iso(`field Root.NextPage(cursor: Number, size: Number) { results: Results(Option<Number>.Some(cursor), size) }`) \
+             iso(`loadable Results(Option<Number>.None, 10)`)",
+        );
+        assert_eq!(plan_errors(db.reference(), CLIENT).as_slice(), []);
     }
 
     #[test]

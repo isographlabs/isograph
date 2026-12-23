@@ -68,9 +68,15 @@ type ConstructDisposableOpaqueFieldStep = {
   readonly data: SelectionSet | null;
 };
 
-/** Appends a function. */
+/**
+ * Appends a function that runs `plan` on the record of this step. The
+ * variables of `plan` are this plan's variables at the indexes in `captured`,
+ * then the arguments of the call.
+ */
 type LoadableStep = {
   readonly kind: 'Loadable';
+  readonly plan: () => NestedPlan;
+  readonly captured: ReadonlyArray<number>;
 };
 
 /**
@@ -273,9 +279,7 @@ function runPlan(
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
     if (step.kind === 'Loadable') {
-      values.push(() => {
-        throw new Error('`loadable` does not run yet.');
-      });
+      values.push(loadableFunction(step, variables, record));
       continue;
     }
     const input: FieldInput = {
@@ -343,6 +347,16 @@ function runPlan(
       disposeInReverse(cleanups);
     },
   ];
+}
+
+function loadableFunction(
+  step: LoadableStep,
+  variables: Variables,
+  record: unknown,
+): (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown> {
+  const captured = step.captured.map((index) => variables[index]);
+  return (...parameters) =>
+    executeLoadable(step.plan().steps, [...captured, ...parameters], record);
 }
 
 /**
