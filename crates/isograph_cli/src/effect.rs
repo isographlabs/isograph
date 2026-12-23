@@ -40,11 +40,20 @@ pub enum IsographEffect {
     Timer(TimerEffect<TimerPayload>),
     WriteArtifacts(Box<WriteArtifactsEffect>),
     /// Reads the generated files in the folder.
-    ReadArtifactFiles(crate::state::ArtifactFolder),
+    ReadArtifactFiles(ReadArtifactFilesEffect),
+}
+
+#[derive(Debug)]
+pub struct ReadArtifactFilesEffect {
+    pub folder: crate::state::ArtifactFolder,
+    /// The writes that come before the read.
+    pub write_count: crate::state::ArtifactWriteCount,
 }
 
 #[derive(Debug)]
 pub struct WriteArtifactsEffect {
+    /// Includes this write.
+    pub write_count: crate::state::ArtifactWriteCount,
     pub folder: crate::state::ArtifactFolder,
     pub changes: ArtifactChanges,
 }

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
-use crate::effect::WriteArtifactsEffect;
+use crate::effect::ArtifactChanges;
 use crate::state::{ArtifactFiles, ArtifactFolder};
 
 /// A missing folder has no files. A file that is not UTF-8 is listed with its
@@ -83,14 +83,16 @@ pub(crate) enum WriteArtifactsError {
     Remove(PathError),
 }
 
-/// Every path that this function writes or removes is `effect.folder` joined
-/// with the segments of an `ArtifactPath`.
-pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteArtifactsError> {
-    let WriteArtifactsEffect { folder, changes } = effect;
+/// Every path that this function writes or removes is `folder` joined with the
+/// segments of an `ArtifactPath`.
+pub(crate) fn write_artifacts(
+    folder: &ArtifactFolder,
+    changes: ArtifactChanges,
+) -> Result<(), WriteArtifactsError> {
     // A case-only rename can refer to the same file on disk. Deleting the
     // old path after writing the new one would remove the new artifact.
     changes.deletes.iter().try_for_each(|path| {
-        let file = file_path(folder.reference(), path.dereference());
+        let file = file_path(folder, path.dereference());
         if let Err(source) = std::fs::remove_file(file.reference())
             && source.kind() != io::ErrorKind::NotFound
         {
@@ -100,7 +102,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
         ().wrap_ok()
     })?;
     changes.writes.iter().try_for_each(|(path, text)| {
-        let file = file_path(folder.reference(), path.dereference());
+        let file = file_path(folder, path.dereference());
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent).map_err(|source| {
                 WriteArtifactsError::CreateFolder(PathError {
@@ -137,9 +139,10 @@ mod tests {
     use std::path::Path;
 
     use isograph_compiler::ArtifactPath;
+    use prelude::Postfix;
 
     use super::{read_artifact_files, write_artifacts};
-    use crate::effect::{ArtifactChanges, WriteArtifactsEffect};
+    use crate::effect::ArtifactChanges;
     use crate::state::{ArtifactFiles, ArtifactFolder};
 
     fn path(text: &str) -> ArtifactPath {
@@ -209,16 +212,16 @@ mod tests {
             .and_then(|metadata| metadata.modified())
             .expect("the test wrote this file");
 
-        write_artifacts(WriteArtifactsEffect {
-            folder: folder.clone(),
-            changes: ArtifactChanges {
+        write_artifacts(
+            folder.reference(),
+            ArtifactChanges {
                 writes: BTreeMap::from([
                     (path("iso.ts"), "new iso".to_owned()),
                     (path("Pet/loadables/C/loadable.ts"), "c".to_owned()),
                 ]),
                 deletes: BTreeSet::from([path("Old/loadables/B/loadable.ts")]),
             },
-        })
+        )
         .expect("the test folder is writable");
 
         assert_eq!(
@@ -248,13 +251,13 @@ mod tests {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
 
-        write_artifacts(WriteArtifactsEffect {
-            folder: folder.clone(),
-            changes: ArtifactChanges {
+        write_artifacts(
+            folder.reference(),
+            ArtifactChanges {
                 writes: BTreeMap::from([(path("iso.ts"), "new iso".to_owned())]),
                 deletes: BTreeSet::from([path("Gone/loadables/A/loadable.ts")]),
             },
-        })
+        )
         .expect("the artifact to remove is already gone");
 
         assert_eq!(

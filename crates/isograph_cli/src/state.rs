@@ -12,10 +12,10 @@ use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, co
 use pico::Database;
 use prelude::Postfix;
 
-use crate::effect::{IsographEffect, no_effects};
+use crate::effect::{IsographEffect, ReadArtifactFilesEffect, no_effects};
 use crate::event::{
-    ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
-    IsographEvent, LiveSessions, Presence,
+    ArtifactFilesReadEvent, ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent,
+    InternalEvent, IsographEvent, LiveSessions, Presence,
 };
 use crate::timer::TimerPayload;
 
@@ -43,6 +43,18 @@ pub struct ArtifactFolder(pub std::path::PathBuf);
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
+/// How many writes of artifacts `handle` has returned. A read of the folder
+/// with another count is older than the last write.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArtifactWriteCount(u64);
+
+impl ArtifactWriteCount {
+    pub(crate) fn increment(&mut self) -> Self {
+        self.0 += 1;
+        *self
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("the config directory is not UTF-8")]
 pub(crate) struct ConfigDirectoryNotUtf8;
@@ -57,6 +69,7 @@ pub struct IsographState<TProfile: CompilationProfile> {
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
     pub(crate) artifact_files: ArtifactFiles,
+    pub(crate) artifact_write_count: ArtifactWriteCount,
     config_path: PathBuf,
 }
 
@@ -81,9 +94,19 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             client_ids,
             compiler_client,
             artifact_files: ArtifactFiles::default(),
+            artifact_write_count: ArtifactWriteCount::default(),
             config_path,
         }
         .wrap_ok()
+    }
+
+    pub(crate) fn read_artifact_files(&self) -> Option<IsographEffect> {
+        let folder = self.artifact_folder()?;
+        IsographEffect::ReadArtifactFiles(ReadArtifactFilesEffect {
+            folder,
+            write_count: self.artifact_write_count,
+        })
+        .wrap_some()
     }
 
     #[cfg(test)]
@@ -329,11 +352,27 @@ fn handle_internal_event<TProfile: CompilationProfile>(
         InternalEvent::HelloWorld => IsographEffect::LogHelloWorld.wrap_vec(),
         InternalEvent::Quit => IsographEffect::Kill.wrap_vec(),
         InternalEvent::DiskChanged(change) => handle_disk_changed(state, change),
-        InternalEvent::ArtifactFilesRead(files) => {
-            state.artifact_files = files;
-            no_effects()
-        }
+        InternalEvent::ArtifactFilesRead(read) => handle_artifact_files_read(state, read),
     }
+}
+
+fn handle_artifact_files_read<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    read: ArtifactFilesReadEvent,
+) -> Vec<IsographEffect> {
+    if read.write_count == state.artifact_write_count {
+        state.artifact_files = read.files;
+        return no_effects();
+    }
+    let Some(read_again) = state.read_artifact_files() else {
+        return no_effects();
+    };
+    // The later write was compared with files that were not in the folder, for
+    // example because an earlier write failed. Only a compile after the new
+    // read finds what is missing.
+    std::iter::once(read_again)
+        .chain(crate::compile::arm_compile_debounce(state))
+        .collect()
 }
 
 fn handle_timer_fired<TProfile: CompilationProfile>(
@@ -499,8 +538,7 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     // The compile timer must start after the read, because a compile writes the
     // files that differ from `artifact_files`.
     state
-        .artifact_folder()
-        .map(IsographEffect::ReadArtifactFiles)
+        .read_artifact_files()
         .into_iter()
         .chain(schedule_diagnostics_and_compile(state))
         .collect()
@@ -4447,14 +4485,14 @@ mod tests {
                 valid(&["src/**"], "two", DiskScanEvent::default()),
             );
             let [
-                IsographEffect::ReadArtifactFiles(folder),
+                IsographEffect::ReadArtifactFiles(read),
                 IsographEffect::Timer(_),
                 IsographEffect::Timer(_),
             ] = effects.as_slice()
             else {
                 panic!("expected a read and two timers, got {effects:?}");
             };
-            assert_eq!(folder.0, Path::new("/tmp/proj/two/__isograph"));
+            assert_eq!(read.folder.0, Path::new("/tmp/proj/two/__isograph"));
         }
 
         #[test]

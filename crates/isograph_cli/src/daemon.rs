@@ -9,8 +9,10 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
-use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
-use crate::event::IsographEvent;
+use crate::effect::{
+    IsographEffect, PublishDiagnosticsEffect, ReadArtifactFilesEffect, WriteArtifactsEffect,
+};
+use crate::event::{ArtifactFilesReadEvent, InternalEvent, IsographEvent};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 
@@ -279,15 +281,25 @@ pub fn perform(
                 deletes = write.changes.deletes.len(),
                 "writing artifacts"
             );
-            let folder = write.folder.clone();
-            crate::write_artifacts::write_artifacts(*write).unwrap_or_else(|error| {
-                tracing::error!(%error, "could not write the artifacts");
-                send_artifact_files(folder.reference(), event_tx);
-            });
+            let WriteArtifactsEffect {
+                write_count,
+                folder,
+                changes,
+            } = *write;
+            crate::write_artifacts::write_artifacts(folder.reference(), changes).unwrap_or_else(
+                |error| {
+                    tracing::error!(%error, "could not write the artifacts");
+                    let read = ReadArtifactFilesEffect {
+                        folder,
+                        write_count,
+                    };
+                    send_artifact_files(read, event_tx);
+                },
+            );
             ControlFlow::Continue(())
         }
-        IsographEffect::ReadArtifactFiles(folder) => {
-            send_artifact_files(folder.reference(), event_tx);
+        IsographEffect::ReadArtifactFiles(read) => {
+            send_artifact_files(read, event_tx);
             ControlFlow::Continue(())
         }
         IsographEffect::Timer(timer) => {
@@ -297,12 +309,12 @@ pub fn perform(
     }
 }
 
-fn send_artifact_files(
-    folder: &crate::state::ArtifactFolder,
-    event_tx: &UnboundedSender<IsographEvent>,
-) {
-    let files = crate::write_artifacts::read_artifact_files(folder);
-    let _ = event_tx.send(crate::event::InternalEvent::ArtifactFilesRead(files).to());
+fn send_artifact_files(read: ReadArtifactFilesEffect, event_tx: &UnboundedSender<IsographEvent>) {
+    let read = ArtifactFilesReadEvent {
+        files: crate::write_artifacts::read_artifact_files(read.folder.reference()),
+        write_count: read.write_count,
+    };
+    let _ = event_tx.send(InternalEvent::ArtifactFilesRead(read).to());
 }
 
 /// Sends each notification in order. When the session has disconnected, the
