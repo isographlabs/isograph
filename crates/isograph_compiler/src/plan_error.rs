@@ -357,8 +357,8 @@ mod tests {
 
     #[test]
     fn a_self_selection_in_each_of_two_files_is_in_the_file_of_its_field() {
-        let first = "iso(`field Root.First { First }`) iso(`loadable Root.First`)";
-        let second = "iso(`loadable Root.Second`) iso(`field Root.Second { Second }`)";
+        let first = "iso(`field Root.First { First }`) iso(`loadable First`)";
+        let second = "iso(`loadable Second`) iso(`field Root.Second { Second }`)";
         let db = db_with(&[("src/a.ts", first), ("src/b.ts", second)]);
         assert_eq!(
             [
@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn two_self_selections_in_one_file_are_both_errors_of_that_file() {
-        let contents = "iso(`field Root.First { First }`) iso(`loadable Root.First`) iso(`field Root.Second { Second }`) iso(`loadable Root.Second`)";
+        let contents = "iso(`field Root.First { First }`) iso(`loadable First`) iso(`field Root.Second { Second }`) iso(`loadable Second`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
