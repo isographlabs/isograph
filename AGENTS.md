@@ -10,6 +10,7 @@ When you spend tokens repeating the same steps, strongly consider writing a scri
 
 - Check `~/code/isograph` before writing a type, function, error or pass. For each design decision, cite the upstream pattern at `path:line` and follow it unless you explain why it does not fit.
 - Keep `crates/pico` and `crates/pico_macros` byte-identical on `i2` and `main`. Open matching PRs for both branches.
+- The owner’s approval of an i2 PR covers its counterpart on main. Land both without asking for a second review.
 - Send shared fixes and improvements to both branches for the SWC plugin, its dependencies (`isograph_config`, `common_lang_types`, `string_key_newtype`, `prelude`) and `resolve_position`. Changes specific to i2 stay on i2.
 - Leave `relay-crates/` unchanged on both branches, including during cleanups. A confirmed upstream bug can go to Relay as a PR.
 
