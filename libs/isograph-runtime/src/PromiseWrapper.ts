@@ -37,17 +37,17 @@ export function wrapPromise<T>(
 }
 
 /** A wrapper that holds `result` until `promise` settles. */
-function wrapPromiseWithResult<T>(
+function wrapPromiseWithResult<T, E>(
   promise: Promise<T>,
-  result: Result<T, unknown> | null,
-): PromiseWrapper<T, unknown> {
-  const wrapper: MutablePromiseWrapper<T, unknown> = { promise, result };
+  result: Result<T, E> | null,
+): PromiseWrapper<T, E> {
+  const wrapper: MutablePromiseWrapper<T, E> = { promise, result };
   promise.then(
     (value) => {
       wrapper.result = { kind: 'Ok', value };
     },
     (error: unknown) => {
-      wrapper.result = { kind: 'Err', error };
+      wrapper.result = { kind: 'Err', error: error as E };
     },
   );
   return wrapper;
@@ -103,12 +103,13 @@ export function getPromiseState<T, E>(
  * The mapper must return a non-thenable value. It runs synchronously when the
  * value is available, so a read does not suspend. A mapper exception escapes
  * immediately in that case and rejects the mapped promise in the pending case.
- * A rejected wrapper keeps its original error.
+ * A rejected wrapper keeps its original error. `E` does not include a mapper
+ * exception.
  */
-export function mapPromiseWrapper<T, U>(
-  wrapper: PromiseWrapper<T>,
+export function mapPromiseWrapper<T, U, E>(
+  wrapper: PromiseWrapper<T, E>,
   f: (value: T) => U,
-): PromiseWrapper<U> {
+): PromiseWrapper<U, E> {
   const state = getPromiseState(wrapper);
   switch (state.kind) {
     case 'Ok':
@@ -116,7 +117,7 @@ export function mapPromiseWrapper<T, U>(
     case 'Err':
       return wrapPromiseWithResult(wrapper.promise.then(f), state);
     case 'Pending':
-      return wrapPromise(state.promise.then(f));
+      return wrapPromiseWithResult<U, E>(state.promise.then(f), null);
   }
 }
 
