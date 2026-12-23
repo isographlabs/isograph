@@ -98,7 +98,7 @@ The hash is of the exact text, including whitespace. Ignoring insignificant whit
 This has consequences while a literal is being edited:
 
 - Each edit of the text renames the folder. Until the daemon has written the new files, the import does not resolve and `iso(...)` has the TypeScript error "No overload matches this call". The daemon compiles 100 ms after the last change. Vite 5.4.21 shows its error overlay in between and reloads the page by itself when the file appears. I tested that reload.
-- The compiler writes files only when the project has no error. While any error remains, an edited literal has no file and its module does not load. Today the path stays the same, so the application keeps running the plan of the last good text.
+- The compiler writes files only when the project has no error. While any error remains, an edited literal has no file and its module does not load. Today an edit of the whitespace keeps the path, and the module still loads.
 - The daemon deletes the folder of a text that no literal has any more.
 - Two literals with equal text, in one file or in two, share one folder and one overload.
 
@@ -258,10 +258,7 @@ const fieldRegex =
 
 /** @param {string} raw the text between the backticks */
 function loadableHash(raw) {
-  return createHash('sha256')
-    .update(raw.replace(/\r\n?/g, '\n'))
-    .digest('hex')
-    .slice(0, 16);
+  return createHash('sha256').update(raw).digest('hex').slice(0, 16);
 }
 ```
 
@@ -334,6 +331,9 @@ pub type LoadableKeywordPath<'a> =
     PositionResolutionPath<&'a LoadableKeyword, LoadableDeclarationPath<'a>>;
 
 /// The rest of `loadable(id: FooId) foo(id)` after `keyword`.
+///
+/// Consumes line breaks only after a selection, so that `loadable`, a line
+/// break and `foo` report one error.
 fn parse_loadable(
     cursor: &mut ItemCursor<'_>,
     keyword: WithSpan<LoadableKeyword>,
@@ -342,7 +342,9 @@ fn parse_loadable(
     let selection = cursor
         .spanning(|cursor| parse_field(cursor, Expectation::Selection))
         .map_err(|error| cursor.report_error(error));
-    cursor.consume_line_breaks();
+    if selection.is_ok() {
+        cursor.consume_line_breaks();
+    }
     LoadableDeclaration {
         keyword,
         variable_definitions,
@@ -382,7 +384,7 @@ pub type VariableDeclarationListPath<'a> =
     PositionResolutionPath<&'a VariableDeclarationList, VariableDeclarationListParent<'a>>;
 ```
 
-`TypeAnnotationParent`, `SelectableNameWrapperParent`, `TypeArgumentListParent` and `IsographFieldDirectiveListParent` lose their variant `LoadableDeclaration`. `parse_type_dot_name` has one caller left and loses the parameter `name_role`.
+`TypeAnnotationParent`, `TypeArgumentListParent` and `IsographFieldDirectiveListParent` lose their variant `LoadableDeclaration`. `SelectableNameWrapperParent` would have one variant left and is deleted, so the parent of `SelectableNameWrapperPath` is `SelectableDeclarationPath`. `parse_type_dot_name` has one caller left and loses the parameter `name_role`.
 
 The formatter prints `loadable(id: FooId) foo(id)`. Today a keyword puts a space before a parenthesis, and a closing parenthesis has no space before a name. A period after a closing bracket, as in `Option<Number>.Some(5)`, must stay without a space.
 
@@ -649,7 +651,13 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         .dereference();
     let parsed = parse_iso_literal(text.lookup());
     let parse_errors = parsed.errors.as_slice();
+    if let Some(error) = parse_errors.first() {
+        return Diagnostic::new(error.item.to_string(), None).wrap_err();
+    }
     let declaration = parsed.loadable().ok_or_else(unparsed)?;
+    if let Some(error) = loadable_errors(db, client, site, declaration, parsed.reference()).next() {
+        return Diagnostic::new(error.message.to_string(), None).wrap_err();
+    }
     let selection = declaration.selection.as_ref().map_err(|()| unparsed())?;
     let variables = loadable_variables(db, client, declaration, parse_errors)?;
     let parameters = variables
@@ -857,7 +865,7 @@ pub fn item_context<'a, TProfile: CompilationProfile>(
 - `enclosing_field`, `field_of_body`, `field_of_value`, `field_of_arguments` and `field_variable` use `SelectingDeclaration`. A type in a `loadable` names no type parameter.
 - `selection_hover`, `selectable_for_selection` and `reference_parent` in `rename.rs` call `item_context`. `resolve_path` in `selection_walk.rs` takes `SelectionParent::root()` for a selection under a `loadable`.
 - `SelectionParent::of_loadable`, `loadable_hover`, and the cases for `LoadableDeclaration` in `rename.rs`, `hover.rs`, `selection_walk.rs` and `entity_or_selectable.rs` are deleted.
-- Completion offers the fields of `Root` after the keyword or the parameters, where it offers them after `loadable Root.` today.
+- Completion offers the fields of `Root` after the keyword or the parameters. Before this step it offers nothing in a `loadable`.
 
 ### Docs and demo
 
