@@ -358,7 +358,7 @@ A directive takes arguments in the same way. `@name(true)` passes `true` to the 
 
 ## Selection
 
-A selection either reads a selectable or selects on an enum variant. A field selection writes one type argument for each of the selectable's own type parameters, and passes arguments to it.
+A selection reads a selectable, selects on an enum variant or groups selections of the current record. A field selection writes one type argument for each of the selectable's own type parameters, and passes arguments to it.
 
 ```rust
 struct Selection {
@@ -403,6 +403,8 @@ The order in which a literal writes its selections has no meaning. `{ b, a }` an
 In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelectionItem`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error. The reader keeps the first selection of each alias, and validation reports each later one.
 
 A selectable declaration may have a selection set on its parent type. A selection may have a nested selection set on the type after `to` of its selectable, with the type parameters replaced.
+
+A selection can also be a selection set on the current record, under an alias: `details: { name }`. The alias is required, because there is no name to use in its place. Its selections belong to the current record, so a field selected inside and outside the braces with equal arguments is constructed once, and the rule about a field's own value applies inside the braces. The braces are a namespace of aliases of their own.
 
 The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the type after `to` of `User.friend`, with the type parameters replaced, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record.
 

@@ -31,9 +31,9 @@ pub struct AliasedSelection {
 }
 
 impl AliasedSelection {
-    pub fn response_name(&self) -> WithSpan<SelectionNameWrapper> {
-        self.reader_alias
-            .unwrap_or_else(|| self.item.item.default_name())
+    /// `None` for a selection set without an alias, which is an error.
+    pub fn response_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
+        self.reader_alias.or_else(|| self.item.item.default_name())
     }
 }
 
@@ -42,16 +42,20 @@ impl AliasedSelection {
 pub enum SelectionItem {
     Field(Selection),
     Variant(VariantSelection),
+    /// Its selections belong to the record of the enclosing selection set.
+    SelectionSet(#[parent_variant(AliasedSelection)] SelectionSet),
 }
 
 impl SelectionItem {
     /// The name of the value when the selection has no alias.
-    pub fn default_name(&self) -> WithSpan<SelectionNameWrapper> {
+    pub fn default_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
         match self {
-            Self::Field(field) => field.name,
+            Self::Field(field) => field.name.wrap_some(),
             Self::Variant(variant) => variant
                 .name
-                .map(|name| SelectionNameWrapper(name.0.unchecked_conversion())),
+                .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
+                .wrap_some(),
+            Self::SelectionSet(_) => None,
         }
     }
 
@@ -59,6 +63,7 @@ impl SelectionItem {
         match self {
             Self::Field(field) => field.directive_set.as_ref(),
             Self::Variant(variant) => variant.directive_set.as_ref(),
+            Self::SelectionSet(_) => None,
         }
     }
 }
@@ -153,6 +158,7 @@ pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
     Selection(SelectionBodyParent<'a>),
     VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
+    AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
 }
 
 #[derive(Debug)]
@@ -250,7 +256,10 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<AliasedSelection, With
                 .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Colon)))?;
             (
                 alias.map(SelectionNameWrapper).wrap_some(),
-                Expectation::Token(NonBracketTokenKind::Identifier),
+                Expectation::OneOf(&[
+                    Expectation::Token(NonBracketTokenKind::Identifier),
+                    Expectation::SelectionSet,
+                ]),
             )
         }
         _ => (None, Expectation::Selection),
@@ -266,6 +275,9 @@ fn parse_selection_item(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
 ) -> Result<SelectionItem, WithSpan<AstError>> {
+    if let Some(selection_set) = consume_selection_set(cursor) {
+        return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
+    }
     let before_name = matches!(
         cursor.peek_kind_after_next(),
         Some(ChunkContentItem::NonBracket(NonBracketToken(
@@ -322,7 +334,7 @@ fn parse_selection_item(
 mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
-    use span::{Span, WithSpan};
+    use span::{Span, WithSpan, WithSpanPostfix};
 
     use super::*;
     use crate::{
@@ -679,34 +691,61 @@ mod tests {
     }
 
     #[test]
-    fn an_orphaned_group_after_a_line_break_is_a_failed_selection() {
+    fn an_alias_before_a_brace_is_a_selection_set() {
+        use DeclarationOrReference::{Declaration, Reference};
+        use IsographSemanticToken::{Brace, Colon, FieldName};
+        let text = "details: { name }";
+        let (items, errors) = parsed_selections(
+            text,
+            &[
+                (FieldName(Declaration), "details"),
+                (Colon, ":"),
+                (Brace, "{"),
+                (FieldName(Reference), "name"),
+                (Brace, "}"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        let selection = as_parsed(items[0].item.reference()).item.item.reference();
+        assert_eq!(
+            selection.response_name(),
+            SelectionNameWrapper("details".intern().to())
+                .with_span(span_of(text, "details"))
+                .wrap_some()
+        );
+        assert_eq!(selection.item.location, span_of(text, "{ name }"));
+        let SelectionItem::SelectionSet(set) = selection.item.item.reference() else {
+            panic!("the test selects a selection set");
+        };
+        assert_eq!(
+            as_selection(set.0[0].item.reference()).name.location,
+            span_of(text, "name")
+        );
+    }
+
+    #[test]
+    fn a_brace_on_the_line_after_a_field_is_a_selection_set_without_an_alias() {
+        use DeclarationOrReference::Reference;
+        use IsographSemanticToken::{Brace, FieldName};
         let text = "bar\n{ baz }";
         let (items, errors) = parsed_selections(
             text,
             &[
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "bar",
-                ),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "baz"),
-                (IsographSemanticToken::Bracket, "}"),
+                (FieldName(Reference), "bar"),
+                (Brace, "{"),
+                (FieldName(Reference), "baz"),
+                (Brace, "}"),
             ],
         );
-        assert_eq!(items.len(), 2);
-        assert_eq!(
-            as_selection(items[0].item.reference()).name.location,
-            span_of(text, "bar")
-        );
-        assert!(items[1].item.is_err());
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::Selection,
-                    Found::Group(OpenBracket(BracketKind::Brace)),
-                )
-                && error.location == span_of(text, "{ baz }")
-        }));
+        assert_eq!(errors, vec![]);
+        assert_eq!(as_selection(items[0].item.reference()).selection_set, None);
+        let selection = as_parsed(items[1].item.reference()).item.item.reference();
+        assert_eq!(selection.response_name(), None);
+        assert_eq!(selection.item.location, span_of(text, "{ baz }"));
+        assert!(matches!(
+            selection.item.item,
+            SelectionItem::SelectionSet(_)
+        ));
     }
 
     #[test]

@@ -329,6 +329,9 @@ fn selection_context<'a, TProfile: CompilationProfile>(
             let payload = parent.require_payload(db, client, name)?;
             (field, payload).wrap_ok()
         }
+        SelectionSetParent::AliasedSelection(selection) => {
+            selection_context(db, client, selection.parent.parent.reference())
+        }
         SelectionSetParent::Selection(body) => selection_body_context(db, client, body),
     }
 }

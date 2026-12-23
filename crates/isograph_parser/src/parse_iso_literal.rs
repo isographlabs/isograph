@@ -4289,7 +4289,14 @@ mod tests {
         assert!(items[0].item.is_err());
         let colon_end = span_of(text, ":").end;
         assert!(errors.iter().any(|error| {
-            error.item == expected(token(Identifier), Found::EndOfChunk)
+            error.item
+                == expected(
+                    Expectation::OneOf(&[
+                        Expectation::Token(Identifier),
+                        Expectation::SelectionSet,
+                    ]),
+                    Found::EndOfChunk,
+                )
                 && error.location == Span::new(colon_end, colon_end)
         }));
     }

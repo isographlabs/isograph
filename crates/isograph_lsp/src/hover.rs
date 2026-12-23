@@ -71,6 +71,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
                     SelectionItem::Field(field) => selection_hover_markdown(db, client, set, field),
+                    SelectionItem::SelectionSet(_) => None,
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
                         let name = variant.name.item.0;

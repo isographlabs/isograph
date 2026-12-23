@@ -153,8 +153,9 @@ impl HostLanguage for TypeScriptHostLanguage {
                         let Node::AliasedSelection(selection) = path.item else {
                             return;
                         };
-                        let name = selection.inner.response_name();
-                        if let Some(error) = Self::selection_name_error(name.item.0.lookup()) {
+                        if let Some(name) = selection.inner.response_name()
+                            && let Some(error) = Self::selection_name_error(name.item.0.lookup())
+                        {
                             errors.push(at(error, name.location));
                         }
                     });

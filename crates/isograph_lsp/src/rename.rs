@@ -253,6 +253,9 @@ fn checked_selection_parent<'a, TProfile: CompilationProfile>(
             SelectionParent::of_declaration(db, client, declaration.inner),
         ),
         SelectionSetParent::Selection(body) => return checked_body_parent(db, client, body),
+        SelectionSetParent::AliasedSelection(selection) => {
+            return checked_selection_parent(db, client, selection.parent.parent.reference());
+        }
         SelectionSetParent::VariantSelection(variant) => {
             let (declaration, parent) =
                 checked_selection_parent(db, client, variant.parent.parent.parent.reference())?;
@@ -593,7 +596,7 @@ fn check_response_names<TProfile: CompilationProfile>(
                 return ().wrap_ok();
             };
             let response_name = slot.inner.item.item.response_name();
-            if !response_name.location.contains(cursor.0) {
+            if !response_name.is_some_and(|name| name.location.contains(cursor.0)) {
                 return ().wrap_ok();
             }
             if let Some(error) = TProfile::HostLanguage::selection_name_error(name) {
@@ -601,7 +604,8 @@ fn check_response_names<TProfile: CompilationProfile>(
             }
             let set = slot.parent.inner;
             if items_that_parsed(set.0.reference())
-                .any(|s| s.item.response_name().item.0.lookup() == name)
+                .filter_map(|selection| selection.item.response_name())
+                .any(|selected| selected.item.0.lookup() == name)
             {
                 return LSPRuntimeError::RequestFailed(format!(
                     "A selection already returns a field called `{name}`."

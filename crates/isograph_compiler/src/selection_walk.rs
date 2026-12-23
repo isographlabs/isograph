@@ -38,6 +38,10 @@ fn set_span(set: &SelectionSetPath<'_>) -> Option<Span> {
         SelectionSetParent::VariantSelection(variant) => {
             variant.inner.selection_set.as_ref().ok()?
         }
+        // The set selects from the record of its enclosing set.
+        SelectionSetParent::AliasedSelection(selection) => {
+            return set_span(selection.parent.parent.reference());
+        }
     };
     group.location.wrap_some()
 }

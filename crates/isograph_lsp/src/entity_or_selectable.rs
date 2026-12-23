@@ -117,6 +117,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                 let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
                     SelectionItem::Field(field) => selection_target(db, client, set, field),
+                    SelectionItem::SelectionSet(_) => None,
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
                         NavigationTarget::variant(entity, variant.name.item.0).wrap_some()

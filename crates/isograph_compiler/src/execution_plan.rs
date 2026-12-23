@@ -45,6 +45,8 @@ pub struct ExecutionPlan(pub Vec<PlanStep>);
 pub enum PlanStep {
     Field(ExecutionPlanStep),
     Variant(VariantStep),
+    /// Its value is the object of the selection set.
+    SelectionSet(PlanSelectionSet),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -277,6 +279,9 @@ fn compose_selection_set(
                             ),
                         })
                     }
+                    ReaderSelectionItem::SelectionSet(set) => {
+                        ReaderSelectionItem::SelectionSet(compose_selection_set(received, set))
+                    }
                 };
                 (alias.dereference(), item)
             })
@@ -417,7 +422,14 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
             .as_ref();
     if let Some(declaration_selection_set) = declaration_selection_set {
         entered.push(field);
-        insert_selection_set(db, client, step_order, entered, declaration_selection_set)?;
+        insert_selection_set(
+            db,
+            client,
+            step_order,
+            entered,
+            &mut Vec::new(),
+            declaration_selection_set,
+        )?;
         entered.pop();
     }
     step_order.fields.insert(
@@ -460,6 +472,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     client: ClientId,
     step_order: &mut StepOrder<'db>,
     entered: &mut Vec<SelectableKey>,
+    parents: &mut Vec<SelectionStep>,
     selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
 ) -> Result<(), PlanError> {
     selection_set.0.iter().try_for_each(|(alias, item)| {
@@ -475,10 +488,17 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
                     )));
                 return ().wrap_ok();
             }
+            ReaderSelectionItem::SelectionSet(set) => {
+                parents.push(SelectionStep::Alias(alias.dereference()));
+                insert_selection_set(db, client, step_order, entered, parents, set)?;
+                parents.pop();
+                return ().wrap_ok();
+            }
         };
         let step_key = StepKey::of(selection);
         if !step_order.fields.contains_key(step_key.reference())
-            && let Some(error) = self_selection(entered, selection.name, alias.dereference())
+            && let Some(error) =
+                self_selection(entered, parents, selection.name, alias.dereference())
         {
             return PlanError::Addressed(error.boxed()).wrap_err();
         }
@@ -500,6 +520,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
 /// of `entered`.
 fn self_selection(
     entered: &[SelectableKey],
+    parents: &[SelectionStep],
     field: SelectableKey,
     alias: SelectionName,
 ) -> Option<WithAddress<AddressedPlanError>> {
@@ -517,7 +538,7 @@ fn self_selection(
         }),
         PlanErrorAddress::Selection(SelectionAddress {
             field: selecting,
-            parents: Vec::new(),
+            parents: parents.to_vec(),
             alias,
         }),
     )
@@ -540,17 +561,18 @@ fn steps<'db, TProfile: CompilationProfile>(
             nested: record_plan_key(db, sets),
         })
     }));
-    steps.extend(step_order.fields.into_iter().map(|(key, field)| {
-        PlanStep::Field(ExecutionPlanStep {
+    step_order.fields.into_iter().for_each(|(key, field)| {
+        let data = field
+            .declaration_selection_set
+            .map(|set| positions.plan_selection_set(set, &mut steps));
+        steps.push(PlanStep::Field(ExecutionPlanStep {
             field: key.field,
             arguments: key.arguments.to_vec(),
             directive_set: field.directive_set,
-            data: field
-                .declaration_selection_set
-                .map(|set| positions.plan_selection_set(set)),
+            data,
             target: step_target(db, key, field.selected, &mut positions),
-        })
-    }));
+        }));
+    });
     (ExecutionPlan(steps), positions)
 }
 
@@ -668,9 +690,14 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     let mut step_order = StepOrder::default();
     let mut entered = Vec::new();
     readers.iter().try_for_each(|reader| match reader.0 {
-        ReaderBody::Fields(fields) => {
-            insert_selection_set(db, client, &mut step_order, &mut entered, fields)
-        }
+        ReaderBody::Fields(fields) => insert_selection_set(
+            db,
+            client,
+            &mut step_order,
+            &mut entered,
+            &mut Vec::new(),
+            fields,
+        ),
         ReaderBody::Match(matched) => {
             matched.arms.iter().for_each(|(variant, payload)| {
                 let nested = payload
@@ -685,19 +712,18 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
             ().wrap_ok()
         }
     })?;
-    let (steps, positions) = steps(db, step_order);
+    let (mut steps, mut positions) = steps(db, step_order);
+    let selection_sets = distinct_readers(readers.into_iter())
+        .map(|reader| match reader.0 {
+            ReaderBody::Fields(fields) => {
+                PlanReader::Fields(positions.plan_selection_set(fields, &mut steps.0))
+            }
+            ReaderBody::Match(matched) => PlanReader::Match(positions.match_projection(matched)),
+        })
+        .collect();
     NestedPlan {
         steps,
-        selection_sets: distinct_readers(readers.into_iter())
-            .map(|reader| match reader.0 {
-                ReaderBody::Fields(fields) => {
-                    PlanReader::Fields(positions.plan_selection_set(fields))
-                }
-                ReaderBody::Match(matched) => {
-                    PlanReader::Match(positions.match_projection(matched))
-                }
-            })
-            .collect(),
+        selection_sets,
     }
     .wrap_ok()
 }
@@ -879,6 +905,12 @@ fn push_field_selections(
 ) {
     selection_set.0.iter().for_each(|(alias, item)| {
         let nested = match item {
+            ReaderSelectionItem::SelectionSet(set) => {
+                parents.push(SelectionStep::Alias(alias.dereference()));
+                push_field_selections(field, parents, set, selections);
+                parents.pop();
+                return;
+            }
             ReaderSelectionItem::Variant(variant) => {
                 ReaderBody::Fields(variant.selection_set.reference()).wrap_some()
             }
@@ -1034,6 +1066,7 @@ impl ExecutionPlan {
     fn nested_keys(&self) -> impl Iterator<Item = &RecordPlanKey> {
         self.0.iter().filter_map(|step| match step {
             PlanStep::Variant(variant) => variant.nested.reference().wrap_some(),
+            PlanStep::SelectionSet(_) => None,
             PlanStep::Field(field) => match field.target.reference() {
                 ExecutionPlanStepTarget::Opaque => None,
                 ExecutionPlanStepTarget::To(to) => to.nested.as_ref(),
@@ -1119,6 +1152,13 @@ struct Reader<'db>(
 enum ReaderItem<'db> {
     Field((StepKey<'db>, Option<Reader<'db>>)),
     Variant((VariantKey, Reader<'db>)),
+    SelectionSet(Reader<'db>),
+}
+
+impl<'db> ReaderItem<'db> {
+    fn selection_set(set: &'db ReaderSelectionSet<PlanVariable, ()>) -> Self {
+        Self::SelectionSet(Reader(ReaderBody::Fields(set)))
+    }
 }
 
 impl NestedSelectionSet<PlanVariable, ()> {
@@ -1142,6 +1182,7 @@ fn reader_fields(
                     variant.selection_set.selections.reference(),
                 )),
             )),
+            ReaderSelectionItem::SelectionSet(set) => ReaderItem::selection_set(set),
         };
         (alias.dereference(), reader)
     })
@@ -1209,7 +1250,9 @@ impl<'db> ValuePositions<'db> {
             ReaderItem::Field((key, Some(_))) => self.0.get(item).copied().unwrap_or_else(|| {
                 self.0[ReaderItem::Field((key.dereference(), None)).reference()]
             }),
-            ReaderItem::Field((_, None)) | ReaderItem::Variant(_) => self.0[item],
+            ReaderItem::Field((_, None)) | ReaderItem::Variant(_) | ReaderItem::SelectionSet(_) => {
+                self.0[item]
+            }
         }
     }
 
@@ -1234,10 +1277,23 @@ impl<'db> ValuePositions<'db> {
         }
     }
 
+    /// Appends the step of each selection set inside `selection_set` that has
+    /// no position yet. `steps` already holds the steps of the fields.
     fn plan_selection_set(
-        &self,
+        &mut self,
         selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
+        steps: &mut Vec<PlanStep>,
     ) -> PlanSelectionSet {
+        selection_set.0.values().for_each(|item| {
+            if let ReaderSelectionItem::SelectionSet(set) = item
+                && let item = ReaderItem::selection_set(set)
+                && !self.0.contains_key(item.reference())
+            {
+                let data = self.plan_selection_set(set, steps);
+                steps.push(PlanStep::SelectionSet(data));
+                self.push(item);
+            }
+        });
         PlanSelectionSet(
             reader_fields(selection_set)
                 .map(|(alias, item)| (alias, self.position(item.reference())))
@@ -1406,7 +1462,7 @@ mod tests {
     fn field_step(step: &PlanStep) -> Option<&ExecutionPlanStep> {
         match step {
             PlanStep::Field(field) => field.wrap_some(),
-            PlanStep::Variant(_) => None,
+            PlanStep::Variant(_) | PlanStep::SelectionSet(_) => None,
         }
     }
 
@@ -2173,6 +2229,74 @@ mod tests {
     }
 
     #[test]
+    fn a_selection_set_on_the_same_record_adds_one_step_after_the_fields_it_reads() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`field Query.user`) iso(`field Query.Page { user, a: { user }, b: { me: user, inner: { user } }, c: { user }, empty: {} }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            plan.0,
+            vec![
+                PlanStep::Field(opaque(key("Query", "user"), NO_DIRECTIVE, None)),
+                PlanStep::SelectionSet(selections(vec![select("user", 0)])),
+                PlanStep::SelectionSet(selections(vec![select("inner", 1), select("me", 0)])),
+                PlanStep::SelectionSet(selections(vec![])),
+                PlanStep::Field(opaque(
+                    key("Query", "Page"),
+                    NO_DIRECTIVE,
+                    selections(vec![
+                        select("a", 1),
+                        select("b", 2),
+                        select("c", 1),
+                        select("empty", 3),
+                        select("user", 0),
+                    ])
+                    .wrap_some()
+                )),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_selection_set_compares_the_arguments_that_the_enclosing_field_received() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`field Query.user(id: Number)`) iso(`field Query.Card(id: Number) { a: { user(id) }, b: { user(1) } }`) iso(`field Query.Page { one: Card(1), two: Card(2) }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            plan.0
+                .iter()
+                .filter(|step| matches!(step, PlanStep::SelectionSet(_)))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn two_readers_of_a_record_share_the_step_of_an_equal_selection_set() {
+        let db = page_db(
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name`) iso(`field Query.Page { x: user { a: { name } }, y: user { b: { name } } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let record_plan =
+            nested_under(db.reference(), step(plan.reference(), key("Query", "user")));
+        assert_eq!(
+            record_plan.steps.0,
+            vec![
+                PlanStep::Field(opaque(key("User", "name"), NO_DIRECTIVE, None)),
+                PlanStep::SelectionSet(selections(vec![select("name", 0)])),
+            ]
+        );
+        assert_eq!(
+            record_plan.selection_sets,
+            vec![
+                field_reader(vec![select("a", 1)]),
+                field_reader(vec![select("b", 1)]),
+            ]
+        );
+    }
+
+    #[test]
     fn the_record_plan_of_a_field_that_selects_itself_through_a_field_with_to_holds_its_own_key() {
         let db = page_db(
             "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { Card } }`) iso(`field Query.Page { user { Card } }`)",
@@ -2529,6 +2653,29 @@ mod tests {
         assert_eq!(
             argument.selection.parents,
             [selection_name("next"), selection_name("child")].map(SelectionStep::Alias)
+        );
+    }
+
+    #[test]
+    fn a_growing_argument_inside_a_selection_set_keeps_the_aliases_in_its_address() {
+        let db = page_db(
+            "iso(`field String.next to String`) \
+             iso(`field String.walk(ids: Array<Number>, id: Number) { x: { next { y: { walk([id], id) } } } }`)",
+        );
+        let error = growing_argument_check(db.reference(), CLIENT)
+            .as_ref()
+            .expect_err("walk wraps id in a list");
+        let PlanErrorAddress::Argument(argument) = error.location.reference() else {
+            panic!("the wrapped variable occurs in an argument");
+        };
+        assert_eq!(
+            argument.selection.parents,
+            [
+                selection_name("x"),
+                selection_name("next"),
+                selection_name("y")
+            ]
+            .map(SelectionStep::Alias)
         );
     }
 

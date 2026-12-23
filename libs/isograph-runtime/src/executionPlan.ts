@@ -197,6 +197,9 @@ export function selectVariant(kind: `${string}.${string}`) {
     self.kind === kind ? applyDirectly(null, self.value) : inactiveVariant;
 }
 
+/** The function of the step whose value is the object of a selection set. */
+export const returnData = <D>({ data }: { readonly data: D }): D => data;
+
 type MatchArm = {
   readonly kind: `${string}.${string}`;
   readonly valueIndex: number;

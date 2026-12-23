@@ -119,6 +119,8 @@ pub enum ValidationError {
     MissingFieldArgument(MissingFieldArgument),
     #[error("{0}")]
     DuplicateResponseName(DuplicateResponseName),
+    #[error("A selection set needs an alias, like `details: {{ {0} }}`.")]
+    SelectionSetWithoutAlias(SelectionName),
     #[error("{0}")]
     DuplicateArgumentDefinition(DuplicateArgumentDefinition),
     #[error("Naming variables `true` or `false` is not allowed.")]
@@ -498,9 +500,9 @@ fn selection_syntax_errors(
         Node::SelectionSet(set) => {
             let mut seen = BTreeSet::new();
             items_that_parsed(set.inner.0.reference()).for_each(|selection| {
-                let name = selection.item.response_name();
-                if let Err(DuplicateKey(response_name)) =
-                    insert_into_set_if_unique(&mut seen, name.item.0)
+                if let Some(name) = selection.item.response_name()
+                    && let Err(DuplicateKey(response_name)) =
+                        insert_into_set_if_unique(&mut seen, name.item.0)
                 {
                     let duplicate = DuplicateResponseName(response_name);
                     report(
@@ -510,13 +512,30 @@ fn selection_syntax_errors(
             });
         }
         Node::AliasedSelection(selection) => {
-            let directive_set = selection.inner.item.item.directive_set();
+            let item = selection.inner.item.reference();
+            if let SelectionItem::SelectionSet(set) = item.item.reference()
+                && selection.inner.reader_alias.is_none()
+            {
+                let error = ValidationError::SelectionSetWithoutAlias(first_field_name(set));
+                report(error.with_span(item.location));
+            }
+            let directive_set = item.item.directive_set();
             if let Some(error) = directive_set_error::<EmptyDirectiveSet>(directive_set) {
                 report(error);
             }
         }
         _ => {}
     });
+}
+
+/// The name of the first field that the set selects, or `name`.
+fn first_field_name(set: &SelectionSet) -> SelectionName {
+    items_that_parsed(set.0.reference())
+        .find_map(|selection| match selection.item.item.item.reference() {
+            SelectionItem::Field(field) => field.name.item.0.wrap_some(),
+            SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
+        })
+        .unwrap_or_else(|| "name".intern().to())
 }
 
 fn validate_selection_set<TProfile: CompilationProfile>(
@@ -535,6 +554,9 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     parsed.for_each(|slot| {
         let selection = match slot.item.item.item.item.reference() {
             SelectionItem::Field(field) => field,
+            SelectionItem::SelectionSet(set) => {
+                return validate_selection_set(db, client, scope, parent, set, report);
+            }
             SelectionItem::Variant(variant) => {
                 let name = variant.name;
                 let Some((_, payload)) =

@@ -284,6 +284,11 @@ fn push_selection_set_text(
                 text.push_str(variant_tag(variant.entity, variant.variant).as_str());
                 push_field_set_text(text, variant.selection_set.reference());
             }
+            ReaderSelectionItem::SelectionSet(set) => {
+                text.push_str(alias.lookup());
+                text.push(':');
+                push_selection_set_text(text, set);
+            }
             ReaderSelectionItem::Field(selection) => {
                 let key = selection.name;
                 if alias.lookup() != key.selectable.lookup() {

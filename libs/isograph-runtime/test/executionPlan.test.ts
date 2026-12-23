@@ -6,6 +6,7 @@ import {
   getPromiseState,
   readFields,
   readMatch,
+  returnData,
   selectVariant,
   transpose,
   wrapPromise,
@@ -283,6 +284,40 @@ describe('executeLoadable', () => {
       ];
       const [value] = executeLoadable(plan, [], null);
       expect(value).toEqual({ first: 1, second: 2 });
+    });
+
+    test('the step of a selection set returns an object of earlier values', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('name', () => 'Grace'),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: returnData,
+          args: [],
+          data: [select('fullName', 0)],
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: returnData,
+          args: [],
+          data: [],
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('details', 1), select('empty', 2)],
+        },
+      ];
+      expect(executeLoadable(plan, [], null)[0]).toStrictEqual({
+        details: { fullName: 'Grace' },
+        empty: {},
+      });
+      expect(log).toEqual(['construct name', 'construct Page']);
     });
 
     test('a field without braces receives null as data', () => {

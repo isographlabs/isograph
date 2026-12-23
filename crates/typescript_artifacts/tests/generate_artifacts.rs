@@ -1152,3 +1152,85 @@ fn arm_order_does_not_change_record_plan_files() {
     assert!(!original.is_empty());
     assert_eq!(original, plans("Some => {}, None => {}"));
 }
+
+const PEOPLE: &str = "
+    export const User = iso(`entity User`)<null>();
+    export const name = iso(`field User.name`)(() => null);
+    export const spouse = iso(`field User.spouse to Option<User>`)(get);
+    export const friend = iso(`field User.friend to User`)(get);
+";
+
+#[test]
+fn a_selection_set_on_the_same_record_is_an_object_in_the_parameter_type() {
+    let page = "export const Page = iso(`field User.Page { details: { name }, empty: {} }`)(read);";
+    let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
+    let text = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "User/fields/Page/param_type.ts",
+    ));
+    assert!(
+        text.contains(
+            "readonlydetails:{readonlyname:User__name__output_type;};readonlyempty:Record<PropertyKey,never>;"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_step_of_a_selection_set_returns_its_data() {
+    let page = "
+        export const Page = iso(`field User.Page { details: { name } }`)(read);
+        iso(`loadable User.Page`);
+    ";
+    let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
+    let text = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "User/loadables/Page/execution_plan.ts",
+    ));
+    assert!(
+        text.contains(
+            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'name'asSelectionName,valueIndex:0,},],}"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("data:[{alias:'details'asSelectionName,valueIndex:1,},]"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
+    for page in [
+        "friend { details: { name } }",
+        "spouse { as Some { details: { name } } }",
+        "match spouse { Some => { details: { name } }, None => {} }",
+    ] {
+        let page = format!("export const Page = iso(`field User.Page {{ {page} }}`)(read);");
+        let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
+        let text = without_whitespace(text_at(
+            artifacts.as_slice(),
+            "User/fields/Page/param_type.ts",
+        ));
+        assert!(
+            text.contains("readonlydetails:{readonlyname:User__name__output_type;}"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_alias_of_a_field_and_of_a_selection_set_have_different_record_plan_files() {
+    let plan_paths = |selection: &str| {
+        let page = format!(
+            "export const Page = iso(`field User.Page {{ friend {{ {selection} }} }}`)(read); iso(`loadable User.Page`);"
+        );
+        let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
+        record_plan_paths(artifacts.as_slice())
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_ne!(plan_paths("details: name"), plan_paths("details: { name }"));
+    assert_ne!(plan_paths("a: { name }"), plan_paths("b: { name }"));
+}

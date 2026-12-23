@@ -133,6 +133,9 @@ fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> &'a SelectableDeclara
         SelectionSetParent::VariantSelection(parent) => {
             enclosing_field(parent.parent.parent.parent.parent.reference())
         }
+        SelectionSetParent::AliasedSelection(selection) => {
+            enclosing_field(selection.parent.parent.parent.reference())
+        }
     }
 }
 

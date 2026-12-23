@@ -105,6 +105,9 @@ fn object_type<TProfile: CompilationProfile>(
                     ReaderSelectionItem::Field(field) => {
                         selected_type(db, client, owner, field, imports)?
                     }
+                    ReaderSelectionItem::SelectionSet(set) => {
+                        object_type(db, client, owner, set, imports)?
+                    }
                     ReaderSelectionItem::Variant(variant) => TypeScriptType::Union(vec![
                         object_type(
                             db,

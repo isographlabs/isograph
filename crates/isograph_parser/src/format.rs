@@ -244,6 +244,14 @@ mod tests {
     }
 
     #[test]
+    fn a_selection_set_stays_apart_from_the_field_before_it() {
+        assert_eq!(
+            formatted("field Query.Page { user\n{ name }\ndetails:{ name } }"),
+            "\n  field Query.Page {\n    user\n    {\n      name\n    }\n    details: {\n      name\n    }\n  }\n"
+        );
+    }
+
+    #[test]
     fn empty_selection_sets_stay_inline() {
         assert_eq!(formatted("field Query.x {}"), "\n  field Query.x {}\n");
         assert_eq!(

@@ -163,6 +163,7 @@ fn parsed_selection<'a>(
             SelectionItem::Variant(variant) => {
                 variant.selection_set.as_ref().ok()?.item.reference()
             }
+            SelectionItem::SelectionSet(set) => set,
             SelectionItem::Field(field) => {
                 let body = field.selection_set.as_ref()?.as_ref().ok()?;
                 fields_in_body(body.item.reference(), &mut parents)?
@@ -171,7 +172,7 @@ fn parsed_selection<'a>(
     }
     match selection_with_alias(selection_set, address.alias)? {
         SelectionItem::Field(field) => field.wrap_some(),
-        SelectionItem::Variant(_) => None,
+        SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
     }
 }
 
@@ -201,7 +202,12 @@ fn selection_with_alias(
     alias: SelectionName,
 ) -> Option<&SelectionItem> {
     items_that_parsed(selection_set.0.reference())
-        .find(|selection| selection.item.response_name().item.0 == alias)
+        .find(|selection| {
+            selection
+                .item
+                .response_name()
+                .is_some_and(|name| name.item.0 == alias)
+        })
         .map(|selection| selection.item.item.item.reference())
 }
 
@@ -321,6 +327,16 @@ mod tests {
     }
 
     const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`loadable Query.Page`)";
+
+    #[test]
+    fn a_self_selection_inside_selection_sets_is_at_the_inner_selection() {
+        let source = "iso(`entity Query`) iso(`field Query.Card { x: { y: { Card } } }`) iso(`loadable Query.Card`)";
+        let db = db_with(&[("src/a.ts", source)]);
+        assert_eq!(
+            spans_in(db.reference(), "src/a.ts"),
+            span_of(source, "Card", 1).wrap_vec()
+        );
+    }
 
     #[test]
     fn an_undeclared_variable_is_in_the_file_of_the_field_that_uses_it() {

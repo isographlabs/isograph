@@ -101,6 +101,10 @@ fn completion_items<TProfile: CompilationProfile>(
             ..
         }) if before.ends_with('}') => (variant.parent.parent.parent.reference(), None),
         IsographResolutionNode::SelectionSet(SelectionSetPath {
+            parent: SelectionSetParent::AliasedSelection(selection),
+            ..
+        }) if before.ends_with('}') => (selection.parent.parent.reference(), None),
+        IsographResolutionNode::SelectionSet(SelectionSetPath {
             parent: SelectionSetParent::SelectableDeclaration(_),
             ..
         }) if before.ends_with('}') => return None,
@@ -244,7 +248,9 @@ fn completion_items<TProfile: CompilationProfile>(
             SelectionItem::Variant(_) => under_caret
                 .is_none_or(|under_caret| under_caret.reader_alias.is_none())
                 .to_option()
-                .map(|()| selection.item.response_name().item.0.unchecked_conversion()),
+                .and_then(|()| selection.item.response_name())
+                .map(|name| name.item.0.unchecked_conversion()),
+            SelectionItem::SelectionSet(_) => None,
         })
         .collect::<BTreeSet<SelectableName>>();
     match parent {
@@ -302,7 +308,8 @@ fn variant_items<TProfile: CompilationProfile>(
         Some(_) => BTreeSet::new(),
         None => items_that_parsed(set.inner.0.reference())
             .filter(|item| item.location != current.location)
-            .map(|item| item.item.response_name().item.0)
+            .filter_map(|item| item.item.response_name())
+            .map(|name| name.item.0)
             .collect::<BTreeSet<_>>(),
     };
     variants_for_entity(db, client, parent)

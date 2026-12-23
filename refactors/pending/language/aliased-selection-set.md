@@ -758,6 +758,7 @@ Compiler, in `compiler_errors.rs`, `execution_plan.rs` and `plan_error.rs`:
 - `x: { y: { Card } }` in `Card` is a self-selection at the span of the inner `Card`.
 - A growing argument inside the braces is reported at the variable.
 - `a: { foo }, b: { foo }` has no error, and `a: { foo, foo }` has one.
+- `a: { missing }` has exactly one error, that the field is not defined. The test is `a_missing_field_in_a_selection_set_on_the_same_record_is_not_defined`.
 
 Generated files, in `crates/typescript_artifacts/tests/generate_artifacts.rs`:
 

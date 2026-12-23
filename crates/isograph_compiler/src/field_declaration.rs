@@ -169,6 +169,7 @@ pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>>(
 pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
     Field(ReaderSelection<TVariable, TTypeArguments>),
     Variant(ReaderVariant<TVariable, TTypeArguments>),
+    SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -693,7 +694,13 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .item
                 .item
                 .reference();
-            let alias = selection.response_name().item.0;
+            let alias = selection
+                .response_name()
+                .ok_or_else(|| {
+                    Diagnostic::new(UnresolvedSelectionError(scope.field).to_string(), None)
+                })?
+                .item
+                .0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
                 let value = match selection.item.item.reference() {
                     SelectionItem::Field(field) => ReaderSelectionItem::Field(reader_selection(
@@ -737,6 +744,9 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                             selection_set,
                         })
                     }
+                    SelectionItem::SelectionSet(set) => ReaderSelectionItem::SelectionSet(
+                        reader_selection_set(db, client, scope, parent, set)?,
+                    ),
                 };
                 entry.insert(value);
             }
@@ -1123,6 +1133,7 @@ mod tests {
                     (alias.lookup(), field.name.selectable.lookup())
                 }
                 ReaderSelectionItem::Variant(variant) => (alias.lookup(), variant.variant.lookup()),
+                ReaderSelectionItem::SelectionSet(_) => (alias.lookup(), alias.lookup()),
             })
             .collect::<Vec<_>>()
     }

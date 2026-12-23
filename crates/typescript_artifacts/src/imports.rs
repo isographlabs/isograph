@@ -85,6 +85,7 @@ pub(crate) enum RuntimeFunctionName {
     ExecuteLoadable,
     ReadFields,
     ReadMatch,
+    ReturnData,
     SelectVariant,
 }
 

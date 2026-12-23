@@ -6,6 +6,7 @@ export {
   type NestedPlan,
   readFields,
   readMatch,
+  returnData,
   type SelectionName,
   selectVariant,
 } from './executionPlan';

@@ -101,11 +101,12 @@ mod tests {
     use intern::string_key::Intern;
     use isograph_parser::{AstError, ParseError};
     use prelude::Postfix;
+    use span::Span;
 
     use super::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
     use crate::test_profile::{CLIENT, SOURCE_FILE, TestProfile};
     use crate::{
-        FileDiagnostic, IsographDb, iso_literal_parse_errors_in_file,
+        FileDiagnostic, FileSpan, IsographDb, iso_literal_parse_errors_in_file,
         iso_literal_validation_errors_in_file,
     };
 
@@ -185,6 +186,98 @@ mod tests {
                 .collect::<Vec<_>>()
                 .wrap_some()
         );
+    }
+
+    #[test]
+    fn a_selection_set_without_an_alias_is_one_error_with_the_first_field_as_the_example() {
+        for (selection_set, example) in [
+            ("{ first, second }", "first"),
+            ("{ first\n second }", "first"),
+            ("{ renamed: first }", "first"),
+            ("{ sized(1) }", "sized"),
+            ("{ user { second } }", "user"),
+            ("{ as Some { second }, first }", "first"),
+            ("{ inner: { second }, first }", "first"),
+            ("{ match option { _ => {} } }", "option"),
+            ("{ }", "name"),
+            ("{ inner: { second } }", "name"),
+        ] {
+            let source = format!(
+                "iso(`field<T> T.first`) iso(`field<T> T.second`) \
+                 iso(`field<T> T.sized(size: Number)`) iso(`field<T> T.user to String`) \
+                 iso(`field<T> T.option to Option<String>`) \
+                 iso(`field Option<String>.x {{ {selection_set} }}`) \
+                 iso(`field Option<String>.reader {{ x }}`) \
+                 iso(`loadable Option<String>.x`) iso(`loadable Option<String>.reader`)"
+            );
+            let mut db = IsographDb::<TestProfile>::default();
+            db.insert_disk_file(path(), SOURCE_FILE, source.clone());
+            let errors = errors(db.reference()).expect("the file has text");
+            let start = source
+                .find(selection_set)
+                .expect("the source contains the selection set");
+            assert_eq!(
+                errors
+                    .iter()
+                    .map(|error| (error.message.to_string(), error.location))
+                    .collect::<Vec<_>>(),
+                (
+                    format!("A selection set needs an alias, like `details: {{ {example} }}`."),
+                    FileSpan(Span::from_usize(start, start + selection_set.len()))
+                )
+                    .wrap_vec(),
+                "{selection_set}"
+            );
+        }
+    }
+
+    fn messages_of_page(page: &str) -> Vec<String> {
+        let mut db = IsographDb::<TestProfile>::default();
+        let source = format!("iso(`field String.first`) iso(`field String.page {{ {page} }}`)");
+        db.insert_disk_file(path(), SOURCE_FILE, source);
+        errors(db.reference())
+            .expect("the file has text")
+            .iter()
+            .map(|error| error.message.to_string())
+            .collect::<Vec<_>>()
+    }
+
+    #[test]
+    fn the_example_skips_a_selection_that_did_not_parse() {
+        assert!(
+            messages_of_page("{ 1, first }").contains(
+                "A selection set needs an alias, like `details: { first }`."
+                    .to_owned()
+                    .reference()
+            )
+        );
+    }
+
+    #[test]
+    fn a_missing_field_in_a_selection_set_on_the_same_record_is_not_defined() {
+        assert_eq!(
+            messages_of_page("a: { missing }"),
+            "Field `String.missing` is not defined."
+                .to_owned()
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn each_selection_set_has_its_own_aliases() {
+        assert_eq!(
+            messages_of_page("first, a: { first }, b: { first }"),
+            Vec::<String>::new()
+        );
+        for page in ["a: { first, first }", "first: { }, first"] {
+            assert_eq!(
+                messages_of_page(page),
+                "A field with name or alias `first` has already been defined"
+                    .to_owned()
+                    .wrap_vec(),
+                "{page}"
+            );
+        }
     }
 
     #[test]

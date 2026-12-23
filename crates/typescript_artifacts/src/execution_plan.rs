@@ -148,6 +148,7 @@ fn plan_expression<TProfile: CompilationProfile>(
         .map(|step| match step {
             PlanStep::Field(field) => step_expression(db, field, imports),
             PlanStep::Variant(variant) => variant_step_expression(db, variant, imports),
+            PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports),
         })
         .collect::<Result<_, _>>()
         .map(Expression::Array)
@@ -173,6 +174,19 @@ fn variant_step_expression<TProfile: CompilationProfile>(
         Vec::new(),
         Expression::Null,
         to_properties(BooleanLiteral::False, nested)?.wrap_some(),
+    )
+}
+
+fn selection_set_step_expression(
+    selection_set: &PlanSelectionSet,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    step_object(
+        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
+        imports.runtime_function(RuntimeFunctionName::ReturnData)?,
+        Vec::new(),
+        selection_set_expression(selection_set, imports)?,
+        None,
     )
 }
 
