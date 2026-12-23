@@ -113,6 +113,13 @@ fn a_payload_that_did_not_parse_is_not_reported_at_a_selection_of_its_variant() 
 }
 
 #[test]
+fn a_variant_with_two_definitions_is_not_checked_against_the_second() {
+    let text = "iso(`enum E { Off of(Number), Off }`) iso(`field String.e(value: E)`) \
+                iso(`field String.page { e(E.Off(1)) }`)";
+    assert_eq!(mistakes(text), ["of", "Off"]);
+}
+
+#[test]
 fn text_that_cannot_be_a_part_of_a_type_does_not_hide_a_mistake_at_a_use() {
     let text = "iso(`enum E { On 5 }`) iso(`field String.e(value: E)`) \
                 iso(`field String.page { e(E.On(1)) }`)";
