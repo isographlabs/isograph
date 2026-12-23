@@ -12,9 +12,11 @@ use prelude::Postfix;
 use span::{WithGenericLocation, WithSpan};
 
 use crate::execution_plan::{GrowingArgumentError, SelfSelectionError, plan_errors};
+use crate::schema::source_selectable_definitions;
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralSpan, WithFileSpan, field_declaration,
+    ClientId, CompilationProfile, IsographDb, LiteralId, LiteralSpan, WithFileSpan,
+    WithLiteralSpan, iso_literal_start,
 };
 
 /// An error of a plan memo.
@@ -114,9 +116,19 @@ pub fn plan_errors_in_file<TProfile: CompilationProfile>(
 ) -> Vec<WithFileSpan<AddressedPlanError>> {
     plan_errors_by_file(db, client)
         .get(path.reference())
-        .cloned()
-        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .filter_map(|(literal, error)| {
+            let start = iso_literal_start(db, literal.dereference())?;
+            error
+                .clone()
+                .map_location(|span| span.in_file(start))
+                .wrap_some()
+        })
+        .collect()
 }
+
+type PlanErrorInLiteral = (LiteralId, WithLiteralSpan<AddressedPlanError>);
 
 /// The errors of `plan_errors` that have an address, each under the file of
 /// its address, in the order of `plan_errors`.
@@ -124,33 +136,32 @@ pub fn plan_errors_in_file<TProfile: CompilationProfile>(
 fn plan_errors_by_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeMap<RelativePathToSourceFile, Vec<WithFileSpan<AddressedPlanError>>> {
+) -> BTreeMap<RelativePathToSourceFile, Vec<PlanErrorInLiteral>> {
     let mut files = BTreeMap::<_, Vec<_>>::new();
     plan_errors(db, client)
         .iter()
         .filter_map(|error| match error {
-            PlanError::Addressed(addressed) => located_error(db, client, addressed),
+            PlanError::Addressed(addressed) => literal_of_error(db, client, addressed),
             PlanError::InvalidDeclaration(_) => None,
         })
-        .for_each(|(path, error)| files.entry(path).or_default().push(error));
+        .for_each(|(literal, error)| {
+            files
+                .entry(literal.path)
+                .or_default()
+                .push((literal, error));
+        });
     files
 }
 
-fn located_error<TProfile: CompilationProfile>(
+fn literal_of_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     error: &WithAddress<AddressedPlanError>,
-) -> Option<(RelativePathToSourceFile, WithFileSpan<AddressedPlanError>)> {
-    let declaration = field_declaration(db, client, error.location.field()).as_ref()?;
-    let span = address_span(
-        declaration.declaration.reference(),
-        error.location.reference(),
-    )?;
-    (
-        declaration.path,
-        WithFileSpan::new(error.item.clone(), span.in_file(declaration.literal_start)),
-    )
-        .wrap_some()
+) -> Option<PlanErrorInLiteral> {
+    let (literal, source) =
+        source_selectable_definitions(db, client, error.location.field()).next()?;
+    let span = address_span(source.item, error.location.reference())?;
+    (literal, WithLiteralSpan::new(error.item.clone(), span)).wrap_some()
 }
 
 fn address_span(
@@ -325,7 +336,8 @@ mod tests {
 
     use super::{
         AddressedPlanError, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
-        SelectionStep, address_span, plan_errors_in_file,
+        SelectionStep, address_span, iso_literal_start, plan_errors_in_file,
+        source_selectable_definitions,
     };
     use crate::test_profile::{CLIENT, TestProfile, db_with, key};
     use crate::{
@@ -427,8 +439,8 @@ mod tests {
         let contents = "iso(`field String.page { match choice { Some => match { Ok => { name }, _ => { name } }, None => {} } }`)";
         let db = db_with(&[("src/a.ts", contents)]);
         let field = key("String", "page");
-        let declaration = crate::field_declaration(db.reference(), CLIENT, field)
-            .as_ref()
+        let (literal, declaration) = source_selectable_definitions(db.reference(), CLIENT, field)
+            .next()
             .expect("the fixture declares String.page");
         for (variant, occurrence) in [("Ok", 0), ("Err", 1)] {
             let address = PlanErrorAddress::Selection(SelectionAddress {
@@ -441,8 +453,9 @@ mod tests {
                 alias: "name".intern().to(),
             });
             assert_eq!(
-                address_span(declaration.declaration.reference(), address.reference())
-                    .map(|span| span.in_file(declaration.literal_start)),
+                address_span(declaration.item, address.reference()).map(|span| span.in_file(
+                    iso_literal_start(db.reference(), literal).expect("the literal exists")
+                )),
                 span_of(contents, "name", occurrence).wrap_some(),
             );
         }

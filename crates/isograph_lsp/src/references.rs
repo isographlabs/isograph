@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    entity_named, member_definitions, selectable_named, source_file_paths,
+    entity_definition_locations, member_definitions, selectable_definition_locations,
+    source_file_paths,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
@@ -38,14 +39,14 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
     match entity_or_selectable_at(db, client, literal_id, cursor) {
         Some(NavigationTarget::Schema(target)) => {
             let definition = match target {
-                ReferenceTarget::Entity(name) => entity_named(db, client, name)
-                    .as_ref()
-                    .ok()
-                    .map(|entity| entity.definition),
-                ReferenceTarget::Selectable(key) => selectable_named(db, client, key)
-                    .as_ref()
-                    .ok()
-                    .map(|field| field.definition.wrap_some()),
+                ReferenceTarget::Entity(name) => {
+                    entity_definition_locations(db, client, name).next()
+                }
+                ReferenceTarget::Selectable(key) => {
+                    selectable_definition_locations(db, client, key)
+                        .next()
+                        .map(Some)
+                }
                 ReferenceTarget::Member(member) => member_definitions(db, client, member).next(),
             };
             match definition {

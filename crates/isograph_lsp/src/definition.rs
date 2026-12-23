@@ -1,7 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, entity_definitions,
-    member_definitions, selectable_definitions,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, entity_definition_locations,
+    member_definitions, selectable_definition_locations,
 };
 use prelude::Postfix;
 
@@ -22,13 +22,12 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     };
     match entity_or_selectable_of_node(db, client, node.reference()) {
         Some(NavigationTarget::Schema(target)) => match target {
-            ReferenceTarget::Entity(name) => entity_definitions(db, client, name)
-                .filter_map(|entity| entity.definition)
+            ReferenceTarget::Entity(name) => entity_definition_locations(db, client, name)
+                .flatten()
                 .collect(),
-            ReferenceTarget::Selectable(key) => selectable_definitions(db, client, key)
-                .iter()
-                .flat_map(|definitions| definitions.iter().map(|selectable| selectable.definition))
-                .collect(),
+            ReferenceTarget::Selectable(key) => {
+                selectable_definition_locations(db, client, key).collect()
+            }
             ReferenceTarget::Member(member) => {
                 member_definitions(db, client, member).flatten().collect()
             }

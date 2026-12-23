@@ -493,7 +493,7 @@ In "Key", the sentences from "A vec index of a literal in a file" to "`iso_liter
         let path = "src/a.ts".intern().to();
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
         name_count(db.reference(), CLIENT, path);
-        db.insert_disk_file(path, SOURCE_FILE, "\niso(`field Root.a`)".to_owned());
+        db.insert_disk_file(path, "\niso(`field Root.a`)".to_owned());
         name_count(db.reference(), CLIENT, path);
         assert_eq!(NAME_READS.load(Ordering::SeqCst), 1);
     }
@@ -515,11 +515,7 @@ In "Key", the sentences from "A vec index of a literal in a file" to "`iso_liter
         let name = "a".intern().to();
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
         literal_count(db.reference(), CLIENT, name);
-        db.insert_disk_file(
-            "src/b.ts".intern().to(),
-            SOURCE_FILE,
-            "iso(`field Root.b`)".to_owned(),
-        );
+        db.insert_disk_file("src/b.ts".intern().to(), "iso(`field Root.b`)".to_owned());
         literal_count(db.reference(), CLIENT, name);
         assert_eq!(LITERAL_READS.load(Ordering::SeqCst), 1);
     }
@@ -578,11 +574,23 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
     client: ClientId,
     name: SelectableName,
 ) -> Vec<FieldParent>;
+
+/// Each literal that declares `name`, with its item of `fields_named`.
+pub(crate) fn fields_with_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: SelectableName,
+) -> impl Iterator<Item = (LiteralId, &FieldParent)> {
+    literals_declaring(db, client, DeclaredName::Selectable(name))
+        .iter()
+        .copied()
+        .zip(fields_named(db, client, name))
+}
 ```
 
 The body of `fields_named` pushes `parent` where it pushed `FieldOfName { definition, parent }`. `keyed_field` takes `earlier: &[FieldParent]`, enumerates it, and makes a `FieldOverlap` where it made a `DuplicateSelectableError`. `UnresolvedParent` does not change. `field_of_key`, `selected_field` and `declared_field_keys` read `parent.as_ref()` where they read `field.parent.as_ref()`.
 
-`FieldOverlap::earlier` is an index in the list and not a `LiteralId`, so that a literal inserted above does not change `fields_named` of a name that it does not declare.
+`FieldOverlap::earlier` is an index in the list and not a `LiteralId`, so that a literal inserted above does not change `fields_named` of a name that it does not declare. For the same reason `fields_named` does not hold the literals. `fields_with_literals` is the only function that relies on the two lists having the same order.
 
 ```rust
 // from crates/isograph_compiler/src/resolve_selection.rs, after
@@ -593,17 +601,10 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> impl Iterator<Item = DefinitionLocation> {
     let parent = field_of_key(db, client, key).map(|field| field.parent.reference());
-    fields_named(db, client, name)
-        .iter()
-        .zip(literals_declaring(
-            db,
-            client,
-            DeclaredName::Selectable(name),
-        ))
-        .filter_map(move |(other, literal)| {
-            iso_types::common_record(parent?, other.as_ref().ok()?.parent.reference())?;
-            selectable_name_location(db, literal.dereference())
-        })
+    fields_with_literals(db, client, name).filter_map(move |(literal, other)| {
+        iso_types::common_record(parent?, other.as_ref().ok()?.parent.reference())?;
+        selectable_name_location(db, literal)
+    })
 }
 ```
 
@@ -686,7 +687,7 @@ pub fn selectable_name_location<TProfile: CompilationProfile>(
 
 ```rust
 // from crates/isograph_compiler/src/iso_literals.rs, until step 5
-pub fn iso_literal_start<TProfile: CompilationProfile>(
+pub(crate) fn iso_literal_start<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<IsoLiteralStartIndex> {
@@ -719,19 +720,12 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = (LiteralId, SelectableLiteral<'_, TProfile::HostLanguage>)> {
-    let parents = fields_named(db, client, key.selectable);
-    let first = parents
+    let first = fields_named(db, client, key.selectable)
         .iter()
         .position(|parent| parent.as_ref().is_ok_and(|candidate| candidate.key == key));
-    parents
-        .iter()
-        .zip(literals_declaring(
-            db,
-            client,
-            DeclaredName::Selectable(key.selectable),
-        ))
+    fields_with_literals(db, client, key.selectable)
         .enumerate()
-        .filter_map(move |(index, (parent, literal))| {
+        .filter_map(move |(index, (literal, parent))| {
             match first {
                 Some(first) if index != first => {
                     parent
@@ -744,7 +738,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
                 None if parent.is_ok() => return None,
                 _ => {}
             }
-            let source = literal_item(db, literal.dereference())?.selectable()?;
+            let source = literal_item(db, literal)?.selectable()?;
             let declaration = source.item;
             if first.is_none()
                 && (declaration.parent_type.item.arguments.is_some()
@@ -753,7 +747,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
             {
                 return None;
             }
-            (literal.dereference(), source).wrap_some()
+            (literal, source).wrap_some()
         })
 }
 ```
@@ -909,8 +903,9 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
     (built_in(name.item.0).is_some()
-        || literals_declaring(db, literal.client, DeclaredName::Entity(name.item.0)).first()
-            != literal.reference().wrap_some())
+        || literals_declaring(db, literal.client, DeclaredName::Entity(name.item.0))
+            .first()
+            .is_some_and(|first| first.dereference() != literal))
     .to_option()
     .map(|()| {
         ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
@@ -919,17 +914,16 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
 }
 
 // in selectable_declaration_errors
-    let literals = literals_declaring(db, client, DeclaredName::Selectable(name));
-    let candidate = literals
-        .iter()
-        .zip(fields_named(db, client, name))
-        .find(|(candidate, _)| candidate.dereference() == literal.reference())
+    let candidate = fields_with_literals(db, client, name)
+        .find(|(candidate, _)| candidate == literal.reference())
         .and_then(|(_, parent)| parent.as_ref().ok());
     if let Some(candidate) = candidate {
         problems.extend(candidate.overlaps.iter().filter_map(|overlap| {
             let duplicate = DuplicateSelectableError {
                 key: candidate.key,
-                earlier: literals.get(overlap.earlier)?.dereference(),
+                earlier: fields_with_literals(db, client, name)
+                    .nth(overlap.earlier)?
+                    .0,
                 record: overlap.record.clone(),
             };
             site.diagnostic(
@@ -1002,17 +996,14 @@ This test fails on `i2` with 2 runs and passes with the prototype:
         let name = "a".intern().to::<SelectableName>();
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
         field_count(db.reference(), CLIENT, name);
-        db.insert_disk_file(
-            "src/a.ts".intern().to(),
-            SOURCE_FILE,
-            "\niso(`field Root.a`)".to_owned(),
-        );
+        db.insert_disk_file("src/a.ts".intern().to(), "\niso(`field Root.a`)".to_owned());
         field_count(db.reference(), CLIENT, name);
         assert_eq!(FIELD_READS.load(Ordering::SeqCst), 1);
     }
 ```
 
 - The same for `entity_named`.
+- An entity in a file that is not a source file is not a duplicate. The index does not have such a file.
 - The existing tests of go to definition, references, rename and duplicates cover the locations. The tests that build a `DuplicateSelectableError` change with the type.
 
 ## Step 4: a validation error has a position in its literal
@@ -1619,8 +1610,6 @@ The times are medians of 5 runs of a release build with `project_errors` and `ge
 All five steps land before [checked-declarations.md](checked-declarations.md), and none of them needs a step of that doc. Its parser changes are to lists, optional parts and bodies. Of a declaration, the index reads only the name. I read both docs for this and did not build the two together.
 
 Steps 1 and 2 share little with that doc. Steps 3 and 4 share most of `validation.rs` with it, and that doc deletes many of the parameters that steps 3 and 4 pass on.
-
-Step 3 of [config-source.md](../config-source.md), which is being built, changes the body of `source_file_paths`, which `declaration_index` reads, and keeps its signature.
 
 Whichever of these lands second makes the change:
 

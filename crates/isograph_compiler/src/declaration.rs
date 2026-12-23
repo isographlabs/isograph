@@ -14,7 +14,7 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::schema::{SourceIsoLiteralItem, entity_literal, source_entity_definitions};
+use crate::schema::{SourceIsoLiteralItem, entity_literal, first_entity_literal};
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, UnknownEntityError, ValidationError,
     entity_named, named_type_head,
@@ -124,9 +124,7 @@ fn resolved_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<NamedEntity, NameProblem> {
-    let literal = source_entity_definitions(db, client, name)
-        .next()
-        .ok_or(UnknownEntityError(name))?;
+    let literal = first_entity_literal(db, client, name).ok_or(UnknownEntityError(name))?;
     let invalid = NameProblem::InvalidDeclaration(name);
     let errors = literal.parsed.errors.as_slice();
     let type_parameters = resolved_type_parameters(db, client, literal.item, errors)?;
@@ -222,9 +220,7 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
         }
         .wrap_ok();
     }
-    let literal = source_entity_definitions(db, client, name)
-        .next()
-        .ok_or(UnknownEntityError(name))?;
+    let literal = first_entity_literal(db, client, name).ok_or(UnknownEntityError(name))?;
     let errors = literal.parsed.errors.as_slice();
     let parameters = resolved_type_parameters(db, client, literal.item, errors)?;
     let shape = match literal.item.body.as_ref() {

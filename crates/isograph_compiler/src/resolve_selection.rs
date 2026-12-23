@@ -19,13 +19,13 @@ use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::{
     field_header_diagnostic, field_header_problem, parameters_parsed, parent_parameters,
 };
-use crate::schema::literal_item;
+use crate::schema::{literal_item, selectable_name_location};
 use crate::validation::ParentType;
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, DuplicateSelectableError,
-    EnumSelection, ExpectedEnumError, IsographDb, NonEnumType, SelectableKey,
-    UnknownSelectableError, ValidationError, entity_named, field_argument_definitions,
-    field_target, field_type_parameters, parse_error_in,
+    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, EnumSelection,
+    ExpectedEnumError, IsographDb, LiteralId, NonEnumType, SelectableKey, UnknownSelectableError,
+    ValidationError, entity_named, field_argument_definitions, field_target, field_type_parameters,
+    parse_error_in,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -132,12 +132,6 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct FieldOfName {
-    pub definition: DefinitionLocation,
-    pub parent: Result<KeyedField, UnresolvedParent>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct UnresolvedParent {
     pub diagnostic: Diagnostic,
     /// `None` when the parent can be a type parameter, which matches every
@@ -149,26 +143,35 @@ pub(crate) struct UnresolvedParent {
 pub(crate) struct KeyedField {
     pub key: SelectableKey,
     pub parent: IsoType,
-    pub overlaps: Vec<DuplicateSelectableError>,
+    pub overlaps: Vec<FieldOverlap>,
 }
 
+/// An earlier field of the same name that a record can also match.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FieldOverlap {
+    /// The position of the earlier field in the fields of the name.
+    pub earlier: usize,
+    /// `None` when the two fields have the same key.
+    pub record: Option<iso_types::CommonRecord>,
+}
+
+/// The parent of each field of a name, or why it has none.
+pub(crate) type FieldParent = Result<KeyedField, UnresolvedParent>;
+
+/// Has one item for each literal that declares `name`, in the order of
+/// `literals_declaring`.
 #[memo]
 pub(crate) fn fields_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: SelectableName,
-) -> Vec<FieldOfName> {
+) -> Vec<FieldParent> {
     let mut fields = Vec::new();
     literals_declaring(db, client, DeclaredName::Selectable(name))
         .iter()
         .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
         .for_each(|source| {
             let declaration = source.item;
-            let definition = DefinitionLocation::of_name(
-                source.path,
-                source.extraction.iso_literal_start_index,
-                declaration.name.location,
-            );
             let errors = source.parsed.errors.as_slice();
             let parameters = parent_parameters(declaration);
             let parameters_parsed =
@@ -212,17 +215,30 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
             } else {
                 unresolved(None).wrap_err()
             };
-            fields.push(FieldOfName { definition, parent });
+            fields.push(parent);
         });
     fields
 }
 
-fn keyed_field(name: SelectableName, parent: IsoType, earlier: &[FieldOfName]) -> KeyedField {
+/// Each literal that declares `name`, with its item of `fields_named`.
+pub(crate) fn fields_with_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: SelectableName,
+) -> impl Iterator<Item = (LiteralId, &FieldParent)> {
+    literals_declaring(db, client, DeclaredName::Selectable(name))
+        .iter()
+        .copied()
+        .zip(fields_named(db, client, name))
+}
+
+fn keyed_field(name: SelectableName, parent: IsoType, earlier: &[FieldParent]) -> KeyedField {
     let key = field_key(name, parent.reference());
     let overlaps = earlier
         .iter()
-        .filter_map(|field| {
-            let first = field.parent.as_ref().ok()?;
+        .enumerate()
+        .filter_map(|(index, field)| {
+            let first = field.as_ref().ok()?;
             if !first.overlaps.is_empty() {
                 return None;
             }
@@ -231,9 +247,8 @@ fn keyed_field(name: SelectableName, parent: IsoType, earlier: &[FieldOfName]) -
             } else {
                 iso_types::common_record(first.parent.reference(), parent.reference())?.wrap_some()
             };
-            DuplicateSelectableError {
-                key,
-                earlier: field.definition,
+            FieldOverlap {
+                earlier: index,
                 record,
             }
             .wrap_some()
@@ -253,7 +268,7 @@ pub(crate) fn field_of_key<TProfile: CompilationProfile>(
 ) -> Option<&KeyedField> {
     fields_named(db, client, key.selectable)
         .iter()
-        .filter_map(|field| field.parent.as_ref().ok())
+        .filter_map(|parent| parent.as_ref().ok())
         .find(|candidate| candidate.key == key)
 }
 
@@ -264,13 +279,10 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> impl Iterator<Item = DefinitionLocation> {
     let parent = field_of_key(db, client, key).map(|field| field.parent.reference());
-    fields_named(db, client, name)
-        .iter()
-        .filter_map(move |field| {
-            let other = field.parent.as_ref().ok()?;
-            iso_types::common_record(parent?, other.parent.reference())?;
-            field.definition.wrap_some()
-        })
+    fields_with_literals(db, client, name).filter_map(move |(literal, other)| {
+        iso_types::common_record(parent?, other.as_ref().ok()?.parent.reference())?;
+        selectable_name_location(db, literal)
+    })
 }
 
 pub(crate) fn selected_field<TProfile: CompilationProfile>(
@@ -281,7 +293,7 @@ pub(crate) fn selected_field<TProfile: CompilationProfile>(
 ) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
     fields_named(db, client, name)
         .iter()
-        .filter_map(|field| field.parent.as_ref().ok())
+        .filter_map(|parent| parent.as_ref().ok())
         .filter(|candidate| candidate.overlaps.is_empty())
         .find_map(|candidate| {
             match_parent(candidate.parent.reference(), record)
@@ -364,21 +376,16 @@ fn unmatched<TProfile: CompilationProfile>(
     field: SelectableName,
 ) -> Option<ValidationError> {
     let candidates = fields_named(db, client, field);
-    if candidates
-        .iter()
-        .any(|candidate| match candidate.parent.as_ref() {
-            Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
-            Err(unresolved) => {
-                unresolved.entity.is_none() || unresolved.entity == record.entity_name()
-            }
-        })
-    {
+    if candidates.iter().any(|candidate| match candidate.as_ref() {
+        Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
+        Err(unresolved) => unresolved.entity.is_none() || unresolved.entity == record.entity_name(),
+    }) {
         return None;
     }
     let parents = NonEmpty::collect(
         candidates
             .iter()
-            .filter_map(|candidate| candidate.parent.as_ref().ok())
+            .filter_map(|candidate| candidate.as_ref().ok())
             .filter(|candidate| candidate.overlaps.is_empty())
             .map(|candidate| candidate.parent.clone()),
     );
@@ -623,4 +630,40 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
         record,
     }
     .wrap_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use common_lang_types::SelectableName;
+    use intern::string_key::Intern;
+    use pico_macros::memo;
+    use prelude::Postfix;
+
+    use super::fields_named;
+    use crate::test_profile::{CLIENT, db_with};
+    use crate::{ClientId, CompilationProfile, IsographDb};
+
+    static FIELD_READS: AtomicUsize = AtomicUsize::new(0);
+
+    #[memo]
+    fn field_count<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: SelectableName,
+    ) -> usize {
+        FIELD_READS.fetch_add(1, Ordering::SeqCst);
+        fields_named(db, client, name).len()
+    }
+
+    #[test]
+    fn a_reader_of_a_field_does_not_run_after_its_literal_moves() {
+        let name = "a".intern().to::<SelectableName>();
+        let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
+        field_count(db.reference(), CLIENT, name);
+        db.insert_disk_file("src/a.ts".intern().to(), "\niso(`field Root.a`)".to_owned());
+        field_count(db.reference(), CLIENT, name);
+        assert_eq!(FIELD_READS.load(Ordering::SeqCst), 1);
+    }
 }

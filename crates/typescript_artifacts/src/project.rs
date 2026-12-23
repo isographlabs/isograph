@@ -6,7 +6,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey, artifact_folder,
-    entity_literal_context, field_declaration, field_declaration_diagnostic,
+    entity_literal_context, field_declaration_diagnostic, field_literal_context,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -48,20 +48,15 @@ pub(crate) fn field_export<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let declaration = field_declaration(db, client, field)
-        .as_ref()
+    let (path, context) = field_literal_context(db, client, field)
         .ok_or_else(|| field_declaration_diagnostic(field))?;
-    let name = declaration.context.const_export_name.ok_or_else(|| {
+    let name = context.const_export_name.ok_or_else(|| {
         Diagnostic::new(
             format!("The `field {field}` literal is not assigned to an exported const."),
             None,
         )
     })?;
-    SourceExport {
-        name,
-        path: declaration.path,
-    }
-    .wrap_ok()
+    SourceExport { name, path }.wrap_ok()
 }
 
 /// The path has no extension and uses `/` as the separator.

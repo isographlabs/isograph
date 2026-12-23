@@ -39,40 +39,26 @@ use crate::validation::{
     duplicate_argument_definition_errors, literal_argument_name_errors,
 };
 use crate::{
-    ClientId, CompilationProfile, EnumSelection, HostLanguage, IsoLiteralStartIndex, IsographDb,
-    ValidationError,
+    ClientId, CompilationProfile, EnumSelection, HostLanguage, IsographDb, ValidationError,
 };
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FieldDeclaration<TLiteralContext> {
-    pub path: RelativePathToSourceFile,
-    pub literal_start: IsoLiteralStartIndex,
-    pub context: TLiteralContext,
-    pub declaration: SelectableDeclaration,
-}
-
-#[memo]
-pub fn field_declaration<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> Option<FieldDeclaration<LiteralContextOf<TProfile>>> {
-    let source = field_literal(db, client, field)?;
-    FieldDeclaration {
-        path: source.path,
-        literal_start: source.extraction.iso_literal_start_index,
-        context: source.extraction.context.clone()?,
-        declaration: source.item.clone(),
-    }
-    .wrap_some()
-}
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
-    source_selectable_definitions(db, client, field).next()
+    source_selectable_definitions(db, client, field)
+        .next()
+        .map(|(_, source)| source)
+}
+
+pub fn field_literal_context<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
+    let source = field_literal(db, client, field)?;
+    (source.path, source.extraction.context.as_ref()?).wrap_some()
 }
 
 pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {

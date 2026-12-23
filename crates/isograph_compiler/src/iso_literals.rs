@@ -12,8 +12,8 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::host_language::{CompilationProfile, HostLanguage, IsoLiteralExtraction, IsoSourceKind};
 use crate::{
-    ClientId, DocumentLanguage, FileSpan, IsographDb, LiteralSpan, WithFileSpan, document_language,
-    file_contents,
+    ClientId, DocumentLanguage, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
+    WithFileSpan, document_language, file_contents,
 };
 
 #[memo]
@@ -38,7 +38,7 @@ pub fn extract_iso_literals<TProfile: CompilationProfile>(
         }
         IsoSourceKind::Standalone => standalone_declarations(contents)
             .map(|range| IsoLiteralExtraction {
-                iso_literal_start_index: crate::IsoLiteralStartIndex(range.start),
+                iso_literal_start_index: IsoLiteralStartIndex(range.start),
                 iso_literal_text: contents[range].to_owned(),
                 context: None,
             })
@@ -139,6 +139,16 @@ pub fn parsed_iso_literals_in_file<TProfile: CompilationProfile>(
         })
         .collect::<Vec<_>>()
         .wrap_some()
+}
+
+pub(crate) fn iso_literal_start<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> Option<IsoLiteralStartIndex> {
+    parsed_iso_literals_in_file(db, literal.client, literal.path)
+        .as_ref()?
+        .get(literal.index)
+        .map(|(extraction, _)| extraction.iso_literal_start_index)
 }
 
 /// A literal of a file. The index counts the literals of the file from 0.

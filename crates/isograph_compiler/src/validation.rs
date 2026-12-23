@@ -20,7 +20,7 @@ use common_lang_types::{
 use indexmap::IndexSet;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{IsoType, TypeParameterName, root_type};
+use iso_types::{IsoType, TypeParameterName, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
@@ -36,23 +36,24 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
 use crate::declaration::check_type_parameter;
+use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{field_header_check, loadable_variables};
 use crate::resolve_selection::{
-    enum_variants, field_key, resolve_field_type, resolve_selection, resolve_variant,
-    wildcard_payload,
+    enum_variants, field_key, fields_with_literals, resolve_field_type, resolve_selection,
+    resolve_variant, wildcard_payload,
 };
 use crate::schema::{
-    DefinitionLocation, DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem,
-    entity_named, keyword_of, source_selectable_definitions,
+    DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem, keyword_of,
+    source_selectable_definitions,
 };
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic,
-    HostLanguage, IsoLiteralStartIndex, IsographDb, LiteralSpan, QuickFix,
+    HostLanguage, IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, QuickFix,
     SelectableDeclarationDirectiveSet, directive_set, parsed_iso_literals_in_file,
 };
-use crate::{ParentMismatch, SelectionTypeArgumentCountError, fields_named};
+use crate::{ParentMismatch, SelectionTypeArgumentCountError};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
@@ -249,7 +250,13 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
-        .flat_map(|(extraction, parsed)| -> ValidationErrors<'_> {
+        .enumerate()
+        .flat_map(|(index, (extraction, parsed))| -> ValidationErrors<'_> {
+            let literal = LiteralId {
+                client,
+                path,
+                index,
+            };
             let site = LiteralSite {
                 path,
                 span: extraction.span(),
@@ -259,7 +266,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
                     std::iter::once(site.diagnostic(error.map(ValidationError::Standalone))).boxed()
                 }
                 Ok(None) => std::iter::empty().boxed(),
-                Ok(Some(item)) => item_validation_errors(db, client, site, item, parsed),
+                Ok(Some(item)) => item_validation_errors(db, literal, site, item, parsed),
             }
         })
         .collect::<Vec<_>>()
@@ -327,22 +334,24 @@ fn unique_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
-    let mut declarations = source_selectable_definitions(db, client, field);
+    let mut declarations =
+        source_selectable_definitions(db, client, field).map(|(_, source)| source);
     let source = declarations.next()?;
     declarations.next().is_none().to_option().map(|()| source)
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     site: LiteralSite,
     item: &'a IsoLiteralItem,
     parsed: &'a ParsedIsoLiteral,
 ) -> ValidationErrors<'a> {
+    let client = literal.client;
     let parse_errors = parsed.errors.as_slice();
     match item {
         IsoLiteralItem::Entity(declaration) => {
-            duplicate_entity_error(db, client, site, declaration.name)
+            duplicate_entity_error(db, literal, declaration.name)
                 .map_or_else(
                     || {
                         crate::declaration::declaration_errors(
@@ -363,7 +372,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            selectable_declaration_errors(db, client, site, declaration, parsed)
+            selectable_declaration_errors(db, literal, site, declaration, parsed)
                 .chain(
                     directive_set_error::<SelectableDeclarationDirectiveSet>(
                         DirectiveTarget::Field,
@@ -560,16 +569,13 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
 /// The error of a declaration that is not the first definition of its name.
 fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
-    site: LiteralSite,
+    literal: LiteralId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
-    let location = DefinitionLocation::of_name(site.path, site.start(), name.location);
-    (entity_named(db, client, name.item.0)
-        .as_ref()
-        .ok()?
-        .definition
-        != location.wrap_some())
+    (built_in(name.item.0).is_some()
+        || literals_declaring(db, literal.client, DeclaredName::Entity(name.item.0))
+            .first()
+            .is_some_and(|first| first.dereference() != literal))
     .to_option()
     .map(|()| {
         ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
@@ -579,11 +585,12 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
 
 fn selectable_declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     site: LiteralSite,
     declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = FileDiagnostic<ValidationError>> {
+    let client = literal.client;
     let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
     let (parent, parameters) =
@@ -595,17 +602,25 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
         |parent| field_key(name, parent),
     );
-    let location = DefinitionLocation::of_name(site.path, site.start(), declaration.name.location);
-    let candidate = fields_named(db, client, name)
-        .iter()
-        .find(|candidate| candidate.definition == location)
-        .and_then(|field| field.parent.as_ref().ok());
+    let candidate = fields_with_literals(db, client, name)
+        .find(|(candidate, _)| candidate == literal.reference())
+        .and_then(|(_, parent)| parent.as_ref().ok());
     if let Some(candidate) = candidate {
-        problems.extend(candidate.overlaps.iter().cloned().map(|overlap| {
+        problems.extend(candidate.overlaps.iter().filter_map(|overlap| {
+            let duplicate = DuplicateSelectableError {
+                key: candidate.key,
+                earlier: fields_with_literals(db, client, name)
+                    .nth(overlap.earlier)?
+                    .0,
+                record: overlap.record.clone(),
+            };
             site.diagnostic(
-                ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(overlap))
-                    .with_span(declaration.name.location),
+                ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+                    duplicate,
+                ))
+                .with_span(declaration.name.location),
             )
+            .wrap_some()
         }));
     }
     let owner = SelectionOwner::Field(key);
@@ -1028,4 +1043,26 @@ fn check_coverage<'a>(
         })
         .ok()?;
     (target.with_span(arm.item.pattern.location), body).wrap_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use intern::string_key::Intern;
+    use pico::Database;
+    use prelude::Postfix;
+
+    use super::iso_literal_validation_errors_in_file;
+    use crate::ConfigFile;
+    use crate::test_profile::{CLIENT, db_with};
+
+    #[test]
+    fn an_entity_in_a_file_that_is_not_a_source_file_is_not_a_duplicate() {
+        let path = "src/a.ts";
+        let mut db = db_with(&[(path, "iso(`entity User`)")]);
+        db.set(ConfigFile::Json(r#"{"source_files":[]}"#.to_owned()));
+        assert_eq!(
+            iso_literal_validation_errors_in_file(db.reference(), CLIENT, path.intern().to()),
+            &Vec::new().wrap_some()
+        );
+    }
 }

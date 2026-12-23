@@ -1,8 +1,8 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, CompilerError, DefinitionLocation, DuplicateDefinitionError,
-    IsographDb, LiteralSpan, ValidationError, compiler_errors_in_file, entity_named,
-    parsed_iso_literal,
+    IsographDb, LiteralSpan, ValidationError, compiler_errors_in_file, entity_definition_locations,
+    parsed_iso_literal, selectable_name_location,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -80,11 +80,12 @@ fn earlier_definition<TProfile: CompilationProfile>(
     duplicate: &DuplicateDefinitionError,
 ) -> Option<DefinitionLocation> {
     match duplicate {
-        DuplicateDefinitionError::Entity(name) => entity_named(db, client, name.dereference())
-            .as_ref()
-            .ok()
-            .and_then(|entity| entity.definition),
-        DuplicateDefinitionError::Selectable(field) => field.earlier.wrap_some(),
+        DuplicateDefinitionError::Entity(name) => {
+            entity_definition_locations(db, client, name.dereference())
+                .next()
+                .flatten()
+        }
+        DuplicateDefinitionError::Selectable(field) => selectable_name_location(db, field.earlier),
     }
 }
 
@@ -298,9 +299,9 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DefinitionLocation, DuplicateDefinitionError, DuplicateSelectableError, FileSpan,
-        IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
-        ValidationError, iso_literal_validation_errors_in_file,
+        ClientId, DuplicateDefinitionError, DuplicateSelectableError, IsographDb, LiteralId,
+        SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError, ValidationError,
+        iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -743,14 +744,14 @@ mod validation_tests {
     #[test]
     fn a_duplicated_field_is_an_error_on_each_later_definition() {
         let once = "iso(`field Owner.d`)";
-        let start = once.find(".d").expect("the fixture writes Owner.d") + 1;
         let duplicate = |file| {
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
                 DuplicateSelectableError {
                     key: key("Owner", "d"),
-                    earlier: DefinitionLocation {
+                    earlier: LiteralId {
+                        client: client(),
                         path: path(file),
-                        span: FileSpan(span::Span::from_usize(start, start + 1)),
+                        index: 0,
                     },
                     record: None,
                 },

@@ -5,10 +5,11 @@ use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
     HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, SelectableKey,
-    SelectingDeclaration, SelectionParent, WithFileSpan, editable_calls, entity_definitions,
-    entity_for_selection_set_path, entity_name_error, field_parent, item_context,
-    member_definitions, overlapping_field_definitions, parsed_iso_literals_in_file,
-    selectable_named, source_file_paths, variable_name_error, variant_name_error,
+    SelectingDeclaration, SelectionParent, WithFileSpan, editable_calls,
+    entity_definition_locations, entity_for_selection_set_path, entity_name_error, entity_named,
+    field_parent, item_context, member_definitions, overlapping_field_definitions,
+    parsed_iso_literals_in_file, selectable_named, source_file_paths, variable_name_error,
+    variant_name_error,
 };
 use isograph_parser::{
     ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -194,12 +195,12 @@ fn check_parent_entity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<()> {
-    let entity = unique(entity_definitions(db, client, name)).ok_or_else(|| {
+    let definition = unique(entity_definition_locations(db, client, name)).ok_or_else(|| {
         LSPRuntimeError::RequestFailed(format!(
             "Cannot rename through `{name}` without a unique type definition."
         ))
     })?;
-    if let Some(definition) = entity.definition {
+    if let Some(definition) = definition {
         check_edit(db, client, definition.path, definition.span)?;
     }
     ().wrap_ok()
@@ -413,10 +414,10 @@ fn rename_target<TProfile: CompilationProfile>(
         NavigationTarget::Schema(target) => {
             let definition = match target {
                 ReferenceTarget::Entity(name) => {
-                    unique(entity_definitions(db, client, name))?.definition?
+                    unique(entity_definition_locations(db, client, name))??
                 }
                 ReferenceTarget::Member(member) => {
-                    unique(entity_definitions(db, client, member.entity))?.definition?;
+                    unique(entity_definition_locations(db, client, member.entity))??;
                     unique(member_definitions(db, client, member))??
                 }
                 ReferenceTarget::Selectable(key) => {
@@ -508,10 +509,7 @@ fn check_parameter<TProfile: CompilationProfile>(
     match resolve_offset(parsed, parameter.0)?.reference() {
         Node::TypeParameterNameWrapper(_) => {
             let entity = name.to::<EntityName>();
-            entity_definitions(db, client, entity)
-                .next()
-                .is_none()
-                .to_option()?;
+            entity_named(db, client, entity).is_err().to_option()?;
             (count_paths(parsed, |node| match node.item {
                 Node::TypeParameterNameWrapper(parameter) => {
                     parameter.inner.0 == name.to::<TypeParameterName>()
@@ -551,7 +549,7 @@ fn check_schema_name<TProfile: CompilationProfile>(
     match target {
         ReferenceTarget::Entity(_) => {
             let entity = name.to::<EntityName>();
-            if entity_definitions(db, client, entity).next().is_some()
+            if entity_named(db, client, entity).is_ok()
                 || references.any(|(_, other)| other.item == ReferenceTarget::Entity(entity))
             {
                 return None;

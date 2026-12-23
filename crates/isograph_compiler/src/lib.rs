@@ -55,18 +55,20 @@ pub use execution_plan::{
     record_plan_keys,
 };
 pub use field_declaration::{
-    ArgumentDefinition, ArgumentValue, FieldDeclaration, FieldTypeParameters, NestedFields,
-    NestedSelectionSet, ObjectArgumentValue, ParameterTypeError, PlanVariable, ReaderBody,
-    ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-    ReaderVariant, TargetTypeError, VariantArgumentValue, WrapperArgumentValue,
-    field_argument_definitions, field_argument_names, field_declaration,
-    field_declaration_diagnostic, field_header, field_parent, field_target, field_type_parameters,
-    field_value_parameters, selectable_reader_selection_set, selected_target,
-    target_detail_of_declaration,
+    ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedFields, NestedSelectionSet,
+    ObjectArgumentValue, ParameterTypeError, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch,
+    ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, TargetTypeError,
+    VariantArgumentValue, WrapperArgumentValue, field_argument_definitions, field_argument_names,
+    field_declaration_diagnostic, field_header, field_literal_context, field_parent, field_target,
+    field_type_parameters, field_value_parameters, selectable_reader_selection_set,
+    selected_target, target_detail_of_declaration,
 };
 pub use field_key::FieldOwner;
-pub use file_span::{FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan};
+pub use file_span::{
+    FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
+};
 pub use host_language::*;
+use iso_literals::iso_literal_start;
 pub use iso_literals::{
     LiteralId, StandaloneDeclarationError, editable_calls, extract_iso_literals,
     iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
@@ -90,11 +92,11 @@ pub use resolve_selection::{
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
     EntityKeyword, EntityMember, KeySignature, LiteralContextOf, MemberName, Selectable,
-    SelectableKind, declared_field_keys, embedded_entity_names, entity_definitions,
+    SelectableKind, declared_field_keys, embedded_entity_names, entity_definition_locations,
     entity_literal_context, entity_named, entity_names, key_signature,
     key_signature_of_declaration, loadable_literals, loadable_text, member_definitions,
-    named_type_head, selectable_definitions, selectable_kind, selectable_named,
-    selectables_for_entity, selectables_for_record, variant_signature,
+    named_type_head, selectable_definition_locations, selectable_kind, selectable_name_location,
+    selectable_named, selectables_for_entity, selectables_for_record, variant_signature,
     variant_signature_of_declaration, variants_for_entity,
 };
 use schema::{MemberType, member_type};
