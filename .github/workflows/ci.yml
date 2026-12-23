@@ -3,9 +3,9 @@ name: CI
 on: push
 
 # A push to a branch cancels the runs still in progress for the previous push to that branch.
-# `main` and `i2` are exempt: the run id makes each of their runs its own group.
+# `main` is exempt: the run id makes each of its runs its own group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/i2') && github.run_id || 'latest' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
   cancel-in-progress: true
 
 permissions:
