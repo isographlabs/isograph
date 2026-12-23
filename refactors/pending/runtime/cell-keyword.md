@@ -499,7 +499,7 @@ Each step is one PR. Steps 1 to 3 do not depend on the loadable docs. No step de
 1. `ReadonlyCell`, `mapCell`, and `useCell` on a `ReadonlyCell`. It adds behavior. mutations.md needs these too.
 2. The step that calls a function and the step that selects on its result are separate. It preserves behavior and changes generated plans.
 3. The directives of a declaration are a struct. It preserves behavior.
-4. A set and a `match` are steps, and `data` is one position. The first half is change 1 of loadable.md, which depends on steps 1 and 3 of [anonymous-fields.md](../language/anonymous-fields.md).
+4. A set and a `match` are steps, and `data` is one position. The first half is change 1 of loadable.md, which depends on steps 4 and 11 of [anonymous-fields.md](../language/anonymous-fields.md).
 5. `@cell` parses, `iso` has its type, and the parser, the formatter and the semantic tokens accept `cell` in front of a selection and of the set of a field. Selecting a field with `@cell` reports that it is not supported yet. It depends on change 2 of loadable.md, which allows any selection in every position.
 6. `cell` directly in front of a field declared with `@cell` and without `to`, as in `cell zoom`. It needs no new runtime step. The demo's four components use it.
 7. The runtime steps `ReadCell` and `MakeCell` with `update`, tested on plans written by hand.

@@ -26,7 +26,7 @@ field Root.Profile(id: ID, theme: String, locale: String) {
   }
 }
 
-entrypoint Root.Profile
+loadable(id: ID, theme: String, locale: String) Profile(id, theme, locale)
 ```
 
 `Card` uses `theme` to render and passes the third argument of `Profile` to `greeting`. Both readers of `user(id)` share one selection of `name`.

@@ -47,7 +47,7 @@ export const AllTermsPage = iso(`
 });
 ```
 
-[App](../../../demos/presidents/src/application/App.tsx) calls ``iso(`entrypoint Root.AllTermsPage`)(null)``. [NearEnd](https://github.com/isographlabs/isograph/blob/879ee3c0c/demos/presidents/src/application/pages/PresidentsPage.tsx#L110-L129) observes the element after the list and disconnects on unmount. Only a loaded page with another cursor mounts the observer.
+[App](../../../demos/presidents/src/application/App.tsx) calls ``iso(`loadable AllTermsPage`)()``. [NearEnd](https://github.com/isographlabs/isograph/blob/879ee3c0c/demos/presidents/src/application/pages/PresidentsPage.tsx#L110-L129) observes the element after the list and disconnects on unmount. Only a loaded page with another cursor mounts the observer.
 
 ## What the field publishes
 

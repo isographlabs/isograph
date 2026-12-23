@@ -22,7 +22,7 @@ field Root.Page {
 
 The first selection has the name of its field. A set has no name of its own, so the second needs an alias.
 
-`loadable` cuts the selection after it out of the field and makes it an anonymous field. [anonymous-fields.md](anonymous-fields.md) defines anonymous fields, the grammar and the rule for the value of each selection. The top-level `loadable` of that doc and the `loadable` of this one use the same key, the same planner function, the same kind of plan file and the same runtime function, `executeLoadable`. The enclosing plan only keeps a step that remembers the record and the captured variables and calls `executeLoadable`.
+`loadable` cuts the selection after it out of the field and makes it an anonymous field. [anonymous-fields.md](anonymous-fields.md) defines anonymous fields, the grammar and the rule for the value of each selection. The text after `loadable` is the same at the top level of a literal and in a selection. One parser function, one node, one set of checks, one planner function, one kind of plan file and one runtime function, `executeLoadable`, serve both. Two things differ: a set in a selection set needs an alias, and the record comes from the selection instead of from `Root`. The enclosing plan keeps a step that remembers the record and the captured variables and calls `executeLoadable`.
 
 ## What the user writes and gets
 
@@ -62,7 +62,7 @@ Type parameters stand after the keyword, as at the top level. The type parameter
 
 - `loadable(id: FooId) foo`: "Missing argument `id` for `Root.foo`." An omitted argument is always an error. The parameter is also reported as unused.
 - `loadable { foo }` without an alias: the error of [aliased-selection-set.md](../../past/language/aliased-selection-set.md) for a set without an alias.
-- A parameter that has the name of a variable in scope: "`Root.Page` declares `id` more than once." Two sibling loadables can declare the same name. The same rule holds for type parameters: "The type parameter `T` is declared more than once." Open question 2 covers this.
+- A parameter that has the name of a variable in scope: "`Root.Page` declares `id` more than once." Two sibling loadables can declare the same name. The same rule holds for type parameters: "The type parameter `T` is declared more than once." Each name in a literal then has one meaning, and a reader does not have to look upward to learn which `id` an argument means. A rename is always possible.
 - A parameter that nothing uses: "The parameter `id` of `loadable` is not used."
 - `match loadable foo { Some => { name } None => {} }`: "`foo` is loadable, so it is a function and has no variants to match. Write `loadable match foo { ... }` to match its value." The error points at `loadable`.
 
@@ -71,7 +71,7 @@ Type parameters stand after the keyword, as at the top level. The type parameter
 `loadable(x: X) loadable(y: Y) foo(x, y)` has the type `(x: X) => ItemCleanupPair<(y: Y) => ItemCleanupPair<the value of foo>>`. At run time:
 
 - A call of the outer function constructs nothing. It returns the inner function, which holds `x` and the record.
-- The cleanup of the outer call has nothing to dispose. The caller still receives a pair, because each `loadable` returns one. A caller of a loadable never needs to know what stands after the keyword.
+- The cleanup of the outer call has nothing to dispose. The caller still receives a pair, because each `loadable` returns one. The type of a call does not depend on what stands after the keyword, so the caller never needs to know it.
 - Each call of the inner function constructs `foo` and gives its own cleanup.
 - No cleanup runs the cleanup of a call. The caller of each call owns it. This holds for the cleanup of the enclosing field and for the cleanup of an outer call.
 - The functions keep working after those cleanups, because they hold only the record and argument values.
@@ -401,7 +401,7 @@ match foo { name } { arms }            the operand is foo { name }
 match match foo { arms } { arms }      the inner match takes the first group
 ```
 
-An item ends at a line break or a comma outside brackets, so the count is known before the operand is parsed, and the grammar has one reading for each literal.
+An item ends at a line break or a comma outside brackets, and a top-level literal is one item, so the count is known before the operand is parsed, and the grammar has one reading for each literal.
 
 ```rust
 // from crates/isograph_parser/src/chunk_stream.rs, after, in impl ItemCursor
@@ -450,9 +450,10 @@ pub(crate) fn parse_selection_item(
     }
 }
 
-/// The selection after `as V` or after the header of a `loadable`. When only arms follow, the selection is missing
-/// and the parser reports nothing, because the operand of a `match` is then
-/// not an enum, which is the error that the user sees.
+/// The selection after `as V` or after the parameters of a `loadable`. When
+/// only arms follow, the selection is missing and the parser reports nothing,
+/// because the operand of a `match` is then not an enum, which is the error
+/// that the user sees.
 fn consume_inner_selection(
     cursor: &mut ItemCursor<'_>,
     arms: ArmGroups,
@@ -494,19 +495,17 @@ fn next_is_arms(cursor: &mut ItemCursor<'_>, arms: ArmGroups) -> bool {
 }
 ```
 
-`parse_field` and the set branch of `consume_keyword_or_set` take a brace group only if `cursor.brace_groups() > arms.0`. A selection in a set, in an arm and at the top level starts with `ArmGroups(0)`. `next_is_arms`, `next_is_brace_group` and `is_brace_group` return a `bool`, because each answers a yes/no question about one token.
+`parse_field` and the set branch of `consume_keyword_or_set` take a brace group only if `cursor.brace_groups() > arms.0`. A selection in a set and in an arm and the selection after a top-level `loadable` start with `ArmGroups(0)`, and `parse_loadable` gains the parameter `arms`, which it passes to `consume_inner_selection`. `next_is_arms`, `next_is_brace_group` and `is_brace_group` return a `bool`, because each answers a yes/no question about one token.
 
 ### Keywords
 
-Today `as` and `match` are keywords only before a name, and a field can have the name `match`. `match { ... }` in a set then has two readings: the field `match` with a set, and a `match` on the current record. This change makes `as` and `match` keywords wherever a selection starts, and change 3 does the same for `loadable`. An alias can still have these names, because a colon follows it. A declaration reports the name:
+Today `as` and `match` are keywords only before a name, and a field can have the name `match`. `match { ... }` in a set then has two readings: the field `match` with a set, and a `match` on the current record. This change makes `as` and `match` keywords wherever a selection starts, and change 3 does the same for `loadable`. A field cannot have one of the three names. The alternative is a rule by which the parser chooses between the two readings, and the user would have to know that rule. An alias can still have these names, because a colon follows it. A declaration reports the name:
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
     #[error("A field cannot be named `{0}`, because `{0}` is a keyword in a selection.")]
     KeywordFieldName(SelectableName),
 ```
-
-Open question 1 covers this.
 
 ### An operand that is not an enum
 
@@ -534,7 +533,7 @@ An item without a default name needs an alias. For a selection that ends in a se
 
 ## Change 3: `loadable` in a selection, and the fun fact
 
-The parser, the checks, the planner, the generator and the editor ship together, because source that parses must also compile. The runtime step ships with them, because nothing else uses it.
+The parser, the checks, the planner and the generator ship together, because source that parses must also compile. The runtime step, three refactors, hover and the demo are steps of their own.
 
 ### The runtime step
 
@@ -594,26 +593,19 @@ I ran this in the scratch copy: a loadable in a loadable that captures a variabl
 
 ### The parser
 
-Both positions have the same header, so it becomes a type:
+`SelectionItem` gains the node that a top-level literal already holds. The fields of the node stay, and it can have two parents:
+
+```rust
+// from crates/isograph_parser/src/selections.rs, before
+pub type LoadableSelectionPath<'a> =
+    PositionResolutionPath<&'a LoadableSelection, IsoLiteralParsePath<'a>>;
+```
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, after
-/// `loadable(id: FooId) foo(id)` in a selection
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = LoadableSelectionParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct LoadableSelection {
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub header: WithSpan<LoadableHeader>,
-    #[resolve_field(ok)]
-    #[parent_variant(Loadable, recursive)]
-    pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
-}
-
-/// `loadable<T>(id: FooId)`
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = LoadableHeaderParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct LoadableHeader {
     #[resolve_field]
     pub keyword: WithSpan<LoadableKeyword>,
     #[resolve_field(ok)]
@@ -622,59 +614,39 @@ pub struct LoadableHeader {
     #[resolve_field]
     #[parent_variant(Loadable)]
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
+    #[resolve_field(ok)]
+    #[parent_variant(Loadable, recursive)]
+    pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
 }
 
+/// The place of a `loadable`, which decides the record that it reads.
 #[derive(Debug)]
-pub enum LoadableHeaderParent<'a> {
-    Declaration(LoadableDeclarationPath<'a>),
-    Selection(LoadableSelectionPath<'a>),
+pub enum LoadableSelectionParent<'a> {
+    /// The record is `Root`.
+    Literal(IsoLiteralParsePath<'a>),
+    /// The record is the one that a selection in this place reads.
+    Selection(SelectionItemParent<'a>),
 }
 
 pub type LoadableSelectionPath<'a> =
-    PositionResolutionPath<&'a LoadableSelection, SelectionItemParent<'a>>;
-pub type LoadableHeaderPath<'a> =
-    PositionResolutionPath<&'a LoadableHeader, LoadableHeaderParent<'a>>;
-```
-
-`LoadableDeclaration` holds `header: WithSpan<LoadableHeader>` in place of its three fields. The parent of `LoadableKeyword` is `LoadableHeaderPath`. In `TypeParameterListParent` and `VariableDeclarationListParent`, the variant `LoadableDeclaration` becomes `Loadable(LoadableHeaderPath<'a>)`. `SelectionItem` gains `Loadable(LoadableSelection)`, and `SelectionItemParent` gains `Loadable(PathLink<'a, LoadableSelectionPath<'a>>)`.
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-/// The rest of the header after the keyword at `keyword`.
-pub(crate) fn parse_loadable_header(
-    cursor: &mut ItemCursor<'_>,
-    keyword: WithSpan<LoadableKeyword>,
-) -> LoadableHeader {
-    LoadableHeader {
-        keyword,
-        type_parameters: consume_field_type_parameter_list(cursor),
-        variable_definitions: consume_variable_declaration_list(cursor),
-    }
-}
-```
-
-`parse_loadable` calls it at the top level. `consume_keyword_or_set` calls it after the keyword `loadable` and then `consume_inner_selection(cursor, arms)`. `default_name` of a `Loadable` is the default name of its selection.
-
-The formatter prints `loadable(id: FooId) foo(id)`. Today a closing parenthesis has no space before a name, and a period after a closing bracket, as in `Option<Number>.Some(5)`, must stay without one:
-
-```rust
-// from crates/isograph_parser/src/layout.rs, before
-        (Spaced | SpaceAfter, _)
-        | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded)) => Gap::Inline(" "),
+    PositionResolutionPath<&'a LoadableSelection, LoadableSelectionParent<'a>>;
 ```
 
 ```rust
-// from crates/isograph_parser/src/layout.rs, after
-        (Spaced | SpaceAfter, _)
-        | (_, Spaced | SpaceBefore | Open(Group::Block | Group::Padded))
-        | (Close, Plain) => Gap::Inline(" "),
+// from crates/isograph_parser/src/selections.rs, after, in enum SelectionItem
+    Loadable(#[parent_variant(Selection)] LoadableSelection),
 ```
 
-`Layout` gains the variant `Tight`, which has no space on either side unless its neighbor asks for one, and `RecordedToken::new` gives it to `Token::Period`.
+```rust
+// from crates/isograph_parser/src/parse_iso_literal.rs, after, in enum IsoLiteralItem
+    Loadable(#[parent_variant(Literal)] LoadableSelection),
+```
+
+`consume_keyword_or_set` calls `parse_loadable(cursor, keyword, arms)` after the keyword `loadable`, as `parse_iso_literal_item` does. `default_name` of a `Loadable` is the default name of its selection. `LoadableSelection::outer_group` gives a `loadable` in a `loadable` the group of the inner one.
 
 ### Variables and type parameters in scope
 
-`variable_for_path` serves hover, go-to-definition, references and rename. It walks outward through each selection and stops at the first declaration of the name:
+`variable_for_path` serves hover, go-to-definition, references, rename and the check for unused parameters. It walks outward through each selection and stops at the first declaration of the name:
 
 ```rust
 // from crates/isograph_compiler/src/type_parameter_for_path.rs, after
@@ -696,11 +668,12 @@ fn variable_in_item<'a>(
             variable_in_item(arm.parent.parent.parent.parent.reference(), name)
         }
         SelectionItemParent::Loadable(loadable) => {
-            variable_in_list(loadable.inner.header.item.variable_definitions.as_ref(), name)
-                .or_else(|| variable_in_item(loadable.parent.reference(), name))
-        }
-        SelectionItemParent::LoadableDeclaration(loadable) => {
-            variable_in_list(loadable.inner.header.item.variable_definitions.as_ref(), name)
+            variable_in_list(loadable.inner.variable_definitions.as_ref(), name).or_else(|| {
+                match loadable.parent.reference() {
+                    LoadableSelectionParent::Literal(_) => None,
+                    LoadableSelectionParent::Selection(parent) => variable_in_item(parent, name),
+                }
+            })
         }
     }
 }
@@ -730,118 +703,34 @@ fn variable_in_list(
 }
 ```
 
-`type_parameter_for_path` walks in the same way through the type parameter lists of the headers. A type in a header, for example of a parameter, looks in the header first. The walk to the enclosing declaration of anonymous-fields.md goes through a `Loadable` without change of record.
+`type_parameter_for_path` walks in the same way through the type parameter lists. A type in the parameters of a `loadable` looks in the list of that `loadable` first. The two methods of `SelectingDeclaration` that return the lists are deleted.
+
+`selection_context` of anonymous-fields.md goes through a `loadable` in a selection without a change of the record:
+
+```rust
+// from crates/isograph_compiler/src/selectable_for_path.rs, after, in selection_context
+        SelectionItemParent::Loadable(loadable) => match loadable.parent.reference() {
+            LoadableSelectionParent::Literal(_) => (
+                SelectingDeclaration::Loadable(loadable.inner),
+                SelectionParent::root(),
+            )
+                .wrap_ok(),
+            LoadableSelectionParent::Selection(parent) => selection_context(db, client, parent),
+        },
+```
 
 ### Checks
 
-One function gives the scope under a header, for both positions:
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-/// What a selection under a `loadable` can use: the names of the enclosing
-/// scope, then the names of the header.
-pub(crate) struct LoadableScope {
-    pub type_parameters: IndexSet<TypeParameterName>,
-    /// `None` when the variables of the enclosing scope are unknown or a
-    /// parameter did not parse.
-    pub variables: Option<Vec<ArgumentDefinition>>,
-}
-
-pub(crate) fn loadable_scope<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    scope: Scope<'_>,
-    header: &LoadableHeader,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> LoadableScope {
-    let mut type_parameters = scope.type_parameters.iter().copied().collect::<IndexSet<_>>();
-    parameters(header.type_parameters.as_ref()).for_each(|parameter| {
-        check_type_parameter(db, client, &mut type_parameters, parameter, report);
-    });
-    let mut variables = scope.variables.unwrap_or_default().to_vec();
-    let slots = header
-        .variable_definitions
-        .iter()
-        .flat_map(|list| list.item.0.iter());
-    slots
-        .clone()
-        .filter_map(|slot| slot.item.as_ref().ok())
-        .for_each(|slot| {
-            let parameter = slot.item.item.reference();
-            let name = parameter.name;
-            let _ = resolve_field_type(
-                db,
-                client,
-                type_parameters.as_slice(),
-                parameter.type_.reference(),
-                scope.parse_errors,
-                report,
-            );
-            if variables.iter().any(|known| known.name == name.item.0) {
-                let duplicate = DuplicateArgumentDefinition {
-                    owner: scope.owner,
-                    variable: name.item.0,
-                };
-                report(
-                    ValidationError::DuplicateArgumentDefinition(duplicate)
-                        .with_span(name.location),
-                );
-                return;
-            }
-            variables.push(ArgumentDefinition {
-                name: name.item.0,
-                type_: parameter_type(
-                    db,
-                    client,
-                    type_parameters.as_slice(),
-                    slot,
-                    scope.parse_errors,
-                ),
-            });
-        });
-    literal_argument_name_errors(header.variable_definitions.as_ref()).for_each(&mut *report);
-    let parsed = slots.into_iter().all(|slot| slot.item.is_ok());
-    LoadableScope {
-        type_parameters,
-        variables: scope
-            .variables
-            .and(parsed.to_option())
-            .map(|()| variables),
-    }
-}
-```
-
-At the top level, the enclosing scope has no type parameters and no variables. `loadable_declaration_errors` and `anonymous_field` of anonymous-fields.md call `loadable_scope` in place of their own code for the header.
-
-`validate_item` gains the arm:
+`validate_loadable`, `loadable_scope` and `unused_parameter_errors` of anonymous-fields.md do not change. `validate_item` calls the first one, with the scope and the record of the selection:
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after, in validate_item
         SelectionItem::Loadable(loadable) => {
-            let header = loadable.header.item.reference();
-            let inner = loadable_scope(db, client, scope, header, &mut |error| {
-                report(site.diagnostic(error));
-            });
-            let scope = Scope {
-                type_parameters: inner.type_parameters.as_slice(),
-                variables: inner.variables.as_deref(),
-                ..scope
-            };
-            if let Ok(selection) = loadable.selection.as_ref() {
-                validate_item(
-                    db,
-                    client,
-                    scope,
-                    parent,
-                    selection.item.reference(),
-                    extra,
-                    report,
-                );
-            }
+            validate_loadable(db, client, scope, parent, loadable, extra, report);
         }
 ```
 
-`parent` stays the same, because the function reads the current record. `unused_parameter_errors` of anonymous-fields.md collects the declarations of every header in the literal and the declaration that each use resolves to, by location, and reports the rest. A use inside a nested `loadable` counts.
+A literal of a `field` calls `unused_parameter_errors` too. The function finds every `loadable` in the literal and counts a use for the declaration that it resolves to, so a use inside a nested `loadable` counts, and a name that two siblings declare counts for the right one.
 
 `MatchOperandError` gains two variants, both reported at the keyword:
 
@@ -856,109 +745,136 @@ At the top level, the enclosing scope has no type parameters and no variables. `
 
 ### The resolved selection
 
+The resolved form of a `loadable` is an `AnonymousField` in both positions. In a selection it can use variables of the enclosing scope, and its record can have any type.
+
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after, in enum ReaderSelectionItem
-    Loadable(ReaderLoadable<TVariable, TTypeArguments>),
+    Loadable(AnonymousField<TVariable, TTypeArguments, TSignature>),
 ```
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-/// A function that constructs `selection` on the record it is selected on.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
-    /// One `IsoType::Parameter` for each type parameter. Plans hold `()`.
-    pub type_parameters: TTypeArguments,
-    /// The variables that the function's parameters bind, in order.
-    pub parameters: Vec<TVariable>,
-    /// One type for each parameter. Plans hold `()`.
-    pub parameter_types: TTypeArguments,
-    /// The variables of the enclosing scope that `selection` uses, in the order
-    /// of first use.
-    pub captured: Vec<TVariable>,
-    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments>>,
-    /// The outer entity of the record.
-    pub entity: Option<EntityName>,
-}
-```
-
-`type_parameters` uses `TTypeArguments`, so that the form in a plan has no names of types and two loadables that differ only in them have one plan.
-
-The top-level form uses the same type. Its record is the first argument of the function, and it captures nothing:
 
 ```rust
 // from crates/isograph_compiler/src/anonymous_field.rs, before
 pub struct AnonymousField {
     pub type_parameters: Vec<TypeParameterName>,
-    pub record: IsoType,
-    pub parameters: Vec<ArgumentDefinition>,
+    pub parameters: Vec<Parameter>,
     pub selection: ReaderSelectionItem<VariableName>,
+}
+
+pub struct AnonymousFieldKey {
+    pub selection: MemoRef<ReaderSelectionItem<PlanVariable, ()>>,
 }
 ```
 
 ```rust
 // from crates/isograph_compiler/src/anonymous_field.rs, after
-pub struct AnonymousField {
-    pub record: IsoType,
-    pub loadable: ReaderLoadable<VariableName>,
+/// A selection with declared parameters.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AnonymousField<
+    TVariable,
+    TTypeArguments = Vec<IsoType>,
+    TSignature = LoadableSignature,
+> {
+    pub signature: TSignature,
+    /// The variables that the function's parameters bind, in order.
+    pub parameters: Vec<TVariable>,
+    /// The variables of the enclosing scope that `selection` uses, in the order
+    /// of first use.
+    pub captured: Vec<TVariable>,
+    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments, TSignature>>,
+    /// The outer entity of the record.
+    pub entity: Option<EntityName>,
+}
+
+/// The types that a `loadable` writes.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LoadableSignature {
+    pub type_parameters: Vec<TypeParameterName>,
+    /// One type for each parameter, in order.
+    pub parameter_types: Vec<IsoType>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct AnonymousFieldKey {
+    pub entity: Option<EntityName>,
+    pub selection: MemoRef<ReaderSelectionItem<PlanVariable, (), ()>>,
 }
 ```
 
+A plan holds no types, so two loadables that differ only in the types that they write have one plan. The form in a plan therefore has `()` as its signature, as it has `()` for type arguments. `ReaderSelectionItem`, `ReaderSelection`, `ReaderVariant`, `ReaderSelectionSet`, `ReaderMatch` and `NestedSelectionSet` gain the parameter `TSignature = LoadableSignature`, and `PlanVariable, ()` becomes `PlanVariable, (), ()`.
+
+A top-level literal captures nothing, and its entity is `Root`. `AnonymousFieldFile` gains the entity too, and the plan file of a `loadable` on another type is in the folder of that type:
+
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-/// `Err` when the header or the selection has an error.
-pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    scope: Scope<'_>,
-    parent: WithSpan<ParentType<'_>>,
-    header: &LoadableHeader,
-    selection: WithSpan<&SelectionItem>,
-) -> DiagnosticResult<ReaderLoadable<VariableName>> {
-    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None);
-    let mut problem = None;
-    let inner = loadable_scope(db, client, scope, header, &mut |error| {
-        problem.get_or_insert(error.item);
-    });
-    if let Some(problem) = problem {
-        return Diagnostic::new(problem.to_string(), None).wrap_err();
-    }
-    let variables = inner.variables.ok_or_else(unchecked)?;
-    let (parameters, parameter_types) = variables
+// from crates/typescript_artifacts/src/names.rs, after
+/// The file of the plan of one anonymous field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct AnonymousFieldFile {
+    pub entity: Option<EntityName>,
+    pub hash: u64,
+}
+```
+
+`anonymous_field_file`, `anonymous_field_module_path` and `anonymous_field_alias` use `record_directory(entity)` where they use `root_name()` before. A record whose type is a bare type parameter has no entity, and its plan is in `$any/anonymous_fields`, next to the record plans that `$any` has today. The path of the plan of a top-level literal does not change.
+
+`resolve_loadable` fills the new fields, and `reader_item` calls it:
+
+```rust
+// from crates/isograph_compiler/src/anonymous_field.rs, after, at the end of resolve_loadable
+    let (parameters, parameter_types) = inner
+        .variables
+        .as_ref()
+        .ok_or_else(unchecked)?
         .iter()
         .skip(scope.variables.map_or(0, <[_]>::len))
-        .map(|parameter| {
-            let type_ = parameter.type_.clone().map_err(|_| unchecked())?;
-            (parameter.name, type_).wrap_ok()
+        .map(|definition| {
+            let type_ = definition.type_.clone().map_err(|_| unchecked())?;
+            (definition.name, type_).wrap_ok()
         })
         .collect::<DiagnosticResult<(Vec<_>, Vec<_>)>>()?;
-    let inside = Scope {
-        type_parameters: inner.type_parameters.as_slice(),
-        variables: variables.as_slice().wrap_some(),
-        ..scope
-    };
-    let selection = reader_item(db, client, inside, parent, selection)?;
+    let selection = loadable
+        .selection
+        .as_ref()
+        .map_err(|()| Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None))?;
+    let selection = reader_item(
+        db,
+        client,
+        inner.within(scope),
+        parent,
+        selection.as_ref().map(Box::as_ref),
+    )?;
     let mut used = IndexSet::new();
     push_used_variables(selection.reference(), &mut used);
-    ReaderLoadable {
-        type_parameters: inner
-            .type_parameters
-            .iter()
-            .skip(scope.type_parameters.len())
-            .copied()
-            .map(IsoType::Parameter)
-            .collect(),
+    AnonymousField {
+        signature: LoadableSignature {
+            type_parameters: inner
+                .type_parameters
+                .iter()
+                .skip(scope.type_parameters.len())
+                .copied()
+                .collect(),
+            parameter_types,
+        },
         captured: used
             .into_iter()
             .filter(|name| !parameters.contains(name))
             .collect(),
         parameters,
-        parameter_types,
         selection: selection.boxed(),
         entity: parent.item.type_.entity_name(),
     }
     .wrap_ok()
-}
+```
 
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, after, in reader_item
+        SelectionItem::Loadable(loadable) => {
+            ReaderSelectionItem::Loadable(resolve_loadable(db, client, scope, parent, loadable)?)
+                .wrap_ok()
+        }
+```
+
+```rust
+// from crates/isograph_compiler/src/anonymous_field.rs, after
 /// Adds the variables that `item` uses from the scope around it.
 fn push_used_variables(
     item: &ReaderSelectionItem<VariableName>,
@@ -1026,8 +942,8 @@ The variables of the plan are the parameters, then the captured variables in the
 // from crates/isograph_compiler/src/execution_plan.rs, after
 fn compose_loadable(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    loadable: &ReaderLoadable<VariableName>,
-) -> ReaderLoadable<PlanVariable, ()> {
+    loadable: &AnonymousField<VariableName>,
+) -> AnonymousField<PlanVariable, (), ()> {
     let parameters = (0..loadable.parameters.len())
         .map(PlanVariable)
         .collect::<Vec<_>>();
@@ -1056,9 +972,8 @@ fn compose_loadable(
         .zip(parameter_values.iter())
         .chain(captured_values.iter().map(|(name, value)| (name.dereference(), value)))
         .collect::<BTreeMap<_, _>>();
-    ReaderLoadable {
-        type_parameters: (),
-        parameter_types: (),
+    AnonymousField {
+        signature: (),
         selection: compose_item(received.reference(), loadable.selection.reference()).boxed(),
         entity: loadable.entity,
         captured: captured.into_iter().collect(),
@@ -1066,7 +981,7 @@ fn compose_loadable(
     }
 }
 
-impl ReaderLoadable<PlanVariable, ()> {
+impl AnonymousField<PlanVariable, (), ()> {
     fn key<TProfile: CompilationProfile>(&self, db: &IsographDb<TProfile>) -> AnonymousFieldKey {
         AnonymousFieldKey {
             entity: self.entity,
@@ -1076,7 +991,7 @@ impl ReaderLoadable<PlanVariable, ()> {
 }
 ```
 
-`AnonymousField::key` becomes `compose_loadable(BTreeMap::new().reference(), self.loadable.reference()).key(db)`. A captured variable that has a literal as its value, because a selection wrote the literal, becomes part of the selection and is not captured.
+For a top-level literal, `AnonymousField<VariableName>::key` becomes `compose_loadable(BTreeMap::new().reference(), self).key(db)`. A captured variable that has a literal as its value, because a selection wrote the literal, becomes part of the selection and is not captured.
 
 `map_variables` is the body of `compose_value` with the `Variable` arm passed in. `compose_value` calls it and keeps its existing `expect`.
 
@@ -1138,7 +1053,7 @@ fn map_variables<TFrom, TTo>(
 }
 ```
 
-The step holds the key that anonymous-fields.md defines:
+The step holds the key of the anonymous field:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after, in enum PlanStep
@@ -1167,7 +1082,7 @@ The step reads only the record and the variables, so it stands before the steps 
 #[derive(Default)]
 struct StepOrder<'db> {
     variants: BTreeMap<VariantKey, BTreeSet<NestedSelections<'db>>>,
-    loadables: BTreeSet<&'db ReaderLoadable<PlanVariable, ()>>,
+    loadables: BTreeSet<&'db AnonymousField<PlanVariable, (), ()>>,
     fields: IndexMap<StepKey<'db>, StepField<'db>>,
 }
 ```
@@ -1192,7 +1107,7 @@ struct StepOrder<'db> {
     }));
 ```
 
-`insert_item` does not enter the selection. `anonymous_field_plan` plans it from the key with an empty `entered`, so the check for a field that needs its own value starts over inside. `ReaderItem` gains `Loadable(&'db ReaderLoadable<PlanVariable, ()>)`, and `value` returns its position as it does for a field.
+`insert_item` does not enter the selection. `anonymous_field_plan` plans it from the key with an empty `entered`, so the check for a field that needs its own value starts over inside. `ReaderItem` gains `Loadable(&'db AnonymousField<PlanVariable, (), ()>)`, and `value` returns its position as it does for a field.
 
 `walk_plans` now finds anonymous fields inside plans, so both kinds of key go into one queue:
 
@@ -1311,7 +1226,7 @@ The plan of `Root.AllTermsPage` keeps this step. The hash is an example.
   },
 ```
 
-`Root/anonymous_fields/0123456789abcdef.ts` is the file that anonymous-fields.md describes. In it, `termsAfter` receives variable 0, which is `after`, and variable 1, which is the captured `pageSize`. A top-level `loadable(after: Option<Cursor>, pageSize: PageSize) Root.termsAfter(after, pageSize) { number Card }` has the same key and uses the same file.
+`Root/anonymous_fields/0123456789abcdef.ts` is the file that anonymous-fields.md describes. In it, `termsAfter` receives variable 0, which is `after`, and variable 1, which is the captured `pageSize`. A top-level `loadable(after: Option<Cursor>, pageSize: PageSize) termsAfter(after, pageSize) { number Card }` has the same key and uses the same file.
 
 The type in the parameter type of the field is a function type:
 
@@ -1329,23 +1244,11 @@ export type Root__AllTermsPage__param = {
     >;
   };
   readonly parameters: Root__AllTermsPage__parameters;
-  readonly self: Root;
+  readonly self: null;
 };
 ```
 
-```rust
-// from crates/typescript_artifacts/src/param_type.rs, after
-/// `<T>(<parameters>) => ItemCleanupPair<value>`
-pub(crate) fn loadable_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    owner: TypeOwner,
-    loadable: &ReaderLoadable<VariableName>,
-    imports: &mut ModuleImports,
-) -> DiagnosticResult<FunctionType>
-```
-
-`item_type` calls it. `loadable_signature` of anonymous-fields.md becomes this function, and the top-level function adds the parameter `record` in front of its result.
+`item_type` calls `loadable_function_type` of anonymous-fields.md, which prints the function of a top-level literal too. It takes the names of the type parameters and the types of the parameters from the `signature`.
 
 The text that names a plan file must differ for two different keys, so it includes the parameter count and the captured variables:
 
@@ -1370,28 +1273,17 @@ A field that selects itself through a `loadable` needs the return type annotatio
 
 Completion, go-to-definition, references and rename work under `loadable`, because every walk goes through `SelectionItemParent`. Rename refuses a name that the literal declares twice, which it does today for every variable, so it refuses a name that two sibling loadables declare.
 
-Hover on the keyword shows the header, the function type and the sentence "Each call constructs the selection. The caller runs the cleanup." It shows no file. At the top level one literal has one file. In a field, the plan depends on the arguments that each selection of the field passes, so one `loadable` can have several plan files, or none if nothing selects the field. Open question 4 covers this.
-
-```rust
-// from crates/isograph_compiler/src/host_language.rs, after, in trait HostLanguage
-    /// The type of the function in the syntax of the host language.
-    fn loadable_type<TProfile: CompilationProfile<HostLanguage = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        field: SelectableKey,
-        loadable: &ReaderLoadable<VariableName>,
-    ) -> DiagnosticResult<String>;
-```
+Hover on the keyword is the hover of a top-level `loadable` without the generated file: the header, the function type and the sentence "Each call constructs the selection. The caller runs the cleanup." The function type comes from `HostLanguage::loadable_function_type` of anonymous-fields.md, with the field as its owner. Its parameter `field` has the type `&AnonymousField<VariableName>`. At the top level one literal has one function file, and its name is what an import error shows. In a field, the plan depends on the arguments that each selection of the field passes, so one `loadable` can have several plan files, or none if nothing selects the field. The user never meets the name of a plan file. A list of them would also need a record of the literal that each step comes from, in every plan of the project, and an edit of an unrelated selection would change the answer.
 
 ```rust
 // from crates/isograph_compiler/src/selectable_for_path.rs, after
 /// The resolved form of `path`, found by the aliases and arms from the
 /// declaration to it. `None` when the declaration has an error.
-pub fn reader_loadable_for_path<'db, TProfile: CompilationProfile>(
+pub fn anonymous_field_for_path<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     path: &LoadableSelectionPath<'_>,
-) -> Option<&'db ReaderLoadable<VariableName>>
+) -> Option<&'db AnonymousField<VariableName>>
 ```
 
 ### The fun fact in the presidents demo
@@ -1428,7 +1320,7 @@ export const funFact = iso(`
 
 `data.funFact` in the component has the type `() => ItemCleanupPair<PromiseWrapper<string>>`. `loadable funFact` has no selection set, and `funFact` has no `to`, so the value in the pair is the `PromiseWrapper` that the field returns.
 
-The component holds the pair of the current call in state. The effect returns the pair's cleanup, so React runs it when another pair or `null` replaces the pair, and on unmount. `App` holds a page's pair in the same way. No new hook is needed, and open question 5 covers whether to add one.
+The component holds the pair of the current call in state. The effect returns the pair's cleanup, so React runs it when another pair or `null` replaces the pair, and on unmount. `App` holds a page's pair in the same way. No new hook is needed. [react-api.md](../react-api.md) designs `useImperativeReference` for this pattern, and pagination brings `createRequests`.
 
 ```tsx
 // from demos/presidents/src/application/components/FunFact.tsx, after
@@ -1734,7 +1626,7 @@ To the paragraph on a selectable that needs its own value, it adds: "A selection
 
 ### Tests
 
-- Parser: `loadable` in front of each kind of selection, with type parameters, parameters, both and neither. A missing selection keeps the header. The formatter prints each form.
+- Parser: `loadable` in a selection set, in an arm, after `as V`, as the operand of `match` and after `loadable`, with and without an alias. The text of a top-level literal and the same text in a selection set give equal nodes, except for their spans.
 - Validation: each error of this doc. An inner `loadable` uses a parameter of an outer one. Two siblings declare the same name.
 - Plan: two loadables that differ only in the names and types of their parameters share a step. A top-level literal and a `loadable` in a field that select the same have one `AnonymousFieldKey`. `loadable foo` next to `foo` gives two steps. A captured variable inside a list keeps its position.
 - Recursion: a field that selects itself under `loadable` has a finite list of plan keys. A captured variable that is wrapped reports `GrowingArgumentError`, and a wrapped parameter does not.
@@ -1753,6 +1645,7 @@ Changes 1 and 2 have these tests:
 
 ## What stays special
 
+- A set after `loadable` in a selection set needs an alias, and a set after a top-level `loadable` does not. The record of a `loadable` in a selection is the one that the selection reads, and at the top level it is `Root`. These are the only differences between the two positions.
 - The arm and the payload of a unit variant are `{}`, because they have no record.
 - The body of a declared field is a set, because it names the properties of `data`.
 - The operand of `match` must be a field without a set, or nothing, because `match` needs a record and every other selection gives a value that is not one. Each such operand still parses.
@@ -1762,32 +1655,23 @@ Changes 1 and 2 have these tests:
 
 ## Open questions
 
-1. Are `as`, `match` and `loadable` reserved as names of fields?
-   - (a) Yes. The declaration of such a field is an error, and a selection that starts with one of the words is always the keyword.
-   - (b) No. `match { ... }` in a set is then the field `match` or a `match` on the current record, and the parser must choose one by a rule that the user has to know.
-   - Recommendation: (a).
-2. Can a parameter reuse a name that is in scope, as in `field Root.Page(id: FooId) { loadable(id: FooId) foo(id) }`?
-   - (a) No, it is an error.
-   - (b) Yes, and the inner parameter hides the outer one. A reader must then look upward to learn which `id` an argument means.
-   - Recommendation: (a). Each name in a literal has one meaning, and a rename is always possible. TypeScript allows (b), and so does `loadable` in a field that another file declares, because each field has its own scope.
-3. Does each `loadable` return a pair, also when the call constructs nothing, as the outer call of `loadable(x: X) loadable(y: Y) foo(x, y)`?
-   - (a) Yes.
-   - (b) No, the outer call returns the inner function directly. The type of a call then depends on what stands after the keyword, and `loadable { loadable foo }` still returns a pair.
-   - Recommendation: (a).
-4. Does hover on a `loadable` in a field name its generated plan files?
-   - (a) No. Hover shows the type.
-   - (b) Yes, as a list. The compiler must then record for each step which literal it comes from, in every plan of the project, and an edit of an unrelated selection changes the answer.
-   - Recommendation: (a). The hash at the top level is a name that the user meets in an import error. The user never meets the name of a plan file.
-5. Does `@isograph/react` get a hook that holds the pair of a call?
-   - (a) Not in this work. The fun fact uses `useState` for the pair and `useEffect` for its cleanup, as `App.tsx` does for a page.
-   - (b) Yes. Change 3 then also designs and tests a hook.
-   - Recommendation: (a). [react-api.md](../react-api.md) designs `useImperativeReference` for this pattern, and pagination brings `createRequests`.
+There are none.
 
 ## Steps
 
-Each step is one PR. The steps of [anonymous-fields.md](anonymous-fields.md) land first.
+Each step is one PR. Each builds and passes its tests without the next one. The steps of [anonymous-fields.md](anonymous-fields.md) land first.
 
-1. Change 1: every selection has its value in a step, and a record plan names positions instead of holding readers. It changes generated record plans and nothing that a user sees. It depends on steps 1 and 3 of anonymous-fields.md.
-2. Change 2: any selection can stand after `=>`, after `as V` and after `match`, and `as` and `match` are reserved. It changes behavior and depends on step 1. The user can write `Some => name` and `result: match { ... }`, and `match` on a value that is not an enum says why.
-3. Change 3: `loadable` stands in a selection, and the presidents demo shows a fun fact on a click. It adds behavior and depends on step 2. The user can load any selection later, with parameters.
-4. Pagination uses `loadable`. It gets its own design. `data.termsAfter` above has the type of the `load` parameter of `createRequests` in #1194, and nothing in this doc has to change for it.
+1. `ReaderVariant` holds a `NestedSelectionSet`, and `NestedFields` is deleted (change 1). Behavior-preserving refactor.
+2. Every selection has its value in a step, and a record plan names positions instead of holding readers (change 1). It changes generated record plans and nothing that a user sees. It depends on step 1.
+3. A field cannot have the name `as`, `match` or `loadable`, and `as` and `match` are keywords wherever a selection starts (change 2, "Keywords"). It changes behavior. Until step 5, `match { ... }` outside of an arm reports the missing operand. It depends on nothing.
+4. Any selection can stand after `=>` and after `as V` (change 2). The user can write `Some => name` and `as Some name`. It depends on steps 2 and 3.
+5. Any selection can stand after `match`, and `match` without an operand can stand in every position (change 2). The user can write `result: match { ... }`, and `match` on a value that is not an enum says why. It depends on step 4.
+6. The runtime has the step `Loadable` (change 3, "The runtime step"). It is an unused addition with its tests. Step 10 generates the first such step. It depends on nothing.
+7. `variable_for_path` and `type_parameter_for_path` walk outward one place at a time (change 3, "Variables and type parameters in scope"). Behavior-preserving refactor. It depends on step 5.
+8. The check for growing arguments works on one selection, and `SelectionAddress` holds steps (change 3, "Arguments that grow"). It leaves out the arm for `Loadable`. Behavior-preserving refactor. It depends on step 5.
+9. `plan_keys` replaces `anonymous_field_keys` and `record_plan_keys` (change 3). Behavior-preserving refactor. It depends on nothing.
+10. `loadable` stands in a selection (change 3). The user can load any selection later, with parameters. Hover on the keyword shows the header. It depends on steps 2 to 9.
+11. Hover on the keyword in a selection shows the type of the function. It depends on step 10.
+12. The presidents demo shows a fun fact on a click. It depends on step 10.
+
+Pagination uses `loadable` and gets its own design. `data.termsAfter` above has the type of the `load` parameter of `createRequests` in #1194, and nothing in this doc has to change for it.
