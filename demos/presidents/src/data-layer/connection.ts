@@ -10,11 +10,10 @@ export const edges = iso(`
   log('constructing', `Connection(${self.edges.length} edges).edges`);
   type EdgeOfSelf = (typeof self.edges)[number];
   return {
-    noSelectionSet: () => self.edges,
     mergedSelectionSet: <C>(
       construct: (edge: EdgeOfSelf) => ItemCleanupPair<C>,
     ) => joinCleanups(...self.edges.map(construct)),
-    readerSelectionSet: <C, R extends object>(
+    readerSelectionSet: <C, R>(
       constructed: ReadonlyArray<C>,
       read: (edge: C) => R,
     ) => constructed.map((edge) => read(edge)),
@@ -25,21 +24,21 @@ export const pageInfo = iso(`
   field<T> Connection<T>.pageInfo to PageInfo
 `)(({ self }) => {
   log('constructing', `Connection(${self.edges.length} edges).pageInfo`);
-  return applyDirectly(self.pageInfo, self.pageInfo);
+  return applyDirectly(self.pageInfo);
 });
 
 export const cursor = iso(`
   field<T> Edge<T>.cursor to Cursor
 `)(({ self }) => {
   log('constructing', `Edge(${self.cursor}).cursor`);
-  return applyDirectly(self.cursor, self.cursor);
+  return applyDirectly(self.cursor);
 });
 
 export const node = iso(`
   field<T> Edge<T>.node to T
 `)(({ self }) => {
   log('constructing', `Edge(${self.cursor}).node`);
-  return applyDirectly(self.node, self.node);
+  return applyDirectly(self.node);
 });
 
 export const hasNextPage = iso(`
@@ -47,7 +46,7 @@ export const hasNextPage = iso(`
   "False on the last page."
 `)(({ self }) => {
   log('constructing', 'PageInfo.hasNextPage');
-  return applyDirectly(self.hasNextPage, self.hasNextPage);
+  return applyDirectly(self.hasNextPage);
 });
 
 export const endCursor = iso(`
@@ -55,5 +54,5 @@ export const endCursor = iso(`
   "The next page starts after this cursor. An empty page has none."
 `)(({ self }) => {
   log('constructing', 'PageInfo.endCursor');
-  return applyDirectly(self.endCursor, self.endCursor);
+  return applyDirectly(self.endCursor);
 });

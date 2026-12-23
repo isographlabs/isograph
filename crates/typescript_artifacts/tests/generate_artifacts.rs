@@ -223,13 +223,13 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
     );
     assert!(
         loadable.contains(
-            "import type { Root__user__no_selection_set } from '../../Root/fields/user/output_type';"
+            "import type { Root__user__read } from '../../Root/fields/user/output_type';"
         ),
         "{loadable}"
     );
     assert!(
         without_whitespace(loadable)
-            .contains("asItemCleanupPair<ReturnType<typeofRoot__user__no_selection_set>>;"),
+            .contains("asItemCleanupPair<ReturnType<typeofRoot__user__read<User>>>;"),
         "{loadable}"
     );
     let plan = text_at(
@@ -247,6 +247,52 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
         without_whitespace(page).contains("asItemCleanupPair<Root__Page__output_type>;"),
         "{page}"
     );
+}
+
+#[test]
+fn a_selection_without_a_selection_set_reads_the_record_that_its_field_points_to() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Term { number: Number }`);
+            iso(`struct Connection<T> { nodes: Array<T> }`);
+            export const number = iso(`field Term.number to Number`)(f);
+            export const root = iso(`field Term.root to Root`)(f);
+            export const usePagination = iso(`field<T> Connection<T>.usePagination to T`)(f);
+            export const convert = iso(`field<T> Connection<T>.convert<U>(to: U) to Connection<U>`)(f);
+            export const Card = iso(`field Term.Card { number, root }`)(f);
+            export const Page = iso(`field Connection<Term>.Page(id: String) { usePagination, convert<String>(id) }`)(f);
+            export const List = iso(`field<Node> Connection<Node>.List { usePagination }`)(f);
+        ",
+    )]);
+    for (path, selected) in [
+        (
+            "Term/fields/Card/param_type.ts",
+            "number: ReturnType<typeof Term__number__read<number>>;",
+        ),
+        (
+            "Term/fields/Card/param_type.ts",
+            "root: ReturnType<typeof Term__root__read<null>>;",
+        ),
+        (
+            "Connection/fields/Page$Term/param_type.ts",
+            "usePagination: ReturnType<typeof Connection__usePagination__read<Term, Term>>;",
+        ),
+        (
+            "Connection/fields/Page$Term/param_type.ts",
+            "convert: ReturnType<typeof Connection__convert__read<Term, string, Connection<string>>>;",
+        ),
+        (
+            "Connection/fields/List/param_type.ts",
+            "usePagination: ReturnType<typeof Connection__usePagination__read<Node, Node>>;",
+        ),
+    ] {
+        let param = text_at(artifacts.as_slice(), path);
+        assert!(
+            without_whitespace(param).contains(without_whitespace(selected).as_str()),
+            "{selected}\n{param}"
+        );
+    }
 }
 
 #[test]
@@ -1423,7 +1469,7 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
     for (path, expected) in [
         (
             "User/fields/Page/param_type.ts",
-            "readonlydetails:(size:number)=>ItemCleanupPair<{readonlyphoto:User__photo__output_type;}>;readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__no_selection_set>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;readonlywithBraces:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<{readonlyname:User__name__output_type;readonlyphoto:(size:number,)=>ItemCleanupPair<User__photo__output_type>;}>>>;",
+            "readonlydetails:(size:number)=>ItemCleanupPair<{readonlyphoto:User__photo__output_type;}>;readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<User>>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;readonlywithBraces:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<{readonlyname:User__name__output_type;readonlyphoto:(size:number,)=>ItemCleanupPair<User__photo__output_type>;}>>>;",
         ),
         (
             "Box/fields/Pair/param_type.ts",

@@ -54,7 +54,7 @@ export const number = iso(`
   "Washington is 1. The two Cleveland presidencies are 22 and 24."
 `)(({ self }) => {
   log('constructing', `Term(${self.number}).number`);
-  return applyDirectly(self.number, self.number);
+  return applyDirectly(self.number);
 });
 
 export const name = iso(`
@@ -62,7 +62,7 @@ export const name = iso(`
   "The gallery and browser tab use the same name."
 `)(({ self }) => {
   log('constructing', `President(${self.name}).name`);
-  return applyDirectly(self.name, self.name);
+  return applyDirectly(self.name);
 });
 
 export const president = iso(`
@@ -70,7 +70,7 @@ export const president = iso(`
   "Cleveland held office as the 22nd and 24th president."
 `)(({ self }) => {
   log('constructing', `Term(${self.number}).president`);
-  return applyDirectly(self.president, self.president);
+  return applyDirectly(self.president);
 });
 
 export const yearsInOffice = iso(`
@@ -79,7 +79,7 @@ export const yearsInOffice = iso(`
 `)(({ self: { start, end } }) => {
   log('constructing', `Term(${start}, ${end}).yearsInOffice`);
   const years = start === end ? String(start) : `${start}–${end}`;
-  return applyDirectly(years, years);
+  return applyDirectly(years);
 });
 
 export const termEnd = iso(`
@@ -87,7 +87,7 @@ export const termEnd = iso(`
   "Winning reelection continues the same term in this collection."
 `)(({ self }) => {
   log('constructing', `Term(${self.number}).termEnd`);
-  return applyDirectly(self.termEnd, self.termEnd);
+  return applyDirectly(self.termEnd);
 });
 
 export const date = iso(`
@@ -95,7 +95,7 @@ export const date = iso(`
   "Garfield died on September 19, 1881. Arthur took office the next day."
 `)(({ self }) => {
   log('constructing', `Death(${self.date}).date`);
-  return applyDirectly(self.date, self.date);
+  return applyDirectly(self.date);
 });
 
 export const successorName = iso(`
@@ -103,7 +103,7 @@ export const successorName = iso(`
   "The vice president who took office."
 `)(({ self }) => {
   log('constructing', `Death(${self.date}).successorName`);
-  return applyDirectly(self.successorName, self.successorName);
+  return applyDirectly(self.successorName);
 });
 
 export const reason = iso(`
@@ -111,7 +111,7 @@ export const reason = iso(`
   "Garfield died from a gunshot wound more than two months after the shooting."
 `)(({ self }) => {
   log('constructing', `Death(${self.date}).reason`);
-  return applyDirectly(self.reason, self.reason);
+  return applyDirectly(self.reason);
 });
 
 export const assassin = iso(`
@@ -119,7 +119,7 @@ export const assassin = iso(`
   "The person who shot the president."
 `)(({ self }) => {
   log('constructing', `Assassination(${self.assassin}).assassin`);
-  return applyDirectly(self.assassin, self.assassin);
+  return applyDirectly(self.assassin);
 });
 
 export const medicalReason = iso(`
@@ -127,7 +127,7 @@ export const medicalReason = iso(`
   "Harding’s cause of death appears as “Likely a heart attack”."
 `)(({ self }) => {
   log('constructing', `Medical(${self.reason}).reason`);
-  return applyDirectly(self.reason, self.reason);
+  return applyDirectly(self.reason);
 });
 
 export const effectiveDate = iso(`
@@ -135,7 +135,7 @@ export const effectiveDate = iso(`
   "The resignation took effect the day after Nixon announced it."
 `)(({ self }) => {
   log('constructing', `Resignation(${self.effectiveDate}).effectiveDate`);
-  return applyDirectly(self.effectiveDate, self.effectiveDate);
+  return applyDirectly(self.effectiveDate);
 });
 
 export const letterUrl = iso(`
@@ -143,7 +143,7 @@ export const letterUrl = iso(`
   "The National Archives hosts a scan of the signed letter."
 `)(({ self }) => {
   log('constructing', `Resignation(${self.effectiveDate}).letterUrl`);
-  return applyDirectly(self.letterUrl, self.letterUrl);
+  return applyDirectly(self.letterUrl);
 });
 
 export const portraitUrl = iso(`
@@ -151,7 +151,7 @@ export const portraitUrl = iso(`
   "The URL points to the WebP portrait bundled with the demo."
 `)(({ self }) => {
   log('constructing', `President(${self.name}).portraitUrl`);
-  return applyDirectly(self.portraitUrl, self.portraitUrl);
+  return applyDirectly(self.portraitUrl);
 });
 
 export const portraitCredit = iso(`
@@ -159,7 +159,7 @@ export const portraitCredit = iso(`
   "The credit gives the artist and, when known, the date of the portrait."
 `)(({ self }) => {
   log('constructing', `President(${self.name}).portraitCredit`);
-  return applyDirectly(self.portraitCredit, self.portraitCredit);
+  return applyDirectly(self.portraitCredit);
 });
 
 export const funFact = iso(`
@@ -183,7 +183,7 @@ export const asString = iso(`
   "Converting a Name to a String leaves the text unchanged."
 `)(({ self }) => {
   log('constructing', `Name(${JSON.stringify(self)}).asString`);
-  return applyDirectly(self, self);
+  return applyDirectly(self);
 });
 
 export const uppercase = iso(`
@@ -192,7 +192,7 @@ export const uppercase = iso(`
 `)(({ self }) => {
   log('constructing', `String(${JSON.stringify(self)}).uppercase`);
   const uppercased = self.toUpperCase();
-  return applyDirectly(uppercased, uppercased);
+  return applyDirectly(uppercased);
 });
 
 function termFromResponse(body: FakePresident): Term {

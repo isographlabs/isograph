@@ -266,7 +266,6 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                 TypeScriptKeyword::Unknown => TsKeywordTypeKind::TsUnknownKeyword,
                 TypeScriptKeyword::Void => TsKeywordTypeKind::TsVoidKeyword,
                 TypeScriptKeyword::Never => TsKeywordTypeKind::TsNeverKeyword,
-                TypeScriptKeyword::Object => TsKeywordTypeKind::TsObjectKeyword,
             },
         }),
         TypeScriptType::Reference(reference) => TsType::TsTypeRef(TsTypeRef {

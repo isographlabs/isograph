@@ -179,7 +179,6 @@ pub(crate) enum TypeScriptKeyword {
     Unknown,
     Never,
     Void,
-    Object,
 }
 
 #[derive(Clone, Debug, PartialEq)]

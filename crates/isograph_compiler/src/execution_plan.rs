@@ -124,8 +124,7 @@ pub enum ExecutionPlanStepTarget {
 
 /// The planner never builds a `ToStep` whose `selected_without_selection_set`
 /// is `false` and whose `nested` is `None`. It makes a step for a field only
-/// when some selection reads the field. If such a step were built, the runtime
-/// would call the field's function and append no value.
+/// when some selection reads the field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToStep {
     pub selected_without_selection_set: bool,

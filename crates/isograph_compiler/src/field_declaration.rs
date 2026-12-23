@@ -20,7 +20,7 @@ use isograph_parser::{
     VariableDeclaration, VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
@@ -342,6 +342,31 @@ pub fn field_target<TProfile: CompilationProfile>(
     )
     .map(Some)
     .map_err(Diagnostic::from)
+}
+
+/// The type after `to` of `field`, with the type parameters of `field` replaced
+/// by `type_arguments`, the parent's first. `None` when `field` has no `to`.
+pub fn selected_target<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    type_arguments: &[IsoType],
+) -> DiagnosticResult<Option<IsoType>> {
+    let Some(target) = field_target(db, client, field).clone_err()? else {
+        return None.wrap_ok();
+    };
+    let parameters = field_type_parameters(db, client, field).clone_err()?;
+    let substitution = parameters
+        .parent
+        .iter()
+        .chain(parameters.own.iter())
+        .copied()
+        .zip(type_arguments.iter().cloned())
+        .collect::<BTreeMap<_, _>>();
+    target
+        .substitute(substitution.reference())
+        .wrap_some()
+        .wrap_ok()
 }
 
 fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {

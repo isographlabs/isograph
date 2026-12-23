@@ -61,7 +61,8 @@ pub use field_declaration::{
     ReaderVariant, TargetTypeError, VariantArgumentValue, WrapperArgumentValue,
     field_argument_definitions, field_argument_names, field_declaration,
     field_declaration_diagnostic, field_header, field_parent, field_target, field_type_parameters,
-    field_value_parameters, selectable_reader_selection_set, target_detail_of_declaration,
+    field_value_parameters, selectable_reader_selection_set, selected_target,
+    target_detail_of_declaration,
 };
 pub use field_key::FieldOwner;
 pub use file_span::{FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan};

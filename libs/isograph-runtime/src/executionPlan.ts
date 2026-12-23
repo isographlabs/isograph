@@ -17,12 +17,13 @@ type ExecutionPlanStep =
  * Calls the function of a field declared with `to` and without `@disposable`.
  * The function returns a `ConstructedField`.
  *
- * When `selectedWithoutSelectionSet` is true, the step appends the result of
- * `noSelectionSet`. When `nested` is not null, it returns the plan of the
- * records that the field points to. The step calls `mergedSelectionSet` once,
- * with a `constructRecord` that runs that plan's `steps` on one record. The
- * step then calls `readerSelectionSet` once for each entry of that plan's
- * `selectionSets` and appends each result in order.
+ * When `nested` is not null, it returns the plan of the records that the field
+ * points to. The step calls `mergedSelectionSet` once, with a `constructRecord`
+ * that runs that plan's `steps` on one record. The step then calls
+ * `readerSelectionSet` once for each distinct reader and appends each result in
+ * order. When `selectedWithoutSelectionSet` is true, the first reader is the
+ * one without a selection set, which receives the record itself. The other
+ * readers are the entries of that plan's `selectionSets`.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -136,33 +137,29 @@ type FieldInput = {
  * What the function of a field declared with `to` returns. `R` is the type of
  * the records that the field points to.
  *
- * `noSelectionSet` returns the value for a reader that wrote no selection set
- * under the field. It is called at most once.
+ * `mergedSelectionSet` is called once. It calls `constructRecord` once on each
+ * record that the field points to. `constructRecord` constructs the fields
+ * selected on that record and returns an object that holds them, which is never
+ * null, in a pair with their cleanup, which the caller of `constructRecord`
+ * owns. `mergedSelectionSet` returns the results in the field's own structure,
+ * in a pair with a cleanup for them.
  *
- * `mergedSelectionSet` is called at most once, when a reader wrote a selection
- * set under the field. It calls `constructRecord` once on each record that the
- * field points to. `constructRecord` constructs the fields selected on that
- * record and returns them in a pair with their cleanup, which the caller of
- * `constructRecord` owns. `mergedSelectionSet` returns the results in the
- * field's own structure, in a pair with a cleanup for them.
- *
- * `readerSelectionSet` is called once for each reader that wrote a selection
- * set under the field, with the result of `mergedSelectionSet` as
- * `constructed`. `read` returns the reader's object for the fields constructed
- * on one record, and that object is never null. `readerSelectionSet` returns
- * `constructed` with the constructed fields of each record replaced by the
- * result of `read`.
+ * `readerSelectionSet` is called once for each distinct reader of the field,
+ * with the result of `mergedSelectionSet` as `constructed`. `read` returns what
+ * the reader receives for one record. For a reader with a selection set, that
+ * is an object of the selected fields. For a reader without one, it is the
+ * record itself. `readerSelectionSet` returns `constructed` with the result of
+ * `constructRecord` for each record replaced by the result of `read`.
  *
  * `TConstructed` is the return type of `mergedSelectionSet`. When a field's
  * function is checked against this type, `TConstructed` is `never`, so a
  * `readerSelectionSet` with any type of first parameter is accepted.
  */
 export type ConstructedField<R, TConstructed = never> = {
-  readonly noSelectionSet: () => unknown;
   readonly mergedSelectionSet: <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ) => ItemCleanupPair<unknown>;
-  readonly readerSelectionSet: <C, T extends object>(
+  readonly readerSelectionSet: <C, T>(
     constructed: TConstructed,
     read: (constructedRecord: C) => T,
   ) => unknown;
@@ -170,31 +167,29 @@ export type ConstructedField<R, TConstructed = never> = {
 
 /**
  * The `ConstructedField` of a field whose record exists when the field is
- * constructed. A reader without a selection set receives `value`, and a reader
+ * constructed. A reader without a selection set receives `record`, and a reader
  * with a selection set receives its object for `record`.
  */
-export const applyDirectly = <V, R>(
-  value: V,
+export const applyDirectly = <R>(
   record: R,
 ): {
-  readonly noSelectionSet: () => V;
   readonly mergedSelectionSet: <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ) => ItemCleanupPair<C>;
-  readonly readerSelectionSet: <C, T extends object>(
+  readonly readerSelectionSet: <C, T>(
     constructed: C,
     read: (constructedRecord: C) => T,
   ) => T;
 } => ({
-  noSelectionSet: () => value,
   mergedSelectionSet: (constructRecord) => constructRecord(record),
   readerSelectionSet: (constructed, read) => read(constructed),
 });
 
-const noRecords: ItemCleanupPair<null> = [null, () => {}];
+const noCleanup: CleanupFn = () => {};
+
+const noRecords: ItemCleanupPair<null> = [null, noCleanup];
 
 const inactiveVariant: ConstructedField<never> = {
-  noSelectionSet: () => null,
   mergedSelectionSet: () => noRecords,
   readerSelectionSet: () => null,
 };
@@ -206,7 +201,7 @@ export function selectVariant(kind: `${string}.${string}`) {
   }: {
     readonly self: { readonly kind: string; readonly value: unknown };
   }): ConstructedField<unknown> =>
-    self.kind === kind ? applyDirectly(null, self.value) : inactiveVariant;
+    self.kind === kind ? applyDirectly(self.value) : inactiveVariant;
 }
 
 /** The function of the step whose value is the object of a selection set. */
@@ -292,19 +287,9 @@ function runPlan(
         const constructedField = (step.field as FieldFn<FieldInput, unknown>)(
           input,
         );
-        if (step.selectedWithoutSelectionSet) {
-          values.push(constructedField.noSelectionSet());
-        }
-        if (step.nested != null) {
-          cleanups.push(
-            pushSelectionSetResults(
-              values,
-              constructedField,
-              step.nested,
-              variables,
-            ),
-          );
-        }
+        cleanups.push(
+          pushSelectionSetResults(values, constructedField, step, variables),
+        );
         break;
       }
       case 'ConstructDisposableField': {
@@ -312,19 +297,9 @@ function runPlan(
           step.field as DisposableFieldFn<FieldInput, unknown>
         )(input);
         cleanups.push(cleanup);
-        if (step.selectedWithoutSelectionSet) {
-          values.push(constructedField.noSelectionSet());
-        }
-        if (step.nested != null) {
-          cleanups.push(
-            pushSelectionSetResults(
-              values,
-              constructedField,
-              step.nested,
-              variables,
-            ),
-          );
-        }
+        cleanups.push(
+          pushSelectionSetResults(values, constructedField, step, variables),
+        );
         break;
       }
       case 'ConstructOpaqueField': {
@@ -360,24 +335,73 @@ function loadableFunction(
 }
 
 /**
- * Calls `mergedSelectionSet`, which constructs the selected fields on each
- * record that the field points to, and appends one result per selection set to
- * `mutableValues`. Returns the cleanup of the constructed fields.
+ * What `constructRecord` returns when a reader without a selection set receives
+ * the record. The object is never null, although `record` can be.
+ */
+type KeptRecord = { readonly record: unknown };
+
+const readRecord = ({ record }: KeptRecord): unknown => record;
+
+type KeptRecordAndValues = KeptRecord & {
+  readonly values: ReadonlyArray<unknown>;
+};
+
+/**
+ * Appends the value of each distinct reader of the field to `mutableValues`,
+ * first the reader without a selection set and then one for each selection set.
+ * `mergedSelectionSet` constructs the selected fields on each record that the
+ * field points to. Returns the cleanup of what it constructed.
+ *
+ * That cleanup can keep everything that `constructRecord` returned in memory,
+ * so `constructRecord` returns the record only when a reader receives it.
  */
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
   constructedField: ConstructedField<unknown, unknown>,
-  nested: () => NestedPlan,
+  step: ConstructFieldStep | ConstructDisposableFieldStep,
   variables: Variables,
 ): CleanupFn {
-  const { steps, selectionSets } = nested();
-  const [constructed, disposeConstructed] = constructedField.mergedSelectionSet(
-    (record) => runPlan(steps, variables, record),
+  if (step.nested == null) {
+    const [constructed, dispose] = constructedField.mergedSelectionSet(
+      (record): ItemCleanupPair<KeptRecord> => [{ record }, noCleanup],
+    );
+    mutableValues.push(
+      constructedField.readerSelectionSet(constructed, readRecord),
+    );
+    return dispose;
+  }
+
+  const { steps, selectionSets } = step.nested();
+  if (!step.selectedWithoutSelectionSet) {
+    const [constructed, dispose] = constructedField.mergedSelectionSet(
+      (record) => runPlan(steps, variables, record),
+    );
+    for (const read of selectionSets) {
+      mutableValues.push(
+        constructedField.readerSelectionSet(constructed, read),
+      );
+    }
+    return dispose;
+  }
+
+  const [constructed, dispose] = constructedField.mergedSelectionSet(
+    (record): ItemCleanupPair<KeptRecordAndValues> => {
+      const [values, disposeValues] = runPlan(steps, variables, record);
+      return [{ record, values }, disposeValues];
+    },
+  );
+  mutableValues.push(
+    constructedField.readerSelectionSet(constructed, readRecord),
   );
   for (const read of selectionSets) {
-    mutableValues.push(constructedField.readerSelectionSet(constructed, read));
+    mutableValues.push(
+      constructedField.readerSelectionSet(
+        constructed,
+        ({ values }: KeptRecordAndValues) => read(values),
+      ),
+    );
   }
-  return disposeConstructed;
+  return dispose;
 }
 
 export function readFields(selectionSet: SelectionSet): Reader {

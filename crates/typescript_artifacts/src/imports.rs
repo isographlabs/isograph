@@ -17,9 +17,9 @@ use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType
 use crate::names::{
     DISPOSABLE_TYPES, EXECUTION_PLAN, FieldArtifact, ITEM_CLEANUP_PAIR, LoadableArtifact,
     LoadableFile, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, loadable_artifact_module, loadable_import_name, no_selection_set_name,
-    output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
-    record_plan_module_path, resolver_alias,
+    entity_alias, loadable_artifact_module, loadable_import_name, output_type_name,
+    param_type_name, parameters_type_name, read_name, record_plan_alias, record_plan_module_path,
+    resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -48,7 +48,6 @@ pub(crate) enum LocalName {
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
     Read(SelectableKey),
-    NoSelectionSet(SelectableKey),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -72,7 +71,6 @@ pub(crate) enum ImportedName {
     IsoTypeAlias(EntityName),
     OutputType(SelectableKey),
     Read(SelectableKey),
-    NoSelectionSet(SelectableKey),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
     ExecutionPlan(LoadableFile),
@@ -132,9 +130,6 @@ impl LocalName {
             }
             Self::Read(key) | Self::Import(ImportedName::Read(key)) => {
                 Identifier::try_from(read_name(key))
-            }
-            Self::NoSelectionSet(key) | Self::Import(ImportedName::NoSelectionSet(key)) => {
-                Identifier::try_from(no_selection_set_name(key))
             }
             Self::ConstructedField(key) => Identifier::try_from(constructed_field_name(key)),
             Self::Import(ImportedName::RuntimeType(name)) => {
@@ -212,7 +207,6 @@ impl ModuleImports {
                 ) => entity,
                 LocalName::Import(
                     ImportedName::Read(field)
-                    | ImportedName::NoSelectionSet(field)
                     | ImportedName::OutputType(field)
                     | ImportedName::ParamType(field)
                     | ImportedName::ParametersType(field),
@@ -612,10 +606,6 @@ where
         ImportedName::Read(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::renamed(read_name(key).as_str(), local),
-        ),
-        ImportedName::NoSelectionSet(key) => named_type(
-            artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::renamed(no_selection_set_name(key).as_str(), local),
         ),
         ImportedName::ParamType(key) => named_type(
             artifact(key, FieldArtifact::ParamType),

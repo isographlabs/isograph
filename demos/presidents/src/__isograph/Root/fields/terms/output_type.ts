@@ -9,11 +9,8 @@ export declare function Root__terms__constructed_field(
 ): CheckedConstructedField<
   typeof constructedField,
   typeof constructedField.mergedSelectionSet<ConstructedOnRecord>,
-  typeof constructedField.readerSelectionSet<ConstructedOnRecord, object>
+  typeof constructedField.readerSelectionSet<ConstructedOnRecord, unknown>
 >;
-export declare function Root__terms__no_selection_set(
-  constructedField: ReturnType<typeof resolver>[0],
-): ReturnType<typeof constructedField.noSelectionSet>;
-export declare function Root__terms__read<TRead extends object>(
+export declare function Root__terms__read<TRead>(
   constructedField: ReturnType<typeof resolver>[0],
 ): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;

@@ -75,20 +75,16 @@ const disposableOpaque =
     return [value(input), () => log.push(`dispose ${name}`)];
   };
 
-/**
- * A field declared with `to` that points to `record(input)`. A reader without
- * a selection set gets `record(input)`.
- */
+/** A field declared with `to` that points to `record(input)`. */
 const direct =
   (name: string, record: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name}`);
-    return applyDirectly(record(input), record(input));
+    return applyDirectly(record(input));
   };
 
 /**
  * A field declared with `to` that points to `record(input)`, or to no record
- * when `record(input)` is null. A reader without a selection set gets whether
- * the field points to a record.
+ * when `record(input)` is null.
  */
 const directOrNull =
   <R>(name: string, record: (input: Input) => R | null) =>
@@ -96,33 +92,28 @@ const directOrNull =
     log.push(`construct ${name}`);
     const present = record(input);
     return {
-      noSelectionSet: () => present != null,
       mergedSelectionSet: <C>(
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<C | null> =>
         present == null ? [null, () => {}] : constructRecord(present),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: C | null,
         read: (constructedRecord: C) => T,
       ): T | null => (constructed == null ? null : read(constructed)),
     };
   };
 
-/**
- * A field declared with `to` that points to a record that arrives later. A
- * reader without a selection set gets `'bare'`.
- */
+/** A field declared with `to` that points to a record that arrives later. */
 const promised =
   <R>(name: string, record: Promise<R>) =>
   () => {
     log.push(`construct ${name}`);
     return {
-      noSelectionSet: () => 'bare',
       mergedSelectionSet: <C>(
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<PromiseWrapper<C>> =>
         transpose(wrapPromise(record.then(constructRecord))),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: PromiseWrapper<C>,
         read: (constructedRecord: C) => T,
       ): PromiseWrapper<T> => wrapPromise(constructed.promise.then(read)),
@@ -131,15 +122,13 @@ const promised =
 
 /**
  * A field declared with `to` that points to a record that arrives later, or to
- * no record when the promise resolves to null. A reader without a selection set
- * gets `'bare'`.
+ * no record when the promise resolves to null.
  */
 const nullable =
   <R>(name: string, record: Promise<R | null>) =>
   () => {
     log.push(`construct ${name}`);
     return {
-      noSelectionSet: () => 'bare',
       mergedSelectionSet: <C>(
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<PromiseWrapper<C | null>> =>
@@ -151,7 +140,7 @@ const nullable =
             ),
           ),
         ),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: PromiseWrapper<C | null>,
         read: (constructedRecord: C) => T,
       ): PromiseWrapper<T | null> =>
@@ -163,21 +152,17 @@ const nullable =
     };
   };
 
-/**
- * A field declared with `to` that points to a list of records. A reader
- * without a selection set gets the list's length.
- */
+/** A field declared with `to` that points to a list of records. */
 const list =
   <R>(name: string, records: ReadonlyArray<R>) =>
   () => {
     log.push(`construct ${name}`);
     return {
-      noSelectionSet: () => records.length,
       mergedSelectionSet: <C>(
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<ReadonlyArray<C>> =>
         joinCleanups(...records.map(constructRecord)),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: ReadonlyArray<C>,
         read: (constructedRecord: C) => T,
       ): ReadonlyArray<T> => constructed.map(read),
@@ -186,14 +171,13 @@ const list =
 
 /**
  * A field declared with `to` that points to a list of records, each of which
- * arrives later. A reader without a selection set gets the list's length.
+ * arrives later.
  */
 const listOfPromised =
   <R>(name: string, records: ReadonlyArray<Promise<R>>) =>
   () => {
     log.push(`construct ${name}`);
     return {
-      noSelectionSet: () => records.length,
       mergedSelectionSet: <C>(
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C>>> =>
@@ -202,7 +186,7 @@ const listOfPromised =
             transpose(wrapPromise(record.then(constructRecord))),
           ),
         ),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: ReadonlyArray<PromiseWrapper<C>>,
         read: (constructedRecord: C) => T,
       ): ReadonlyArray<PromiseWrapper<T>> =>
@@ -553,7 +537,7 @@ describe('executeLoadable', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
-          field: ({ self }: Input) => applyDirectly(null, self),
+          field: ({ self }: Input) => applyDirectly(self),
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
@@ -587,27 +571,6 @@ describe('executeLoadable', () => {
   });
 
   describe('a field with `to`', () => {
-    test("a selection without braces gets noSelectionSet's value", () => {
-      const plan: ExecutionPlan = [
-        {
-          kind: 'ConstructField',
-          field: direct('user', () => 'record'),
-          args: [],
-          data: null,
-          selectedWithoutSelectionSet: true,
-          nested: null,
-        },
-        {
-          kind: 'ConstructOpaqueField',
-          field: opaque('reader', ({ data }) => data),
-          args: [],
-          data: [select('user', 0)],
-        },
-      ];
-      const [value] = executeLoadable(plan, [], null);
-      expect((value as { readonly user: unknown }).user).toBe('record');
-    });
-
     const userRecord = { id: 'user' };
     let nameSelf: unknown = null;
     const userWithName = (): ExecutionPlan => [
@@ -775,7 +738,7 @@ describe('executeLoadable', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
-          field: () => applyDirectly(null, 'user'),
+          field: () => applyDirectly('user'),
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
@@ -989,6 +952,24 @@ describe('executeLoadable', () => {
   });
 
   describe('a record that arrives later', () => {
+    test('a reader without braces gets a promise of the record itself', async () => {
+      const record = { id: 'user' };
+      const user = deferred<typeof record>();
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: promised('user', user.promise),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: null,
+        },
+      ];
+      const [value] = executeLoadable(plan, [], null);
+      user.resolve(record);
+      expect(await (value as PromiseWrapper<unknown>).promise).toBe(record);
+    });
+
     test('the steps under a field run when its record arrives, and its siblings do not wait', async () => {
       const user = deferred<{ readonly name: string }>();
       const plan: ExecutionPlan = [
@@ -1300,6 +1281,24 @@ describe('executeLoadable', () => {
     const r1 = { id: '1' };
     const r2 = { id: '2' };
     const r3 = { id: '3' };
+
+    test('a reader without braces gets a list of the records themselves', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: list('friends', [r1, r2]),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: null,
+        },
+      ];
+      const [value] = executeLoadable(plan, [], null);
+      const friends = value as ReadonlyArray<unknown>;
+      expect(friends).toHaveLength(2);
+      expect(friends[0]).toBe(r1);
+      expect(friends[1]).toBe(r2);
+    });
 
     test('the steps under a list run once per record, in list order', () => {
       const [value] = executeLoadable(
@@ -1882,7 +1881,7 @@ describe('executeLoadable', () => {
         {
           kind: 'ConstructDisposableField',
           field: () => [
-            applyDirectly(null, 'user record'),
+            applyDirectly('user record'),
             () => log.push('dispose user'),
           ],
           args: [],
@@ -2132,6 +2131,41 @@ describe('executeLoadable', () => {
         'dispose user',
       ]);
     });
+
+    test.each([
+      ['without braces', null],
+      [
+        'with and without braces',
+        () => ({ steps: [], selectionSets: [readFields([])] }),
+      ],
+    ])(
+      'a field selected %s calls mergedSelectionSet once, and its cleanup runs once',
+      (_, nested) => {
+        const plan: ExecutionPlan = [
+          {
+            kind: 'ConstructField',
+            field: () => ({
+              ...applyDirectly('user record'),
+              mergedSelectionSet: <C>(
+                constructRecord: (record: string) => ItemCleanupPair<C>,
+              ): ItemCleanupPair<C> => {
+                log.push('merge');
+                const [constructed] = constructRecord('user record');
+                return [constructed, () => log.push('dispose')];
+              },
+            }),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: true,
+            nested,
+          },
+        ];
+        const [, cleanup] = executeLoadable(plan, [], null);
+        expect(log).toEqual(['merge']);
+        cleanup();
+        expect(log).toEqual(['merge', 'dispose']);
+      },
+    );
 
     test('every record of a list is disposed', () => {
       const plan: ExecutionPlan = [

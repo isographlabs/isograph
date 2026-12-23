@@ -9,11 +9,8 @@ export declare function President__name__constructed_field(
 ): CheckedConstructedField<
   typeof constructedField,
   typeof constructedField.mergedSelectionSet<ConstructedOnRecord>,
-  typeof constructedField.readerSelectionSet<ConstructedOnRecord, object>
+  typeof constructedField.readerSelectionSet<ConstructedOnRecord, unknown>
 >;
-export declare function President__name__no_selection_set(
-  constructedField: ReturnType<typeof resolver>,
-): ReturnType<typeof constructedField.noSelectionSet>;
-export declare function President__name__read<TRead extends object>(
+export declare function President__name__read<TRead>(
   constructedField: ReturnType<typeof resolver>,
 ): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;

@@ -113,10 +113,6 @@ pub(crate) fn read_name(key: SelectableKey) -> String {
     field_name(key, "read")
 }
 
-pub(crate) fn no_selection_set_name(key: SelectableKey) -> String {
-    field_name(key, "no_selection_set")
-}
-
 pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     field_name(key, "resolver")
 }

@@ -109,6 +109,8 @@ Executing `loadable HomePage` for `field Root.HomePage { currentUser { name } ot
 
 The runtime never waits. A field whose record exists already calls `constructRecord` during step 2, and its reader gets `{ name }` without a wrapper. The plan is the same in both cases.
 
+A reader without a selection set, such as `field Root.Header { currentUser }`, also gets its value from `readerSelectionSet`. That value has the same structure, with the user record itself in place of `{ name }`.
+
 ### Hoisting
 
 A hoisted request starts in a step that runs before the steps of the fields whose data it fetches. Those fields read the value of the hoisted step instead of sending requests of their own.
