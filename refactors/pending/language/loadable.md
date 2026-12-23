@@ -2,7 +2,7 @@
 
 `loadable` in front of a selected field gives the component a function in place of the value. The field is constructed when the component calls the function.
 
-```text
+```iso
 field Root.Page {
   bar
   loadable(id: FooId) foo(id)
@@ -135,14 +135,16 @@ fn unused_parameter_errors(
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-/// The variables of `scope`, then the parameters of `declaration`. `Err` when
-/// the variables of `scope` are unknown.
+/// The parameters of `declaration`, and the variables that its selection can
+/// use. These are the parameters and then the variables of `scope`, so that
+/// the first one with a name is the nearest declaration. `Err` when the
+/// variables of `scope` are unknown.
 pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     declaration: &LoadableDeclaration,
-) -> DiagnosticResult<Vec<ArgumentDefinition>>
+) -> DiagnosticResult<(Vec<ArgumentDefinition>, Vec<ArgumentDefinition>)>
 ```
 
 - `validate_selection_set` passes its own scope and record. `loadable_errors` passes no variables and `Root`.
@@ -202,7 +204,7 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
 }
 
 /// `Err` when a parameter or the selection has an error.
-fn reader_loadable<TProfile: CompilationProfile>(
+pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
@@ -211,20 +213,33 @@ fn reader_loadable<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<ReaderLoadable<VariableName>>
 ```
 
-`object_type` in `param_type.rs` prints the value with `selected_type`. It shares the code that prints the function around the value with a top-level `loadable`:
+A top-level `loadable` uses the same function. `anonymous_field` parses the literal and returns `reader_loadable` for the record `Root` and no variables. `ReaderLoadable` replaces `AnonymousField`:
+
+```rust
+// from crates/isograph_compiler/src/anonymous_field.rs, after
+#[memo]
+pub fn anonymous_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    text: LoadableText,
+) -> DiagnosticResult<ReaderLoadable<VariableName>>
+```
+
+One function prints the type for both places. It prints the value with `selected_type`:
 
 ```rust
 // from crates/typescript_artifacts/src/loadable.rs, after
 /// `(<parameters>) => ItemCleanupPair<value>`
-pub(crate) fn function_type<'a>(
+pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     owner: SelectableKey,
-    parameters: impl Iterator<Item = (VariableName, &'a IsoType)>,
-    value: TypeScriptType,
+    loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<FunctionType>
 ```
 
-`loadable_function_type` keeps its signature and calls it. In a field, `owner` is the enclosing field. After loadable-selection-sets.md its type is `TypeOwner`.
+In a field, `owner` is the enclosing field. At the top level it is the selected field. After loadable-selection-sets.md its type is `TypeOwner`, and the top level passes `TypeOwner::Loadable`.
 
 ### The step
 
@@ -245,7 +260,7 @@ struct StepOrder<'db> {
     fields: IndexMap<StepKey<'db>, StepField<'db>>,
 }
 
-/// Numbers the variables of the function: its parameters, then `captured`.
+/// Numbers the variables of the function: `captured`, then its parameters.
 /// `captured` of the result holds the variables of the enclosing plan.
 fn compose_loadable(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
@@ -253,6 +268,7 @@ fn compose_loadable(
 ) -> ReaderLoadable<PlanVariable, ()>
 ```
 
+- `loadable_execution_plan` calls `compose_loadable` too. A top-level `loadable` receives and captures nothing.
 - A constant that the enclosing field received for a captured variable becomes part of the selection. If it received a list or a payload, the variables in that value are captured.
 - `ReaderItem` gains `Loadable(&'db ReaderLoadable<PlanVariable, ()>)`, so a selection set finds the value by its position, as for every other item, also in the set of another record, as in `user { loadable foo }`. Two fields that select the same `loadable` share one step.
 - `insert_selection_set` adds the `loadable` to `loadables` and does not look at the field under it. A field may therefore select itself under a `loadable`.
@@ -289,7 +305,6 @@ The field under `loadable` needs a plan of its own. The plan is a file in `recor
   {
     kind: 'Loadable',
     plan: Root__record_plan__0123456789abcdef,
-    parameterCount: 1,
     captured: [0],
   },
 ```
@@ -304,8 +319,8 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableOpaqueField',
       field: Root__termsAfter__resolver,
       args: [
-        { kind: 'Variable', index: 0 },
         { kind: 'Variable', index: 1 },
+        { kind: 'Variable', index: 0 },
       ],
       data: null,
     },
@@ -316,7 +331,7 @@ export default (): NestedPlan => (recordPlan ??= {
 });
 ```
 
-Variable 0 is `after`, the parameter. Variable 1 is `pageSize`, which is variable 0 of the enclosing plan. The last value of `steps` is the value of the selection, because the fields that it needs come first. A `loadable` does not read `selectionSets`.
+Variable 0 is `pageSize`, which is variable 0 of the enclosing plan. Variable 1 is `after`, the parameter. The last value of `steps` is the value of the selection, because the fields that it needs come first. A `loadable` does not read `selectionSets`.
 
 `PlanStep::Loadable` gets a payload:
 
@@ -328,15 +343,38 @@ Variable 0 is `after`, the parameter. Variable 1 is `pageSize`, which is variabl
 pub struct LoadableStep {
     /// It has one selection set with one item.
     pub plan: RecordPlanKey,
-    pub parameter_count: usize,
-    /// The variables that follow the parameters in `plan`.
+    /// The first variables of `plan`. The parameters follow them.
     pub captured: Vec<PlanVariable>,
 }
 ```
 
 - `steps` gains the parameter `entity: Option<EntityName>` for the key of the plan. It is the entity of the enclosing plan, and `Root` for a top-level literal.
 - `ExecutionPlan::nested_keys` returns the key of a `LoadableStep` too, so `walk_plans` generates the file. A field that selects itself reaches the same key again, so the walk ends.
-- `push_field_selections`, which finds arguments that grow at each level, looks at the field under a `loadable`. `field Root.a(x: X) { loadable a(Wrap(x)) }` stays an error. A parameter of the `loadable` does not grow, so `first_variable_at` skips it and finds `x` in `Pair(y, x)`. `parsed_selection` in `plan_error.rs` finds the field under the `loadable` for the place of the error.
+- The check for arguments that grow at each level also looks at the field under a `loadable`, so `field Root.a(x: X) { loadable a(Wrap(x)) }` is an error. `parsed_selection` in `plan_error.rs` finds the field under the `loadable` for the place of the error.
+- The check follows each parameter of a field. When a field `F` selects `G`, and the argument for the parameter `p` of `G` contains the variable `x` of `F`, there is an edge from `F.x` to `G.p`. The edge is marked when `x` is nested inside a larger value. A cycle that contains a marked edge is an error, at the variable of the marked edge. A parameter of a `loadable` has no edge, because each call passes it. The new rule is a PR of its own, before the first PR of this step.
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after
+struct FieldParameter {
+    field: SelectableKey,
+    name: VariableName,
+}
+
+/// An argument that contains a variable of the field that passes it.
+struct PassedVariable {
+    receiver: FieldParameter,
+    /// The place of the variable when it is only a part of the argument, so
+    /// that `receiver` gets a larger value than the variable has.
+    inside: Option<ArgumentAddress>,
+}
+```
+
+These two fields are not an error. `size` goes around, but in the same size. `cursor` is nested in `after`, and nothing passes `after` on:
+
+```text
+field Root.Results(after: Option<Number>, size: Number) { nextPage: loadable(cursor: Number) NextPage(cursor, size) }
+field Root.NextPage(cursor: Number, size: Number) { results: Results(Option<Number>.Some(cursor), size) }
+```
 
 ### The runtime
 
@@ -344,13 +382,12 @@ pub struct LoadableStep {
 // from libs/isograph-runtime/src/executionPlan.ts, after
 /**
  * Appends a function that runs `plan` on the record of this step. The
- * variables of `plan` are the first `parameterCount` arguments of the call,
- * then this plan's variables at the indexes in `captured`.
+ * variables of `plan` are this plan's variables at the indexes in `captured`,
+ * then the arguments of the call.
  */
 type LoadableStep = {
   readonly kind: 'Loadable';
   readonly plan: () => NestedPlan;
-  readonly parameterCount: number;
   readonly captured: ReadonlyArray<number>;
 };
 
@@ -361,14 +398,11 @@ function loadableFunction(
 ): (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown> {
   const captured = step.captured.map((index) => variables[index]);
   return (...parameters) =>
-    executeLoadable(
-      step.plan().steps,
-      // An event handler passes its event to a function without parameters.
-      [...parameters.slice(0, step.parameterCount), ...captured],
-      record,
-    );
+    executeLoadable(step.plan().steps, [...captured, ...parameters], record);
 }
 ```
+
+An event handler passes its event as an extra argument. It is the last variable, and nothing in the plan refers to it.
 
 `runPlan` handles this step before it computes the input of a field. It appends the function and adds nothing to its cleanups.
 
@@ -388,9 +422,11 @@ field Root.Page {
 The value of the selection is a function. Each call constructs the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function captures the variables of the field that the selection uses.
 ~~~
 
+The section "SelectionSet" says that a selection under `loadable` does not count as part of a chain of fields that need their own value, because it runs later.
+
 ### Tests
 
-- Plan: the key of the plan and the captured variables of `termsAfter` above. A captured variable that is a constant. A field that selects itself under `loadable` has a finite list of plans. A captured variable that is wrapped reports `GrowingArgumentError`, and a wrapped parameter does not.
+- Plan: the key of the plan and the captured variables of `termsAfter` above. A captured variable that is a constant. A field that selects itself under `loadable` has a finite list of plans. A captured variable that comes back inside a larger value reports `GrowingArgumentError`. The two fields `Results` and `NextPage` above report nothing.
 - Runtime, in `executionPlan.test.ts`: `user { loadable foo }` read by two fields, two calls with separate cleanups after the cleanup of the page, a captured variable, an extra argument, and a field that loads itself three times.
 
 ## Step 4: the field can have a selection set
@@ -406,7 +442,7 @@ field Root.Page {
 
 The parameters can be used inside the braces. `loadable match foo(id) { ... }` works too, because a `match` is stored as the body of its field.
 
-`parse_loadable` reads the braces since step 1 of loadable-selection-sets.md, in both places, and a `ReaderSelection` holds a selection set. Two walks now go into it: the one that collects `captured`, and `push_field_selections`. A `loadable` inside the braces adds what it captures, except the parameters of the outer `loadable`.
+`parse_loadable` reads the braces since step 1 of loadable-selection-sets.md, in both places, and a `ReaderSelection` holds a selection set. Two places now look into it: the one that collects `captured`, and the check for growing arguments. Both use `for_each_selection`, which passes on the parameters of each `loadable` around a selection. A `loadable` inside the braces adds what it captures, except the parameters of the outer `loadable`.
 
 The tests are a parameter that is used only inside the braces, a captured variable there, a `loadable` inside the braces, and the generated type.
 
@@ -469,31 +505,51 @@ Each call constructs the selection. The caller runs the cleanup.
 The file is left out because one `loadable` can have several. Its plan depends on the constants that the enclosing field receives. If the `loadable` has an error, and in a Markdown document, hover shows only the first block.
 
 ```rust
+// from crates/isograph_compiler/src/host_language.rs, after, in trait HostLanguage
+    /// The type of the function in the syntax of the host language. `owner` is
+    /// the declaration that the `loadable` is part of.
+    fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        owner: SelectionOwner,
+        loadable: &ReaderLoadable<VariableName>,
+    ) -> DiagnosticResult<String>;
+```
+
+`SelectionOwner` is the enum of `check_value.rs` with the variants `Field(SelectableKey)` and `Loadable`. Two places in `hover.rs` call the method:
+
+- For a top-level literal, `loadable_hover_markdown` passes `SelectionOwner::Loadable` and the result of `anonymous_field`.
+- For a `loadable` in a selection set, the arm `LoadableDeclarationParent::Selection` passes the two values that `reader_loadable_for_path` returns. The owner is `SelectionOwner::Field(field)` in the declaration of `field`, and `SelectionOwner::Loadable` in the braces of a top-level literal.
+
+```rust
 // from crates/isograph_compiler/src/selectable_for_path.rs, after
-/// The enclosing field and the resolved `loadable`. `Err` when a parameter or
-/// the selection of the `loadable` has an error.
+/// The declaration around the `loadable`, and the resolved `loadable`. `Err`
+/// when a parameter or the selection of the `loadable` has an error.
 pub fn reader_loadable_for_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     loadable: &LoadableDeclaration,
     parent: &SelectionItemParent<'_>,
-) -> DiagnosticResult<(SelectableKey, ReaderLoadable<VariableName>)>
+) -> DiagnosticResult<(SelectionOwner, ReaderLoadable<VariableName>)>
 ```
 
-It calls `reader_loadable` with the record of `item_context` and the variables of the field and of each `loadable` around this one. An error elsewhere in the field does not change the hover.
+It calls `reader_loadable` with the record of `item_context`, the variables of the enclosing field if there is one, and the variables of each `loadable` around this one. An error elsewhere in the declaration does not change the hover.
+
+The TypeScript implementation passes its arguments on:
 
 ```rust
-// from crates/isograph_compiler/src/host_language.rs, after, in trait HostLanguage
-    /// The type of the function of a `loadable` in the declaration of `field`.
-    fn selected_loadable_type<TProfile: CompilationProfile<HostLanguage = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        field: SelectableKey,
-        loadable: &ReaderLoadable<VariableName>,
-    ) -> DiagnosticResult<String>;
+// from crates/typescript_artifacts/src/loadable.rs, after
+pub fn loadable_function_type_text<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: SelectionOwner,
+    loadable: &ReaderLoadable<VariableName>,
+) -> DiagnosticResult<String>
 ```
 
-The fixture `loadable` gets a hover on the keyword of a field, of a field with a set, of a set, and of a declaration with an error.
+It calls `loadable_function_type` with `TypeOwner::Field(field)` for `SelectionOwner::Field(field)`, and with `TypeOwner::Loadable` for `SelectionOwner::Loadable`.
+
+The fixture `loadable` gets a hover on the keyword of a field, of a field with a set, of a set, of a field in the braces of a top-level literal, and of a declaration with an error.
 
 ## The fun fact in the presidents demo
 
@@ -521,21 +577,21 @@ export const funFact = iso(`
 `data.funFact` has the type `() => ItemCleanupPair<PromiseWrapper<string>>`. The component keeps the pair in its state, as `App` does with a page:
 
 ```tsx
-// from demos/presidents/src/application/components/FunFact.tsx, after
+// from demos/presidents/src/application/components/RevealFunFact.tsx, after
 import { getPromiseState, type PromiseWrapper } from '@isograph/runtime';
 import { Suspense, useEffect, useState } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 
-export const FunFact = iso(`
-  field President.FunFact
+export const RevealFunFact = iso(`
+  field President.RevealFunFact
   "The request starts at the click."
   {
     loadable funFact
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.name}).FunFact`);
-  return function FunFactComponent() {
+  log('constructing', `President(${self.name}).RevealFunFact`);
+  return function RevealFunFactComponent() {
     const [loaded, setLoaded] = useState<ReturnType<
       typeof data.funFact
     > | null>(null);
@@ -596,7 +652,7 @@ function LoadedFunFact({
 }
 ```
 
-`GalleryPage.tsx` selects `FunFact` inside `president { ... }` of its `term` and renders `<term.president.FunFact />` after `<term.Nameplate />`.
+`GalleryPage.tsx` selects `RevealFunFact` inside `president { ... }` of its `term` and renders `<term.president.RevealFunFact />` after `<term.Nameplate />`.
 
 ```css
 /* from demos/presidents/src/styles.css, after */
@@ -612,6 +668,10 @@ function LoadedFunFact({
 .fun-fact p {
   margin: 0;
   font-style: italic;
+}
+
+.fun-fact .step {
+  border-color: currentColor;
 }
 ```
 
@@ -633,7 +693,7 @@ export function fetchFunFact(id: PresidentId) {
 const funFacts: ReadonlyMap<string, string>;
 ```
 
-`funFacts` has one entry for each president. The key is the linked name and the value is the sentence. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` covers `FunFact.tsx`, and `docs-website/docs/presidents-demo.md` gains a sentence about the button.
+`funFacts` has one entry for each president. The key is the linked name and the value is the sentence. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` covers `RevealFunFact.tsx`, and `docs-website/docs/presidents-demo.md` gains a sentence about the button.
 
 - [George Washington](https://en.wikipedia.org/wiki/George_Washington) is the only president whom the electors chose unanimously.
 - [John Adams](https://en.wikipedia.org/wiki/John_Adams) was the first president to live in the White House.
