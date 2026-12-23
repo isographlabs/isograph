@@ -441,11 +441,11 @@ mod tests {
 
     #[test]
     fn a_growing_argument_in_an_expanded_wildcard_points_to_its_source_variable() {
-        let contents = "iso(`field<T> T.next to Option<T>`) iso(`field<T> T.walk(ids: Array<Number>, id: Number) { match next { None => {}, _ => { walk([id], id) } } }`)";
+        let contents = "iso(`field<T> T.next to Option<T>`) iso(`field<T> T.walk<U>(value: U) { match next { None => {}, _ => { walk<Array<U>>([value]) } } }`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
-            span_of(contents, "id", 2).wrap_vec()
+            span_of(contents, "value", 1).wrap_vec()
         );
     }
 
@@ -506,7 +506,7 @@ mod tests {
 
     #[test]
     fn a_mistake_in_a_match_does_not_hide_a_growing_argument() {
-        let contents = "iso(`field String.next to Option<String>`) iso(`field String.opaque`) iso(`field String.walk(ids: Array<Number>, id: Number) { walk([id], id), match next { Some => { opaque { next } }, None => {} } }`)";
+        let contents = "iso(`field String.next to Option<String>`) iso(`field String.opaque`) iso(`field String.walk<T>(value: T) { walk<Array<T>>([value]), match next { Some => { opaque { next } }, None => {} } }`)";
         let db = db_with(&[("src/a.ts", contents)]);
         let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
             .as_ref()

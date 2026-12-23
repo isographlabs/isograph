@@ -27,6 +27,7 @@ use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
     type_validity,
 };
+use crate::plan_error::{SelectionStep, ValueStep};
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_field_type, resolve_selection,
     resolve_variant,
@@ -944,7 +945,7 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     )?;
     let mut captured = IndexSet::new();
     selection.arguments.iter().for_each(|argument| {
-        for_each_variable(argument, &mut |name| {
+        for_each_variable(argument, &mut Vec::new(), &mut |name, _| {
             if !parameters.contains(name) {
                 captured.insert(name.dereference());
             }
@@ -959,24 +960,90 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-fn for_each_variable<TVariable>(
+/// `visit` receives each variable in `value` and the steps from `value` to it,
+/// after those that `steps` already holds.
+pub(crate) fn for_each_variable<TVariable>(
     value: &ArgumentValue<TVariable>,
-    visit: &mut impl FnMut(&TVariable),
+    steps: &mut Vec<ValueStep>,
+    visit: &mut impl FnMut(&TVariable, &[ValueStep]),
 ) {
+    let mut inside = |step, child| {
+        steps.push(step);
+        for_each_variable(child, steps, visit);
+        steps.pop();
+    };
     match value {
-        ArgumentValue::Variable(variable) => visit(variable),
+        ArgumentValue::Variable(variable) => visit(variable, steps),
         ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => {}
         ArgumentValue::Object(record) => record
             .entries
-            .values()
-            .for_each(|entry| for_each_variable(entry, visit)),
-        ArgumentValue::List(items) => items.iter().for_each(|item| for_each_variable(item, visit)),
-        ArgumentValue::Wrapper(wrapper) => for_each_variable(wrapper.payload.reference(), visit),
+            .iter()
+            .for_each(|(key, entry)| inside(ValueStep::Entry(key.dereference()), entry)),
+        ArgumentValue::List(items) => items
+            .iter()
+            .enumerate()
+            .for_each(|(index, item)| inside(ValueStep::Item(index), item)),
+        ArgumentValue::Wrapper(wrapper) => inside(ValueStep::Payload, wrapper.payload.reference()),
         ArgumentValue::Variant(variant) => {
             if let Some(payload) = variant.payload.as_ref() {
-                for_each_variable(payload, visit);
+                inside(ValueStep::Payload, payload);
             }
         }
+    }
+}
+
+/// `visit` receives each field that `selection_set` selects at any depth, its
+/// alias, and the steps to the set that contains it, after those that
+/// `parents` already holds.
+pub(crate) fn for_each_selection<'a>(
+    selection_set: &'a ReaderSelectionSet<VariableName>,
+    parents: &mut Vec<SelectionStep>,
+    visit: &mut impl FnMut(&'a ReaderSelection<VariableName>, SelectionName, &[SelectionStep]),
+) {
+    selection_set.0.iter().for_each(|(alias, item)| {
+        let step = SelectionStep::Alias(alias.dereference());
+        let selection = match item {
+            ReaderSelectionItem::SelectionSet(set)
+            | ReaderSelectionItem::Variant(ReaderVariant {
+                selection_set:
+                    NestedFields {
+                        selections: set, ..
+                    },
+                ..
+            }) => {
+                parents.push(step);
+                for_each_selection(set, parents, visit);
+                parents.pop();
+                return;
+            }
+            ReaderSelectionItem::Field(selection) => selection,
+            ReaderSelectionItem::Loadable(_) => return,
+        };
+        visit(selection, alias.dereference(), parents);
+        if let Some(Ok(body)) = selection.selection_set.as_ref() {
+            parents.push(step);
+            for_each_selection_in_body(body, parents, visit);
+            parents.pop();
+        }
+    });
+}
+
+fn for_each_selection_in_body<'a>(
+    body: &'a NestedSelectionSet<VariableName>,
+    parents: &mut Vec<SelectionStep>,
+    visit: &mut impl FnMut(&'a ReaderSelection<VariableName>, SelectionName, &[SelectionStep]),
+) {
+    match body {
+        ReaderBody::Fields(fields) => {
+            for_each_selection(fields.selections.reference(), parents, visit);
+        }
+        ReaderBody::Match(matched) => matched.arms.iter().for_each(|(variant, payload)| {
+            if let Some(body) = payload {
+                parents.push(SelectionStep::Arm(variant.dereference()));
+                for_each_selection_in_body(body, parents, visit);
+                parents.pop();
+            }
+        }),
     }
 }
 

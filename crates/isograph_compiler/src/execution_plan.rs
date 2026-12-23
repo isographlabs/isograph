@@ -16,11 +16,11 @@ use crate::field_declaration::{
     ArgumentValue, NestedFields, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
     ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
     VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
-    selectable_reader_selection_set,
+    for_each_selection, for_each_variable, selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
-    SelectionAddress, SelectionStep, ValueStep, WithAddress,
+    SelectionAddress, SelectionStep, WithAddress,
 };
 use crate::schema::{declared_field_keys, loadable_literals};
 use crate::validation::{ArgumentCountError, SelectableKey};
@@ -880,8 +880,9 @@ pub struct GrowingArgumentError {
     pub field: SelectableKey,
     pub selected: SelectableKey,
     pub variable: VariableName,
-    /// The fields after `selected` on the way back to `field`, which is the
-    /// last one. The route is empty when `selected` is `field`.
+    /// The fields after `selected` on the way that passes the argument back to
+    /// `variable`. The last one is `field`. The route is empty when `selected`
+    /// receives the argument as `variable`.
     pub route: Vec<SelectableKey>,
 }
 
@@ -893,65 +894,46 @@ fn route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
     })
 }
 
-/// A selection in the declaration of a field, at any depth.
-struct FieldSelection {
-    selected: SelectableKey,
-    /// The first variable nested inside an argument.
-    wrapped_variable: Option<WrappedVariable>,
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct FieldParameter {
+    field: SelectableKey,
+    name: VariableName,
 }
 
-struct WrappedVariable {
-    variable: VariableName,
-    address: ArgumentAddress,
+/// An argument that contains a variable of the field that passes it.
+struct PassedVariable {
+    receiver: FieldParameter,
+    /// The place of the variable when it is only a part of the argument, so
+    /// that `receiver` gets a larger value than the variable has.
+    inside: Option<ArgumentAddress>,
 }
 
-/// Recursion that nests a variable inside a larger argument would create
-/// an unbounded number of record plans.
+/// A variable that comes back to itself as a part of a larger argument would
+/// create an unbounded number of record plans.
 #[memo]
 pub fn growing_argument_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> Result<(), WithAddress<Box<GrowingArgumentError>>> {
-    let selections = declared_field_keys(db, client)
+    let mut passed = BTreeMap::new();
+    declared_field_keys(db, client)
         .keys
         .iter()
-        .map(|field| {
-            let mut selections = Vec::new();
-            if let Ok(Some(selection_set)) =
-                selectable_reader_selection_set(db, client, field.dereference())
-            {
-                push_field_selections(
-                    field.dereference(),
-                    &mut Vec::new(),
-                    selection_set,
-                    &mut selections,
-                );
-            }
-            (field.dereference(), selections)
-        })
-        .collect::<BTreeMap<_, _>>();
-    let growing = selections
+        .for_each(|field| push_passed_variables(db, client, field.dereference(), &mut passed));
+    let growing = passed
         .iter()
-        .flat_map(|(field, field_selections)| {
-            field_selections
-                .iter()
-                .map(move |selection| (field, selection))
-        })
-        .find_map(|(field, selection)| {
-            let wrapped = selection.wrapped_variable.as_ref()?;
+        .flat_map(|(variable, uses)| uses.iter().map(move |used| (variable, used)))
+        .find_map(|(variable, used)| {
+            let address = used.inside.as_ref()?;
             WithAddress::new(
                 GrowingArgumentError {
-                    field: field.dereference(),
-                    selected: selection.selected,
-                    variable: wrapped.variable,
-                    route: route(
-                        selections.reference(),
-                        selection.selected,
-                        field.dereference(),
-                    )?,
+                    field: variable.field,
+                    selected: used.receiver.field,
+                    variable: variable.name,
+                    route: route(passed.reference(), used.receiver, variable.dereference())?,
                 }
                 .boxed(),
-                PlanErrorAddress::Argument(wrapped.address.clone()),
+                PlanErrorAddress::Argument(address.clone()),
             )
             .wrap_some()
         });
@@ -961,165 +943,90 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
     }
 }
 
-/// `parents` holds the enclosing selection aliases, outermost first.
-fn push_field_selections(
+fn push_passed_variables<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     field: SelectableKey,
-    parents: &mut Vec<SelectionStep>,
-    selection_set: &ReaderSelectionSet<VariableName>,
-    selections: &mut Vec<FieldSelection>,
+    passed: &mut BTreeMap<FieldParameter, Vec<PassedVariable>>,
 ) {
-    selection_set.0.iter().for_each(|(alias, item)| {
-        let nested = match item {
-            ReaderSelectionItem::SelectionSet(set) => {
-                parents.push(SelectionStep::Alias(alias.dereference()));
-                push_field_selections(field, parents, set, selections);
-                parents.pop();
+    let Ok(Some(selection_set)) = selectable_reader_selection_set(db, client, field) else {
+        return;
+    };
+    for_each_selection(
+        selection_set,
+        &mut Vec::new(),
+        &mut |selection, alias, parents| {
+            let Ok(names) = field_argument_names(db, client, selection.name) else {
                 return;
-            }
-            ReaderSelectionItem::Loadable(_) => return,
-            ReaderSelectionItem::Variant(variant) => {
-                ReaderBody::Fields(variant.selection_set.reference()).wrap_some()
-            }
-            ReaderSelectionItem::Field(selection) => {
-                selections.push(field_selection(
-                    field,
-                    parents,
-                    alias.dereference(),
-                    selection,
-                ));
-                selection.nested_for_plan().map(ReaderBody::as_ref)
-            }
-        };
-        if let Some(nested) = nested {
-            parents.push(SelectionStep::Alias(alias.dereference()));
-            push_nested_selections(field, parents, nested, selections);
-            parents.pop();
-        }
-    });
-}
-
-fn push_nested_selections(
-    field: SelectableKey,
-    parents: &mut Vec<SelectionStep>,
-    nested: ReaderBody<&NestedFields<VariableName>, &ReaderMatch<VariableName>>,
-    selections: &mut Vec<FieldSelection>,
-) {
-    match nested {
-        ReaderBody::Fields(fields) => {
-            push_field_selections(field, parents, fields.selections.reference(), selections);
-        }
-        ReaderBody::Match(matched) => matched.arms.iter().for_each(|(variant, payload)| {
-            if let Some(body) = payload {
-                parents.push(SelectionStep::Arm(variant.dereference()));
-                push_nested_selections(field, parents, body.as_ref(), selections);
-                parents.pop();
-            }
-        }),
-    }
-}
-
-fn field_selection(
-    field: SelectableKey,
-    parents: &[SelectionStep],
-    alias: SelectionName,
-    selection: &ReaderSelection<VariableName>,
-) -> FieldSelection {
-    FieldSelection {
-        selected: selection.name,
-        wrapped_variable: wrapped_variable(selection.arguments.as_slice()).map(|(position, at)| {
-            WrappedVariable {
-                variable: at.variable,
-                address: ArgumentAddress {
-                    selection: SelectionAddress {
+            };
+            let arguments = selection.arguments.iter().zip(names).enumerate();
+            arguments.for_each(|(position, (argument, name))| {
+                for_each_variable(argument, &mut Vec::new(), &mut |variable, steps| {
+                    let inside = if steps.is_empty() {
+                        None
+                    } else {
+                        ArgumentAddress {
+                            selection: SelectionAddress {
+                                field,
+                                parents: parents.to_vec(),
+                                alias,
+                            },
+                            position,
+                            steps: steps.to_vec(),
+                        }
+                        .wrap_some()
+                    };
+                    let variable = FieldParameter {
                         field,
-                        parents: parents.to_vec(),
-                        alias,
-                    },
-                    position,
-                    steps: at.steps,
-                },
-            }
-        }),
-    }
+                        name: variable.dereference(),
+                    };
+                    let receiver = FieldParameter {
+                        field: selection.name,
+                        name: name.dereference(),
+                    };
+                    passed
+                        .entry(variable)
+                        .or_default()
+                        .push(PassedVariable { receiver, inside });
+                });
+            });
+        },
+    );
 }
 
-fn wrapped_variable(arguments: &[ArgumentValue<VariableName>]) -> Option<(usize, VariableAt)> {
-    arguments
-        .iter()
-        .enumerate()
-        .find_map(|(position, argument)| {
-            first_variable_at(argument)
-                .filter(|at| !at.steps.is_empty())
-                .map(|at| (position, at))
-        })
-}
-
-/// A variable in a value, and the steps from the value to it.
-struct VariableAt {
-    variable: VariableName,
-    steps: Vec<ValueStep>,
-}
-
-impl VariableAt {
-    fn inside(mut self, step: ValueStep) -> Self {
-        self.steps.insert(0, step);
-        self
-    }
-}
-
-fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> {
-    match value {
-        ArgumentValue::Variable(name) => VariableAt {
-            variable: name.dereference(),
-            steps: Vec::new(),
-        }
-        .wrap_some(),
-        ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => None,
-        ArgumentValue::Object(record) => record.entries.iter().find_map(|(key, entry)| {
-            first_variable_at(entry).map(|at| at.inside(ValueStep::Entry(key.dereference())))
-        }),
-        ArgumentValue::List(items) => items.iter().enumerate().find_map(|(index, item)| {
-            first_variable_at(item).map(|at| at.inside(ValueStep::Item(index)))
-        }),
-        ArgumentValue::Wrapper(wrapper) => {
-            first_variable_at(wrapper.payload.reference()).map(|at| at.inside(ValueStep::Payload))
-        }
-        ArgumentValue::Variant(variant) => {
-            first_variable_at(variant.payload.as_ref()?).map(|at| at.inside(ValueStep::Payload))
-        }
-    }
-}
-
-/// The fields after `from` on a shortest chain of selections that leads from
-/// `from` to `to`. The last one is `to`, and the list is empty when `from` is
-/// `to`. `None` when no chain of selections leads to `to`.
+/// The fields after `from` on a shortest way that passes the value of `from`
+/// to `to`. The list is empty when `from` is `to`. `None` when `to` never
+/// receives the value.
 fn route(
-    selections: &BTreeMap<SelectableKey, Vec<FieldSelection>>,
-    from: SelectableKey,
-    to: SelectableKey,
+    passed: &BTreeMap<FieldParameter, Vec<PassedVariable>>,
+    from: FieldParameter,
+    to: FieldParameter,
 ) -> Option<Vec<SelectableKey>> {
-    // Each field that the search reached, with the field whose declaration
-    // selects it. `from` has no entry.
+    // Each parameter that the search reached, with the one that passed its
+    // value. `from` has no entry.
     let mut reached_from = BTreeMap::new();
     let mut queue = VecDeque::from([from]);
-    while let Some(field) = queue.pop_front() {
-        if field == to {
-            let mut route =
-                std::iter::successors(field.wrap_some(), |field| reached_from.get(field).copied())
-                    .take_while(|field| field != from.reference())
-                    .collect::<Vec<_>>();
+    while let Some(parameter) = queue.pop_front() {
+        if parameter == to {
+            let mut route = std::iter::successors(parameter.wrap_some(), |parameter| {
+                reached_from.get(parameter).copied()
+            })
+            .take_while(|parameter| parameter != from.reference())
+            .map(|parameter| parameter.field)
+            .collect::<Vec<_>>();
             route.reverse();
             return route.wrap_some();
         }
-        selections
-            .get(field.reference())
+        passed
+            .get(parameter.reference())
             .into_iter()
             .flatten()
-            .filter(|selection| selection.selected != from)
-            .for_each(|selection| {
-                if let Entry::Vacant(vacant) = reached_from.entry(selection.selected) {
-                    vacant.insert(field);
-                    queue.push_back(selection.selected);
+            .map(|used| used.receiver)
+            .filter(|receiver| receiver != from.reference())
+            .for_each(|receiver| {
+                if let Entry::Vacant(vacant) = reached_from.entry(receiver) {
+                    vacant.insert(parameter);
+                    queue.push_back(receiver);
                 }
             });
     }
@@ -2565,11 +2472,26 @@ mod tests {
     }
 
     #[test]
+    fn an_argument_does_not_grow_when_the_variable_inside_it_is_another_parameter() {
+        assert_eq!(
+            tree_keys(
+                "iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)"
+            ),
+            Ok(2)
+        );
+    }
+
+    #[test]
     fn a_field_that_selects_itself_with_its_argument_inside_a_list_is_an_error() {
         assert_eq!(
-            tree_keys("iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)"),
+            keys_of(
+                page_db(
+                    "iso(`field Root.root to Root`) iso(`field Root.Tree<T>(value: T) { root { Tree<Array<T>>([value]) } }`) iso(`field Root.Page { root { Tree<Number>(1) } }`) iso(`loadable Page`)"
+                )
+                .reference()
+            ),
             message(
-                "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Tree` with `path` inside a list, a record or a payload."
+                "`Root.Tree` reaches itself with a larger argument: `Root.Tree` selects `Root.Tree` with `value` inside a list, a record or a payload."
             )
             .wrap_err()
         );
@@ -2737,11 +2659,11 @@ mod tests {
     fn a_recursive_argument_under_a_variant_keeps_the_alias_in_its_address() {
         let db = page_db(
             "iso(`field String.next to Option<String>`) \
-             iso(`field String.walk(ids: Array<Number>, id: Number) { next { child: as Some { walk([id], id) } } }`)",
+             iso(`field String.walk<T>(value: T) { next { child: as Some { walk<Array<T>>([value]) } } }`)",
         );
         let error = growing_argument_check(db.reference(), CLIENT)
             .as_ref()
-            .expect_err("walk wraps id in a list");
+            .expect_err("walk passes value back in a list");
         let PlanErrorAddress::Argument(argument) = error.location.reference() else {
             panic!("the wrapped variable occurs in an argument");
         };
@@ -2755,11 +2677,11 @@ mod tests {
     fn a_growing_argument_inside_a_selection_set_keeps_the_aliases_in_its_address() {
         let db = page_db(
             "iso(`field String.next to String`) \
-             iso(`field String.walk(ids: Array<Number>, id: Number) { x: { next { y: { walk([id], id) } } } }`)",
+             iso(`field String.walk<T>(value: T) { x: { next { y: { walk<Array<T>>([value]) } } } }`)",
         );
         let error = growing_argument_check(db.reference(), CLIENT)
             .as_ref()
-            .expect_err("walk wraps id in a list");
+            .expect_err("walk passes value back in a list");
         let PlanErrorAddress::Argument(argument) = error.location.reference() else {
             panic!("the wrapped variable occurs in an argument");
         };
@@ -2777,12 +2699,7 @@ mod tests {
     #[test]
     fn a_growing_argument_is_placed_at_the_variable_inside_the_list() {
         let db = page_db(
-            [
-                TREE,
-                "iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)",
-            ]
-            .join(" ")
-            .as_str(),
+            "iso(`field Root.root to Root`) iso(`field Root.Tree<T>(value: T) { root { Tree<Array<T>>([value]) } }`)",
         );
         assert_eq!(
             growing_argument_check(db.reference(), CLIENT)
@@ -2791,14 +2708,28 @@ mod tests {
                 .location,
             PlanErrorAddress::Argument(ArgumentAddress {
                 selection: SelectionAddress {
-                    field: key("Node", "Tree"),
-                    parents: SelectionStep::Alias(selection_name("children")).wrap_vec(),
+                    field: key("Root", "Tree"),
+                    parents: SelectionStep::Alias(selection_name("root")).wrap_vec(),
                     alias: selection_name("Tree"),
                 },
                 position: 0,
                 steps: ValueStep::Item(0).wrap_vec(),
             })
         );
+    }
+
+    #[test]
+    fn an_argument_grows_through_two_fields() {
+        let db = page_db(
+            "iso(`struct Chain { next: Option<Chain> }`) iso(`field Root.root to Root`) \
+             iso(`field Root.First(chain: Chain) { root { Second(chain) } }`) \
+             iso(`field Root.Second(chain: Chain) { root { First(Chain { next: Option<Chain>.Some(chain) }) } }`)",
+        );
+        let error = growing_argument_check(db.reference(), CLIENT)
+            .as_ref()
+            .expect_err("Second wraps the chain that First passes to it");
+        assert_eq!(error.item.selected, key("Root", "First"));
+        assert_eq!(error.item.route, key("Root", "Second").wrap_vec());
     }
 
     #[test]
