@@ -125,7 +125,7 @@ fn write_one_of(f: &mut fmt::Formatter<'_>, items: &[Expectation]) -> fmt::Resul
     }
 }
 
-pub const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
+pub(crate) const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
     Expectation::Keyword("entity"),
     Expectation::Keyword("struct"),
     Expectation::Keyword("enum"),

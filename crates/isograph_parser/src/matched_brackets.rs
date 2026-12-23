@@ -13,10 +13,10 @@ use crate::{
 /// The items of one level, which is the whole literal or the interior of a
 /// group.
 #[derive(Debug, PartialEq, Eq)]
-pub struct MatchedBrackets(pub Vec<WithSpan<BracketItem>>);
+pub(crate) struct MatchedBrackets(pub Vec<WithSpan<BracketItem>>);
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum BracketItem {
+pub(crate) enum BracketItem {
     Raw(NonBracketToken),
     Bracketed(Bracketed),
     UnclosedAngle(Span),
@@ -24,7 +24,7 @@ pub enum BracketItem {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Bracketed {
+pub(crate) struct Bracketed {
     pub opening: WithSpan<OpenBracket>,
     pub children: WithSpan<MatchedBrackets>,
     pub closing: Option<WithSpan<CloseBracket>>,

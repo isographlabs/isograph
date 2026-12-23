@@ -54,13 +54,13 @@ impl BracketKind {
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum BracketToken {
+pub(crate) enum BracketToken {
     Open(BracketKind),
     Close(BracketKind),
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum SplitToken {
+pub(crate) enum SplitToken {
     Bracket(BracketToken),
     NonBracket(NonBracketTokenKind),
 }

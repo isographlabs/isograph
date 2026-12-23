@@ -2,11 +2,11 @@ use logos::{Lexer, Logos};
 use prelude::Postfix;
 
 #[derive(Default)]
-pub struct TokenKindExtras(pub(crate) Option<IsographLangTokenKind>);
+pub(crate) struct TokenKindExtras(pub(crate) Option<IsographLangTokenKind>);
 
 #[derive(Logos, Copy, Clone, Debug, Eq, PartialEq, derive_more::Display)]
 #[logos(extras = TokenKindExtras)]
-pub enum IsographLangTokenKind {
+pub(crate) enum IsographLangTokenKind {
     #[regex(r"[ \t\f\ufeff]+", logos::skip)]
     #[error]
     #[display("error")]
@@ -89,7 +89,7 @@ pub enum IsographLangTokenKind {
 }
 
 #[derive(Logos, Debug)]
-pub enum StringToken {
+pub(crate) enum StringToken {
     #[error]
     Error,
 
@@ -120,7 +120,7 @@ pub enum StringToken {
 }
 
 #[derive(Logos, Copy, Clone, Debug, Eq, PartialEq)]
-pub enum BlockStringToken {
+pub(crate) enum BlockStringToken {
     #[error]
     Error,
 

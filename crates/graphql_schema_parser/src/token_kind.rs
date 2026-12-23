@@ -87,7 +87,7 @@ pub enum GraphQLTokenKind {
 }
 
 #[derive(Logos, Debug)]
-pub enum StringToken {
+pub(crate) enum StringToken {
     #[error]
     Error,
 
@@ -129,7 +129,7 @@ pub enum StringToken {
 
 /// The value of a `\u{...}` escape.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum VariableWidthEscape {
+pub(crate) enum VariableWidthEscape {
     Scalar(char),
     NotAScalar,
 }
@@ -147,7 +147,7 @@ fn variable_width_escape(lexer: &mut Lexer<'_, StringToken>) -> VariableWidthEsc
 }
 
 #[derive(Logos, Copy, Clone, Debug, Eq, PartialEq)]
-pub enum BlockStringToken {
+pub(crate) enum BlockStringToken {
     #[error]
     Error,
 
