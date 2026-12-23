@@ -115,7 +115,7 @@ The demo itself gains little, because its cells hold single values. The gain com
 
 ### The grammar and the values
 
-`readable` stands in front of a selection, and the result is a selection. It also stands in front of the set of a field. When `readable` is the keyword and when it is the name of a field follows the rule for `loadable` in [loadable.md](../language/loadable.md#fields-with-the-name-of-a-keyword): it is the keyword directly before a name and before a set, and `readable(id)`, `readable<T>` and `readable` alone are fields. A field `readable` without arguments and type arguments cannot be selected with a set.
+`readable` stands in front of a selection, and the result is a selection. It also stands in front of the set of a field. When `readable` is the keyword and when it is the name of a field follows the rule for `loadable` in [loadable-positions.md](../language/loadable-positions.md#fields-with-the-name-of-a-keyword): it is the keyword directly before a name and before a set, and `readable(id)`, `readable<T>` and `readable` alone are fields. A field `readable` without arguments and type arguments cannot be selected with a set.
 
 - The value of `readable S` is a `ReadonlyCell` of the value of `S`, for every selection `S`.
 - If `S` is a field with `@cell` and without `to`, the value is the same cell that the function returned. It has `set` if the author returned a `Cell`. An author who does not want readers to write returns a `ReadonlyCell`.
@@ -260,7 +260,7 @@ The plan of a president with the portrait and the button has these values:
 - 6: the component of `Portrait`, whose `data` is the value 5
 - 7: the component of `NameplateControls`, whose `data.isFavorite` is the value 0
 
-`data` is a number when it is the position of one value. After change 1 of loadable.md every set is a step, so every field function gets a number or null. Only `returnData` and `matchedArm` get a list of positions.
+`data` is a number when it is the position of one value. After change 2 of loadable-positions.md every set is a step, so every field function gets a number or null. Only `returnData` and `matchedArm` get a list of positions.
 
 `ReadCell` subscribes to its cell until the cleanup. On a change, `runPlan` runs the steps again that depend on the changed value:
 
@@ -318,12 +318,12 @@ Each step is one small PR. No step depends on [implicit-root.md](../../past/lang
 3. The generated plans use these steps, and the four old kinds are deleted. Behavior-preserving. It depends on step 2.
 4. The directives of a declaration are a struct. Behavior-preserving refactor.
 5. A declaration accepts `@cell`, and `iso` has the type for it. Selecting such a field reports that this is not supported yet. It depends on steps 1 and 4.
-6. The parser, the formatter and the editor accept `readable` in front of a selection, and the compiler reports that it is not supported yet. It depends on change 2 of loadable.md.
+6. The parser, the formatter and the editor accept `readable` in front of a selection, and the compiler reports that it is not supported yet. It depends on change 3 of loadable-positions.md.
 7. `readable zoom` works for a field with `@cell` and without `to`. The demo's `ZoomablePortrait`, `ZoomControls`, `NameplateControls` and `Portrait` use it. It depends on steps 3, 5 and 6.
-8. A field function gets `data` from one position. Generated plans change, and nothing that a user sees. It depends on step 3 and on change 1 of loadable.md.
+8. A field function gets `data` from one position. Generated plans change, and nothing that a user sees. It depends on step 3 and on change 2 of loadable-positions.md.
 9. The runtime runs `ReadCell` and `MakeCell` and updates the plan of one record. Unused addition with tests. It depends on step 2.
 10. A change in a nested plan reaches the plan above it. Unused addition with tests. It depends on step 9.
 11. `readable` works in front of every selection, and a missing `readable` is an error. It depends on steps 7, 8 and 10.
 12. `readable` stands in front of the set of a field, and the demo's `Portrait` uses it. It depends on step 11.
 13. A field with `to` can have `@cell`, and the runtime exports `mapCell`. The demo gets a term that is fetched again. It depends on step 11.
-14. `readable` works inside `loadable`. It depends on step 11 and on change 3 of loadable.md.
+14. `readable` works inside `loadable`. It depends on step 11 and on step 5 of [loadable.md](../language/loadable.md).
