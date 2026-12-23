@@ -49,10 +49,6 @@ impl Span {
         self.end - self.start
     }
 
-    pub fn between(left: Span, right: Span) -> Self {
-        Span::new(left.end, right.start)
-    }
-
     pub fn contains(&self, other: Span) -> bool {
         self.start <= other.start && self.end >= other.end
     }
