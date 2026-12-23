@@ -13,6 +13,7 @@ mod iso_literals;
 #[cfg(test)]
 mod iso_type_tests;
 mod plan_error;
+mod project_config;
 mod project_globs;
 mod resolve_selection;
 mod schema;
@@ -29,9 +30,8 @@ pub use compiler_errors::{
     CompilerError, FileDiagnostic, ProfileCompilerError, QuickFix, compiler_errors_in_file,
 };
 pub use database::{
-    ClientId, CompilerConfig, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey,
-    FileMembership, IsographDb, SourcePathMap, artifact_folder, document_language, file_contents,
-    source_file_paths,
+    ClientId, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, FileMembership, IsographDb,
+    SourcePathMap, document_language, file_contents, source_file_paths,
 };
 pub use declaration::{
     NameProblem, entity_host_shape, entity_host_validity, entity_name_error, entity_validity,
@@ -72,7 +72,10 @@ pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, SelectionStep, ValueStep, WithAddress, plan_errors_in_file,
 };
-pub use project_globs::{InvalidGlob, ProjectGlobs};
+pub use project_config::{
+    CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,
+};
+pub use project_globs::ProjectGlobs;
 use resolve_selection::fields_named;
 pub use resolve_selection::{
     LoadableKey, ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,

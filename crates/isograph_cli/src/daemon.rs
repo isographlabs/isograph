@@ -4,12 +4,12 @@ use std::path::PathBuf;
 
 use freddie_timer::TimerEffect;
 use isograph_compiler::{CompilationProfile, ProjectGlobs};
-use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
+use crate::discover::Project;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
@@ -20,7 +20,7 @@ pub fn run<TProfile: CompilationProfile>(
     config_path: PathBuf,
     port_path: PathBuf,
     filesystem: Filesystem,
-    config: IsographProjectConfig,
+    project: Project,
 ) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -36,7 +36,7 @@ pub fn run<TProfile: CompilationProfile>(
         config_path,
         port_path,
         filesystem,
-        config,
+        project,
     ));
 }
 
@@ -44,7 +44,7 @@ async fn serve<TProfile: CompilationProfile>(
     config_path: PathBuf,
     port_path: PathBuf,
     filesystem: Filesystem,
-    config: IsographProjectConfig,
+    project: Project,
 ) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
@@ -76,10 +76,10 @@ async fn serve<TProfile: CompilationProfile>(
         .parent()
         .expect("a config file path has a parent directory")
         .to_owned();
-    let state = match IsographState::<TProfile>::new(config_directory.reference(), config) {
+    let state = match IsographState::<TProfile>::new(config_directory.reference(), project) {
         Ok(state) => state,
         Err(error) => {
-            tracing::error!(%error, "invalid config");
+            tracing::error!(%error, "could not create the state");
             return;
         }
     };
@@ -347,24 +347,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_invalid_source_glob_does_not_publish_the_daemon_port() {
-        let project = tempfile::tempdir().expect("a test can create a temporary directory");
-        let port_path = project.path().join("isograph.port");
-        super::serve::<TestProfile>(
-            project.path().join("isograph.config.json"),
-            port_path.clone(),
-            crate::Filesystem::Injected,
-            isograph_config::IsographProjectConfig {
-                json_schema: None,
-                source_files: "[".to_owned().wrap_vec(),
-                output_directory: None,
-            },
-        )
-        .await;
-        assert!(!port_path.exists());
-    }
-
-    #[tokio::test]
     async fn a_failed_watch_registration_removes_the_published_port() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
         let port_path = project.path().join("isograph.port");
@@ -372,11 +354,7 @@ mod tests {
             project.path().join("missing/isograph.config.json"),
             port_path.clone(),
             crate::Filesystem::Watch,
-            isograph_config::IsographProjectConfig {
-                json_schema: None,
-                source_files: Vec::new(),
-                output_directory: None,
-            },
+            crate::discover::Project::for_test(&[], None),
         )
         .await;
         assert!(!port_path.exists());

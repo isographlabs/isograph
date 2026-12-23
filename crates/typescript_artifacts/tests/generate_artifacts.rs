@@ -1,7 +1,6 @@
-use common_lang_types::RelativePathToArtifactFolder;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, CompilerConfig, FileMembership, HostLanguage,
+    ArtifactPath, ClientId, CompilationProfile, ConfigFile, FileMembership, HostLanguage,
     IncludeFile, IsographDb,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -47,13 +46,9 @@ fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
 
 fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = sources(files);
-    db.set(CompilerConfig {
-        source_files: "src/**".to_owned().wrap_vec(),
-        artifact_folder: "src/__isograph"
-            .intern()
-            .to::<RelativePathToArtifactFolder>()
-            .wrap_some(),
-    });
+    db.set(ConfigFile::Json(
+        r#"{"source_files":["src/**"],"output_directory":"src"}"#.to_owned(),
+    ));
     db
 }
 
@@ -983,10 +978,9 @@ fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
     )];
     let mut db = sources(files.as_slice());
     assert_eq!(error_message(db.reference()), "The database has no config.");
-    db.set(CompilerConfig {
-        source_files: "src/**".to_owned().wrap_vec(),
-        artifact_folder: None,
-    });
+    db.set(ConfigFile::Json(
+        r#"{"source_files":["src/**"]}"#.to_owned(),
+    ));
     assert_eq!(
         error_message(db.reference()),
         "The config has no `output_directory`."
@@ -1003,16 +997,12 @@ fn a_source_file_with_no_path_from_the_artifact_folder_is_an_error() {
         ",
     )];
     let mut db = sources(files.as_slice());
-    db.set(CompilerConfig {
-        source_files: "src/**".to_owned().wrap_vec(),
-        artifact_folder: "../generated"
-            .intern()
-            .to::<RelativePathToArtifactFolder>()
-            .wrap_some(),
-    });
+    db.set(ConfigFile::Json(
+        r#"{"source_files":["src/**"],"output_directory":".."}"#.to_owned(),
+    ));
     assert_eq!(
         error_message(db.reference()),
-        "The source file `src/HomePage.tsx` has no relative path from the artifact folder `../generated`."
+        "The source file `src/HomePage.tsx` has no relative path from the artifact folder `../__isograph`."
     );
 }
 

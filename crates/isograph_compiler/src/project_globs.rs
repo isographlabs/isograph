@@ -1,19 +1,28 @@
 use std::path::{Path, PathBuf};
 
+use common_lang_types::Diagnostic;
 use globset::{Glob, GlobMatcher};
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 
-use crate::{CompilationProfile, FileMembership, HostLanguage, IncludeFile, IsoSourceKind};
+use crate::{
+    CompilationProfile, CompilerConfig, FileMembership, HostLanguage, IncludeFile, IsoSourceKind,
+};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("invalid source_files glob {glob}: {source}")]
 pub struct InvalidGlob {
     pub glob: String,
     pub source: globset::Error,
 }
 
-#[derive(Clone)]
+impl From<InvalidGlob> for Diagnostic {
+    fn from(error: InvalidGlob) -> Self {
+        Diagnostic::new(error.to_string(), None)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
     pub source_files: Globs,
     /// This is `<output_directory>/__isograph`, or `__isograph` when the config
@@ -22,21 +31,20 @@ pub struct ProjectGlobs {
 }
 
 impl ProjectGlobs {
-    pub fn parse(
-        source_files: &[String],
-        output_directory: Option<&Path>,
-    ) -> Result<Self, InvalidGlob> {
+    pub fn new(config: &CompilerConfig) -> Result<Self, InvalidGlob> {
         ProjectGlobs {
-            source_files: Globs::parse(source_files)?,
-            artifact_folder: output_directory
-                .unwrap_or(Path::new(""))
-                .join(ISOGRAPH_FOLDER),
+            source_files: Globs::parse(config.source_files.as_slice())?,
+            artifact_folder: config
+                .artifact_folder
+                .as_ref()
+                .map_or(Path::new(ISOGRAPH_FOLDER), AsRef::as_ref)
+                .to_owned(),
         }
         .wrap_ok()
     }
 
     /// The folder is relative to the config's directory.
-    pub fn artifact_folder(&self) -> &Path {
+    fn artifact_folder(&self) -> &Path {
         self.artifact_folder.as_path()
     }
 
@@ -69,18 +77,26 @@ impl ProjectGlobs {
 
 /// A list of include globs and `!` exclude globs, in which the last pattern
 /// that matches a path decides.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Globs {
     patterns: Vec<GlobPattern>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct GlobPattern {
     exclude: ExcludeGlob,
+    glob: Glob,
     matcher: GlobMatcher,
 }
 
-#[derive(Clone, Copy)]
+/// The matcher is compiled from the glob.
+impl PartialEq for GlobPattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.exclude == other.exclude && self.glob == other.glob
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ExcludeGlob {
     Include,
     Exclude,
@@ -95,13 +111,16 @@ impl Globs {
                     Some(rest) => (ExcludeGlob::Exclude, rest),
                     None => (ExcludeGlob::Include, raw.as_str()),
                 };
-                let matcher = Glob::new(glob_str)
-                    .map_err(|source| InvalidGlob {
-                        glob: raw.clone(),
-                        source,
-                    })?
-                    .compile_matcher();
-                GlobPattern { exclude, matcher }.wrap_ok()
+                let glob = Glob::new(glob_str).map_err(|source| InvalidGlob {
+                    glob: raw.clone(),
+                    source,
+                })?;
+                GlobPattern {
+                    exclude,
+                    matcher: glob.compile_matcher(),
+                    glob,
+                }
+                .wrap_ok()
             })
             .collect::<Result<Vec<_>, _>>()?;
         Globs { patterns }.wrap_ok()
@@ -124,6 +143,8 @@ impl Globs {
 mod tests {
     use std::path::Path;
 
+    use prelude::Postfix;
+
     use super::Globs;
 
     #[test]
@@ -142,5 +163,15 @@ mod tests {
         let inn = Globs::parse(&["src/**/*.in".to_owned()]).expect("valid glob");
         assert!(inn.contains(Path::new("src/a.in")));
         assert!(!inn.contains(Path::new("src")));
+    }
+
+    #[test]
+    fn globs_are_equal_if_their_patterns_are() {
+        let globs = |pattern: &str| {
+            Globs::parse(pattern.to_owned().wrap_vec().as_slice()).expect("the pattern is valid")
+        };
+        assert_eq!(globs("src/a.ts"), globs("src/a.ts"));
+        assert_ne!(globs("src/a.ts"), globs("src/b.ts"));
+        assert_ne!(globs("src/a.ts"), globs("!src/a.ts"));
     }
 }

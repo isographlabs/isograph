@@ -7,8 +7,9 @@ use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use common_lang_types::DiagnosticResult;
 use freddie_cli::Instance;
-use isograph_config::IsographProjectConfig;
+use isograph_compiler::{CompilerConfig, ConfigFile, ProjectGlobs};
 use prelude::Postfix;
 
 use crate::same_build::BuildId;
@@ -80,19 +81,46 @@ fn nearest_config(start: &Path) -> Option<PathBuf> {
 }
 
 #[derive(Debug)]
-pub struct Unparseable {
+pub struct InvalidConfig {
     pub path: PathBuf,
-    pub source: serde_json::Error,
+    pub message: String,
 }
 
-pub fn load_config(path: &Path) -> Result<IsographProjectConfig, LoadError> {
-    let json = config_json(path)?;
-    serde_json::from_str(json.reference()).map_err(|source| {
-        LoadError::Unparseable(Unparseable {
+/// A valid config and its globs.
+pub(crate) struct Project {
+    pub config: ConfigFile,
+    pub globs: ProjectGlobs,
+}
+
+#[cfg(test)]
+impl Project {
+    pub(crate) fn for_test(source_files: &[&str], output_directory: Option<&Path>) -> Self {
+        let config = ConfigFile::Json(
+            serde_json::json!({
+                "source_files": source_files,
+                "output_directory": output_directory,
+            })
+            .to_string(),
+        );
+        let globs = config_globs(config.reference()).expect("the fixture has valid source globs");
+        Self { config, globs }
+    }
+}
+
+pub(crate) fn load_project(path: &Path) -> Result<Project, LoadError> {
+    let config = ConfigFile::Json(config_json(path)?);
+    let globs = config_globs(config.reference()).map_err(|error| {
+        LoadError::Invalid(InvalidConfig {
             path: path.to_owned(),
-            source,
+            message: error.message,
         })
-    })
+    })?;
+    Project { config, globs }.wrap_ok()
+}
+
+fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
+    CompilerConfig::parse(config)
+        .and_then(|config| ProjectGlobs::new(config.reference())?.wrap_ok())
 }
 
 pub fn port_file(lock: &Path) -> PathBuf {
@@ -268,8 +296,8 @@ pub enum LoadError {
     JsFailed(JsFailed),
     #[error("could not run {} on {}: {}", .0.program, .0.path.display(), .0.source)]
     JsIo(JsIo),
-    #[error("could not parse {}: {}", .0.path.display(), .0.source)]
-    Unparseable(Unparseable),
+    #[error("{}: {}", .0.path.display(), .0.message)]
+    Invalid(InvalidConfig),
 }
 
 fn syntax(path: &Path) -> Option<ConfigSyntax> {
@@ -428,7 +456,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DiscoverError, LoadError, config_json, config_path, load_config, nearest_config, slug,
+        DiscoverError, LoadError, config_json, config_path, load_project, nearest_config, slug,
         tsx_cli,
     };
 
@@ -785,13 +813,15 @@ mod tests {
     }
 
     #[test]
-    fn load_config_unparseable_object() {
+    fn load_project_of_truncated_json_is_invalid() {
         let dir = temp();
         let path = dir.path().join("isograph.config.json");
         write_file(path.reference(), "{");
-        let err = load_config(path.reference()).expect_err("truncated json is unparseable");
-        let LoadError::Unparseable(inner) = err else {
-            panic!("expected Unparseable, got {err}");
+        let err = load_project(path.reference())
+            .err()
+            .expect("truncated json is not a config");
+        let LoadError::Invalid(inner) = err else {
+            panic!("expected Invalid, got {err}");
         };
         assert_eq!(inner.path, path);
     }
@@ -813,7 +843,7 @@ mod tests {
             super::instance_for_config_path(path.as_path().wrap_some()).expect("the file exists");
         let canonical = path.canonicalize().expect("the fixture file exists");
         assert_eq!(got, canonical);
-        super::load_config(path.reference()).expect_err("truncated json is unparseable");
+        assert!(load_project(path.reference()).is_err());
     }
 
     fn read_port_of(text: &str) -> Result<super::PortFile, super::PortError> {

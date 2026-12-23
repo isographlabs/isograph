@@ -19,6 +19,7 @@ pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 span = { path = "../span" }
 strum = { workspace = true }
 thiserror = { workspace = true }

@@ -432,7 +432,7 @@ fn start_with_missing_source_files_exits_1() {
 }
 
 #[test]
-fn start_with_an_invalid_glob_reports_that_the_daemon_exited() {
+fn start_with_an_invalid_glob_exits_2() {
     let dir = tempfile::tempdir().expect("a test can create a temp directory");
     std::fs::write(
         dir.path().join("isograph.config.json"),
@@ -440,12 +440,9 @@ fn start_with_an_invalid_glob_reports_that_the_daemon_exited() {
     )
     .expect("a test can write a config file");
     let output = Daemon(dir).isograph(["start"].reference());
-    assert_eq!(output.status.code(), 1.wrap_some());
+    assert_eq!(output.status.code(), 2.wrap_some());
     let err = stderr(output.reference());
-    assert!(
-        err.contains("the daemon exited before it opened the lsp port"),
-        "{err}"
-    );
+    assert!(err.contains("invalid source_files glob src/[*.ts"), "{err}");
 }
 
 #[test]

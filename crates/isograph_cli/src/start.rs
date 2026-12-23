@@ -29,7 +29,7 @@ pub fn run<TProfile: CompilationProfile>(
     };
     // A config that fails to load must leave the current daemon running.
     let loaded = discover::config_path(id.config.as_deref()).and_then(|path| {
-        discover::load_config(path.reference()).map_err(discover::DiscoverError::Load)
+        discover::load_project(path.reference()).map_err(discover::DiscoverError::Load)
     });
     if let Err(e) = loaded {
         clap::Error::raw(ErrorKind::ValueValidation, format!("{e}\n")).exit();

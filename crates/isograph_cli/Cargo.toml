@@ -21,7 +21,6 @@ freddie_timer = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d
 common_lang_types = { path = "../common_lang_types" }
 intern = { path = "../../relay-crates/intern" }
 isograph_compiler = { path = "../isograph_compiler" }
-isograph_config = { path = "../isograph_config" }
 isograph_lsp = { path = "../isograph_lsp" }
 isograph_parser = { path = "../isograph_parser" }
 lsp-server = { workspace = true }
@@ -37,6 +36,7 @@ tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+isograph_config = { path = "../isograph_config" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 span = { path = "../span" }
 tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "test-util"] }

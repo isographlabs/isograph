@@ -6,8 +6,8 @@ use std::process::ExitCode;
 
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    CompilationProfile, FileSpan, HostLanguage, InvalidGlob, IsoLiteralStartIndex, IsoSourceKind,
-    LiteralSpan, ProjectGlobs, standalone_declaration_error,
+    CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
+    standalone_declaration_error,
 };
 use isograph_lsp::LineIndex;
 use isograph_parser::{
@@ -35,8 +35,6 @@ enum FormatError {
     Discover(#[from] DiscoverError),
     #[error("the config path has no parent directory")]
     NoConfigDirectory,
-    #[error("{0}")]
-    Globs(#[from] InvalidGlob),
 }
 
 #[expect(clippy::print_stderr)]
@@ -57,12 +55,10 @@ fn format_project<TProfile: CompilationProfile>(
     report: &mut impl FnMut(String),
 ) -> Result<(), FormatError> {
     let config_path = discover::config_path(args.id.config.as_deref())?;
-    let config = discover::load_config(config_path.reference()).map_err(DiscoverError::Load)?;
+    let globs = discover::load_project(config_path.reference())
+        .map_err(DiscoverError::Load)?
+        .globs;
     let directory = config_path.parent().ok_or(FormatError::NoConfigDirectory)?;
-    let globs = ProjectGlobs::parse(
-        config.source_files.as_slice(),
-        config.output_directory.as_deref(),
-    )?;
     watch::visit_source_paths(
         config_path.reference(),
         directory,

@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn folder_src_under_the_config_directory_is_a_source_folder() {
-        let globs = ProjectGlobs::parse(&["src/**/*.in".to_owned()], None).expect("valid glob");
+        let globs = crate::discover::Project::for_test(&["src/**/*.in"], None).globs;
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let config_path = dir.path().join("isograph.config.json");
         std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");

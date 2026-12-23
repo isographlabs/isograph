@@ -2,11 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
-use common_lang_types::{
-    Diagnostic, DiagnosticResult, RelativePathToArtifactFolder, RelativePathToSourceFile,
-};
+use common_lang_types::RelativePathToSourceFile;
 use pico::{Database, SourceId, Storage};
-use pico_macros::{Db, Singleton, Source, memo};
+use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
 use crate::{CompilationProfile, IncludeFile};
@@ -121,25 +119,6 @@ pub fn document_language<TProfile: CompilationProfile>(
     .map_or(DocumentLanguage::HostLanguage, |buffer_language| {
         buffer_language.language
     })
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Singleton)]
-pub struct CompilerConfig {
-    /// The patterns are relative to the config file's directory.
-    pub source_files: Vec<String>,
-    /// The folder is relative to the config file's directory. It is `None` when
-    /// the config has no `output_directory`.
-    pub artifact_folder: Option<RelativePathToArtifactFolder>,
-}
-
-#[memo]
-pub fn artifact_folder<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-) -> DiagnosticResult<RelativePathToArtifactFolder> {
-    db.get_singleton::<CompilerConfig>()
-        .ok_or_else(|| Diagnostic::new("The database has no config.".to_owned(), None))?
-        .artifact_folder
-        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.".to_owned(), None))
 }
 
 /// Returns the source file paths on disk and the paths of `client`'s editor
@@ -380,14 +359,12 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
 mod tests {
     use std::collections::{BTreeSet, HashSet};
 
-    use common_lang_types::{Diagnostic, RelativePathToArtifactFolder, RelativePathToSourceFile};
+    use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use pico::Database;
     use prelude::Postfix;
 
     use super::{
-        ClientId, CompilerConfig, EditorBufferKey, FileMembership, IsographDb, artifact_folder,
-        file_contents, source_file_paths,
+        ClientId, EditorBufferKey, FileMembership, IsographDb, file_contents, source_file_paths,
     };
     use crate::IncludeFile;
     use crate::test_profile::{SOURCE_FILE, TestProfile};
@@ -1129,49 +1106,6 @@ mod tests {
         assert_eq!(
             db.editor_buffer_paths_of_client(ClientId(2)),
             BTreeSet::from([b])
-        );
-    }
-
-    fn config(artifact_folder: Option<RelativePathToArtifactFolder>) -> CompilerConfig {
-        CompilerConfig {
-            source_files: "src/**".to_owned().wrap_vec(),
-            artifact_folder,
-        }
-    }
-
-    #[test]
-    fn artifact_folder_of_a_database_without_a_config_is_an_error() {
-        let db = IsographDb::<TestProfile>::default();
-        assert_eq!(
-            artifact_folder(db.reference()),
-            Diagnostic::new("The database has no config.".to_owned(), None)
-                .wrap_err()
-                .reference()
-        );
-    }
-
-    #[test]
-    fn artifact_folder_of_a_config_without_an_artifact_folder_is_an_error() {
-        let mut db = IsographDb::<TestProfile>::default();
-        db.set(config(None));
-        assert_eq!(
-            artifact_folder(db.reference()),
-            Diagnostic::new("The config has no `output_directory`.".to_owned(), None)
-                .wrap_err()
-                .reference()
-        );
-    }
-
-    #[test]
-    fn artifact_folder_returns_the_artifact_folder_of_the_config() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let folder = "src/__isograph"
-            .intern()
-            .to::<RelativePathToArtifactFolder>();
-        db.set(config(folder.wrap_some()));
-        assert_eq!(
-            artifact_folder(db.reference()),
-            folder.wrap_ok().reference()
         );
     }
 }
