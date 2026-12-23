@@ -2,7 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   applyDirectly,
   brand,
-  createValue,
+  createCell,
   mapPromiseWrapper,
   type PromiseWrapper,
 } from '@isograph/runtime';
@@ -39,7 +39,7 @@ export const zoom = iso(`
   "Reopening the portrait restores its original size."
 `)(({ self }) => {
   log('constructing', `President(${self.name}).zoom`);
-  return createValue<(typeof zoomLevels)[number]>(1);
+  return createCell<(typeof zoomLevels)[number]>(1);
 });
 
 export const number = iso(`

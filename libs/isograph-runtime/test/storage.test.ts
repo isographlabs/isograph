@@ -22,23 +22,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('all values share one browser listener until the adapter is disposed', () => {
+test('all cells share one browser listener until the adapter is disposed', () => {
   const events = new EventTarget();
   vi.stubGlobal('window', events);
   const add = vi.spyOn(events, 'addEventListener');
   const remove = vi.spyOn(events, 'removeEventListener');
-  const [createStoredValue, dispose] = createLocalStorage();
-  createStoredValue('read', 'no').subscribe(vi.fn());
-  createStoredValue('name', '').subscribe(vi.fn());
+  const [createStoredCell, dispose] = createLocalStorage();
+  createStoredCell('read', 'no').subscribe(vi.fn());
+  createStoredCell('name', '').subscribe(vi.fn());
   expect(add).toHaveBeenCalledTimes(1);
   dispose();
   expect(remove).toHaveBeenCalledWith('storage', add.mock.calls[0]?.[1]);
 });
 
 test('a local write notifies other readers of the same key', () => {
-  const [createStoredValue, dispose] = openPage();
-  const first = createStoredValue('favorite', 'no');
-  const second = createStoredValue('favorite', 'no');
+  const [createStoredCell, dispose] = openPage();
+  const first = createStoredCell('favorite', 'no');
+  const second = createStoredCell('favorite', 'no');
   const read = vi.fn(() => second.get());
   const unsubscribe = second.subscribe(read);
 
@@ -53,12 +53,12 @@ test('a local write notifies other readers of the same key', () => {
 });
 
 test('changes in other tabs notify the affected key and clearing storage notifies every key', () => {
-  const [createStoredValue, dispose] = openPage();
-  const first = createStoredValue('read', 'no');
+  const [createStoredCell, dispose] = openPage();
+  const first = createStoredCell('read', 'no');
   const readFirst = vi.fn(() => first.get());
   first.subscribe(readFirst);
   const readSecond = vi.fn();
-  createStoredValue('starred', 'no').subscribe(readSecond);
+  createStoredCell('starred', 'no').subscribe(readSecond);
 
   localStorage.setItem('read', 'yes');
   expect(first.get()).toBe('yes');
@@ -77,8 +77,8 @@ test('changes in other tabs notify the affected key and clearing storage notifie
 });
 
 test('a failed write leaves subscribers alone', () => {
-  const [createStoredValue, dispose] = openPage();
-  const favorite = createStoredValue('read', 'no');
+  const [createStoredCell, dispose] = openPage();
+  const favorite = createStoredCell('read', 'no');
   const read = vi.fn();
   favorite.subscribe(read);
   vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
@@ -91,41 +91,41 @@ test('a failed write leaves subscribers alone', () => {
 });
 
 test('a replacement subscription starts with the next write', () => {
-  const [createStoredValue, dispose] = openPage();
-  const value = createStoredValue('read', 'no');
+  const [createStoredCell, dispose] = openPage();
+  const cell = createStoredCell('read', 'no');
   let calls = 0;
   function read() {
     if (++calls === 1) {
       unsubscribe();
-      value.subscribe(read);
+      cell.subscribe(read);
     }
   }
-  const unsubscribe = value.subscribe(read);
-  value.set('yes');
+  const unsubscribe = cell.subscribe(read);
+  cell.set('yes');
   expect(calls).toBe(1);
-  value.set('no');
+  cell.set('no');
   expect(calls).toBe(2);
   dispose();
 });
 
 test('two subscriptions to the same key can share a callback independently', () => {
-  const [createStoredValue, dispose] = openPage();
-  const value = createStoredValue('read', 'no');
+  const [createStoredCell, dispose] = openPage();
+  const cell = createStoredCell('read', 'no');
   const read = vi.fn();
-  const unsubscribe = value.subscribe(read);
-  value.subscribe(read);
-  value.set('yes');
+  const unsubscribe = cell.subscribe(read);
+  cell.subscribe(read);
+  cell.set('yes');
   expect(read).toHaveBeenCalledTimes(2);
   unsubscribe();
-  value.set('no');
+  cell.set('no');
   expect(read).toHaveBeenCalledTimes(3);
   dispose();
 });
 
 test('clear skips removed readers and defers new readers across keys', () => {
-  const [createStoredValue, dispose] = openPage();
-  const first = createStoredValue('read', 'no');
-  const second = createStoredValue('starred', 'no');
+  const [createStoredCell, dispose] = openPage();
+  const first = createStoredCell('read', 'no');
+  const second = createStoredCell('starred', 'no');
   const read = vi.fn();
   first.subscribe(() => {
     unsubscribe();
@@ -140,23 +140,23 @@ test('clear skips removed readers and defers new readers across keys', () => {
 });
 
 test('a missing key uses its initial string without writing to storage', () => {
-  const [createStoredValue, dispose] = openPage();
-  const value = createStoredValue('note', 'draft');
+  const [createStoredCell, dispose] = openPage();
+  const cell = createStoredCell('note', 'draft');
   const read = vi.fn();
-  value.subscribe(read);
-  expect(value.get()).toBe('draft');
-  value.set('draft');
+  cell.subscribe(read);
+  expect(cell.get()).toBe('draft');
+  cell.set('draft');
   expect(localStorage.getItem('note')).toBeNull();
   expect(read).not.toHaveBeenCalled();
   dispose();
 });
 
 test('an empty string remains a stored value until the key is removed', () => {
-  const [createStoredValue, dispose] = openPage();
-  const note = createStoredValue('note', 'draft');
+  const [createStoredCell, dispose] = openPage();
+  const note = createStoredCell('note', 'draft');
   const read = vi.fn(() => note.get());
   note.subscribe(read);
-  createStoredValue('note', 'draft').set('');
+  createStoredCell('note', 'draft').set('');
   expect(localStorage.getItem('note')).toBe('');
   expect(read).toHaveReturnedWith('');
   localStorage.removeItem('note');

@@ -1,10 +1,10 @@
-export type Value<T> = {
+export type Cell<T> = {
   readonly get: () => T;
   readonly set: (next: T) => void;
   readonly subscribe: (notify: () => void) => () => void;
 };
 
-export function createValue<T>(initial: T): Value<T> {
+export function createCell<T>(initial: T): Cell<T> {
   let current = initial;
   const listeners = new Set<() => void>();
 

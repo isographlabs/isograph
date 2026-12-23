@@ -1,4 +1,4 @@
-import { useValue } from '@isograph/react';
+import { useCell } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 
@@ -11,7 +11,7 @@ export const NameplateControls = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self.name}).NameplateControls`);
   return function NameplateControlsComponent() {
-    const favorite = useValue(data.isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite) === 'true';
     return (
       <button
         type="button"

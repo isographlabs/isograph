@@ -1,4 +1,4 @@
-import { useValue } from '@isograph/react';
+import { useCell } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { zoomLevels } from '../../data-layer/fields';
 import { log } from '../../log';
@@ -14,7 +14,7 @@ export const ZoomablePortrait = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self.name}).ZoomablePortrait`);
   return function ZoomablePortraitComponent() {
-    const zoom = useValue(data.zoom);
+    const zoom = useCell(data.zoom);
     return (
       <span
         className="portrait-zoom"
@@ -36,7 +36,7 @@ export const ZoomControls = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self.name}).ZoomControls`);
   return function ZoomControlsComponent() {
-    const zoom = useValue(data.zoom);
+    const zoom = useCell(data.zoom);
     const index = zoomLevels.indexOf(zoom);
     const smaller = zoomLevels[index - 1];
     const larger = zoomLevels[index + 1];

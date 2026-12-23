@@ -1,13 +1,13 @@
 import { brand, createLocalStorage } from '@isograph/runtime';
 import type { PresidentId } from './__isograph/types';
 
-const [createStoredValue, disposeStorage] = createLocalStorage();
+const [createStoredCell, disposeStorage] = createLocalStorage();
 export { disposeStorage };
 
 const favoritePrefix = 'presidents:favorite:';
 
 export function favorite(id: PresidentId) {
-  return createStoredValue(favoritePrefix + id, 'false');
+  return createStoredCell(favoritePrefix + id, 'false');
 }
 
 export function favoriteIds() {

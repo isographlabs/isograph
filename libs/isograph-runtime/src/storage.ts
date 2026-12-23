@@ -1,4 +1,4 @@
-import type { Value } from './value';
+import type { Cell } from './cell';
 
 export function createLocalStorage() {
   const listeners = new Map<string, Set<() => void>>();
@@ -15,7 +15,7 @@ export function createLocalStorage() {
     if (event.storageArea === localStorage) notify(event.key);
   }
 
-  function createStoredValue(key: string, initial: string): Value<string> {
+  function createStoredCell(key: string, initial: string): Cell<string> {
     const get = () => localStorage.getItem(key) ?? initial;
     return {
       get,
@@ -42,7 +42,7 @@ export function createLocalStorage() {
 
   window.addEventListener('storage', onStorage);
   return [
-    createStoredValue,
+    createStoredCell,
     () => {
       window.removeEventListener('storage', onStorage);
       listeners.forEach((group) => group.clear());

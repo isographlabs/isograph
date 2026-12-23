@@ -11,13 +11,13 @@ The app calls `createLocalStorage()` once at startup. All pages share one browse
 import { brand, createLocalStorage } from '@isograph/runtime';
 import type { PresidentId } from './__isograph/types';
 
-const [createStoredValue, disposeStorage] = createLocalStorage();
+const [createStoredCell, disposeStorage] = createLocalStorage();
 export { disposeStorage };
 
 const favoritePrefix = 'presidents:favorite:';
 
 export function favorite(id: PresidentId) {
-  return createStoredValue(favoritePrefix + id, 'false');
+  return createStoredCell(favoritePrefix + id, 'false');
 }
 ```
 
@@ -45,7 +45,7 @@ export const zoom = iso(`
   "Reopening the portrait restores its original size."
 `)(({ self }) => {
   log('constructing', `President(${self.name}).zoom`);
-  return createValue<(typeof zoomLevels)[number]>(1);
+  return createCell<(typeof zoomLevels)[number]>(1);
 });
 ```
 
@@ -53,44 +53,44 @@ export const zoom = iso(`
 
 ```tsx
 // from demos/presidents/src/application/components/NameplateControls.tsx
-    const favorite = useValue(data.isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite) === 'true';
 ```
 
 ```tsx
 // from demos/presidents/src/application/components/ZoomablePortrait.tsx
-    const zoom = useValue(data.zoom);
+    const zoom = useCell(data.zoom);
 ```
 
 The Favorite button calls `data.isFavorite.set(favorite ? 'false' : 'true')`. Reset zoom calls `data.zoom.set(1)`. Outside React, `data.zoom.get()` reads the current magnification.
 
 ## How do both components update?
 
-[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. In i2 the [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L237-L308) constructs each field once per record and passes the same value to both readers. Each component subscribes independently. React reads the value again when the field signals a change.
+[Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. In i2 the [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L237-L308) constructs each field once per record and passes the same cell to both readers. Each component subscribes independently. React reads the value again when the cell signals a change.
 
 ```ts
 // from libs/isograph-react/src/index.ts
 import { useSyncExternalStore } from 'react';
-import type { Value } from '@isograph/runtime';
+import type { Cell } from '@isograph/runtime';
 
-export function useValue<T>(value: Value<T>): T {
-  return useSyncExternalStore(value.subscribe, value.get);
+export function useCell<T>(cell: Cell<T>): T {
+  return useSyncExternalStore(cell.subscribe, cell.get);
 }
 ```
 
 <details>
 <summary>How does the runtime keep zoom in memory?</summary>
 
-The field owns the current value and its subscribers. Reopening the gallery creates a new field.
+The field owns the cell, which holds the current value and its subscribers. Reopening the gallery creates a new field.
 
 ```ts
-// from libs/isograph-runtime/src/value.ts
-export type Value<T> = {
+// from libs/isograph-runtime/src/cell.ts
+export type Cell<T> = {
   readonly get: () => T;
   readonly set: (next: T) => void;
   readonly subscribe: (notify: () => void) => () => void;
 };
 
-export function createValue<T>(initial: T): Value<T> {
+export function createCell<T>(initial: T): Cell<T> {
   let current = initial;
   const listeners = new Set<() => void>();
 
@@ -123,7 +123,7 @@ Each notification starts with the current subscribers. A reader can unsubscribe 
 
 ```ts
 // from libs/isograph-runtime/src/storage.ts
-import type { Value } from './value';
+import type { Cell } from './cell';
 
 export function createLocalStorage() {
   const listeners = new Map<string, Set<() => void>>();
@@ -140,7 +140,7 @@ export function createLocalStorage() {
     if (event.storageArea === localStorage) notify(event.key);
   }
 
-  function createStoredValue(key: string, initial: string): Value<string> {
+  function createStoredCell(key: string, initial: string): Cell<string> {
     const get = () => localStorage.getItem(key) ?? initial;
     return {
       get,
@@ -167,7 +167,7 @@ export function createLocalStorage() {
 
   window.addEventListener('storage', onStorage);
   return [
-    createStoredValue,
+    createStoredCell,
     () => {
       window.removeEventListener('storage', onStorage);
       listeners.forEach((group) => group.clear());

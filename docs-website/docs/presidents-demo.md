@@ -40,12 +40,12 @@ The nameplate uses `match termEnd`. Each arm selects only the data it can displa
 
 The Stepper uses `as Some { number }` because it needs only a neighbor’s number. When the neighbor is absent, the button is disabled.
 
-## How components share a value
+## How components share a cell
 
-Each mutable field returns a value that components read with `useValue` from `@isograph/react`. Calling `set` updates every component subscribed to that value.
+Each mutable field returns a cell that components read with `useCell` from `@isograph/react`. Calling `set` updates every component subscribed to that cell.
 
 - [`Portrait`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/Portrait.tsx) and [`NameplateControls`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/NameplateControls.tsx) share `President.isFavorite`. The Favorite button writes `'true'` or `'false'` to local storage. The medal appears on the large portrait and on cards, even after a reload. [`storage.ts`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/storage.ts) creates one listener for changes in other tabs. The app removes it on unmount.
-- [`ZoomablePortrait`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/ZoomablePortrait.tsx) selects `Portrait`, `zoom` and `ZoomControls`. Both components read `President.zoom`. When the controls change the zoom level, the portrait scales and the controls disable the buttons that have reached their limits. The field holds the zoom level in memory, so returning to the gallery creates a fresh value at 1×.
+- [`ZoomablePortrait`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/ZoomablePortrait.tsx) selects `Portrait`, `zoom` and `ZoomControls`. Both components read `President.zoom`. When the controls change the zoom level, the portrait scales and the controls disable the buttons that have reached their limits. The field holds the zoom level in memory, so returning to the gallery creates a new cell at 1×.
 
 ## What to look for in the log
 

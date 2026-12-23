@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { Value } from '@isograph/runtime';
+import type { Cell } from '@isograph/runtime';
 
-export function useValue<T>(value: Value<T>): T {
-  return useSyncExternalStore(value.subscribe, value.get);
+export function useCell<T>(cell: Cell<T>): T {
+  return useSyncExternalStore(cell.subscribe, cell.get);
 }

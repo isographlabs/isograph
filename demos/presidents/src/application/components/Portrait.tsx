@@ -1,4 +1,4 @@
-import { useValue } from '@isograph/react';
+import { useCell } from '@isograph/react';
 import { useState } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -17,7 +17,7 @@ export const Portrait = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self.name}).Portrait`);
   return function PortraitComponent({ width }: { readonly width: number }) {
-    const favorite = useValue(data.isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite) === 'true';
     // A browser paints a WebP that is still arriving from the top down. The
     // portrait stays hidden until the whole image has loaded.
     const [loaded, setLoaded] = useState(false);
