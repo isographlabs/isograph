@@ -1326,7 +1326,7 @@ mod tests {
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-        FileMembership, IncludeFile, IsographDb, SelectableDeclarationDirectiveSet,
+        IsographDb, SelectableDeclarationDirectiveSet,
     };
 
     const CLIENT: ClientId = ClientId(1);
@@ -1339,18 +1339,10 @@ mod tests {
             disposable: DisposableDirectiveParameters {},
         });
 
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
-
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
         for (path, contents) in files {
-            db.insert_disk_file(
-                path.intern().to(),
-                SOURCE_FILE,
-                contents.dereference().to_owned(),
-            );
+            db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
         }
         db
     }
@@ -2508,7 +2500,6 @@ mod tests {
         let user = step(plan.reference(), key("Root", "user"));
         db.insert_disk_file(
             "src/user.ts".intern().to(),
-            SOURCE_FILE,
             "iso(`field User.name`)".to_owned(),
         );
         assert_eq!(

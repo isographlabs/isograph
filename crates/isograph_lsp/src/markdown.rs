@@ -207,9 +207,7 @@ fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = Doc
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{
-        ClientId, FileMembership, IncludeFile, IsoLiteralStartIndex, IsographDb,
-    };
+    use isograph_compiler::{ClientId, IsoLiteralStartIndex, IsographDb};
     use prelude::Postfix;
 
     use super::{DocumentIsoLiteral, LiteralId, document_iso_literal, markdown_iso_literals};
@@ -234,13 +232,7 @@ mod tests {
     fn out_of_range_literal_id_is_none() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = "src/a.ts".intern().to();
-        db.insert_disk_file(
-            path,
-            FileMembership {
-                source_file: IncludeFile::Include,
-            },
-            "iso(`loadable HomeRoute`)".to_owned(),
-        );
+        db.insert_disk_file(path, "iso(`loadable HomeRoute`)".to_owned());
         assert!(document_iso_literal(&db, literal_id(path, 1)).is_none());
     }
 

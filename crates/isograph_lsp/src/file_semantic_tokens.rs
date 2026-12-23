@@ -37,7 +37,7 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{SOURCE_FILE, TestProfile};
+    use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb};
@@ -58,7 +58,7 @@ mod tests {
         path: RelativePathToSourceFile,
         contents: &str,
     ) {
-        db.insert_disk_file(path, SOURCE_FILE, contents.to_owned());
+        db.insert_disk_file(path, contents.to_owned());
     }
 
     const KEYWORD: u32 = crate::semantic_tokens::LspTokenType::Keyword as u32;
@@ -208,7 +208,7 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, "iso(`field Query.x { id }`)");
-        db.set_editor_buffer(client(), path, SOURCE_FILE, "iso(`loadable A`)".to_owned());
+        db.set_editor_buffer(client(), path, "iso(`loadable A`)".to_owned());
         let buffer = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
             .expect("the client has a buffer")
@@ -229,9 +229,6 @@ mod tests {
         db.open_editor_buffer(
             client(),
             path,
-            isograph_compiler::FileMembership {
-                source_file: isograph_compiler::IncludeFile::Skip,
-            },
             isograph_compiler::DocumentLanguage::Markdown,
             contents.to_owned(),
         );
@@ -330,9 +327,6 @@ mod tests {
         db.open_editor_buffer(
             client(),
             path,
-            isograph_compiler::FileMembership {
-                source_file: isograph_compiler::IncludeFile::Skip,
-            },
             isograph_compiler::DocumentLanguage::Markdown,
             "```ts\niso(`field Query.Home { viewer }`)\n```\n".to_owned(),
         );

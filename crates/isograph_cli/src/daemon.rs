@@ -76,14 +76,13 @@ async fn serve<TProfile: CompilationProfile>(
         .parent()
         .expect("a config file path has a parent directory")
         .to_owned();
-    let state = match IsographState::<TProfile>::new(config_directory.reference(), project) {
+    let state = match IsographState::<TProfile>::new(config_directory.reference(), project.config) {
         Ok(state) => state,
         Err(error) => {
             tracing::error!(%error, "could not create the state");
             return;
         }
     };
-    let globs = state.globs.clone();
 
     let port_file = crate::discover::PortFile {
         port: nonzero_port,
@@ -101,7 +100,7 @@ async fn serve<TProfile: CompilationProfile>(
         filesystem,
         watch_tx,
         config_path.reference(),
-        globs.clone(),
+        project.globs.clone(),
     ) {
         Ok(started) => started,
         Err(e) => {
@@ -121,7 +120,7 @@ async fn serve<TProfile: CompilationProfile>(
         config_directory.reference(),
         config_path.reference(),
         boot,
-        globs.reference(),
+        project.globs.reference(),
     );
     if let Some(folder) = state.artifact_folder() {
         let _ = event_tx.send(
@@ -173,7 +172,7 @@ async fn serve<TProfile: CompilationProfile>(
             event_tx,
             config_directory,
             config_path,
-            globs,
+            project.globs,
         ) => {}
     }
     // The session threads keep their connections open until the process

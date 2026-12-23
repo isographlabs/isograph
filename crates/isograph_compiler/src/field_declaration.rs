@@ -926,22 +926,14 @@ mod tests {
     };
     use crate::test_profile::{DEMO, TestProfile, key};
     use crate::validation::SelectableKey;
-    use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
+    use crate::{ClientId, IsographDb};
 
     const CLIENT: ClientId = ClientId(1);
-
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
 
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
         for (path, contents) in files {
-            db.insert_disk_file(
-                path.intern().to(),
-                SOURCE_FILE,
-                contents.dereference().to_owned(),
-            );
+            db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
         }
         db
     }

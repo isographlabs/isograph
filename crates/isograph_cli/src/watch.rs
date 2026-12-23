@@ -506,7 +506,7 @@ mod tests {
                 source_files,
                 output_directory,
             );
-            let globs = state.globs.clone();
+            let globs = crate::discover::Project::for_test(source_files, output_directory).globs;
             let (event_tx, event_rx) = unbounded_channel();
             Self {
                 _dir: dir,

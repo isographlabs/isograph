@@ -1,7 +1,6 @@
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, ConfigFile, FileMembership, HostLanguage,
-    IncludeFile, IsographDb,
+    ArtifactPath, ClientId, CompilationProfile, ConfigFile, HostLanguage, IsographDb,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -18,10 +17,6 @@ const CLIENT: ClientId = ClientId(1);
 
 const HOME_PAGE: &str = "src/HomePage.tsx";
 
-const SOURCE_FILE: FileMembership = FileMembership {
-    source_file: IncludeFile::Include,
-};
-
 const FOUR_KINDS: &str = "
     export const User = iso(`entity User`)<null>();
     export const a = iso(`field Root.a`)(() => null);
@@ -35,11 +30,7 @@ const FOUR_KINDS: &str = "
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
     for (path, contents) in files {
-        db.insert_disk_file(
-            path.intern().to(),
-            SOURCE_FILE,
-            contents.dereference().to_owned(),
-        );
+        db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
     }
     db
 }

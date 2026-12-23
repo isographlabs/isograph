@@ -5,9 +5,7 @@ use globset::{Glob, GlobMatcher};
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 
-use crate::{
-    CompilationProfile, CompilerConfig, FileMembership, HostLanguage, IncludeFile, IsoSourceKind,
-};
+use crate::{CompilationProfile, CompilerConfig, HostLanguage, IncludeFile, IsoSourceKind};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("invalid source_files glob {glob}: {source}")]
@@ -65,12 +63,6 @@ impl ProjectGlobs {
         match IsoSourceKind::of_path(relative) {
             IsoSourceKind::Standalone => IncludeFile::Include,
             IsoSourceKind::Embedded => TProfile::HostLanguage::should_include_source_file(relative),
-        }
-    }
-
-    pub fn membership<TProfile: CompilationProfile>(&self, relative: &Path) -> FileMembership {
-        FileMembership {
-            source_file: self.should_include_source_file::<TProfile>(relative),
         }
     }
 }

@@ -49,11 +49,11 @@ enum Filesystem {
 fn handle(state: &mut IsographState, event: IsographEvent) -> Vec<IsographEffect>
 ```
 
-`IsographState` is the process wrapper (`db: IsographDb`, live sessions, `globs` (the config's `source_files` globs), `diagnostics_debounce`, `compile_debounce`, `client_ids`, `compiler_client`). The guard is not a pico source. `IsographDb` is the pico database. The test harness calls `handle`. It does not start a daemon, open a socket, or write a file. A test constructs a `DiskChanged` or an `LspNotification`, runs `handle`, and asserts the effects and the `DiskFile` sources. The binary's event loop calls the same `handle` with the same types.
+`IsographState` is the process wrapper (`db: IsographDb`, live sessions, `diagnostics_debounce`, `compile_debounce`, `client_ids`, `compiler_client`). The guard is not a pico source. `IsographDb` is the pico database. The test harness calls `handle`. It does not start a daemon, open a socket, or write a file. A test constructs a `DiskChanged` or an `LspNotification`, runs `handle`, and asserts the effects and the `DiskFile` sources. The binary's event loop calls the same `handle` with the same types.
 
 `IsographEvent` is `Lsp(LspEvent)` | `Internal(InternalEvent)` | `ClientConnection(ClientConnectionEvent)` | `Timer(TimerFired<TimerPayload>)`. `LspEvent` is `Request` / `Notification` / `Response`. `handle` of `Lsp` matches those and runs isograph request/notification dispatch. A request leftover is `method_not_found`: one immediate `SendLspResponseEffect`. HelloWorld returns `LogHelloWorld`. An accepted `didOpen`, `didChange`, or `didClose`, and a `DiskChanged` whose path is applied, arm the diagnostics debounce, and `handle` of that `TimerFired` returns `PublishDiagnosticsEffect`s. That is the plumbing the previous sentence named: a handler returns a timer plus an event. A notification leftover is no effects. A notification that matches returns `Vec<IsographEffect>` and not `SendLspResponseEffect`. Bad `isograph/event` params are leftover (empty effects). An LSP request and an LSP response carry the `ClientId` of their connection. `handle` drops a response from a client not in `LiveSessions`; a response from a live client is no effects. `handle` of `Internal` is `HelloWorld` / `Quit` / `DiskChanged`. `ClientConnectionEvent::Started` carries the session and a channel; `handle` mints the `ClientId` from `IsographState.client_ids`, stores the session under it, and returns `AssignClientId`. The session forwards nothing until it receives the id. An applied `DiskChanged` arms the compile debounce. `handle` of that `TimerFired` computes every source file's errors as `compiler_client` reads them. After computing errors, the compile fire generates every artifact when the config names an `output_directory`, and returns `WriteArtifacts` with the files whose text differs from `artifact_files`. `handle` of `Timer` uses `trigger_if_matching`. `handle` does not sleep. `handle` does not touch the socket. The effect loop writes the `Response`.
 
-Scope of disk files is the watcher's job. The watcher posts a path that is a source file (it matches `source_files` and `TProfile::HostLanguage::should_include_source_file` includes it). `handle` stores every `File` `Present` as a `DiskFile`. `handle` classifies every `Present` path and every opened buffer with `ProjectGlobs::membership` and lists it in `source_path_map` when it is a source file; diagnostics go to the editor buffers listed in `source_path_map`. `handle` does not know about gitignore. `isograph send` may inject any path, and `handle` classifies it the same way.
+Scope of disk files is the watcher's job. The watcher posts a path that is a source file (it matches `source_files` and `TProfile::HostLanguage::should_include_source_file` includes it). `handle` stores every `File` `Present` as a `DiskFile`. The memo `source_file_paths` lists the paths that match the globs of the config; diagnostics go to the editor buffers of the paths in that list. `handle` does not know about gitignore. `isograph send` may inject any path, and the memo lists it by the same rule.
 
 ## Outer
 
@@ -181,18 +181,10 @@ struct IsographDb<TProfile: CompilationProfile> {
     disk_file_map: DiskFileMap,
     #[tracked]
     editor_buffer_map: EditorBufferMap,
-    #[tracked]
-    source_path_map: SourcePathMap,
     phantom_data: PhantomData<TProfile>,
 }
 
 struct DiskFileMap(pub HashMap<PathBuf, SourceId<DiskFile>>);
-
-/// Every source file path on disk, and every editor buffer of a source file path.
-struct SourcePathMap {
-    disk: BTreeSet<RelativePathToSourceFile>,
-    editor_buffers: BTreeSet<EditorBufferKey>,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Source)]
 struct DiskFile {
@@ -216,7 +208,7 @@ struct EditorBuffer {
 }
 ```
 
-A path may have a `DiskFile`, one `EditorBuffer` per client that has it open, both, or neither. The tracked maps are which paths currently have a `DiskFile` and which `(client, path)` pairs have an `EditorBuffer`. `source_path_map` is which disk paths and which `(client, path)` buffers are source files; their text is read through `file_contents` like any other path. `handle` is the only writer of `DiskFile` and `EditorBuffer`.
+A path may have a `DiskFile`, one `EditorBuffer` per client that has it open, both, or neither. The tracked maps are which paths currently have a `DiskFile` and which `(client, path)` pairs have an `EditorBuffer`. The memo `source_file_paths` lists the source files among them for one client; their text is read through `file_contents` like any other path. `handle` is the only writer of `DiskFile` and `EditorBuffer`.
 
 The compiler reads through `file_contents` as its own client, `compiler_client`, which `IsographState::new` mints first. No `LiveSession` and no `EditorBuffer` has it, so it reads disk. Artifact generation is the `WriteArtifacts` effect `handle` returns after compile.
 

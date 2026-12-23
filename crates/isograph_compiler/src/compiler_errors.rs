@@ -104,7 +104,7 @@ mod tests {
     use span::Span;
 
     use super::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
-    use crate::test_profile::{CLIENT, SOURCE_FILE, TestProfile};
+    use crate::test_profile::{CLIENT, TestProfile};
     use crate::{
         FileDiagnostic, FileSpan, IsographDb, iso_literal_parse_errors_in_file,
         iso_literal_validation_errors_in_file,
@@ -129,14 +129,14 @@ mod tests {
     #[test]
     fn a_file_with_no_literals_has_no_errors() {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(path(), SOURCE_FILE, "export const a = 1;\n".to_owned());
+        db.insert_disk_file(path(), "export const a = 1;\n".to_owned());
         assert_eq!(errors(db.reference()), Vec::new().wrap_some());
     }
 
     #[test]
     fn parse_errors_are_compiler_errors_with_the_same_spans() {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(path(), SOURCE_FILE, "iso(`loadable`)".to_owned());
+        db.insert_disk_file(path(), "iso(`loadable`)".to_owned());
         let parse_errors = iso_literal_parse_errors_in_file(db.reference(), CLIENT, path())
             .clone()
             .expect("the file has text");
@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn a_whitespace_only_literal_is_the_empty_literal_error() {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(path(), SOURCE_FILE, "iso(` `)".to_owned());
+        db.insert_disk_file(path(), "iso(` `)".to_owned());
         let errors = errors(db.reference()).expect("the file has text");
         assert_eq!(
             errors
@@ -168,11 +168,7 @@ mod tests {
     #[test]
     fn validation_errors_are_compiler_errors_with_the_same_spans() {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(
-            path(),
-            SOURCE_FILE,
-            "iso(`field Root.x { nope }`)".to_owned(),
-        );
+        db.insert_disk_file(path(), "iso(`field Root.x { nope }`)".to_owned());
         let validation_errors =
             iso_literal_validation_errors_in_file(db.reference(), CLIENT, path())
                 .clone()
@@ -212,7 +208,7 @@ mod tests {
                  iso(`field Root.B {{ option {{ reader }} }}`) iso(`loadable B`)"
             );
             let mut db = IsographDb::<TestProfile>::default();
-            db.insert_disk_file(path(), SOURCE_FILE, source.clone());
+            db.insert_disk_file(path(), source.clone());
             let errors = errors(db.reference()).expect("the file has text");
             let start = source
                 .find(selection_set)
@@ -235,7 +231,7 @@ mod tests {
     fn messages_of_page(page: &str) -> Vec<String> {
         let mut db = IsographDb::<TestProfile>::default();
         let source = format!("iso(`field String.first`) iso(`field String.page {{ {page} }}`)");
-        db.insert_disk_file(path(), SOURCE_FILE, source);
+        db.insert_disk_file(path(), source);
         errors(db.reference())
             .expect("the file has text")
             .iter()
@@ -284,11 +280,7 @@ mod tests {
     #[test]
     fn parse_errors_precede_validation_errors() {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(
-            path(),
-            SOURCE_FILE,
-            "iso(`loadable Missing`) iso(` `)".to_owned(),
-        );
+        db.insert_disk_file(path(), "iso(`loadable Missing`) iso(` `)".to_owned());
         let errors = errors(db.reference()).expect("the file has text");
         assert!(matches!(
             errors
@@ -305,7 +297,6 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             path(),
-            SOURCE_FILE,
             "iso(`field Root.x { y }`) iso(`field Root.y`)".to_owned(),
         );
         assert_eq!(errors(db.reference()), Vec::new().wrap_some());

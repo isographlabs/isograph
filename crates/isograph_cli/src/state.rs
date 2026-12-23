@@ -9,12 +9,11 @@ use common_lang_types::{
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DiskFile, ProjectGlobs, compiler_config,
+    ArtifactPath, ClientId, CompilationProfile, ConfigFile, DiskFile, compiler_config,
 };
 use pico::Database;
 use prelude::Postfix;
 
-use crate::discover::Project;
 use crate::effect::{IsographEffect, no_effects};
 use crate::event::{
     ClientConnectionEvent, DiskChanged, DiskScanEvent, InternalEvent, IsographEvent, LiveSessions,
@@ -53,7 +52,6 @@ pub(crate) struct ConfigDirectoryNotUtf8;
 pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
-    pub(crate) globs: ProjectGlobs,
     pub(crate) diagnostics_debounce: Option<freddie_timer::TimerGuard>,
     pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
     client_ids: ClientIdSource,
@@ -64,7 +62,10 @@ pub struct IsographState<TProfile: CompilationProfile> {
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
-    pub(crate) fn new(directory: &Path, project: Project) -> Result<Self, ConfigDirectoryNotUtf8> {
+    pub(crate) fn new(
+        directory: &Path,
+        config: ConfigFile,
+    ) -> Result<Self, ConfigDirectoryNotUtf8> {
         let cwd = directory
             .to_str()
             .ok_or(ConfigDirectoryNotUtf8)?
@@ -72,13 +73,12 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             .to::<CurrentWorkingDirectory>();
         let mut db = IsographDb::default();
         db.set(cwd);
-        db.set(project.config);
+        db.set(config);
         let mut client_ids = ClientIdSource::default();
         let compiler_client = client_ids.mint();
         Self {
             db,
             live_sessions: LiveSessions::default(),
-            globs: project.globs,
             diagnostics_debounce: None,
             compile_debounce: None,
             client_ids,
@@ -94,8 +94,8 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         source_files: &[&str],
         output_directory: Option<&Path>,
     ) -> Self {
-        Self::new(directory, Project::for_test(source_files, output_directory))
-            .expect("the fixture's directory is UTF-8")
+        let project = crate::discover::Project::for_test(source_files, output_directory);
+        Self::new(directory, project.config).expect("the fixture's directory is UTF-8")
     }
 
     pub(crate) fn artifact_folder(&self) -> Option<ArtifactFolder> {
@@ -452,8 +452,7 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
         db.remove_disk_file(path);
     }
     for (path, contents) in writes {
-        let membership = state.globs.membership::<TProfile>(path.as_ref());
-        db.insert_disk_file(path, membership, contents);
+        db.insert_disk_file(path, contents);
     }
     schedule_diagnostics_and_compile(state).wrap_ok()
 }
@@ -471,7 +470,7 @@ fn handle_disk_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: DiskChanged,
 ) -> Vec<IsographEffect> {
-    apply_disk_changed(&mut state.db, state.globs.reference(), change).map_or_else(
+    apply_disk_changed(&mut state.db, change).map_or_else(
         |error| {
             tracing::warn!(%error, "DiskChanged path");
             no_effects()
@@ -482,18 +481,13 @@ fn handle_disk_changed<TProfile: CompilationProfile>(
 
 fn apply_disk_changed<TProfile: CompilationProfile>(
     db: &mut IsographDb<TProfile>,
-    globs: &ProjectGlobs,
     change: DiskChanged,
 ) -> Result<(), DiskChangedPathError> {
     match change {
         DiskChanged::File(change) => {
             let path = relative_path_to_source_file(db, &change.path)?;
             match change.presence {
-                Presence::Present(contents) => db.insert_disk_file(
-                    path,
-                    globs.membership::<TProfile>(Path::new(path.lookup())),
-                    contents,
-                ),
+                Presence::Present(contents) => db.insert_disk_file(path, contents),
                 Presence::Absent => db.remove_disk_file(path),
             }
         }
@@ -533,10 +527,6 @@ mod tests {
     use pico::Database;
     use std::collections::{HashMap, HashSet};
 
-    const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
-        source_file: isograph_compiler::IncludeFile::Include,
-    };
-
     fn interned(s: &str) -> common_lang_types::RelativePathToSourceFile {
         s.intern().to()
     }
@@ -568,8 +558,8 @@ mod tests {
         use std::os::unix::ffi::OsStrExt;
 
         let directory = Path::new(OsStr::from_bytes(b"/tmp/\xFF"));
-        let project = crate::discover::Project::for_test(&[], None);
-        assert!(IsographState::<TestProfile>::new(directory, project).is_err());
+        let config = isograph_compiler::ConfigFile::Json(String::new());
+        assert!(IsographState::<TestProfile>::new(directory, config).is_err());
     }
 
     #[test]
@@ -1285,7 +1275,7 @@ mod tests {
         let mut state = with_config();
         state
             .db
-            .insert_disk_file(interned("src/x.ts"), SOURCE_FILE, "disk".to_owned());
+            .insert_disk_file(interned("src/x.ts"), "disk".to_owned());
         state
     }
 
@@ -1463,11 +1453,7 @@ mod tests {
     }
 
     fn source_disk_paths(state: &IsographState<TestProfile>) -> Vec<&'static str> {
-        state
-            .db
-            .get_source_path_map()
-            .untracked()
-            .disk
+        isograph_compiler::source_file_paths(state.db.reference(), state.compiler_client)
             .iter()
             .map(|path| path.lookup())
             .collect()
@@ -3598,7 +3584,7 @@ mod tests {
             if let Some(disk) = disk {
                 state
                     .db
-                    .insert_disk_file(interned("src/x.ts"), SOURCE_FILE, disk.to_owned());
+                    .insert_disk_file(interned("src/x.ts"), disk.to_owned());
             }
             let (client_1, rx) = diagnostics_client(&mut state);
             let armed = handle(&mut state, did_open(client_1, X_URI, EMPTY_LITERAL));

@@ -351,7 +351,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::completion_at_lsp_position;
-    use crate::test_profile::{SOURCE_FILE, TestProfile};
+    use crate::test_profile::TestProfile;
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet \"Who owns it.\"`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 
@@ -369,8 +369,8 @@ mod tests {
     fn items_at(marked: &str) -> Option<Vec<lsp_types::CompletionItem>> {
         let caret = marked.find('|').expect("the fixture marks the caret");
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(path("src/Pet.ts"), SOURCE_FILE, PET.to_owned());
-        db.insert_disk_file(path("src/x.ts"), SOURCE_FILE, marked.replacen('|', "", 1));
+        db.insert_disk_file(path("src/Pet.ts"), PET.to_owned());
+        db.insert_disk_file(path("src/x.ts"), marked.replacen('|', "", 1));
         completion_at_lsp_position(
             &db,
             client(),
@@ -582,11 +582,10 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             path("src/Pet.ts"),
-            SOURCE_FILE,
             "iso(`entity Pet`) iso(`field Pet.a to Pet \"Once.\"`) iso(`field Pet.b to Pet \"First.\"`) iso(`field Pet.b \"Second.\"`)".to_owned(),
         );
         let marked = "iso(`field Pet.card { | }`)";
-        db.insert_disk_file(path("src/x.ts"), SOURCE_FILE, marked.replacen('|', "", 1));
+        db.insert_disk_file(path("src/x.ts"), marked.replacen('|', "", 1));
         let caret = marked.find('|').expect("the fixture marks the caret") as u32;
         let items =
             completion_at_lsp_position(&db, client(), path("src/x.ts"), Position::new(0, caret))

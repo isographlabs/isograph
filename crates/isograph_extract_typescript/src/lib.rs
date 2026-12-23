@@ -613,10 +613,6 @@ mod memo_tests {
         TypeScriptLiteralContext,
     };
 
-    const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
-        source_file: isograph_compiler::IncludeFile::Include,
-    };
-
     struct TestProfile;
 
     impl CompilationProfile for TestProfile {
@@ -643,7 +639,7 @@ mod memo_tests {
         path: RelativePathToSourceFile,
         contents: &str,
     ) {
-        db.insert_disk_file(path, SOURCE_FILE, contents.to_owned());
+        db.insert_disk_file(path, contents.to_owned());
     }
 
     fn interned_export(name: &str) -> common_lang_types::ConstExportName {
@@ -1479,7 +1475,7 @@ iso(`loadable HomeRoute`)";
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
-        db.set_editor_buffer(ClientId(1), path, SOURCE_FILE, "iso(`loadable`)".to_owned());
+        db.set_editor_buffer(ClientId(1), path, "iso(`loadable`)".to_owned());
         assert!(
             !iso_literal_parse_errors_in_file(&db, ClientId(1), path)
                 .as_ref()

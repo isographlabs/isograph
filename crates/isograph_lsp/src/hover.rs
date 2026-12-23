@@ -477,7 +477,7 @@ pub(crate) fn iso_literal_at_file_offset<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{SOURCE_FILE, TestProfile};
+    use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb, LiteralSpan};
@@ -500,7 +500,7 @@ mod tests {
     fn db_with(contents: &str) -> (IsographDb<TestProfile>, RelativePathToSourceFile) {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        db.insert_disk_file(path, SOURCE_FILE, contents.to_owned());
+        db.insert_disk_file(path, contents.to_owned());
         (db, path)
     }
 
@@ -644,7 +644,7 @@ mod tests {
         let (mut db, path) = db_with(contents);
         let character = column_of(contents, "loadable");
         let before = literal_at(&db, path, at(0, character));
-        db.insert_disk_file(path, SOURCE_FILE, "const x = 1;\n".to_owned() + contents);
+        db.insert_disk_file(path, "const x = 1;\n".to_owned() + contents);
         assert_eq!(literal_at(&db, path, at(1, character)), before);
         assert_eq!(literal_at(&db, path, at(0, character)), None);
     }
@@ -656,7 +656,6 @@ mod tests {
         assert_eq!(before, (index(path, 0), Span::new(0, 1)).wrap_some());
         db.insert_disk_file(
             path,
-            SOURCE_FILE,
             "const x = 1; const y = 2;\niso(`loadable HomeRoute`)".to_owned(),
         );
         assert_eq!(literal_at(&db, path, at(1, 5)), before);
@@ -669,9 +668,6 @@ mod tests {
         db.open_editor_buffer(
             client(),
             path,
-            isograph_compiler::FileMembership {
-                source_file: isograph_compiler::IncludeFile::Skip,
-            },
             isograph_compiler::DocumentLanguage::Markdown,
             "Prose iso(`loadable B`)\n\n```ts\niso(`loadable A`)\n```\n\nMore iso(`loadable C`)\n"
                 .to_owned(),
@@ -686,12 +682,7 @@ mod tests {
     #[test]
     fn a_buffer_names_its_literal_for_its_client_and_disk_for_another() {
         let (mut db, path) = db_with("iso(`loadable Disk`)");
-        db.set_editor_buffer(
-            client(),
-            path,
-            SOURCE_FILE,
-            "iso(`loadable Buffer`)".to_owned(),
-        );
+        db.set_editor_buffer(client(), path, "iso(`loadable Buffer`)".to_owned());
         let position = at(0, "iso(`".len() as u32);
         let text_for = |client: ClientId| {
             let (literal_id, _) = iso_literal_at_lsp_position(&db, client, path, position)

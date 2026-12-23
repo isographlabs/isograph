@@ -117,7 +117,7 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{SOURCE_FILE, TestProfile};
+    use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb, iso_literal_parse_errors_in_file};
@@ -136,7 +136,7 @@ mod tests {
     fn diagnostics_of(contents: &str) -> Vec<super::FileDiagnostic> {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        db.insert_disk_file(path, SOURCE_FILE, contents.to_owned());
+        db.insert_disk_file(path, contents.to_owned());
         lsp_diagnostics_for_file(&db, client(), path)
             .clone()
             .expect("the test interned this path")
@@ -156,12 +156,10 @@ mod tests {
         let page = intern_path("src/b.ts");
         db.insert_disk_file(
             schema,
-            SOURCE_FILE,
             "export const User = iso(`entity User`) export const user = iso(`field Root.user(id: String) to User`)(() => null) iso(`loadable Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
-            SOURCE_FILE,
             "export const Page = iso(`field Root.Page {\n  user(missing)\n}`)(() => null)"
                 .to_owned(),
         );
@@ -197,7 +195,7 @@ mod tests {
     fn each_diagnostic_is_an_error_from_isograph_with_the_parse_error_message() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        db.insert_disk_file(path, SOURCE_FILE, "iso(`loadable`)".to_owned());
+        db.insert_disk_file(path, "iso(`loadable`)".to_owned());
         let errors = iso_literal_parse_errors_in_file(&db, client(), path)
             .clone()
             .expect("the test interned this path");

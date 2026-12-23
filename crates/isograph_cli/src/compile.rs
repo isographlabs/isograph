@@ -294,10 +294,6 @@ mod tests {
     const UNDEFINED_FIELD: &str = "export const x = iso(`field Root.x { nope }`)(() => null)";
     const UNDECLARED_VARIABLE: &str = "export const id = iso(`field Root.id(id: String)`)(() => null) export const Page = iso(`field Root.Page { id(missing) }`)(() => null) iso(`loadable Page`)";
 
-    const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
-        source_file: isograph_compiler::IncludeFile::Include,
-    };
-
     fn state_with(source_files: &[&str]) -> IsographState<TestProfile> {
         IsographState::for_test(Path::new("/tmp/proj"), source_files, None)
     }
@@ -386,7 +382,7 @@ mod tests {
         let client = started(&mut state);
         state
             .db
-            .set_editor_buffer(client, path("src/a.ts"), SOURCE_FILE, BROKEN.to_owned());
+            .set_editor_buffer(client, path("src/a.ts"), BROKEN.to_owned());
         assert_eq!(errors(state.reference()), vec![]);
     }
 
@@ -397,7 +393,7 @@ mod tests {
         let client = started(&mut state);
         state
             .db
-            .set_editor_buffer(client, path("src/a.ts"), SOURCE_FILE, CLEAN.to_owned());
+            .set_editor_buffer(client, path("src/a.ts"), CLEAN.to_owned());
         let initial = watch_errors(&mut state, client, serde_json::Value::Null)
             .expect("the watch request has unit parameters and a config directory");
         let disk = errors(state.reference());
@@ -650,7 +646,7 @@ mod tests {
             .remove_singleton::<common_lang_types::CurrentWorkingDirectory>();
         state
             .db
-            .insert_disk_file(path("src/a.ts"), SOURCE_FILE, BROKEN.to_owned());
+            .insert_disk_file(path("src/a.ts"), BROKEN.to_owned());
         assert_eq!(
             project_errors(state.compile_input().reference()),
             ProjectErrorsError::MissingWorkingDirectory(crate::adapter::MissingWorkingDirectory)

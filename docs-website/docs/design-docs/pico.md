@@ -27,8 +27,6 @@ struct IsographDb<TProfile: CompilationProfile> {
     disk_file_map: DiskFileMap,
     #[tracked]
     editor_buffer_map: EditorBufferMap,
-    #[tracked]
-    source_path_map: SourcePathMap,
     phantom_data: PhantomData<TProfile>,
 }
 ```
@@ -409,7 +407,7 @@ pub fn file_contents<TProfile: CompilationProfile>(
 ) -> Option<String>
 ```
 
-Nothing else reads `DiskFile.contents` or `EditorBuffer.contents`. `file_contents` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map`, `editor_buffer_map`, and `source_path_map` are the writers (`insert_disk_file`, `remove_disk_file`, `remove_disk_files_from_path`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`editor_buffer_paths_of_client`). `source_path_map` holds paths and `EditorBufferKey`s, not `SourceId`s: a reader of a listed file's text calls `file_contents` for each listed path. `insert_disk_file` and `set_editor_buffer` take the path's `FileMembership` (whether the path is a source file), which `handle` computes from the config's globs. The writers touch `source_path_map` only when membership changes, because `MutView::tracked` bumps the counter on every call. A function that lists paths and needs each file's text calls `file_contents` for each path.
+Nothing else reads `DiskFile.contents` or `EditorBuffer.contents`. `file_contents` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map` and `editor_buffer_map` are the writers (`insert_disk_file`, `remove_disk_file`, `remove_disk_files_from_path`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`source_file_paths`, `editor_buffer_paths_of_client`). The memo `source_file_paths` reads the globs of the config once and keeps the paths that match. It does not call a memo for each path, because Pico would check each of those after every edit. When the config is invalid, every path with a `DiskFile` is a source file and any other path is not. The writers touch a map only when a path is added or removed, because `MutView::tracked` bumps the counter on every call. A new text of a file that is already in the map does not run `source_file_paths` again. A function that lists paths and needs each file's text calls `file_contents` for each path.
 
 ### The client is an input
 

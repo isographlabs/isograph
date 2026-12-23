@@ -47,20 +47,15 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{
-        ClientId, DefinitionLocation, FileMembership, FileSpan, IncludeFile, IsographDb,
-    };
+    use isograph_compiler::{ClientId, ConfigFile, DefinitionLocation, FileSpan, IsographDb};
     use lsp_types::Position;
+    use pico::Database;
     use prelude::Postfix;
     use span::Span;
 
     use super::definition_at_lsp_position;
-    use crate::test_profile::{SOURCE_FILE, TestProfile, db_with};
+    use crate::test_profile::{TestProfile, db_with};
     use crate::{ReferencesUnderCursor, hover_for_position, references_at_lsp_position};
-
-    const NEITHER_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Skip,
-    };
 
     const PET: &str = "iso(`entity Pet`)";
     const FULL_NAME: &str = "iso(`field Pet.fullName { id }`)";
@@ -342,7 +337,10 @@ mod tests {
         let usage = "iso(`loadable name`)";
         let field = "iso(`field Root.name`)";
         let mut db = db_with(&[("src/use.ts", usage)]);
-        db.set_editor_buffer(client(), path("src/name.ts"), SOURCE_FILE, field.to_owned());
+        db.set(ConfigFile::Json(
+            r#"{"source_files":["src/**"]}"#.to_owned(),
+        ));
+        db.set_editor_buffer(client(), path("src/name.ts"), field.to_owned());
         let at = position_of(usage, "name");
         assert_eq!(
             definition(db.reference(), "src/use.ts", at),
@@ -358,13 +356,11 @@ mod tests {
     fn a_file_that_is_not_a_source_file_contributes_nothing() {
         let usage = "iso(`field Pet.name`)";
         let mut db = db_with(&[("src/use.ts", usage)]);
-        db.insert_disk_file(path("other/Pet.ts"), NEITHER_FILE, PET.to_owned());
-        db.set_editor_buffer(
-            client(),
-            path("other/Open.ts"),
-            NEITHER_FILE,
-            PET.to_owned(),
-        );
+        db.set(ConfigFile::Json(
+            r#"{"source_files":["src/**"]}"#.to_owned(),
+        ));
+        db.insert_disk_file(path("other/Pet.ts"), PET.to_owned());
+        db.set_editor_buffer(client(), path("other/Open.ts"), PET.to_owned());
         assert!(definition(db.reference(), "src/use.ts", position_of(usage, "Pet")).is_empty());
     }
 

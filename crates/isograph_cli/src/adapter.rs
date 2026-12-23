@@ -8,7 +8,6 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage, IsoSourceKind, IsographDb,
-    ProjectGlobs,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
@@ -279,7 +278,7 @@ pub(crate) fn on_did_open<TProfile: CompilationProfile>(
     client: ClientId,
     params: lsp_types::DidOpenTextDocumentParams,
 ) -> Vec<IsographEffect> {
-    did_open(&mut state.db, state.globs.reference(), client, params).map_or_else(
+    did_open(&mut state.db, client, params).map_or_else(
         |error| {
             warn!(%error, "didOpen");
             no_effects()
@@ -293,7 +292,7 @@ pub(crate) fn on_did_change<TProfile: CompilationProfile>(
     client: ClientId,
     params: lsp_types::DidChangeTextDocumentParams,
 ) -> Vec<IsographEffect> {
-    did_change(&mut state.db, state.globs.reference(), client, params).map_or_else(
+    did_change(&mut state.db, client, params).map_or_else(
         |error| {
             warn!(%error, "didChange");
             no_effects()
@@ -318,7 +317,6 @@ pub(crate) fn on_did_close<TProfile: CompilationProfile>(
 
 fn did_open<TProfile: CompilationProfile>(
     db: &mut IsographDb<TProfile>,
-    globs: &ProjectGlobs,
     client: ClientId,
     params: lsp_types::DidOpenTextDocumentParams,
 ) -> Result<(), UriPathError> {
@@ -327,19 +325,12 @@ fn did_open<TProfile: CompilationProfile>(
         "markdown" => DocumentLanguage::Markdown,
         _ => DocumentLanguage::HostLanguage,
     };
-    db.open_editor_buffer(
-        client,
-        path,
-        globs.membership::<TProfile>(Path::new(path.lookup())),
-        language,
-        params.text_document.text,
-    );
+    db.open_editor_buffer(client, path, language, params.text_document.text);
     ().wrap_ok()
 }
 
 fn did_change<TProfile: CompilationProfile>(
     db: &mut IsographDb<TProfile>,
-    globs: &ProjectGlobs,
     client: ClientId,
     params: lsp_types::DidChangeTextDocumentParams,
 ) -> Result<(), DidChangeError> {
@@ -350,12 +341,7 @@ fn did_change<TProfile: CompilationProfile>(
         return DidChangeError::RangedChange.wrap_err();
     }
     let path = relative_from_uri(db, params.text_document.uri.reference())?;
-    db.set_editor_buffer(
-        client,
-        path,
-        globs.membership::<TProfile>(Path::new(path.lookup())),
-        change.text,
-    );
+    db.set_editor_buffer(client, path, change.text);
     ().wrap_ok()
 }
 
@@ -516,7 +502,7 @@ pub(crate) mod tests {
     use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{ClientId, FileMembership, IncludeFile, IsographDb};
+    use isograph_compiler::{ClientId, IsographDb};
     use prelude::Postfix;
 
     use super::{
@@ -525,15 +511,11 @@ pub(crate) mod tests {
     };
     use pico::Database;
 
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
-
     const PRETTY: &str = "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) {\n    id\n  }\n`);\n";
 
     fn db_with(contents: String) -> IsographDb<TestProfile> {
         let mut db = config_db();
-        db.insert_disk_file("src/Pet.ts".intern().to(), SOURCE_FILE, contents);
+        db.insert_disk_file("src/Pet.ts".intern().to(), contents);
         db
     }
 
@@ -694,7 +676,7 @@ pub(crate) mod tests {
         let mut db = db_with(PRETTY.to_owned());
         (0usize..=4).for_each(|spaces| {
             let buffer = source_with_blank_spaces(spaces);
-            db.set_editor_buffer(client(), path(), SOURCE_FILE, buffer.clone());
+            db.set_editor_buffer(client(), path(), buffer.clone());
             let edits = format_iso_literals(&db, client(), path())
                 .expect("the test stores text for the file");
             assert_eq!(apply_text_edits(&buffer, &edits), PRETTY, "spaces={spaces}");
@@ -709,7 +691,7 @@ pub(crate) mod tests {
     /// Formats `buffer` as client 1's editor buffer, checks the edits, and
     /// returns the edited text.
     fn formatted_buffer(db: &mut IsographDb<TestProfile>, buffer: &str) -> String {
-        db.set_editor_buffer(client(), path(), SOURCE_FILE, buffer.to_owned());
+        db.set_editor_buffer(client(), path(), buffer.to_owned());
         let edits =
             format_iso_literals(db, client(), path()).expect("the test stores text for the file");
         assert_edits_replace_disjoint_interiors(buffer, &edits);
@@ -727,7 +709,7 @@ pub(crate) mod tests {
     #[test]
     fn two_literals_where_the_first_grows_are_two_edits_that_format_both() {
         let mut db = db_with(String::new());
-        db.set_editor_buffer(client(), path(), SOURCE_FILE, TWO_LITERALS.to_owned());
+        db.set_editor_buffer(client(), path(), TWO_LITERALS.to_owned());
         let edits =
             format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
         assert_eq!(edits.len(), 2);
@@ -937,7 +919,7 @@ pub(crate) mod tests {
     #[test]
     fn a_definition_maps_to_the_defining_files_uri_and_range() {
         let mut db = config_db();
-        db.insert_disk_file("src/Pet.ts".intern().to(), SOURCE_FILE, PET.to_owned());
+        db.insert_disk_file("src/Pet.ts".intern().to(), PET.to_owned());
         assert_eq!(
             definition_lsp_location(db.reference(), client(), owner_definition()),
             lsp_types::Location {
@@ -954,8 +936,8 @@ pub(crate) mod tests {
     fn a_definition_range_comes_from_the_clients_buffer_of_the_defining_file() {
         let mut db = config_db();
         let path = "src/Pet.ts".intern().to::<RelativePathToSourceFile>();
-        db.insert_disk_file(path, SOURCE_FILE, PET.to_owned());
-        db.set_editor_buffer(client(), path, SOURCE_FILE, format!("\n{PET}"));
+        db.insert_disk_file(path, PET.to_owned());
+        db.set_editor_buffer(client(), path, format!("\n{PET}"));
         let range_for = |client: ClientId| {
             definition_lsp_location(db.reference(), client, owner_definition())
                 .map(|location| location.range)

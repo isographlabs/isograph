@@ -30,8 +30,8 @@ pub use compiler_errors::{
     CompilerError, FileDiagnostic, ProfileCompilerError, QuickFix, compiler_errors_in_file,
 };
 pub use database::{
-    ClientId, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, FileMembership, IsographDb,
-    SourcePathMap, document_language, file_contents, source_file_paths,
+    ClientId, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb,
+    document_language, file_contents, source_file_paths,
 };
 pub use declaration::{
     NameProblem, entity_host_shape, entity_host_validity, entity_name_error, entity_validity,

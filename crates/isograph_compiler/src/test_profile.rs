@@ -9,7 +9,7 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
 use crate::validation::SelectableKey;
-use crate::{ArtifactPath, ClientId, FileMembership, IsographDb};
+use crate::{ArtifactPath, ClientId, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -105,18 +105,10 @@ pub(crate) const DEMO_LOADABLE: &str = "iso(`loadable HomePage`)";
 
 pub(crate) const CLIENT: ClientId = ClientId(1);
 
-pub(crate) const SOURCE_FILE: FileMembership = FileMembership {
-    source_file: IncludeFile::Include,
-};
-
 pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
     for (path, contents) in files {
-        db.insert_disk_file(
-            path.intern().to(),
-            SOURCE_FILE,
-            contents.dereference().to_owned(),
-        );
+        db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
     }
     db
 }
