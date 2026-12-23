@@ -1,4 +1,9 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type {
+  Page,
+  PageInfo,
+  UseConnectionSpecPaginationArgs,
+} from '@isograph/react';
 import { brand, type PromiseWrapper, wrapPromise } from '@isograph/runtime';
 import type {
   Assassination,
@@ -512,6 +517,28 @@ export function fetchPresidents(ids: ReadonlyArray<PresidentId>) {
   return request(`/presidents?${query}`, () => {
     const remaining = new Set(ids);
     return presidents.filter(({ id }) => remaining.delete(id));
+  });
+}
+
+/** A cursor holds the number of terms before the page. */
+export function fetchPage({ first, after }: UseConnectionSpecPaginationArgs) {
+  const query = new URLSearchParams({
+    ...(after == null ? {} : { after }),
+    first: String(first),
+  });
+  return request(`/presidents?${query}`, (): Page<FakePresident, PageInfo> => {
+    // One page in ten fails so that the demo shows Retry.
+    if (Math.random() < 0.1) throw new Error('The page request failed.');
+    const start = after == null ? 0 : Number(after);
+    const edges = presidents.slice(start, start + first);
+    const end = start + edges.length;
+    return {
+      edges,
+      pageInfo: {
+        hasNextPage: end < presidents.length,
+        endCursor: String(end),
+      },
+    };
   });
 }
 

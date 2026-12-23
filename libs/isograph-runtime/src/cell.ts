@@ -4,6 +4,8 @@ export type Cell<T> = {
   readonly subscribe: (notify: () => void) => () => void;
 };
 
+export type ReadonlyCell<T> = Pick<Cell<T>, 'get' | 'subscribe'>;
+
 export function createCell<T>(initial: T): Cell<T> {
   let current = initial;
   const listeners = new Set<() => void>();

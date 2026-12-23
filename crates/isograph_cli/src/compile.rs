@@ -1030,6 +1030,10 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/application/pages/FavoritesPage.tsx"),
             ),
             (
+                "/tmp/proj/src/application/pages/AllTermsPage.tsx",
+                include_str!("../../../demos/presidents/src/application/pages/AllTermsPage.tsx"),
+            ),
+            (
                 "/tmp/proj/src/application/pages/LineagePage.tsx",
                 include_str!("../../../demos/presidents/src/application/pages/LineagePage.tsx"),
             ),

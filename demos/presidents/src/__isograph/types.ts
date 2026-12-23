@@ -50,6 +50,9 @@ export type Option<T> =
   & {
     readonly [nominal]: readonly ['Option', (value: T) => T];
   };
+export type PageSize = number & {
+  readonly [nominal]: readonly ['PageSize'];
+};
 export type President = {
   readonly id: PresidentId;
   readonly name: Name;

@@ -24,15 +24,18 @@ import type { President__portraitUrl__param } from './President/fields/portraitU
 import type { President__zoom__param } from './President/fields/zoom/param_type';
 import type { Resignation__effectiveDate__param } from './Resignation/fields/effectiveDate/param_type';
 import type { Resignation__letterUrl__param } from './Resignation/fields/letterUrl/param_type';
+import type entrypoint_Root__AllTermsPage from './Root/entrypoints/AllTermsPage/entrypoint';
 import type entrypoint_Root__FavoritesPage from './Root/entrypoints/FavoritesPage/entrypoint';
 import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
 import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
 import type entrypoint_Root__MountRushmorePage from './Root/entrypoints/MountRushmorePage/entrypoint';
+import type { Root__AllTermsPage__param } from './Root/fields/AllTermsPage/param_type';
 import type { Root__FavoritesPage__param } from './Root/fields/FavoritesPage/param_type';
 import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
+import type { Root__allTerms__param } from './Root/fields/allTerms/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__term__param } from './Root/fields/term/param_type';
 import type { Root__terms__param } from './Root/fields/terms/param_type';
@@ -59,6 +62,9 @@ type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'entrypoint Root.AllTermsPage', T>,
+): typeof entrypoint_Root__AllTermsPage;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entrypoint Root.FavoritesPage', T>,
 ): typeof entrypoint_Root__FavoritesPage;
@@ -158,6 +164,9 @@ export function iso<T>(
   F extends (input: Resignation__letterUrl__param) => ConstructedField<string>,
 >(field: F) => F;
 export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.AllTermsPage', T>,
+): IdentityWithInput<Root__AllTermsPage__param>;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.FavoritesPage', T>,
 ): IdentityWithInput<Root__FavoritesPage__param>;
 export function iso<T>(
@@ -172,6 +181,11 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.Stepper', T>,
 ): IdentityWithInput<Root__Stepper__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.allTerms', T>,
+): <F extends (input: Root__allTerms__param) => ConstructedField<Term>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.neighbor', T>,
 ): <F extends (input: Root__neighbor__param) => Type0__Term>(field: F) => F;

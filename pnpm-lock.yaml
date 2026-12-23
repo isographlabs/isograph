@@ -167,6 +167,9 @@ importers:
 
   libs/isograph-react:
     dependencies:
+      '@isograph/disposable-types':
+        specifier: workspace:*
+        version: link:../isograph-disposable-types
       '@isograph/runtime':
         specifier: workspace:*
         version: link:../isograph-runtime

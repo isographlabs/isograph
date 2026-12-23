@@ -31,5 +31,5 @@ export {
   type nominal,
   type Unbranded,
 } from './isoTypes';
-export { createCell, type Cell } from './cell';
+export { type Cell, createCell, type ReadonlyCell } from './cell';
 export { createLocalStorage } from './storage';

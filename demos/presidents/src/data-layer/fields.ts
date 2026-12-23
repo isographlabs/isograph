@@ -1,5 +1,9 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
+  paginated,
+  type UseConnectionSpecPaginationArgs,
+} from '@isograph/react';
+import {
   applyDirectly,
   brand,
   createCell,
@@ -20,6 +24,7 @@ import { favorite } from '../storage';
 import {
   type FakePresident,
   fetchDisposable,
+  fetchPage,
   fetchPresidents,
 } from './fakeEndpoint';
 import { promisedRecord, promisedRecords } from './promisedRecord';
@@ -220,6 +225,26 @@ export const terms = iso(`
       cancel();
     },
   ];
+});
+
+export const allTerms = iso(`
+  field Root.allTerms(pageSize: PageSize) to Term
+  "Each request returns the terms after the previous page."
+`)(({ parameters: [pageSize] }) => {
+  log('constructing', `Root.allTerms(${pageSize})`);
+  return paginated(
+    (args: UseConnectionSpecPaginationArgs) => {
+      const [wrapper, cancel] = fetchPage(args);
+      return [
+        mapPromiseWrapper(wrapper, ({ edges, pageInfo }) => ({
+          edges: edges.map(termFromResponse),
+          pageInfo,
+        })),
+        cancel,
+      ];
+    },
+    { first: pageSize, after: null },
+  );
 });
 
 export const term = iso(`
