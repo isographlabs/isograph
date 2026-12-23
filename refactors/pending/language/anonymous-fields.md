@@ -113,19 +113,38 @@ export function iso(
 
 The type is a template literal type with the raw text, so TypeScript decodes its escapes as it decodes those of the call. With TypeScript 5.6.3 I checked that a literal and a longer literal with the same start are told apart in any order of the overloads, that literals with `\u0041`, `` \` `` and `\${` match, and that a call in a CRLF file matches an overload in an LF file.
 
-`MatchesWhitespaceAndString`, which the overloads of `field` use, does not fit. It accepts every literal that starts with a given text, and `loadable foo` is the start of `loadable foo(1)`.
+The overloads of fields and entities keep `MatchesWhitespaceAndString`, which accepts every literal that starts with a given text. The overload of a loadable compares the whole text, so that a literal which has been edited and not compiled yet is an error. By its start, `loadable foo(1)` would get the type of a `loadable foo` from the last compilation. I checked this with TypeScript 5.6.3, a declared `loadable Root.pair` and a call with `loadable Root.pair<Number, String>`: by its start the call has the type of `loadable Root.pair`, and by the whole text it has the error "No overload matches this call".
 
 ## Change 1: the overload of a literal is its text
 
 ```rust
 // from crates/common_lang_types/src/string_key_types.rs, after
-/// The text of a top-level `loadable` literal, with LF line ends.
+// The text of a top-level `loadable` literal, with LF line ends.
 string_key_newtype!(LoadableText);
 ```
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after
-pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
+#[memo]
+pub fn loadable_keys<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> DeclarationKeys<LoadableKey> {
+    DeclarationKeys::of(resolved_loadables(db, client).map(|(_, key)| key))
+}
+
+/// The loadable that each text of a top-level `loadable` literal selects.
+#[memo]
+pub fn loadable_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> DiagnosticResult<BTreeMap<LoadableText, LoadableKey>> {
+    resolved_loadables(db, client)
+        .map(|(text, key)| (loadable_text(text), key?).wrap_ok())
+        .collect()
+}
+
+fn loadable_text(iso_literal_text: &str) -> LoadableText {
     iso_literal_text
         .replace("\r\n", "\n")
         .replace('\r', "\n")
@@ -133,28 +152,14 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
         .to()
 }
 
-/// Each text of a top-level `loadable`, with the first literal that has it.
-#[memo]
-pub fn loadable_literals<TProfile: CompilationProfile>(
+/// The text of each top-level `loadable` literal, and what it selects.
+fn resolved_loadables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeMap<LoadableText, LiteralSite> {
-    let mut literals = BTreeMap::new();
-    source_iso_literal_items(db, client)
-        .filter(|source| matches!(source.item, IsoLiteralItem::Loadable(_)))
-        .for_each(|source| {
-            literals
-                .entry(loadable_text(source.extraction.iso_literal_text.as_str()))
-                .or_insert(LiteralSite {
-                    path: source.path,
-                    span: source.extraction.span(),
-                });
-        });
-    literals
-}
+) -> impl Iterator<Item = (&str, DiagnosticResult<LoadableKey>)>
 ```
 
-`LiteralSite` becomes `pub`, because `typescript_artifacts` reads the keys of this map.
+`resolved_loadables` is the body of today's `loadable_keys`, with the text of the literal added to each result. `iso.ts` reads `loadable_literals`. `generate_artifacts` and `walk_plans` read `loadable_keys`, whose value stays the same when only the whitespace of a literal changes.
 
 ```rust
 // from crates/typescript_artifacts/src/module.rs, after, in enum TypeScriptType
@@ -190,7 +195,7 @@ struct LoadableOverload {
 }
 ```
 
-The overloads of declarations come first, in the order of `overload_order`. The loadables follow, in the order of their texts. A declaration starts with another keyword, so no literal matches both.
+The overloads of declarations come first, in the order of `overload_order`. The loadables follow in the order of their texts. `iso.rs` sorts them, because the order of a `BTreeMap` with an interned key is the order of interning. A declaration starts with another keyword, so no literal matches both.
 
 ## Change 2: the folder of a literal is the hash of its text
 
@@ -587,6 +592,33 @@ fn unused_parameter_errors(
 
 ### The anonymous field and its plan
 
+`loadable_literals` maps each text to its place, because `anonymous_field` resolves the text:
+
+```rust
+// from crates/isograph_compiler/src/schema.rs, after
+/// Each text of a top-level `loadable`, with the first literal that has it.
+#[memo]
+pub fn loadable_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<LoadableText, LiteralSite> {
+    let mut literals = BTreeMap::new();
+    source_iso_literal_items(db, client)
+        .filter(|source| matches!(source.item, IsoLiteralItem::Loadable(_)))
+        .for_each(|source| {
+            literals
+                .entry(loadable_text(source.extraction.iso_literal_text.as_str()))
+                .or_insert(LiteralSite {
+                    path: source.path,
+                    span: source.extraction.span(),
+                });
+        });
+    literals
+}
+```
+
+`LiteralSite` becomes `pub`, because `typescript_artifacts` reads the keys of this map.
+
 ```rust
 // from crates/isograph_compiler/src/anonymous_field.rs, after
 /// A selected field with declared parameters.
@@ -700,7 +732,7 @@ pub fn loadable_execution_plan<TProfile: CompilationProfile>(
 
 `compose_selection` replaces each variable by its position, as it does for a selection in a field. `walk_plans` takes the plan of each key of `loadable_literals` whose `anonymous_field` is `Ok`. The errors of the other literals come from the checks.
 
-`LoadableKey`, `loadable_resolution`, `loadable_keys` and `loadable_arguments` are deleted.
+`LoadableKey`, `loadable_resolution`, `resolved_loadables`, `loadable_keys` and `loadable_arguments` are deleted.
 
 ### The function file
 
@@ -976,7 +1008,7 @@ There are none.
 Each step is one PR. Each builds and passes its tests without the next one. The steps of [implicit-root.md](../../past/language/implicit-root.md) land first.
 
 1. `iso.ts` compares a loadable with its exact text (change 1). It changes types only.
-2. The folder of a loadable is `loadables/<hash>`, and both plugins import that path (change 2). The compiler and the plugins change together, because they compute the same path. Until step 5, `loadable_keys` returns each `LoadableKey` with its text.
+2. The folder of a loadable is `loadables/<hash>`, and both plugins import that path (change 2). The compiler and the plugins change together, because they compute the same path. Until step 5, `generate_artifacts` makes the two files of each entry of `loadable_literals`, whose value is the `LoadableKey`.
 3. `loadable` writes no type. The user writes `loadable GalleryPage`. `LoadableDeclaration` loses `parent_type`, and the compiler uses `root_type` and `SelectionParent::root`. It depends on step 2, after which no plugin reads the type.
 4. Errors name a `SelectionOwner`, and the functions for a parameter list take a list. Behavior-preserving refactor. It depends on nothing.
 5. `loadable` declares parameters and writes every argument (the rest of change 3). The demo changes with it, because the old form is an error. It depends on steps 3 and 4.
