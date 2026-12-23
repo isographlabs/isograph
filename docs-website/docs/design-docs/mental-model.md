@@ -364,7 +364,7 @@ struct Directive {
 }
 ```
 
-A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. An optional quoted description follows the type and appears on hover at the parameter and at the uses of the variable. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes every argument that the selectable defines, in the order of the parameters.
+A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. An optional quoted description follows the type and appears on hover at the parameter, at the uses of the variable and at the name of the field. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes every argument that the selectable defines, in the order of the parameters.
 
 An argument is a value. The first argument of a selection is passed to the first parameter of the selectable, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration or `loadable`. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
 

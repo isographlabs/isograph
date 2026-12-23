@@ -208,7 +208,7 @@ Tests: `a_parameter_can_have_a_description`, `a_described_parameter_breaks_its_l
 
 `field_value_parameters` in `field_declaration.rs` returns `Option<&VariableDeclarationList>` instead of the text of the list, so its last line is `list.item.reference().wrap_some()`. Its only caller, `field_hover_markdown`, calls `canonical_parameters` with the result.
 
-`push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDeclarationList>)` in `hover.rs` walks `items_that_parsed` of the list. For each parameter with a description it appends an empty line, the name in backticks, a colon and the description. `selectable_name_hover` and `field_hover_markdown` call it after the description of the field and before the lines such as "`T` is `Range`". A parameter without a description is only in the header. Test: the fixture hovers on `avatar` in the declaration and in a selection.
+`push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDeclarationList>)` in `hover.rs` walks `items_that_parsed` of the list. For each parameter with a description it appends an empty line, the name in backticks, a colon and the description. `selectable_name_hover` and `field_hover_markdown` call it after the description of the field and before the lines such as "`T` is `Range`". `loadable_hover_markdown` calls it after the first block, which has the keyword and the parameters. A parameter without a description is only in the header. Test: the fixture hovers on `avatar` in the declaration and in a selection, and on the keyword of a `loadable`.
 
 ## Step 5: hover on an argument names its parameter
 

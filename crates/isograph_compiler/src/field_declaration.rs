@@ -126,10 +126,10 @@ pub fn field_value_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Option<String> {
+) -> Option<&VariableDeclarationList> {
     let literal = field_literal(db, client, key)?;
     let list = literal.item.variable_definitions.as_ref()?;
-    isograph_parser::canonical_parameters(list.item.reference())
+    list.item.reference().wrap_some()
 }
 
 #[memo]

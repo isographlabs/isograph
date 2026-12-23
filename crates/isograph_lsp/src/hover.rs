@@ -17,8 +17,8 @@ use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     IsographResolutionNode, LoadableDeclaration, ParsedIsoLiteral, SelectableNameWrapperPath,
     Selection, SelectionItem, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
-    VariableDeclaration, VariantNameWrapperParent, canonical_header, canonical_parameters,
-    canonical_type, items_that_parsed, resolve_offset,
+    VariableDeclaration, VariableDeclarationList, VariantNameWrapperParent, canonical_header,
+    canonical_parameters, canonical_type, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -213,9 +213,12 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
     let parameters = loadable
         .variable_definitions
         .as_ref()
-        .and_then(|list| canonical_parameters(list.item.reference()))
+        .map(|list| list.item.reference());
+    let arguments = parameters
+        .and_then(canonical_parameters)
         .unwrap_or_default();
-    let header = format!("```iso\nloadable{parameters}\n```");
+    let mut header = format!("```iso\nloadable{arguments}\n```");
+    push_parameter_descriptions(&mut header, parameters);
     if let DocumentLanguage::Markdown = document_language(db, client, path) {
         return header.wrap_some();
     }
@@ -268,10 +271,11 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
     let field = name.parent.inner;
     let target = target_detail_of_declaration(db, client, field, parsed.errors.as_slice());
     let description = field.description.map(|description| description.item.0);
-    let arguments = field
+    let parameters = field
         .variable_definitions
         .as_ref()
-        .and_then(|list| canonical_parameters(list.item.reference()));
+        .map(|list| list.item.reference());
+    let arguments = parameters.and_then(canonical_parameters);
     if field.parent_type.item.arguments.is_some()
         || field.parent_type_parameters.is_some()
         || field.type_parameters.is_some()
@@ -283,14 +287,15 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
             .flatten()
             .flat_map(|list| items_that_parsed(list.item.0.reference()))
             .map(|parameter| parameter.item.0);
-        return generic_field_hover_markdown(
+        let mut text = generic_field_hover_markdown(
             canonical_header(field).as_str(),
             own,
             arguments.as_deref(),
             target,
             description,
-        )
-        .wrap_some();
+        );
+        push_parameter_descriptions(&mut text, parameters);
+        return text.wrap_some();
     }
     selectable_hover_markdown(
         field.parent_name().item.0,
@@ -317,6 +322,18 @@ fn parameter_hover_markdown(parameter: &VariableDeclaration) -> String {
     let description =
         description_paragraph(parameter.description.map(|description| description.item.0));
     format!("`{name}: {ty}`{description}")
+}
+
+fn push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDeclarationList>) {
+    parameters
+        .into_iter()
+        .flat_map(|list| items_that_parsed(list.0.reference()))
+        .for_each(|parameter| {
+            if let Some(description) = parameter.item.description {
+                let name = parameter.item.name.item.0;
+                text.push_str(format!("\n\n`{name}`: {}", description.item.0).as_str());
+            }
+        });
 }
 
 fn selection_hover_markdown<TProfile: CompilationProfile>(
@@ -358,7 +375,8 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
         .and_then(|details| details.target.as_ref())
         .map(ToString::to_string)
         .or_else(|| target_detail(db, client, selectable));
-    let arguments = field_value_parameters(db, client, key);
+    let value_parameters = field_value_parameters(db, client, key);
+    let arguments = value_parameters.and_then(canonical_parameters);
     let mut text = if (arguments.is_some()
         || matches!(key.parent().kind(), ParentKeyKind::Specific(_))
         || (details.is_none()
@@ -380,6 +398,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
             selectable.description,
         )
     };
+    push_parameter_descriptions(&mut text, value_parameters);
     if let (Some(parameters), Some(details)) = (parameters, details) {
         parameters
             .parent

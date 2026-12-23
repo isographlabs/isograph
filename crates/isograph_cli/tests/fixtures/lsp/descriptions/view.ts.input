@@ -1,8 +1,13 @@
 export const years = iso(`field String.years(range: Range)`)(read);
-export const avatar = iso(`field String.avatar(size: Number "The width in pixels.") "A square picture."`)(read);
-export const page = iso(`field String.page(width: Number "The width of the page.") { years(Range { from: 1, until: 2 }), avatar(width) }`)(read);
+export const avatar = iso(`field String.avatar(size: Number "The width in pixels.", shape: Shape) "A square picture."`)(read);
+export const page = iso(`field String.page(width: Number "The width of the page.") { years(Range { from: 1, until: 2 }), avatar(width, Shape { side: true }) }`)(read);
+export const home = iso(`field Root.home(width: Number)`)(read);
+const load = iso(`loadable(width: Number "The width of the window.") home(width)`);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/range.iso"},"position":{"line":1,"character":2}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":99}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":47}}}
 {"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":128}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":40}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":121}}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":18}}}
