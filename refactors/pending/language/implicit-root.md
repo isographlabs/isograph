@@ -128,58 +128,67 @@ The array gets this entry after `Never`.
 
 The shape is `Opaque`, as for `String`. A unit enum would also have one value, but its value would be `{ kind, value }` in TypeScript, and a reader could `match` on it.
 
-The TypeScript backend has one file that knows how `Root` looks in TypeScript. It holds the form of the type.
+The TypeScript backend has one file that knows how `Root` looks in TypeScript. It lists the types that TypeScript already has.
 
 ```rust
 // from crates/typescript_artifacts/src/built_in.rs, before
-pub(crate) enum TypeScriptForm {
-    Primitive(Primitive),
-    ReadonlyArray,
-    Alias,
+/// A type that TypeScript already has.
+pub(crate) enum NativeType {
+    String,
+    Number,
+    Boolean,
+    /// `ReadonlyArray<T>`
+    Array,
 }
 ```
 
 ```rust
 // from crates/typescript_artifacts/src/built_in.rs, after
-pub(crate) enum TypeScriptForm {
-    Primitive(Primitive),
-    ReadonlyArray,
-    /// `null`, which is the type and the only value of `Root`.
+/// A type that TypeScript already has.
+pub(crate) enum NativeType {
+    String,
+    Number,
+    Boolean,
+    /// `ReadonlyArray<T>`
+    Array,
     Null,
-    Alias,
 }
 ```
 
 ```rust
 // from crates/typescript_artifacts/src/built_in.rs, after
-pub(crate) fn typescript_form(entry: &BuiltIn) -> TypeScriptForm {
-    match entry.name.lookup() {
-        "String" => TypeScriptForm::Primitive(Primitive::String),
-        "Number" => TypeScriptForm::Primitive(Primitive::Number),
-        "Boolean" => TypeScriptForm::Primitive(Primitive::Boolean),
-        "Array" => TypeScriptForm::ReadonlyArray,
-        "Root" => TypeScriptForm::Null,
-        "Option" | "Result" | "Never" => TypeScriptForm::Alias,
-        name => panic!("the TypeScript backend must define a form for built-in {name}"),
+/// `None` when `types.ts` has a generated type for the entity.
+pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
+    match name.lookup() {
+        "String" => NativeType::String.wrap_some(),
+        "Number" => NativeType::Number.wrap_some(),
+        "Boolean" => NativeType::Boolean.wrap_some(),
+        "Array" => NativeType::Array.wrap_some(),
+        "Root" => NativeType::Null.wrap_some(),
+        _ => None,
     }
 }
 ```
 
-`Null` is not a variant of `Primitive`, because a wrapper of a primitive is the primitive with a brand. `null` with a brand is `null & { ... }`, which TypeScript reduces to `never`. A wrapper of `Root` is therefore an object, like a wrapper of an array: `struct Boxed(Root)` has the type `{ readonly value: null }` with its brand.
+A wrapper of a string, a number or a boolean is the primitive with a brand. A wrapper of `Root` cannot have that form. `null` with a brand is `null & { ... }`, which TypeScript reduces to `never`. A wrapper of `Root` is therefore an object, like a wrapper of an array: `struct Boxed(Root)` has the type `{ readonly value: null }` with its brand.
 
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs, inside typescript_entity_type
-    let name = match form(entity.name()) {
-        TypeScriptForm::Primitive(primitive) => {
-            return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
+    let name = match native_type(entity.name()) {
+        Some(NativeType::String) => {
+            return TypeScriptType::Keyword(TypeScriptKeyword::String).wrap_ok();
         }
-        TypeScriptForm::Null => {
+        Some(NativeType::Number) => {
+            return TypeScriptType::Keyword(TypeScriptKeyword::Number).wrap_ok();
+        }
+        Some(NativeType::Boolean) => {
+            return TypeScriptType::Keyword(TypeScriptKeyword::Boolean).wrap_ok();
+        }
+        Some(NativeType::Null) => {
             return TypeScriptType::Keyword(TypeScriptKeyword::Null).wrap_ok();
         }
-        TypeScriptForm::ReadonlyArray => {
-            imports.identifier(LocalName::Generated("ReadonlyArray"))?
-        }
-        TypeScriptForm::Alias => match owner {
+        Some(NativeType::Array) => imports.identifier(LocalName::Generated("ReadonlyArray"))?,
+        None => match owner {
             TypeOwner::Entity(_) => imports.identifier(LocalName::Alias(entity.name()))?,
             TypeOwner::Field(_) => imports.iso_type_alias(entity.name())?,
         },
@@ -189,21 +198,18 @@ pub(crate) fn typescript_form(entry: &BuiltIn) -> TypeScriptForm {
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs, after
 pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
-    match payload {
-        IsoType::Entity(entity) => match form(entity.name()) {
-            TypeScriptForm::Primitive(_) => WrapperForm::BrandedPrimitive,
-            TypeScriptForm::Alias | TypeScriptForm::ReadonlyArray | TypeScriptForm::Null => {
-                WrapperForm::Object
-            }
-        },
-        IsoType::Parameter(_) => WrapperForm::Object,
+    match payload.entity_name().and_then(native_type) {
+        Some(NativeType::String | NativeType::Number | NativeType::Boolean) => {
+            WrapperForm::BrandedPrimitive
+        }
+        Some(NativeType::Array | NativeType::Null) | None => WrapperForm::Object,
     }
 }
 ```
 
 `wrapper_form` also decides how an execution plan writes the argument `Boxed(root)`, so the plan passes `{ value: <the variable> }` and agrees with the type.
 
-`types.ts` exports only the entities whose form is `Alias`, so it has no `Root`, as it has no `String`. Application code that needs the type writes `null`.
+`types.ts` exports only the entities without a native type, so it has no `Root`, as it has no `String`. Application code that needs the type writes `null`.
 
 ### The generated files
 
@@ -341,11 +347,11 @@ Upstream has a rule of the same kind. An entrypoint on a type that is not one of
 
 ## Change 5: the generated function supplies the value of `Root`
 
-`executeLoadable(plan, variables, record)` in `@isograph/runtime` does not change. The runtime does not know `Root`. The file that the compiler generates for a loadable passes the value, and `crates/typescript_artifacts/src/built_in.rs` holds it next to the form of the type.
+`executeLoadable(plan, variables, record)` in `@isograph/runtime` does not change. The runtime does not know `Root`. The file that the compiler generates for a loadable passes the value, and `crates/typescript_artifacts/src/built_in.rs` holds it next to the native type of `Root`.
 
 ```rust
 // from crates/typescript_artifacts/src/built_in.rs
-/// The value of `Root`, whose type has the form `TypeScriptForm::Null`.
+/// The value of `Root`, whose type is `NativeType::Null`.
 pub(crate) const ROOT_VALUE: Expression = Expression::Null;
 ```
 
@@ -471,172 +477,6 @@ function load(route: Route) {
 
 [presidents-demo.md](../../../docs-website/docs/presidents-demo.md) says "The demo defines the root record as `null` and passes it as the first argument to every loadable. Gallery and Lineage take a `TermNumber`, Favorites takes an array of president IDs, and Mount Rushmore takes no further arguments." It becomes "Gallery and Lineage take a `TermNumber`, Favorites takes an array of president IDs, and Mount Rushmore takes no arguments."
 
-## Change 6: a loadable key and its folder have no record type
-
-The record type of every key is `Root`, so the key does not store it.
-
-```rust
-// from crates/isograph_compiler/src/resolve_selection.rs, before
-pub struct LoadableKey {
-    pub record: iso_types::EntityType,
-    pub field: SelectableKey,
-    pub type_arguments: Vec<IsoType>,
-}
-```
-
-```rust
-// from crates/isograph_compiler/src/resolve_selection.rs, after
-pub struct LoadableKey {
-    pub field: SelectableKey,
-    pub type_arguments: Vec<IsoType>,
-}
-```
-
-`type_arguments` still starts with the types of the parent's type parameters. For `loadable Root.describe` with `field<T> T.describe`, it is `[Root]`, and the generated file reads it for `$any__describe__output_type<null>`.
-
-`loadable_resolution` no longer clones the record.
-
-```rust
-// from crates/isograph_compiler/src/resolve_selection.rs, the end of loadable_resolution, after
-    let (field, bindings) = resolve_on_record(
-        db,
-        client,
-        IsoType::Entity(record).reference(),
-        name,
-        report,
-    )?;
-    let applied = instantiate(db, client, field, bindings, own?, &mut |error| {
-        report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
-    })?;
-    LoadableKey {
-        field: applied.field,
-        type_arguments: applied.type_arguments,
-    }
-    .wrap_some()
-```
-
-The folder of a loadable is always in `Root`, and its name has only the field's own type arguments.
-
-```rust
-// from crates/typescript_artifacts/src/names.rs, after
-pub(crate) struct LoadableFile {
-    selectable: SelectableName,
-    arguments: CanonicalTypeArguments,
-}
-
-pub(crate) fn loadable_file<'a, TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    loadable: &'a LoadableKey,
-) -> DiagnosticResult<(LoadableFile, &'a [IsoType])> {
-    let parameters = field_type_parameters(db, client, loadable.field).clone_err()?;
-    let own = loadable
-        .type_arguments
-        .get(parameters.parent.len()..)
-        .ok_or_else(|| field_declaration_diagnostic(loadable.field))?;
-    let mut arguments = String::new();
-    own.iter().for_each(|argument| {
-        push_type_argument(&mut arguments, argument);
-    });
-    let file = LoadableFile {
-        selectable: loadable.field.selectable,
-        arguments: arguments.intern().to(),
-    };
-    (file, own).wrap_ok()
-}
-
-pub(crate) fn loadable_import_name(key: LoadableFile) -> String {
-    format!(
-        "loadable_{}__{}{}",
-        root_name(),
-        key.selectable,
-        key.arguments
-    )
-}
-
-/// The path is relative to the artifact folder and has no `.ts` extension.
-pub(crate) fn loadable_artifact_module(key: LoadableFile, artifact: LoadableArtifact) -> String {
-    format!(
-        "{}/loadables/{}{}/{}",
-        root_name(),
-        key.selectable,
-        key.arguments,
-        artifact.stem()
-    )
-}
-```
-
-```rust
-// from crates/typescript_artifacts/src/iso.rs, inside loadable_overload, after
-        literal: format!(
-            "loadable {}.{}{}",
-            root_name(),
-            loadable.field.selectable,
-            type_arguments_text(own)
-        ),
-```
-
-Two loadables never share a folder. A name on `Root` resolves to one field, and the own type arguments are in the folder's name.
-
-The plugins put the type arguments of the record into the folder's name today. They stop doing so. The parentheses around those arguments in the regular expression no longer capture, so the groups after them move down by one.
-
-```js
-// from libs/isograph-babel-plugin/compileTag.js, after
-const operationRegex =
-  /^\s*(?:(loadable)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?/;
-```
-
-```js
-// from libs/isograph-babel-plugin/compileTag.js, inside parseIsoLiteral, after
-  const operation = operationRegex.exec(content);
-  if (operation == null || operation[2] == null || operation[3] == null) {
-    throw new Error(
-      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
-    );
-  }
-  if (operation[1] == null) {
-    return { kind: 'field' };
-  }
-  const names = operation[4]?.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
-  return {
-    kind: 'loadable',
-    parentObjectEntityName: operation[2],
-    selectableName: [operation[3], ...names].join('$'),
-  };
-```
-
-```rust
-// from crates/swc_isograph_plugin/src/lib.rs, after
-static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(concat!(
-        r"^(?:(?<loadable>loadable)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))",
-        r"([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*",
-        r"([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?",
-    ))
-    .expect("OPERATION_REGEX is a valid regex")
-});
-```
-
-```rust
-// from crates/swc_isograph_plugin/src/lib.rs, inside IsoLiteral::parse, after
-            Some(_) => IsoLiteral::Loadable(LoadableLiteral {
-                field_type: capture_group[2].to_string(),
-                field_name: capture_group
-                    .get(4)
-                    .into_iter()
-                    .flat_map(|group| group.as_str().split(['<', '>', ',']))
-                    .flat_map(str::split_whitespace)
-                    .fold(capture_group[3].to_owned(), |mut field, argument| {
-                        field.push('$');
-                        field.push_str(argument);
-                        field
-                    }),
-            })
-            .wrap_some(),
-```
-
-The plugins still read the name of the type from the literal. A literal with another type has a compiler error. The import that a plugin writes for it names a file that does not exist, and the bundler reports that. [anonymous-fields.md](anonymous-fields.md) removes this code, because the literal then has no type and the file is found by the text.
-
 ## GraphQL and other documents
 
 A GraphQL plugin provides `field Root.query to Query`, as [graphql-plugin.md](../graphql-plugin.md) proposes, and the application reaches `Query` through it. `Mutation` is reached in the same way, through a field that the plugin provides. The plugin provides the function of these fields. Neither `Query` nor `Mutation` has a special meaning in the core.
@@ -736,4 +576,5 @@ Each step is one PR. Each builds and passes its tests without the next one.
 3. The tests that load a record of another type load a field of `Root` (change 3). It changes no production code.
 4. A loadable on another type is an error (change 4), with the new "Loadable" section of the mental model.
 5. The function of a loadable takes no record (change 5), with the four calls in the demo.
-6. `LoadableKey` and the folder of a loadable have no record type (change 6). The compiler and both plugins change together, because they compute the same path.
+
+The key of a loadable, the path of its files and both plugins keep the type, which is always `Root`, until [anonymous-fields.md](anonymous-fields.md) removes it from them.
