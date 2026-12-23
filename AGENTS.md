@@ -183,6 +183,8 @@ The parser records structure. A reader validates only what its answer needs. For
 
 Make impossible states unrepresentable. Reuse existing types where they enforce the right constraints. Refactor when necessary.
 
+Choose the cleanest design. i2 has no users, so a small diff, unchanged generated files and backward compatibility are not reasons to prefer a design.
+
 Every API and recorded value needs a production reader. For a reader in a later PR in the same stack, identify the PR and the use during review. A semantic token, span or resolve leaf must convey useful information in the editor.
 
 A token that carries no semantic information is not recorded and is not a resolve leaf. Consume it if the parse needs the presence, and leave it off the child's span. A position on it resolves to the parent. `!` after a type decides Null vs not and is this case.
@@ -290,6 +292,7 @@ These rules cover hand-written TypeScript: the runtime, the Babel plugin, and th
 - A method that reads `this.#x` throws a `TypeError` when called through a `Proxy` wrapping the instance, because the `Proxy` does not have the private field. Do not wrap an object that has private fields in a `Proxy`.
 - Properties are `readonly`. Arrays are `ReadonlyArray<T>`. Do not write the `readonly` modifier on an array type: not `readonly T[]`, and not a readonly tuple that encodes an array (`readonly [T, ...ReadonlyArray<T>]`). A fixed-length tuple, such as a pair, stays `readonly [A, B]`.
 - No `any`. Use `unknown` and narrow.
+- Every union of object types has a `kind` field, and code switches on it. Never tell the variants apart by which key exists, as in `'selectionSet' in selection`.
 - A parameter that the function mutates has a name that starts with `mutable`: `mutableValues`, `mutableCleanups`.
 - Target ES2022 or later. ES2022 compiles private fields and class fields natively. An older target turns each private field into a `WeakMap` lookup.
 
