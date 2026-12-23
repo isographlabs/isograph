@@ -119,9 +119,17 @@ pub(crate) fn load_project(path: &Path) -> Result<Project, LoadError> {
     Project { config, globs }.wrap_ok()
 }
 
-fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
+pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
     CompilerConfig::parse(config)
         .and_then(|config| ProjectGlobs::new(config.reference())?.wrap_ok())
+}
+
+/// Reads the config file, or runs it if it is a script.
+pub(crate) fn read_config(path: &Path) -> ConfigFile {
+    config_json(path).map_or_else(
+        |error| ConfigFile::Unreadable(error.to_string()),
+        ConfigFile::Json,
+    )
 }
 
 pub fn port_file(lock: &Path) -> PathBuf {

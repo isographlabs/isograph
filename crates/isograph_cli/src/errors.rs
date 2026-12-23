@@ -8,7 +8,8 @@ use prelude::Postfix;
 
 use crate::ConfigFlag;
 use crate::compile::{
-    CompilerErrorReport, ErrorsChangedNotification, IsographErrorsRequest, WatchErrorsRequest,
+    CompilerErrorReport, ErrorLocation, ErrorsChangedNotification, IsographErrorsRequest,
+    WatchErrorsRequest,
 };
 use crate::excerpt::Excerpt;
 use crate::lsp_client::{self, LspClientError, LspError};
@@ -108,21 +109,33 @@ fn read_errors_changed(
 }
 
 fn print_reports(reports: &[CompilerErrorReport], cwd: &Path) -> io::Result<()> {
-    let mut out = anstream::stdout().lock();
+    write_reports(&mut anstream::stdout().lock(), reports, cwd)
+}
+
+fn write_reports(
+    out: &mut impl Write,
+    reports: &[CompilerErrorReport],
+    cwd: &Path,
+) -> io::Result<()> {
     reports.iter().try_for_each(|report| {
         let path = crate::watch::relative_path(cwd, report.path.as_path()).map_or_else(
             || report.path.clone(),
             |relative| relative.as_ref().to_owned(),
         );
-        writeln!(
-            out,
-            "{LOCATION}{}:{}:{}{LOCATION:#}: {}",
-            path.display(),
-            report.range.start.line + 1,
-            report.range.start.character + 1,
-            report.message
-        )?;
-        print_excerpt(&mut out, report.excerpt.reference())?;
+        let path = path.display();
+        match report.location.reference() {
+            Some(ErrorLocation { range, excerpt }) => {
+                writeln!(
+                    out,
+                    "{LOCATION}{path}:{}:{}{LOCATION:#}: {}",
+                    range.start.line + 1,
+                    range.start.character + 1,
+                    report.message
+                )?;
+                print_excerpt(out, excerpt)?;
+            }
+            None => writeln!(out, "{LOCATION}{path}{LOCATION:#}: {}", report.message)?,
+        }
         writeln!(out)
     })?;
     match reports.len() {
@@ -164,13 +177,15 @@ fn print_excerpt(out: &mut impl Write, excerpt: &Excerpt) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use anstream::StripStream;
     use isograph_compiler::FileSpan;
     use isograph_lsp::LineIndex;
     use prelude::Postfix;
     use span::Span;
 
-    use super::{Excerpt, print_excerpt};
+    use super::{CompilerErrorReport, Excerpt, print_excerpt, write_reports};
 
     #[test]
     fn an_empty_span_after_a_tab_prints_a_tab_and_one_caret() {
@@ -181,5 +196,25 @@ mod tests {
         let mut out = StripStream::new(Vec::new());
         print_excerpt(&mut out, excerpt.reference()).expect("writing to a Vec succeeds");
         assert_eq!(out.into_inner(), b"\tx\n\t^\n");
+    }
+
+    #[test]
+    fn an_error_without_a_location_prints_its_path_and_message() {
+        let report = CompilerErrorReport {
+            path: Path::new("/project/isograph.config.json").to_owned(),
+            message: "The config is not valid".to_owned(),
+            location: None,
+        };
+        let mut out = StripStream::new(Vec::new());
+        write_reports(
+            &mut out,
+            report.wrap_vec().as_slice(),
+            Path::new("/project"),
+        )
+        .expect("writing to a Vec succeeds");
+        assert_eq!(
+            out.into_inner(),
+            b"isograph.config.json: The config is not valid\n\n1 error\n"
+        );
     }
 }

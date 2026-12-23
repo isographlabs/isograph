@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FileDiagnostic, HostLanguage, IsographDb,
-    compiler_errors_in_file, source_file_paths,
+    compiler_errors_in_file, project_globs, source_file_paths,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use lsp_types::notification::Notification;
@@ -24,11 +24,17 @@ pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompilerErrorReport {
-    /// This path is the config directory joined with the source path.
+    /// The path of a source file is the config directory joined with it.
     pub path: PathBuf,
+    pub message: String,
+    /// `None` for an error of the config, which has no position.
+    pub location: Option<ErrorLocation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ErrorLocation {
     /// Lines are 0-based, and columns count UTF-16 code units, as in LSP.
     pub range: lsp_types::Range,
-    pub message: String,
     pub excerpt: Excerpt,
 }
 
@@ -41,12 +47,9 @@ impl lsp_types::request::Request for IsographErrorsRequest {
 }
 
 pub(crate) fn errors_response<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    _params: (),
+    input: &CompileInput<'_, TProfile>,
 ) -> LSPRuntimeResult<Vec<CompilerErrorReport>> {
-    project_errors(CompileInput { db, client }.reference())
-        .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))
+    project_errors(input).map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))
 }
 
 pub(crate) enum WatchErrorsRequest {}
@@ -72,8 +75,7 @@ pub(crate) fn watch_errors<TProfile: CompilationProfile>(
     use crate::lsp_request_dispatch::{request_params, response_value, runtime_error_body};
 
     request_params::<WatchErrorsRequest>(params)?;
-    let input = state.compile_input();
-    errors_response(input.db, input.client, ())
+    errors_response(state.compile_input().reference())
         .and_then(|reports| {
             let body = response_value::<WatchErrorsRequest>(reports.reference())?;
             if let Some(session) = state.live_sessions.0.get_mut(client.reference()) {
@@ -113,6 +115,7 @@ fn notify_subscriber(
 pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
     pub db: &'a IsographDb<TProfile>,
     pub client: ClientId,
+    pub config_path: &'a Path,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -216,7 +219,8 @@ impl ArtifactFiles {
     }
 }
 
-/// The reports are sorted by path, then by start position.
+/// The error of the config is first. The errors of the source files are sorted
+/// by path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -230,12 +234,29 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
                 .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
             file_reports(input.db, input.client, path, errors, &mut reports)
         })?;
+    let start = |report: &CompilerErrorReport| {
+        report
+            .location
+            .as_ref()
+            .map(|location| location.range.start)
+    };
     reports.sort_by(|a, b| {
         a.path
             .cmp(b.path.reference())
-            .then(a.range.start.cmp(b.range.start.reference()))
+            .then_with(|| start(a).cmp(start(b).reference()))
     });
-    reports.wrap_ok()
+    project_globs(input.db)
+        .as_ref()
+        .err()
+        .map(|error| CompilerErrorReport {
+            path: input.config_path.to_owned(),
+            message: error.message.clone(),
+            location: None,
+        })
+        .into_iter()
+        .chain(reports)
+        .collect::<Vec<_>>()
+        .wrap_ok()
 }
 
 fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
@@ -259,9 +280,12 @@ fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
             .ok_or(ProjectErrorsError::SpanOutsideText(path))?;
         reports.push(CompilerErrorReport {
             path: absolute.clone(),
-            range: line_index.range(error.location),
             message: error.message.to_string(),
-            excerpt,
+            location: ErrorLocation {
+                range: line_index.range(error.location),
+                excerpt,
+            }
+            .wrap_some(),
         });
         ().wrap_ok()
     })
@@ -277,8 +301,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        CompilerErrorReport, ProjectErrorsError, compile, errors_response, project_errors,
-        watch_errors,
+        CompileInput, CompilerErrorReport, ErrorLocation, ProjectErrorsError, compile,
+        errors_response, project_errors, watch_errors,
     };
     use crate::effect::IsographEffect;
     use crate::event::{
@@ -342,6 +366,14 @@ mod tests {
         project_errors(state.compile_input().reference()).expect("the config directory is set")
     }
 
+    fn range(report: &CompilerErrorReport) -> lsp_types::Range {
+        report
+            .location
+            .as_ref()
+            .expect("an error of a source file has a location")
+            .range
+    }
+
     fn path(relative: &str) -> RelativePathToSourceFile {
         relative.intern().to()
     }
@@ -365,7 +397,7 @@ mod tests {
         assert_eq!(
             reports
                 .iter()
-                .map(|report| (report.range, report.message.clone()))
+                .map(|report| (range(report), report.message.clone()))
                 .collect::<Vec<_>>(),
             diagnostics
                 .into_iter()
@@ -400,9 +432,15 @@ mod tests {
         assert!(!disk.is_empty());
         assert_eq!(initial, serde_json::json!(disk));
         assert!(
-            errors_response(state.db.reference(), client, ())
-                .expect("the config directory is set")
-                .is_empty()
+            errors_response(
+                CompileInput {
+                    client,
+                    ..state.compile_input()
+                }
+                .reference()
+            )
+            .expect("the config directory is set")
+            .is_empty()
         );
     }
 
@@ -480,7 +518,7 @@ mod tests {
             "/tmp/proj/src/a.ts",
             format!("{UNDEFINED_FIELD}\n// context").as_str(),
         );
-        expected[0]["excerpt"]["lines_after"] = serde_json::json!(["// context"]);
+        expected[0]["location"]["excerpt"]["lines_after"] = serde_json::json!(["// context"]);
         assert_errors_changed(&mut state, &[client], expected);
     }
 
@@ -502,7 +540,7 @@ mod tests {
         );
         let mut positions = errors(state.reference())
             .into_iter()
-            .map(|report| (report.path, report.range.start.line))
+            .map(|report| (report.path.clone(), range(report.reference()).start.line))
             .collect::<Vec<(PathBuf, u32)>>();
         positions.dedup();
         assert_eq!(
@@ -526,19 +564,22 @@ mod tests {
             errors(state.reference()),
             CompilerErrorReport {
                 path: PathBuf::from("/tmp/proj/src/a.ts"),
-                range: lsp_types::Range::new(
-                    lsp_types::Position::new(0, start),
-                    lsp_types::Position::new(0, start + 4)
-                ),
-                excerpt: crate::excerpt::Excerpt {
-                    lines_before: vec![],
-                    spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
-                        before: UNDEFINED_FIELD[..start as usize].to_owned(),
-                        highlight: "nope".to_owned(),
-                        after: UNDEFINED_FIELD[start as usize + 4..].to_owned(),
-                    }),
-                    lines_after: vec![],
-                },
+                location: ErrorLocation {
+                    range: lsp_types::Range::new(
+                        lsp_types::Position::new(0, start),
+                        lsp_types::Position::new(0, start + 4)
+                    ),
+                    excerpt: crate::excerpt::Excerpt {
+                        lines_before: vec![],
+                        spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
+                            before: UNDEFINED_FIELD[..start as usize].to_owned(),
+                            highlight: "nope".to_owned(),
+                            after: UNDEFINED_FIELD[start as usize + 4..].to_owned(),
+                        }),
+                        lines_after: vec![],
+                    },
+                }
+                .wrap_some(),
                 message: "Field `Root.nope` is not defined.".to_owned(),
             }
             .wrap_vec()
@@ -556,19 +597,22 @@ mod tests {
             errors(state.reference()),
             CompilerErrorReport {
                 path: PathBuf::from("/tmp/proj/src/a.ts"),
-                range: lsp_types::Range::new(
-                    lsp_types::Position::new(0, start),
-                    lsp_types::Position::new(0, start + 7)
-                ),
-                excerpt: crate::excerpt::Excerpt {
-                    lines_before: vec![],
-                    spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
-                        before: UNDECLARED_VARIABLE[..start as usize].to_owned(),
-                        highlight: "missing".to_owned(),
-                        after: UNDECLARED_VARIABLE[start as usize + 7..].to_owned(),
-                    }),
-                    lines_after: vec![],
-                },
+                location: ErrorLocation {
+                    range: lsp_types::Range::new(
+                        lsp_types::Position::new(0, start),
+                        lsp_types::Position::new(0, start + 7)
+                    ),
+                    excerpt: crate::excerpt::Excerpt {
+                        lines_before: vec![],
+                        spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
+                            before: UNDECLARED_VARIABLE[..start as usize].to_owned(),
+                            highlight: "missing".to_owned(),
+                            after: UNDECLARED_VARIABLE[start as usize + 7..].to_owned(),
+                        }),
+                        lines_after: vec![],
+                    },
+                }
+                .wrap_some(),
                 message: "Undeclared variable `missing` in `Root.Page`.".to_owned(),
             }
             .wrap_vec()
@@ -585,19 +629,22 @@ mod tests {
             errors(state.reference()),
             CompilerErrorReport {
                 path: PathBuf::from("/tmp/proj/src/a.ts"),
-                range: lsp_types::Range::new(
-                    lsp_types::Position::new(0, start),
-                    lsp_types::Position::new(0, start + 9)
-                ),
-                excerpt: crate::excerpt::Excerpt {
-                    lines_before: vec![],
-                    spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
-                        before: text[..start as usize].to_owned(),
-                        highlight: "HomeRoute".to_owned(),
-                        after: text[start as usize + 9..].to_owned(),
-                    }),
-                    lines_after: vec![],
-                },
+                location: ErrorLocation {
+                    range: lsp_types::Range::new(
+                        lsp_types::Position::new(0, start),
+                        lsp_types::Position::new(0, start + 9)
+                    ),
+                    excerpt: crate::excerpt::Excerpt {
+                        lines_before: vec![],
+                        spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
+                            before: text[..start as usize].to_owned(),
+                            highlight: "HomeRoute".to_owned(),
+                            after: text[start as usize + 9..].to_owned(),
+                        }),
+                        lines_after: vec![],
+                    },
+                }
+                .wrap_some(),
                 message: "This isograph field literal must be exported as a named export, for example as `export const HomeRoute`".to_owned(),
             }
             .wrap_vec()

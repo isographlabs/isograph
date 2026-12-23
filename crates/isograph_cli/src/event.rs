@@ -146,9 +146,19 @@ pub enum IsographEvent {
     #[from]
     DiskScan(DiskScanEvent),
     #[from]
+    ConfigChanged(ConfigChangedEvent),
+    #[from]
     ClientConnection(ClientConnectionEvent),
     #[from]
     Timer(freddie_timer::TimerFired<TimerPayload>),
+}
+
+/// A new version of the config, and of the source files that its globs match.
+#[derive(Clone, Debug)]
+pub struct ConfigChangedEvent {
+    pub config: isograph_compiler::ConfigFile,
+    /// Empty if the config is invalid.
+    pub scan: DiskScanEvent,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -27,10 +27,18 @@ pub fn run<TProfile: CompilationProfile>(
             return freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches);
         }
     };
-    // A config that fails to load must leave the current daemon running.
-    let loaded = discover::config_path(id.config.as_deref()).and_then(|path| {
-        discover::load_project(path.reference()).map_err(discover::DiscoverError::Load)
-    });
+    let loaded =
+        discover::instance_for_config_path(id.config.as_deref()).and_then(|(path, instance)| {
+            let holder = freddie_single_instance::holder_at(instance.lock_file());
+            // A running daemon reports an invalid config itself.
+            if matches!(verb, Verb::Start(_)) && matches!(holder, Ok(Held::By(_) | Held::Unnamed)) {
+                return ().wrap_ok();
+            }
+            // A config that fails to load must leave the current daemon running.
+            discover::load_project(path.reference())
+                .map(drop)
+                .map_err(discover::DiscoverError::Load)
+        });
     if let Err(e) = loaded {
         clap::Error::raw(ErrorKind::ValueValidation, format!("{e}\n")).exit();
     }

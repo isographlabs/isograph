@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
@@ -8,16 +8,14 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, ConfigFile, DiskFile, compiler_config,
-};
+use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, compiler_config};
 use pico::Database;
 use prelude::Postfix;
 
 use crate::effect::{IsographEffect, no_effects};
 use crate::event::{
-    ClientConnectionEvent, DiskChanged, DiskScanEvent, InternalEvent, IsographEvent, LiveSessions,
-    Presence,
+    ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
+    IsographEvent, LiveSessions, Presence,
 };
 use crate::timer::TimerPayload;
 
@@ -39,9 +37,9 @@ impl ClientIdSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactFolder(pub std::path::PathBuf);
 
-/// The files under the artifact folder and their text. At boot the daemon reads
-/// them from disk, and after each write they are the files that the daemon last
-/// wrote.
+/// The files under the artifact folder and their text. The daemon reads them
+/// from disk when the folder changes, and after each write they are the files
+/// that the daemon last wrote.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
@@ -59,21 +57,20 @@ pub struct IsographState<TProfile: CompilationProfile> {
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
     pub(crate) artifact_files: ArtifactFiles,
+    config_path: PathBuf,
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
-    pub(crate) fn new(
-        directory: &Path,
-        config: ConfigFile,
-    ) -> Result<Self, ConfigDirectoryNotUtf8> {
-        let cwd = directory
+    pub(crate) fn new(config_path: PathBuf) -> Result<Self, ConfigDirectoryNotUtf8> {
+        let cwd = config_path
+            .parent()
+            .expect("a config file path has a parent directory")
             .to_str()
             .ok_or(ConfigDirectoryNotUtf8)?
             .intern()
             .to::<CurrentWorkingDirectory>();
         let mut db = IsographDb::default();
         db.set(cwd);
-        db.set(config);
         let mut client_ids = ClientIdSource::default();
         let compiler_client = client_ids.mint();
         Self {
@@ -84,6 +81,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             client_ids,
             compiler_client,
             artifact_files: ArtifactFiles::default(),
+            config_path,
         }
         .wrap_ok()
     }
@@ -95,7 +93,10 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         output_directory: Option<&Path>,
     ) -> Self {
         let project = crate::discover::Project::for_test(source_files, output_directory);
-        Self::new(directory, project.config).expect("the fixture's directory is UTF-8")
+        let mut state = Self::new(directory.join("isograph.config.json"))
+            .expect("the fixture's directory is UTF-8");
+        state.db.set(project.config);
+        state
     }
 
     pub(crate) fn artifact_folder(&self) -> Option<ArtifactFolder> {
@@ -106,6 +107,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         crate::compile::CompileInput {
             db: self.db.reference(),
             client: self.compiler_client,
+            config_path: self.config_path.reference(),
         }
     }
 }
@@ -126,10 +128,8 @@ pub fn handle<TProfile: CompilationProfile>(
     match event {
         IsographEvent::Lsp(lsp) => dispatch_lsp(state, lsp),
         IsographEvent::Internal(internal) => handle_internal_event(state, internal),
-        IsographEvent::DiskScan(scan) => apply_disk_scan(state, scan).unwrap_or_else(|error| {
-            tracing::warn!(%error, "disk scan");
-            no_effects()
-        }),
+        IsographEvent::DiskScan(scan) => handle_disk_scan(state, scan),
+        IsographEvent::ConfigChanged(change) => handle_config_changed(state, change),
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
     }
@@ -247,9 +247,16 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .on_request_sync::<lsp_types::request::References>(
                 crate::adapter::references_response::<TProfile>,
             )?
-            .on_request_sync::<crate::compile::IsographErrorsRequest>(
-                crate::compile::errors_response::<TProfile>,
-            )?
+            .on_request_sync::<crate::compile::IsographErrorsRequest>(|db, client, ()| {
+                crate::compile::errors_response(
+                    crate::compile::CompileInput {
+                        db,
+                        client,
+                        config_path: state.config_path.reference(),
+                    }
+                    .reference(),
+                )
+            })?
             .on_request_sync::<lsp_types::request::PrepareRenameRequest>(
                 crate::adapter::prepare_rename_response::<TProfile>,
             )?
@@ -404,11 +411,29 @@ fn relative_path_to_source_file(
     })
 }
 
-fn apply_disk_scan<TProfile: CompilationProfile>(
+fn handle_disk_scan<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     scan: DiskScanEvent,
-) -> Result<Vec<IsographEffect>, DiskChangedPathError> {
-    let db = &mut state.db;
+) -> Vec<IsographEffect> {
+    match apply_disk_scan(&mut state.db, scan) {
+        Ok(DiskScanResult::Changed) => schedule_diagnostics_and_compile(state),
+        Ok(DiskScanResult::Unchanged) => no_effects(),
+        Err(error) => {
+            tracing::warn!(%error, "disk scan");
+            no_effects()
+        }
+    }
+}
+
+enum DiskScanResult {
+    Changed,
+    Unchanged,
+}
+
+fn apply_disk_scan<TProfile: CompilationProfile>(
+    db: &mut IsographDb<TProfile>,
+    scan: DiskScanEvent,
+) -> Result<DiskScanResult, DiskChangedPathError> {
     let roots = scan
         .complete_subtrees
         .into_iter()
@@ -450,7 +475,7 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
         .filter_map(|(path, contents)| contents.map(|text| (path, text)))
         .peekable();
     if removed.is_empty() && writes.peek().is_none() {
-        return no_effects().wrap_ok();
+        return DiskScanResult::Unchanged.wrap_ok();
     }
     for path in removed {
         db.remove_disk_file(path);
@@ -458,7 +483,25 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
     for (path, contents) in writes {
         db.insert_disk_file(path, contents);
     }
-    schedule_diagnostics_and_compile(state).wrap_ok()
+    DiskScanResult::Changed.wrap_ok()
+}
+
+fn handle_config_changed<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    change: ConfigChangedEvent,
+) -> Vec<IsographEffect> {
+    state.db.set(change.config);
+    if let Err(error) = apply_disk_scan(&mut state.db, change.scan) {
+        tracing::warn!(%error, "disk scan");
+    }
+    // The compile timer must start after the read, because a compile writes the
+    // files that differ from `artifact_files`.
+    state
+        .artifact_folder()
+        .map(IsographEffect::ReadArtifactFiles)
+        .into_iter()
+        .chain(schedule_diagnostics_and_compile(state))
+        .collect()
 }
 
 fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
@@ -562,8 +605,8 @@ mod tests {
         use std::os::unix::ffi::OsStrExt;
 
         let directory = Path::new(OsStr::from_bytes(b"/tmp/\xFF"));
-        let config = isograph_compiler::ConfigFile::Json(String::new());
-        assert!(IsographState::<TestProfile>::new(directory, config).is_err());
+        let config_path = directory.join("isograph.config.json");
+        assert!(IsographState::<TestProfile>::new(config_path).is_err());
     }
 
     #[test]
@@ -4290,6 +4333,140 @@ mod tests {
                 serde_json::json!([]),
                 "{needle}"
             );
+        }
+    }
+
+    mod config_changed {
+        use std::collections::BTreeSet;
+
+        use isograph_compiler::ConfigFile;
+
+        use super::*;
+        use crate::compile::{CompilerErrorReport, compile, project_errors};
+        use crate::event::{ConfigChangedEvent, DiskScanEvent};
+
+        const CLEAN: &str = "export const x = iso(`field Root.x`)(() => null)";
+
+        fn state() -> IsographState<TestProfile> {
+            IsographState::for_test(
+                Path::new("/tmp/proj"),
+                &["src/**"],
+                Path::new("one").wrap_some(),
+            )
+        }
+
+        fn valid(
+            source_files: &[&str],
+            output_directory: &str,
+            scan: DiskScanEvent,
+        ) -> IsographEvent {
+            let output_directory = Path::new(output_directory).wrap_some();
+            let config = crate::discover::Project::for_test(source_files, output_directory).config;
+            ConfigChangedEvent { config, scan }.to()
+        }
+
+        fn invalid() -> IsographEvent {
+            ConfigChangedEvent {
+                config: ConfigFile::Json("{}".to_owned()),
+                scan: DiskScanEvent::default(),
+            }
+            .to()
+        }
+
+        #[test]
+        fn an_invalid_config_is_an_error_and_writes_nothing() {
+            let mut state = state();
+            disk_changed(&mut state, "/tmp/proj/src/x.ts", CLEAN);
+            handle(&mut state, invalid());
+            assert_eq!(
+                project_errors(state.compile_input().reference()),
+                CompilerErrorReport {
+                    path: PathBuf::from("/tmp/proj/isograph.config.json"),
+                    message:
+                        "The config is not valid: missing field `source_files` at line 1 column 2"
+                            .to_owned(),
+                    location: None,
+                }
+                .wrap_vec()
+                .wrap_ok()
+            );
+            assert!(compile(&mut state).is_empty());
+        }
+
+        #[test]
+        fn hover_answers_while_the_config_is_invalid() {
+            let mut state = state();
+            disk_changed(&mut state, "/tmp/proj/src/x.ts", FIELD_X);
+            let client = live_client(&mut state);
+            handle(&mut state, invalid());
+            assert_eq!(
+                hover_text(
+                    &mut state,
+                    client.reference(),
+                    X_URI,
+                    0,
+                    column(FIELD_X, "x")
+                ),
+                some("field **Root.x**")
+            );
+        }
+
+        #[test]
+        fn a_fixed_config_compiles_with_its_new_globs() {
+            let mut state = state();
+            disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`loadable`)");
+            handle(&mut state, invalid());
+            let scan = DiskScanEvent {
+                complete_subtrees: BTreeSet::from([PathBuf::from("/tmp/proj")]),
+                files: (
+                    PathBuf::from("/tmp/proj/lib/x.ts"),
+                    CLEAN.to_owned().wrap_some(),
+                )
+                    .wrap_vec(),
+            };
+            handle(&mut state, valid(&["lib/**"], "one", scan));
+            let effects = compile(&mut state);
+            let [IsographEffect::WriteArtifacts(write)] = effects.as_slice() else {
+                panic!("expected a write, got {effects:?}");
+            };
+            assert!(
+                write
+                    .changes
+                    .writes
+                    .keys()
+                    .any(|path| path.as_str() == "Root/fields/x/output_type.ts")
+            );
+        }
+
+        #[test]
+        fn a_new_output_directory_reads_its_folder_before_the_timers_are_scheduled() {
+            let effects = handle(
+                &mut state(),
+                valid(&["src/**"], "two", DiskScanEvent::default()),
+            );
+            let [
+                IsographEffect::ReadArtifactFiles(folder),
+                IsographEffect::Timer(_),
+                IsographEffect::Timer(_),
+            ] = effects.as_slice()
+            else {
+                panic!("expected a read and two timers, got {effects:?}");
+            };
+            assert_eq!(folder.0, Path::new("/tmp/proj/two/__isograph"));
+        }
+
+        #[test]
+        fn a_fixed_config_reads_its_folder_again() {
+            let mut state = state();
+            handle(&mut state, invalid());
+            let effects = handle(
+                &mut state,
+                valid(&["src/**"], "one", DiskScanEvent::default()),
+            );
+            assert!(matches!(
+                effects.first(),
+                Some(IsographEffect::ReadArtifactFiles(_))
+            ));
         }
     }
 }

@@ -11,7 +11,7 @@ use tokio::sync::oneshot::error::TryRecvError;
 use crate::Filesystem;
 use crate::discover::Project;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
-use crate::event::IsographEvent;
+use crate::event::{ConfigChangedEvent, DiskScanEvent, IsographEvent};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 
@@ -38,6 +38,8 @@ pub fn run<TProfile: CompilationProfile>(
         filesystem,
         project,
     ));
+    // Dropping the runtime would wait for a config script that never ends.
+    runtime.shutdown_background();
 }
 
 /// `freddie_cli` sets a panic hook that aborts the process, and a hook runs
@@ -96,7 +98,7 @@ async fn serve<TProfile: CompilationProfile>(
         .parent()
         .expect("a config file path has a parent directory")
         .to_owned();
-    let state = match IsographState::<TProfile>::new(config_directory.reference(), project.config) {
+    let state = match IsographState::<TProfile>::new(config_path.clone()) {
         Ok(state) => state,
         Err(error) => {
             tracing::error!(%error, "could not create the state");
@@ -126,22 +128,14 @@ async fn serve<TProfile: CompilationProfile>(
             }
         };
     // `accept_loop` is first polled inside `select!`, so the events of every
-    // session queue behind these events.
-    if watcher.is_some() {
-        let scan = crate::watch::scan_project::<TProfile>(
-            config_path.reference(),
-            project.globs.reference(),
-        );
-        let _ = event_tx.send(scan.to());
-    }
-    if let Some(folder) = state.artifact_folder() {
-        let _ = event_tx.send(
-            crate::event::InternalEvent::ArtifactFilesRead(
-                crate::write_artifacts::read_artifact_files(folder.reference()),
-            )
-            .to(),
-        );
-    }
+    // session queue behind this event.
+    let scan = if watcher.is_some() {
+        crate::watch::scan_project::<TProfile>(config_path.reference(), project.globs.reference())
+    } else {
+        DiskScanEvent::default()
+    };
+    let config = project.config;
+    let _ = event_tx.send(ConfigChangedEvent { config, scan }.to());
 
     // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows
     // it calls `App::ask_to_quit`, which sends `InternalEvent::Quit` on the
@@ -197,9 +191,26 @@ async fn run_filesystem_watcher<TProfile: CompilationProfile>(
     mut watch_rx: UnboundedReceiver<Vec<DebouncedEvent>>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: PathBuf,
-    globs: ProjectGlobs,
+    mut globs: ProjectGlobs,
 ) {
     while let Some(events) = watch_rx.recv().await {
+        if crate::watch::config_edit(events.as_slice(), config_path.reference()) {
+            let path = config_path.clone();
+            // Editors get answers while a config script runs.
+            let read = tokio::task::spawn_blocking(move || {
+                crate::watch::read_project::<TProfile>(path.reference())
+            });
+            match read.await {
+                Ok((change, new_globs)) => {
+                    let _ = event_tx.send(change.to());
+                    if let Ok(new_globs) = new_globs {
+                        globs = new_globs;
+                        continue;
+                    }
+                }
+                Err(error) => tracing::error!(%error, "could not read the project"),
+            }
+        }
         let Some(changes) = crate::watch::categorize_and_filter_events(
             events.as_slice(),
             globs.reference(),
@@ -280,13 +291,12 @@ pub fn perform(
             let folder = write.folder.clone();
             crate::write_artifacts::write_artifacts(*write).unwrap_or_else(|error| {
                 tracing::error!(%error, "could not write the artifacts");
-                let _ = event_tx.send(
-                    crate::event::InternalEvent::ArtifactFilesRead(
-                        crate::write_artifacts::read_artifact_files(folder.reference()),
-                    )
-                    .to(),
-                );
+                send_artifact_files(folder.reference(), event_tx);
             });
+            ControlFlow::Continue(())
+        }
+        IsographEffect::ReadArtifactFiles(folder) => {
+            send_artifact_files(folder.reference(), event_tx);
             ControlFlow::Continue(())
         }
         IsographEffect::Timer(timer) => {
@@ -294,6 +304,14 @@ pub fn perform(
             ControlFlow::Continue(())
         }
     }
+}
+
+fn send_artifact_files(
+    folder: &crate::state::ArtifactFolder,
+    event_tx: &UnboundedSender<IsographEvent>,
+) {
+    let files = crate::write_artifacts::read_artifact_files(folder);
+    let _ = event_tx.send(crate::event::InternalEvent::ArtifactFilesRead(files).to());
 }
 
 /// Sends each notification in order. When the session has disconnected, the

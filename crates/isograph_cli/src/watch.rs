@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common_lang_types::{
-    RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
+    DiagnosticResult, RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use isograph_compiler::{CompilationProfile, IncludeFile, ProjectGlobs};
@@ -17,7 +17,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, info, warn};
 
 use crate::Filesystem;
-use crate::event::DiskScanEvent;
+use crate::event::{ConfigChangedEvent, DiskScanEvent};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
@@ -84,6 +84,28 @@ fn start(
         _debouncer: debouncer,
     }
     .wrap_ok()
+}
+
+/// Loading the config can cause access events, which are not edits.
+pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &Path) -> bool {
+    events.iter().any(|event| {
+        event.need_rescan()
+            || (!matches!(event.kind, EventKind::Access(_))
+                && event.paths.iter().any(|path| path == config_path))
+    })
+}
+
+/// Reads the config and every source file that its globs match.
+pub(crate) fn read_project<TProfile: CompilationProfile>(
+    config_path: &Path,
+) -> (ConfigChangedEvent, DiagnosticResult<ProjectGlobs>) {
+    let config = crate::discover::read_config(config_path);
+    let globs = crate::discover::config_globs(config.reference());
+    let scan = globs.as_ref().map_or_else(
+        |_| DiskScanEvent::default(),
+        |globs| scan_project::<TProfile>(config_path, globs),
+    );
+    (ConfigChangedEvent { config, scan }, globs)
 }
 
 /// Reads every source file of the project.

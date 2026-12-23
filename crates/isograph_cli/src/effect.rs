@@ -39,6 +39,8 @@ pub enum IsographEffect {
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
     WriteArtifacts(Box<WriteArtifactsEffect>),
+    /// Reads the generated files in the folder.
+    ReadArtifactFiles(crate::state::ArtifactFolder),
 }
 
 #[derive(Debug)]

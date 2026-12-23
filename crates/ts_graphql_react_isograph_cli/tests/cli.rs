@@ -1550,3 +1550,151 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
     let status = child.wait().expect("the proxy exits");
     assert!(status.success(), "proxy exit: {status}");
 }
+
+fn write_project_file(daemon: &Daemon, relative: &str, contents: &str) {
+    let path = daemon.0.path().join(relative);
+    let folder = path.parent().expect("the file is in the project");
+    std::fs::create_dir_all(folder).expect("a test can create a folder");
+    std::fs::write(path.reference(), contents).expect("a test can write a project file");
+}
+
+fn new_project() -> Daemon {
+    Daemon(tempfile::tempdir().expect("a test can create a temp directory"))
+}
+
+/// Returns when the daemon watches the project, because it answers no request
+/// before that.
+fn start(daemon: &Daemon) {
+    let output = daemon.isograph(["start"].reference());
+    assert!(
+        output.status.success(),
+        "start failed: {}",
+        stderr(output.reference())
+    );
+    errors_text(daemon);
+}
+
+fn errors_text(daemon: &Daemon) -> String {
+    stdout(daemon.isograph(["errors"].reference()).reference())
+}
+
+/// Returns a project whose config can be a script, or `None` without Node. A
+/// project that contains `tsx` runs its config with that `tsx`, so this one
+/// stands in for an installed package.
+fn new_script_project() -> Option<Daemon> {
+    Command::new("node").arg("--version").output().ok()?;
+    let daemon = new_project();
+    write_project_file(daemon.reference(), "package.json", r#"{"type":"module"}"#);
+    write_project_file(
+        daemon.reference(),
+        "node_modules/tsx/dist/cli.mjs",
+        r#"import { pathToFileURL } from "node:url";
+const config = await import(pathToFileURL(process.argv.at(-1)));
+process.stdout.write(JSON.stringify(config.default));"#,
+    );
+    daemon.wrap_some()
+}
+
+#[test]
+fn an_edit_of_the_config_changes_the_source_files() {
+    let daemon = new_project();
+    write_project_file(daemon.reference(), "src/a.ts", "iso(`loadable`)");
+    let config = "isograph.config.json";
+    write_project_file(daemon.reference(), config, r#"{"source_files":[]}"#);
+    start(daemon.reference());
+    assert_eq!(errors_text(daemon.reference()), "0 errors\n");
+    write_project_file(daemon.reference(), config, r#"{"source_files":["src/**"]}"#);
+    poll(|| {
+        errors_text(daemon.reference())
+            .contains("a.ts:1:")
+            .to_option()
+    });
+}
+
+#[test]
+fn an_edit_of_the_output_directory_writes_every_file_to_the_new_folder() {
+    let daemon = new_project();
+    let source = "export const x = iso(`field Root.x`)(() => null)";
+    write_project_file(daemon.reference(), "src/a.ts", source);
+    let config = "isograph.config.json";
+    let generated = |folder: &str| {
+        let file = |name: &str| {
+            let path = daemon.0.path().join(folder).join("__isograph").join(name);
+            std::fs::read_to_string(path).ok()
+        };
+        Some([
+            file("iso.ts")?,
+            file("types.ts")?,
+            file("tsconfig.json")?,
+            file("Root/fields/x/output_type.ts")?,
+        ])
+    };
+    write_project_file(
+        daemon.reference(),
+        config,
+        r#"{"source_files":["src/**"],"output_directory":"one"}"#,
+    );
+    start(daemon.reference());
+    let one = poll(|| generated("one"));
+    write_project_file(
+        daemon.reference(),
+        config,
+        r#"{"source_files":["src/**"],"output_directory":"two"}"#,
+    );
+    assert_eq!(poll(|| generated("two")), one);
+}
+
+#[test]
+fn stop_works_while_a_config_script_runs() {
+    let Some(daemon) = new_script_project() else {
+        return;
+    };
+    let config = "isograph.config.js";
+    write_project_file(
+        daemon.reference(),
+        config,
+        "export default { source_files: [] };",
+    );
+    start(daemon.reference());
+    // The script ends by itself, so that the test leaves no process behind.
+    write_project_file(
+        daemon.reference(),
+        config,
+        r#"import fs from "node:fs";
+fs.writeFileSync("running", "");
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000);
+export default { source_files: [] };"#,
+    );
+    poll(|| daemon.0.path().join("running").exists().to_option());
+    let stopped = daemon.isograph(STOP);
+    assert!(stopped.status.success(), "{}", stderr(stopped.reference()));
+}
+
+#[test]
+fn errors_prints_the_invalid_config_of_a_running_daemon() {
+    let daemon = new_project();
+    let config = "isograph.config.json";
+    write_project_file(daemon.reference(), config, r#"{"source_files":[]}"#);
+    start(daemon.reference());
+    write_project_file(daemon.reference(), config, "{}");
+    let output = poll(|| {
+        let output = daemon.isograph(["errors"].reference());
+        (output.status.code() == 1.wrap_some())
+            .to_option()
+            .map(|()| output)
+    });
+    let text = stdout(output.reference());
+    assert!(text.contains("missing field `source_files`"), "{text}");
+}
+
+#[test]
+fn restart_with_an_invalid_config_leaves_the_daemon_running() {
+    let daemon = new_project();
+    let config = "isograph.config.json";
+    write_project_file(daemon.reference(), config, r#"{"source_files":[]}"#);
+    start(daemon.reference());
+    write_project_file(daemon.reference(), config, "{}");
+    let restarted = daemon.isograph(["restart"].reference());
+    assert_eq!(restarted.status.code(), 2.wrap_some());
+    assert!(daemon.isograph(["status"].reference()).status.success());
+}
