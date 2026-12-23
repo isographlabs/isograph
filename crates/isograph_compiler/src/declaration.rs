@@ -1,4 +1,3 @@
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{EntityName, VariantName};
@@ -288,12 +287,12 @@ fn member_names<T, K: Ord, V>(
         .iter()
         .filter_map(|slot| slot.item.as_ref().ok())
         .for_each(|slot| {
-            if let Entry::Vacant(entry) = members.entry(name(slot))
-                && let Some(value) = value(slot)
-            {
-                entry.insert(value);
-            }
+            members.entry(name(slot)).or_insert_with(|| value(slot));
         });
+    let members = members
+        .into_iter()
+        .filter_map(|(name, value)| (name, value?).wrap_some())
+        .collect();
     if literal.unparsed_rest().is_some()
         || literal.parsed.errors.iter().any(|error| {
             body.contains(error.location)
