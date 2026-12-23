@@ -433,6 +433,28 @@ mod tests {
     }
 
     #[test]
+    fn a_mistake_in_a_match_does_not_hide_a_growing_argument() {
+        let contents = "iso(`field String.next to Option<String>`) iso(`field String.opaque`) iso(`field String.walk(ids: Array<Number>, id: Number) { walk([id], id), match next { Some => { opaque { next } }, None => {} } }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
+            .as_ref()
+            .expect("the fixture writes src/a.ts");
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [target, growing] if matches!(
+                    target.message,
+                    CompilerError::Validation(ValidationError::SelectionSetOnFieldWithoutTarget(_))
+                ) && matches!(
+                    growing.message,
+                    CompilerError::Plan(AddressedPlanError::GrowingArgument(_))
+                )
+            ),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
     fn an_argument_count_error_is_reported_once_by_validation() {
         let contents =
             "iso(`field Root.name`) iso(`field Root.Page { name(1) }`) iso(`loadable Root.Page`)";

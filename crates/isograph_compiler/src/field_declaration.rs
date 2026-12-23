@@ -781,31 +781,6 @@ fn nested_selection_set<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-fn checked_reader_body<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    scope: Scope<'_>,
-    target: WithSpan<ParentType<'_>>,
-    nested: &WithSpan<SelectionBody>,
-) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
-    if matches!(nested.item, SelectionBody::Match(_)) {
-        if parse_error_in(nested.location, scope.parse_errors).is_some() {
-            return Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None)
-                .wrap_err();
-        }
-        // A field may exist on every concrete payload without being declared
-        // on an unconstrained parameter. Expansion loses that distinction.
-        let mut error = None;
-        crate::validation::validate_body(db, client, scope, target, nested, &mut |problem| {
-            error.get_or_insert(problem.message);
-        });
-        if let Some(problem) = error {
-            return Diagnostic::new(problem.to_string(), None).wrap_err();
-        }
-    }
-    reader_body(db, client, scope, target.item, nested.item.reference())
-}
-
 fn reader_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -826,25 +801,41 @@ fn reader_body<TProfile: CompilationProfile>(
     else {
         return invalid().wrap_err();
     };
+    let slots = arms.0.as_slice();
+    let wildcard = slots
+        .iter()
+        .position(|slot| {
+            slot.item
+                .as_ref()
+                .is_ok_and(|slot| matches!(slot.item.item.pattern.item, ArmPattern::Wildcard(_)))
+        })
+        .unwrap_or(slots.len());
+    let (before_wildcard, from_wildcard) = slots.split_at(wildcard);
     let mut named = BTreeMap::new();
-    let wildcard = items_that_parsed(arms.0.reference()).find_map(|arm| {
-        match arm.item.pattern.item.reference() {
-            ArmPattern::Variant(name) => {
-                named.insert(name.0, arm);
-                None
-            }
-            ArmPattern::Wildcard(_) => arm.wrap_some(),
+    items_that_parsed(before_wildcard).for_each(|arm| {
+        if let ArmPattern::Variant(name) = arm.item.pattern.item.reference() {
+            named.entry(name.0).or_insert(arm);
         }
     });
+    // Text before `_` that did not parse can hold the arm of any variant.
+    let arm_of_wildcard = || {
+        if before_wildcard
+            .iter()
+            .all(|slot| slot.item.as_ref().is_ok_and(|slot| slot.extra.is_none()))
+        {
+            items_that_parsed(from_wildcard).next().ok_or_else(invalid)
+        } else {
+            Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None).wrap_err()
+        }
+    };
     let arms = variants
         .keys()
         .copied()
         .map(|name| {
-            let arm = named
-                .get(name.reference())
-                .copied()
-                .or(wildcard)
-                .ok_or_else(invalid)?;
+            let arm = match named.get(name.reference()) {
+                Some(arm) => arm.dereference(),
+                None => arm_of_wildcard()?,
+            };
             let nested = arm.item.body.as_ref().map_err(|()| invalid())?;
             let (_, payload) =
                 resolve_variant(db, client, target, name, &mut |_| {}).ok_or_else(invalid)?;
@@ -912,11 +903,11 @@ fn reader_selection<TProfile: CompilationProfile>(
                         .wrap_ok();
                 };
                 let nested = nested.as_ref().map_err(|()| unchecked())?;
-                let target = selection.name.map(|name| ParentType {
+                let target = ParentType {
                     type_: target,
-                    type_source: TypeSource::Field(name.0).wrap_some(),
-                });
-                checked_reader_body(db, client, scope, target, nested).map(Ok)
+                    type_source: TypeSource::Field(selection.name.item.0).wrap_some(),
+                };
+                reader_body(db, client, scope, target, nested.item.reference()).map(Ok)
             })
             .transpose()?,
     }
@@ -1153,24 +1144,6 @@ mod tests {
     }
 
     #[test]
-    fn invalid_matches_do_not_produce_partial_readers() {
-        for arms in [
-            "Some => {}",
-            "None => {}, _ => { length }",
-            "None => {}, Some =>",
-        ] {
-            let source = format!(
-                "iso(`field String.lookup to Option<String>`) iso(`field String.length`) iso(`field String.page {{ match lookup {{ {arms} }} }}`)"
-            );
-            let db = db_with(&[("src/a.ts", source.as_str())]);
-            assert!(
-                declaration_selection_set_of(db.reference(), key("String", "page")).is_err(),
-                "{arms}"
-            );
-        }
-    }
-
-    #[test]
     fn selections_are_sorted_by_alias_before_name() {
         assert_eq!(
             aliases_and_names("{ z: a, y: b }"),
@@ -1186,6 +1159,44 @@ mod tests {
     #[test]
     fn the_first_selection_of_an_alias_is_used() {
         assert_eq!(aliases_and_names("{ a: b, a: c }"), [("a", "b")]);
+    }
+
+    fn reader_of_match(arms: &str) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
+        let source = format!(
+            "iso(`field Root.next to Option<Root>`) iso(`field Root.a`) iso(`field Root.b`) iso(`field Root.A {{ match next {{ {arms} }} }}`)"
+        );
+        let db = db_with(&[("src/a.ts", source.as_str())]);
+        declaration_selection_set_of(db.reference(), key("Root", "A"))
+    }
+
+    #[test]
+    fn a_match_without_the_arm_of_a_variant_is_an_error() {
+        for arms in [
+            "Some => {}",
+            "5 => { a }, _ => { b }",
+            "None => {} Some => { a }, _ => { b }",
+        ] {
+            assert!(reader_of_match(arms).is_err(), "{arms}");
+        }
+    }
+
+    #[test]
+    fn unparsed_text_next_to_the_arms_of_every_variant_is_not_an_error() {
+        let expected = reader_of_match("None => {}, Some => { a }");
+        assert!(expected.is_ok());
+        assert_eq!(reader_of_match("None => {}, Some => { a } 5"), expected);
+    }
+
+    #[test]
+    fn a_later_arm_of_a_variant_is_not_read() {
+        let expected = reader_of_match("None => {}, Some => { a }");
+        assert!(expected.is_ok());
+        for arms in [
+            "None => {}, Some => { a }, Some => { b }",
+            "None => {}, _ => { a }, Some => { b }",
+        ] {
+            assert_eq!(reader_of_match(arms), expected, "{arms}");
+        }
     }
 
     #[test]

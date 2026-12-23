@@ -653,7 +653,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     });
 }
 
-pub(crate) fn validate_body<TProfile: CompilationProfile>(
+fn validate_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
