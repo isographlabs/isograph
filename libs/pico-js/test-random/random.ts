@@ -25,8 +25,8 @@ import type * as EngineModule from '../src/index';
 type Engine = typeof EngineModule;
 
 type Read =
-  | { readonly kind: 'source'; readonly source: number }
-  | { readonly kind: 'derived'; readonly node: number };
+  | { readonly kind: 'Source'; readonly source: number }
+  | { readonly kind: 'Derived'; readonly node: number };
 
 /** How a computation turns its number into the value it returns. */
 type ResultShape = 'number' | 'reused-object' | 'fresh-object';
@@ -49,17 +49,17 @@ type GraphSpec = {
 };
 
 type WriteStep = {
-  readonly kind: 'write';
+  readonly kind: 'Write';
   readonly source: number;
   readonly value: number;
 };
 
 /** A top-level read of any node. A release of a node that the run has no retain of is skipped. */
-type ReadStep = { readonly kind: 'read'; readonly node: number };
+type ReadStep = { readonly kind: 'Read'; readonly node: number };
 
-type RetainStep = { readonly kind: 'retain'; readonly node: number };
+type RetainStep = { readonly kind: 'Retain'; readonly node: number };
 
-type ReleaseStep = { readonly kind: 'release'; readonly node: number };
+type ReleaseStep = { readonly kind: 'Release'; readonly node: number };
 
 type Step = WriteStep | ReadStep | RetainStep | ReleaseStep;
 
@@ -70,7 +70,7 @@ type CallbackSpec = {
 };
 
 type Batch = {
-  readonly kind: 'batch';
+  readonly kind: 'Batch';
   readonly items: ReadonlyArray<BatchItem>;
 };
 
@@ -82,7 +82,7 @@ type BatchItem = WriteStep | ReleaseStep;
  * stays retained. Without `callback`, the step only releases.
  */
 type ReplaceOnChangeRetainStep = {
-  readonly kind: 'replaceOnChangeRetain';
+  readonly kind: 'ReplaceOnChangeRetain';
   readonly node: number;
   readonly callback: CallbackSpec | undefined;
 };
@@ -91,7 +91,7 @@ type ReplaceOnChangeRetainStep = {
  * Under the `deferred` scheduler setting, only this step and the end of the
  * case call `disposeAll`.
  */
-type DisposeAllStep = { readonly kind: 'disposeAll' };
+type DisposeAllStep = { readonly kind: 'DisposeAll' };
 
 type Op = Step | Batch | ReplaceOnChangeRetainStep | DisposeAllStep;
 
@@ -120,12 +120,12 @@ type Synchronization = 'in-sync' | 'out-of-sync';
 /** A read of a node's latest computation, with the counters at that read. */
 type ReadRecord =
   | {
-      readonly kind: 'source';
+      readonly kind: 'Source';
       readonly source: number;
       readonly writes: number;
     }
   | {
-      readonly kind: 'derived';
+      readonly kind: 'Derived';
       readonly node: number;
       readonly changes: number;
     };
@@ -183,10 +183,10 @@ function valueNumber(value: Value): number {
 
 function sameRead(left: Read, right: Read): boolean {
   switch (left.kind) {
-    case 'source':
-      return right.kind === 'source' && right.source === left.source;
-    case 'derived':
-      return right.kind === 'derived' && right.node === left.node;
+    case 'Source':
+      return right.kind === 'Source' && right.source === left.source;
+    case 'Derived':
+      return right.kind === 'Derived' && right.node === left.node;
   }
 }
 
@@ -233,7 +233,7 @@ function scratchValues(
     }
     visiting.add(index);
     const value = evaluate(at(graph.nodes, index), (read) =>
-      read.kind === 'source'
+      read.kind === 'Source'
         ? at(sourceValues, read.source)
         : compute(read.node),
     );
@@ -364,7 +364,7 @@ class Model {
     this.#sourceValues[write.source] = write.value;
     if (this.#synchronization === 'in-sync') {
       this.#markDirty(
-        this.#dependents({ kind: 'source', source: write.source }),
+        this.#dependents({ kind: 'Source', source: write.source }),
         flushQueue,
       );
     }
@@ -484,14 +484,14 @@ class Model {
 
   #dependents(target: Read): ReadonlyArray<number> {
     switch (target.kind) {
-      case 'source':
+      case 'Source':
         return this.#reads.flatMap((reads, node) =>
           at(this.#status, node) !== UNCOMPUTED &&
           reads.some((read) => sameRead(read, target))
             ? [node]
             : [],
         );
-      case 'derived':
+      case 'Derived':
         return this.#derivedEdges.flatMap((edges, node) =>
           edges.includes(target.node) ? [node] : [],
         );
@@ -649,7 +649,7 @@ class Model {
   ): void {
     let marked = lazy.pop();
     while (marked !== undefined) {
-      this.#dependents({ kind: 'derived', node: marked }).forEach(
+      this.#dependents({ kind: 'Derived', node: marked }).forEach(
         (dependent) => {
           switch (at(this.#status, dependent)) {
             case CLEAN:
@@ -673,7 +673,7 @@ class Model {
     }
     let beyondNode = beyond.pop();
     while (beyondNode !== undefined) {
-      this.#dependents({ kind: 'derived', node: beyondNode }).forEach(
+      this.#dependents({ kind: 'Derived', node: beyondNode }).forEach(
         (dependent) => {
           if (at(this.#status, dependent) !== CLEAN) {
             return;
@@ -757,7 +757,7 @@ class Model {
     let cursor = 0;
     const value = evaluate(spec, (read) => {
       reads.push(read);
-      if (read.kind === 'source') {
+      if (read.kind === 'Source') {
         return at(this.#sourceValues, read.source);
       }
       const readValue = this.#pull(read.node);
@@ -799,7 +799,7 @@ class Model {
       return previous;
     }
     this.#value[node] = value;
-    this.#dependents({ kind: 'derived', node }).forEach((dependent) => {
+    this.#dependents({ kind: 'Derived', node }).forEach((dependent) => {
       if (at(this.#status, dependent) === MAYBE_DIRTY) {
         this.#status[dependent] = DIRTY;
       }
@@ -855,10 +855,10 @@ class Run {
       return this.#engine.createDerivedNode<Value>(computation);
     });
     this.#sources.forEach((source, index) =>
-      this.#indexOf.set(source, { kind: 'source', source: index }),
+      this.#indexOf.set(source, { kind: 'Source', source: index }),
     );
     this.#nodes.forEach((node, index) =>
-      this.#indexOf.set(node, { kind: 'derived', node: index }),
+      this.#indexOf.set(node, { kind: 'Derived', node: index }),
     );
     this.#recordedReads = graph.nodes.map(() => []);
     this.#lastReads = graph.nodes.map(() => undefined);
@@ -872,25 +872,25 @@ class Run {
     this.#where = `op ${index} (${JSON.stringify(op)})`;
     this.log.push(`op ${index}`);
     switch (op.kind) {
-      case 'write':
+      case 'Write':
         this.#topLevelWrite(op);
         break;
-      case 'read':
+      case 'Read':
         this.#read(op.node);
         break;
-      case 'retain':
+      case 'Retain':
         this.#retain(op.node);
         break;
-      case 'release':
+      case 'Release':
         this.#release(op.node);
         break;
-      case 'replaceOnChangeRetain':
+      case 'ReplaceOnChangeRetain':
         this.#replaceOnChangeRetain(op);
         break;
-      case 'disposeAll':
+      case 'DisposeAll':
         this.#disposeAll();
         break;
-      case 'batch':
+      case 'Batch':
         switch (this.#mode) {
           case 'single':
           case 'one-op-batch':
@@ -959,7 +959,7 @@ class Run {
 
   #flattened(items: ReadonlyArray<BatchItem>): void {
     items.forEach((item) => {
-      if (item.kind === 'release') this.#release(item.node);
+      if (item.kind === 'Release') this.#release(item.node);
       else this.#topLevelWrite(item);
     });
   }
@@ -1133,7 +1133,7 @@ class Run {
     this.#bodyDepth += 1;
     const pending = new Map<number, WriteStep>();
     for (const item of items) {
-      if (item.kind === 'release') {
+      if (item.kind === 'Release') {
         this.#release(item.node);
         continue;
       }
@@ -1256,9 +1256,9 @@ class Run {
     const n = evaluate(spec, (read) => {
       reads.push(read);
       switch (read.kind) {
-        case 'source': {
+        case 'Source': {
           records.push({
-            kind: 'source',
+            kind: 'Source',
             source: read.source,
             writes: at(this.#writeCount, read.source),
           });
@@ -1273,7 +1273,7 @@ class Run {
           );
           return value;
         }
-        case 'derived': {
+        case 'Derived': {
           const value = valueNumber(
             this.#engine.readDerived(callingNode, at(this.#nodes, read.node)),
           );
@@ -1283,7 +1283,7 @@ class Run {
             at(scratchValues(this.#graph, this.#model.sourceValues), read.node),
           );
           records.push({
-            kind: 'derived',
+            kind: 'Derived',
             node: read.node,
             changes: at(this.#changeCount, read.node),
           });
@@ -1336,7 +1336,7 @@ class Run {
       this.#fail(`node ${index} recomputed with no earlier computation`);
     }
     const justified = records.some((record) =>
-      record.kind === 'source'
+      record.kind === 'Source'
         ? at(this.#writeCount, record.source) > record.writes
         : at(this.#changeCount, record.node) > record.changes,
     );
@@ -1384,7 +1384,7 @@ class Run {
     let edge = internal(node).firstDerivedDependency;
     while (edge !== undefined) {
       const dependency = this.#indexOf.get(edge.dependency);
-      if (dependency === undefined || dependency.kind !== 'derived') {
+      if (dependency === undefined || dependency.kind !== 'Derived') {
         this.#fail('a list of derived dependencies has an edge to no node');
       }
       edges.push(dependency.node);
@@ -1448,11 +1448,11 @@ class Run {
     const dependencies: ReadonlyArray<readonly [Read, NodeWithDependents]> = [
       ...this.#sources.map(
         (source, index) =>
-          [{ kind: 'source', source: index }, internal(source)] as const,
+          [{ kind: 'Source', source: index }, internal(source)] as const,
       ),
       ...this.#nodes.map(
         (node, index) =>
-          [{ kind: 'derived', node: index }, internal(node)] as const,
+          [{ kind: 'Derived', node: index }, internal(node)] as const,
       ),
     ];
     dependencies.forEach(([dependencyRead, dependency]) => {
@@ -1469,7 +1469,7 @@ class Run {
         if (
           edge.dependency !== dependency ||
           dependent === undefined ||
-          dependent.kind !== 'derived'
+          dependent.kind !== 'Derived'
         ) {
           this.#fail(
             `the list of dependents of ${JSON.stringify(dependencyRead)} has an edge of another node`,
@@ -1506,7 +1506,7 @@ class Run {
           statusOf(node) !== UNCOMPUTED &&
           statusOf(node) !== DIRTY &&
           at(this.#recordedReads, index).some((target) =>
-            sameRead(target, { kind: 'source', source: sourceIndex }),
+            sameRead(target, { kind: 'Source', source: sourceIndex }),
           )
         ) {
           this.#fail(
@@ -1685,8 +1685,8 @@ function generateCase(seed: number): Case {
         : 3 + integer(12);
   const mixedRead = (node: number): Read =>
     node === 0 || random() < 0.4
-      ? { kind: 'source', source: integer(sourceCount) }
-      : { kind: 'derived', node: integer(node) };
+      ? { kind: 'Source', source: integer(sourceCount) }
+      : { kind: 'Derived', node: integer(node) };
   const readFor = (node: number): Read => {
     switch (graphShape) {
       case 'mixed':
@@ -1694,7 +1694,7 @@ function generateCase(seed: number): Case {
         return mixedRead(node);
       case 'deep-chains':
         return node !== 0 && random() < 0.5
-          ? { kind: 'derived', node: node - 1 }
+          ? { kind: 'Derived', node: node - 1 }
           : mixedRead(node);
     }
   };
@@ -1721,7 +1721,7 @@ function generateCase(seed: number): Case {
       return result;
     };
     const randomSource = (): Read => ({
-      kind: 'source',
+      kind: 'Source',
       source: integer(sourceCount),
     });
     const readFromCandidates = (
@@ -1730,17 +1730,17 @@ function generateCase(seed: number): Case {
     ): Read =>
       candidates.length === 0 || random() < sourceProbability
         ? randomSource()
-        : { kind: 'derived', node: pick(candidates) };
+        : { kind: 'Derived', node: pick(candidates) };
     const spineRead = (node: number): Read => {
       if (node === 0 || random() < 0.3) {
         return randomSource();
       }
       if (random() < 0.55) {
-        return { kind: 'derived', node: node - 1 };
+        return { kind: 'Derived', node: node - 1 };
       }
-      return { kind: 'derived', node: integer(node) };
+      return { kind: 'Derived', node: integer(node) };
     };
-    const regimeSelector: Read = { kind: 'source', source: 0 };
+    const regimeSelector: Read = { kind: 'Source', source: 0 };
     return Array.from({ length: nodeCount }, (_, node): NodeSpec => {
       const modulus = pick([2, 3, 1000]);
       const shape = pick<ResultShape>([
@@ -1758,7 +1758,7 @@ function generateCase(seed: number): Case {
         );
         const branch0 = Array.from({ length: 1 + integer(3) }, () =>
           spineCandidates.length > 0 && random() < 0.75
-            ? { kind: 'derived' as const, node: pick(spineCandidates) }
+            ? { kind: 'Derived' as const, node: pick(spineCandidates) }
             : readFromCandidates(regime0Candidates, 0.25),
         );
         const branch1 = Array.from({ length: integer(3) }, () =>
@@ -1784,7 +1784,7 @@ function generateCase(seed: number): Case {
         );
         const branch1 = Array.from({ length: 1 + integer(3) }, () =>
           switcherCandidates.length > 0 && random() < 0.7
-            ? { kind: 'derived' as const, node: pick(switcherCandidates) }
+            ? { kind: 'Derived' as const, node: pick(switcherCandidates) }
             : readFromCandidates(regime1Candidates, 0.3),
         );
         return {
@@ -1829,7 +1829,7 @@ function generateCase(seed: number): Case {
   const retain = (): RetainStep => {
     const node = integer(nodeCount);
     retained.push(node);
-    return { kind: 'retain', node };
+    return { kind: 'Retain', node };
   };
   const release = (): ReleaseStep | RetainStep => {
     if (retained.length === 0) {
@@ -1838,24 +1838,24 @@ function generateCase(seed: number): Case {
     const index = integer(retained.length);
     const node = at(retained, index);
     retained.splice(index, 1);
-    return { kind: 'release', node };
+    return { kind: 'Release', node };
   };
   const readTarget = (): number =>
     retained.length === 0 || random() < 0.25
       ? integer(nodeCount)
       : pick(retained);
-  const read = (): ReadStep => ({ kind: 'read', node: readTarget() });
+  const read = (): ReadStep => ({ kind: 'Read', node: readTarget() });
   const write = (): WriteStep => ({
-    kind: 'write',
+    kind: 'Write',
     source: integer(sourceCount),
     value: integer(4),
   });
   const batch = (): Batch => ({
-    kind: 'batch',
+    kind: 'Batch',
     items: Array.from({ length: 1 + integer(5) }, (): BatchItem => {
       if (random() < 0.25 && retained.length > 0) {
         const index = integer(retained.length);
-        return { kind: 'release', node: at(retained.splice(index, 1), 0) };
+        return { kind: 'Release', node: at(retained.splice(index, 1), 0) };
       }
       return write();
     }),
@@ -1863,7 +1863,7 @@ function generateCase(seed: number): Case {
   const op = (): Op => {
     const roll = random();
     if (roll < 0.03) {
-      return { kind: 'disposeAll' };
+      return { kind: 'DisposeAll' };
     }
     if (roll < 0.3) {
       return write();
@@ -1880,12 +1880,12 @@ function generateCase(seed: number): Case {
     if (roll < 0.82) {
       const node = integer(nodeCount);
       if (random() < 0.15) {
-        return { kind: 'replaceOnChangeRetain', node, callback: undefined };
+        return { kind: 'ReplaceOnChangeRetain', node, callback: undefined };
       }
       const id = nextCallbackId;
       nextCallbackId += 1;
       return {
-        kind: 'replaceOnChangeRetain',
+        kind: 'ReplaceOnChangeRetain',
         node,
         callback: {
           id,
@@ -1963,12 +1963,12 @@ function* simplerItems(
 
 function* simplerOps(op: Op): Generator<Op> {
   switch (op.kind) {
-    case 'batch':
+    case 'Batch':
       for (const items of simplerItems(op.items)) {
-        yield { kind: 'batch', items };
+        yield { kind: 'Batch', items };
       }
       break;
-    case 'replaceOnChangeRetain': {
+    case 'ReplaceOnChangeRetain': {
       const callback = op.callback;
       if (callback === undefined) {
         break;
@@ -1987,11 +1987,11 @@ function* simplerOps(op: Op): Generator<Op> {
       }
       break;
     }
-    case 'write':
-    case 'read':
-    case 'retain':
-    case 'release':
-    case 'disposeAll':
+    case 'Write':
+    case 'Read':
+    case 'Retain':
+    case 'Release':
+    case 'DisposeAll':
       break;
   }
 }

@@ -58,13 +58,13 @@ export type Engine = {
 };
 
 export type Read =
-  | { readonly kind: 's'; readonly index: number }
-  | { readonly kind: 'd'; readonly index: number };
+  | { readonly kind: 'Source'; readonly index: number }
+  | { readonly kind: 'Derived'; readonly index: number };
 
 export type Reads =
-  | { readonly kind: 'static'; readonly reads: ReadonlyArray<Read> }
+  | { readonly kind: 'Static'; readonly reads: ReadonlyArray<Read> }
   | {
-      readonly kind: 'branch';
+      readonly kind: 'Branch';
       readonly source: number;
       readonly even: ReadonlyArray<Read>;
       readonly odd: ReadonlyArray<Read>;
@@ -101,16 +101,16 @@ export type Op =
   | { readonly k: 'disposeAll' };
 
 export type ViolationKind =
-  | 'computation-input'
-  | 'top-level-read'
-  | 'onChange-read'
-  | 'onChange-missed'
-  | 'onChange-duplicate'
-  | 'onChange-spurious'
-  | 'onChange-in-batch'
-  | 'clean-stale'
-  | 'leak'
-  | 'engine-exception';
+  | 'ComputationInput'
+  | 'TopLevelRead'
+  | 'OnChangeRead'
+  | 'OnChangeMissed'
+  | 'OnChangeDuplicate'
+  | 'OnChangeSpurious'
+  | 'OnChangeInBatch'
+  | 'CleanStale'
+  | 'Leak'
+  | 'EngineException';
 
 export type Violation = {
   readonly kind: ViolationKind;
@@ -147,10 +147,10 @@ export function evaluate(
 ): number {
   const inputs: Array<number> = [];
   let list: ReadonlyArray<Read>;
-  if (node.reads.kind === 'static') {
+  if (node.reads.kind === 'Static') {
     list = node.reads.reads;
   } else {
-    const selector = read({ kind: 's', index: node.reads.source });
+    const selector = read({ kind: 'Source', index: node.reads.source });
     inputs.push(selector);
     list = selector % 2 === 0 ? node.reads.even : node.reads.odd;
   }
@@ -171,7 +171,7 @@ export function referenceValues(
   graph.nodes.forEach((node, index) => {
     values.push(
       evaluate(node, index, (r) =>
-        r.kind === 's' ? at(sourceValues, r.index) : at(values, r.index),
+        r.kind === 'Source' ? at(sourceValues, r.index) : at(values, r.index),
       ),
     );
   });
@@ -179,14 +179,14 @@ export function referenceValues(
 }
 
 export function readName(r: Read): string {
-  return `${r.kind}${r.index + 1}`;
+  return `${r.kind === 'Source' ? 's' : 'd'}${r.index + 1}`;
 }
 
 export function describeGraph(graph: Graph): string {
   return graph.nodes
     .map((node, index) => {
       const name = `d${index + 1}${node.mode === 'cut' ? '[parity]' : ''}`;
-      if (node.reads.kind === 'static') {
+      if (node.reads.kind === 'Static') {
         return `${name} -> ${node.reads.reads.map(readName).join(', ')}`;
       }
       const sel = `s${node.reads.source + 1}`;
@@ -321,7 +321,7 @@ export class Run {
     }
     if (callingNode !== this.engine.internal(at(this.nodes, index))) {
       this.violation(
-        'engine-exception',
+        'EngineException',
         index,
         'wrong callingNode',
         'callingNode',
@@ -330,7 +330,7 @@ export class Run {
     const seen: Array<{ r: Read; value: number; before: string }> = [];
     const spec = at(this.graph.nodes, index);
     const value = evaluate(spec, index, (r) => {
-      if (r.kind === 's') {
+      if (r.kind === 'Source') {
         const v = this.engine.readSource(
           callingNode,
           at(this.sources, r.index),
@@ -349,7 +349,9 @@ export class Run {
     const stale = seen.filter(
       (x) =>
         x.value !==
-        (x.r.kind === 's' ? this.sourceValues[x.r.index] : want[x.r.index]),
+        (x.r.kind === 'Source'
+          ? this.sourceValues[x.r.index]
+          : want[x.r.index]),
     );
     if (stale.length > 0) {
       const consistent = this.snapshots.some((snapshot) => {
@@ -357,7 +359,7 @@ export class Run {
         return seen.every(
           (x) =>
             x.value ===
-            (x.r.kind === 's' ? snapshot[x.r.index] : ref[x.r.index]),
+            (x.r.kind === 'Source' ? snapshot[x.r.index] : ref[x.r.index]),
         );
       });
       const self = this.nodeClass(index).split('/')[0];
@@ -368,7 +370,7 @@ export class Run {
         ? 'new-dependency'
         : 'kept-dependency';
       this.violation(
-        'computation-input',
+        'ComputationInput',
         index,
         `d${index + 1} (${self}) read stale ${stale.map((x) => `${readName(x.r)} [${x.before} before the read]`).join(', ')}; inputs ${consistent ? 'match one earlier source state' : 'are mutually inconsistent'}`,
         `self=${self} stale=${[...new Set(stale.map((x) => x.before.split('/')[0] ?? ''))].sort((a, b) => a.localeCompare(b)).join('+')} ${edge} ${consistent ? 'consistent-old' : 'mixed'}`,
@@ -403,7 +405,7 @@ export class Run {
       rec.calls += 1;
       if (this.depth > 0) {
         this.violation(
-          'onChange-in-batch',
+          'OnChangeInBatch',
           index,
           `onChange of d${index + 1} ran inside a batch`,
           'in-batch',
@@ -412,11 +414,11 @@ export class Run {
       const saved = this.phase;
       this.phase = `${saved}/onChange`;
       const before = this.nodeClass(index);
-      this.checkTopLevel('onChange-read', index, value, before);
+      this.checkTopLevel('OnChangeRead', index, value, before);
       const got = this.engine.readDerivedOutsideComputation(
         at(this.nodes, index),
       );
-      this.checkTopLevel('onChange-read', index, got, before);
+      this.checkTopLevel('OnChangeRead', index, got, before);
       this.phase = saved;
     };
   }
@@ -451,21 +453,21 @@ export class Run {
         const changed = want[index] !== rec.lastSeen;
         if (changed && rec.calls === 0) {
           this.violation(
-            'onChange-missed',
+            'OnChangeMissed',
             index,
             `onChange of d${index + 1} not called although its value changed`,
             this.nodeClass(index),
           );
         } else if (rec.calls > 1) {
           this.violation(
-            'onChange-duplicate',
+            'OnChangeDuplicate',
             index,
             `onChange of d${index + 1} called ${rec.calls} times`,
             'dup',
           );
         } else if (!changed && rec.calls > 0) {
           this.violation(
-            'onChange-spurious',
+            'OnChangeSpurious',
             index,
             `onChange of d${index + 1} called although its value did not change`,
             'spurious',
@@ -480,7 +482,7 @@ export class Run {
       if (state.status === CLEAN && state.value !== want[index]) {
         const hasCallback = state.callbackState === HAS_CALLBACK;
         this.violation(
-          'clean-stale',
+          'CleanStale',
           index,
           `d${index + 1} is CLEAN with a stale value after the operation`,
           hasCallback ? 'with a callback' : 'lazy',
@@ -518,7 +520,7 @@ export class Run {
       this.applyInner(op, key);
     } catch (error) {
       this.violation(
-        'engine-exception',
+        'EngineException',
         -1,
         String(error),
         error instanceof Runaway ? 'runaway' : String(error).slice(0, 60),
@@ -568,7 +570,7 @@ export class Run {
         }
         const before = this.nodeClass(op.node);
         this.checkTopLevel(
-          'top-level-read',
+          'TopLevelRead',
           op.node,
           e.readDerivedOutsideComputation(at(this.nodes, op.node)),
           before,
@@ -631,7 +633,7 @@ export class Run {
       }
     } catch (error) {
       this.violation(
-        'engine-exception',
+        'EngineException',
         -1,
         String(error),
         error instanceof Runaway ? 'runaway' : String(error).slice(0, 60),
@@ -654,7 +656,7 @@ export class Run {
       this.nodes.forEach((node, index) => {
         const before = this.nodeClass(index);
         this.checkTopLevel(
-          'top-level-read',
+          'TopLevelRead',
           index,
           e.readDerivedOutsideComputation(node),
           before,
@@ -671,16 +673,16 @@ export class Run {
           state.status !== UNCOMPUTED
         ) {
           this.violation(
-            'leak',
+            'Leak',
             index,
             `d${index + 1} is unneeded and not UNCOMPUTED after disposeAll`,
-            'leak',
+            'Leak',
           );
         }
       });
     } catch (error) {
       this.violation(
-        'engine-exception',
+        'EngineException',
         -1,
         String(error),
         error instanceof Runaway ? 'runaway' : String(error).slice(0, 60),
@@ -788,7 +790,7 @@ function encodeShape(shape: Shape, sourceCount: number): string {
     `${sourceCount}:` +
     shape
       .map((x) =>
-        x.kind === 'static'
+        x.kind === 'Static'
           ? x.reads.map(encodeReads).join('.')
           : `b${x.source}(${x.even.map(encodeReads).join('.')}|${x.odd.map(encodeReads).join('.')})`,
       )
@@ -818,23 +820,23 @@ function relabel(
   // perm[old] = new index
   const placed: Array<{ readonly index: number; readonly reads: Reads }> = [];
   const map = (r: Read): Read =>
-    r.kind === 's'
-      ? { kind: 's', index: at(sourcePerm, r.index) }
-      : { kind: 'd', index: at(perm, r.index) };
+    r.kind === 'Source'
+      ? { kind: 'Source', index: at(sourcePerm, r.index) }
+      : { kind: 'Derived', index: at(perm, r.index) };
   for (const [old, reads] of shape.entries()) {
     const index = at(perm, old);
     const all =
-      reads.kind === 'static' ? reads.reads : [...reads.even, ...reads.odd];
-    if (all.some((r) => r.kind === 'd' && at(perm, r.index) >= index)) {
+      reads.kind === 'Static' ? reads.reads : [...reads.even, ...reads.odd];
+    if (all.some((r) => r.kind === 'Derived' && at(perm, r.index) >= index)) {
       return undefined;
     }
     placed.push({
       index,
       reads:
-        reads.kind === 'static'
-          ? { kind: 'static', reads: reads.reads.map(map) }
+        reads.kind === 'Static'
+          ? { kind: 'Static', reads: reads.reads.map(map) }
           : {
-              kind: 'branch',
+              kind: 'Branch',
               source: at(sourcePerm, reads.source),
               even: reads.even.map(map),
               odd: reads.odd.map(map),
@@ -853,12 +855,17 @@ function connected(shape: Shape, sourceCount: number): boolean {
     const next = at(parent, x);
     return next === x ? x : (parent[x] = find(next));
   };
-  const id = (r: Read) => (r.kind === 's' ? r.index : sourceCount + r.index);
+  const id = (r: Read) =>
+    r.kind === 'Source' ? r.index : sourceCount + r.index;
   shape.forEach((reads, i) => {
     const all: ReadonlyArray<Read> =
-      reads.kind === 'static'
+      reads.kind === 'Static'
         ? reads.reads
-        : [{ kind: 's', index: reads.source }, ...reads.even, ...reads.odd];
+        : [
+            { kind: 'Source', index: reads.source },
+            ...reads.even,
+            ...reads.odd,
+          ];
     for (const r of all) {
       parent[find(id(r))] = find(sourceCount + i);
     }
@@ -891,32 +898,32 @@ export function* shapes(
         const available: Array<Read> = [
           ...Array.from(
             { length: sourceCount },
-            (_, s): Read => ({ kind: 's', index: s }),
+            (_, s): Read => ({ kind: 'Source', index: s }),
           ),
           ...Array.from(
             { length: i },
-            (_, d): Read => ({ kind: 'd', index: d }),
+            (_, d): Read => ({ kind: 'Derived', index: d }),
           ),
         ];
         for (const reads of orderedSubsets(available, bounds.maxReads, 1)) {
-          yield* rec([...prefix, { kind: 'static', reads }], dynamicUsed);
+          yield* rec([...prefix, { kind: 'Static', reads }], dynamicUsed);
         }
         if (bounds.dynamic && !dynamicUsed) {
           for (let s = 0; s < sourceCount; s += 1) {
             const rest = available.filter(
-              (r) => !(r.kind === 's' && r.index === s),
+              (r) => !(r.kind === 'Source' && r.index === s),
             );
             const lists = orderedSubsets(rest, bounds.maxBranchReads, 0);
             for (const even of lists) {
               for (const odd of lists) {
                 if (
-                  encodeShape([{ kind: 'static', reads: even }], 0) ===
-                  encodeShape([{ kind: 'static', reads: odd }], 0)
+                  encodeShape([{ kind: 'Static', reads: even }], 0) ===
+                  encodeShape([{ kind: 'Static', reads: odd }], 0)
                 ) {
                   continue;
                 }
                 yield* rec(
-                  [...prefix, { kind: 'branch', source: s, even, odd }],
+                  [...prefix, { kind: 'Branch', source: s, even, odd }],
                   true,
                 );
               }
@@ -1010,7 +1017,7 @@ export function nextOps(
   const inBatch = run.depth > 0;
   // A write of +2 keeps the parity, so it differs from a write of +1 only for a parity node or a branch.
   const parityMatters = run.graph.nodes.some(
-    (x) => x.mode === 'cut' || x.reads.kind === 'branch',
+    (x) => x.mode === 'cut' || x.reads.kind === 'Branch',
   );
   for (let s = 0; s < run.sources.length; s += 1) {
     ops.push({ k: 'write', s, delta: 1 });
@@ -1092,7 +1099,7 @@ function sizeOf(
   const reads = graph.nodes.reduce(
     (a, n) =>
       a +
-      (n.reads.kind === 'static'
+      (n.reads.kind === 'Static'
         ? n.reads.reads.length
         : 1 + n.reads.even.length + n.reads.odd.length),
     0,
@@ -1103,7 +1110,7 @@ function sizeOf(
     reads,
     graph.sourceCount,
     setup.retains.reduce((a, r) => a + r.length, 0),
-    graph.nodes.filter((x) => x.reads.kind === 'branch').length,
+    graph.nodes.filter((x) => x.reads.kind === 'Branch').length,
     graph.nodes.filter((x) => x.mode === 'cut').length,
   ];
 }

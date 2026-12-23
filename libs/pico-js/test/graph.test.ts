@@ -596,7 +596,7 @@ describe('batches and onChange', () => {
 
 describe('nodes with callbacks', () => {
   test('a node with a callback that recomputes to the previous value marks and verifies the nodes beyond it, and saves them the same recomputes as a lazy node in its place', () => {
-    const measure = (kind: 'withCallback' | 'lazy') => {
+    const measure = (kind: 'WithCallback' | 'Lazy') => {
       const runs = { isOne: 0, dependents: 0 };
       const s1 = createSourceNode(2);
       const isOne = createDerivedNode((callingNode) => {
@@ -611,7 +611,7 @@ describe('nodes with callbacks', () => {
       );
       const retains = dependents.map((node) => retainDerivedNode(node));
       const callbackRetain =
-        kind === 'withCallback'
+        kind === 'WithCallback'
           ? retainDerivedNode(isOne, () => {})
           : undefined;
       writeSource(s1, 3);
@@ -625,8 +625,8 @@ describe('nodes with callbacks', () => {
       }
       return { marked, runsBeforeReads, values, verified, runs };
     };
-    const withCallback = measure('withCallback');
-    const lazy = measure('lazy');
+    const withCallback = measure('WithCallback');
+    const lazy = measure('Lazy');
     expect(withCallback.marked).toEqual([
       MAYBE_DIRTY,
       MAYBE_DIRTY,

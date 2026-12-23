@@ -10,46 +10,46 @@ async function exists(file: string): Promise<boolean> {
 }
 
 type PlatformBinary =
-  | { readonly kind: 'supported'; readonly relativePath: string }
-  | { readonly kind: 'unsupported' };
+  | { readonly kind: 'Supported'; readonly relativePath: string }
+  | { readonly kind: 'Unsupported' };
 
 function getBinaryPathRelativeToPackage(): PlatformBinary {
   if (process.platform === 'darwin' && process.arch === 'x64') {
     return {
-      kind: 'supported',
+      kind: 'Supported',
       relativePath: path.join('artifacts', 'macos-x64', 'isograph_cli'),
     };
   }
 
   if (process.platform === 'darwin' && process.arch === 'arm64') {
     return {
-      kind: 'supported',
+      kind: 'Supported',
       relativePath: path.join('artifacts', 'macos-arm64', 'isograph_cli'),
     };
   }
 
   if (process.platform === 'linux' && process.arch === 'x64') {
     return {
-      kind: 'supported',
+      kind: 'Supported',
       relativePath: path.join('artifacts', 'linux-x64', 'isograph_cli'),
     };
   }
 
   if (process.platform === 'linux' && process.arch === 'arm64') {
     return {
-      kind: 'supported',
+      kind: 'Supported',
       relativePath: path.join('artifacts', 'linux-arm64', 'isograph_cli'),
     };
   }
 
   if (process.platform === 'win32' && process.arch === 'x64') {
     return {
-      kind: 'supported',
+      kind: 'Supported',
       relativePath: path.join('artifacts', 'win-x64', 'isograph_cli.exe'),
     };
   }
 
-  return { kind: 'unsupported' };
+  return { kind: 'Unsupported' };
 }
 
 async function findIsographCompilerDirectory(
@@ -81,9 +81,9 @@ async function findIsographCompilerDirectory(
 }
 
 type FindCompiler =
-  | { readonly kind: 'found'; readonly path: string }
-  | { readonly kind: 'architectureNotSupported' }
-  | { readonly kind: 'packageNotFound' };
+  | { readonly kind: 'Found'; readonly path: string }
+  | { readonly kind: 'ArchitectureNotSupported' }
+  | { readonly kind: 'PackageNotFound' };
 
 async function findIsographCompilerBinary(
   rootPath: string,
@@ -92,16 +92,16 @@ async function findIsographCompilerBinary(
     await findIsographCompilerDirectory(rootPath);
 
   if (isographCompilerDirectory == null) {
-    return { kind: 'packageNotFound' };
+    return { kind: 'PackageNotFound' };
   }
 
   const platform = getBinaryPathRelativeToPackage();
-  if (platform.kind === 'unsupported') {
-    return { kind: 'architectureNotSupported' };
+  if (platform.kind === 'Unsupported') {
+    return { kind: 'ArchitectureNotSupported' };
   }
 
   return {
-    kind: 'found',
+    kind: 'Found',
     path: path.join(isographCompilerDirectory, platform.relativePath),
   };
 }
@@ -127,14 +127,14 @@ export async function findIsographBinaryWithWarnings(
   );
   const isographBinaryResult = await findIsographCompilerBinary(rootPath);
 
-  if (isographBinaryResult.kind === 'packageNotFound') {
+  if (isographBinaryResult.kind === 'PackageNotFound') {
     outputChannel.appendLine(
       'Could not find @isograph/compiler in node_modules. Set isograph.pathToIsograph to the cargo binary, or install the compiler package.',
     );
     return null;
   }
 
-  if (isographBinaryResult.kind === 'architectureNotSupported') {
+  if (isographBinaryResult.kind === 'ArchitectureNotSupported') {
     outputChannel.appendLine(
       `@isograph/compiler does not ship a binary for the architecture: ${process.arch}`,
     );

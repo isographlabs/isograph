@@ -37,7 +37,7 @@ function compileTag(t, path, file) {
       }
     }
     const literal = parseIsoLiteral(path);
-    if (literal.kind === 'declaration') {
+    if (literal.kind === 'Declaration') {
       const statement = path.parentPath;
       if (!statement.isExpressionStatement()) {
         throw new Error(
@@ -57,7 +57,7 @@ function compileTag(t, path, file) {
       }
       return;
     }
-    if (literal.kind === 'entity') {
+    if (literal.kind === 'Entity') {
       const call = path.parentPath;
       if (
         !call.isCallExpression({ callee: path.node }) ||
@@ -71,7 +71,7 @@ function compileTag(t, path, file) {
       return;
     }
     switch (literal.kind) {
-      case 'loadable':
+      case 'Loadable':
         compileImportStatement(
           t,
           path,
@@ -81,7 +81,7 @@ function compileTag(t, path, file) {
           file,
         );
         break;
-      case 'field':
+      case 'Field':
         if (path.parentPath.isCallExpression({ callee: path.node })) {
           const args = path.parentPath.node.arguments;
           const first = args[0];
@@ -111,10 +111,10 @@ const operationRegex =
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
  * @returns {
- *   | { kind: 'entity' }
- *   | { kind: 'declaration', keyword: 'struct' | 'enum' }
- *   | { kind: 'field' }
- *   | { kind: 'loadable', parentObjectEntityName: string,
+ *   | { kind: 'Entity' }
+ *   | { kind: 'Declaration', keyword: 'struct' | 'enum' }
+ *   | { kind: 'Field' }
+ *   | { kind: 'Loadable', parentObjectEntityName: string,
  *       selectableName: string }
  * }
  **/
@@ -145,9 +145,9 @@ function parseIsoLiteral(path) {
   if (declaration != null) {
     const keyword = declaration[1];
     if (keyword === 'struct' || keyword === 'enum') {
-      return { kind: 'declaration', keyword };
+      return { kind: 'Declaration', keyword };
     }
-    return { kind: 'entity' };
+    return { kind: 'Entity' };
   }
   const operation = operationRegex.exec(content);
   if (operation == null || operation[2] == null || operation[4] == null) {
@@ -156,13 +156,13 @@ function parseIsoLiteral(path) {
     );
   }
   if (operation[1] == null) {
-    return { kind: 'field' };
+    return { kind: 'Field' };
   }
   const names = [operation[3], operation[5]].flatMap(
     (args) => args?.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [],
   );
   return {
-    kind: 'loadable',
+    kind: 'Loadable',
     parentObjectEntityName: operation[2],
     selectableName: [operation[4], ...names].join('$'),
   };
