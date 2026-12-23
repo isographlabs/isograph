@@ -35,10 +35,15 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     let unparsed = || Diagnostic::new(UnparsedSelectionError(owner).to_string(), None);
     let unchecked = || Diagnostic::new(UncheckedArgumentsError(owner).to_string(), None);
     let parsed = parse_iso_literal(text.lookup());
-    let parse_errors = parsed.errors.as_slice();
     let declaration = parsed.loadable().ok_or_else(unparsed)?;
     let selection = declaration.selection.as_ref().map_err(|()| unparsed())?;
-    let variables = loadable_variables(db, client, declaration, parse_errors)?;
+    let scope = Scope {
+        owner,
+        type_parameters: Slice::new(),
+        variables: [].as_slice().wrap_some(),
+        parse_errors: parsed.errors.as_slice(),
+    };
+    let variables = loadable_variables(db, client, scope, declaration)?;
     let parameters = variables
         .iter()
         .map(|definition| {
@@ -50,10 +55,8 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let scope = Scope {
-        owner,
-        type_parameters: Slice::new(),
         variables: variables.as_slice().wrap_some(),
-        parse_errors,
+        ..scope
     };
     AnonymousField {
         parameters,

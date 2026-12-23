@@ -11,7 +11,7 @@ pub use iso_value_check::{
     Constructor, ConstructorShapeMismatch, LiteralMismatch, NameMismatch, QualifiedVariant,
     WrittenTypeMismatch, WrittenValueType,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DeserializationError, EntityName, IsographDirectiveName, RelativePathToSourceFile,
@@ -45,10 +45,11 @@ use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem,
     entity_named, keyword_of, source_selectable_definitions,
 };
+use crate::type_parameter_for_path::variable_for_path;
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic, HostLanguage,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, QuickFix, SelectableDeclarationDirectiveSet,
-    directive_set, parsed_iso_literals_in_file,
+    ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic,
+    HostLanguage, IsoLiteralStartIndex, IsographDb, LiteralSpan, QuickFix,
+    SelectableDeclarationDirectiveSet, directive_set, parsed_iso_literals_in_file,
 };
 use crate::{ParentMismatch, SelectionTypeArgumentCountError, fields_named};
 
@@ -382,74 +383,121 @@ fn loadable_errors<TProfile: CompilationProfile>(
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = FileDiagnostic<ValidationError>> + use<TProfile> {
-    let owner = SelectionOwner::Loadable;
     let parse_errors = parsed.errors.as_slice();
-    let list = declaration.variable_definitions.as_ref();
     let mut problems = Vec::new();
-    let mut report = |error| problems.push(site.diagnostic(error));
-    list.into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .for_each(|variable| {
-            let type_ = variable.item.type_.reference();
-            let _ = resolve_field_type(db, client, Slice::new(), type_, parse_errors, &mut report);
-        });
-    duplicate_argument_definition_errors(owner, list)
-        .map(|(error, _)| error)
-        .chain(literal_argument_name_errors(list))
-        .for_each(&mut report);
-    let Ok(selection) = declaration.selection.as_ref() else {
-        return problems.into_iter();
-    };
-    unused_parameter_errors(parsed, list, &mut report);
-    directive_set_error::<EmptyDirectiveSet>(
-        DirectiveTarget::Loadable,
-        selection.item.directive_set.as_ref(),
-    )
-    .into_iter()
-    .for_each(&mut report);
-    let variables = loadable_variables(db, client, declaration, parse_errors);
-    validate_selection(
+    validate_loadable(
         db,
         client,
         Scope {
-            owner,
+            owner: SelectionOwner::Loadable,
             type_parameters: Slice::new(),
-            variables: variables.as_deref().ok(),
+            variables: [].as_slice().wrap_some(),
             parse_errors,
         },
         ParentType {
             type_: root_type().reference(),
             type_source: None,
         },
-        selection.item.reference(),
+        declaration,
         parsed.extra(),
         &mut |error, selection| {
             problems.push(site.selection_diagnostic(db, client, error, selection, parse_errors));
         },
     );
+    unused_parameter_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
+    let directives = declaration
+        .selection
+        .as_ref()
+        .ok()
+        .and_then(|selection| selection.item.directive_set.as_ref());
+    problems.extend(
+        directive_set_error::<EmptyDirectiveSet>(DirectiveTarget::Loadable, directives)
+            .map(|error| site.diagnostic(error)),
+    );
     problems.into_iter()
 }
 
+/// `extra` holds the items that did not parse after the selection.
+fn validate_loadable<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    loadable: &LoadableDeclaration,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
+) {
+    let list = loadable.variable_definitions.as_ref();
+    list.into_iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .for_each(|variable| {
+            let _ = resolve_field_type(
+                db,
+                client,
+                scope.type_parameters,
+                variable.item.type_.reference(),
+                scope.parse_errors,
+                &mut |error| report(error, None),
+            );
+        });
+    duplicate_argument_definition_errors(scope.owner, scope.variables.unwrap_or_default(), list)
+        .map(|(error, _)| error)
+        .chain(literal_argument_name_errors(list))
+        .for_each(|error| report(error, None));
+    let Ok(selection) = loadable.selection.as_ref() else {
+        return;
+    };
+    let variables = loadable_variables(db, client, scope, loadable);
+    validate_selection(
+        db,
+        client,
+        Scope {
+            variables: variables.as_deref().ok(),
+            ..scope
+        },
+        parent,
+        selection.item.reference(),
+        extra,
+        report,
+    );
+}
+
+/// Reports each parameter of a `loadable` that nothing in the literal uses.
 fn unused_parameter_errors(
     parsed: &ParsedIsoLiteral,
-    list: Option<&WithSpan<VariableDeclarationList>>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) {
     let mut used = BTreeSet::new();
     parsed.for_each_path(|path| {
         if let Node::VariableNameWrapper(name) = path.item
             && let VariableNameWrapperParent::Usage(_) = name.parent
+            && let Some(variable) = variable_for_path(name.reference())
         {
-            used.insert(name.inner.0);
+            used.insert(variable.name.location);
         }
     });
-    list.into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .map(|variable| variable.item.name)
-        .filter(|name| !used.contains(name.item.0.reference()))
-        .for_each(|name| {
-            report(ValidationError::UnusedParameter(name.item.0).with_span(name.location));
-        });
+    parsed.for_each_path(|path| {
+        let Node::LoadableDeclaration(loadable) = path.item else {
+            return;
+        };
+        if loadable.inner.selection.is_err() {
+            return;
+        }
+        // A use of a name that the list declares twice counts for both.
+        let mut first_locations = BTreeMap::new();
+        loadable
+            .inner
+            .variable_definitions
+            .iter()
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .map(|variable| variable.item.name)
+            .for_each(|name| {
+                let first = first_locations.entry(name.item.0).or_insert(name.location);
+                if !used.contains(first) {
+                    report(ValidationError::UnusedParameter(name.item.0).with_span(name.location));
+                }
+            });
+    });
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
@@ -533,7 +581,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     }
     let owner = SelectionOwner::Field(key);
     let variables = declaration.variable_definitions.as_ref();
-    duplicate_argument_definition_errors(owner, variables).for_each(|(error, annotation)| {
+    duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
         problems.push(site.diagnostic(error));
         let _ = resolve_field_type(
             db,
@@ -585,11 +633,16 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     problems.into_iter()
 }
 
-pub(crate) fn duplicate_argument_definition_errors(
+/// The names of `enclosing` count as declared.
+pub(crate) fn duplicate_argument_definition_errors<'a>(
     owner: SelectionOwner,
-    variables: Option<&WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = (WithSpan<ValidationError>, &WithSpan<TypeAnnotation>)> {
-    let mut seen = BTreeSet::new();
+    enclosing: &[ArgumentDefinition],
+    variables: Option<&'a WithSpan<VariableDeclarationList>>,
+) -> impl Iterator<Item = (WithSpan<ValidationError>, &'a WithSpan<TypeAnnotation>)> + use<'a> {
+    let mut seen = enclosing
+        .iter()
+        .map(|definition| definition.name)
+        .collect::<BTreeSet<_>>();
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))

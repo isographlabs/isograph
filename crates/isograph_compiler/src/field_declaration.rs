@@ -448,7 +448,7 @@ fn argument_list_problem(
     if outside_types {
         return ().wrap_some();
     }
-    duplicate_argument_definition_errors(SelectionOwner::Field(field), list.wrap_some())
+    duplicate_argument_definition_errors(SelectionOwner::Field(field), &[], list.wrap_some())
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list.wrap_some()))
         .next()
@@ -492,23 +492,34 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         argument_list(literal.reference())?,
         literal.parsed.errors.as_slice(),
     )
+    .collect()
 }
 
+/// The variables of `scope`, then the parameters of `declaration`. `Err` when
+/// the variables of `scope` are unknown.
 pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    scope: Scope<'_>,
     declaration: &LoadableDeclaration,
-    errors: &[WithSpan<ParseError>],
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+    let enclosing = scope
+        .variables
+        .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None))?;
     let list = declaration.variable_definitions.as_ref();
-    argument_definitions(
-        db,
-        client,
-        SelectionOwner::Loadable,
-        Slice::new(),
-        list.map(|list| list.item.reference()),
-        errors,
-    )
+    enclosing
+        .iter()
+        .cloned()
+        .map(Ok)
+        .chain(argument_definitions(
+            db,
+            client,
+            scope.owner,
+            scope.type_parameters,
+            list.map(|list| list.item.reference()),
+            scope.parse_errors,
+        ))
+        .collect()
 }
 
 /// Each parameter once, in order.
@@ -519,17 +530,15 @@ fn argument_definitions<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     definitions: Option<&VariableDeclarationList>,
     errors: &[WithSpan<ParseError>],
-) -> DiagnosticResult<Vec<ArgumentDefinition>> {
-    first_arguments(owner, definitions)
-        .map(|definition| {
-            let definition = definition?;
-            ArgumentDefinition {
-                name: definition.item.item.name.item.0,
-                type_: parameter_type(db, client, type_parameters, definition, errors),
-            }
-            .wrap_ok()
-        })
-        .collect()
+) -> impl Iterator<Item = DiagnosticResult<ArgumentDefinition>> {
+    first_arguments(owner, definitions).map(move |definition| {
+        let definition = definition?;
+        ArgumentDefinition {
+            name: definition.item.item.name.item.0,
+            type_: parameter_type(db, client, type_parameters, definition, errors),
+        }
+        .wrap_ok()
+    })
 }
 
 #[memo]
