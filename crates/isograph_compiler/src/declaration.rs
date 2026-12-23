@@ -227,9 +227,10 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
         .ok_or(UnknownEntityError(name))?;
     let errors = literal.parsed.errors.as_slice();
     let parameters = resolved_type_parameters(db, client, literal.item, errors)?;
+    let lost_body = literal.unparsed_rest().and_then(possible_type_or_body);
     let shape = match literal.item.body.as_ref() {
-        None => ConstructorShape::Opaque,
-        Some(Err(_)) => return NameProblem::InvalidDeclaration(name).wrap_err(),
+        None if lost_body.is_none() => ConstructorShape::Opaque,
+        None | Some(Err(_)) => return NameProblem::InvalidDeclaration(name).wrap_err(),
         Some(Ok(body)) => match body.item.reference() {
             EntityBody::Wrapper(wrapper) => {
                 ConstructorShape::Wrapper(resolve_wrapper(wrapper, &|annotation| {
@@ -315,7 +316,7 @@ fn member_names<T, K: Ord, V>(
 }
 
 /// `Some` when text that did not parse can be a part of the type, the payload
-/// or the body before it. The name of another key ends that part.
+/// or the body before it. A comma or the name of another key ends that part.
 fn possible_type_or_body(text: &WithSpan<UnparsedChunkItems>) -> Option<()> {
     let is_token = |item: &WithSpan<ChunkContentItem>, kind| {
         item.item == ChunkContentItem::NonBracket(NonBracketToken(kind))
@@ -324,10 +325,11 @@ fn possible_type_or_body(text: &WithSpan<UnparsedChunkItems>) -> Option<()> {
     items
         .iter()
         .enumerate()
-        .take_while(|(index, _)| {
-            !items
-                .get(index + 1)
-                .is_some_and(|next| is_token(next, NonBracketTokenKind::Colon))
+        .take_while(|(index, item)| {
+            !is_token(item, NonBracketTokenKind::Comma)
+                && !items
+                    .get(index + 1)
+                    .is_some_and(|next| is_token(next, NonBracketTokenKind::Colon))
         })
         .any(|(_, item)| {
             is_token(item, NonBracketTokenKind::Identifier)

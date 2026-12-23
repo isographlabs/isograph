@@ -38,6 +38,7 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
         ("enum TermEnd { Elected, Died(Missing) }", "Missing"),
         ("enum TermEnd<T, T> { Elected }", "T"),
         ("enum TermEnd {} Elected", "Elected"),
+        ("entity TermEnd { Elected }", "{ Elected }"),
     ] {
         let text = format!(
             "iso(`{declaration}`) iso(`struct Term {{ end: TermEnd }}`) \
@@ -132,6 +133,11 @@ fn text_that_cannot_be_a_part_of_a_type_does_not_hide_a_mistake_at_a_use() {
              iso(`field String.page { e(R { a: true }) }`)",
             ["b", "true"],
         ),
+        (
+            "iso(`entity Mode, extra`) iso(`field String.e(value: Mode)`) \
+             iso(`field String.page { e(Mode.On) }`)",
+            [",", "Mode.On"],
+        ),
     ] {
         assert_eq!(mistakes(text), expected, "{text}");
     }
@@ -142,6 +148,13 @@ fn a_type_is_not_known_when_the_text_after_it_did_not_parse() {
     let text = "iso(`struct R { a: Number extra }`) iso(`field String.r(value: R)`) \
                 iso(`field String.page { r(R { a: \"text\" }) }`)";
     assert_eq!(mistakes(text), ["extra"]);
+}
+
+#[test]
+fn a_mistake_in_a_declaration_does_not_hide_a_field_that_selects_itself() {
+    let text = "iso(`entity Mode { On }`) iso(`field Root.card { card }`) \
+                iso(`field Root.page(mode: Mode) { card }`) iso(`loadable Root.page`)";
+    assert_eq!(mistakes(text), ["{ On }", "card"]);
 }
 
 #[test]
