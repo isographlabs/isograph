@@ -93,8 +93,21 @@ pub(super) fn recover_iso_calls(
         let start = parser.cur_pos();
         let item = parser.parse_module_item();
         // SWC leaves an unmatched closing brace for the enclosing block.
-        if parser.cur_pos() == start {
-            parser.bump();
+        if parser.cur_pos() <= start {
+            // SWC rereads an unfinished regular expression on every bump until
+            // its start is cleared.
+            parser.input_mut().set_next_regexp(None);
+            // The first bump can return a token that SWC already peeked at.
+            // Every later token takes at least one byte of the file.
+            for _ in 0..=contents.len() {
+                if parser.cur_pos() > start {
+                    break;
+                }
+                parser.bump();
+            }
+            if parser.cur_pos() <= start {
+                break;
+            }
         }
         if parser.take_errors().is_empty()
             && let Ok(item) = item
