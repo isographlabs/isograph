@@ -1,6 +1,9 @@
+mod expected_enum;
 mod extra_arguments;
 mod opaque_selection;
 
+pub(crate) use expected_enum::ParentType;
+pub use expected_enum::{EnumSelection, ExpectedEnumError, NonEnumType, TypeSource};
 pub use extra_arguments::TooManyFieldArguments;
 pub use opaque_selection::SelectionSetOnFieldWithoutTargetError;
 
@@ -62,8 +65,8 @@ pub enum ValidationError {
     WrittenTypeMismatch(WrittenTypeMismatch),
     #[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
     UnknownVariant(QualifiedVariant),
-    #[error("A variant selection requires an enum, but the record has type `{0}`.")]
-    ExpectedEnum(IsoType),
+    #[error("{0}")]
+    ExpectedEnum(ExpectedEnumError),
     #[error("This match needs an arm for `{0}`.")]
     MissingMatchArm(VariantName),
     #[error("This match already has an arm for `{0}`.")]
@@ -441,7 +444,10 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             db,
             client,
             scope,
-            parent.reference(),
+            ParentType {
+                type_: parent.reference(),
+                type_source: None,
+            },
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
@@ -525,7 +531,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: &IsoType,
+    parent: ParentType<'_>,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(FileDiagnostic<ValidationError>),
 ) {
@@ -550,7 +556,10 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                                 db,
                                 client,
                                 scope,
-                                target.reference(),
+                                ParentType {
+                                    type_: target.reference(),
+                                    type_source: TypeSource::Payload(name.item.0).wrap_some(),
+                                },
                                 nested.item.reference(),
                                 report,
                             ),
@@ -571,7 +580,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             db,
             client,
             scope.type_parameters,
-            parent,
+            parent.type_,
             selection,
             scope.parse_errors,
             &mut |error| report(site.diagnostic(error)),
@@ -609,7 +618,17 @@ fn validate_selection_set<TProfile: CompilationProfile>(
                     ),
                 ),
                 Some(target) => {
-                    validate_body(db, client, scope, target.reference(), nested, report);
+                    validate_body(
+                        db,
+                        client,
+                        scope,
+                        selection.name.map(|name| ParentType {
+                            type_: target.reference(),
+                            type_source: TypeSource::Field(name.0).wrap_some(),
+                        }),
+                        nested,
+                        report,
+                    );
                 }
             }
         }
@@ -620,19 +639,19 @@ pub(crate) fn validate_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: &IsoType,
+    parent: WithSpan<ParentType<'_>>,
     body: &WithSpan<SelectionBody>,
     report: &mut impl FnMut(FileDiagnostic<ValidationError>),
 ) {
     let arms = match body.item.reference() {
         SelectionBody::Fields(set) => {
-            return validate_selection_set(db, client, scope, parent, set, report);
+            return validate_selection_set(db, client, scope, parent.item, set, report);
         }
         SelectionBody::Match(arms) => arms,
     };
-    let variants = match enum_variants(db, client, parent) {
+    let variants = match enum_variants(db, client, parent.item, EnumSelection::Match) {
         Ok(variants) => variants,
-        Err(error) => return report(scope.site.diagnostic(error.with_span(body.location))),
+        Err(error) => return report(scope.site.diagnostic(error.with_span(parent.location))),
     };
     let mut seen = BTreeSet::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
@@ -645,7 +664,7 @@ pub(crate) fn validate_body<TProfile: CompilationProfile>(
                 ValidationError::DuplicateMatchArm(name.0).with_span(pattern.location),
             ));
         }
-        match resolve_variant(db, client, parent, name.0) {
+        match resolve_variant(db, client, parent.item, name.0) {
             Err(error) => report(scope.site.diagnostic(error.with_span(pattern.location))),
             Ok((_, payload)) => {
                 let Ok(nested) = arm.item.body.as_ref() else {
@@ -653,7 +672,18 @@ pub(crate) fn validate_body<TProfile: CompilationProfile>(
                 };
                 match payload {
                     Some(target) => {
-                        validate_body(db, client, scope, target.reference(), nested, report);
+                        validate_body(
+                            db,
+                            client,
+                            scope,
+                            ParentType {
+                                type_: target.reference(),
+                                type_source: TypeSource::Payload(name.0).wrap_some(),
+                            }
+                            .with_span(pattern.location),
+                            nested,
+                            report,
+                        );
                     }
                     None => validate_unit_arm(name.0, nested, &mut |error| {
                         report(scope.site.diagnostic(error));
@@ -668,7 +698,11 @@ pub(crate) fn validate_body<TProfile: CompilationProfile>(
         seen.reference(),
         &mut |error| report(scope.site.diagnostic(error)),
     ) {
-        validate_body(db, client, scope, target.reference(), nested, report);
+        let target = target.as_ref().map(|type_| ParentType {
+            type_,
+            type_source: None,
+        });
+        validate_body(db, client, scope, target, nested, report);
     }
 }
 
@@ -687,7 +721,7 @@ fn check_coverage<'a>(
     variants: &MemberNames<VariantName, Option<()>>,
     seen: &BTreeSet<VariantName>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<(IsoType, &'a WithSpan<SelectionBody>)> {
+) -> Option<(WithSpan<IsoType>, &'a WithSpan<SelectionBody>)> {
     let slots = arms.item.0.as_slice();
     let (prefix, last) = slots.split_at(slots.len().saturating_sub(1));
     let misplaced = items_that_parsed(prefix)
@@ -722,5 +756,5 @@ fn check_coverage<'a>(
             validate_unit_arm(unit.dereference(), body, report);
         })
         .ok()?;
-    (target, body).wrap_some()
+    (target.with_span(arm.item.pattern.location), body).wrap_some()
 }

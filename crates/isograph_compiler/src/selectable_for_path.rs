@@ -20,7 +20,7 @@ use crate::resolve_selection::{
     SelectionDetails, TypeArguments, field_key, field_of_key, record_type, selected_field,
     selection_details,
 };
-use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
+use crate::validation::{ParentType, SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
     ClientId, CompilationProfile, IsographDb, Selectable, TargetTypeError, named_type_head,
     selectable_named,
@@ -112,6 +112,10 @@ impl SelectionParent {
         variant: VariantName,
     ) -> Option<Self> {
         if let Self::Typed(parent) = self {
+            let parent = ParentType {
+                type_: parent,
+                type_source: None,
+            };
             let (_, payload) =
                 crate::resolve_selection::resolve_variant(db, client, parent, variant).ok()?;
             return payload.map(Self::Typed);

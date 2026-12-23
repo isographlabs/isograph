@@ -98,8 +98,9 @@ pub use selection_walk::{ResolvedPath, for_each_resolved_path};
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
-    DuplicateResponseName, LiteralMismatch, MissingFieldArgument, NameMismatch, QualifiedVariant,
-    SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
+    DuplicateResponseName, EnumSelection, ExpectedEnumError, LiteralMismatch, MissingFieldArgument,
+    NameMismatch, NonEnumType, QualifiedVariant, SelectableKey,
+    SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments, TypeSource,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
     VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType,
     iso_literal_validation_errors_in_file, variable_name_error,

@@ -23,9 +23,101 @@ fn each_match_arm_checks_its_own_aliases_and_directives() {
 
 #[test]
 fn a_variant_requires_an_enum_parent() {
-    let db = db_with_fixture("iso(`field String.page { as Some {} }`)");
-    assert!(matches!(fixture_errors(db.reference()).as_slice(),
-        [(name, ValidationError::ExpectedEnum(_))] if name == "Some"));
+    for (declaration, field, message) in [
+        (
+            "struct Name(String)",
+            "field Name",
+            "`Name` is a struct, so it has no variant `Some`.",
+        ),
+        (
+            "struct Range { from: Number }",
+            "field Range",
+            "`Range` is a struct, so it has no variant `Some`.",
+        ),
+        (
+            "entity User",
+            "field User",
+            "`User` is an opaque entity, so it has no variant `Some`.",
+        ),
+        (
+            "entity User",
+            "field Array<User>",
+            "`Array<User>` is a list, so it has no variant `Some`.",
+        ),
+        (
+            "entity User",
+            "field<T> T",
+            "`T` is a type parameter, so it has no variant `Some`.",
+        ),
+    ] {
+        let db = db_with_fixture(
+            format!("iso(`{declaration}`) iso(`{field}.page {{ as Some {{}} }}`)").as_str(),
+        );
+        let problems = fixture_errors(db.reference())
+            .into_iter()
+            .map(|(span, error)| (span, error.to_string()))
+            .collect::<Vec<_>>();
+        assert_eq!(problems, [("Some".to_owned(), message.to_owned())]);
+    }
+}
+
+#[test]
+fn an_enum_error_says_which_field_or_payload_has_the_type() {
+    for (target, body, message) in [
+        (
+            "Name",
+            "renamed: choice { as Some {} }",
+            "`choice` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
+        ),
+        (
+            "User",
+            "choice { as Some {} }",
+            "`choice` has type `User`, and `User` is an opaque entity, so it has no variant `Some`.",
+        ),
+        (
+            "Array<User>",
+            "choice { as Some {} }",
+            "`choice` has type `Array<User>`, and `Array<User>` is a list, so it has no variant `Some`.",
+        ),
+        (
+            "T",
+            "choice { as Some {} }",
+            "`choice` has type `T`, and `T` is a type parameter, so it has no variant `Some`.",
+        ),
+        (
+            "Result<Name, T>",
+            "choice { as Ok { as Some {} } }",
+            "The payload of `Ok` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
+        ),
+        (
+            "Result<Name, T>",
+            "match choice { Ok => { as Some {} }, Err => {} }",
+            "The payload of `Ok` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
+        ),
+        (
+            "Result<Name, T>",
+            "match choice { _ => { as Some {} } }",
+            "The payload of `_` is treated as a type parameter, so it has no variant `Some`.",
+        ),
+        (
+            "Result<Name, T>",
+            "match choice { _ => { itself { as Some {} } } }",
+            "`itself` has the type of the payload of `_`, which is treated as a type parameter, so it has no variant `Some`.",
+        ),
+    ] {
+        let db = db_with_fixture(
+            format!(
+                "iso(`struct Name(String)`) iso(`entity User`) iso(`field<T> T.itself to T`) \
+                 iso(`field<T> T.choice to {target}`) iso(`field<T> T.page {{ {body} }}`)"
+            )
+            .as_str(),
+        );
+        let problems = fixture_errors(db.reference())
+            .into_iter()
+            .map(|(span, error)| (span, error.to_string()))
+            .collect::<Vec<_>>();
+        assert_eq!(problems, [("Some".to_owned(), message.to_owned())]);
+    }
 }
 
 #[test]

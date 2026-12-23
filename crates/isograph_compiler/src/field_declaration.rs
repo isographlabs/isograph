@@ -31,9 +31,10 @@ use crate::resolve_selection::{
     resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
-use crate::validation::{SelectableKey, UnparsedSelectionError};
+use crate::validation::{ParentType, SelectableKey, TypeSource, UnparsedSelectionError};
 use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsographDb, ValidationError,
+    ClientId, CompilationProfile, EnumSelection, HostLanguage, IsoLiteralStartIndex, IsographDb,
+    ValidationError,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -553,6 +554,10 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         parameters.as_slice(),
         literal.parsed.errors.as_slice(),
     );
+    let parent = ParentType {
+        type_: parent,
+        type_source: None,
+    };
     reader_selection_set(db, client, scope, parent, selection_set.item.reference()).map(Some)
 }
 
@@ -564,10 +569,11 @@ fn reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: &IsoType,
+    parent: ParentType<'_>,
     selection_set: &SelectionSet,
 ) -> DiagnosticResult<ReaderSelectionSet<VariableName>> {
     let unparsed = || Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None);
+    let record = parent.type_;
     selection_set
         .0
         .iter()
@@ -583,7 +589,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
             if let Entry::Vacant(entry) = selections.entry(alias) {
                 let value = match selection {
                     SelectionItem::Field(field) => ReaderSelectionItem::Field(reader_selection(
-                        db, client, scope, parent, field,
+                        db, client, scope, record, field,
                     )?),
                     SelectionItem::Variant(variant) => {
                         let nested = variant.selection_set.as_ref().map_err(|()| unparsed())?;
@@ -595,7 +601,10 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                                 db,
                                 client,
                                 scope,
-                                ty.reference(),
+                                ParentType {
+                                    type_: ty.reference(),
+                                    type_source: TypeSource::Payload(name).wrap_some(),
+                                },
                                 nested.item.reference(),
                             )?,
                             None if nested.item.0.is_empty() => NestedFields {
@@ -632,11 +641,11 @@ fn nested_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    target: &IsoType,
+    target: ParentType<'_>,
     nested: &SelectionSet,
 ) -> DiagnosticResult<NestedFields<VariableName>> {
     NestedFields {
-        entity: target.entity_name(),
+        entity: target.type_.entity_name(),
         selections: reader_selection_set(db, client, scope, target, nested)?,
     }
     .wrap_ok()
@@ -646,7 +655,7 @@ fn checked_reader_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    target: &IsoType,
+    target: WithSpan<ParentType<'_>>,
     nested: &WithSpan<SelectionBody>,
 ) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
     if matches!(nested.item, SelectionBody::Match(_)) {
@@ -664,14 +673,14 @@ fn checked_reader_body<TProfile: CompilationProfile>(
             return Diagnostic::new(problem.to_string(), None).wrap_err();
         }
     }
-    reader_body(db, client, scope, target, nested.item.reference())
+    reader_body(db, client, scope, target.item, nested.item.reference())
 }
 
 fn reader_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    target: &IsoType,
+    target: ParentType<'_>,
     body: &SelectionBody,
 ) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
     let arms = match body {
@@ -681,9 +690,10 @@ fn reader_body<TProfile: CompilationProfile>(
         SelectionBody::Match(arms) => arms,
     };
     let invalid = || Diagnostic::new(UnresolvedSelectionError(scope.field).to_string(), None);
-    let entity = target.entity_name().ok_or_else(invalid)?;
-    let iso_value_check::MemberNames::Complete(variants) = enum_variants(db, client, target)
-        .map_err(|error| Diagnostic::new(error.to_string(), None))?
+    let entity = target.type_.entity_name().ok_or_else(invalid)?;
+    let iso_value_check::MemberNames::Complete(variants) =
+        enum_variants(db, client, target, EnumSelection::Match)
+            .map_err(|error| Diagnostic::new(error.to_string(), None))?
     else {
         return invalid().wrap_err();
     };
@@ -711,7 +721,13 @@ fn reader_body<TProfile: CompilationProfile>(
                 .map_err(|error| Diagnostic::new(error.to_string(), None))?;
             let nested = payload
                 .as_ref()
-                .map(|ty| reader_body(db, client, scope, ty, nested.item.reference()))
+                .map(|type_| {
+                    let payload = ParentType {
+                        type_,
+                        type_source: TypeSource::Payload(name).wrap_some(),
+                    };
+                    reader_body(db, client, scope, payload, nested.item.reference())
+                })
                 .transpose()?;
             (name, nested).wrap_ok()
         })
@@ -774,6 +790,10 @@ fn reader_selection<TProfile: CompilationProfile>(
                         .wrap_ok();
                 };
                 let nested = nested.as_ref().map_err(|()| unchecked())?;
+                let target = selection.name.map(|name| ParentType {
+                    type_: target,
+                    type_source: TypeSource::Field(name.0).wrap_some(),
+                });
                 checked_reader_body(db, client, scope, target, nested).map(Ok)
             })
             .transpose()?,

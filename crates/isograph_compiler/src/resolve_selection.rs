@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{IsoType, TypeParameterName, match_parent};
+use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntrypointDeclaration, IsoLiteralItem, ParseError, Selection, TypeAnnotation, TypeArgumentList,
@@ -20,30 +20,63 @@ use crate::declaration::{
 };
 use crate::field_declaration::{parameters_parsed, parent_parameters};
 use crate::schema::source_iso_literal_items;
+use crate::validation::ParentType;
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, DuplicateSelectableError,
-    FieldValidity, IsographDb, SelectableKey, UnknownSelectableError, ValidationError,
-    entity_validity, field_argument_definitions, field_target, field_type_parameters,
-    field_validity, parse_error_in,
+    EnumSelection, ExpectedEnumError, FieldValidity, IsographDb, NonEnumType, SelectableKey,
+    UnknownSelectableError, ValidationError, entity_validity, field_argument_definitions,
+    field_target, field_type_parameters, field_validity, parse_error_in,
 };
 
 pub(crate) use crate::field_key::field_key;
 
+fn wildcard_payload_parameter() -> TypeParameterName {
+    "the wildcard payload".intern().to()
+}
+
+fn entity_type(
+    parent: ParentType<'_>,
+    selection: EnumSelection,
+) -> Result<&EntityType, ValidationError> {
+    let found = match parent.type_ {
+        IsoType::Entity(entity) => return entity.wrap_ok(),
+        IsoType::Parameter(name) if name.dereference() == wildcard_payload_parameter() => {
+            NonEnumType::WildcardPayload
+        }
+        IsoType::Parameter(name) => NonEnumType::Parameter(name.dereference()),
+    };
+    ValidationError::ExpectedEnum(ExpectedEnumError {
+        type_source: parent.type_source,
+        found,
+        selection,
+    })
+    .wrap_err()
+}
+
 pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    parent: &IsoType,
+    parent: ParentType<'_>,
+    selection: EnumSelection,
 ) -> Result<&'db MemberNames<VariantName, Option<()>>, ValidationError> {
-    let IsoType::Entity(record) = parent else {
-        return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
-    };
+    let record = entity_type(parent, selection)?;
     let named = constructor_shape(db, client, record.name())
         .as_ref()
         .map_err(|error| error.validation_error())?;
-    let ConstructorShape::Enum(variants) = named.shape.reference() else {
-        return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
+    let non_enum = match named.shape.reference() {
+        ConstructorShape::Enum(variants) => return variants.wrap_ok(),
+        ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => NonEnumType::Struct,
+        ConstructorShape::Opaque if record.name() == "Array".intern().to::<EntityName>() => {
+            NonEnumType::List
+        }
+        ConstructorShape::Opaque => NonEnumType::Opaque,
     };
-    variants.wrap_ok()
+    ValidationError::ExpectedEnum(ExpectedEnumError {
+        type_source: parent.type_source,
+        found: non_enum(record.clone()),
+        selection,
+    })
+    .wrap_err()
 }
 
 pub(crate) fn wildcard_payload(
@@ -57,18 +90,17 @@ pub(crate) fn wildcard_payload(
         return unit.dereference().wrap_err();
     }
     // A field's type arguments cannot name the payload of any wildcard.
-    IsoType::Parameter("the wildcard payload".intern().to()).wrap_ok()
+    IsoType::Parameter(wildcard_payload_parameter()).wrap_ok()
 }
 
 pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: &IsoType,
+    parent: ParentType<'_>,
     variant: VariantName,
 ) -> Result<(common_lang_types::EntityName, Option<IsoType>), ValidationError> {
-    let IsoType::Entity(record) = parent else {
-        return ValidationError::ExpectedEnum(parent.clone()).wrap_err();
-    };
+    let selection = EnumSelection::Variant(variant);
+    let record = entity_type(parent, selection)?;
     let entity = record.name();
     let invalid = || ValidationError::InvalidDeclaration(entity);
     let member = crate::EntityMember {
@@ -78,7 +110,7 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     let Some((declared, crate::MemberType::Variant((_, payload)))) =
         crate::member_type(db, client, member).as_ref()
     else {
-        if let MemberNames::Complete(names) = enum_variants(db, client, parent)?
+        if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection)?
             && !names.contains_key(variant.reference())
         {
             return ValidationError::UnknownVariant(crate::QualifiedVariant {
@@ -92,8 +124,9 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     let applied = payload
         .as_ref()
         .map(|ty| {
-            let bindings = match_parent(IsoType::Entity(declared.clone()).reference(), parent)
-                .ok_or_else(invalid)?;
+            let bindings =
+                match_parent(IsoType::Entity(declared.clone()).reference(), parent.type_)
+                    .ok_or_else(invalid)?;
             ty.substitute(bindings.reference()).wrap_ok()
         })
         .transpose()?;

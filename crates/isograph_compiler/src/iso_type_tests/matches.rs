@@ -76,12 +76,38 @@ fn a_nested_match_uses_the_substituted_payload_type() {
 }
 
 #[test]
-fn an_empty_match_still_needs_an_enum_target() {
+fn an_empty_match_covers_an_enum_without_variants() {
     assert!(errors("", "Never", "").is_empty());
-    assert!(matches!(
-        errors("", "Number", "").as_slice(),
-        [(_, ValidationError::ExpectedEnum(_))]
-    ));
+}
+
+#[test]
+fn a_match_on_a_type_without_variants_is_reported_on_what_it_matches() {
+    for (target, arms, reported, message) in [
+        (
+            "Name",
+            "",
+            "choice",
+            "`choice` has type `Name`, and `Name` is a struct, so it has no variants to match.",
+        ),
+        (
+            "Option<Name>",
+            "Some => match {}, None => {}",
+            "Some",
+            "The payload of `Some` has type `Name`, and `Name` is a struct, so it has no variants to match.",
+        ),
+        (
+            "Option<Name>",
+            "None => {}, _ => match {}",
+            "_",
+            "The payload of `_` is treated as a type parameter, so it has no variants to match.",
+        ),
+    ] {
+        let problems = errors("iso(`struct Name(String)`)", target, arms)
+            .into_iter()
+            .map(|(span, error)| (span, error.to_string()))
+            .collect::<Vec<_>>();
+        assert_eq!(problems, [(reported.to_owned(), message.to_owned())]);
+    }
 }
 
 #[test]
