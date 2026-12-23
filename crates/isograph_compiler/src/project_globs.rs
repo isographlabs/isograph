@@ -50,6 +50,17 @@ impl ProjectGlobs {
         path.starts_with(config_directory.join(self.artifact_folder.reference()))
     }
 
+    /// `directory` is absolute.
+    pub fn directory_walk(&self, directory: &Path, config_directory: &Path) -> DirectoryWalk {
+        if self.is_in_artifact_folder(directory, config_directory) {
+            return DirectoryWalk::Skip;
+        }
+        let Ok(relative) = directory.strip_prefix(config_directory) else {
+            return DirectoryWalk::Enter;
+        };
+        self.source_files.directory_walk(relative)
+    }
+
     pub fn should_include_source_file<TProfile: CompilationProfile>(
         &self,
         relative: &Path,
@@ -77,11 +88,13 @@ pub struct Globs {
 #[derive(Clone, Debug)]
 struct GlobPattern {
     exclude: ExcludeGlob,
+    /// Every path that the glob matches starts with these components.
+    literal_prefix: PathBuf,
     glob: Glob,
     matcher: GlobMatcher,
 }
 
-/// The matcher is compiled from the glob.
+/// The matcher and the prefix come from the glob.
 impl PartialEq for GlobPattern {
     fn eq(&self, other: &Self) -> bool {
         self.exclude == other.exclude && self.glob == other.glob
@@ -109,6 +122,7 @@ impl Globs {
                 })?;
                 GlobPattern {
                     exclude,
+                    literal_prefix: literal_prefix(glob_str),
                     matcher: glob.compile_matcher(),
                     glob,
                 }
@@ -129,6 +143,43 @@ impl Globs {
             Some(ExcludeGlob::Exclude) | None => false,
         }
     }
+
+    fn directory_walk(&self, relative: &Path) -> DirectoryWalk {
+        self.patterns
+            .iter()
+            .fold(DirectoryWalk::Skip, |walk, pattern| match pattern.exclude {
+                ExcludeGlob::Include if pattern.can_match_in(relative) => DirectoryWalk::Enter,
+                ExcludeGlob::Exclude if pattern.matches_all_in(relative) => DirectoryWalk::Skip,
+                ExcludeGlob::Include | ExcludeGlob::Exclude => walk,
+            })
+    }
+}
+
+impl GlobPattern {
+    fn can_match_in(&self, directory: &Path) -> bool {
+        self.literal_prefix.starts_with(directory)
+            || directory.starts_with(self.literal_prefix.reference())
+    }
+
+    fn matches_all_in(&self, directory: &Path) -> bool {
+        // A final `**` matches every path below a directory, so such a glob
+        // that matches one child matches all of them.
+        let glob = self.glob.glob();
+        (glob == "**" || glob.ends_with("/**")) && self.matcher.is_match(directory.join("child"))
+    }
+}
+
+/// `Skip` means that no source file can be in the directory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DirectoryWalk {
+    Enter,
+    Skip,
+}
+
+fn literal_prefix(glob: &str) -> PathBuf {
+    glob.split('/')
+        .take_while(|component| !component.contains(['*', '?', '[', '{', '}', '\\']))
+        .collect::<PathBuf>()
 }
 
 #[cfg(test)]
@@ -137,7 +188,7 @@ mod tests {
 
     use prelude::Postfix;
 
-    use super::Globs;
+    use super::{DirectoryWalk, Globs};
 
     #[test]
     fn globs_last_match_wins_and_empty_contains_nothing() {
@@ -155,6 +206,56 @@ mod tests {
         let inn = Globs::parse(&["src/**/*.in".to_owned()]).expect("valid glob");
         assert!(inn.contains(Path::new("src/a.in")));
         assert!(!inn.contains(Path::new("src")));
+    }
+
+    fn walk(globs: &[&str], directory: &str) -> DirectoryWalk {
+        Globs::parse(
+            globs
+                .iter()
+                .map(|glob| (*glob).to_owned())
+                .collect::<Vec<_>>()
+                .as_slice(),
+        )
+        .expect("the test globs are valid")
+        .directory_walk(Path::new(directory))
+    }
+
+    #[test]
+    fn a_walk_enters_the_directories_above_and_below_a_literal_prefix() {
+        let one = ["a/b/*.ts", "!c/**"];
+        for directory in ["", "a", "a/b", "a/b/c"] {
+            assert_eq!(walk(&one, directory), DirectoryWalk::Enter, "{directory}");
+        }
+        for directory in ["c", "ab", "a/c", "node_modules"] {
+            assert_eq!(walk(&one, directory), DirectoryWalk::Skip, "{directory}");
+        }
+        for glob in ["*.ts", "{a,b}/x.ts", "}a/?", "[a]/x.ts", "**/x.ts"] {
+            assert_eq!(walk(&[glob], "a"), DirectoryWalk::Enter, "{glob}");
+        }
+    }
+
+    #[test]
+    fn a_walk_skips_a_directory_whose_files_are_all_excluded() {
+        let private = ["src/**", "!src/private/**"];
+        assert_eq!(walk(&private, "src"), DirectoryWalk::Enter);
+        assert_eq!(walk(&private, "src/private"), DirectoryWalk::Skip);
+        assert_eq!(walk(&private, "src/private/a"), DirectoryWalk::Skip);
+        assert_eq!(walk(&private, "src/private2"), DirectoryWalk::Enter);
+        for exclude in ["!a/*", "!a", "!a/**/*.ts"] {
+            assert_eq!(
+                walk(&["**", exclude], "a"),
+                DirectoryWalk::Enter,
+                "{exclude}"
+            );
+        }
+        assert_eq!(walk(&["**", "!**"], ""), DirectoryWalk::Skip);
+        let modules = ["**/*.ts", "!**/node_modules/**"];
+        assert_eq!(walk(&modules, "a/node_modules/b"), DirectoryWalk::Skip);
+
+        let included_again = ["**", "!a/**", "a/b/*.ts"];
+        assert_eq!(walk(&included_again, "a"), DirectoryWalk::Enter);
+        assert_eq!(walk(&included_again, "a/b"), DirectoryWalk::Enter);
+        assert_eq!(walk(&included_again, "a/c"), DirectoryWalk::Skip);
     }
 
     #[test]

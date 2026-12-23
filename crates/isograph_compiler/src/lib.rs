@@ -81,7 +81,7 @@ pub use plan_error::{
 pub use project_config::{
     CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,
 };
-pub use project_globs::ProjectGlobs;
+pub use project_globs::{DirectoryWalk, ProjectGlobs};
 use resolve_selection::fields_named;
 pub use resolve_selection::{
     ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,

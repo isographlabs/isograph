@@ -6,7 +6,7 @@ use common_lang_types::{
     DiagnosticResult, RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
-use isograph_compiler::{CompilationProfile, IncludeFile, ProjectGlobs};
+use isograph_compiler::{CompilationProfile, DirectoryWalk, IncludeFile, ProjectGlobs};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
@@ -243,8 +243,46 @@ pub(crate) fn visit_source_paths(
     });
 }
 
+/// A directory on the current walk, and the directories the walk entered to
+/// reach it.
+struct WalkedDirectory<'a> {
+    canonical: PathBuf,
+    parent: Option<&'a WalkedDirectory<'a>>,
+}
+
 fn visit_files(
     dir: &Path,
+    config_directory: &Path,
+    globs: &ProjectGlobs,
+    symlinks: Symlinks,
+    visit: &mut dyn FnMut(Result<std::fs::DirEntry, ReadFileError>),
+) {
+    if matches!(
+        globs.directory_walk(dir, config_directory),
+        DirectoryWalk::Skip
+    ) {
+        return;
+    }
+    let walked = match dir.canonicalize() {
+        Ok(canonical) => WalkedDirectory {
+            canonical,
+            parent: None,
+        },
+        Err(error) => return visit(read_file_error(dir, error).wrap_err()),
+    };
+    visit_directory(
+        dir,
+        walked.reference(),
+        config_directory,
+        globs,
+        symlinks,
+        visit,
+    );
+}
+
+fn visit_directory(
+    dir: &Path,
+    walked: &WalkedDirectory<'_>,
     config_directory: &Path,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
@@ -266,10 +304,40 @@ fn visit_files(
         // `is_dir` fails in a folder that can be listed but not searched.
         let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir()) || path.is_dir();
         if !is_folder {
-            visit(entry.wrap_ok());
-        } else if !globs.is_in_artifact_folder(path.reference(), config_directory) {
-            visit_files(path.reference(), config_directory, globs, symlinks, visit);
+            return visit(entry.wrap_ok());
         }
+        if matches!(
+            globs.directory_walk(path.reference(), config_directory),
+            DirectoryWalk::Skip
+        ) {
+            return;
+        }
+        let canonical = if path.is_symlink() {
+            match path.canonicalize() {
+                Ok(target) => target,
+                Err(error) => return visit(read_file_error(path.reference(), error).wrap_err()),
+            }
+        } else {
+            walked.canonical.join(entry.file_name())
+        };
+        // Entering a directory that is already on the walk would never end.
+        if std::iter::successors(walked.wrap_some(), |directory| directory.parent)
+            .any(|directory| directory.canonical == canonical)
+        {
+            return;
+        }
+        let child = WalkedDirectory {
+            canonical,
+            parent: walked.wrap_some(),
+        };
+        visit_directory(
+            path.reference(),
+            child.reference(),
+            config_directory,
+            globs,
+            symlinks,
+            visit,
+        );
     });
 }
 
@@ -1051,6 +1119,45 @@ mod tests {
         std::fs::remove_file(h.abs("src/a.in")).expect("the test wrote src/a.in");
         h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
         assert!(contents(h.state.reference(), "src/a.in").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_folder_without_source_files_does_not_hide_a_deleted_file() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
+        for source_files in [
+            ["src/**/*.in"].as_slice(),
+            ["**/*.in", "!pgdata/**"].as_slice(),
+        ] {
+            let mut h = Harness::new(source_files);
+            h.write("src/a.in", "a");
+            h.write("pgdata/base", "");
+            h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
+            assert!(contents(h.state.reference(), "src/a.in").is_some());
+            std::fs::remove_file(h.abs("src/a.in")).expect("the test wrote src/a.in");
+            let pgdata = h.abs("pgdata");
+            set_permissions(pgdata.reference(), Permissions::from_mode(0o000))
+                .expect("a test can change its folder");
+            let scan = h.scan_project();
+            set_permissions(pgdata, Permissions::from_mode(0o755))
+                .expect("a test can change its folder");
+            handle(&mut h.state, scan.to());
+            assert!(contents(h.state.reference(), "src/a.in").is_none());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_back_to_a_folder_on_the_walk_is_skipped() {
+        let h = Harness::new(&["src/**/*.in"]);
+        h.write("src/a.in", "a");
+        std::os::unix::fs::symlink(".", h.abs("src/loop")).expect("the test owns the project");
+        assert_eq!(
+            h.scan_project().files,
+            [(h.abs("src/a.in"), "a".to_owned().wrap_some())]
+        );
     }
 
     #[test]
