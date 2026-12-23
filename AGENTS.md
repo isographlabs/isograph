@@ -294,7 +294,7 @@ These rules cover hand-written TypeScript: the runtime, the Babel plugin, and th
 - A method that reads `this.#x` throws a `TypeError` when called through a `Proxy` wrapping the instance, because the `Proxy` does not have the private field. Do not wrap an object that has private fields in a `Proxy`.
 - Properties are `readonly`. Arrays are `ReadonlyArray<T>`. Do not write the `readonly` modifier on an array type: not `readonly T[]`, and not a readonly tuple that encodes an array (`readonly [T, ...ReadonlyArray<T>]`). A fixed-length tuple, such as a pair, stays `readonly [A, B]`.
 - No `any`. Use `unknown` and narrow.
-- Every union of object types has a `kind` field, and code switches on it. Never tell the variants apart by which key exists, as in `'selectionSet' in selection`.
+- Every union of object types has a `kind` field, and code switches on it. The value of a `kind` is upper camel case: `'Loadable'`, not `'loadable'`. Never tell the variants apart by which key exists, as in `'selectionSet' in selection`.
 - A parameter that the function mutates has a name that starts with `mutable`: `mutableValues`, `mutableCleanups`.
 - Target ES2022 or later. ES2022 compiles private fields and class fields natively. An older target turns each private field into a `WeakMap` lookup.
 

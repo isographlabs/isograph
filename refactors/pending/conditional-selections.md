@@ -18,13 +18,13 @@ The question "is this value an A or a B" is the predicate. The framework has no 
 
 ```tsx
 // from demos/presidents/src/HomePage.tsx, an example; the demo is not changed by this doc
-type ByName = { readonly kind: 'name' };
-type ByEmail = { readonly kind: 'email' };
+type ByName = { readonly kind: 'Name' };
+type ByEmail = { readonly kind: 'Email' };
 export const ContactBy = iso(`entity ContactBy`)<ByName | ByEmail>();
 
 export const isByName = iso(`
   predicate isByName(by: ContactBy!)
-`)((by): by is ByName => by.kind === 'name');
+`)((by): by is ByName => by.kind === 'Name');
 
 export const Contact = iso(`
   field User.Contact(by: ContactBy!) {
@@ -45,10 +45,10 @@ export const Page = iso(`
 `)(({ data }) => data.viewer.Contact);
 
 const loadPage = iso(`entrypoint Query.Page`);
-loadPage(null, { kind: 'name' });
+loadPage(null, { kind: 'Name' });
 ```
 
-The union of A or B is the backing type of the entity `ContactBy`, which only the user's TypeScript knows. `loadPage(null, { kind: 'name' })` constructs `User.name` and `User.Contact` on the viewer and does not call the function of `User.email`. `loadPage(null, { kind: 'email' })` constructs `User.email` and `User.Contact` and does not call the function of `User.name`.
+The union of A or B is the backing type of the entity `ContactBy`, which only the user's TypeScript knows. `loadPage(null, { kind: 'Name' })` constructs `User.name` and `User.Contact` on the viewer and does not call the function of `User.email`. `loadPage(null, { kind: 'Email' })` constructs `User.email` and `User.Contact` and does not call the function of `User.name`.
 
 The second example nests. Its first selection of `Contact` is inside a condition, inside the selection set of a field with `to`, and it passes the parameter on. Its second selection of `Contact` passes a literal.
 
@@ -63,14 +63,14 @@ export const FriendsPage = iso(`
         }
       }
       bestFriend {
-        Contact({ kind: "email" })
+        Contact({ kind: "Email" })
       }
     }
   }
 `)(({ data }) => friendsPage(data));
 ```
 
-On each friend, `Contact` and `name` are constructed when `isByName` holds for the entrypoint's argument, and nothing is constructed otherwise. On the best friend, the runtime calls `isByName` with the object `{ kind: 'email' }` from the literal, so `email` is constructed and `name` is not. A value known only at run time and a value written as a literal go through the same call.
+On each friend, `Contact` and `name` are constructed when `isByName` holds for the entrypoint's argument, and nothing is constructed otherwise. On the best friend, the runtime calls `isByName` with the object `{ kind: 'Email' }` from the literal, so `email` is constructed and `name` is not. A value known only at run time and a value written as a literal go through the same call.
 
 ## Upstream
 
@@ -377,7 +377,7 @@ No held option of that doc changes. Composition stays in the compiler (its secti
 This doc depends on that doc's unanswered questions as follows.
 
 - Its open question 1 (named arguments) decides the form of a condition's argument list, which is a selection's.
-- Its open question 2 (what the function receives) decides the signature of the functions in this doc's examples, and its open question 4 (the entrypoint) decides the form of `loadPage(null, { kind: 'name' })`.
+- Its open question 2 (what the function receives) decides the signature of the functions in this doc's examples, and its open question 4 (the entrypoint) decides the form of `loadPage(null, { kind: 'Name' })`.
 - Its section 1 (no `$`) decides how a predicate's parameters and a condition's variables are written.
 - Its section 7 decides where a condition's arguments are composed. Under run-time composition a guard would need the arguments of the reader that wrote it, as a step would.
 - Its open question 5 decides whether a recursion can end by a condition (section 7 above).
