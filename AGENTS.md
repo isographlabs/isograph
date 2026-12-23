@@ -91,7 +91,7 @@ Push the reordered heads with `--force-with-lease` against the recorded SHAs. Ve
 
 ## Commit hooks
 
-`git commit` runs `prek` in the dedicated `<clone>-precommit` worktree. The hooks check changed crates and reverse dependencies via `scripts/affected-crates.sh`. Changes to `Cargo.toml`, `Cargo.lock`, `clippy.toml` or `.cargo/` trigger full workspace checks. CI checks the whole workspace.
+`git commit` in a linked worktree runs `prek` in that worktree, in parallel with other commits, when its index and its files are exactly what is committed. Every other commit, for example one with unstaged or untracked files, one with `git commit -a`, or one from the primary checkout, waits for its turn in the shared `<clone>-precommit` worktree. The hooks check changed crates and reverse dependencies via `scripts/affected-crates.sh`. Changes to `Cargo.toml`, `Cargo.lock`, `clippy.toml` or `.cargo/` trigger full workspace checks. CI checks the whole workspace.
 
 For setup, install `prek` and run `git config core.hooksPath "$(git rev-parse --show-toplevel)/githooks"` in the primary checkout. The absolute path applies to all worktrees.
 

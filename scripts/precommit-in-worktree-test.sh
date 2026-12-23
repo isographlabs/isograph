@@ -4,6 +4,7 @@ set -euo pipefail
 script_dir=$(cd "$(dirname "$0")" && pwd)
 under_test="$script_dir/precommit-in-worktree.sh"
 unset $(git rev-parse --local-env-vars)
+unset PRECOMMIT_WORKTREE_LOCK_FD
 
 fail() {
   echo "precommit-in-worktree-test: $*" >&2
@@ -356,3 +357,103 @@ fi
 if [[ -e "$wt/crates/notes/target" ]]; then
   fail "ignored target of a directory without a manifest remains"
 fi
+
+# A linked worktree of a new repository with one staged change.
+init_linked() {
+  local repo="$1" linked="$2"
+  init_with_head "$repo"
+  git -C "$repo" worktree add -q --detach "$linked"
+  echo staged > "$linked/staged.txt"
+  git -C "$linked" add staged.txt
+}
+
+# Commits in the worktree $1 while another process holds the lock. Exits with
+# 124 when the commit waits.
+commit_while_locked() {
+  local dir="$1" hooks="$2" lock
+  lock="$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)/precommit-worktree.lock"
+  python3 -c '
+import fcntl, os, signal, subprocess, sys
+fd = os.open(sys.argv[1], os.O_CREAT | os.O_RDWR, 0o644)
+fcntl.flock(fd, fcntl.LOCK_EX)
+commit = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try:
+    sys.exit(commit.wait(timeout=30))
+except subprocess.TimeoutExpired:
+    os.killpg(commit.pid, signal.SIGKILL)
+    sys.exit(124)
+' "$lock" git -C "$dir" -c core.hooksPath="$hooks" commit -q -m linked
+}
+
+hooks="$script_dir/../githooks"
+
+# a clean linked worktree is checked in place, without the lock
+repo="$root/linked/repo"
+linked="$root/linked/tree"
+bindir="$root/linked/bin"
+init_linked "$repo" "$linked"
+make_mocks "$bindir"
+write_prek_mock "$bindir" "git diff --name-only \"\$3...\$5\" > \"$bindir/files\""
+parent=$(git -C "$linked" rev-parse HEAD)
+PATH="$bindir:$PATH" commit_while_locked "$linked" "$hooks" || fail "linked commit exit $?"
+assert_eq "$(cd "$(cat "$bindir/cwd")" && pwd -P)" "$(cd "$linked" && pwd -P)" "linked cwd"
+assert_contains "$(cat "$bindir/args")" "--from-ref $parent" "linked args from-ref"
+assert_eq "$(cat "$bindir/files")" "staged.txt" "linked changed files"
+assert_eq "$(git -C "$linked" rev-parse HEAD~)" "$parent" "linked commit parent"
+
+# a failing hook in place stops the commit
+repo="$root/linked-fail/repo"
+linked="$root/linked-fail/tree"
+bindir="$root/linked-fail/bin"
+init_linked "$repo" "$linked"
+make_mocks "$bindir"
+write_prek_mock "$bindir" "exit 1"
+parent=$(git -C "$linked" rev-parse HEAD)
+if PATH="$bindir:$PATH" git -C "$linked" -c core.hooksPath="$hooks" commit -q -m linked; then
+  fail "failing hook in place did not stop the commit"
+fi
+assert_eq "$(cd "$(cat "$bindir/cwd")" && pwd -P)" "$(cd "$linked" && pwd -P)" "linked fail cwd"
+assert_eq "$(git -C "$linked" rev-parse HEAD)" "$parent" "linked fail HEAD"
+
+# a file that changes while the hooks run in place stops the commit
+repo="$root/linked-edit/repo"
+linked="$root/linked-edit/tree"
+bindir="$root/linked-edit/bin"
+init_linked "$repo" "$linked"
+make_mocks "$bindir"
+write_prek_mock "$bindir" "echo edited > file.txt"
+set +e
+PATH="$bindir:$PATH" git -C "$linked" -c core.hooksPath="$hooks" commit -q -m linked >"$root/linked-edit/out" 2>&1
+status=$?
+set -e
+assert_eq "$status" "1" "linked edit exit"
+assert_contains "$(cat "$root/linked-edit/out")" "files changed while pre-commit ran; aborting commit" "linked edit message"
+
+# files or an index that differ from the commit use the dedicated worktree
+for difference in unstaged untracked assume-unchanged commit-all; do
+  repo="$root/linked-$difference/repo"
+  linked="$root/linked-$difference/tree"
+  bindir="$root/linked-$difference/bin"
+  init_linked "$repo" "$linked"
+  make_mocks "$bindir"
+  write_prek_mock "$bindir" "cat staged.txt > \"$bindir/staged\""
+  want=staged
+  commit_args=(-q -m linked)
+  case "$difference" in
+    unstaged) echo dirty > "$linked/staged.txt" ;;
+    untracked) echo new > "$linked/untracked.txt" ;;
+    assume-unchanged)
+      git -C "$linked" update-index --assume-unchanged file.txt
+      echo hidden > "$linked/file.txt"
+      ;;
+    commit-all)
+      echo all > "$linked/staged.txt"
+      commit_args+=(-a)
+      want=all
+      ;;
+  esac
+  PATH="$bindir:$PATH" git -C "$linked" -c core.hooksPath="$hooks" commit "${commit_args[@]}" 2>/dev/null \
+    || fail "linked $difference exit"
+  assert_eq "$(cd "$(cat "$bindir/cwd")" && pwd -P)" "$(cd "$(expected_wt "$repo")" && pwd -P)" "linked $difference cwd"
+  assert_eq "$(cat "$bindir/staged")" "$want" "linked $difference checked contents"
+done

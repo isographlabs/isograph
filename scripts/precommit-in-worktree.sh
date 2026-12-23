@@ -14,6 +14,7 @@ fi
   IFS= read -r index_file
 } <<<"$paths"
 common=$(cd "$common" && pwd -P)
+git_dir=$(cd "$git_dir" && pwd -P)
 toplevel=$(cd "$toplevel" && pwd -P)
 wt="$(cd "$common/.." && pwd -P)-precommit"
 
@@ -22,9 +23,30 @@ if [[ "$toplevel" == "$wt" ]]; then
   exit 1
 fi
 
-lockfile="$common/precommit-worktree.lock"
+# Whether this worktree's own index and its files are exactly the tree $1,
+# apart from ignored files. `ls-files -v` marks with another letter than H
+# the files whose changes git does not report.
+worktree_is() (
+  unset $(git rev-parse --local-env-vars)
+  cd "$toplevel"
+  git diff --cached --quiet --no-ext-diff "$1" -- &&
+    git diff --quiet --no-ext-diff -- &&
+    [[ -z "$(git ls-files --others --exclude-standard)" ]] &&
+    [[ -z "$(git ls-files -v | grep -v '^H ')" ]]
+)
 
-if [[ -z "${PRECOMMIT_WORKTREE_LOCK_FD:-}" ]]; then
+lockfile="$common/precommit-worktree.lock"
+in_place=false
+
+if [[ -z "${PRECOMMIT_WORKTREE_LOCK_FD:-}" && "$git_dir" != "$common" ]]; then
+  if tree=$(git write-tree 2>/dev/null) && worktree_is "$tree"; then
+    in_place=true
+  else
+    echo "precommit-in-worktree: the index or the files of this worktree differ from the commit, so the checks run in $wt, one commit at a time" >&2
+  fi
+fi
+
+if [[ "$in_place" == false && -z "${PRECOMMIT_WORKTREE_LOCK_FD:-}" ]]; then
   if ! command -v python3 >/dev/null; then
     echo "precommit-in-worktree: python3 not on PATH" >&2
     exit 1
@@ -75,7 +97,13 @@ fi
 
 unset $local_env_vars
 
-if [[ -e "$wt/.git" ]]; then
+if [[ "$in_place" == true ]]; then
+  # HEAD of this worktree is still the parent.
+  wt=$toplevel
+  if [[ ${#from_ref_args[@]} -gt 1 ]]; then
+    from_ref_args=(--from-ref "$parent" --to-ref "$snapshot")
+  fi
+elif [[ -e "$wt/.git" ]]; then
   got=$(cd "$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)" && pwd -P)
   if [[ "$got" != "$common" ]]; then
     echo "precommit-in-worktree: $wt exists and is not this repo's precommit worktree" >&2
@@ -110,15 +138,21 @@ if [[ -f "$wt/pnpm-lock.yaml" ]]; then
     echo "precommit-in-worktree: pnpm not on PATH" >&2
     exit 1
   fi
-  # The index entries of every file pnpm install reads, including the node and
-  # pnpm versions mise pins. When they match the last successful install,
-  # node_modules already holds that install.
-  install_inputs=$(git -C "$wt" ls-files -s -- pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches mise.toml .node-version .tool-versions ':(glob)**/package.json' | git hash-object --stdin)
-  install_stamp="$wt/node_modules/.precommit-install-inputs"
-  if [[ ! -f "$install_stamp" || "$(<"$install_stamp")" != "$install_inputs" ]]; then
+  if [[ "$in_place" == true ]]; then
+    # The author installs here too, so only pnpm can tell whether node_modules
+    # matches the lockfile. It takes half a second when nothing changed.
     (cd "$wt" && pnpm install --frozen-lockfile)
-    mkdir -p "$wt/node_modules"
-    echo "$install_inputs" >"$install_stamp"
+  else
+    # The index entries of every file pnpm install reads, including the node and
+    # pnpm versions mise pins. When they match the last successful install,
+    # node_modules already holds that install.
+    install_inputs=$(git -C "$wt" ls-files -s -- pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches mise.toml .node-version .tool-versions ':(glob)**/package.json' | git hash-object --stdin)
+    install_stamp="$wt/node_modules/.precommit-install-inputs"
+    if [[ ! -f "$install_stamp" || "$(<"$install_stamp")" != "$install_inputs" ]]; then
+      (cd "$wt" && pnpm install --frozen-lockfile)
+      mkdir -p "$wt/node_modules"
+      echo "$install_inputs" >"$install_stamp"
+    fi
   fi
 fi
 
@@ -132,7 +166,7 @@ set +e
 status=$?
 set -e
 if [[ "$status" -ne 0 ]]; then
-  if ! git -C "$wt" diff --quiet; then
+  if [[ "$in_place" == false ]] && ! git -C "$wt" diff --quiet; then
     echo "Hooks modified the snapshot. Those fixes were not copied back." >&2
     git -C "$wt" --no-pager diff >&2
   fi
@@ -142,5 +176,10 @@ fi
 tree_now=$(GIT_INDEX_FILE="$index_file" git --git-dir="$git_dir" write-tree)
 if [[ "$tree_now" != "$tree" ]]; then
   echo "index changed while pre-commit ran; aborting commit" >&2
+  exit 1
+fi
+if [[ "$in_place" == true ]] && ! worktree_is "$tree"; then
+  echo "files changed while pre-commit ran; aborting commit" >&2
+  git -C "$wt" status --short >&2
   exit 1
 fi
