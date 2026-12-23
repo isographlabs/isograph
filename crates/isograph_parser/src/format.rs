@@ -361,6 +361,27 @@ mod tests {
     }
 
     #[test]
+    fn a_described_parameter_breaks_its_list() {
+        for (text, expected) in [
+            (
+                "field User.avatar(size: Number \"The width.\", shape: Shape) to Image { id }",
+                "\n  field User.avatar(\n    size: Number\n    \"The width.\"\n\n    shape: Shape\n  ) to Image {\n    id\n  }\n",
+            ),
+            (
+                "field User.avatar(size: Number) \"The picture.\"",
+                "\n  field User.avatar(size: Number)\n  \"The picture.\"\n",
+            ),
+            (
+                "loadable(size: Number \"The width.\") Avatar(size)",
+                "\n  loadable(\n    size: Number\n    \"The width.\"\n  ) Avatar(size)\n",
+            ),
+        ] {
+            assert_eq!(formatted(text), expected);
+            assert_eq!(formatted(expected), expected);
+        }
+    }
+
+    #[test]
     fn description_is_on_its_own_line() {
         assert_eq!(
             formatted("field Pet.x\n\"desc\"\n{id}"),

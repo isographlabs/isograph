@@ -4,11 +4,12 @@ use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
+use crate::parse_iso_literal::consume_description;
 use crate::{
-    AstError, BracketKind, DeclarationOrReference, Expectation, IsographResolutionNode,
-    IsographSemanticToken, LoadableDeclarationPath, SelectableDeclarationPath, Slot,
-    TypeAnnotation, UnparsedChunkItems, VariableNameWrapper, parse_name_colon,
-    parse_type_annotation, require_interned_identifier,
+    AstError, BracketKind, DeclarationOrReference, Description, Expectation,
+    IsographResolutionNode, IsographSemanticToken, LoadableDeclarationPath,
+    SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems, VariableNameWrapper,
+    parse_name_colon, parse_type_annotation, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -27,6 +28,9 @@ pub struct VariableDeclaration {
     #[resolve_field]
     #[parent_variant(VariableDeclaration)]
     pub type_: WithSpan<TypeAnnotation>,
+    #[resolve_field]
+    #[parent_variant(VariableDeclaration)]
+    pub description: Option<WithSpan<Description>>,
 }
 
 #[derive(Debug)]
@@ -50,9 +54,9 @@ pub(crate) fn consume_variable_declaration_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<WithSpan<VariableDeclarationList>> {
     cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        VariableDeclarationList(children.item.parse_each_chunk(
+        VariableDeclarationList(children.item.parse_described_chunks(
             cursor,
-            Expectation::Separator(BracketKind::Parenthesis),
+            BracketKind::Parenthesis,
             parse_variable_declaration,
         ))
     })
@@ -72,9 +76,11 @@ fn parse_variable_declaration(
         },
         parse_type_annotation,
     )?;
+    let description = consume_description(cursor);
     VariableDeclaration {
         name: name.map(VariableNameWrapper),
         type_,
+        description,
     }
     .wrap_ok()
 }

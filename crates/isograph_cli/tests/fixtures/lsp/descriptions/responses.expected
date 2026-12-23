@@ -1,2 +1,4 @@
 {"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"key **from** of `Range`, of type `Number`\n\nThe first year, inclusive."},"range":{"end":{"character":3,"line":1},"start":{"character":2,"line":1}}}}
-{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"key **from** of `Range`, of type `Number`\n\nThe first year, inclusive."},"range":{"end":{"character":60,"line":1},"start":{"character":59,"line":1}}}}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"key **from** of `Range`, of type `Number`\n\nThe first year, inclusive."},"range":{"end":{"character":100,"line":2},"start":{"character":99,"line":2}}}}
+{"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"`size: Number`\n\nThe width in pixels."},"range":{"end":{"character":48,"line":1},"start":{"character":47,"line":1}}}}
+{"id":4,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"`width: Number`\n\nThe width of the page."},"range":{"end":{"character":129,"line":2},"start":{"character":128,"line":2}}}}

@@ -14,11 +14,12 @@ use crate::{
     Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
     NonBracketTokenKind, ParseError, RecordDeclaration, RecordKeyDeclarationPath, RecordedToken,
     Selection, SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeParameterList,
-    UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, VariantDeclarationPath,
-    VariantList, WrappedType, chunk, consume_directives, consume_selection_set,
-    consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
-    intern_block_string_value, match_brackets, parse_field, parse_record_declaration, parse_stream,
-    parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
+    UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
+    VariantDeclarationPath, VariantList, WrappedType, chunk, consume_directives,
+    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
+    consume_wrapped_type, intern_block_string_value, match_brackets, parse_field,
+    parse_record_declaration, parse_stream, parse_type_annotation, parse_variant_list,
+    require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -141,6 +142,7 @@ pub struct Description(pub common_lang_types::DescriptionValue);
 #[derive(Debug)]
 pub enum DescriptionParent<'a> {
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
+    VariableDeclaration(VariableDeclarationPath<'a>),
     VariantDeclaration(VariantDeclarationPath<'a>),
     EntityDeclaration(EntityDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),

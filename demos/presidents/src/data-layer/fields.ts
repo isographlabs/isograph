@@ -241,6 +241,8 @@ export const term = iso(`
 export const neighbor = iso(`
   field Root.neighbor(
     termNumber: TermNumber
+    "The term whose neighbor is returned."
+
     side: Neighbor
   ) to Option<Term> @disposable
   "The demo returns None before Washington and after Nixon."

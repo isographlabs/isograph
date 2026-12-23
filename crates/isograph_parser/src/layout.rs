@@ -173,7 +173,8 @@ fn fits<'a>(
         }
         match gap(previous, layout, group) {
             Gap::Inline(separator) => column += separator.len(),
-            Gap::Line | Gap::BlankLine => break true,
+            // A description needs a line of its own in the group.
+            Gap::Line | Gap::BlankLine => break groups.len() == depth,
         }
         if let Some((prefix, _)) = text.split_once(['\r', '\n']) {
             break groups.len() == depth && column + line_width(prefix) <= width;

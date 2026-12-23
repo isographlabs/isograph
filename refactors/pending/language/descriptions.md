@@ -89,7 +89,7 @@ field User.avatar(
 }
 ```
 
-A list without descriptions stays as it is: `field User.avatar(size: Number, shape: Shape) to Image {`. A list of one parameter with a description also breaks. The prototype printed all of these, and formatting the output again returned the same text. The parameters of a `loadable` use the same kind of group, so they should break in the same way. I read that in `layout.rs` and did not run it, because the grammar does not exist yet.
+A list without descriptions stays as it is: `field User.avatar(size: Number, shape: Shape) to Image {`. A list of one parameter with a description also breaks. The prototype printed all of these, and formatting the output again returned the same text. The parameters of a `loadable` use the same kind of group and break in the same way.
 
 ## Completion and signature help
 
@@ -195,9 +195,7 @@ The printer must break the list. Without this change it prints the description o
 Gap::Line | Gap::BlankLine => break true,
 // after
 // A description needs a line of its own in the group.
-Gap::Line | Gap::BlankLine => {
-    break groups.len() == depth || !matches!(layout, Layout::OwnLine);
-}
+Gap::Line | Gap::BlankLine => break groups.len() == depth,
 ```
 
 `groups.len() == depth` holds when the measured group is closed, so a description after the list, as in `field A.b(x: X)` and then `"text"`, does not break the list.

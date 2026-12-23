@@ -1,5 +1,8 @@
 export const years = iso(`field String.years(range: Range)`)(read);
-export const page = iso(`field String.page { years(Range { from: 1, until: 2 }) }`)(read);
+export const avatar = iso(`field String.avatar(size: Number "The width in pixels.") "A square picture."`)(read);
+export const page = iso(`field String.page(width: Number "The width of the page.") { years(Range { from: 1, until: 2 }), avatar(width) }`)(read);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/range.iso"},"position":{"line":1,"character":2}}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":59}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":99}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":47}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":128}}}

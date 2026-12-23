@@ -17,7 +17,7 @@ use crate::{
     SelectableDeclaration, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
     TypeParameterNameWrapper, ValueKeyNameWrapper, VariableNameWrapper, VariantDeclaration,
     VariantList, VariantNameWrapper, VariantNameWrapperParent, WrappedType, WrappedTypeParent,
-    parse_iso_literal, resolve_offset,
+    items_that_parsed, parse_iso_literal, resolve_offset,
 };
 
 fn expected(expected: Expectation, found: Found) -> ParseError {
@@ -582,6 +582,34 @@ fn a_record_key_can_have_a_description() {
                 ))
                 .collect::<Vec<_>>(),
             [("from", "The first year.".wrap_some()), ("until", None)],
+            "{literal}"
+        );
+    }
+}
+
+#[test]
+fn a_parameter_can_have_a_description() {
+    for literal in [
+        "field User.avatar(size: Number \"The width.\", shape: Shape)",
+        "field User.avatar(\n  size: Number\n  \"The width.\"\n  shape: Shape\n)",
+    ] {
+        let parsed = parse_iso_literal(literal);
+        assert_eq!(parsed.errors, vec![]);
+        let parameters = selectable_of(parsed.reference())
+            .variable_definitions
+            .as_ref()
+            .expect("the field has parameters");
+        assert_eq!(
+            items_that_parsed(parameters.item.0.reference())
+                .map(|parameter| (
+                    parameter.item.name.item.0.lookup(),
+                    parameter
+                        .item
+                        .description
+                        .map(|description| description.item.0.lookup())
+                ))
+                .collect::<Vec<_>>(),
+            [("size", "The width.".wrap_some()), ("shape", None)],
             "{literal}"
         );
     }

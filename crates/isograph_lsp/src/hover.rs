@@ -17,8 +17,8 @@ use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     IsographResolutionNode, LoadableDeclaration, ParsedIsoLiteral, SelectableNameWrapperPath,
     Selection, SelectionItem, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
-    VariantNameWrapperParent, canonical_header, canonical_parameters, canonical_type,
-    items_that_parsed, resolve_offset,
+    VariableDeclaration, VariantNameWrapperParent, canonical_header, canonical_parameters,
+    canonical_type, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -127,9 +127,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             variant_hover_markdown(name.inner.0, signature).wrap_some()
         }
         IsographResolutionNode::VariableNameWrapper(name) => {
-            let parameter = variable_for_path(name)?;
-            let ty = canonical_type(parameter.type_.item.reference());
-            format!("`{}: {ty}`", name.inner.0).wrap_some()
+            parameter_hover_markdown(variable_for_path(name)?).wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(name) => {
             type_parameter_hover_markdown(name.inner.0).wrap_some()
@@ -311,6 +309,14 @@ fn key_hover_markdown(key: ValueKeyName, signature: &KeySignature) -> String {
     } = signature;
     let description = description_paragraph(description.dereference());
     format!("key **{key}** of `{parent}`, of type `{type_}`{description}")
+}
+
+fn parameter_hover_markdown(parameter: &VariableDeclaration) -> String {
+    let name = parameter.name.item.0;
+    let ty = canonical_type(parameter.type_.item.reference());
+    let description =
+        description_paragraph(parameter.description.map(|description| description.item.0));
+    format!("`{name}: {ty}`{description}")
 }
 
 fn selection_hover_markdown<TProfile: CompilationProfile>(
