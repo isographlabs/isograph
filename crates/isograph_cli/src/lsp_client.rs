@@ -36,6 +36,8 @@ pub(crate) fn connect(
     config: Option<&Path>,
 ) -> Result<(TcpStream, TcpStream), LspError> {
     let (config, instance) = crate::discover::instance_for_config_path(config)?;
+    #[cfg(windows)]
+    stop_inheriting_stdio().map_err(LspError::Spawn)?;
     let status = Command::new(executable)
         .arg("start")
         .arg("--config")
@@ -52,6 +54,36 @@ pub(crate) fn connect(
         crate::discover::connect_to_daemon(&crate::discover::port_file(instance.lock_file()))?;
     let to_daemon = stream.try_clone().map_err(LspError::Clone)?;
     (to_daemon, stream).wrap_ok()
+}
+
+/// On Windows a child inherits every inheritable handle, not only its three
+/// standard ones, and passes them on. The daemon that `isograph start` spawns
+/// would hold this process's output pipe open after this process exits, and a
+/// reader of the pipe would never reach its end. `Stdio::inherit` still works,
+/// because it gives the child an inheritable duplicate.
+#[cfg(windows)]
+fn stop_inheriting_stdio() -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{
+        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
+    };
+
+    [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ]
+    .into_iter()
+    // A process can run without a standard handle.
+    .filter(|handle| !handle.is_null() && *handle != INVALID_HANDLE_VALUE)
+    .try_for_each(|handle| {
+        // SAFETY: the call changes a flag of a handle that this process owns
+        // for its whole run.
+        if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+            return io::Error::last_os_error().wrap_err();
+        }
+        ().wrap_ok()
+    })
 }
 
 #[derive(Debug, thiserror::Error)]

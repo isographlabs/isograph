@@ -752,6 +752,21 @@ fn lsp_stdio_flag_is_ignored() {
 }
 
 #[test]
+fn errors_closes_its_output_although_the_daemon_keeps_running() {
+    let daemon = new_project();
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":[]}"#,
+    );
+    // `output` returns only when every process that holds the pipe closed it.
+    let errors = daemon.isograph(["errors"].reference());
+    assert_eq!(stdout(errors.reference()).trim_end(), "0 errors");
+    let status = daemon.isograph(["status"].reference());
+    assert!(stdout(status.reference()).contains("is running"));
+}
+
+#[test]
 fn errors_watch_exits_2_when_the_daemon_stops() {
     let daemon = Daemon::start();
     let mut child = daemon.spawn(["errors", "--watch"].reference());
