@@ -1,70 +1,102 @@
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use isograph_compiler::ArtifactPath;
+use isograph_compiler::{ArtifactPath, InvalidArtifactPathError};
 use prelude::Postfix;
 
 use crate::effect::WriteArtifactsEffect;
 use crate::state::{ArtifactFiles, ArtifactFolder};
 
-/// A missing folder has no files. A file that is not UTF-8 is listed with its
-/// lossy text, which matches no artifact, so the next write replaces it.
-pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
-    ArtifactFiles(
-        files_under(folder.0.reference(), PathBuf::new())
-            .filter_map(|relative| {
-                let segments = relative
-                    .components()
-                    .map(|component| component.as_os_str().to_str())
-                    .collect::<Option<Vec<&str>>>()?;
-                let path = ArtifactPath::try_from(segments.join("/"))
-                    .map_err(|error| tracing::warn!(%error, "could not list an artifact"))
-                    .ok()?;
-                let file = folder.0.join(relative.reference());
-                let bytes = std::fs::read(file.reference())
-                    .map_err(|error| {
-                        tracing::warn!(%error, path = %file.display(), "could not read an artifact");
-                    })
-                    .ok()?;
-                (path, String::from_utf8_lossy(bytes.as_slice()).into_owned()).wrap_some()
-            })
-            .collect(),
-    )
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReadArtifactError {
+    #[error("could not read {}: {}", .0.path.display(), .0.source)]
+    Read(PathError),
+    #[error("the artifact path {} is not UTF-8", .0.display())]
+    NotUtf8(PathBuf),
+    #[error("{0}")]
+    Invalid(#[from] InvalidArtifactPathError),
 }
 
-/// Returns the path relative to `root` of every file at any depth under
-/// `root.join(relative)`. A missing folder has no files. Any other error
-/// reading a folder or one of its entries is logged, and that folder or entry
-/// adds no files.
-fn files_under(root: &Path, relative: PathBuf) -> Box<dyn Iterator<Item = PathBuf> + '_> {
+/// A link is listed with this text. No artifact has it, so the next write
+/// replaces or deletes the link.
+const LINK_TEXT: &str = "\u{FFFD}";
+
+/// A missing folder has no files. A file that is not UTF-8 is listed with its
+/// lossy text, which matches no artifact, so the next write replaces it. An
+/// entry that cannot be read is logged and not listed.
+pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
+    let mut files = BTreeMap::new();
+    visit_entries(
+        folder.0.reference(),
+        PathBuf::new(),
+        &mut |entry| match entry.and_then(|entry| read_artifact(folder, entry.reference())) {
+            Ok((path, text)) => {
+                files.insert(path, text);
+            }
+            Err(error) => tracing::warn!(%error, "could not read an artifact"),
+        },
+    );
+    ArtifactFiles(files)
+}
+
+fn read_artifact(
+    folder: &ArtifactFolder,
+    entry: &FolderEntry,
+) -> Result<(ArtifactPath, String), ReadArtifactError> {
+    let (FolderEntry::File(relative) | FolderEntry::Link(relative)) = entry;
+    let file = folder.0.join(relative);
+    let segments = relative
+        .components()
+        .map(|component| component.as_os_str().to_str())
+        .collect::<Option<Vec<&str>>>()
+        .ok_or_else(|| ReadArtifactError::NotUtf8(file.clone()))?;
+    let path = ArtifactPath::try_from(segments.join("/"))?;
+    if let FolderEntry::Link(_) = entry {
+        return (path, LINK_TEXT.to_owned()).wrap_ok();
+    }
+    let bytes = std::fs::read(file.reference())
+        .map_err(|source| ReadArtifactError::Read(PathError { path: file, source }))?;
+    (path, String::from_utf8_lossy(bytes.as_slice()).into_owned()).wrap_ok()
+}
+
+/// The path is relative to the artifact folder.
+enum FolderEntry {
+    File(PathBuf),
+    Link(PathBuf),
+}
+
+/// Visits every file and link at any depth under `root.join(relative)`, and
+/// does not follow the links. `root` can itself be a link.
+fn visit_entries(
+    root: &Path,
+    relative: PathBuf,
+    visit: &mut dyn FnMut(Result<FolderEntry, ReadArtifactError>),
+) {
     let directory = root.join(relative.reference());
+    let read_error = |source| {
+        ReadArtifactError::Read(PathError {
+            path: directory.clone(),
+            source,
+        })
+    };
     let entries = match std::fs::read_dir(directory.reference()) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return std::iter::empty().boxed();
-        }
-        Err(error) => {
-            tracing::warn!(%error, path = %directory.display(), "could not read a folder");
-            return std::iter::empty().boxed();
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return,
+        Err(error) => return visit(read_error(error).wrap_err()),
     };
-    entries
-        .filter_map(move |entry| {
-            entry
-                .map_err(|error| {
-                    tracing::warn!(%error, path = %directory.display(), "could not read a folder entry");
-                })
-                .ok()
-        })
-        .flat_map(move |entry| {
-            let file = relative.join(entry.file_name());
-            if entry.path().is_dir() {
-                files_under(root, file)
-            } else {
-                std::iter::once(file).boxed()
+    entries.for_each(|entry| {
+        let typed = entry
+            .and_then(|entry| (relative.join(entry.file_name()), entry.file_type()?).wrap_ok());
+        match typed {
+            Ok((path, file_type)) if file_type.is_symlink() => {
+                visit(FolderEntry::Link(path).wrap_ok());
             }
-        })
-        .boxed()
+            Ok((path, file_type)) if file_type.is_dir() => visit_entries(root, path, visit),
+            Ok((path, _)) => visit(FolderEntry::File(path).wrap_ok()),
+            Err(error) => visit(read_error(error).wrap_err()),
+        }
+    });
 }
 
 #[derive(Debug)]
@@ -91,6 +123,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
     // old path after writing the new one would remove the new artifact.
     changes.deletes.iter().try_for_each(|path| {
         let file = file_path(folder.reference(), path.dereference());
+        remove_link_on_path(folder.0.reference(), file.reference())?;
         if let Err(source) = std::fs::remove_file(file.reference())
             && source.kind() != io::ErrorKind::NotFound
         {
@@ -101,6 +134,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
     })?;
     changes.writes.iter().try_for_each(|(path, text)| {
         let file = file_path(folder.reference(), path.dereference());
+        remove_link_on_path(folder.0.reference(), file.reference())?;
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent).map_err(|source| {
                 WriteArtifactsError::CreateFolder(PathError {
@@ -121,6 +155,33 @@ fn file_path(folder: &ArtifactFolder, path: ArtifactPath) -> PathBuf {
         .fold(folder.0.clone(), |joined, segment| joined.join(segment))
 }
 
+/// Removes the outermost link among `file` and the folders between it and
+/// `folder`, so that a write or a removal at `file` stays inside `folder`.
+fn remove_link_on_path(folder: &Path, file: &Path) -> Result<(), WriteArtifactsError> {
+    file.ancestors()
+        .take_while(|ancestor| *ancestor != folder)
+        .filter(|ancestor| ancestor.is_symlink())
+        .last()
+        .map_or_else(|| ().wrap_ok(), remove_link)
+}
+
+/// Leaves the link's target in place.
+fn remove_link(link: &Path) -> Result<(), WriteArtifactsError> {
+    std::fs::remove_file(link)
+        .or_else(|error| match error.kind() {
+            io::ErrorKind::NotFound => ().wrap_ok(),
+            // On Windows, `remove_file` fails on a link to a directory.
+            _ if cfg!(windows) => std::fs::remove_dir(link),
+            _ => error.wrap_err(),
+        })
+        .map_err(|source| {
+            WriteArtifactsError::Remove(PathError {
+                path: link.to_owned(),
+                source,
+            })
+        })
+}
+
 /// Removes each folder between `file` and `folder`, innermost first, until one
 /// is not empty.
 fn remove_empty_ancestors(folder: &Path, file: &Path) {
@@ -137,6 +198,7 @@ mod tests {
     use std::path::Path;
 
     use isograph_compiler::ArtifactPath;
+    use prelude::Postfix;
 
     use super::{read_artifact_files, write_artifacts};
     use crate::effect::{ArtifactChanges, WriteArtifactsEffect};
@@ -261,5 +323,105 @@ mod tests {
             std::fs::read_to_string(folder.0.join("iso.ts")).expect("the test wrote iso.ts"),
             "new iso"
         );
+    }
+
+    fn replace_artifacts(folder: &ArtifactFolder, files: &[(ArtifactPath, String)]) {
+        let changes = read_artifact_files(folder)
+            .replace(files.iter().collect::<Vec<_>>().as_slice())
+            .expect("the files differ from the folder");
+        write_artifacts(WriteArtifactsEffect {
+            folder: folder.clone(),
+            changes,
+        })
+        .expect("the test folder is writable");
+    }
+
+    #[cfg(unix)]
+    mod links {
+        use std::os::unix::fs::symlink;
+
+        use super::*;
+
+        #[test]
+        fn replacing_the_artifacts_removes_links_and_keeps_their_targets() {
+            let dir = tempfile::tempdir().expect("a test can create a temp directory");
+            let folder = folder_in(dir.path());
+            write(dir.path(), "src/important/notes.ts", "notes");
+            write(dir.path(), "src/iso.ts", "iso");
+            write(dir.path(), "src/__isograph/Query/a.ts", "a");
+            for (target, link) in [
+                ("../important", "link"),
+                ("Query", "Alias"),
+                ("missing", "dangling"),
+                ("../iso.ts", "iso.ts"),
+            ] {
+                symlink(target, folder.0.join(link)).expect("the test owns the folder");
+            }
+            let files = [
+                (path("Query/a.ts"), "a".to_owned()),
+                (path("iso.ts"), "iso".to_owned()),
+            ];
+            replace_artifacts(folder.reference(), files.as_slice());
+            assert_eq!(
+                read_artifact_files(&folder),
+                ArtifactFiles(BTreeMap::from(files))
+            );
+            let kept = |file: &str| std::fs::read_to_string(dir.path().join(file)).ok();
+            assert_eq!(
+                kept("src/important/notes.ts").as_deref(),
+                "notes".wrap_some()
+            );
+            assert_eq!(kept("src/iso.ts").as_deref(), "iso".wrap_some());
+        }
+
+        #[test]
+        fn writing_changes_does_not_go_through_a_link() {
+            let dir = tempfile::tempdir().expect("a test can create a temp directory");
+            let folder = folder_in(dir.path());
+            write(dir.path(), "src/__isograph/iso.ts", "iso");
+            write(dir.path(), "src/important/a.ts", "important a");
+            write(dir.path(), "src/important/b.ts", "important b");
+            for link in ["Old", "Query"] {
+                symlink("../important", folder.0.join(link)).expect("the test owns the folder");
+            }
+            write_artifacts(WriteArtifactsEffect {
+                folder: folder.clone(),
+                changes: ArtifactChanges {
+                    writes: BTreeMap::from([(path("Query/b.ts"), "b".to_owned())]),
+                    deletes: BTreeSet::from([path("Old/a.ts")]),
+                },
+            })
+            .expect("the test folder is writable");
+            assert_eq!(
+                read_artifact_files(&folder),
+                ArtifactFiles(BTreeMap::from([
+                    (path("Query/b.ts"), "b".to_owned()),
+                    (path("iso.ts"), "iso".to_owned()),
+                ]))
+            );
+            assert_eq!(
+                read_artifact_files(&ArtifactFolder(dir.path().join("src/important"))),
+                ArtifactFiles(BTreeMap::from([
+                    (path("a.ts"), "important a".to_owned()),
+                    (path("b.ts"), "important b".to_owned()),
+                ]))
+            );
+        }
+
+        #[test]
+        fn the_artifact_folder_can_be_a_link() {
+            let dir = tempfile::tempdir().expect("a test can create a temp directory");
+            let folder = folder_in(dir.path());
+            write(dir.path(), "generated/stale.ts", "stale");
+            std::fs::create_dir(dir.path().join("src")).expect("the test owns the directory");
+            symlink("../generated", folder.0.as_path()).expect("the test owns the directory");
+            let files = [(path("Query/a.ts"), "a".to_owned())];
+            replace_artifacts(folder.reference(), files.as_slice());
+            assert!(folder.0.is_symlink());
+            assert_eq!(
+                read_artifact_files(&ArtifactFolder(dir.path().join("generated"))),
+                ArtifactFiles(BTreeMap::from(files))
+            );
+        }
     }
 }
