@@ -13,14 +13,12 @@ impl VisitMut for GenericReplacer<'_> {
     fn visit_type_mut(&mut self, inner_type: &mut syn::Type) {
         match inner_type {
             syn::Type::Path(type_path) => {
-                // Check if this is a simple generic parameter (like T)
                 if type_path.qself.is_none()
                     && type_path.path.segments.len() == 1
                     && type_path.path.segments[0].arguments.is_empty()
                 {
                     let ident = &type_path.path.segments[0].ident;
 
-                    // If we have a mapping for this identifier, replace the entire type
                     if let Some(syn::GenericArgument::Type(replacement_type)) =
                         self.generics_map.get(ident)
                     {
@@ -29,11 +27,9 @@ impl VisitMut for GenericReplacer<'_> {
                     }
                 }
 
-                // Continue visiting nested types
                 visit_mut::visit_type_path_mut(self, type_path);
             }
             _ => {
-                // For all other type variants, continue visiting
                 visit_mut::visit_type_mut(self, inner_type);
             }
         }
@@ -42,13 +38,11 @@ impl VisitMut for GenericReplacer<'_> {
     fn visit_generic_argument_mut(&mut self, arg: &mut syn::GenericArgument) {
         match arg {
             syn::GenericArgument::Lifetime(lifetime) => {
-                // Check if we have a mapping for this lifetime
                 if let Some(replacement) = self.generics_map.get(&lifetime.ident) {
                     *arg = replacement.clone();
                 }
             }
             _ => {
-                // Continue visiting for other generic arguments
                 visit_mut::visit_generic_argument_mut(self, arg);
             }
         }
@@ -68,7 +62,6 @@ pub(crate) fn validate_and_map_generics(
     input_generics: &syn::Generics,
     self_type_generics: Option<syn::AngleBracketedGenericArguments>,
 ) -> Result<HashMap<syn::Ident, syn::GenericArgument>, proc_macro2::TokenStream> {
-    // Extract the struct's generic parameters
     let struct_generics = input_generics
         .params
         .iter()
@@ -79,7 +72,6 @@ pub(crate) fn validate_and_map_generics(
         })
         .collect::<Vec<_>>();
 
-    // Validate count matches
     let provided_count = self_type_generics
         .as_ref()
         .map_or(0, |generics| generics.args.len());
