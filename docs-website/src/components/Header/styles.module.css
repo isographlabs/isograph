@@ -38,33 +38,6 @@
   }
 }
 
-@media screen and (max-width: 996px) {
-  .codeBlockDiv {
-    display: none;
-  }
-}
-
-.codeBlock {
-  margin-bottom: 0 !important;
-  box-shadow: 10px 5px 5px black;
-}
-
-.codeBlockDiv {
-  position: relative;
-  margin-right: 0;
-  padding-right: 0;
-}
-
-.itsThatEasy {
-  position: absolute;
-  bottom: 20px;
-  right: 20px;
-  color: var(--ifm-color-primary);
-  font-size: 1.7em;
-  line-height: 1;
-  font-style: italic;
-}
-
 .heroSubtitle {
   line-height: 1.25;
 }
