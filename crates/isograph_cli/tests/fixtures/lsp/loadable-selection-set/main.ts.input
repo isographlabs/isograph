@@ -6,6 +6,8 @@ iso(`loadable( id:Number )match user( id ) { Some => { friend( id ) { name } }, 
 iso(`loadable(id: Number) user(id) { as Some { name,  } }`);
 iso(`loadable( id:Number ){ user( id ) { as Some { name } }, me: user( 1 ) }`);
 iso(`loadable { user(1),  }`);
+export const keep = iso(`field Root.keep<T>(item: T)`)(read);
+iso(`loadable < T >( item:T )keep<T>( item )`);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":55}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":63}}}
@@ -24,3 +26,7 @@ iso(`loadable { user(1),  }`);
 {"jsonrpc":"2.0","id":15,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":28},"newName":"account"}}
 {"jsonrpc":"2.0","id":16,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":15},"newName":"userId"}}
 {"jsonrpc":"2.0","id":17,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":25}}}
+{"jsonrpc":"2.0","id":18,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":5}}}
+{"jsonrpc":"2.0","id":19,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":26}}}
+{"jsonrpc":"2.0","id":20,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":34}}}
+{"jsonrpc":"2.0","id":21,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":16},"newName":"Item"}}

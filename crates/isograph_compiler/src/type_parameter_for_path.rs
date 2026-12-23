@@ -49,7 +49,9 @@ impl<'a> SelectingDeclaration<'a> {
     pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {
         match self {
             Self::Selectable(field) => field_parameters(field),
-            Self::Loadable(_) => IndexSet::new(),
+            Self::Loadable(loadable) => parameters(loadable.type_parameters.as_ref())
+                .map(|parameter| parameter.item.0)
+                .collect(),
         }
     }
 
@@ -59,7 +61,8 @@ impl<'a> SelectingDeclaration<'a> {
     ) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
         match self {
             Self::Selectable(field) => field_type_parameter(field, name),
-            Self::Loadable(_) => None,
+            Self::Loadable(loadable) => parameters(loadable.type_parameters.as_ref())
+                .find(|parameter| parameter.item.0 == name),
         }
     }
 }
@@ -108,7 +111,9 @@ fn parameter_in<'a>(
                 }
                 VariableDeclarationListParent::Loadable(loadable) => {
                     match loadable.parent.reference() {
-                        LoadableDeclarationParent::Literal(_) => None,
+                        LoadableDeclarationParent::Literal(_) => {
+                            SelectingDeclaration::Loadable(loadable.inner).type_parameter(name)
+                        }
                         LoadableDeclarationParent::Selection(parent) => {
                             field_of_item(parent, &mut |_| {}).type_parameter(name)
                         }

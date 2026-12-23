@@ -252,6 +252,7 @@ pub(crate) struct CallExpression {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ArrowFunction {
+    pub type_params: Vec<TypeParam>,
     pub params: Vec<TypedName>,
     /// `...<name>: <type>` after `params`.
     pub rest: Option<TypedName>,

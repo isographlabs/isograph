@@ -28,6 +28,12 @@ pub fn canonical_entity_name(declaration: &EntityDeclaration) -> String {
     text
 }
 
+pub fn canonical_type_parameters(parameters: &TypeParameterList) -> String {
+    let mut text = String::new();
+    push_type_parameters(&mut text, parameters);
+    text
+}
+
 fn push_type_parameters(text: &mut String, parameters: &TypeParameterList) {
     push_angle_list(
         text,
@@ -314,6 +320,10 @@ mod tests {
                 "\n  loadable {\n    bar\n    baz\n  }\n",
             ),
             ("loadable {}", "\n  loadable {}\n"),
+            (
+                "loadable < T >( n:T ) foo < T >( n ) { bar }",
+                "\n  loadable<T>(n: T) foo<T>(n) {\n    bar\n  }\n",
+            ),
         ] {
             assert_eq!(formatted(text), expected);
         }

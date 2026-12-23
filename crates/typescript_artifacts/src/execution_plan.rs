@@ -122,6 +122,7 @@ fn lazy_default_export(
         }),
         TypeScriptItem::ExportDefault(Expression::Arrow(
             ArrowFunction {
+                type_params: Vec::new(),
                 params: Vec::new(),
                 rest: None,
                 return_type: type_.wrap_some(),

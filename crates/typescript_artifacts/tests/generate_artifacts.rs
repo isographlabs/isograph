@@ -931,6 +931,37 @@ fn a_loadable_with_a_selection_set_returns_the_object_of_the_set() {
 }
 
 #[test]
+fn the_function_of_a_loadable_has_its_type_parameters() {
+    for (literal, function) in [
+        (
+            "loadable<T, U>(items: Array<T>, key: U) find<T, U>(items, key)",
+            "exportdefault<T,U>(...parameters:readonly[items:ReadonlyArray<T>,key:U])=>",
+        ),
+        ("loadable<T> empty<T>", "exportdefault<T>()=>"),
+    ] {
+        let artifacts = generated(&[(
+            HOME_PAGE,
+            format!(
+                "
+            export const find = iso(`field Root.find<T, U>(items: Array<T>, key: U)`)(() => null);
+            export const empty = iso(`field Root.empty<T> to Array<T>`)(() => []);
+            iso(`{literal}`);
+        "
+            )
+            .as_str(),
+        )]);
+        let loadable = text_at(
+            artifacts.as_slice(),
+            in_loadable(literal, "loadable.ts").as_str(),
+        );
+        assert!(
+            without_whitespace(loadable).contains(function),
+            "{loadable}"
+        );
+    }
+}
+
+#[test]
 fn a_loadable_with_a_set_returns_an_object() {
     for (literal, result) in [
         (

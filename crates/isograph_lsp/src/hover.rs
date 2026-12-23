@@ -20,7 +20,7 @@ use isograph_parser::{
     Selection, SelectionItem, SelectionNameWrapperParent, TypeAnnotationParent,
     ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
     VariableNameWrapperParent, VariantNameWrapperParent, canonical_header, canonical_parameters,
-    canonical_type, items_that_parsed, resolve_offset,
+    canonical_type, canonical_type_parameters, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -232,6 +232,12 @@ fn hover_markdown<TProfile: CompilationProfile>(
 }
 
 fn loadable_header(loadable: &LoadableDeclaration) -> String {
+    let type_parameters = loadable
+        .type_parameters
+        .iter()
+        .flatten()
+        .map(|list| canonical_type_parameters(list.item.reference()))
+        .collect::<String>();
     let parameters = loadable
         .variable_definitions
         .as_ref()
@@ -239,7 +245,7 @@ fn loadable_header(loadable: &LoadableDeclaration) -> String {
     let arguments = parameters
         .and_then(canonical_parameters)
         .unwrap_or_default();
-    let mut header = format!("```iso\nloadable{arguments}\n```");
+    let mut header = format!("```iso\nloadable{type_parameters}{arguments}\n```");
     push_parameter_descriptions(&mut header, parameters);
     header
 }

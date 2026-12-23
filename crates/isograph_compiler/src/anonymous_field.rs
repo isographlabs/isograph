@@ -1,5 +1,4 @@
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
-use indexmap::set::Slice;
 use intern::Lookup;
 use iso_types::root_type;
 use isograph_parser::parse_iso_literal;
@@ -8,6 +7,7 @@ use prelude::Postfix;
 
 use crate::check_value::{Scope, SelectionOwner};
 use crate::field_declaration::{ReaderLoadable, reader_loadable};
+use crate::type_parameter_for_path::SelectingDeclaration;
 use crate::validation::{ParentType, UnparsedSelectionError};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
@@ -26,9 +26,10 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     let loadable = parsed
         .loadable()
         .ok_or_else(|| Diagnostic::new(UnparsedSelectionError(owner).to_string(), None))?;
+    let type_parameters = SelectingDeclaration::Loadable(loadable).type_parameters();
     let scope = Scope {
         owner,
-        type_parameters: Slice::new(),
+        type_parameters: type_parameters.as_slice(),
         variables: [].as_slice().wrap_some(),
         parse_errors: parsed.errors.as_slice(),
     };

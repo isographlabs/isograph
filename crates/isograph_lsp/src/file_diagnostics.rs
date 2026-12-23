@@ -1077,6 +1077,46 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_loadable_checks_its_type_parameters() {
+        for (loadable, expected) in [
+            ("<T>(item: T) keep<T>(item)", [].as_slice()),
+            ("<T> empty<T>", [].as_slice()),
+            (
+                "<T> page",
+                [("The type parameter `T` is not used.", "T")].as_slice(),
+            ),
+            (
+                "<T, T> empty<T>",
+                [("The type parameter `T` is declared more than once.", "T")].as_slice(),
+            ),
+            (
+                "<User> empty<User>",
+                [("The type parameter `User` has the name of a type, so the name would refer to two types.", "User")].as_slice(),
+            ),
+        ] {
+            let contents = format!("iso(`loadable{loadable}`)");
+            let errors = errors_in(
+                contents.as_str(),
+                &[(
+                    "src/page.ts",
+                    "iso(`entity User`) iso(`field Root.page`) iso(`field Root.empty<T> to Array<T>`) iso(`field Root.keep<T>(item: T)`)",
+                )],
+            );
+            assert_eq!(
+                errors
+                    .iter()
+                    .map(|(error, text)| (error.to_string(), text.as_str()))
+                    .collect::<Vec<_>>(),
+                expected
+                    .iter()
+                    .map(|(message, text)| ((*message).to_owned(), *text))
+                    .collect::<Vec<_>>(),
+                "{loadable}"
+            );
+        }
+    }
+
+    #[test]
     fn the_set_of_a_loadable_selects_from_root() {
         for (selection, expected) in [
             ("{}", [].as_slice()),

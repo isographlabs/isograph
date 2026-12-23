@@ -685,7 +685,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
             body: ArrowFunctionBody::Expr(expr(arrow.body.reference())).boxed(),
             is_async: false,
             is_generator: false,
-            type_params: None,
+            type_params: type_param_decl(arrow.type_params.as_slice()),
             return_type: arrow.return_type.as_ref().map(type_annotation),
         }),
         Expression::NullishAssign(assign) => Expr::Paren(ParenExpr {

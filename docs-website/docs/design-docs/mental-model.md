@@ -437,6 +437,7 @@ A loadable is an anonymous field on `Root`: declared parameters and a selection.
 
 ```rust
 struct Loadable {
+    type_parameters: Vec<TypeParameterName>,
     parameters: Vec<Parameter>,
     selection: SelectionItem,
 }
@@ -459,6 +460,8 @@ loadable(id: UserId) { user(id) { name }, settings }
 ```
 
 The value of the last one is an object with `user` and `settings`.
+
+A `loadable` can declare type parameters, as in `loadable<T>(record: T) at<T>(record) { describe }`. The caller of the function supplies them.
 
 A loadable gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written, and every parameter is used.
 

@@ -314,10 +314,12 @@ fn selection_starts(loadable: &LoadableDeclaration) -> impl Iterator<Item = usiz
         }
     })
     .map(|loadable| {
-        loadable
-            .variable_definitions
-            .as_ref()
-            .map_or(loadable.keyword.location, |list| list.location)
+        let variables = loadable.variable_definitions.as_ref();
+        let type_parameters = loadable.type_parameters.iter().flatten().next();
+        variables
+            .map(|list| list.location)
+            .or_else(|| type_parameters.map(|list| list.location))
+            .unwrap_or(loadable.keyword.location)
             .as_usize_range()
             .end
     })
@@ -659,6 +661,7 @@ mod tests {
             "loadable(id: String) |",
             "loadable(id: String) na|",
             "loadable(id: String) loadable(name: String) |",
+            "loadable<T> |",
         ] {
             let marked = format!("iso(`field Root.page`) iso(`{loadable}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&["page"]), "{marked}");

@@ -17,7 +17,7 @@ use common_lang_types::{
     DeserializationError, EntityName, IsographDirectiveName, RelativePathToSourceFile,
     SelectableName, SelectionName, ValueKeyName, VariableName, VariantName,
 };
-use indexmap::set::Slice;
+use indexmap::IndexSet;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use iso_types::{IsoType, TypeParameterName, root_type};
@@ -35,6 +35,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
 use crate::compiler_errors::LiteralSite;
+use crate::declaration::check_type_parameter;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{field_header_check, loadable_variables};
 use crate::resolve_selection::{
@@ -45,7 +46,7 @@ use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem,
     entity_named, keyword_of, source_selectable_definitions,
 };
-use crate::type_parameter_for_path::variable_for_path;
+use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic,
     HostLanguage, IsoLiteralStartIndex, IsographDb, LiteralSpan, QuickFix,
@@ -139,6 +140,8 @@ pub enum ValidationError {
         "The type parameter `{0}` is declared after the name and is in no parameter type and not after `to`."
     )]
     UnusedTypeParameter(TypeParameterName),
+    #[error("The type parameter `{0}` is not used.")]
+    UnusedLoadableTypeParameter(TypeParameterName),
     #[error("The parameter `{0}` is not used.")]
     UnusedParameter(VariableName),
     #[error("{0}")]
@@ -385,12 +388,18 @@ fn loadable_errors<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = FileDiagnostic<ValidationError>> + use<TProfile> {
     let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
+    let mut type_parameters = IndexSet::new();
+    parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, &mut type_parameters, parameter, &mut |error| {
+            problems.push(site.diagnostic(error));
+        });
+    });
     validate_loadable(
         db,
         client,
         Scope {
             owner: SelectionOwner::Loadable,
-            type_parameters: Slice::new(),
+            type_parameters: type_parameters.as_slice(),
             variables: [].as_slice().wrap_some(),
             parse_errors,
         },
@@ -466,19 +475,23 @@ fn validate_loadable<TProfile: CompilationProfile>(
     );
 }
 
-/// Reports each parameter of a `loadable` that nothing in the literal uses.
+/// Reports each parameter and each type parameter of a `loadable` that nothing
+/// in the literal uses.
 fn unused_parameter_errors(
     parsed: &ParsedIsoLiteral,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) {
     let mut used = BTreeSet::new();
-    parsed.for_each_path(|path| {
-        if let Node::VariableNameWrapper(name) = path.item
-            && let VariableNameWrapperParent::Usage(_) = name.parent
-            && let Some(variable) = variable_for_path(name.reference())
-        {
-            used.insert(variable.name.location);
+    parsed.for_each_path(|path| match path.item.reference() {
+        Node::VariableNameWrapper(name) => {
+            if let VariableNameWrapperParent::Usage(_) = name.parent {
+                used.extend(variable_for_path(name).map(|variable| variable.name.location));
+            }
         }
+        Node::EntityNameWrapper(name) => {
+            used.extend(type_parameter_for_path(name).map(|parameter| parameter.location));
+        }
+        _ => {}
     });
     parsed.for_each_path(|path| {
         let Node::LoadableDeclaration(loadable) = path.item else {
@@ -487,21 +500,33 @@ fn unused_parameter_errors(
         if loadable.inner.selection.is_err() {
             return;
         }
-        // A use of a name that the list declares twice counts for both.
-        let mut first_locations = BTreeMap::new();
-        loadable
+        let type_parameters = parameters(loadable.inner.type_parameters.as_ref())
+            .map(|parameter| parameter.item.0.with_span(parameter.location));
+        unused_names(type_parameters, used.reference())
+            .map(|name| name.map(ValidationError::UnusedLoadableTypeParameter))
+            .for_each(&mut *report);
+        let variables = loadable
             .inner
             .variable_definitions
             .iter()
             .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .map(|variable| variable.item.name)
-            .for_each(|name| {
-                let first = first_locations.entry(name.item.0).or_insert(name.location);
-                if !used.contains(first) {
-                    report(ValidationError::UnusedParameter(name.item.0).with_span(name.location));
-                }
-            });
+            .map(|variable| variable.item.name.map(|name| name.0));
+        unused_names(variables, used.reference())
+            .map(|name| name.map(ValidationError::UnusedParameter))
+            .for_each(&mut *report);
     });
+}
+
+/// A use of a name that the list declares twice counts for both.
+fn unused_names<TName: Copy + Ord>(
+    names: impl Iterator<Item = WithSpan<TName>>,
+    used: &BTreeSet<Span>,
+) -> impl Iterator<Item = WithSpan<TName>> {
+    let mut first_locations = BTreeMap::new();
+    names.filter(move |name| {
+        let first = first_locations.entry(name.item).or_insert(name.location);
+        !used.contains(first)
+    })
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(

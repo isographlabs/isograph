@@ -1,4 +1,4 @@
-use crate::type_parameter_for_path::parameters;
+use crate::type_parameter_for_path::{SelectingDeclaration, parameters};
 pub use iso_value_check::{
     ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterTypeError,
     VariantArgumentValue, WrapperArgumentValue,
@@ -177,6 +177,8 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
+    /// The type parameters of the function, in order. A plan has none.
+    pub type_parameters: Vec<TypeParameterName>,
     /// The variables that the function's parameters bind, in order.
     pub parameters: Vec<TVariable>,
     /// The type of each parameter, in order. A plan has no types.
@@ -982,6 +984,10 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         },
     );
     ReaderLoadable {
+        type_parameters: SelectingDeclaration::Loadable(loadable)
+            .type_parameters()
+            .into_iter()
+            .collect(),
         parameters,
         parameter_types,
         captured: captured.into_iter().collect(),

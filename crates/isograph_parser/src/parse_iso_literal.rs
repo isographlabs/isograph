@@ -78,6 +78,9 @@ pub enum EntityBody {
 pub struct LoadableDeclaration {
     #[resolve_field]
     pub keyword: WithSpan<LoadableKeyword>,
+    #[resolve_field(ok)]
+    #[parent_variant(Loadable)]
+    pub type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     #[resolve_field]
     #[parent_variant(Loadable)]
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
@@ -498,6 +501,7 @@ pub(crate) fn parse_loadable(
     cursor: &mut ItemCursor<'_>,
     keyword: WithSpan<LoadableKeyword>,
 ) -> LoadableDeclaration {
+    let type_parameters = consume_field_type_parameter_list(cursor);
     let variable_definitions = consume_variable_declaration_list(cursor);
     let selection = cursor
         .spanning(|cursor| parse_selection_item(cursor, Expectation::Selection).map(Box::new))
@@ -507,6 +511,7 @@ pub(crate) fn parse_loadable(
     }
     LoadableDeclaration {
         keyword,
+        type_parameters,
         variable_definitions,
         selection,
     }
@@ -1466,6 +1471,38 @@ mod tests {
         assert!(matches!(
             loaded_item(parse.reference()),
             SelectionItem::SelectionSet(set) if set.0.len() == 2
+        ));
+    }
+
+    #[test]
+    fn a_loadable_declares_type_parameters_after_its_keyword() {
+        use DeclarationOrReference::{Declaration, Reference};
+        use IsographSemanticToken::{AngleBracket, Colon, FieldName, Keyword, Parenthesis, Type};
+        let (parse, errors) = parsed(
+            "loadable<T>(item: T) foo<T>(item)",
+            &[
+                (Keyword, "loadable"),
+                (AngleBracket, "<"),
+                (IsographSemanticToken::TypeParameter, "T"),
+                (AngleBracket, ">"),
+                (Parenthesis, "("),
+                (IsographSemanticToken::Variable(Declaration), "item"),
+                (Colon, ":"),
+                (Type(Reference), "T"),
+                (Parenthesis, ")"),
+                (FieldName(Reference), "foo"),
+                (AngleBracket, "<"),
+                (Type(Reference), "T"),
+                (AngleBracket, ">"),
+                (Parenthesis, "("),
+                (IsographSemanticToken::Variable(Reference), "item"),
+                (Parenthesis, ")"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        assert!(matches!(
+            as_loadable(parse.reference()).type_parameters.as_ref(),
+            Some(Ok(list)) if list.item.0.len() == 1
         ));
     }
 

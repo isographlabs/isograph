@@ -11,7 +11,7 @@ use crate::built_in::ROOT_VALUE;
 use crate::identifier::Identifier;
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, TupleMember,
+    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, TupleMember, TypeParam,
     TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
@@ -85,6 +85,7 @@ where
     let path = loadable_path(text)?;
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
+            type_params: function.type_params,
             params: Vec::new(),
             rest,
             return_type: None,
@@ -135,7 +136,7 @@ fn literal_function_type<TProfile: CompilationProfile>(
     loadable_function_type(db, client, TypeOwner::Loadable, loadable, imports)
 }
 
-/// `(<parameters>) => ItemCleanupPair<value>`
+/// `<T>(<parameters>) => ItemCleanupPair<value>`
 pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -143,6 +144,15 @@ pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
     loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<FunctionType> {
+    let type_params = loadable
+        .type_parameters
+        .iter()
+        .map(|name| {
+            imports
+                .identifier(LocalName::TypeParameter((owner, name.dereference())))
+                .map(TypeParam::unconstrained)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let value = item_type(db, client, owner, loadable.selection.reference(), imports)?;
     let params = loadable
         .parameters
@@ -157,7 +167,7 @@ pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     FunctionType {
-        type_params: Vec::new(),
+        type_params,
         params,
         return_type: imports.item_cleanup_pair(value)?,
     }

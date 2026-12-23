@@ -442,6 +442,7 @@ fn compose_loadable(
         .map(|(name, value)| (name.dereference(), value))
         .collect::<BTreeMap<_, _>>();
     ReaderLoadable {
+        type_parameters: Vec::new(),
         selection: compose_item(inside.reference(), loadable.selection.reference()).boxed(),
         parameters,
         parameter_types: (),

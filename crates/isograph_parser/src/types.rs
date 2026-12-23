@@ -138,6 +138,7 @@ pub enum TypeArgumentListParent<'a> {
 pub enum TypeParameterListParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
+    Loadable(crate::LoadableDeclarationPath<'a>),
 }
 
 #[derive(Debug)]
