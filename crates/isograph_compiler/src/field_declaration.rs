@@ -695,7 +695,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .reference();
             let alias = selection.response_name().item.0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                let value = match selection {
+                let value = match selection.item.item.reference() {
                     SelectionItem::Field(field) => ReaderSelectionItem::Field(reader_selection(
                         db, client, scope, record, field,
                     )?),

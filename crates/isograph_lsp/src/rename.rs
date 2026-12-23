@@ -255,7 +255,7 @@ fn checked_selection_parent<'a, TProfile: CompilationProfile>(
         SelectionSetParent::Selection(body) => return checked_body_parent(db, client, body),
         SelectionSetParent::VariantSelection(variant) => {
             let (declaration, parent) =
-                checked_selection_parent(db, client, variant.parent.parent.reference())?;
+                checked_selection_parent(db, client, variant.parent.parent.parent.reference())?;
             let name = variant.inner.name.item.0;
             check_variant(db, client, parent.reference(), name)?;
             let payload = parent
@@ -276,7 +276,7 @@ fn checked_body_parent<'a, TProfile: CompilationProfile>(
     let (declaration, parent) = match body {
         SelectionBodyParent::Field(field) => {
             let (declaration, parent) =
-                checked_selection_parent(db, client, field.parent.parent.reference())?;
+                checked_selection_parent(db, client, field.parent.parent.parent.reference())?;
             let lookup = parent
                 .lookup(db, client, field.inner.name.item.0.unchecked_conversion())
                 .map_err(|_| LSPRuntimeError::ExpectedError)?;
@@ -365,19 +365,13 @@ fn rename_target<TProfile: CompilationProfile>(
     if !source_file_paths(db, client).contains(path.reference()) {
         return None;
     }
-    let (literal, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
+    let (literal, node, _) = resolved_position_at_lsp_position(db, client, path, position)?;
     let document = document_iso_literal(db, literal).as_ref()?;
     editable(db, client, path, document.span())?;
-    if let Node::SelectionNameWrapper(name) = node.reference() {
-        let SelectionNameWrapperParent::Selection(selection) = name.parent.reference() else {
-            return None;
-        };
-        selection
-            .inner
-            .name
-            .location
-            .contains(cursor.0)
-            .to_option()?;
+    if let Node::SelectionNameWrapper(name) = node.reference()
+        && let SelectionNameWrapperParent::AliasedSelection(_) = name.parent.reference()
+    {
+        return None;
     }
     match entity_or_selectable_of_node(db, client, node.reference())? {
         NavigationTarget::Parameter(parameter) => {
@@ -554,11 +548,15 @@ fn reference_node<TProfile: CompilationProfile>(
 fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
     match node {
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
-            SelectionNameWrapperParent::Selection(field) => field.parent.reference().wrap_some(),
-            SelectionNameWrapperParent::VariantSelection(_) => None,
+            SelectionNameWrapperParent::Selection(field) => {
+                field.parent.parent.reference().wrap_some()
+            }
+            SelectionNameWrapperParent::AliasedSelection(_) => None,
         },
         Node::VariantNameWrapper(name) => match name.parent.reference() {
-            VariantNameWrapperParent::Selection(variant) => variant.parent.reference().wrap_some(),
+            VariantNameWrapperParent::Selection(variant) => {
+                variant.parent.parent.reference().wrap_some()
+            }
             VariantNameWrapperParent::Value(_)
             | VariantNameWrapperParent::MatchArm(_)
             | VariantNameWrapperParent::Declaration(_) => None,

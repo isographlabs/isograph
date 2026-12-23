@@ -15,13 +15,13 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
-    SelectableNameWrapperPath, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
-    VariantNameWrapperParent, canonical_entity_name, canonical_header, canonical_parameters,
-    canonical_type, items_that_parsed, resolve_offset,
+    SelectableNameWrapperPath, Selection, SelectionItem, SelectionNameWrapperParent,
+    SelectionSetPath, ValueKeyNameWrapperParent, VariantNameWrapperParent, canonical_entity_name,
+    canonical_header, canonical_parameters, canonical_type, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{key_member, variant_selection_entity};
+use crate::entity_or_selectable::{entity_of_selection_set, key_member};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{
     LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
@@ -64,13 +64,19 @@ fn hover_markdown<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                let (selectable, details) = selection_hover(db, client, selection)?;
-                field_hover_markdown(db, client, selectable, details).wrap_some()
+                let set = selection.parent.parent.parent.reference();
+                selection_hover_markdown(db, client, set, selection.inner)
             }
-            SelectionNameWrapperParent::VariantSelection(selection) => {
-                let entity = variant_selection_entity(db, client, selection)?;
-                let name = selection.inner.name.item.0;
-                variant_hover_markdown(name, variant_signature(db, client, entity, name).as_ref()?).wrap_some()
+            SelectionNameWrapperParent::AliasedSelection(selection) => {
+                let set = selection.parent.parent.reference();
+                match selection.inner.item.item.reference() {
+                    SelectionItem::Field(field) => selection_hover_markdown(db, client, set, field),
+                    SelectionItem::Variant(variant) => {
+                        let entity = entity_of_selection_set(db, client, set)?;
+                        let name = variant.name.item.0;
+                        variant_hover_markdown(name, variant_signature(db, client, entity, name).as_ref()?).wrap_some()
+                    }
+                }
             }
         },
         IsographResolutionNode::EntityNameWrapper(name) => {
@@ -119,7 +125,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
                 VariantNameWrapperParent::Selection(selection) => {
-                    let entity = variant_selection_entity(db, client, selection)?;
+                    let entity = entity_of_selection_set(db, client, selection.parent.parent.parent.reference())?;
                     variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
             };
@@ -167,6 +173,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariableDeclaration(_)
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)
+        | IsographResolutionNode::AliasedSelection(_)
         | IsographResolutionNode::Selection(_)
         | IsographResolutionNode::MatchArms(_)
         | IsographResolutionNode::MatchArm(_)
@@ -265,6 +272,16 @@ fn member_hover<TProfile: CompilationProfile>(
 
 fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
     format!("key **{key}** of `{parent}`, of type `{ty}`")
+}
+
+fn selection_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    set: &SelectionSetPath<'_>,
+    selection: &Selection,
+) -> Option<String> {
+    let (selectable, details) = selection_hover(db, client, set, selection)?;
+    field_hover_markdown(db, client, selectable, details).wrap_some()
 }
 
 fn variant_hover_markdown(

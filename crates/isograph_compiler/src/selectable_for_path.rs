@@ -7,7 +7,7 @@ use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, MatchArmPath, MatchArms, MatchArmsPath, SelectableDeclaration,
     SelectableNameWrapperParent, SelectableNameWrapperPath, Selection, SelectionBodyParent,
-    SelectionPath, SelectionSetParent, SelectionSetPath, TypeAnnotation, items_that_parsed,
+    SelectionSetParent, SelectionSetPath, TypeAnnotation, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -293,18 +293,14 @@ impl SelectionLookup {
     }
 }
 
-pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
+pub fn selectable_for_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection_path: &SelectionPath<'_>,
+    set: &SelectionSetPath<'_>,
+    selection: &Selection,
 ) -> DiagnosticResult<SelectableKey> {
-    let parent =
-        entity_for_selection_set_path(db, client, selection_path.parent.parent.reference())?;
-    parent.key(
-        db,
-        client,
-        selection_path.inner.name.item.0.unchecked_conversion(),
-    )
+    let parent = entity_for_selection_set_path(db, client, set)?;
+    parent.key(db, client, selection.name.item.0.unchecked_conversion())
 }
 
 pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
@@ -328,7 +324,7 @@ fn selection_context<'a, TProfile: CompilationProfile>(
             .wrap_ok(),
         SelectionSetParent::VariantSelection(selection) => {
             let (field, parent) =
-                selection_context(db, client, selection.parent.parent.reference())?;
+                selection_context(db, client, selection.parent.parent.parent.reference())?;
             let name = selection.inner.name.item.0;
             let payload = parent.require_payload(db, client, name)?;
             (field, payload).wrap_ok()
@@ -362,7 +358,7 @@ fn selection_body_context<'a, TProfile: CompilationProfile>(
         }
         SelectionBodyParent::Field(selection) => {
             let (field, parent) =
-                selection_context(db, client, selection.parent.parent.reference())?;
+                selection_context(db, client, selection.parent.parent.parent.reference())?;
             let lookup = parent.lookup(
                 db,
                 client,
@@ -376,18 +372,19 @@ fn selection_body_context<'a, TProfile: CompilationProfile>(
 pub fn selection_hover<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    path: &SelectionPath<'_>,
+    set: &SelectionSetPath<'_>,
+    selection: &Selection,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
-    let (field, parent) = selection_context(db, client, path.parent.parent.reference()).ok()?;
+    let (field, parent) = selection_context(db, client, set).ok()?;
     let lookup = parent
-        .lookup(db, client, path.inner.name.item.0.unchecked_conversion())
+        .lookup(db, client, selection.name.item.0.unchecked_conversion())
         .ok()?;
     let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
     let details = lookup.details(
         db,
         client,
         field_parameters(field).as_slice(),
-        path.inner.type_arguments.as_ref(),
+        selection.type_arguments.as_ref(),
     );
     (selectable, details).wrap_some()
 }
@@ -442,7 +439,7 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::{selectable_for_selectable_name_path, selectable_for_selection_path};
+    use super::{selectable_for_selectable_name_path, selectable_for_selection};
     use crate::test_profile::{CLIENT, TestProfile};
     use crate::{IsographDb, Selectable, SelectableKey, selectable_named};
 
@@ -469,7 +466,12 @@ mod tests {
         else {
             panic!("the fixture selects a field");
         };
-        let key = selectable_for_selection_path(db, CLIENT, selection.reference())?;
+        let key = selectable_for_selection(
+            db,
+            CLIENT,
+            selection.parent.parent.parent.reference(),
+            selection.inner,
+        )?;
         selectable_named(db, CLIENT, key).clone()
     }
 
@@ -545,7 +547,6 @@ mod tests {
         let db = IsographDb::<TestProfile>::default();
         let text = "field Pet.fullName { b: bar }";
         let bar = selectable_named_error(db.reference(), "Pet", "bar");
-        assert_eq!(walk_at(db.reference(), text, "b:", 0).err(), bar);
         assert_eq!(walk_at(db.reference(), text, "bar", 0).err(), bar);
     }
 }

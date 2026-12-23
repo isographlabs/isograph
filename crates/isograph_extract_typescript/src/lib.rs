@@ -150,10 +150,10 @@ impl HostLanguage for TypeScriptHostLanguage {
                 }
                 if selectable.selection_set.is_some() {
                     parsed.for_each_path(|path| {
-                        let Node::SelectionSlot(slot) = path.item else {
+                        let Node::AliasedSelection(selection) = path.item else {
                             return;
                         };
-                        let name = slot.inner.item.item.response_name();
+                        let name = selection.inner.response_name();
                         if let Some(error) = Self::selection_name_error(name.item.0.lookup()) {
                             errors.push(at(error, name.location));
                         }

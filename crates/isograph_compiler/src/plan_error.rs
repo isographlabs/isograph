@@ -201,8 +201,8 @@ fn selection_with_alias(
     alias: SelectionName,
 ) -> Option<&SelectionItem> {
     items_that_parsed(selection_set.0.reference())
-        .map(|selection| selection.item.reference())
-        .find(|selection| selection.response_name().item.0 == alias)
+        .find(|selection| selection.item.response_name().item.0 == alias)
+        .map(|selection| selection.item.item.item.reference())
 }
 
 fn argument_value_span(

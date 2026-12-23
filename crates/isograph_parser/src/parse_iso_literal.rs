@@ -543,15 +543,16 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, BracketError, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD,
-        Expectation, Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
-        IsographResolutionNode, NonBracketTokenKind, OpenBracket, ParseError, SelectionItem,
-        SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot,
-        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
-        VariableNameWrapper, VariableNameWrapperParent,
+        AliasedSelection, AstError, BracketError, BracketKind, ChunkContentItemParent,
+        DECLARATION_KEYWORD, Expectation, Found, IsographDirectiveNameWrapper,
+        IsographFieldDirectiveListParent, IsographResolutionNode, NonBracketTokenKind, OpenBracket,
+        ParseError, SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet,
+        SelectionSetParent, Slot, UnparsedChunkItems, UnparsedChunkItemsParent,
+        VariableDeclaration, VariableDeclarationList, VariableNameWrapper,
+        VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk, match_brackets,
-        parsed_items::{as_selection, span_of},
+        parsed_items::{as_parsed, as_selection, span_of},
         tokenize,
     };
     use Expectation::EndOfDeclaration;
@@ -689,7 +690,7 @@ mod tests {
 
     fn selections(
         selection_set: &WithSpan<SelectionSet>,
-    ) -> &[WithSpan<Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>>] {
+    ) -> &[WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>] {
         selection_set.item.0.reference()
     }
 
@@ -2993,7 +2994,7 @@ mod tests {
                     panic!("expected a field")
                 };
                 assert!(matches!(
-                    field.parent.parent.parent,
+                    field.parent.parent.parent.parent,
                     SelectionSetParent::SelectableDeclaration(_)
                 ));
             }
@@ -3075,13 +3076,13 @@ mod tests {
                 };
                 assert_eq!(field.inner.name.location, span_of(text, "name"));
                 let SelectionSetParent::Selection(crate::SelectionBodyParent::Field(object)) =
-                    field.parent.parent.parent
+                    field.parent.parent.parent.parent
                 else {
                     panic!("expected a nested-selection parent")
                 };
                 assert_eq!(object.inner.name.location, span_of(text, "pet"));
                 let SelectionSetParent::SelectableDeclaration(declaration) =
-                    object.parent.parent.parent.reference()
+                    object.parent.parent.parent.parent.reference()
                 else {
                     panic!("expected the declaration at the top")
                 };
@@ -4535,12 +4536,11 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        let selection = as_selection(
-            selections(selection_set_of(as_selectable(parse.reference())))[0]
-                .item
-                .reference(),
-        );
-        assert!(selection.reader_alias.is_some());
+        let slot = selections(selection_set_of(as_selectable(parse.reference())))[0]
+            .item
+            .reference();
+        let selection = as_selection(slot);
+        assert!(as_parsed(slot).item.item.reader_alias.is_some());
         assert!(selection.arguments.is_some());
         assert!(selection.directive_set.is_some());
         assert!(selection.selection_set.is_some());
@@ -4818,7 +4818,12 @@ mod tests {
         assert_eq!(root.as_deref(), "IsoLiteralSlot".wrap_some());
         assert_eq!(
             names,
-            ["SelectionSlot", "Selection", "SelectionNameWrapper"]
+            [
+                "SelectionSlot",
+                "AliasedSelection",
+                "Selection",
+                "SelectionNameWrapper"
+            ]
         );
     }
 
@@ -4832,7 +4837,7 @@ mod tests {
             if let IsographResolutionNode::SelectionNameWrapper(name) = path.item
                 && let SelectionNameWrapperParent::Selection(field) = name.parent
             {
-                let owner = match field.parent.parent.parent {
+                let owner = match field.parent.parent.parent.parent {
                     SelectionSetParent::SelectableDeclaration(declaration) => {
                         declaration.inner.name.location
                     }

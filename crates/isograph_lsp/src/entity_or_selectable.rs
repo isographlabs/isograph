@@ -2,13 +2,13 @@ use crate::reference_index::ReferenceTarget;
 use common_lang_types::{EntityName, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
-    entity_for_selection_set_path, selectable_for_selectable_name_path,
-    selectable_for_selection_path, type_parameter_for_path, variable_for_path,
+    entity_for_selection_set_path, selectable_for_selectable_name_path, selectable_for_selection,
+    type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode, SelectableNameWrapperParent,
-    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
-    VariantNameWrapperParent, VariantSelectionPath,
+    EntityNameWrapperParent, IsographResolutionNode, SelectableNameWrapperParent, Selection,
+    SelectionItem, SelectionNameWrapperParent, SelectionSetPath, ValueKeyNameWrapperParent,
+    ValueKeyNameWrapperPath, VariantNameWrapperParent,
 };
 use prelude::Postfix;
 
@@ -85,7 +85,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                     )?
                 }
                 VariantNameWrapperParent::Selection(variant) => {
-                    variant_selection_entity(db, client, variant)?
+                    entity_of_selection_set(db, client, variant.parent.parent.parent.reference())?
                 }
             };
             NavigationTarget::variant(entity, path.inner.0).wrap_some()
@@ -110,14 +110,18 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                selectable_for_selection_path(db, client, selection)
-                    .ok()
-                    .map(ReferenceTarget::Selectable)
-                    .map(NavigationTarget::Schema)
+                let set = selection.parent.parent.parent.reference();
+                selection_target(db, client, set, selection.inner)
             }
-            SelectionNameWrapperParent::VariantSelection(selection) => {
-                let entity = variant_selection_entity(db, client, selection)?;
-                NavigationTarget::variant(entity, selection.inner.name.item.0).wrap_some()
+            SelectionNameWrapperParent::AliasedSelection(selection) => {
+                let set = selection.parent.parent.reference();
+                match selection.inner.item.item.reference() {
+                    SelectionItem::Field(field) => selection_target(db, client, set, field),
+                    SelectionItem::Variant(variant) => {
+                        let entity = entity_of_selection_set(db, client, set)?;
+                        NavigationTarget::variant(entity, variant.name.item.0).wrap_some()
+                    }
+                }
             }
         },
         IsographResolutionNode::IsoLiteralSlot(_)
@@ -148,6 +152,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::BooleanValue(_)
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)
+        | IsographResolutionNode::AliasedSelection(_)
         | IsographResolutionNode::Selection(_)
         | IsographResolutionNode::Wildcard(_)
         | IsographResolutionNode::MatchArms(_)
@@ -183,12 +188,24 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn variant_selection_entity<TProfile: CompilationProfile>(
+fn selection_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection: &VariantSelectionPath<'_>,
+    set: &SelectionSetPath<'_>,
+    selection: &Selection,
+) -> Option<NavigationTarget> {
+    selectable_for_selection(db, client, set, selection)
+        .ok()
+        .map(ReferenceTarget::Selectable)
+        .map(NavigationTarget::Schema)
+}
+
+pub(crate) fn entity_of_selection_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    set: &SelectionSetPath<'_>,
 ) -> Option<EntityName> {
-    entity_for_selection_set_path(db, client, selection.parent.parent.reference())
+    entity_for_selection_set_path(db, client, set)
         .ok()?
         .entity_name()
 }

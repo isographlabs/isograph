@@ -18,10 +18,11 @@ field President.Card {
 
 ## How it fits
 
-A selection is an alias and the thing that the alias names. That thing is a field, `as Variant { ... }`, `match field { ... }` or, with this change, `{ ... }`.
+A selection is an optional alias and an item. The item is a field, `as Variant { ... }` or, with this change, `{ ... }`. `match` is a field whose braces hold arms.
 
-- In the compiler the alias is already outside. `ReaderSelectionSet` is a map from alias to `ReaderSelectionItem`, so the new variant holds only a selection set: `SelectionSet(ReaderSelectionSet)`. A recursive selection leaves this variant as it is.
-- In the parser each kind of selection holds its own `reader_alias`, and this change follows that. A recursive selection would move the alias into one wrapper. `AliasedSelectionSet` would then lose its alias and be a `SelectionSet`.
+- In the compiler `ReaderSelectionSet` is a map from alias to `ReaderSelectionItem`, so the new variant holds only a selection set: `SelectionSet(ReaderSelectionSet)`.
+- In the parser `AliasedSelection` holds the alias and a `SelectionItem`. No variant of `SelectionItem` holds an alias, so the new variant is a plain `SelectionSet`. `loadable` can use the same `SelectionItem` in the places where a selection has no alias.
+- A directive list stays in the item. It stands after the name and the arguments and before the braces, and `{ ... }` accepts none.
 
 This form shares the front half of the path of `as Some { ... }`. Both parse an alias and a selection set, and both call the same functions for the checks, the generated type and the editor. The difference is the record type that they pass. `as Some` passes the payload type, and this form passes the type it received.
 
@@ -37,12 +38,12 @@ These special cases are left:
 
 This change alters these properties of the existing design:
 
+- The parser's alias moves out of `Selection` and `VariantSelection` into `AliasedSelection`. A path from a field or a variant to its selection set has one more step.
 - `response_name` returns an `Option`. It is `None` for a selection set without an alias.
 - A plan can hold a step that no field declares and that only builds an object. `selectVariant` is the existing function of this kind.
 - After an alias, the parser also accepts a selection set, and its message for anything else says so.
-- `SelectionParent` in `selectable_for_path.rs` implements `Clone`.
 
-Everything else stays. A selection set is still a map from alias to selection, and no generated file changes until a literal uses the form.
+Everything else stays. A selection set is still a map from alias to selection.
 
 ## What the user writes and gets
 
@@ -110,42 +111,23 @@ The value has the same shape, but `self` is a field, so its braces are on anothe
 
 ## Parser
 
+`AliasedSelection` takes the alias out of both kinds of selection. `item` has a span of its own, because the span of the slot also covers the alias.
+
 ```rust
 // from crates/isograph_parser/src/selections.rs, before
-pub enum SelectionItem {
-    Field(Selection),
-    Variant(VariantSelection),
-}
-```
+pub struct SelectionSet(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
 
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-pub enum SelectionItem {
-    Field(Selection),
-    Variant(VariantSelection),
-    SelectionSet(AliasedSelectionSet),
-}
-
-/// `details: { portraitUrl portraitCredit }`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct AliasedSelectionSet {
-    #[resolve_field]
-    #[parent_variant(AliasedSelectionSet)]
-    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
-    #[resolve_field]
-    #[parent_variant(AliasedSelectionSet, recursive)]
-    pub selection_set: WithSpan<SelectionSet>,
+pub enum SelectionItem {
+    Field(Selection),
+    Variant(VariantSelection),
 }
 
-pub type AliasedSelectionSetPath<'a> =
-    PositionResolutionPath<&'a AliasedSelectionSet, SelectionSlotPath<'a>>;
-```
-
-`directive_set` gains `Self::SelectionSet(_) => None`. `response_name` returns an `Option`:
-
-```rust
-// from crates/isograph_parser/src/selections.rs, before, in impl SelectionItem
+impl SelectionItem {
     pub fn response_name(&self) -> WithSpan<SelectionNameWrapper> {
         match self {
             Self::Field(field) => field.reader_alias.unwrap_or(field.name),
@@ -159,24 +141,55 @@ pub type AliasedSelectionSetPath<'a> =
 ```
 
 ```rust
-// from crates/isograph_parser/src/selections.rs, after, in impl SelectionItem
+// from crates/isograph_parser/src/selections.rs, after
+pub struct SelectionSet(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
+
+/// A selection in a selection set, and the alias of its value there.
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct AliasedSelection {
+    #[resolve_field]
+    #[parent_variant(AliasedSelection)]
+    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
+    #[resolve_field]
+    pub item: WithSpan<SelectionItem>,
+}
+
+impl AliasedSelection {
     /// `None` for a selection set without an alias, which is an error.
     pub fn response_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
+        self.reader_alias.or_else(|| self.item.item.default_name())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum SelectionItem {
+    Field(Selection),
+    Variant(VariantSelection),
+    /// Its selections belong to the record of the enclosing selection set.
+    SelectionSet(#[parent_variant(AliasedSelection)] SelectionSet),
+}
+
+impl SelectionItem {
+    /// The name of the value when the selection has no alias.
+    pub fn default_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
         match self {
-            Self::Field(field) => field.reader_alias.unwrap_or(field.name).wrap_some(),
+            Self::Field(field) => field.name.wrap_some(),
             Self::Variant(variant) => variant
-                .reader_alias
-                .unwrap_or_else(|| {
-                    variant
-                        .name
-                        .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
-                })
+                .name
+                .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
                 .wrap_some(),
-            Self::SelectionSet(set) => set.reader_alias,
+            Self::SelectionSet(_) => None,
         }
     }
 ```
 
+`Selection` and `VariantSelection` lose `reader_alias`, and their `parent_type` is `AliasedSelectionPath<'a>`. `directive_set` gains `Self::SelectionSet(_) => None`.
+
 ```rust
 // from crates/isograph_parser/src/selections.rs, before
 pub enum SelectionSetParent<'a> {
@@ -198,33 +211,57 @@ pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
     Selection(SelectionBodyParent<'a>),
     VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
-    AliasedSelectionSet(PathLink<'a, AliasedSelectionSetPath<'a>>),
+    AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
 }
 
 #[derive(Debug)]
 pub enum SelectionNameWrapperParent<'a> {
     Selection(SelectionPath<'a>),
-    VariantSelection(VariantSelectionPath<'a>),
-    AliasedSelectionSet(AliasedSelectionSetPath<'a>),
+    AliasedSelection(AliasedSelectionPath<'a>),
 }
+
+pub type SelectionSlotPath<'a> =
+    PositionResolutionPath<&'a Slot<AliasedSelection, UnparsedChunkItems>, SelectionSetPath<'a>>;
+
+pub type AliasedSelectionPath<'a> =
+    PositionResolutionPath<&'a AliasedSelection, SelectionSlotPath<'a>>;
+
+pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, AliasedSelectionPath<'a>>;
+
+pub type VariantSelectionPath<'a> =
+    PositionResolutionPath<&'a VariantSelection, AliasedSelectionPath<'a>>;
 ```
 
-`IsographResolutionNode` gains `AliasedSelectionSet(AliasedSelectionSetPath<'a>)`.
-
-In `parse_selection`, the message for what may follow an alias changes, and a selection set is parsed directly after the optional alias.
+`IsographResolutionNode` gains `AliasedSelection(AliasedSelectionPath<'a>)`. An alias resolves to `SelectionNameWrapperParent::AliasedSelection`, for every kind of item. Hover and go-to-definition on an alias answer for the field or the variant that it names, as before. The functions behind them therefore take the selection set and the selection, not a `SelectionPath`:
 
 ```rust
-// from crates/isograph_parser/src/selections.rs, before
-                alias.map(SelectionNameWrapper).wrap_some(),
-                Expectation::Token(NonBracketTokenKind::Identifier),
-            )
-        }
-        _ => (None, Expectation::Selection),
-    };
+// from crates/isograph_compiler/src/selectable_for_path.rs, after
+pub fn selectable_for_selection<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    set: &SelectionSetPath<'_>,
+    selection: &Selection,
+) -> DiagnosticResult<SelectableKey> {
 ```
+
+`selection_hover` takes the same two parameters. In `entity_or_selectable.rs`, `entity_of_selection_set` replaces `variant_selection_entity` and takes the set.
+
+`parse_selection` parses the optional alias, and `parse_selection_item` parses the item. The message for what may follow an alias names a selection set too.
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, after
+fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<AliasedSelection, WithSpan<AstError>> {
+    let (reader_alias, expected_name) = match cursor.peek_kind_after_next() {
+        Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
+            let alias = require_interned_identifier(
+                cursor,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                Expectation::Selection,
+            )?;
+            cursor
+                .require_token(NonBracketTokenKind::Colon, IsographSemanticToken::Colon)
+                .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Colon)))?;
+            (
                 alias.map(SelectionNameWrapper).wrap_some(),
                 Expectation::OneOf(&[
                     Expectation::Token(NonBracketTokenKind::Identifier),
@@ -234,14 +271,23 @@ In `parse_selection`, the message for what may follow an alias changes, and a se
         }
         _ => (None, Expectation::Selection),
     };
+    AliasedSelection {
+        reader_alias,
+        item: cursor.spanning(|cursor| parse_selection_item(cursor, expected_name))?,
+    }
+    .wrap_ok()
+}
+
+fn parse_selection_item(
+    cursor: &mut ItemCursor<'_>,
+    expected_name: Expectation,
+) -> Result<SelectionItem, WithSpan<AstError>> {
     if let Some(selection_set) = consume_selection_set(cursor) {
-        return SelectionItem::SelectionSet(AliasedSelectionSet {
-            reader_alias,
-            selection_set,
-        })
-        .wrap_ok();
+        return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
     }
 ```
+
+The rest of `parse_selection_item` is the rest of today's `parse_selection`, without `reader_alias`.
 
 The semantic tokens, the layout and the folding ranges come from `consume_selection_set`, so the formatter needs no change. It writes `details: {`, one selection on each line and `}`, and it writes `details: {}` for an empty set.
 
@@ -252,8 +298,7 @@ The new arm passes the received record type to the same function.
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after, in the match of validate_selection_set
             SelectionItem::SelectionSet(set) => {
-                let nested = set.selection_set.item.reference();
-                return validate_selection_set(db, client, scope, parent, nested, report);
+                return validate_selection_set(db, client, scope, parent, set, report);
             }
 ```
 
@@ -267,10 +312,18 @@ The new arm passes the received record type to the same function.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after, in the match of selection_syntax_errors
-        Node::AliasedSelectionSet(set) if set.inner.reader_alias.is_none() => {
-            let set = set.inner.selection_set.reference();
-            let example = first_field_name(set.item.reference());
-            report(ValidationError::SelectionSetWithoutAlias(example).with_span(set.location));
+        Node::AliasedSelection(selection) => {
+            let item = selection.inner.item.reference();
+            if let SelectionItem::SelectionSet(set) = item.item.reference()
+                && selection.inner.reader_alias.is_none()
+            {
+                let error = ValidationError::SelectionSetWithoutAlias(first_field_name(set));
+                report(error.with_span(item.location));
+            }
+            let directive_set = item.item.directive_set();
+            if let Some(error) = directive_set_error::<EmptyDirectiveSet>(directive_set) {
+                report(error);
+            }
         }
 ```
 
@@ -279,7 +332,7 @@ The new arm passes the received record type to the same function.
 /// The name of the first field that the set selects, or `name`.
 fn first_field_name(set: &SelectionSet) -> SelectionName {
     items_that_parsed(set.0.reference())
-        .find_map(|selection| match selection.item.reference() {
+        .find_map(|selection| match selection.item.item.item.reference() {
             SelectionItem::Field(field) => field.name.item.0.wrap_some(),
             SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
         })
@@ -287,11 +340,9 @@ fn first_field_name(set: &SelectionSet) -> SelectionName {
 }
 ```
 
-No later stage can plan a set without an alias. `reader_selection_set` in `field_declaration.rs` returns the error of a selection that did not parse when `response_name` is `None`, and `selection_with_alias` in `plan_error.rs` finds only selections that have a name.
+No later stage can plan a set without an alias. `reader_selection_set` in `field_declaration.rs` returns `UnresolvedSelectionError` when `response_name` is `None`, and `selection_with_alias` in `plan_error.rs` finds only selections that have a name.
 
 ## The reader selection set
-
-The new variant is the last one. The derived order of the enum decides the order of generated plans, and the last position leaves every existing plan as it is.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, before
@@ -312,15 +363,9 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after, in the match of reader_selection_set
-                    SelectionItem::SelectionSet(set) => {
-                        ReaderSelectionItem::SelectionSet(reader_selection_set(
-                            db,
-                            client,
-                            scope,
-                            parent,
-                            set.selection_set.item.reference(),
-                        )?)
-                    }
+                    SelectionItem::SelectionSet(set) => ReaderSelectionItem::SelectionSet(
+                        reader_selection_set(db, client, scope, parent, set)?,
+                    ),
 ```
 
 ```rust
@@ -389,7 +434,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             }
 ```
 
-`self_selection` receives `parents: &[SelectionStep]` after `entered`, and its address holds `parents: parents.to_vec()` in place of `parents: Vec::new()`. In `plan_error.rs`, `parsed_selection` steps into the braces with `SelectionItem::SelectionSet(set) => set.selection_set.item.reference()`, and returns `None` when the last alias names a selection set.
+`self_selection` receives `parents: &[SelectionStep]` after `entered`, and its address holds `parents: parents.to_vec()` in place of `parents: Vec::new()`. In `plan_error.rs`, `parsed_selection` steps into the braces with `SelectionItem::SelectionSet(set) => set`, and returns `None` when the last alias names a selection set.
 
 The check for growing arguments walks the braces with the same address:
 
@@ -599,52 +644,52 @@ Inside the braces everything works as outside them, because each function that l
 
 ```rust
 // from crates/isograph_compiler/src/selectable_for_path.rs, after, in the match of selection_context
-        SelectionSetParent::AliasedSelectionSet(set) => {
-            selection_context(db, client, set.parent.parent.reference())
+        SelectionSetParent::AliasedSelection(selection) => {
+            selection_context(db, client, selection.parent.parent.reference())
         }
 ```
 
 ```rust
 // from crates/isograph_compiler/src/type_parameter_for_path.rs, after, in the match of enclosing_field
-        SelectionSetParent::AliasedSelectionSet(set) => {
-            enclosing_field(set.parent.parent.parent.reference())
+        SelectionSetParent::AliasedSelection(selection) => {
+            enclosing_field(selection.parent.parent.parent.reference())
         }
 ```
 
 ```rust
 // from crates/isograph_lsp/src/rename.rs, after, in the match of checked_selection_parent
-        SelectionSetParent::AliasedSelectionSet(set) => {
-            return checked_selection_parent(db, client, set.parent.parent.reference());
+        SelectionSetParent::AliasedSelection(selection) => {
+            return checked_selection_parent(db, client, selection.parent.parent.reference());
         }
 ```
 
-`selection_walk.rs`, which finds references, visits each set once and stores its record type. `SelectionParent` gains `#[derive(Clone)]` for this. `set_span` in the same file gains `SelectionSetParent::AliasedSelectionSet(set) => set.inner.selection_set.reference()`.
+`selection_walk.rs`, which finds references, stores the record type of each set by the span of the set. A set on the current record uses the entry of its enclosing set:
 
 ```rust
-// from crates/isograph_compiler/src/selection_walk.rs, after, in the match of resolve_path
-        Node::AliasedSelectionSet(set) => {
-            let parent = parent_of(set.parent.parent.reference())?.clone();
-            parents.insert(set.inner.selection_set.location, parent);
+// from crates/isograph_compiler/src/selection_walk.rs, after, in the match of set_span
+        // The set selects from the record of its enclosing set.
+        SelectionSetParent::AliasedSelection(selection) => {
+            return set_span(selection.parent.parent.reference());
         }
 ```
 
-- Hover, go-to-definition, references and document highlights work on each name inside the braces. On the alias, hover and go-to-definition return nothing. `hover_markdown` and `entity_or_selectable_of_node` gain `SelectionNameWrapperParent::AliasedSelectionSet(_) => None`.
+- Hover, go-to-definition, references and document highlights work on each name inside the braces. On the alias, hover and go-to-definition return nothing. `hover_markdown` and `entity_or_selectable_of_node` look at the item of the alias, and `SelectionItem::SelectionSet(_) => None`.
 - Completion offers the fields of the current record that this set does not select yet. A field selected outside the braces is still offered. After the closing `}` it completes the enclosing set, and on the alias it offers nothing:
 
   ```rust
   // from crates/isograph_lsp/src/completion.rs, after, in the match of completion_items
           IsographResolutionNode::SelectionSet(SelectionSetPath {
-              parent: SelectionSetParent::AliasedSelectionSet(set),
+              parent: SelectionSetParent::AliasedSelection(selection),
               ..
-          }) if before.ends_with('}') => (set.parent.parent.reference(), None),
+          }) if before.ends_with('}') => (selection.parent.parent.reference(), None),
   ```
 
-  In the list of selected names, `SelectionItem::SelectionSet(_) => None`. In `variant_items`, the alias is `set.reader_alias`.
+  In the list of selected names, `SelectionItem::SelectionSet(_) => None`.
 - Rename of a field also changes its selections inside the braces. A new name that another selection in the same braces, or in any other set that selects the field, already uses is refused. The alias itself cannot be renamed, as no alias can today. `selection_slot` returns `None` for it.
 - Semantic tokens mark the alias as the declaration of a field name and the braces as braces, like any other alias and selection set.
 - The braces fold, and the formatter indents them.
 
-The remaining matches over `IsographResolutionNode` list `AliasedSelectionSet(_)` next to `VariantSelection(_)`.
+The remaining matches over `IsographResolutionNode` list `AliasedSelection(_)` next to `Selection(_)`.
 
 ## The demo
 
@@ -687,7 +732,7 @@ In the `data` of `Portrait`, `portrait` then has the `valueIndex` of that step.
 
 ## mental-model.md
 
-This paragraph follows "A selectable declaration may have a selection set on its parent type" in the section "SelectionSet":
+The section "Selection" starts with "A selection reads a selectable, selects on an enum variant or groups selections of the current record." This paragraph follows "A selectable declaration may have a selection set on its parent type" in the section "SelectionSet":
 
 ```text
 A selection can also be a selection set on the current record, under an alias: `details: { name }`. The alias is required, because there is no name to use in its place. Its selections belong to the current record, so a field selected inside and outside the braces with equal arguments is constructed once, and the rule about a field's own value applies inside the braces. The braces are a namespace of aliases of their own.
@@ -705,9 +750,9 @@ Parser, in `selections.rs`:
 - A brace without an alias is a selection set without an alias. `an_orphaned_group_after_a_line_break_is_a_failed_selection` becomes this test.
 - `an_alias_without_a_name_fails_that_selection` in `parse_iso_literal.rs` expects the new message.
 
-Compiler, in `validation.rs`, `execution_plan.rs` and `plan_error.rs`:
+Compiler, in `compiler_errors.rs`, `execution_plan.rs` and `plan_error.rs`:
 
-- A set without an alias has exactly one error, at the braces. One case each has a plain field, a renamed field, `as Some { ... }` and nothing as its first selection.
+- A set without an alias has exactly one error, at the braces. One case each has a plain field, a renamed field, a field with arguments, a field with a selection set, `match`, `as Some { ... }`, a selection set and nothing as its first selection. A selection that did not parse is not the example.
 - Two readers with equal braces under different aliases share one step.
 - A field selected inside and outside the braces with equal arguments has one step, and both aliases hold the position of its value.
 - `x: { y: { Card } }` in `Card` is a self-selection at the span of the inner `Card`.
@@ -725,6 +770,6 @@ Language server, in the new fixture `crates/isograph_cli/tests/fixtures/lsp/alia
 
 ## Steps
 
-1. `response_name` returns an `Option`, and its callers handle `None`. This changes no behavior.
-2. The language: `returnData`, the parser, the checks, the planner, the generated files, the editor, their tests and mental-model.md. They ship together, because each match over `SelectionItem` must cover the new variant, and source that parses must also compile.
+1. `AliasedSelection` holds the alias, and `Selection` and `VariantSelection` do not. This changes no behavior.
+2. The language: `returnData`, the parser with `response_name` as an `Option`, the checks, the planner, the generated files, the editor, their tests and mental-model.md. They ship together, because each match over `SelectionItem` must cover the new variant, and source that parses must also compile.
 3. The presidents demo groups the URL and the credit of the portrait.

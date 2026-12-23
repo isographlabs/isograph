@@ -68,10 +68,10 @@ pub use parse_iso_literal::{
     SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal, resolve_offset,
 };
 pub use selections::{
-    ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath, MatchArms, MatchArmsPath, Selection,
-    SelectionBody, SelectionBodyParent, SelectionItem, SelectionNameWrapper,
-    SelectionNameWrapperParent, SelectionNameWrapperPath, SelectionPath, SelectionSet,
-    SelectionSetParent, SelectionSetPath, SelectionSlotPath, VariantSelection,
+    AliasedSelection, AliasedSelectionPath, ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath,
+    MatchArms, MatchArmsPath, Selection, SelectionBody, SelectionBodyParent, SelectionItem,
+    SelectionNameWrapper, SelectionNameWrapperParent, SelectionNameWrapperPath, SelectionPath,
+    SelectionSet, SelectionSetParent, SelectionSetPath, SelectionSlotPath, VariantSelection,
     VariantSelectionPath, Wildcard, WildcardPath,
 };
 pub(crate) use semantic_token::leftover_token;

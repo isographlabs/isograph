@@ -89,7 +89,7 @@ pub use schema::{
 };
 pub use selectable_for_path::{
     SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, loadable_hover,
-    selectable_for_selectable_name_path, selectable_for_selection_path, selection_hover,
+    selectable_for_selectable_name_path, selectable_for_selection, selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use selection_walk::{ResolvedPath, for_each_resolved_path};

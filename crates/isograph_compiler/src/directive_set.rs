@@ -248,6 +248,8 @@ mod tests {
             .expect("the fixture selects bar")
             .item
             .item
+            .item
+            .item
             .directive_set()
             .expect("the fixture writes a directive list")
             .item

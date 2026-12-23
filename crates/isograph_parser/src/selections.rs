@@ -16,25 +16,42 @@ use crate::{
 #[resolve_position(parent_type = SelectionSetParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectionSet(
     #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub  Vec<WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
+/// A selection in a selection set, and the alias of its value there.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct AliasedSelection {
+    #[resolve_field]
+    #[parent_variant(AliasedSelection)]
+    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
+    #[resolve_field]
+    pub item: WithSpan<SelectionItem>,
+}
+
+impl AliasedSelection {
+    pub fn response_name(&self) -> WithSpan<SelectionNameWrapper> {
+        self.reader_alias
+            .unwrap_or_else(|| self.item.item.default_name())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum SelectionItem {
     Field(Selection),
     Variant(VariantSelection),
 }
 
 impl SelectionItem {
-    pub fn response_name(&self) -> WithSpan<SelectionNameWrapper> {
+    /// The name of the value when the selection has no alias.
+    pub fn default_name(&self) -> WithSpan<SelectionNameWrapper> {
         match self {
-            Self::Field(field) => field.reader_alias.unwrap_or(field.name),
-            Self::Variant(variant) => variant.reader_alias.unwrap_or_else(|| {
-                variant
-                    .name
-                    .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
-            }),
+            Self::Field(field) => field.name,
+            Self::Variant(variant) => variant
+                .name
+                .map(|name| SelectionNameWrapper(name.0.unchecked_conversion())),
         }
     }
 
@@ -47,11 +64,8 @@ impl SelectionItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Selection {
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
     #[resolve_field]
     #[parent_variant(Selection)]
     pub name: WithSpan<SelectionNameWrapper>,
@@ -117,11 +131,8 @@ pub type MatchArmPath<'a> = PositionResolutionPath<&'a MatchArm, MatchArmSlotPat
 pub type WildcardPath<'a> = PositionResolutionPath<&'a Wildcard, MatchArmPath<'a>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = AliasedSelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariantSelection {
-    #[resolve_field]
-    #[parent_variant(VariantSelection)]
-    pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
     #[resolve_field]
     #[parent_variant(Selection)]
     pub name: WithSpan<VariantNameWrapper>,
@@ -147,18 +158,21 @@ pub enum SelectionSetParent<'a> {
 #[derive(Debug)]
 pub enum SelectionNameWrapperParent<'a> {
     Selection(SelectionPath<'a>),
-    VariantSelection(VariantSelectionPath<'a>),
+    AliasedSelection(AliasedSelectionPath<'a>),
 }
 
 pub type SelectionSetPath<'a> = PositionResolutionPath<&'a SelectionSet, SelectionSetParent<'a>>;
 
 pub type SelectionSlotPath<'a> =
-    PositionResolutionPath<&'a Slot<SelectionItem, UnparsedChunkItems>, SelectionSetPath<'a>>;
+    PositionResolutionPath<&'a Slot<AliasedSelection, UnparsedChunkItems>, SelectionSetPath<'a>>;
 
-pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, SelectionSlotPath<'a>>;
+pub type AliasedSelectionPath<'a> =
+    PositionResolutionPath<&'a AliasedSelection, SelectionSlotPath<'a>>;
+
+pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, AliasedSelectionPath<'a>>;
 
 pub type VariantSelectionPath<'a> =
-    PositionResolutionPath<&'a VariantSelection, SelectionSlotPath<'a>>;
+    PositionResolutionPath<&'a VariantSelection, AliasedSelectionPath<'a>>;
 
 pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
@@ -223,7 +237,7 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, WithSpan<Ast
     MatchArm { pattern, body }.wrap_ok()
 }
 
-fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpan<AstError>> {
+fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<AliasedSelection, WithSpan<AstError>> {
     let (reader_alias, expected_name) = match cursor.peek_kind_after_next() {
         Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
             let alias = require_interned_identifier(
@@ -241,6 +255,17 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpa
         }
         _ => (None, Expectation::Selection),
     };
+    AliasedSelection {
+        reader_alias,
+        item: cursor.spanning(|cursor| parse_selection_item(cursor, expected_name))?,
+    }
+    .wrap_ok()
+}
+
+fn parse_selection_item(
+    cursor: &mut ItemCursor<'_>,
+    expected_name: Expectation,
+) -> Result<SelectionItem, WithSpan<AstError>> {
     let before_name = matches!(
         cursor.peek_kind_after_next(),
         Some(ChunkContentItem::NonBracket(NonBracketToken(
@@ -263,7 +288,6 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpa
             .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
             .map_err(|error| cursor.report_error(error));
         return SelectionItem::Variant(VariantSelection {
-            reader_alias,
             name,
             directive_set,
             selection_set,
@@ -281,7 +305,6 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionItem, WithSpa
     )?
     .map(SelectionNameWrapper);
     SelectionItem::Field(Selection {
-        reader_alias,
         name,
         type_arguments: consume_type_argument_list(cursor),
         arguments: consume_argument_list(cursor),
@@ -309,7 +332,7 @@ mod tests {
     };
 
     type ParsedSelections = (
-        Vec<WithSpan<Result<Slot<SelectionItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
+        Vec<WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>>,
         Vec<WithSpan<AstError>>,
     );
 
@@ -550,7 +573,9 @@ mod tests {
             ],
         );
         let scalar = as_selection(items[0].item.reference());
-        let alias = scalar
+        let alias = as_parsed(items[0].item.reference())
+            .item
+            .item
             .reader_alias
             .as_ref()
             .expect("the fixture selects with an alias");

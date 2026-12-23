@@ -86,7 +86,7 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 .wrap_some();
         }
         Node::Selection(selection) => {
-            let parent = parent_of(selection.parent.parent.reference())?;
+            let parent = parent_of(selection.parent.parent.parent.reference())?;
             let name = selection.inner.name;
             let lookup = parent
                 .lookup(db, client, name.item.0.unchecked_conversion())
@@ -104,7 +104,7 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 .wrap_some();
         }
         Node::VariantSelection(variant) => {
-            let parent = parent_of(variant.parent.parent.reference())?;
+            let parent = parent_of(variant.parent.parent.parent.reference())?;
             let entity = parent.entity_name()?;
             let name = variant.inner.name;
             if let Ok(set) = variant.inner.selection_set.as_ref()

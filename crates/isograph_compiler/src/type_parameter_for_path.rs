@@ -75,7 +75,7 @@ fn parameter_in<'a>(
                 parameter_in(annotation.parent.reference(), name)
             }
             TypeArgumentListParent::Selection(selection) => field_type_parameter(
-                enclosing_field(selection.parent.parent.parent.reference()),
+                enclosing_field(selection.parent.parent.parent.parent.reference()),
                 name,
             ),
             TypeArgumentListParent::LoadableDeclaration(_) => None,
@@ -131,7 +131,7 @@ fn enclosing_field<'a>(parent: &SelectionSetParent<'a>) -> &'a SelectableDeclara
         SelectionSetParent::SelectableDeclaration(field) => field.inner,
         SelectionSetParent::Selection(parent) => field_of_body(parent),
         SelectionSetParent::VariantSelection(parent) => {
-            enclosing_field(parent.parent.parent.parent.reference())
+            enclosing_field(parent.parent.parent.parent.parent.reference())
         }
     }
 }
@@ -155,7 +155,7 @@ fn field_of_value<'a>(parent: &NonConstantValueParent<'a>) -> Option<&'a Selecta
 fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<&'a SelectableDeclaration> {
     match parent {
         ArgumentListParent::Selection(selection) => {
-            enclosing_field(selection.parent.parent.parent.reference()).wrap_some()
+            enclosing_field(selection.parent.parent.parent.parent.reference()).wrap_some()
         }
         ArgumentListParent::IsographFieldDirective(directive) => {
             match directive.parent.parent.reference() {
@@ -163,10 +163,10 @@ fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<&'a Selecta
                     field.inner.wrap_some()
                 }
                 IsographFieldDirectiveListParent::VariantSelection(selection) => {
-                    enclosing_field(selection.parent.parent.parent.reference()).wrap_some()
+                    enclosing_field(selection.parent.parent.parent.parent.reference()).wrap_some()
                 }
                 IsographFieldDirectiveListParent::Selection(selection) => {
-                    enclosing_field(selection.parent.parent.parent.reference()).wrap_some()
+                    enclosing_field(selection.parent.parent.parent.parent.reference()).wrap_some()
                 }
                 IsographFieldDirectiveListParent::EntityDeclaration(_)
                 | IsographFieldDirectiveListParent::LoadableDeclaration(_) => None,
@@ -178,7 +178,7 @@ fn field_of_arguments<'a>(parent: &ArgumentListParent<'a>) -> Option<&'a Selecta
 fn field_of_body<'a>(parent: &SelectionBodyParent<'a>) -> &'a SelectableDeclaration {
     match parent {
         SelectionBodyParent::Field(selection) => {
-            enclosing_field(selection.parent.parent.parent.reference())
+            enclosing_field(selection.parent.parent.parent.parent.reference())
         }
         SelectionBodyParent::MatchArm(arm) => field_of_body(arm.parent.parent.parent.reference()),
     }

@@ -8,9 +8,9 @@ use isograph_compiler::{
     selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
-    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionBodyParent, SelectionItem,
-    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
-    items_that_parsed, resolve_offset,
+    AliasedSelection, ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionBodyParent,
+    SelectionItem, SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath,
+    VariantNameWrapperParent, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -76,9 +76,9 @@ fn completion_items<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let trimmed = before.trim_end_matches([' ', '\t']);
     let end = trimmed.len();
-    let after_as = |item: &WithSpan<SelectionItem>| {
+    let after_as = |item: &WithSpan<AliasedSelection>| {
         end < before.len()
-            && matches!(item.item.reference(), SelectionItem::Field(field)
+            && matches!(item.item.item.item.reference(), SelectionItem::Field(field)
             if field.name.location.as_usize_range().end == end && field.name.item.0.lookup() == "as")
     };
     let (selection_set_path, under_caret) = match node.reference() {
@@ -90,7 +90,7 @@ fn completion_items<TProfile: CompilationProfile>(
             if before.ends_with('}') =>
         {
             match body {
-                SelectionBodyParent::Field(field) => (field.parent.parent.reference(), None),
+                SelectionBodyParent::Field(field) => (field.parent.parent.parent.reference(), None),
                 SelectionBodyParent::MatchArm(arm) => {
                     return match_items(db, client, arm.parent.parent.reference(), before.len());
                 }
@@ -99,7 +99,7 @@ fn completion_items<TProfile: CompilationProfile>(
         IsographResolutionNode::SelectionSet(SelectionSetPath {
             parent: SelectionSetParent::VariantSelection(variant),
             ..
-        }) if before.ends_with('}') => (variant.parent.parent.reference(), None),
+        }) if before.ends_with('}') => (variant.parent.parent.parent.reference(), None),
         IsographResolutionNode::SelectionSet(SelectionSetPath {
             parent: SelectionSetParent::SelectableDeclaration(_),
             ..
@@ -114,29 +114,40 @@ fn completion_items<TProfile: CompilationProfile>(
             (set, None)
         }
         IsographResolutionNode::Selection(field) => {
-            let item = field.parent.inner.item.reference();
+            let slot = field.parent.parent.reference();
+            let item = slot.inner.item.reference();
             if after_as(item) {
-                return variant_items(db, client, field.parent.parent.reference(), item);
+                return variant_items(db, client, slot.parent.reference(), item);
             }
             return None;
         }
         IsographResolutionNode::SelectionNameWrapper(name) => {
-            let SelectionNameWrapperParent::Selection(field) = name.parent.reference() else {
+            let selection = match name.parent.reference() {
+                SelectionNameWrapperParent::Selection(field) => field.parent.reference(),
+                SelectionNameWrapperParent::AliasedSelection(selection) => selection,
+            };
+            let SelectionItem::Field(_) = selection.inner.item.item.reference() else {
                 return None;
             };
-            (field.parent.parent.reference(), field.inner.wrap_some())
+            (
+                selection.parent.parent.reference(),
+                selection.inner.wrap_some(),
+            )
         }
         IsographResolutionNode::VariantNameWrapper(name) => {
             return match name.parent.reference() {
                 VariantNameWrapperParent::MatchArm(arm) => {
                     match_items(db, client, arm.parent.parent.reference(), before.len())
                 }
-                VariantNameWrapperParent::Selection(variant) => variant_items(
-                    db,
-                    client,
-                    variant.parent.parent.reference(),
-                    variant.parent.inner.item.reference(),
-                ),
+                VariantNameWrapperParent::Selection(variant) => {
+                    let slot = variant.parent.parent.reference();
+                    variant_items(
+                        db,
+                        client,
+                        slot.parent.reference(),
+                        slot.inner.item.reference(),
+                    )
+                }
                 VariantNameWrapperParent::Declaration(_) | VariantNameWrapperParent::Value(_) => {
                     None
                 }
@@ -146,21 +157,18 @@ fn completion_items<TProfile: CompilationProfile>(
             return match_items(db, client, arms, before.len());
         }
         IsographResolutionNode::VariantSelection(variant) => {
-            let start = variant
-                .inner
-                .reader_alias
-                .map_or(0, |alias| alias.location.as_usize_range().end);
             if end == before.len()
                 || before.len() > variant.inner.name.location.as_usize_range().start
-                || !trimmed.get(start..)?.ends_with("as")
+                || !trimmed.ends_with("as")
             {
                 return None;
             }
+            let slot = variant.parent.parent.reference();
             return variant_items(
                 db,
                 client,
-                variant.parent.parent.reference(),
-                variant.parent.inner.item.reference(),
+                slot.parent.reference(),
+                slot.inner.item.reference(),
             );
         }
         IsographResolutionNode::IsoLiteralSlot(_)
@@ -197,6 +205,7 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::MatchArmSlot(_)
         | IsographResolutionNode::Wildcard(_)
         | IsographResolutionNode::SelectionSlot(_)
+        | IsographResolutionNode::AliasedSelection(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
@@ -227,13 +236,13 @@ fn completion_items<TProfile: CompilationProfile>(
     };
     let parent = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
     let selected = items_that_parsed(selection_set_path.inner.0.reference())
-        .filter_map(|selection| match selection.item.reference() {
+        .filter_map(|selection| match selection.item.item.item.reference() {
             SelectionItem::Field(field) => under_caret
-                .is_none_or(|under_caret| field.name.location != under_caret.name.location)
+                .is_none_or(|under_caret| selection.item.item.location != under_caret.item.location)
                 .to_option()
                 .map(|()| field.name.item.0.unchecked_conversion()),
             SelectionItem::Variant(_) => under_caret
-                .is_none_or(|field| field.reader_alias.is_none())
+                .is_none_or(|under_caret| under_caret.reader_alias.is_none())
                 .to_option()
                 .map(|()| selection.item.response_name().item.0.unchecked_conversion()),
         })
@@ -284,16 +293,12 @@ fn variant_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     set: &SelectionSetPath<'_>,
-    current: &WithSpan<SelectionItem>,
+    current: &WithSpan<AliasedSelection>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let parent = entity_for_selection_set_path(db, client, set)
         .ok()?
         .entity_name()?;
-    let alias = match current.item.reference() {
-        SelectionItem::Field(field) => field.reader_alias,
-        SelectionItem::Variant(variant) => variant.reader_alias,
-    };
-    let taken = match alias {
+    let taken = match current.item.reader_alias {
         Some(_) => BTreeSet::new(),
         None => items_that_parsed(set.inner.0.reference())
             .filter(|item| item.location != current.location)

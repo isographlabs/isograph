@@ -509,10 +509,9 @@ fn selection_syntax_errors(
                 }
             });
         }
-        Node::SelectionSlot(slot) => {
-            if let Some(error) =
-                directive_set_error::<EmptyDirectiveSet>(slot.inner.item.item.directive_set())
-            {
+        Node::AliasedSelection(selection) => {
+            let directive_set = selection.inner.item.item.directive_set();
+            if let Some(error) = directive_set_error::<EmptyDirectiveSet>(directive_set) {
                 report(error);
             }
         }
@@ -534,7 +533,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
         .iter()
         .filter_map(|slot| slot.item.as_ref().ok());
     parsed.for_each(|slot| {
-        let selection = match slot.item.item.reference() {
+        let selection = match slot.item.item.item.item.reference() {
             SelectionItem::Field(field) => field,
             SelectionItem::Variant(variant) => {
                 let name = variant.name;
