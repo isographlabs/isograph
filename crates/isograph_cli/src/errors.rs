@@ -156,3 +156,25 @@ fn print_excerpt(out: &mut impl Write, excerpt: &Excerpt) -> io::Result<()> {
         .iter()
         .try_for_each(|line| writeln!(out, "{line}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use anstream::StripStream;
+    use isograph_compiler::FileSpan;
+    use isograph_lsp::LineIndex;
+    use prelude::Postfix;
+    use span::Span;
+
+    use super::{Excerpt, print_excerpt};
+
+    #[test]
+    fn an_empty_span_after_a_tab_prints_a_tab_and_one_caret() {
+        let text = "\tx";
+        let span = FileSpan(Span::new(1, 1));
+        let excerpt = Excerpt::new(text, LineIndex::new(text).reference(), span)
+            .expect("the empty span starts between the tab and x");
+        let mut out = StripStream::new(Vec::new());
+        print_excerpt(&mut out, excerpt.reference()).expect("writing to a Vec succeeds");
+        assert_eq!(out.into_inner(), b"\tx\n\t^\n");
+    }
+}
