@@ -9,7 +9,7 @@ pub use names::{
     TypeParameterName, ValueKeyName, VariableName, VariantName,
 };
 
-pub use built_in::{BUILT_INS, BuiltIn, built_in};
+pub use built_in::{BUILT_INS, BuiltIn, ROOT, built_in};
 pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, type_arguments_text};
 pub use matching::{
     CommonRecord, ParentKey, ParentKeyEntity, ParentKeyId, ParentKeyKind, common_record,

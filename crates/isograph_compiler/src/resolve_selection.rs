@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
+use iso_types::{EntityName, EntityType, IsoType, ROOT, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     IsoLiteralItem, LoadableDeclaration, ParseError, Selection, TypeAnnotation, TypeArgumentList,
@@ -660,6 +660,10 @@ pub(crate) fn loadable_resolution<TProfile: CompilationProfile>(
     }
     let record = crate::declaration::resolve_type(db, client, parent, report).ok()?;
     let name = declaration.name.map(|name| name.0);
+    if record.name() != *ROOT {
+        report(ValidationError::LoadableNotOnRoot(record).with_span(parent.location));
+        return None;
+    }
     let (field, bindings) = resolve_on_record(
         db,
         client,

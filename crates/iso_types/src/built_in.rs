@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use indexmap::IndexSet;
+use intern::Lookup;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
@@ -15,7 +16,7 @@ pub struct BuiltIn {
     pub entity: NamedEntity,
 }
 
-const ROOT: &str = "Root";
+pub static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
 
 pub static BUILT_INS: LazyLock<[BuiltIn; 8]> = LazyLock::new(|| {
     let t = "T".intern().to::<TypeParameterName>();
@@ -78,7 +79,7 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 8]> = LazyLock::new(|| {
             Shape::Enum(BTreeMap::new()),
         ),
         define(
-            ROOT,
+            ROOT.lookup(),
             "The built-in entity where an application starts. Each `loadable` loads a field of `Root`.",
             IndexSet::new(),
             Shape::Opaque,

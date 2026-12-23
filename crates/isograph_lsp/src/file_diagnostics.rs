@@ -779,13 +779,38 @@ mod validation_tests {
 
     #[test]
     fn a_loadable_checks_its_entity_then_its_field() {
-        let errors = errors_in("iso(`loadable Owner.missing`)", &[]);
-        assert_unknown_selectables(errors.as_slice(), &["missing"]);
-        assert_eq!(
-            errors_in("iso(`loadable Ownr.missing`)", &[]),
-            (unknown_entity("Ownr"), "Ownr".to_owned()).wrap_vec()
-        );
-        assert_eq!(errors_in("iso(`loadable Owner.displayName`)", &[]), vec![]);
+        for (loadable, error) in [
+            (
+                "Ownr.missing",
+                ("Entity `Ownr` is not defined.", "Ownr").wrap_some(),
+            ),
+            (
+                "Owner.missing",
+                ("A loadable must start at `Root`, not at `Owner`.", "Owner").wrap_some(),
+            ),
+            (
+                "Owner.displayName",
+                ("A loadable must start at `Root`, not at `Owner`.", "Owner").wrap_some(),
+            ),
+            (
+                "Root.missing",
+                ("Field `Root.missing` is not defined.", "missing").wrap_some(),
+            ),
+            ("Root.page", None),
+        ] {
+            let contents = format!("iso(`loadable {loadable}`)");
+            let errors = errors_in(
+                contents.as_str(),
+                &[("src/page.ts", "iso(`field Root.page`)")],
+            );
+            assert!(
+                errors
+                    .iter()
+                    .map(|(error, text)| (error.to_string(), text.as_str()))
+                    .eq(error.map(|(message, text)| (message.to_owned(), text))),
+                "{loadable}: {errors:?}"
+            );
+        }
     }
 
     #[test]

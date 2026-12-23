@@ -412,26 +412,25 @@ In TypeScript, the function of a field that selects itself needs a return type a
 
 ## Loadable
 
-A loadable is a record type plus a selectable on that type. It is the selectable that the application asks the runtime to construct on a record of that type. Its value is the value of a selection of that selectable with no selection set.
+A loadable is a selectable on `Root` that the application asks the runtime to construct. Its value is the value of a selection of that selectable with no selection set.
 
 ```rust
 struct Loadable {
-    record: IsoType,
     selectable: Selectable,
     type_arguments: Vec<IsoType>,
 }
 ```
 
-`selectable` is the selectable that a selection of its name resolves to on `record`. `type_arguments` are the selectable's own type arguments, as in a selection.
+`selectable` is the selectable that a selection of its name resolves to on `Root`. `type_arguments` are the selectable's own type arguments, as in a selection.
 
 ```text
 loadable Root.HomePage
-loadable User.Avatar
-loadable Page<Number>.sum
 loadable Root.printId<User>
 ```
 
-The record type does not have to be `Root`. `Root` is an ordinary named entity. Any type that has the selectable can be the record type of a loadable.
+Every loadable starts at `Root`. The application does not pass a record, because `Root` has one value and the generated code supplies it. The application passes only the arguments of the selectable.
+
+A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument, as in `field Root.at<T>(record: T) to T`.
 
 A loadable does not create a selectable. It marks one that already exists.
 
@@ -476,7 +475,7 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Root.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Root.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
 
-Loadable: record type `Root`, selectable `HomePage`.
+Loadable: selectable `Root.HomePage`.
 
 ## Example with a GraphQL plugin
 
@@ -503,35 +502,37 @@ field User.Avatar {
   name
 }
 
-field Query.HomePage(id: ID) {
-  user(id) {
-    Avatar
-    friends {
-      name
+field Root.HomePage(id: ID) {
+  query {
+    user(id) {
+      Avatar
+      friends {
+        name
+      }
     }
   }
 }
 
-loadable Query.HomePage
+loadable Root.HomePage
 ```
 
-Named entities the plugin provides: `Query`, `User`, `ID`. `String` is a built-in entity of the iso types.
+Named entities the plugin provides: `Query`, `User`, `ID`. `String` and `Root` are built-in entities of the iso types.
 
-Anonymous entities from in-project selectable declarations: the result of `User.Avatar`, the result of `Query.HomePage`. Each has one incoming selectable.
+Anonymous entities from in-project selectable declarations: the result of `User.Avatar`, the result of `Root.HomePage`. Each has one incoming selectable.
 
-Selectables the plugin provides: `Query.user`, `User.id`, `User.name` and `User.friends`. The plugin maps the type of each GraphQL field to an iso type, and that mapping is not designed. In particular, the iso type of a nullable GraphQL type, such as `User` in `user(id: ID!): User`, and of a list, such as `[User!]!`, is not designed, so this example does not state the targets of these selectables.
+Selectables the plugin provides: `Root.query`, `Query.user`, `User.id`, `User.name` and `User.friends`. The target of `Root.query` is `Query`. The plugin maps the type of each GraphQL field to an iso type, and that mapping is not designed. In particular, the iso type of a nullable GraphQL type, such as `User` in `user(id: ID!): User`, and of a list, such as `[User!]!`, is not designed, so this example does not state the targets of the selectables on `Query` and `User`.
 
 Selectables from in-project declarations:
 
 ```text
 User.Avatar      ->  Avatar anonymous entity
-Query.HomePage   ->  HomePage anonymous entity
+Root.HomePage    ->  HomePage anonymous entity
 ```
 
-`Query.user` has the parameter `id`, whose iso type is the type that the plugin maps `ID!` to. `Query.HomePage` has the parameter `id: ID`.
+`Query.user` has the parameter `id`, whose iso type is the type that the plugin maps `ID!` to. `Root.HomePage` has the parameter `id: ID`.
 
 Selections inside `User.Avatar`: `name`.
 
-Selections inside `Query.HomePage`: `user(id) { Avatar, friends { name } }`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's parameter `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
+Selections inside `Root.HomePage`: `query { user(id) { Avatar, friends { name } } }`. `query` is a selection of `Root.query` with a nested set on `Query`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's parameter `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
 
-Loadable: record type `Query`, selectable `HomePage`.
+Loadable: selectable `Root.HomePage`.

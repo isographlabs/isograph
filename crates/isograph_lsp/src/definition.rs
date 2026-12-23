@@ -297,6 +297,35 @@ mod tests {
     }
 
     #[test]
+    fn a_loadable_on_another_type_keeps_hover_and_definition() {
+        let field = "iso(`field Pet.name`)";
+        let usage = "iso(`loadable Pet.name`)";
+        let db = db_with(&[
+            ("src/Pet.ts", PET),
+            ("src/a.ts", field),
+            ("src/x.ts", usage),
+        ]);
+        let at = position_of(usage, "name");
+        assert_eq!(
+            definition(db.reference(), "src/x.ts", at),
+            located("src/a.ts", field, "name").wrap_vec()
+        );
+        assert_eq!(
+            hover_text(db.reference(), "src/x.ts", at).as_deref(),
+            "field **Pet.name**".wrap_some()
+        );
+        let pet = position_of(usage, "Pet");
+        assert_eq!(
+            definition(db.reference(), "src/x.ts", pet),
+            located("src/Pet.ts", PET, "Pet").wrap_vec()
+        );
+        assert_eq!(
+            hover_text(db.reference(), "src/x.ts", pet).as_deref(),
+            "entity **Pet**".wrap_some()
+        );
+    }
+
+    #[test]
     fn a_broken_literal_elsewhere_does_not_change_a_lookup() {
         let selecting = "iso(`field Pet.x { fullName }`)";
         let files = [
