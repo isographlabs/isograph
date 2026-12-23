@@ -248,6 +248,13 @@ fn a_selection_set_with_a_parse_error_cannot_be_removed() {
 }
 
 #[test]
+fn a_selection_set_on_a_field_with_an_invalid_directive_cannot_be_removed() {
+    let buffer = "export const user = iso(`field String.user @ User`)(read);\n\
+                  export const page = iso(`field String.page { user { name } }`)(view);";
+    assert!(quick_fixes(buffer, "has no target").is_empty());
+}
+
+#[test]
 fn an_unclosed_selection_set_cannot_be_removed() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
                   export const page = iso(`field String.page { name { first`)(view);";
