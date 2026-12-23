@@ -71,10 +71,13 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
+/// The type of each variable that the body of a declaration can use.
+pub type Variables = BTreeMap<VariableName, Result<IsoType, ParameterTypeError>>;
+
 /// `declared` is `None` when the parameters are not known. Each value is then
 /// checked without an expected type.
 pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
-    variables: Option<&[ArgumentDefinition]>,
+    variables: &Variables,
     parse_errors: &[WithSpan<ParseError>],
     declared: Option<&[ArgumentDefinition]>,
     selection: &Selection,
@@ -151,7 +154,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
 }
 
 fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
-    variables: Option<&[ArgumentDefinition]>,
+    variables: &Variables,
     parse_errors: &[WithSpan<ParseError>],
     value: &WithSpan<NonConstantValue>,
     expected: Option<&IsoType>,
@@ -189,17 +192,14 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     };
     match value.item.reference() {
         NonConstantValue::Variable(variable) => {
-            let Some(definition) = variables?
-                .iter()
-                .find(|definition| definition.name == variable.0)
-            else {
+            let Some(variable_type) = variables.get(variable.0.reference()) else {
                 emit(
                     report,
                     ValueError::UndeclaredVariable(variable.0).with_span(value.location),
                 );
                 return None;
             };
-            let variable_type = definition.type_.as_ref().ok()?;
+            let variable_type = variable_type.as_ref().ok()?;
             let expected = expected?;
             if variable_type != expected {
                 emit(

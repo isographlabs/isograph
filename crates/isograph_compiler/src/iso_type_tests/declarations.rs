@@ -151,10 +151,53 @@ fn a_type_is_not_known_when_the_text_after_it_did_not_parse() {
 }
 
 #[test]
+fn a_body_is_checked_against_the_arguments_that_are_known() {
+    for (declaration, expected) in [
+        (
+            "String.page(a: Number b: Boolean) { e(b) }",
+            ["b"].as_slice(),
+        ),
+        ("String.page(b Number) { e(b) }", &["Number"]),
+        ("String.page(a: Array<Number, b: Boolean) { e(b) }", &["<"]),
+        (
+            "String.page(a: Number b: Boolean, c: Number) { e(b) }",
+            &["b"],
+        ),
+        ("String.page(a: Number b: Boolean) { e(x) }", &["b", "x"]),
+        ("String.page(a: Number 5) { e(x) }", &["5", "x"]),
+        ("String.page(a: Array<Number) { e(x) }", &["<", "x"]),
+        ("String.page(5, a: Boolean) { e(x) }", &["5", "x"]),
+        (
+            "String.page(a: Number, b: Boolean c: String) { e(a) }",
+            &["c", "a"],
+        ),
+        ("String.page(a: Number, a: Boolean) { e(a) }", &["a", "a"]),
+        (
+            "String.page(a: Boolean) { e(a) }`) iso(`field String.page { e(a) }",
+            &["page", "a"],
+        ),
+    ] {
+        let text = format!("iso(`field String.e(value: Boolean)`) iso(`field {declaration}`)");
+        assert_eq!(mistakes(text.as_str()), expected, "{declaration}");
+    }
+}
+
+#[test]
 fn a_mistake_in_a_declaration_does_not_hide_a_field_that_selects_itself() {
-    let text = "iso(`entity Mode { On }`) iso(`field Root.card { card }`) \
-                iso(`field Root.page(mode: Mode) { card }`) iso(`loadable Root.page`)";
-    assert_eq!(mistakes(text), ["{ On }", "card"]);
+    for (page, mistake) in [
+        (
+            "page(mode: Mode) { card }`) iso(`entity Mode { On }",
+            "{ On }",
+        ),
+        ("page(a: Number, a: Number) { card }", "a"),
+        ("page(a: Boolean, a: Number) { e(a), card }", "a"),
+    ] {
+        let text = format!(
+            "iso(`field Root.{page}`) iso(`field Root.e(value: Boolean)`) \
+             iso(`field Root.card {{ card }}`) iso(`loadable Root.page`)"
+        );
+        assert_eq!(mistakes(text.as_str()), [mistake, "card"], "{page}");
+    }
 }
 
 #[test]

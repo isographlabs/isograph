@@ -32,10 +32,10 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, check_arguments, field_scope};
+use crate::check_value::{Scope, check_arguments};
 use crate::compiler_errors::LiteralSite;
 use crate::directive_set::DirectiveSetError;
-use crate::field_declaration::field_header_check;
+use crate::field_declaration::{field_header_check, variables_of_declaration};
 use crate::resolve_selection::{
     enum_variants, field_key, loadable_resolution, resolve_field_type, resolve_selection,
     resolve_variant, wildcard_payload,
@@ -232,7 +232,10 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
                     std::iter::once(site.diagnostic(error.map(ValidationError::Standalone))).boxed()
                 }
                 Ok(None) => std::iter::empty().boxed(),
-                Ok(Some(item)) => item_validation_errors(db, client, site, item, parsed),
+                Ok(Some(item)) => {
+                    let text = extraction.iso_literal_text.as_str();
+                    item_validation_errors(db, client, site, item, parsed, text)
+                }
             }
         })
         .collect::<Vec<_>>()
@@ -287,6 +290,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     site: LiteralSite,
     item: &'a IsoLiteralItem,
     parsed: &'a ParsedIsoLiteral,
+    literal_text: &'a str,
 ) -> ValidationErrors<'a> {
     let parse_errors = parsed.errors.as_slice();
     match item {
@@ -311,7 +315,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            selectable_declaration_errors(db, client, site, declaration, parsed)
+            selectable_declaration_errors(db, client, site, declaration, parsed, literal_text)
                 .chain(
                     directive_set_error::<SelectableDeclarationDirectiveSet>(
                         declaration.directive_set.as_ref(),
@@ -377,6 +381,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     site: LiteralSite,
     declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
+    literal_text: &str,
 ) -> impl Iterator<Item = FileDiagnostic<ValidationError>> {
     let parse_errors = parsed.errors.as_slice();
     let mut problems = Vec::new();
@@ -426,16 +431,20 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     };
     selection_syntax_errors(parsed, &mut |error| problems.push(site.diagnostic(error)));
     if let Some(parent) = parent {
-        let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
-            field_scope(db, client, key, site, parameters.as_slice(), parse_errors)
-        } else {
-            Scope {
-                site,
-                field: key,
-                variables: None,
-                type_parameters: parameters.as_slice(),
-                parse_errors,
-            }
+        let variables = variables_of_declaration(
+            db,
+            client,
+            parameters.as_slice(),
+            declaration,
+            parse_errors,
+            literal_text,
+        );
+        let scope = Scope {
+            site,
+            field: key,
+            variables: variables.reference(),
+            type_parameters: parameters.as_slice(),
+            parse_errors,
         };
         validate_selection_set(
             db,
