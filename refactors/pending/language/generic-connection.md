@@ -203,65 +203,50 @@ const constructNodes =
     ];
   };
 
-const paginationHook = <C, TRow>(
-  constructed: Pages<C>,
-  read: (row: C) => TRow,
-) => {
-  const readPage = ({ edges, pageInfo }: Page<C>): Page<TRow> => ({
-    edges: edges.map(read),
-    pageInfo,
-  });
-  const firstPage = mapPromiseWrapper(constructed.firstPage, readPage);
-  const loadNextPage: LoadPage<TRow> = (args) => {
-    const [page, cleanup] = constructed.loadPage(args);
-    return [mapPromiseWrapper(page, readPage), cleanup];
-  };
-
-  return function usePagination(): UsePaginationReturnValue<TRow> {
-    const { edges, pageInfo } = readPromise(firstPage);
-    const { results, latest } = useConnectionSpecPagination(
-      loadNextPage,
-      pageInfo,
-    );
-    return { results: [...edges, ...results], latest };
-  };
-};
-
 export const usePagination = iso(`
   field<T> Connection<T>.usePagination to T
-`)(({ self: { loadPage, pageSize } }) => {
-  type Node = NodeOf<typeof loadPage>;
-  const loadPages = <C>(
-    construct: (node: Node) => ItemCleanupPair<C>,
+`)(({ self: { loadPage, pageSize } }) => ({
+  mergedSelectionSet: <C>(
+    construct: (node: NodeOf<typeof loadPage>) => ItemCleanupPair<C>,
   ): ItemCleanupPair<Pages<C>> => {
     const loadRows = constructNodes(loadPage, construct);
     const [firstPage, cleanup] = loadRows({ first: pageSize, after: null });
     return [{ firstPage, loadPage: loadRows }, cleanup];
-  };
+  },
+  readerSelectionSet: <C, TRow>(
+    constructed: Pages<C>,
+    read: (row: C) => TRow,
+  ) => {
+    const readPage = ({ edges, pageInfo }: Page<C>): Page<TRow> => ({
+      edges: edges.map(read),
+      pageInfo,
+    });
+    const firstPage = mapPromiseWrapper(constructed.firstPage, readPage);
+    const loadNextPage: LoadPage<TRow> = (args) => {
+      const [page, cleanup] = constructed.loadPage(args);
+      return [mapPromiseWrapper(page, readPage), cleanup];
+    };
 
-  return {
-    noSelectionSet: () => {
-      const [pages, cleanup] = loadPages<Node>((node) => [node, () => {}]);
-      return [paginationHook(pages, (node) => node), cleanup];
-    },
-    mergedSelectionSet: loadPages,
-    readerSelectionSet: <C, TRow extends object>(
-      constructed: Pages<C>,
-      read: (row: C) => TRow,
-    ) => paginationHook(constructed, read),
-  };
-});
+    return function usePagination(): UsePaginationReturnValue<TRow> {
+      const { edges, pageInfo } = readPromise(firstPage);
+      const { results, latest } = useConnectionSpecPagination(
+        loadNextPage,
+        pageInfo,
+      );
+      return { results: [...edges, ...results], latest };
+    };
+  },
+}));
 ```
 
 - The first request starts when the page is constructed, before React renders.
 - The later pages belong to the component that calls the hook, through [`useConnectionSpecPagination`](https://github.com/isographlabs/isograph/pull/1663). Unmounting the component disposes them.
 - `usePagination` owns its requests. Another field on the connection, such as a total count, would send its own.
-- `usePagination` without braces gives whole rows, such as each `Term` with all its data. It needs [a cleanup from `noSelectionSet`](../runtime/no-selection-set-cleanup.md), which cancels its requests.
-- A page that selects it both with and without braces sends two requests.
+- `usePagination` without braces gives whole rows, such as each `Term` with all its data. This follows from the PR that removes `noSelectionSet`, in which a reader without braces receives the record itself.
 - A package cannot provide a field yet, so `Connection` and `usePagination` are in the project.
 
 ## The PR
 
-One PR replaces #1664: the types and `usePagination` above, `termsConnection`, `NextPage`, and the All terms page. It builds on [the cleanup from `noSelectionSet`](../runtime/no-selection-set-cleanup.md) and changes nothing else in the compiler or the runtime. The PR does not use `loadable`.
+One PR replaces #1664: the types and `usePagination` above, `termsConnection`, `NextPage`, and the All terms page. It builds on the PR that removes `noSelectionSet` and does not change the compiler or the runtime. The PR does not use `loadable`.
 
-A small project with this code and two pages that select different fields compiles and type checks. A test loads three pages, fails one and retries it, and checks that every row and every request is disposed, with and without StrictMode. Another test uses it without braces.
+A small project with this code and two pages that select different fields compiles and type checks. A test loads three pages, fails one and retries it, and checks that every row and every request is disposed, with and without StrictMode.
