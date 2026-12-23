@@ -1,5 +1,7 @@
 # Pagination for every connection
 
+The owner rejected this design as it is: `self` would contain a `loadPage` that somebody writes by hand, so it assumes the solution of the problem. The hooks on i2 stay. A better API for pagination is an open problem, and nobody works on it now.
+
 Every connection has a field `usePagination`. A page selects what it needs of each row, calls the hook, and renders the rows itself. It calls `fetchMore` when it wants the next page.
 
 ## Use a connection
