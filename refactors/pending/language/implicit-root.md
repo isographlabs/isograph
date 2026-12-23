@@ -514,8 +514,7 @@ The first example loses `entity Root` and ends with "Named entities: `User`, and
 
 The example with a GraphQL plugin declares its page on `Root`:
 
-```text
-// from docs-website/docs/design-docs/mental-model.md, "Example with a GraphQL plugin"
+```iso
 field Root.HomePage(id: ID) {
   query {
     user(id) {
@@ -526,7 +525,9 @@ field Root.HomePage(id: ID) {
     }
   }
 }
+```
 
+```iso
 loadable Root.HomePage
 ```
 

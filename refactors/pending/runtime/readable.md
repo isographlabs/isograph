@@ -79,8 +79,7 @@ A field with `@cell` is selected with `readable` directly before it, or inside a
 
 Without the error, this would compile:
 
-```text
-// from src/Portrait.tsx, a file of an application
+```iso
 field President.Portrait {
   name
   isFavorite

@@ -655,33 +655,6 @@ In the editor, `SelectingDeclaration` gains the method that `type_parameter_for_
 
 Hover on the keyword shows the type parameters in the header and in the type of the function. In [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md), the struct `Loadable` gains `type_parameters: Vec<TypeParameterName>`, and the section adds: "A `loadable` can declare type parameters, as in `loadable<T>(record: T) at<T>(record) { describe }`. The caller of the function supplies them."
 
-    position: lsp_types::Position,
-    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
-) -> Option<lsp_types::Hover>
-```
-
-```rust
-// from crates/isograph_cli/src/adapter.rs, after
-/// `None` when the config has no artifact folder.
-fn artifact_uri<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    path: ArtifactPath,
-) -> Option<lsp_types::Uri> {
-    let folder = db.get_singleton::<CompilerConfig>()?.artifact_folder?;
-    let directory = db.get_singleton::<CurrentWorkingDirectory>()?;
-    let absolute = Path::new(directory.lookup())
-        .join(folder.lookup())
-        .join(path.lookup());
-    url::Url::from_file_path(absolute)
-        .ok()?
-        .as_str()
-        .parse::<lsp_types::Uri>()
-        .ok()
-}
-```
-
-`IsographState::artifact_folder` in `state.rs` joins the same two paths. Both call one function. Without an artifact folder, hover shows the path as text.
-
 ## Change 4: the favorites page is a selection set
 
 `Root.FavoritesPage` exists only so that `loadable` can name it. No other selection uses it. The page becomes a function that calls a loadable.

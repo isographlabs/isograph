@@ -222,14 +222,23 @@ enum EntityBody {
 }
 ```
 
-```text
+```iso
 entity Friend
+```
+
+```iso
 struct Cursor(String)
+```
+
+```iso
 struct Page<T> { items: Array<T>, next: Option<Cursor> }
+```
+
+```iso
 enum Size { Compact, Full }
 ```
 
-Each line defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
+Each literal defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
 
 ## Selectable
 
@@ -292,7 +301,7 @@ The selection set, when present, selects selectables of the parent. It is what t
 
 An iso selectable declaration with no `to`:
 
-```text
+```iso
 field User.Avatar {
   name
   avatarUrl
@@ -303,7 +312,7 @@ This creates an anonymous entity and the selectable `User.Avatar` pointing at it
 
 An iso selectable declaration with `to`:
 
-```text
+```iso
 field User.bestFriend to User {
   friends {
     id
@@ -375,8 +384,7 @@ struct Selection {
 
 For an `Option<User>` record, the reader can select a field on the option and fields on its payload together.
 
-```text
-// from src/Profile.tsx
+```iso
 field Option<User>.Profile {
   displayName
   as Some { name }
@@ -423,8 +431,11 @@ struct Loadable {
 
 `selectable` is the selectable that a selection of its name resolves to on `Root`. `type_arguments` are the selectable's own type arguments, as in a selection.
 
-```text
+```iso
 loadable Root.HomePage
+```
+
+```iso
 loadable Root.printId<User>
 ```
 
@@ -438,23 +449,33 @@ A loadable does not create a selectable. It marks one that already exists.
 
 The project declares every selectable, and every entity except the built-in `Root`:
 
-```text
+```iso
 entity User
+```
 
+```iso
 field Root.viewer to User
+```
 
+```iso
 field User.name
+```
 
+```iso
 field User.Avatar {
   name
 }
+```
 
+```iso
 field Root.HomePage {
   viewer {
     Avatar
   }
 }
+```
 
+```iso
 loadable Root.HomePage
 ```
 
@@ -497,11 +518,13 @@ scalar ID
 
 In-project iso:
 
-```text
+```iso
 field User.Avatar {
   name
 }
+```
 
+```iso
 field Root.HomePage(id: ID) {
   query {
     user(id) {
@@ -512,7 +535,9 @@ field Root.HomePage(id: ID) {
     }
   }
 }
+```
 
+```iso
 loadable Root.HomePage
 ```
 

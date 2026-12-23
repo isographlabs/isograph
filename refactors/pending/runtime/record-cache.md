@@ -6,8 +6,7 @@ This is a design discussion. The proposed scope is one construction of one recor
 
 [Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/cache.ts#L462-L520) substitutes variables before forming a field key on a normalized record. It serializes object arguments. In i2 the [compiler](../../../crates/isograph_compiler/src/execution_plan.rs#L239-L327) already substitutes forwarded expressions and merges equal steps using the field declaration and its argument expressions. The [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L208-L283) substitutes the entrypoint values later. Two different variable positions can therefore cause two calls with identical inputs.
 
-```text
-// from refactors/pending/runtime/record-cache.md
+```iso
 field Root.Compare(x: Number, y: Number) {
   left: president(x) { name }
   right: president(y) { term }

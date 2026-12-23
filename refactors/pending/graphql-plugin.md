@@ -6,15 +6,16 @@ I propose that the plugin provide `field Root.query to Query @disposable`. The e
 
 ## What gets sent?
 
-Suppose the schema has `Query.user(id: ID!): User!`, `Query.viewer: User!` and three fields on `User` called `id: ID!`, `name: String!` and `greeting(locale: String!): String!`. The plugin supplies those fields. The app defines `Card` and `Profile`.
+Suppose the schema has `Query.user(id: ID!): User!`, `Query.viewer: User!` and three fields on `User` called `id: ID!`, `name: String!` and `greeting(locale: String!): String!`. The plugin supplies those fields. The app defines `Card` and `Profile` in `src/Profile.tsx`, and loads `Profile`.
 
-```text
-// from src/Profile.tsx, the iso literals
+```iso
 field User.Card(language: String, theme: String) {
   name
   welcome: greeting(language)
 }
+```
 
+```iso
 field Root.Profile(id: ID, theme: String, locale: String) {
   query {
     viewer { name }
@@ -25,7 +26,9 @@ field Root.Profile(id: ID, theme: String, locale: String) {
     heading: user(id) { name }
   }
 }
+```
 
+```text
 loadable(id: ID, theme: String, locale: String) Profile(id, theme, locale)
 ```
 

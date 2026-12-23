@@ -14,7 +14,7 @@ In short:
 
 A page shows the 26th term and the terms of every president whose name contains "Roosevelt".
 
-```text
+```iso
 field Root.SearchPage(termNumber: TermNumber, text: String) {
   term(termNumber) {
     number

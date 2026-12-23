@@ -581,12 +581,14 @@ A caller that needs a parse tree calls the parse memo with the key it has. pico 
 
 A file on disk:
 
-```text
+```tsx
 export const Avatar = iso(`
   field User.Avatar {
     name
   }
-`)(function Avatar() { return null })
+`)(function Avatar() {
+  return null;
+});
 ```
 
 `handle` receives `DiskChanged` with those contents and an absolute `PathBuf`. It converts that path to `RelativePathToSourceFile` against the interned config directory, `set`s a `DiskFile` keyed by that interned path, and inserts the `SourceId` into `disk_file_map`. Extract and hover take the interned path. They never see the `PathBuf`.

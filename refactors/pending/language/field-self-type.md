@@ -23,7 +23,7 @@ export const self = iso(`field<T> T.self`)(({ self }) => self);
 
 A reader selects it wherever it can select anything.
 
-```text
+```iso
 field Root.Page {
   term {
     predecessor {
@@ -88,8 +88,11 @@ I found no use in the demo or the pending designs. A helper such as [`promisedRe
 
 A field can bind the type of its record, or part of it, and use it in its parameters and after `to`.
 
-```text
+```iso
 field<T> T.twin to T
+```
+
+```iso
 field<T> Option<T>.orElse(other: T) to T
 ```
 
