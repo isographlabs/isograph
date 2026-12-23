@@ -44,7 +44,7 @@ The selection starts on the line of the text before it, as the braces of a field
 
 ### Type parameters
 
-A `loadable` declares type parameters directly after the keyword. These examples use `field Root.at<T>(record: T) to T`, which [implicit-root.md](implicit-root.md#records-of-other-types) shows, and a field `Root.find<T, U>(items: Array<T>, key: U)`:
+A `loadable` declares type parameters directly after the keyword. These examples use `field Root.at<T>(record: T) to T`, which [implicit-root.md](../../past/language/implicit-root.md#records-of-other-types) shows, and a field `Root.find<T, U>(items: Array<T>, key: U)`:
 
 ```text
 loadable<T, U>(items: Array<T>, key: U) find<T, U>(items, key)

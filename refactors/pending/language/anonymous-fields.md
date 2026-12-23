@@ -13,7 +13,7 @@ return iso(`loadable(termNumber: TermNumber) GalleryPage(termNumber)`)(route.num
 
 Before, the parameters of the function came from the declaration of `GalleryPage`, in another file. Now the literal shows them. It also decides them: it can pass a constant, pass one parameter twice, or take the parameters in another order. The literal writes no type, because every loadable starts at `Root`.
 
-The declared parameters and the selected field form an anonymous field: a field of `Root` that has no name and no function of its own. [implicit-root.md](implicit-root.md) makes `Root` a built-in entity with one value, and this doc builds on it.
+The declared parameters and the selected field form an anonymous field: a field of `Root` that has no name and no function of its own. [implicit-root.md](../../past/language/implicit-root.md) makes `Root` a built-in entity with one value, and this doc builds on it.
 
 ## What the user writes and gets
 
@@ -765,7 +765,7 @@ fn loadable_function_type<TProfile: CompilationProfile>(
     };
 ```
 
-`loadable_module(db, client, text)` reads `field` from `anonymous_field` and casts the result to `function.return_type`. The rest of it stays as [implicit-root.md](implicit-root.md) leaves it. `generate_artifacts` makes one `loadable_artifact` and one `execution_plan_artifact` for each key of `loadable_literals`.
+`loadable_module(db, client, text)` reads `field` from `anonymous_field` and casts the result to `function.return_type`. The rest of it stays as [implicit-root.md](../../past/language/implicit-root.md) leaves it. `generate_artifacts` makes one `loadable_artifact` and one `execution_plan_artifact` for each key of `loadable_literals`.
 
 ### Editor
 
@@ -973,7 +973,7 @@ There are none.
 
 ## Steps
 
-Each step is one PR. Each builds and passes its tests without the next one. The steps of [implicit-root.md](implicit-root.md) land first.
+Each step is one PR. Each builds and passes its tests without the next one. The steps of [implicit-root.md](../../past/language/implicit-root.md) land first.
 
 1. `iso.ts` compares a loadable with its exact text (change 1). It changes types only.
 2. The folder of a loadable is `loadables/<hash>`, and both plugins import that path (change 2). The compiler and the plugins change together, because they compute the same path. Until step 5, `loadable_keys` returns each `LoadableKey` with its text.

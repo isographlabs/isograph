@@ -311,7 +311,7 @@ A component of upstream reads its set from the store, subscribes, and gets plain
 
 ## Steps
 
-Each step is one small PR. No step depends on [implicit-root.md](../language/implicit-root.md). Steps 5 and later are worth building with the first refetch, because `useCell(data.zoom)` works today.
+Each step is one small PR. No step depends on [implicit-root.md](../../past/language/implicit-root.md). Steps 5 and later are worth building with the first refetch, because `useCell(data.zoom)` works today.
 
 1. `ReadonlyCell` exists, and `useCell` accepts one. Behavior-preserving addition.
 2. The runtime runs the steps `Construct`, `ConstructDisposable` and `Select`, next to the old ones. Unused addition with tests. It depends on nothing.
