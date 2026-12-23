@@ -175,6 +175,13 @@ fn duplicate_field_declarations_suppress_argument_removal() {
 }
 
 #[test]
+fn a_parameter_type_that_can_hold_another_parameter_suppresses_argument_removal() {
+    let buffer = "export const take = iso(`field String.take(n: Array<Number, m: Number>)`)(read);\n\
+                  export const page = iso(`field String.page { take([1], 2) }`)(view);";
+    assert!(quick_fixes(buffer, "Too many arguments").is_empty());
+}
+
+#[test]
 fn a_missing_argument_has_no_fix_even_with_a_matching_variable_in_scope() {
     let buffer = "export const take = iso(`field String.take(n: Number)`)(read);\n\
                   export const page = iso(`field String.page(n: Number) { take }`)(view);";
