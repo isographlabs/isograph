@@ -405,6 +405,8 @@ mod tests {
         type Error = InHostError;
         type LiteralContext = ();
 
+        const MARKDOWN_LANGUAGE: &'static str = "in";
+
         fn extract_iso_literals_from_text(
             _path: &Path,
             _contents: &str,
@@ -432,6 +434,14 @@ mod tests {
         ) -> common_lang_types::DiagnosticResult<Vec<&(isograph_compiler::ArtifactPath, String)>>
         {
             Vec::new().wrap_ok()
+        }
+
+        fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+            _db: &isograph_compiler::IsographDb<TProfile>,
+            _client: isograph_compiler::ClientId,
+            _field: &isograph_compiler::AnonymousField,
+        ) -> common_lang_types::DiagnosticResult<String> {
+            String::new().wrap_ok()
         }
 
         fn should_include_source_file(relative_path: &Path) -> IncludeFile {

@@ -11,9 +11,14 @@ iso(`struct Label(String)`);
 ```text
 iso(`struct Ignored(Number)`);
 ```
+
+```iso
+loadable(id: Number) Page(id)
+```
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/examples.md"},"position":{"line":0,"character":29}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/examples.md"},"position":{"line":3,"character":20}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/examples.md"},"position":{"line":7,"character":18}}}
 {"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/examples.md"},"position":{"line":11,"character":12}}}
 {"jsonrpc":"2.0","id":5,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/examples.md"}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/examples.md"},"position":{"line":15,"character":0}}}

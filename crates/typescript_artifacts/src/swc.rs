@@ -25,7 +25,7 @@ use swc_ecma_ast::{
     TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
-use swc_ecma_codegen::{Config, Emitter};
+use swc_ecma_codegen::{Config, Emitter, Node};
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
@@ -54,6 +54,23 @@ pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
             .collect(),
         shebang: None,
     };
+    emitted(swc_module.reference()).map_err(|error| {
+        Diagnostic::new(
+            format!(
+                "The generated artifact `{}` could not be printed: {error}",
+                module.path.as_str()
+            ),
+            None,
+        )
+    })
+}
+
+pub(crate) fn type_text(type_: &TypeScriptType) -> DiagnosticResult<String> {
+    emitted(ts_type(type_).reference())
+        .map_err(|error| Diagnostic::new(format!("A type could not be printed: {error}"), None))
+}
+
+fn emitted(node: &impl Node) -> std::io::Result<String> {
     let source_map = Lrc::<SourceMap>::default();
     let mut buffer = Vec::new();
     {
@@ -65,21 +82,9 @@ pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
             comments: None,
             wr: writer,
         };
-        emitter
-            .emit_module(swc_module.reference())
-            .map_err(|error| not_printed(module, error))?;
+        node.emit_with(&mut emitter)?;
     }
-    String::from_utf8(buffer).map_err(|error| not_printed(module, error))
-}
-
-fn not_printed(module: &TypeScriptModule, error: impl std::fmt::Display) -> Diagnostic {
-    Diagnostic::new(
-        format!(
-            "The generated artifact `{}` could not be printed: {error}",
-            module.path.as_str()
-        ),
-        None,
-    )
+    String::from_utf8(buffer).map_err(std::io::Error::other)
 }
 
 fn import(import: &Import) -> ModuleItem {

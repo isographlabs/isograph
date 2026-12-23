@@ -6,8 +6,8 @@ use common_lang_types::DiagnosticResult;
 use formatting::IsoImports;
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile,
-    IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
+    AnonymousField, ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage,
+    IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node,
@@ -45,6 +45,8 @@ pub enum TypeScriptHostError {
 impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
     type Error = TypeScriptHostError;
+
+    const MARKDOWN_LANGUAGE: &'static str = "ts";
 
     fn extract_iso_literals_from_text(
         path: &Path,
@@ -93,6 +95,14 @@ impl HostLanguage for TypeScriptHostLanguage {
         client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
         typescript_artifacts::generate_artifacts(db, client)
+    }
+
+    fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: &AnonymousField,
+    ) -> DiagnosticResult<String> {
+        typescript_artifacts::loadable_function_type_text(db, client, field)
     }
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile {

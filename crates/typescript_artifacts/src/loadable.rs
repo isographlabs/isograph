@@ -16,7 +16,7 @@ use crate::module::{
 };
 use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
 use crate::param_type::type_without_selection_set;
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{TypeScriptLiteralContext, printed, swc};
 
 const PARAMETERS: &str = "parameters";
 
@@ -106,6 +106,16 @@ where
         items,
     }
     .wrap_ok()
+}
+
+pub fn loadable_function_type_text<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: &AnonymousField,
+) -> DiagnosticResult<String> {
+    let mut imports = ModuleImports::default();
+    let function = loadable_function_type(db, client, field, &mut imports)?;
+    swc::type_text(TypeScriptType::Function(function.boxed()).reference())
 }
 
 /// `(<parameters>) => ItemCleanupPair<value>`

@@ -9,7 +9,7 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
 use crate::validation::SelectableKey;
-use crate::{ArtifactPath, ClientId, IsographDb};
+use crate::{AnonymousField, ArtifactPath, ClientId, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -20,6 +20,8 @@ pub(crate) struct TestHostLanguage;
 impl HostLanguage for TestHostLanguage {
     type Error = TestHostError;
     type LiteralContext = ();
+
+    const MARKDOWN_LANGUAGE: &'static str = "test";
 
     /// Extracts the text between each `` iso(` `` and the next `` ` ``.
     fn extract_iso_literals_from_text(
@@ -69,6 +71,14 @@ impl HostLanguage for TestHostLanguage {
         _client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
         Vec::new().wrap_ok()
+    }
+
+    fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        _db: &IsographDb<TProfile>,
+        _client: ClientId,
+        _field: &AnonymousField,
+    ) -> DiagnosticResult<String> {
+        String::new().wrap_ok()
     }
 }
 

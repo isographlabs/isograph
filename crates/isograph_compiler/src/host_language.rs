@@ -4,7 +4,9 @@ use std::path::Path;
 use common_lang_types::DiagnosticResult;
 use isograph_parser::ParsedIsoLiteral;
 
-use crate::{ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, WithFileSpan};
+use crate::{
+    AnonymousField, ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, WithFileSpan,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IsoSourceKind {
@@ -79,6 +81,9 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     type Error: std::fmt::Display + std::error::Error + Clone + PartialEq + Eq + 'static;
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
 
+    /// The name of the host language in a Markdown code block.
+    const MARKDOWN_LANGUAGE: &'static str;
+
     fn extract_iso_literals_from_text(
         path: &Path,
         contents: &str,
@@ -105,6 +110,13 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
         db: &IsographDb<TProfile>,
         client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>;
+
+    /// The type of the function in the syntax of the host language.
+    fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: &AnonymousField,
+    ) -> DiagnosticResult<String>;
 }
 
 pub trait CompilationProfile: 'static {

@@ -2009,11 +2009,9 @@ mod tests {
     }
 
     #[test]
-    fn an_unresolved_loadable_has_no_hover() {
+    fn an_unresolved_field_of_a_loadable_has_no_hover() {
         let text = "iso(`loadable HomeRoute`)";
-        let hover = |needle: &str| hover_on_disk(text, 0, column(text, needle));
-        assert_eq!(hover("HomeRoute"), None);
-        assert_eq!(hover("loadable"), None);
+        assert_eq!(hover_on_disk(text, 0, column(text, "HomeRoute")), None);
     }
 
     #[test]

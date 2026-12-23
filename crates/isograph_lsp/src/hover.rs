@@ -7,17 +7,18 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileOffset,
-    FileSpan, IsographDb, LiteralId, LiteralSpan, MemberType, ParentKeyKind, Selectable,
-    SelectingDeclaration, SelectionDetails, SelectionParent, document_language, entity_named,
-    field_header, field_target, field_type_parameters, field_value_parameters, item_context,
-    member_type, parse_error_in, selection_context, selection_hover, target_detail_of_declaration,
-    variable_for_path, variant_signature, variant_signature_of_declaration,
+    FileSpan, HostLanguage, IsographDb, LiteralId, LiteralSpan, MemberType, ParentKeyKind,
+    Selectable, SelectingDeclaration, SelectionDetails, SelectionParent, anonymous_field,
+    document_language, entity_named, field_header, field_target, field_type_parameters,
+    field_value_parameters, item_context, loadable_text, member_type, parse_error_in,
+    selection_context, selection_hover, target_detail_of_declaration, variable_for_path,
+    variant_signature, variant_signature_of_declaration,
 };
 use isograph_parser::{
-    IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperPath, Selection, SelectionItem,
-    SelectionNameWrapperParent, ValueKeyNameWrapperParent, VariantNameWrapperParent,
-    canonical_entity_name, canonical_header, canonical_parameters, canonical_type,
-    items_that_parsed, resolve_offset,
+    IsographResolutionNode, LoadableDeclaration, ParsedIsoLiteral, SelectableNameWrapperPath,
+    Selection, SelectionItem, SelectionNameWrapperParent, ValueKeyNameWrapperParent,
+    VariantNameWrapperParent, canonical_entity_name, canonical_header, canonical_parameters,
+    canonical_type, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -150,11 +151,13 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 .wrap_some(),
             _ => None,
         },
+        IsographResolutionNode::LoadableKeyword(keyword) => {
+            loadable_hover_markdown(db, literal_id, keyword.parent.inner)
+        }
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::LoadableDeclaration(_)
-        | IsographResolutionNode::LoadableKeyword(_)
         | IsographResolutionNode::SelectableDeclaration(_)
         | IsographResolutionNode::Description(_)
         | IsographResolutionNode::UnparsedChunkItems(_)
@@ -208,6 +211,41 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantDeclarationSlot(_)
         | IsographResolutionNode::VariantDeclaration(_) => None,
     }
+}
+
+fn loadable_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal_id: LiteralId,
+    loadable: &LoadableDeclaration,
+) -> Option<String> {
+    let LiteralId { client, path, .. } = literal_id;
+    let parameters = loadable
+        .variable_definitions
+        .as_ref()
+        .and_then(|list| canonical_parameters(list.item.reference()))
+        .unwrap_or_default();
+    let header = format!("```iso\nloadable{parameters}\n```");
+    if let DocumentLanguage::Markdown = document_language(db, client, path) {
+        return header.wrap_some();
+    }
+    let literal = document_iso_literal(db, literal_id).as_ref()?;
+    let text = loadable_text(literal.iso_literal_text.as_str());
+    let Ok(field) = anonymous_field(db, client, text) else {
+        return format!(
+            "{header}\n\nThis literal or the field that it selects has an error, so it has no generated file."
+        )
+        .wrap_some();
+    };
+    let function_type = TProfile::HostLanguage::loadable_function_type(db, client, field)
+        .ok()
+        .map_or_else(String::new, |function_type| {
+            let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;
+            format!("\n\n```{language}\n{function_type}\n```")
+        });
+    format!(
+        "{header}{function_type}\n\nEach call constructs the selection. The caller runs the cleanup."
+    )
+    .wrap_some()
 }
 
 fn type_parameter_hover_markdown(name: TypeParameterName) -> String {
