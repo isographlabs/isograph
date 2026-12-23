@@ -1,18 +1,21 @@
 # i2
 
-From upstream isograph we keep pico and pico_macros, the swc plugin and its dependency chain (isograph_config, common_lang_types, string_key_newtype, prelude), resolve_position, the relay crates, the docs website, and the build process. The new work is `crates/isograph_parser`, `crates/graphql_schema_parser` (SDL parse, unit tests in that crate; no crate depends on it), `crates/tests`, `crates/isograph_cli` (freddie_cli's lifecycle verbs around the daemon), and `crates/ts_graphql_react_isograph_cli` (the `isograph` binary).
+## Automating repeated work
 
-`crates/pico` and `crates/pico_macros` are the same on `i2` and on `main`, byte for byte. A change to either crate goes to both branches: one PR against `i2` and one against `main`, with the same content.
+Before verifying a change manually, strongly consider adding a unit or integration test that we can keep running. Choose the smallest test that exercises the behavior. For example, a library test cannot verify the CLI’s exit status.
 
-The other crates kept from upstream (the swc plugin and its dependency chain, `resolve_position`) differ from `main` only where i2 adds something `main` does not have. A bug fix or a general improvement to code that exists on both branches goes to both: one PR against `i2` and one against `main`, with the same content. Code that exists only on `i2` (for example the postfix-constructor lint in `prelude`) has nothing to upstream.
-
-The parser does not use pico. Parser functions are plain functions over `&str`. Memoization applies above the parser (which files changed, which literals were extracted). The iso parser is tokenize, match brackets, chunk, grammar consume. The GraphQL schema parser is tokenize, then grammar consume. We do not add tree-sitter, a tree-sitter grammar, or a tree-sitter crate.
+When you spend tokens repeating the same steps, strongly consider writing a script. Check for an existing command first. Keep project coordination scripts in `~/code/pico/plan-iso/scripts`.
 
 ## Upstream isograph
 
-Before writing a type, function, error, or pass, check the isograph checkout (`../isograph`) for the existing pattern. If isograph has a good one, use it.
+- Check `~/code/isograph` before writing a type, function, error or pass. For each design decision, cite the upstream pattern at `path:line` and follow it unless you explain why it does not fit.
+- Keep `crates/pico` and `crates/pico_macros` byte-identical on `i2` and `main`. Open matching PRs for both branches.
+- Send shared fixes and improvements to both branches for the SWC plugin, its dependencies (`isograph_config`, `common_lang_types`, `string_key_newtype`, `prelude`) and `resolve_position`. Changes specific to i2 stay on i2.
+- Leave `relay-crates/` unchanged on both branches, including during cleanups. A confirmed upstream bug can go to Relay as a PR.
 
-For every design decision, first state what upstream isograph does (`path:line` in `../isograph`). The held option is upstream's behavior unless there is a stated reason to deviate. A deviation names that reason.
+## Parser
+
+Parser functions operate on `&str` without Pico. Memoize file and literal work above the parser. The iso parser tokenizes, matches brackets, chunks and consumes the grammar. The GraphQL schema parser tokenizes and consumes the grammar. Keep parsing and highlighting on these pipelines. Do not add tree-sitter.
 
 ## Mental model
 
@@ -20,26 +23,18 @@ Schema data model: `docs-website/docs/design-docs/mental-model.md`. Read it befo
 
 pico: `docs-website/docs/design-docs/pico.md`. Read it before working on sources, memos, or `IsographDb`. Read its "Structuring functions and memos" section before writing a memo or an LSP handler.
 
-## pico tracked maps
+## Pico tracked maps
 
-`#[tracked]` on a database field (`disk_file_map`) gives `get_disk_file_map()` / `get_disk_file_map_mut()`. `handle` writes the map with `tracked()`; `MutView` has no `untracked()`.
-
-A memo that iterates the map (compile, every file) uses `tracked()`. That records a dependency on the whole map. Inserting or removing any key re-invokes it.
-
-A one-key lookup does not read the map. It is `db.try_get(T::id_for_key(&key))`, which returns `Option<&T>` and records a dependency on that key whether or not it is set. A later set or remove of that key re-invokes the reader. A set or remove of another key does not. `file_contents` reads `EditorBuffer::id_for_key(&EditorBufferKey { client, path })`, then `DiskFile::id_for_key(&path)`.
-
-Do not iterate `untracked()`. A newly inserted key is not seen. pico `tracking_field::correctness` pins this.
+- For a single key, use `db.try_get(T::id_for_key(&key))`. It records a dependency even on a missing key. In `file_contents`, look up the client’s `EditorBuffer` before the `DiskFile`.
+- For iteration, read `tracked()` so insertions and removals invalidate the memo. Never iterate `untracked()`. A `#[tracked]` field generates getters such as `get_disk_file_map()` and `get_disk_file_map_mut()`. Writes in `handle` use `tracked()` on the mutable view.
 
 ## Review before a PR is ready
 
-An important PR (a feature, the parser, the type system, code generation) is ready for the owner only after a reviewer subagent that did not write it has reviewed its exact commit against the refactor doc, this file, the owner's global instructions and the review standards in `../pico/plan-iso/i2/review-standards.md`, and its findings are fixed. A change to the commit after the review gets a new review before the PR is reported ready again. The review covers the PR's structure (whether it should exist in this form) as well as its lines.
-A simple PR (a rename, a mechanical sweep, a one-line fix) does not need this review.
+For features, parser, type system and code generation changes, an independent subagent reviews the exact commit before owner review. Repeat review after any commit change. Simple renames, mechanical sweeps and one-line fixes are exempt.
 
-A PR that enables a clippy lint and makes only the uncontroversial fixes it requires merges once CI is green, without waiting for the owner's approval. A fix that needs a design decision is not uncontroversial and goes to the owner.
-
-The refactor doc is not the authority on design. The reviewer checks each type, memo, lookup and special case in the PR against `docs-website/docs/design-docs/mental-model.md` and against the upstream or i2 pattern it should follow (`path:line`), and reports a finding where the PR or the doc it follows contradicts them. A PR that matches a wrong doc is not ready.
-
-The review answers "why" for every item the PR adds or changes (a type, field, variant, function, parameter, return type, dependency, special case, test): what reads it, why it has this shape and not the simpler one, and which upstream or i2 pattern it follows. An item whose answer is "the doc says so", "the old code did it", or none is a finding. The owner should never be the first to ask why.
+- Check the PR’s scope and code against the refactor doc, both AGENTS files and `~/code/pico/plan-iso/i2/review-standards.md`. Fix findings before reporting readiness.
+- For every change, identify its consumer, justify the shape against simpler alternatives and cite the upstream or i2 pattern at `path:line`. Report conflicts with the mental model even when the PR follows the refactor doc.
+- A Clippy lint with only uncontroversial fixes merges after green CI. Bring design decisions to the owner.
 
 ## Choose the narrowest reader
 
@@ -49,36 +44,27 @@ For example, generating a field’s output type needs its directives and whether
 
 During review, identify an unrelated edit that could invalidate the result or suppress an answer. Check that changing a type argument leaves a name-only result unchanged and that a broken annotation leaves independent editor answers available.
 
-## Vendored Relay crates
-
-Leave `relay-crates/` unchanged on both `i2` and `main`, including during repository-wide cleanups. If you confirm a bug in upstream Relay, you may open a PR in the Relay repository.
-
 ## Return values from branches
 
-Bind the result of a Rust `match`, `if` or `if let` directly to an immutable local. When a branch determines multiple values, return a tuple from each arm and destructure it in one `let`. For example, `let (first, export) = match item { ... };` makes each arm specify both results. Do not initialize a local to a placeholder and reassign it inside a branch.
-
-This rule applies to values determined by a branch. A loop can still advance a cursor, and an iterator can still accumulate results.
+Bind the result of a Rust `match`, `if` or `if let` directly to an immutable local. If a branch determines multiple values, return a tuple from each arm and destructure it in one `let`. A loop can still advance a cursor or accumulate results.
 
 ## PR scope
 
-Keep a trivial, behavior-preserving function extraction in the same PR as the change that needs it. Do not open a separate PR or request separate approval for the extraction.
+Keep a trivial, behavior-preserving function extraction in the same PR as the change that needs it.
 
 ## PR descriptions
 
-Every PR description explains what changes and why. Write it for a reviewer who has read neither the chat nor the rest of the stack.
+Write for someone who has not read the chat or the stack.
 
-- Start with one classification. A `behavior-preserving refactor` reorganizes existing code. A `behavior-preserving addition` introduces code that existing paths do not use yet. A change that affects an existing path or enables a feature is `not behavior-preserving`. For a mixed PR, use the last category and identify what changes.
-- Give each new abstraction one sentence that explains why it exists. Name the type, function, module or other abstraction and the constraint it enforces or the problem it solves.
-- Under `What`, describe the behavior before and after the change. Use a small example when the difference would be hard to see from the diff. If behavior stays the same, say which responsibility moves and what stays unchanged.
-- Under `Why`, describe the failure, unnecessary dependency or other concrete problem and explain how the change addresses it.
-- When the PR belongs to a larger change, explain how the pieces fit together. Name the relevant prerequisite or follow-up, link the related PR when available and make clear what this PR delivers on its own.
-- Fix a questionable choice or split it into a separate PR before requesting review. If a specific tradeoff or risk still needs the reviewer's judgment, explain the consequence and identify the decision. Most PRs need no special review note.
-
-Read the final diff against its actual base and keep the description accurate when the patch or stack order changes.
+- Start with `behavior-preserving refactor` for reorganization, `behavior-preserving addition` for unused additions, or `not behavior-preserving` for behavior changes, enabled features or mixed PRs.
+- Under `What`, describe the before and after behavior or the responsibility that moves. Use an example when helpful. Give each new abstraction a sentence explaining why it exists.
+- Under `Why`, describe the concrete problem and how the change solves it. Link dependencies and follow-ups, and state what this PR delivers independently.
+- Fix or split out questionable choices before requesting review. Flag only unresolved tradeoffs that require owner judgment and explain the consequences.
+- Check the final diff against the actual base. Update the description after revisions and reordering.
 
 ## Owner review for demo and test changes
 
-Small changes confined to demos or tests have standing owner approval. Verify and land them without asking the owner to review them. If a change depends on an unapproved PR, keep it with that dependency and land it when the dependency lands. A PR that also changes production code follows the usual review process.
+Small changes confined to demos or tests have standing approval. Verify and land them once any dependencies land. Production changes follow the usual review process.
 
 ## Reordering stacked PRs
 
@@ -88,23 +74,17 @@ Before pushing a reorder, record each affected PR’s number, head branch, head 
 
 Push the reordered heads with `--force-with-lease` against the recorded SHAs. Verify the remote heads before restoring the intended bases from the bottom up. Check on GitHub that each PR is open, has the expected head and base, and shows exactly one commit and only its intended diff.
 
-## Commits
+## Commit hooks
 
-Commit after every change, small and atomically, without being asked. Each logical change is its own commit.
+`git commit` runs `prek` in the dedicated `<clone>-precommit` worktree. The hooks check changed crates and reverse dependencies via `scripts/affected-crates.sh`. Changes to `Cargo.toml`, `Cargo.lock`, `clippy.toml` or `.cargo/` trigger full workspace checks. CI checks the whole workspace.
 
-`git commit` runs `.pre-commit-config.yaml` with prek (`brew install prek`), a Rust implementation of pre-commit that reads the same config, in the dedicated worktree `<clone>-precommit` (for this clone, `/Users/rbalicki/code/i2-precommit`). The invoking working tree, index, and stash list are not modified. The `cargo clippy` and `cargo test` hooks run on the workspace crates the commit changes plus their reverse dependencies (`scripts/affected-crates.sh`), and on the full workspace when the commit changes `Cargo.toml`, `Cargo.lock`, `clippy.toml`, or `.cargo/`. CI runs both on the full workspace. `git commit --no-verify` skips the hooks. This clone needs `git config core.hooksPath "$(git rev-parse --show-toplevel)/githooks"` run from the `i2` worktree so the stored path is absolute and every worktree of this clone runs that hook.
-
-## Memory
-
-No Claude memory files. Disregard recalled memories. Project rules live here, in `docs-website/docs/design-docs/mental-model.md`, and in `refactors/`.
-
-## Quiescent codebase
-
-A quiescent codebase is one in which, over the last 5 minutes, there are no changes to files other than planning docs: no commits and no working-dir changes.
+For setup, install `prek` and run `git config core.hooksPath "$(git rev-parse --show-toplevel)/githooks"` in the primary checkout. The absolute path applies to all worktrees.
 
 ## Refactor docs
 
-Plan changes to i2 code in `refactors/`. Keep the project backlog, upstream proposals, downstream trials, and publication plans in the separate repository `../pico/plan-iso/`. Track Pico upstreaming in `../pico/plan-iso/pico/upstreaming.md`. Docs for a specific project can be grouped: `refactors/pending/project/foo.md` and `refactors/past/project/foo.md`. Move a doc from `refactors/pending` to the same relative path under `refactors/past` when we will not work on it again. Do not modify `refactors/past/`.
+Disregard recalled memories. Project rules live here, in the design docs and in `refactors/`.
+
+Plan changes to i2 code in `refactors/`. Keep the project backlog, upstream proposals, downstream trials, and publication plans in the separate repository `~/code/pico/plan-iso/`. Track Pico upstreaming in `~/code/pico/plan-iso/pico/upstreaming.md`. Docs for a specific project can be grouped: `refactors/pending/project/foo.md` and `refactors/past/project/foo.md`. Move a doc from `refactors/pending` to the same relative path under `refactors/past` when we will not work on it again. Do not modify `refactors/past/`.
 
 An actively worked doc:
 
@@ -142,16 +122,9 @@ Do not paper over a gap by choosing the easy version, leaving a TODO, or narrowi
 
 ## Workarounds
 
-If a task cannot be fulfilled without a workaround, ugly code, or a violation of an invariant or coding standard, and the user has not explicitly approved that:
+If a solution requires a workaround or violates an invariant or coding standard, try to avoid it. If you cannot, explain the conflict and get the owner’s approval before proceeding.
 
-1. Attempt to avoid the workaround. Think carefully about how to make the solution align with the standards and architecture.
-2. If that does not work, raise it with the user.
-
-The final architecture is always clean. There is never a reason to introduce unclean or janky things. If the architecture cannot achieve the goal, the architecture changes until it can, with elegance. Shipping janky code is never an acceptable step.
-
-Things to look out for include mixing levels of logic in a function. If a function passes a parameter onto another function and does not inspect it, inspecting that parameter and handling one specific case is a red flag.
-
-## Tests
+## Test coverage
 
 Every core behavior change needs an automated test. Write a unit test for the behavior or extend one that covers it. A manual check cannot replace that test. The global “Build the app” instruction applies to app work. It does not prohibit tests for the compiler, runtime, language server or tooling.
 
@@ -161,7 +134,7 @@ Other fixtures are inputs only. Assert expected behavior directly in tests. Do n
 
 `expect` is allowed with a reason that names an invariant the test itself established (a fixture it built, an env the harness sets). Production code is not a test fixture.
 
-An API needs a production caller, which can come in a later PR in the same stack. A helper used only by tests across the whole stack lives in the tests crate or under `#[cfg(test)]`.
+A helper used only by tests across the whole stack lives in the tests crate or under `#[cfg(test)]`.
 
 Do not test another crate. pico, intern, serde, std. Re-invoke counts, intern identity, and `ptr::eq` of interned values are pico or intern. Assert `Eq` of the values those memos return.
 
@@ -183,13 +156,9 @@ Absence has no edge of its own. Inject a later event that will fire, wait for th
 
 ## Shared state and interior mutability
 
-`Arc`, `Rc`, `Mutex`, `RwLock`, `Cell`, `RefCell`, `OnceCell`/`OnceLock`, `lazy_static`, `thread_local!`, and atomics are almost always the wrong reach. `handle` is a pure function of `IsographState` and event on one thread; the state lives in one place, and a caller that wants a value already holds it. A primitive that shares or mutates through a lock is papering over a design that put the value in the wrong place. Question whether it is needed, default to the version that does not need it, and raise it with the user every time before it goes into a planning doc or into code. Name the primitive, what it is sharing, and why the non-shared version does not work.
+Keep `handle` pure. Program-owned counters, IDs and other state belong on `IsographState` or in the owning task. Disk and editor changes arrive as events. Use a channel to send events to the thread that owns the state.
 
-The preferred way to move data between threads is a channel whose sender is freely `Send` and cloneable while the receiver stays pinned to one thread. Sending an event to the worker that owns `IsographState` beats reaching into that state across a lock. If a design reaches for `Arc<Mutex<_>>`, the first question is what channel would carry that data instead.
-
-Ambient state the program itself owns belongs on `IsographState` or a local on the task that owns it, not in a `static` or a `thread_local!`. A process-wide counter, a next-id source, anything `handle` reads or advances: make it a field and thread it to where it is used, so the value it hands out is a function of state. A `static NEXT: AtomicU64` is the shape to avoid: it is ambient, it makes the `handle` that reads it impure, and it is usually `Sync` only to satisfy `static` rather than because two threads touch it.
-
-This is distinct from state the outside world owns. Disk files and editor buffers arrive as events (`DiskChanged`, `EditorChanged`); they are external truth mirrored into the database, not ambient state the program invented. The test is who mints the value. If the program mints it, it is a field on state. If the OS or the editor owns it, it arrives as an event.
+Before adding `Arc`, `Rc`, `Mutex`, `RwLock`, `Cell`, `RefCell`, `OnceCell`, `OnceLock`, `lazy_static`, `thread_local!` or atomics to a plan or production code, ask the owner. Identify the primitive, the data it shares and why single ownership cannot work. Keep program-owned state out of statics and thread locals.
 
 ## Booleans
 
@@ -207,17 +176,13 @@ The parser never panics on any input. Malformed input is a representable state. 
 
 ## Validate on demand
 
-A check runs when a reader asks the question that the check answers, and not before. The parser answers one question: what is the structure of this text. The parser does not decide which directive names exist, which arguments a directive takes, whether a name refers to something that is declared, or whether a construct is supported. A later function answers each of those questions when something asks: a memo, or a plain function that a memo calls. The error first appears there, as a validation error or as the `Err` that the reader receives.
-
-Invalid input does not break anything that does not depend on the invalid part. A literal with an unknown directive still parses, and hover, semantic tokens, formatting and go-to-definition still work on it. Only a reader of the directive set receives the error.
-
-A function that rejects input which none of its callers asked it to judge validates too early. Move the check to the function that answers that question. `isograph_parser` records a directive list as written, and `directive_set` in `isograph_compiler` deserializes the list when validation or another reader asks for the set.
+The parser records structure. A reader validates only what its answer needs. For example, `directive_set` in `isograph_compiler` deserializes directives on demand. An unknown directive must leave parsing, hover, semantic tokens, formatting and go-to-definition available.
 
 ## Coding standards
 
-Make impossible states unrepresentable. Use the correct representation. Extra refactoring to get the right building blocks is required. Prefer the structurally correct solution to the easy one, even when the easy one is fast. Reuse the seams the code already has. Over-engineering is good when it constrains future agents that lack this context.
+Make impossible states unrepresentable. Reuse existing types where they enforce the right constraints. Refactor when necessary.
 
-We do not have anything we do not use. A token kind, field, variant, or recorded value exists only because something reads it. A production reader can come in a later PR in the same stack. In that case, the review identifies the later PR and what reads the item there. Tests alone do not count as a reader. A semantic token, span, or resolve leaf is a reader only if it carries information worth highlighting or hovering. An AST field is a reader only if resolve or a later pass uses it.
+Every API and recorded value needs a production reader. For a reader in a later PR in the same stack, identify the PR and the use during review. A semantic token, span or resolve leaf must convey useful information in the editor.
 
 A token that carries no semantic information is not recorded and is not a resolve leaf. Consume it if the parse needs the presence, and leave it off the child's span. A position on it resolves to the parent. `!` after a type decides Null vs not and is this case.
 
@@ -327,11 +292,8 @@ These rules cover hand-written TypeScript: the runtime, the Babel plugin, and th
 - A parameter that the function mutates has a name that starts with `mutable`: `mutableValues`, `mutableCleanups`.
 - Target ES2022 or later. ES2022 compiles private fields and class fields natively. An older target turns each private field into a `WeakMap` lookup.
 
-## Invariants - do not work around these
+## Framework invariants
 
-- The framework is dumb. The runtime and the code the compiler generates know nothing about the values fields return: a user's types (a `PromiseWrapper`, a cell, plain data) pass through untouched.
-- The framework does not know how an entity or a selectable came to exist. An iso literal declares one, a lower layer or a compiler plugin provides one, and nothing in the compiler core or the runtime branches on which. The model has no network protocol: no request, no merged selection, no query text, and no rule that something can or cannot be fetched. Fetching is an implementation detail of certain fields: the function of such a field sends the request inside its own step, and the plan and the runtime have nothing specific to a query. The code has no `NetworkProtocol` trait, and iso literals and the built-in entities of the iso types are the only definitions. Do not add fetching, query generation or a check of where a definition comes from to the core. See "Layers" and "Where entities and selectables come from" in `docs-website/docs/design-docs/mental-model.md`.
-- Never throw information away. A remainder after matching some variants is a narrower type that does not include those variants, not the original type.
-- No tree-sitter. Parsers are tokenize and grammar consume in our crates (the iso parser also match-brackets and chunks). A highlighting or schema-parse need is that pipeline, not a grammar.js.
+- The runtime and generated code pass user values through unchanged, including promise wrappers, cells and plain data.
+- Keep the compiler core and runtime independent of where entities and selectables originate. Fields perform their own fetching. Keep network protocols, query generation, merged network selections and fetchability checks out of the core. See “Layers” in `docs-website/docs/design-docs/mental-model.md`.
 - No manual `ResolvePosition` impls. If one seems needed, that is a missing feature in `resolve_position`; add it as a prefactor first.
-- `run_event_loop` is recv, `handle`, send those effects. It does not match on the event or the effect. New behavior is an event `handle` interprets, a field on state `handle` writes, or an effect `perform` runs.
