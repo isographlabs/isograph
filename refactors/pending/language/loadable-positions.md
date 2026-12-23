@@ -996,7 +996,7 @@ In the resolved form, `match foo { ... }` stays the field `foo` with a nested `M
 
 `SelectionItem::Loadable` parses in each place, and every function over one item has its arm for it since loadable.md. Two things change:
 
-- `variable_in_scope`, `type_parameter_for_path` and `item_context` walk outward through `SelectionItemParent::Variant`, `MatchOperand` and `MatchArm`.
+- `field_of_item`, `type_parameter_for_path` and `item_context` walk outward through `SelectionItemParent::Variant`, `MatchOperand` and `MatchArm`.
 - A selection can stand directly in an arm, where it has no alias. `SelectionAddress` therefore loses its field `alias`, and `parents` becomes `steps: Vec<SelectionStep>`, which ends at the selection itself. An alias or an arm takes one step, and `as`, `match` and `loadable` lead to the selection inside them without one. `parsed_selection` in `plan_error.rs` follows the same steps.
 
 ## Change 4: a `loadable` in a field declares type parameters

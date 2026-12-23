@@ -28,7 +28,7 @@ The steps, in the order in which we build them:
 5. A set can be loaded: `details: loadable { foo bar }`.
 6. Hover on `loadable` shows the type of the function.
 
-The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and the code names below are those that they leave. Step 4 also needs step 1 of [loadable-selection-sets.md](loadable-selection-sets.md), and step 5 needs its step 2.
+The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and the code names below are those that they leave. Steps 1, 2 and 3 land before [loadable-selection-sets.md](loadable-selection-sets.md). Step 4 follows its step 1, and step 5 follows its step 2.
 
 ## Step 1: the compiler accepts `loadable` and skips it
 
@@ -63,7 +63,24 @@ This step has two PRs: a refactor that gives the checks of a top-level `loadable
 
 ### Parser
 
-A selection set gets the node that a top-level literal has, with a second kind of parent:
+A top-level `loadable` and a `loadable` in a selection set are parsed by the same function, `parse_loadable`, into the same node, `LoadableDeclaration`. It reads everything after the keyword: the parameters and the selection. `parse_selection_item` gets one new branch:
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after, in fn parse_selection_item, below the branch for a set
+    if let Some(keyword) = consume_loadable_keyword(cursor) {
+        return SelectionItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok();
+    }
+```
+
+Only the test for the keyword differs. At the top level the first word is always a keyword. In a selection set it can be a field with the name `loadable`, so `consume_loadable_keyword` peeks at what follows, by the rule above:
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after
+/// Consumes nothing when the next word is the name of a field.
+fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>>
+```
+
+The node gets a second kind of parent:
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, after, in enum SelectionItem
@@ -90,15 +107,7 @@ pub type LoadableDeclarationPath<'a> =
     PositionResolutionPath<&'a LoadableDeclaration, LoadableDeclarationParent<'a>>;
 ```
 
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-/// Consumes nothing when the next word is the name of a field.
-fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>>
-```
-
-`parse_selection_item` calls it after it has looked for a set, and passes the keyword to `parse_loadable`. `Chunk` gets the accessor `contents()` for the parentheses. `default_name` and `directive_set` of the new variant are those of the selected field, and `None` when the field did not parse.
-
-If loadable-selection-sets.md has landed, `parse_loadable` already reads the forms of steps 4 and 5, and the compiler leaves them out of `data` until those steps. After its step 2, the two parser types and the alias error of step 5 are needed here.
+`Chunk` gets the accessor `contents()` for the parentheses. `default_name` and `directive_set` of the new variant are those of the selected field, and `None` when the field did not parse.
 
 ### Compiler
 
@@ -197,7 +206,7 @@ fn reader_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: &IsoType,
+    parent: ParentType<'_>,
     loadable: &LoadableDeclaration,
 ) -> DiagnosticResult<ReaderLoadable<VariableName>>
 ```
@@ -397,7 +406,7 @@ field Root.Page {
 
 The parameters can be used inside the braces. `loadable match foo(id) { ... }` works too, because a `match` is stored as the body of its field.
 
-`parse_loadable` already reads the braces, and a `ReaderSelection` holds a selection set. Two walks now go into it: the one that collects `captured`, and `push_field_selections`. A `loadable` inside the braces adds what it captures, except the parameters of the outer `loadable`.
+`parse_loadable` reads the braces since step 1 of loadable-selection-sets.md, in both places, and a `ReaderSelection` holds a selection set. Two walks now go into it: the one that collects `captured`, and `push_field_selections`. A `loadable` inside the braces adds what it captures, except the parameters of the outer `loadable`.
 
 The tests are a parameter that is used only inside the braces, a captured variable there, a `loadable` inside the braces, and the generated type.
 
