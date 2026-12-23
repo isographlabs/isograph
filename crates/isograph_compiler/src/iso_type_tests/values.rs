@@ -217,6 +217,8 @@ fn a_value_whose_declared_type_is_broken_still_reports_an_undeclared_variable() 
         ("struct Broken(Missing)", "Broken(missing)"),
         ("enum Broken { Bad(Missing) }", "Broken.Bad(missing)"),
         ("struct Broken { a: Missing }", "Broken { a: missing }"),
+        ("struct Broken", "Broken(missing)"),
+        ("enum Broken { Bad of(Number) }", "Broken.Bad(missing)"),
     ] {
         let errors = selection_errors(
             &format!("iso(`{declaration}`) iso(`field String.use(value: Broken)`)"),
@@ -227,6 +229,21 @@ fn a_value_whose_declared_type_is_broken_still_reports_an_undeclared_variable() 
                 if name == "missing"),
             "{errors:?}"
         );
+    }
+}
+
+#[test]
+fn a_value_in_a_constructor_that_does_not_fit_reports_an_undeclared_variable() {
+    for (declaration, value) in [
+        ("enum E { Off }", "E.Off(missing)"),
+        ("struct E(Number)", "E { a: missing }"),
+    ] {
+        let errors = selection_errors(
+            &format!("iso(`{declaration}`) iso(`field String.use(value: E)`)"),
+            &format!("use({value})"),
+        );
+        let mistakes = errors.iter().map(|(text, _)| text).collect::<Vec<_>>();
+        assert_eq!(mistakes, [value, "missing"], "{declaration}");
     }
 }
 

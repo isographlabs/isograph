@@ -237,9 +237,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         NonConstantValue::Entity(entity) => {
             let name = entity.entity.item.name.item.0;
             let visit_children = |report: &mut TReport| {
-                if expected.is_none()
-                    && let Ok(payload) = entity.payload.as_ref()
-                {
+                if let Ok(payload) = entity.payload.as_ref() {
                     match payload.item.reference() {
                         ConstructorPayload::Wrapped(wrapped) => visit_wrapped(wrapped, report),
                         ConstructorPayload::Record(record) => {
@@ -332,9 +330,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         }
         NonConstantValue::Variant(variant) => {
             let visit_children = |report: &mut TReport| {
-                if expected.is_none()
-                    && let Some(wrapped) = variant.payload.as_ref()
-                {
+                if let Some(wrapped) = variant.payload.as_ref() {
                     visit_wrapped(wrapped.item.reference(), report);
                 }
             };
