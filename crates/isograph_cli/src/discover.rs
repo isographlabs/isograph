@@ -679,6 +679,27 @@ mod tests {
     }
 
     #[test]
+    fn a_js_config_with_a_running_timer_exits_after_the_export() {
+        if !super::on_path("node") {
+            return;
+        }
+        let dir = temp();
+        let path = dir.path().join("isograph.config.js");
+        write_file(
+            path.reference(),
+            "module.exports = {}; setTimeout(() => process.exit(3), 10_000);",
+        );
+        let node = super::Executor {
+            program: "node".to_owned(),
+            prefix: Vec::new(),
+            eval: super::EvalKind::DashE,
+        };
+        let json = super::run_js(node.reference(), path.reference())
+            .expect("Node exits before the timer fires");
+        assert_eq!(json, "{}");
+    }
+
+    #[test]
     fn config_json_stringifies_a_cjs_export() {
         let dir = temp();
         let path = dir.path().join("isograph.config.js");

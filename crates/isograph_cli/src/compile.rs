@@ -14,7 +14,8 @@ use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
 use crate::effect::{
-    ArtifactChanges, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects,
+    ArtifactChanges, IsographEffect, PublishDiagnosticsEffect, ReplaceArtifactsEffect,
+    WriteArtifactsEffect, no_effects,
 };
 use crate::excerpt::Excerpt;
 use crate::state::{ArtifactFiles, IsographState};
@@ -176,14 +177,20 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     else {
         return no_effects();
     };
-    state
-        .artifact_files
-        .replace(files.as_slice())
-        .map(|changes| {
-            IsographEffect::WriteArtifacts(WriteArtifactsEffect { folder, changes }.boxed())
-        })
-        .into_iter()
-        .collect()
+    match state.artifact_files.as_mut() {
+        Some(artifact_files) => artifact_files
+            .replace(files.as_slice())
+            .map(|changes| {
+                IsographEffect::WriteArtifacts(WriteArtifactsEffect { folder, changes }.boxed())
+            })
+            .into_iter()
+            .collect(),
+        None => {
+            let files = files.into_iter().cloned().collect::<Vec<_>>();
+            state.artifact_files = ArtifactFiles(files.iter().cloned().collect()).wrap_some();
+            IsographEffect::ReplaceArtifacts(ReplaceArtifactsEffect { folder, files }).wrap_vec()
+        }
+    }
 }
 
 impl ArtifactFiles {
@@ -672,7 +679,7 @@ mod tests {
 
 #[cfg(test)]
 mod generation_tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
 
     use isograph_compiler::{ArtifactPath, CompilationProfile};
@@ -703,11 +710,13 @@ mod generation_tests {
     }
 
     fn state() -> IsographState<TestProfile> {
-        IsographState::for_test(
+        let mut state = IsographState::for_test(
             Path::new("/tmp/proj"),
             &["src/**"],
             Path::new("src").wrap_some(),
-        )
+        );
+        state.artifact_files = ArtifactFiles::default().wrap_some();
+        state
     }
 
     fn disk_changed<TProfile: CompilationProfile>(
@@ -865,7 +874,29 @@ mod generation_tests {
     }
 
     #[test]
-    fn the_first_fire_diffs_against_the_files_read_from_the_folder() {
+    fn a_failed_write_makes_the_next_fire_replace_the_whole_folder() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        changes(&mut state);
+        handle(&mut state, InternalEvent::ArtifactsNotWritten.to());
+        let [IsographEffect::ReplaceArtifacts(replace)] =
+            <[IsographEffect; 1]>::try_from(fire(&mut state)).expect("the fire returns one effect")
+        else {
+            panic!("the fire returns ReplaceArtifacts");
+        };
+        assert_eq!(replace.folder, folder());
+        assert_eq!(
+            replace
+                .files
+                .iter()
+                .map(|(path, _)| path.as_str())
+                .collect::<BTreeSet<_>>(),
+            BTreeSet::from(ARTIFACT_FILES)
+        );
+    }
+
+    #[test]
+    fn a_fire_writes_only_what_differs_from_the_last_write() {
         let mut generated = state();
         present(&mut generated, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         let iso = changes(&mut generated)
@@ -876,19 +907,15 @@ mod generation_tests {
 
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let effects = handle(
-            &mut state,
-            InternalEvent::ArtifactFilesRead(ArtifactFiles(BTreeMap::from([
-                iso,
-                (
-                    ArtifactPath::try_from("Old/x.ts".to_owned())
-                        .expect("the test path has no empty, `.` or `..` segment"),
-                    "stale".to_owned(),
-                ),
-            ])))
-            .to(),
-        );
-        assert!(effects.is_empty());
+        state.artifact_files = ArtifactFiles(BTreeMap::from([
+            iso,
+            (
+                ArtifactPath::try_from("Old/x.ts".to_owned())
+                    .expect("the test path has no empty, `.` or `..` segment"),
+                "stale".to_owned(),
+            ),
+        ]))
+        .wrap_some();
         let changes = changes(&mut state);
         assert!(!written_paths(changes.reference()).contains(&"iso.ts"));
         assert_eq!(deleted_paths(changes.reference()), ["Old/x.ts"]);

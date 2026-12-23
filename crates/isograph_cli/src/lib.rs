@@ -162,14 +162,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         };
         let port_path = discover::port_file(instance.lock_file());
         let _ = std::fs::remove_file(port_path.reference());
-        let config = match discover::load_config(path.reference()) {
-            Ok(config) => config,
-            Err(e) => {
-                tracing::error!(error = %e, "could not load the config");
-                return;
-            }
-        };
-        crate::daemon::run::<TProfile>(path, port_path, args.filesystem, config);
+        crate::daemon::run::<TProfile>(path, port_path, args.filesystem);
     }
 
     #[cfg(windows)]

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -13,11 +13,13 @@ use notify_debouncer_full::{
     DebounceEventResult, DebouncedEvent, Debouncer, RecommendedCache, new_debouncer,
 };
 use prelude::Postfix;
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tracing::{debug, info, warn};
 
 use crate::Filesystem;
+use crate::discover::LoadError;
 use crate::event::{DiskScanEvent, IsographEvent};
+use crate::state::{ProjectConfig, ProjectConfigError};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
@@ -52,83 +54,202 @@ pub struct Watcher {
     _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
 }
 
-/// A running watcher and the files that matched when it started.
-pub struct StartedWatcher {
-    pub watcher: Watcher,
-    pub boot: BTreeMap<PathBuf, SourceFileEvent>,
-}
-
 pub fn start_if_watching(
     filesystem: Filesystem,
-    watch_tx: UnboundedSender<BTreeMap<PathBuf, SourceFileEvent>>,
-    config_path: &Path,
-    globs: ProjectGlobs,
-) -> Result<Option<StartedWatcher>, WatchError> {
+    watch_tx: UnboundedSender<Vec<DebouncedEvent>>,
+    config_directory: &Path,
+) -> Result<Option<Watcher>, WatchError> {
     match filesystem {
         Filesystem::Injected => None.wrap_ok(),
-        Filesystem::Watch => start(watch_tx, config_path, globs).map(Some),
+        Filesystem::Watch => start(watch_tx, config_directory).map(Some),
     }
 }
 
 fn start(
-    watch_tx: UnboundedSender<BTreeMap<PathBuf, SourceFileEvent>>,
-    config_path: &Path,
-    globs: ProjectGlobs,
-) -> Result<StartedWatcher, WatchError> {
-    let config_directory = config_path
-        .parent()
-        .expect("a config file path has a parent directory")
-        .to_owned();
-    let tx = watch_tx.clone();
-    let globs_for_events = globs.clone();
-    let config_path_for_events = config_path.to_owned();
+    watch_tx: UnboundedSender<Vec<DebouncedEvent>>,
+    config_directory: &Path,
+) -> Result<Watcher, WatchError> {
     let mut debouncer =
         new_debouncer(
             DEBOUNCE,
             None,
             move |result: DebounceEventResult| match result {
                 Ok(events) => {
-                    if let Some(source_file_events) = categorize_and_filter_events(
-                        events.as_slice(),
-                        globs_for_events.reference(),
-                        config_path_for_events.reference(),
-                    ) {
-                        let _ = tx.send(source_file_events);
-                    }
+                    let _ = watch_tx.send(events);
                 }
                 Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
             },
         )
         .map_err(WatchError::Notify)?;
     debouncer
-        .watch(config_directory.reference(), RecursiveMode::Recursive)
+        .watch(config_directory, RecursiveMode::Recursive)
         .map_err(|source| {
             WatchError::Watch(WatchRoot {
-                path: config_directory.clone(),
+                path: config_directory.to_owned(),
                 source,
             })
         })?;
-    let mut boot = BTreeMap::new();
-    visit_source_paths(
-        config_path,
-        config_directory.reference(),
-        globs.reference(),
-        Symlinks::Follow,
-        |entry| match entry {
-            Ok(path) => {
-                boot.insert(path, SourceFileEvent::ReadFile);
-            }
-            Err(error) => warn!(%error, "walk"),
-        },
-    );
-    info!(n = boot.len(), "scan finished");
-    StartedWatcher {
-        watcher: Watcher {
-            _debouncer: debouncer,
-        },
-        boot,
+    Watcher {
+        _debouncer: debouncer,
     }
     .wrap_ok()
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LoadProjectError {
+    #[error("{0}")]
+    Load(#[from] LoadError),
+    #[error("{0}")]
+    Config(#[from] ProjectConfigError),
+    #[error("could not finish loading the config: {0}")]
+    Join(#[from] tokio::task::JoinError),
+}
+
+/// A JavaScript config runs in a child process. The daemon answers editors
+/// while it waits for that process.
+pub(crate) async fn load_project(config_path: &Path) -> Result<ProjectConfig, LoadProjectError> {
+    let config_path = config_path.to_owned();
+    let config =
+        tokio::task::spawn_blocking(move || crate::discover::load_config(config_path.reference()))
+            .await??;
+    ProjectConfig::new(config)?.wrap_ok()
+}
+
+/// The batches of file events, in the order they arrive.
+pub(crate) struct DiskQueue {
+    watch_rx: UnboundedReceiver<Vec<DebouncedEvent>>,
+    /// The batches that arrived while the config was loading.
+    waiting: VecDeque<Vec<DebouncedEvent>>,
+}
+
+impl DiskQueue {
+    pub(crate) fn new(watch_rx: UnboundedReceiver<Vec<DebouncedEvent>>) -> Self {
+        DiskQueue {
+            watch_rx,
+            waiting: VecDeque::new(),
+        }
+    }
+
+    pub(crate) async fn next(&mut self) -> Option<Vec<DebouncedEvent>> {
+        match self.waiting.pop_front() {
+            Some(events) => events.wrap_some(),
+            None => self.watch_rx.recv().await,
+        }
+    }
+
+    /// Loads the config again when it is edited during the load. A JavaScript
+    /// config can run forever, so this does not wait for the earlier load.
+    async fn load_latest_project(
+        &mut self,
+        config_path: &Path,
+    ) -> Result<ProjectConfig, LoadProjectError> {
+        loop {
+            tokio::select! {
+                project = load_project(config_path) => return project,
+                () = self.config_edited(config_path) => {
+                    info!("the config changed while it was loading; loading it again");
+                }
+            }
+        }
+    }
+
+    /// Returns `None` when the config's settings are still those of `current`,
+    /// and when the config is not valid.
+    pub(crate) async fn load_changed_project(
+        &mut self,
+        config_path: &Path,
+        current: &ProjectConfig,
+    ) -> Option<ProjectConfig> {
+        let project = self
+            .load_latest_project(config_path)
+            .await
+            .map_err(|error| warn!(%error, "keeping the last valid config"))
+            .ok()?;
+        if project.compiler == current.compiler {
+            None
+        } else {
+            project.wrap_some()
+        }
+    }
+
+    async fn config_edited(&mut self, config_path: &Path) {
+        while let Some(events) = self.watch_rx.recv().await {
+            let edit = config_edit(events.as_slice(), config_path).map(drop);
+            self.waiting.push_back(events);
+            if edit.is_some() {
+                return;
+            }
+        }
+        std::future::pending::<()>().await;
+    }
+}
+
+fn config_edit<'a>(events: &'a [DebouncedEvent], config_path: &Path) -> Option<&'a DebouncedEvent> {
+    events.iter().find(|event| {
+        // Loading the config can itself cause an access event.
+        event.need_rescan()
+            || (!matches!(event.kind, EventKind::Access(_))
+                && event.paths.iter().any(|path| path == config_path))
+    })
+}
+
+/// Returns `None` when `events` do not touch the config, when the config's
+/// settings are still those of `current`, and when the config is not valid.
+pub(crate) async fn changed_project(
+    events: &[DebouncedEvent],
+    queue: &mut DiskQueue,
+    config_path: &Path,
+    current: &ProjectConfig,
+) -> Option<ProjectConfig> {
+    config_edit(events, config_path)?;
+    queue.load_changed_project(config_path, current).await
+}
+
+/// Reads every source file in the project.
+pub(crate) fn scan_project<TProfile: CompilationProfile>(
+    config_directory: &Path,
+    config_path: &Path,
+    globs: &ProjectGlobs,
+    mut on_unreadable: impl FnMut(UnreadableFileError),
+) -> DiskScanEvent {
+    let mut scan = DiskScanEvent {
+        complete_subtrees: BTreeSet::from([config_directory.to_owned()]),
+        files: Vec::new(),
+    };
+    visit_source_paths(
+        config_path,
+        config_directory,
+        globs,
+        Symlinks::Follow,
+        |entry| {
+            let file = entry.and_then(|path| {
+                read_source_file::<TProfile>(config_directory, globs, path.reference())
+            });
+            match file {
+                Ok(Some((path, text))) => {
+                    debug!(path = %path.display(), bytes = text.len(), "disk present");
+                    scan.files.push((path, text.wrap_some()));
+                }
+                Ok(None) | Err(ReadFileError::NotFound(_)) => {}
+                Err(ReadFileError::Unreadable(error)) => {
+                    scan_unreadable(&mut scan, config_directory, error.reference());
+                    on_unreadable(error);
+                }
+            }
+        },
+    );
+    info!(n = scan.files.len(), "scan finished");
+    scan
+}
+
+/// An unreadable file counts as present. An unreadable directory leaves the
+/// files under `root` unknown.
+fn scan_unreadable(scan: &mut DiskScanEvent, root: &Path, error: &UnreadableFileError) {
+    if error.path.is_file() {
+        scan.files.push((error.path.clone(), None));
+    } else {
+        scan.complete_subtrees.remove(root);
+    }
 }
 
 pub fn apply<TProfile: CompilationProfile>(
@@ -162,7 +283,7 @@ pub fn apply<TProfile: CompilationProfile>(
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct ProjectGlobs {
     source_files: Globs,
     /// This is `<output_directory>/__isograph`, or `__isograph` when the config
@@ -221,18 +342,18 @@ impl ProjectGlobs {
 
 /// A list of include globs and `!` exclude globs, in which the last pattern
 /// that matches a path decides.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct Globs {
     patterns: Vec<GlobPattern>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct GlobPattern {
     exclude: ExcludeGlob,
     matcher: globset::GlobMatcher,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum ExcludeGlob {
     Include,
     Exclude,
@@ -272,7 +393,7 @@ impl Globs {
     }
 }
 
-fn categorize_and_filter_events(
+pub(crate) fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &Path,
@@ -415,11 +536,7 @@ fn rescan<TProfile: CompilationProfile>(
                 }
             }
             Err(ReadFileError::Unreadable(error)) => {
-                if error.path.is_file() {
-                    scan.files.push((error.path.clone(), None));
-                } else {
-                    scan.complete_subtrees.remove(path);
-                }
+                scan_unreadable(scan, path, error.reference());
                 warn_unreadable(error);
             }
         }
@@ -467,7 +584,7 @@ fn read_file_error(path: &Path, error: std::io::Error) -> ReadFileError {
     }
 }
 
-fn warn_unreadable(error: UnreadableFileError) {
+pub(crate) fn warn_unreadable(error: UnreadableFileError) {
     warn!(
         error = %error.error,
         path = %error.path.display(),
@@ -526,9 +643,13 @@ mod tests {
     use thiserror::Error;
     use tokio::sync::mpsc::unbounded_channel;
 
-    use super::{Globs, ProjectGlobs, SourceFileEvent, apply, categorize_and_filter_events, start};
+    use super::{
+        DiskQueue, Globs, ProjectGlobs, SourceFileEvent, apply, categorize_and_filter_events,
+        changed_project, scan_project, start,
+    };
     use crate::event::IsographEvent;
-    use crate::state::{IsographState, handle};
+    use crate::state::{IsographState, ProjectConfig, handle};
+    use pico::Database;
 
     #[derive(Clone, Debug, PartialEq, Eq, Error)]
     #[error("in host")]
@@ -650,6 +771,11 @@ mod tests {
             std::fs::write(path.reference(), contents).expect("a test can write a file");
         }
 
+        fn config_event(&self) -> Vec<DebouncedEvent> {
+            let event = Event::new(EventKind::Any).add_path(self.config_path.clone());
+            DebouncedEvent::new(event, Instant::now()).wrap_vec()
+        }
+
         fn rename(&mut self, from: PathBuf, to: PathBuf) {
             std::fs::rename(from.reference(), to.reference())
                 .expect("the source exists and both paths are in the temporary directory");
@@ -673,6 +799,28 @@ mod tests {
             if let Some(event) = self.posted(events) {
                 handle(&mut self.state, event);
             }
+        }
+
+        fn project(&self) -> ProjectConfig {
+            ProjectConfig {
+                globs: self.globs.clone(),
+                compiler: self
+                    .state
+                    .db
+                    .get_singleton::<isograph_compiler::CompilerConfig>()
+                    .expect("the state has a config")
+                    .clone(),
+            }
+        }
+
+        fn boot(&mut self) {
+            let scan = scan_project::<InHostProfile>(
+                self.config_directory.reference(),
+                self.config_path.reference(),
+                self.globs.reference(),
+                super::warn_unreadable,
+            );
+            handle(&mut self.state, scan.to());
         }
 
         fn posted(&mut self, events: BTreeMap<PathBuf, SourceFileEvent>) -> Option<IsographEvent> {
@@ -942,13 +1090,11 @@ mod tests {
     }
 
     #[test]
-    fn empty_source_files_boot_posts_nothing() {
-        let h = Harness::new(&[]);
+    fn empty_source_files_boot_reads_nothing() {
+        let mut h = Harness::new(&[]);
         h.write("src/a.in", "a");
-        let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        assert!(started.boot.is_empty());
+        h.boot();
+        assert!(h.state.db.get_disk_file_map().untracked().0.is_empty());
     }
 
     #[test]
@@ -996,10 +1142,7 @@ mod tests {
         let mut h = Harness::with_output(&["**/*.in"], Path::new("src").wrap_some());
         h.write("src/__isograph/a.in", "skip");
         h.write("src/b.in", "keep");
-        let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        h.ingest(started.boot);
+        h.boot();
         assert!(contents(h.state.reference(), "src/__isograph/a.in").is_none());
         assert_eq!(
             contents(h.state.reference(), "src/b.in").as_deref(),
@@ -1142,36 +1285,10 @@ mod tests {
     fn boot_interns_a_file_written_before_start() {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
-        let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        h.ingest(started.boot);
+        h.boot();
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
-        );
-    }
-
-    #[test]
-    fn boot_is_not_sent_on_the_watch_channel() {
-        let h = Harness::new(&["src/**/*.in"]);
-        h.write("src/a.in", "a");
-        let (watch_tx, mut watch_rx) = unbounded_channel();
-        let started = start(watch_tx.clone(), h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        assert_eq!(started.boot.len(), 1);
-        assert!(matches!(
-            started.boot.get(h.abs("src/a.in").reference()),
-            Some(SourceFileEvent::ReadFile)
-        ));
-        // The watcher never sends an empty batch.
-        watch_tx
-            .send(BTreeMap::new())
-            .expect("the test holds the receiver");
-        let first = watch_rx.blocking_recv().expect("the test holds a sender");
-        assert!(
-            first.is_empty(),
-            "start sent {first:?} on the watch channel"
         );
     }
 
@@ -1180,16 +1297,116 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
         let (watch_tx, mut watch_rx) = unbounded_channel();
-        let _started = start(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
+        let _watcher = start(watch_tx, h.config_directory.reference()).expect("the watcher starts");
         h.write("src/a.in", "a");
-        let events = watch_rx
-            .blocking_recv()
-            .expect("the watcher holds the sender while it runs");
-        h.ingest(events);
-        assert_eq!(
-            contents(h.state.reference(), "src/a.in").as_deref(),
-            "a".wrap_some()
+        while contents(h.state.reference(), "src/a.in").is_none() {
+            let events = watch_rx
+                .blocking_recv()
+                .expect("the watcher holds the sender while it runs");
+            let changes = categorize_and_filter_events(
+                events.as_slice(),
+                h.globs.reference(),
+                h.config_path.reference(),
+            );
+            h.ingest(changes.unwrap_or_default());
+        }
+    }
+
+    #[tokio::test]
+    async fn the_watcher_reports_a_config_edit_made_before_the_config_is_read() {
+        let h = Harness::new(&[]);
+        let (watch_tx, watch_rx) = unbounded_channel();
+        let _watcher = start(watch_tx, h.config_directory.reference()).expect("the watcher starts");
+        h.write("isograph.config.json", r#"{"source_files":["src/**"]}"#);
+        let stale = h.project();
+        let mut queue = DiskQueue::new(watch_rx);
+        let changed = loop {
+            let events = queue
+                .next()
+                .await
+                .expect("the watcher holds the sender while it runs");
+            let changed = changed_project(
+                events.as_slice(),
+                &mut queue,
+                h.config_path.reference(),
+                stale.reference(),
+            )
+            .await;
+            if let Some(changed) = changed {
+                break changed;
+            }
+        };
+        assert_eq!(changed.compiler.source_files, ["src/**"]);
+    }
+
+    async fn after_config_edit(h: &Harness, text: &str) -> Option<ProjectConfig> {
+        h.write("isograph.config.json", text);
+        changed_project(
+            h.config_event().as_slice(),
+            &mut DiskQueue::new(unbounded_channel().1),
+            h.config_path.reference(),
+            h.project().reference(),
+        )
+        .await
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_config_edit_replaces_a_load_that_does_not_finish() {
+        let h = Harness::new(&[]);
+        std::fs::remove_file(h.config_path.reference()).expect("the harness wrote a config");
+        let status = std::process::Command::new("mkfifo")
+            .arg(h.config_path.reference())
+            .status()
+            .expect("unix has mkfifo");
+        assert!(status.success());
+        let (watch_tx, watch_rx) = unbounded_channel();
+        let mut queue = DiskQueue::new(watch_rx);
+        let events = h.config_event();
+        let current = h.project();
+        let changed = changed_project(
+            events.as_slice(),
+            &mut queue,
+            h.config_path.reference(),
+            current.reference(),
         );
+        let edit = async {
+            let pipe = h.config_path.clone();
+            // The open returns once the first load is reading the pipe.
+            let writer = tokio::task::spawn_blocking(move || {
+                std::fs::OpenOptions::new().write(true).open(pipe)
+            })
+            .await
+            .expect("the open does not panic")
+            .expect("the test owns the pipe");
+            std::fs::remove_file(h.config_path.reference()).expect("the test made the pipe");
+            h.write("isograph.config.json", r#"{"source_files":["src/**"]}"#);
+            watch_tx
+                .send(h.config_event())
+                .expect("the queue is receiving");
+            writer
+        };
+        let (changed, _writer) = tokio::join!(changed, edit);
+        let changed = changed.expect("the edit changes a setting");
+        assert_eq!(changed.compiler.source_files, ["src/**"]);
+        assert!(queue.next().await.is_some(), "the edit's batch still waits");
+    }
+
+    #[tokio::test]
+    async fn an_invalid_config_edit_keeps_the_last_valid_config() {
+        let h = Harness::new(&["src/**"]);
+        assert!(after_config_edit(h.reference(), "{").await.is_none());
+        assert!(
+            after_config_edit(h.reference(), r#"{"source_files":["["]}"#)
+                .await
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn an_edit_that_changes_no_setting_is_not_a_config_change() {
+        let h = Harness::new(&["src/**"]);
+        let config = r#"{ "$schema": "schema.json", "source_files": ["src/**"] }"#;
+        assert!(after_config_edit(h.reference(), config).await.is_none());
     }
 }

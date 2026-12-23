@@ -1,26 +1,23 @@
-use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use freddie_timer::TimerEffect;
 use isograph_compiler::CompilationProfile;
-use isograph_config::IsographProjectConfig;
+use notify_debouncer_full::DebouncedEvent;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
-use crate::event::IsographEvent;
-use crate::state::{IsographState, handle};
+use crate::event::{ConfigChangedEvent, InternalEvent, IsographEvent};
+use crate::state::{IsographState, ProjectConfig, handle};
 use crate::timer::TimerPayload;
-use crate::watch::{ProjectGlobs, SourceFileEvent};
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: PathBuf,
     port_path: PathBuf,
     filesystem: Filesystem,
-    config: IsographProjectConfig,
 ) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -32,23 +29,19 @@ pub fn run<TProfile: CompilationProfile>(
             return;
         }
     };
-    runtime.block_on(serve::<TProfile>(
-        config_path,
-        port_path,
-        filesystem,
-        config,
-    ));
+    runtime.block_on(serve::<TProfile>(config_path, port_path, filesystem));
+    // Quitting does not wait for a config that is still loading.
+    runtime.shutdown_background();
 }
 
 async fn serve<TProfile: CompilationProfile>(
     config_path: PathBuf,
     port_path: PathBuf,
     filesystem: Filesystem,
-    config: IsographProjectConfig,
 ) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
-    let (watch_tx, watch_rx) = unbounded_channel();
+    let (watch_tx, watch_rx) = unbounded_channel::<Vec<DebouncedEvent>>();
     let listener = match tokio::net::TcpListener::bind(std::net::SocketAddr::from((
         std::net::Ipv4Addr::LOCALHOST,
         0,
@@ -76,14 +69,21 @@ async fn serve<TProfile: CompilationProfile>(
         .parent()
         .expect("a config file path has a parent directory")
         .to_owned();
-    let state = match IsographState::<TProfile>::new(config_directory.reference(), config) {
+    let project = match crate::watch::load_project(config_path.reference()).await {
+        Ok(project) => project,
+        Err(e) => {
+            tracing::error!(error = %e, "could not load the config");
+            return;
+        }
+    };
+    let state = match IsographState::<TProfile>::new(config_directory.reference(), project.clone())
+    {
         Ok(state) => state,
         Err(error) => {
             tracing::error!(%error, "invalid config");
             return;
         }
     };
-    let globs = state.globs.clone();
 
     let port_file = crate::discover::PortFile {
         port: nonzero_port,
@@ -95,40 +95,29 @@ async fn serve<TProfile: CompilationProfile>(
     }
     tracing::info!(config = %config_path.display(), port, "isograph daemon up");
 
+    // Registering the watcher takes seconds in a directory with many files. A
+    // client that connects meanwhile waits for the first call to `accept`.
     let _hold_watch = watch_tx.clone();
-    let started = match crate::watch::start_if_watching(
-        filesystem,
-        watch_tx,
-        config_path.reference(),
-        globs.clone(),
-    ) {
-        Ok(started) => started,
-        Err(e) => {
-            tracing::error!(error = %e, "could not start the watcher");
-            let _ = std::fs::remove_file(port_path.reference());
-            return;
-        }
-    };
-    let (_watcher, boot) = match started {
-        Some(crate::watch::StartedWatcher { watcher, boot }) => (watcher.wrap_some(), boot),
-        None => (None, BTreeMap::new()),
-    };
+    let watcher =
+        match crate::watch::start_if_watching(filesystem, watch_tx, config_directory.reference()) {
+            Ok(watcher) => watcher,
+            Err(e) => {
+                tracing::error!(error = %e, "could not start the watcher");
+                let _ = std::fs::remove_file(port_path.reference());
+                return;
+            }
+        };
+
     // `accept_loop` is first polled inside `select!`, so the events of every
-    // session queue behind these events.
-    crate::watch::apply::<TProfile>(
-        event_tx.reference(),
-        config_directory.reference(),
-        config_path.reference(),
-        boot,
-        globs.reference(),
-    );
-    if let Some(folder) = state.artifact_folder() {
-        let _ = event_tx.send(
-            crate::event::InternalEvent::ArtifactFilesRead(
-                crate::write_artifacts::read_artifact_files(folder.reference()),
-            )
-            .to(),
+    // session queue behind this event.
+    if watcher.is_some() {
+        let scan = crate::watch::scan_project::<TProfile>(
+            config_directory.reference(),
+            config_path.reference(),
+            project.globs.reference(),
+            crate::watch::warn_unreadable,
         );
+        let _ = event_tx.send(scan.to());
     }
 
     // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows
@@ -168,11 +157,12 @@ async fn serve<TProfile: CompilationProfile>(
         () = run_effect_loop(effect_rx, event_tx.clone()) => {}
         () = crate::lsp_socket::accept_loop(listener, event_tx.clone()) => {}
         () = run_filesystem_watcher::<TProfile>(
+            filesystem,
             watch_rx,
             event_tx,
             config_directory,
             config_path,
-            globs,
+            project,
         ) => {}
     }
     // The session threads keep their connections open until the process
@@ -183,20 +173,61 @@ async fn serve<TProfile: CompilationProfile>(
 }
 
 async fn run_filesystem_watcher<TProfile: CompilationProfile>(
-    mut watch_rx: UnboundedReceiver<BTreeMap<PathBuf, SourceFileEvent>>,
+    filesystem: Filesystem,
+    watch_rx: UnboundedReceiver<Vec<DebouncedEvent>>,
     event_tx: UnboundedSender<IsographEvent>,
     config_directory: PathBuf,
     config_path: PathBuf,
-    globs: ProjectGlobs,
+    mut project: ProjectConfig,
 ) {
-    while let Some(events) = watch_rx.recv().await {
-        crate::watch::apply::<TProfile>(
-            event_tx.reference(),
+    let mut queue = crate::watch::DiskQueue::new(watch_rx);
+    let post_config_change = |changed: &ProjectConfig| {
+        let scan = crate::watch::scan_project::<TProfile>(
             config_directory.reference(),
             config_path.reference(),
-            events,
-            globs.reference(),
+            changed.globs.reference(),
+            crate::watch::warn_unreadable,
         );
+        let change = ConfigChangedEvent {
+            project: changed.clone(),
+            scan,
+        };
+        let _ = event_tx.send(change.boxed().to());
+    };
+    // The watcher does not report an edit made before it was registered.
+    if let Filesystem::Watch = filesystem
+        && let Some(changed) = queue
+            .load_changed_project(config_path.reference(), project.reference())
+            .await
+    {
+        post_config_change(changed.reference());
+        project = changed;
+    }
+    while let Some(events) = queue.next().await {
+        if let Some(changed) = crate::watch::changed_project(
+            events.as_slice(),
+            &mut queue,
+            config_path.reference(),
+            project.reference(),
+        )
+        .await
+        {
+            post_config_change(changed.reference());
+            project = changed;
+        }
+        if let Some(changes) = crate::watch::categorize_and_filter_events(
+            events.as_slice(),
+            project.globs.reference(),
+            config_path.reference(),
+        ) {
+            crate::watch::apply::<TProfile>(
+                event_tx.reference(),
+                config_directory.reference(),
+                config_path.reference(),
+                changes,
+                project.globs.reference(),
+            );
+        }
     }
 }
 
@@ -262,16 +293,16 @@ pub fn perform(
                 deletes = write.changes.deletes.len(),
                 "writing artifacts"
             );
-            let folder = write.folder.clone();
-            crate::write_artifacts::write_artifacts(*write).unwrap_or_else(|error| {
-                tracing::error!(%error, "could not write the artifacts");
-                let _ = event_tx.send(
-                    crate::event::InternalEvent::ArtifactFilesRead(
-                        crate::write_artifacts::read_artifact_files(folder.reference()),
-                    )
-                    .to(),
-                );
-            });
+            finish_write(crate::write_artifacts::write_artifacts(*write), event_tx);
+            ControlFlow::Continue(())
+        }
+        IsographEffect::ReplaceArtifacts(replace) => {
+            tracing::debug!(
+                folder = %replace.folder.0.display(),
+                files = replace.files.len(),
+                "replacing artifacts"
+            );
+            finish_write(crate::write_artifacts::replace_artifacts(replace), event_tx);
             ControlFlow::Continue(())
         }
         IsographEffect::Timer(timer) => {
@@ -279,6 +310,16 @@ pub fn perform(
             ControlFlow::Continue(())
         }
     }
+}
+
+fn finish_write(
+    result: Result<(), crate::write_artifacts::WriteArtifactsError>,
+    event_tx: &UnboundedSender<IsographEvent>,
+) {
+    result.unwrap_or_else(|error| {
+        tracing::error!(%error, "could not write the artifacts");
+        let _ = event_tx.send(InternalEvent::ArtifactsNotWritten.to());
+    });
 }
 
 /// Sends each notification in order. When the session has disconnected, the
@@ -317,6 +358,8 @@ fn schedule_timer(timer: TimerEffect<TimerPayload>, event_tx: &UnboundedSender<I
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::io::Write;
     use std::time::Duration;
 
     use super::{perform, run_effect_loop, run_event_loop};
@@ -349,35 +392,41 @@ mod tests {
     async fn an_invalid_source_glob_does_not_publish_the_daemon_port() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
         let port_path = project.path().join("isograph.port");
-        super::serve::<TestProfile>(
-            project.path().join("isograph.config.json"),
-            port_path.clone(),
-            crate::Filesystem::Injected,
-            isograph_config::IsographProjectConfig {
-                json_schema: None,
-                source_files: "[".to_owned().wrap_vec(),
-                output_directory: None,
-            },
-        )
-        .await;
+        let config_path = project.path().join("isograph.config.json");
+        std::fs::write(config_path.reference(), r#"{"source_files":["["]}"#)
+            .expect("a test can write a config");
+        super::serve::<TestProfile>(config_path, port_path.clone(), crate::Filesystem::Injected)
+            .await;
         assert!(!port_path.exists());
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_failed_watch_registration_removes_the_published_port() {
-        let project = tempfile::tempdir().expect("a test can create a temporary directory");
-        let port_path = project.path().join("isograph.port");
-        super::serve::<TestProfile>(
-            project.path().join("missing/isograph.config.json"),
-            port_path.clone(),
-            crate::Filesystem::Watch,
-            isograph_config::IsographProjectConfig {
-                json_schema: None,
-                source_files: Vec::new(),
-                output_directory: None,
-            },
-        )
-        .await;
+        let directory = tempfile::tempdir().expect("a test can create a temporary directory");
+        let project = directory.path().join("project");
+        std::fs::create_dir(project.reference()).expect("the test owns the directory");
+        let config_path = project.join("isograph.config.json");
+        let status = std::process::Command::new("mkfifo")
+            .arg(config_path.reference())
+            .status()
+            .expect("unix has mkfifo");
+        assert!(status.success());
+        // `serve` removes only a port file that it published.
+        let port_path = directory.path().join("isograph.port");
+        std::fs::write(port_path.reference(), "").expect("the test owns the directory");
+        let pipe = config_path.clone();
+        let delete_the_watched_directory = tokio::task::spawn_blocking(move || {
+            // The open returns once `serve` is reading the config.
+            let mut writer = std::fs::OpenOptions::new().write(true).open(pipe)?;
+            std::fs::remove_dir_all(project)?;
+            writer.write_all(br#"{"source_files":[]}"#)
+        });
+        super::serve::<TestProfile>(config_path, port_path.clone(), crate::Filesystem::Watch).await;
+        delete_the_watched_directory
+            .await
+            .expect("the task does not panic")
+            .expect("the test owns the project");
         assert!(!port_path.exists());
     }
 

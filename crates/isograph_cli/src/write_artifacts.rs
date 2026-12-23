@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
-use crate::effect::WriteArtifactsEffect;
+use crate::effect::{ReplaceArtifactsEffect, WriteArtifactsEffect};
 use crate::state::{ArtifactFiles, ArtifactFolder};
 
 /// A missing folder has no files. A file that is not UTF-8 is listed with its
@@ -83,6 +83,16 @@ pub(crate) enum WriteArtifactsError {
     Remove(PathError),
 }
 
+pub(crate) fn replace_artifacts(effect: ReplaceArtifactsEffect) -> Result<(), WriteArtifactsError> {
+    let ReplaceArtifactsEffect { folder, files } = effect;
+    let changes = read_artifact_files(folder.reference())
+        .replace(files.iter().collect::<Vec<_>>().as_slice());
+    match changes {
+        Some(changes) => write_artifacts(WriteArtifactsEffect { folder, changes }),
+        None => ().wrap_ok(),
+    }
+}
+
 /// Every path that this function writes or removes is `effect.folder` joined
 /// with the segments of an `ArtifactPath`.
 pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteArtifactsError> {
@@ -137,9 +147,10 @@ mod tests {
     use std::path::Path;
 
     use isograph_compiler::ArtifactPath;
+    use prelude::Postfix;
 
-    use super::{read_artifact_files, write_artifacts};
-    use crate::effect::{ArtifactChanges, WriteArtifactsEffect};
+    use super::{read_artifact_files, replace_artifacts, write_artifacts};
+    use crate::effect::{ArtifactChanges, ReplaceArtifactsEffect, WriteArtifactsEffect};
     use crate::state::{ArtifactFiles, ArtifactFolder};
 
     fn path(text: &str) -> ArtifactPath {
@@ -240,6 +251,23 @@ mod tests {
             std::fs::read_to_string(dir.path().join("src/beside.ts"))
                 .expect("the file beside the folder is still there"),
             "beside"
+        );
+    }
+
+    #[test]
+    fn replacing_the_artifacts_deletes_every_other_file() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(dir.path(), "src/__isograph/Old/stale.ts", "stale");
+        let files = (path("iso.ts"), "iso".to_owned()).wrap_vec();
+        replace_artifacts(ReplaceArtifactsEffect {
+            folder: folder.clone(),
+            files: files.clone(),
+        })
+        .expect("the test folder is writable");
+        assert_eq!(
+            read_artifact_files(&folder),
+            ArtifactFiles(files.into_iter().collect())
         );
     }
 

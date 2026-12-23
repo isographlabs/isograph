@@ -64,28 +64,27 @@ impl Daemon {
         daemon
     }
 
-    fn isograph(&self, args: &[&str]) -> Output {
+    fn command(&self, args: &[&str]) -> Command {
         let home = self.0.path().join("home");
         std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
-        Command::new(isograph_bin())
+        let mut command = Command::new(isograph_bin());
+        command
             .args(args)
             .current_dir(self.0.path())
             .env("HOME", home.reference())
             .env("XDG_STATE_HOME", home.join("state"))
-            .env("LOCALAPPDATA", home.join("appdata"))
+            .env("LOCALAPPDATA", home.join("appdata"));
+        command
+    }
+
+    fn isograph(&self, args: &[&str]) -> Output {
+        self.command(args)
             .output()
             .expect("the isograph binary runs")
     }
 
     fn spawn(&self, args: &[&str]) -> std::process::Child {
-        let home = self.0.path().join("home");
-        std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
-        Command::new(isograph_bin())
-            .args(args)
-            .current_dir(self.0.path())
-            .env("HOME", home.reference())
-            .env("XDG_STATE_HOME", home.join("state"))
-            .env("LOCALAPPDATA", home.join("appdata"))
+        self.command(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -1221,6 +1220,83 @@ fn send_prefix_increments_delta_line_and_keeps_keyword() {
     assert_eq!(after[0].delta_start, before[0].delta_start);
     assert_eq!(after[0].token_type, KEYWORD);
     assert_eq!(after[0].length, 8);
+}
+
+#[test]
+fn a_config_edit_applies_to_later_saves_without_a_restart() {
+    let daemon = Daemon::start_watch(r#"{"source_files":["model.iso"],"output_directory":"a"}"#);
+    let project = daemon.0.path();
+    let port = daemon_port(daemon.reference());
+    let written = |types: &str| poll(|| project.join(types).is_file().to_option());
+    std::fs::write(project.join("model.iso"), "struct UserId(String)")
+        .expect("the test owns the project");
+    written("a/__isograph/types.ts");
+    std::fs::write(
+        project.join("isograph.config.json"),
+        r#"{"source_files":["*.iso"],"output_directory":"b"}"#,
+    )
+    .expect("the test owns the project");
+    written("b/__isograph/types.ts");
+    std::fs::write(project.join("later.iso"), "struct LaterId(String)")
+        .expect("the test owns the project");
+    poll(|| {
+        std::fs::read_to_string(project.join("b/__isograph/types.ts"))
+            .ok()
+            .filter(|types| types.contains("LaterId"))
+    });
+    assert_eq!(daemon_port(daemon.reference()), port);
+}
+
+/// Stands in for `bun`, the first program that loads a JavaScript config. Once
+/// the daemon has published its port, it prints other settings, and only after
+/// the file `answered` exists.
+#[cfg(unix)]
+const LOAD_EDITED_CONFIG_SLOWLY: &str = r#"#!/bin/sh
+[ "$1" = -e ] || exit 0
+if [ -z "$(find home -name '*.port')" ]; then
+    echo '{"source_files":[],"output_directory":"."}'
+    exit
+fi
+for _ in $(seq 100); do
+    if [ -e answered ]; then
+        echo '{"source_files":["*.iso"],"output_directory":"."}'
+        exit
+    fi
+    sleep 0.1
+done
+exit 1
+"#;
+
+#[cfg(unix)]
+#[test]
+fn a_config_edit_before_the_watcher_is_registered_applies() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let daemon = Daemon(tempfile::tempdir().expect("a test can create a temp directory"));
+    let project = daemon.0.path();
+    let write = |relative: &str, contents: &str| {
+        std::fs::write(project.join(relative), contents).expect("the test owns the project");
+    };
+    std::fs::create_dir(project.join("bin")).expect("the test owns the project");
+    write("bin/bun", LOAD_EDITED_CONFIG_SLOWLY);
+    std::fs::set_permissions(
+        project.join("bin/bun"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .expect("the test owns the project");
+    write("isograph.config.js", "");
+    write("model.iso", "struct UserId(String)");
+    let path = std::env::var("PATH").expect("the test runs with a PATH");
+    let started = daemon
+        .command(["start"].reference())
+        .env("PATH", format!("{}/bin:{path}", project.display()))
+        .output()
+        .expect("the isograph binary runs");
+    assert!(started.status.success(), "{}", stderr(started.reference()));
+    // The daemon answers while the edited config is still loading.
+    let _client = LspClient::connect(daemon_port(daemon.reference()));
+    write("answered", "");
+    poll(|| project.join("__isograph/types.ts").is_file().to_option());
 }
 
 #[test]

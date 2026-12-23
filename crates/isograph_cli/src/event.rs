@@ -37,7 +37,9 @@ pub enum InternalEvent {
     HelloWorld,
     Quit,
     DiskChanged(DiskChanged),
-    ArtifactFilesRead(crate::state::ArtifactFiles),
+    /// The artifact folder may hold only some of the files that the daemon last
+    /// generated.
+    ArtifactsNotWritten,
 }
 
 #[derive(Clone, Debug)]
@@ -136,6 +138,12 @@ pub enum ClientConnectionEvent {
     Gone(ClientId),
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct ConfigChangedEvent {
+    pub project: crate::state::ProjectConfig,
+    pub scan: DiskScanEvent,
+}
+
 #[derive(Clone, Debug, derive_more::From)]
 #[expect(clippy::large_enum_variant)]
 pub enum IsographEvent {
@@ -145,6 +153,8 @@ pub enum IsographEvent {
     Internal(InternalEvent),
     #[from]
     DiskScan(DiskScanEvent),
+    #[from]
+    ConfigChanged(Box<ConfigChangedEvent>),
     #[from]
     ClientConnection(ClientConnectionEvent),
     #[from]

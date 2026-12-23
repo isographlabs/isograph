@@ -39,6 +39,14 @@ pub enum IsographEffect {
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
     WriteArtifacts(Box<WriteArtifactsEffect>),
+    ReplaceArtifacts(ReplaceArtifactsEffect),
+}
+
+/// Makes the folder hold exactly `files`, whatever it holds now.
+#[derive(Debug)]
+pub struct ReplaceArtifactsEffect {
+    pub folder: crate::state::ArtifactFolder,
+    pub files: Vec<(isograph_compiler::ArtifactPath, String)>,
 }
 
 #[derive(Debug)]

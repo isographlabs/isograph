@@ -51,7 +51,7 @@ fn handle(state: &mut IsographState, event: IsographEvent) -> Vec<IsographEffect
 
 `IsographState` is the process wrapper (`db: IsographDb`, live sessions, `globs` (the config's `source_files` globs), `diagnostics_debounce`, `compile_debounce`, `client_ids`, `compiler_client`). The guard is not a pico source. `IsographDb` is the pico database. The test harness calls `handle`. It does not start a daemon, open a socket, or write a file. A test constructs a `DiskChanged` or an `LspNotification`, runs `handle`, and asserts the effects and the `DiskFile` sources. The binary's event loop calls the same `handle` with the same types.
 
-`IsographEvent` is `Lsp(LspEvent)` | `Internal(InternalEvent)` | `ClientConnection(ClientConnectionEvent)` | `Timer(TimerFired<TimerPayload>)`. `LspEvent` is `Request` / `Notification` / `Response`. `handle` of `Lsp` matches those and runs isograph request/notification dispatch. A request leftover is `method_not_found`: one immediate `SendLspResponseEffect`. HelloWorld returns `LogHelloWorld`. An accepted `didOpen`, `didChange`, or `didClose`, and a `DiskChanged` whose path is applied, arm the diagnostics debounce, and `handle` of that `TimerFired` returns `PublishDiagnosticsEffect`s. That is the plumbing the previous sentence named: a handler returns a timer plus an event. A notification leftover is no effects. A notification that matches returns `Vec<IsographEffect>` and not `SendLspResponseEffect`. Bad `isograph/event` params are leftover (empty effects). An LSP request and an LSP response carry the `ClientId` of their connection. `handle` drops a response from a client not in `LiveSessions`; a response from a live client is no effects. `handle` of `Internal` is `HelloWorld` / `Quit` / `DiskChanged`. `ClientConnectionEvent::Started` carries the session and a channel; `handle` mints the `ClientId` from `IsographState.client_ids`, stores the session under it, and returns `AssignClientId`. The session forwards nothing until it receives the id. An applied `DiskChanged` arms the compile debounce. `handle` of that `TimerFired` computes every source file's errors as `compiler_client` reads them. After computing errors, the compile fire generates every artifact when the config names an `output_directory`, and returns `WriteArtifacts` with the files whose text differs from `artifact_files`. `handle` of `Timer` uses `trigger_if_matching`. `handle` does not sleep. `handle` does not touch the socket. The effect loop writes the `Response`.
+`IsographEvent` is `Lsp(LspEvent)` | `Internal(InternalEvent)` | `DiskScan(DiskScanEvent)` | `ConfigChanged(ConfigChangedEvent)` | `ClientConnection(ClientConnectionEvent)` | `Timer(TimerFired<TimerPayload>)`. `LspEvent` is `Request` / `Notification` / `Response`. `handle` of `Lsp` matches those and runs isograph request/notification dispatch. A request leftover is `method_not_found`: one immediate `SendLspResponseEffect`. HelloWorld returns `LogHelloWorld`. An accepted `didOpen`, `didChange`, or `didClose`, and a `DiskChanged` whose path is applied, arm the diagnostics debounce, and `handle` of that `TimerFired` returns `PublishDiagnosticsEffect`s. That is the plumbing the previous sentence named: a handler returns a timer plus an event. A notification leftover is no effects. A notification that matches returns `Vec<IsographEffect>` and not `SendLspResponseEffect`. Bad `isograph/event` params are leftover (empty effects). An LSP request and an LSP response carry the `ClientId` of their connection. `handle` drops a response from a client not in `LiveSessions`; a response from a live client is no effects. `handle` of `Internal` is `HelloWorld` / `Quit` / `DiskChanged`. `ClientConnectionEvent::Started` carries the session and a channel; `handle` mints the `ClientId` from `IsographState.client_ids`, stores the session under it, and returns `AssignClientId`. The session forwards nothing until it receives the id. An applied `DiskChanged` arms the compile debounce. `handle` of that `TimerFired` computes every source file's errors as `compiler_client` reads them. After computing errors, the compile fire generates every artifact when the config names an `output_directory`, and returns `WriteArtifacts` with the files whose text differs from `artifact_files`. While `artifact_files` is `None`, the fire returns `ReplaceArtifacts`, which reads the folder, writes the files that differ and deletes the rest. It is `None` at boot, after the config names another output directory and after a failed write. `handle` of `Timer` uses `trigger_if_matching`. `handle` does not sleep. `handle` does not touch the socket. The effect loop writes the `Response`.
 
 Scope of disk files is the watcher's job. The watcher posts a path that is a source file (it matches `source_files` and `TProfile::HostLanguage::should_include_source_file` includes it). `handle` stores every `File` `Present` as a `DiskFile`. `handle` classifies every `Present` path and every opened buffer with `ProjectGlobs::membership` and lists it in `source_path_map` when it is a source file; diagnostics go to the editor buffers listed in `source_path_map`. `handle` does not know about gitignore. `isograph send` may inject any path, and `handle` classifies it the same way.
 
@@ -59,11 +59,12 @@ Scope of disk files is the watcher's job. The watcher posts a path that is a sou
 
 The binary is the outer. Each source is outside `handle` and feeds it. One process, one channel, one worker that owns `IsographState`. Sources do not read state. Performers do not mutate it.
 
-- Watcher: OS notifications become `DiskChanged` (path plus contents or absent). It may read the disk to fill `Present.contents`. `handle` does not. The watcher posts in-process on the event channel. It does not run the CLI and it does not write to the LSP port. The boot scan's `DiskChanged`s are posted before the LSP port accepts its first connection, so every session's events follow them.
+- Watcher: OS notifications become `DiskChanged` (path plus contents or absent). It may read the disk to fill `Present.contents`. `handle` does not. The watcher posts in-process on the event channel. It does not run the CLI and it does not write to the LSP port. The daemon publishes its port before it registers the watcher, because registration takes seconds in a directory with many files. After registration it scans the source files. The boot scan's `DiskChanged`s are posted before the LSP port accepts its first connection, so every session's events follow them.
+- Config: after the boot scan the daemon loads the config again, so it applies an edit made before the watcher was registered. An event on the config's path loads the config again. When a setting changed, the watcher posts `ConfigChanged` with the new config and a scan of its source files. `handle` applies both, reclassifies the open buffers and arms the diagnostics and compile debounces. Sessions stay connected. When the config is missing or not valid, the daemon logs a warning and keeps the last valid one. A `.js` or `.ts` config can run forever. An edit that arrives while the config loads starts a new load, and the daemon ignores the earlier one. Until then, file events wait and the daemon keeps answering editors. A changed output directory leaves the previous directory's files in place.
 - LSP port: LSP JSON-RPC on `{slug}.port`. `isograph send` is a client: initialize, `initialized`, notification `isograph/event` whose params are `InternalEvent` (`HelloWorld` / `Quit` / `DiskChanged`). After initialize the session posts every message as `Lsp`. It clones the writer only for requests. It does not interpret methods. `handle` of `Lsp` is isograph's server-loop match. A request leftover is `MethodNotFound`. A notification leftover is no effects. `isograph/event` is the first notification arm and runs `handle` of `Internal`. Bad `isograph/event` params do not kill the daemon. Later, `textDocument/didOpen` / `didChange` / `didClose` are notification arms; hover and `semanticTokens/full` are request arms. Effects from `handle` (`PublishDiagnosticsEffect`) become LSP notifications (`publishDiagnostics`). The `isograph/errors` request returns all compiler errors for the requesting client’s source files. A client with no open buffers reads from disk.
 - The `isograph/watchErrors` request subscribes a session to disk diagnostics and returns the initial report in the same event. An invalid request or a failed report returns an error. The compiler shares one disk result across subscribers. Each session receives `isograph/errorsChanged` when its list changes, including when the last error disappears. Closing the session ends its subscription.
 - `isograph errors` starts the daemon if needed and prints the result of `isograph/errors`. It exits with code 0 for a clean project, 1 for compiler errors and 2 if the command fails.
-- Effect loop: performs `LogHelloWorld`, `Kill`, `SendLspResponseEffect`, `Timer`, `WriteArtifacts`. `Timer` is `schedule_timer`, which posts `IsographEvent::Timer(timer.event)`.
+- Effect loop: performs `LogHelloWorld`, `Kill`, `SendLspResponseEffect`, `Timer`, `WriteArtifacts`, `ReplaceArtifacts`. `Timer` is `schedule_timer`, which posts `IsographEvent::Timer(timer.event)`.
 
 `isograph lsp` is a stdio proxy onto the port. Walk-up / `--config` is the same as every other verb. It starts the daemon if needed, dials the port, and copies stdin/stdout. Dropping the editor drops the proxy and that connection. The daemon stays up. Several editors share one process. The vscode-extension already spawns `isograph lsp` on stdio.
 
@@ -87,6 +88,8 @@ An event is something that happened, already carrying what the source knows.
 enum IsographEvent {
     Lsp(LspEvent),
     Internal(InternalEvent),
+    DiskScan(DiskScanEvent),
+    ConfigChanged(Box<ConfigChangedEvent>),
     ClientConnection(ClientConnectionEvent),
     Timer(freddie_timer::TimerFired<TimerPayload>),
 }
@@ -95,6 +98,18 @@ enum LspEvent {
     Request(LspRequest),
     Notification(lsp_server::Notification),
     Response(lsp_server::Response),
+}
+
+struct DiskScanEvent {
+    /// Only a complete walk proves that unlisted files disappeared.
+    complete_subtrees: BTreeSet<PathBuf>,
+    /// A file we could list but not read has no new text.
+    files: Vec<(PathBuf, Option<String>)>,
+}
+
+struct ConfigChangedEvent {
+    project: ProjectConfig,
+    scan: DiskScanEvent,
 }
 
 struct LspRequest {
@@ -107,7 +122,7 @@ struct LspRequest {
 enum InternalEvent {
     DiskChanged(DiskChanged),
     AsyncWorkFinished,
-    ArtifactFilesRead(ArtifactFiles),
+    ArtifactsNotWritten,
     Quit,
 }
 
@@ -162,6 +177,7 @@ enum IsographEffect {
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
     WriteArtifacts(Box<WriteArtifactsEffect>),
+    ReplaceArtifacts(ReplaceArtifactsEffect),
 }
 ```
 

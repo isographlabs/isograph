@@ -327,6 +327,35 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         }
     }
 
+    /// Reclassifies every known file and buffer after the source globs change.
+    pub fn update_memberships(
+        &mut self,
+        membership: impl Fn(RelativePathToSourceFile) -> FileMembership,
+    ) {
+        let is_source_file = |path: RelativePathToSourceFile| {
+            matches!(membership(path).source_file, IncludeFile::Include)
+        };
+        let source_path_map = SourcePathMap {
+            disk: self
+                .get_disk_file_map()
+                .untracked()
+                .0
+                .keys()
+                .copied()
+                .filter(|path| is_source_file(path.dereference()))
+                .collect(),
+            editor_buffers: self
+                .get_editor_buffer_map()
+                .untracked()
+                .0
+                .keys()
+                .copied()
+                .filter(|key| is_source_file(key.path))
+                .collect(),
+        };
+        *self.get_source_path_map_mut().tracked() = source_path_map;
+    }
+
     pub fn remove_disk_file(&mut self, path: RelativePathToSourceFile) {
         if let Some(source_id) = self
             .get_disk_file_map_mut()
