@@ -304,8 +304,13 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
 }
 
 fn key_hover_markdown(key: ValueKeyName, signature: &KeySignature) -> String {
-    let KeySignature { parent, type_ } = signature;
-    format!("key **{key}** of `{parent}`, of type `{type_}`")
+    let KeySignature {
+        parent,
+        type_,
+        description,
+    } = signature;
+    let description = description_paragraph(description.dereference());
+    format!("key **{key}** of `{parent}`, of type `{type_}`{description}")
 }
 
 fn selection_hover_markdown<TProfile: CompilationProfile>(

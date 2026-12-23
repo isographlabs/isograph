@@ -8,14 +8,14 @@ use thiserror::Error;
 
 use crate::{
     AliasedSelection, Argument, ArgumentListPath, ArgumentSlotPath, AstError, BracketItem,
-    BracketToken, Bracketed, CloseBracket, Expectation, IsoLiteralItem, IsoLiteralParsePath,
-    IsographResolutionNode, IsographSemanticToken, ListLiteralPath, ListLiteralValue,
-    ListLiteralValueSlotPath, MatchArm, MatchArmSlotPath, MatchArmsPath, MatchedBrackets,
-    NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath, ObjectLiteralPath,
-    OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath, RecordKeyDeclaration,
-    RecordKeyDeclarationSlotPath, RecordedToken, SelectionSetPath, SelectionSlotPath, SplitToken,
-    TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterListPath,
-    TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
+    BracketKind, BracketToken, Bracketed, CloseBracket, Expectation, IsoLiteralItem,
+    IsoLiteralParsePath, IsographResolutionNode, IsographSemanticToken, ListLiteralPath,
+    ListLiteralValue, ListLiteralValueSlotPath, MatchArm, MatchArmSlotPath, MatchArmsPath,
+    MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
+    ObjectLiteralPath, OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath,
+    RecordKeyDeclaration, RecordKeyDeclarationSlotPath, RecordedToken, SelectionSetPath,
+    SelectionSlotPath, SplitToken, TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath,
+    TypeParameterListPath, TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
     VariableDeclarationListPath, VariableDeclarationSlotPath, VariantDeclaration,
     VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem, WrappedTypeItemSlotPath,
     WrappedTypePath, WrappedValuePath,
@@ -146,7 +146,22 @@ impl ChunkedLevel {
         self.parse_chunks_with_continuation(parent, leftover, parse_item, |_| false)
     }
 
-    pub(crate) fn parse_chunks_with_continuation<P>(
+    /// Each item can end with a description, which can stand on the next line.
+    pub(crate) fn parse_described_chunks<P>(
+        &self,
+        parent: &mut ItemCursor<'_>,
+        bracket: BracketKind,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+    ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
+        self.parse_chunks_with_continuation(
+            parent,
+            Expectation::Separator(bracket),
+            parse_item,
+            starts_with_string,
+        )
+    }
+
+    fn parse_chunks_with_continuation<P>(
         &self,
         parent: &mut ItemCursor<'_>,
         leftover: Expectation,
@@ -190,6 +205,15 @@ impl ChunkedLevel {
         }
         slots
     }
+}
+
+fn starts_with_string(item: &ChunkContentItem) -> bool {
+    matches!(
+        item,
+        ChunkContentItem::NonBracket(NonBracketToken(
+            NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral
+        ))
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]

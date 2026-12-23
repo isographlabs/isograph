@@ -202,10 +202,20 @@ mod tests {
     }
 
     #[test]
-    fn a_blank_line_follows_a_described_variant_that_is_not_last() {
-        let expected = "\n  enum E {\n    A\n    \"a\"\n\n    B\n    C\n    \"c\"\n  }\n";
-        assert_eq!(formatted("enum E { A \"a\", B, C \"c\" }"), expected);
-        assert_eq!(formatted(expected), expected);
+    fn a_blank_line_follows_a_described_item_that_is_not_last() {
+        for (text, expected) in [
+            (
+                "enum E { A \"a\", B, C \"c\" }",
+                "\n  enum E {\n    A\n    \"a\"\n\n    B\n    C\n    \"c\"\n  }\n",
+            ),
+            (
+                "struct Range { from: Number \"The first year.\", until: Number }",
+                "\n  struct Range {\n    from: Number\n    \"The first year.\"\n\n    until: Number\n  }\n",
+            ),
+        ] {
+            assert_eq!(formatted(text), expected);
+            assert_eq!(formatted(expected), expected);
+        }
     }
 
     #[test]

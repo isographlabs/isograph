@@ -10,9 +10,8 @@ use crate::parse_iso_literal::consume_description;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
     EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
-    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, SelectableDeclarationPath, Slot,
-    UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon,
-    require_interned_identifier,
+    IsographSemanticToken, SelectableDeclarationPath, Slot, UnparsedChunkItems,
+    ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon, require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -74,7 +73,7 @@ pub struct RecordDeclaration(
     pub  Vec<WithSpan<Result<Slot<RecordKeyDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
-/// `from: Number`
+/// `from: Number "The first year."`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = RecordKeyDeclarationSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct RecordKeyDeclaration {
@@ -84,6 +83,9 @@ pub struct RecordKeyDeclaration {
     #[resolve_field]
     #[parent_variant(RecordKeyDeclaration)]
     pub type_: WithSpan<TypeAnnotation>,
+    #[resolve_field]
+    #[parent_variant(RecordKeyDeclaration)]
+    pub description: Option<WithSpan<Description>>,
 }
 
 /// `{ Compact, Between(Range) }`
@@ -283,9 +285,9 @@ pub(crate) fn parse_record_declaration(
     cursor: &mut ItemCursor<'_>,
     children: &WithSpan<ChunkedLevel>,
 ) -> RecordDeclaration {
-    RecordDeclaration(children.item.parse_each_chunk(
+    RecordDeclaration(children.item.parse_described_chunks(
         cursor,
-        Expectation::Separator(BracketKind::Brace),
+        BracketKind::Brace,
         parse_record_key_declaration,
     ))
 }
@@ -304,9 +306,11 @@ fn parse_record_key_declaration(
         },
         parse_type_annotation,
     )?;
+    let description = consume_description(cursor);
     RecordKeyDeclaration {
         key: key.map(ValueKeyNameWrapper),
         type_,
+        description,
     }
     .wrap_ok()
 }
@@ -315,18 +319,10 @@ pub(crate) fn parse_variant_list(
     cursor: &mut ItemCursor<'_>,
     children: &WithSpan<ChunkedLevel>,
 ) -> VariantList {
-    VariantList(children.item.parse_chunks_with_continuation(
+    VariantList(children.item.parse_described_chunks(
         cursor,
-        Expectation::Separator(BracketKind::Brace),
+        BracketKind::Brace,
         parse_variant_declaration,
-        |item| {
-            matches!(
-                item,
-                ChunkContentItem::NonBracket(NonBracketToken(
-                    NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral
-                ))
-            )
-        },
     ))
 }
 

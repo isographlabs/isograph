@@ -98,6 +98,7 @@ fn record_key(literal: &str, key: &str, type_: &str) -> RecordKeyDeclaration {
     RecordKeyDeclaration {
         key: ValueKeyNameWrapper(key.intern().to()).with_span(span_of(literal, key)),
         type_: type_named(type_, span_of(literal, type_)),
+        description: None,
     }
 }
 
@@ -559,6 +560,44 @@ fn a_record_key_without_a_type_is_an_error() {
     assert_eq!(
         as_parsed(slots[1].item.reference()).item.item,
         record_key(literal, "age", "Number")
+    );
+}
+
+#[test]
+fn a_record_key_can_have_a_description() {
+    for literal in [
+        "struct Range { from: Number \"The first year.\", until: Number }",
+        "struct Range {\n  from: Number\n  \"The first year.\"\n  until: Number\n}",
+        "struct Range {\n  from: Number\n  \"\"\"\n  The first year.\n  \"\"\"\n  until: Number\n}",
+    ] {
+        let parsed = parse_iso_literal(literal);
+        assert_eq!(parsed.errors, vec![]);
+        assert_eq!(
+            record_keys_of(entity_of(parsed.reference()))
+                .into_iter()
+                .map(|key| (
+                    key.key.item.0.lookup(),
+                    key.description
+                        .map(|description| description.item.0.lookup())
+                ))
+                .collect::<Vec<_>>(),
+            [("from", "The first year.".wrap_some()), ("until", None)],
+            "{literal}"
+        );
+    }
+}
+
+#[test]
+fn a_description_after_a_comma_is_not_a_record_key() {
+    let literal = "struct Range {\n  from: Number,\n  \"The first year.\"\n}";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::RecordKeyDeclaration,
+            Found::Token(NonBracketTokenKind::StringLiteral)
+        )
+        .with_span(span_of(literal, "\"The first year.\""))
+        .wrap_vec()
     );
 }
 

@@ -87,4 +87,5 @@ struct President
   name: Name
   portraitUrl: String
   portraitCredit: String
+  "A full phrase, such as Painted by Gilbert Stuart in 1803."
 }

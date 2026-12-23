@@ -1,0 +1,6 @@
+struct Range {
+  from: Number
+  "The first year, inclusive."
+
+  until: Number
+}

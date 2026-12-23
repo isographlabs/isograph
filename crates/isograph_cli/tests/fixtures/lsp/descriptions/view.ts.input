@@ -1,0 +1,5 @@
+export const years = iso(`field String.years(range: Range)`)(read);
+export const page = iso(`field String.page { years(Range { from: 1, until: 2 }) }`)(read);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/range.iso"},"position":{"line":1,"character":2}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":59}}}

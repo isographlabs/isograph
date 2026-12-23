@@ -317,6 +317,7 @@ pub struct KeySignature {
     /// The parent as its declaration writes it, like `Pair<T>`.
     pub parent: String,
     pub type_: String,
+    pub description: Option<DescriptionValue>,
 }
 
 pub fn key_signature<TProfile: CompilationProfile>(
@@ -337,6 +338,7 @@ pub fn key_signature_of_declaration(
     KeySignature {
         parent: canonical_entity_name(parent),
         type_: canonical_type(key.type_.item.reference()),
+        description: key.description.map(|description| description.item.0),
     }
 }
 
