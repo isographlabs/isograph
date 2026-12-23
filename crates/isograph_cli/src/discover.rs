@@ -11,6 +11,8 @@ use freddie_cli::Instance;
 use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
 
+use crate::same_build::BuildId;
+
 pub const CONFIG_FILE_NAMES: &[&str] = &[
     "isograph.config.json",
     "isograph.config.js",
@@ -97,12 +99,14 @@ pub fn port_file(lock: &Path) -> PathBuf {
     lock.with_extension("port")
 }
 
-/// The contents of the port file: the port of the daemon's LSP listener and the
-/// daemon's pid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// The contents of the port file: the port of the daemon's LSP listener, the
+/// daemon's pid, and the build of its executable.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PortFile {
     pub port: NonZeroU16,
     pub pid: u32,
+    /// `None` if the linker wrote no id.
+    pub build: Option<BuildId>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -826,8 +830,10 @@ mod tests {
         let written = super::PortFile {
             port: NonZeroU16::new(53124).expect("53124 is not zero"),
             pid: 7,
+            build: super::BuildId::of_this_process(),
         };
-        super::write_port_file(path.reference(), written).expect("the directory is writable");
+        super::write_port_file(path.reference(), written.clone())
+            .expect("the directory is writable");
         assert_eq!(
             super::read_port(path.reference()).expect("the file was written"),
             written

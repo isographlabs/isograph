@@ -46,7 +46,7 @@ The alternative is F5 in the i2 repo: the `Isograph VS Code extension` configura
 
 ## Restarting
 
-Run `pnpm watch-rs` and `pnpm watch-extension` at the repo root. After each successful build, the `watch-rs` job (`scripts/watch-rs-build.sh`) runs `isograph restart --config demos/presidents/isograph.config.json` if `isograph status` reports that daemon running. A failed build does not restart it, and the job never starts a daemon that is not running. Only the presidents demo daemon is restarted; a daemon for another config keeps running the old binary until you run `isograph restart --config <that config>`.
+Run `pnpm watch-rs` and `pnpm watch-extension` at the repo root. After each successful build, the `watch-rs` job (`scripts/watch-rs-build.sh`) runs `isograph restart --config demos/presidents/isograph.config.json` if `isograph status` reports that daemon running. A failed build does not restart it, and the job never starts a daemon that is not running. Only the presidents demo daemon is restarted; a daemon for another config keeps running the old binary, and commands from the new binary fail for that config until you run `isograph restart --config <that config>`.
 
 Then "Developer: Reload Window" in the Extension Development Host picks up both the new `out/extension.js` (rebuilt by `watch-extension`) and the new daemon. The old `isograph lsp` process exits when the old daemon closes its connection. The reloaded window starts a new `isograph lsp`, which connects to the restarted daemon.
 

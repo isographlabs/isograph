@@ -16,7 +16,7 @@ use crate::lsp_client::{self, LspClientError, LspError};
 #[derive(clap::Args, Debug)]
 pub(crate) struct ErrorsArgs {
     #[command(flatten)]
-    id: ConfigFlag,
+    pub id: ConfigFlag,
 
     /// Keep printing diagnostics whenever the list changes.
     #[arg(long)]

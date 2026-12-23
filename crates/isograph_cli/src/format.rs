@@ -23,7 +23,7 @@ use crate::watch::{self, InvalidGlob, ProjectGlobs};
 #[derive(clap::Args)]
 pub(crate) struct FormatArgs {
     #[command(flatten)]
-    id: ConfigFlag,
+    pub id: ConfigFlag,
     /// Report unformatted files and exit with failure without writing changes.
     #[arg(long)]
     check: bool,

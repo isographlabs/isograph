@@ -25,6 +25,7 @@ mod lsp_proxy;
 mod lsp_request_dispatch;
 mod lsp_socket;
 mod lsp_stdio;
+mod same_build;
 mod send;
 mod start;
 mod state;
@@ -35,6 +36,7 @@ mod watch;
 mod write_artifacts;
 mod write_file;
 
+#[expect(clippy::print_stderr)]
 pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     // The arguments are parsed first, so `--help` prints and a bad flag exits
     // before the lock is taken. The matches are kept next to the parsed `Cli`
@@ -44,8 +46,18 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     let cli = Cli::<TProfile>::from_arg_matches(matches.reference())
         .expect("the derived type matches the command it derived");
 
-    match cli.verb {
-        Some(CliVerb::Lifecycle(verb)) => match verb {
+    let verb = cli.verb.unwrap_or_else(|| {
+        CliVerb::Lifecycle(freddie_cli::verb_for_bare_invocation::<Isograph<TProfile>>())
+    });
+    if let Some(id) = verb.config_of_required_build()
+        && let Err(error) = same_build::check(id)
+    {
+        eprintln!("{error}");
+        return ExitCode::from(2);
+    }
+
+    match verb {
+        CliVerb::Lifecycle(verb) => match verb {
             freddie_cli::Verb::Start(_) | freddie_cli::Verb::Restart(_) => {
                 crate::start::run::<TProfile>(verb, matches.reference())
             }
@@ -53,15 +65,11 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
                 freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches.reference())
             }
         },
-        Some(CliVerb::Errors(args)) => errors::run(args.reference()),
-        Some(CliVerb::Format(args)) => format::run::<TProfile>(args),
-        Some(CliVerb::Send(args)) => send::run(args.reference()),
-        Some(CliVerb::ConfigPath(id)) => config_path::run(id.reference()),
-        Some(CliVerb::Lsp(args)) => lsp_stdio::run(args.reference()),
-        None => crate::start::run::<TProfile>(
-            freddie_cli::verb_for_bare_invocation::<Isograph<TProfile>>(),
-            matches.reference(),
-        ),
+        CliVerb::Errors(args) => errors::run(args.reference()),
+        CliVerb::Format(args) => format::run::<TProfile>(args),
+        CliVerb::Send(args) => send::run(args.reference()),
+        CliVerb::ConfigPath(id) => config_path::run(id.reference()),
+        CliVerb::Lsp(args) => lsp_stdio::run(args.reference()),
     }
 }
 
@@ -92,6 +100,30 @@ enum CliVerb<TProfile: CompilationProfile> {
 
     /// Speak LSP on stdio with the daemon for this config.
     Lsp(LspArgs),
+}
+
+impl<TProfile: CompilationProfile> CliVerb<TProfile> {
+    /// The config of a command that fails while a daemon of another build
+    /// runs. `None` for a command that works with a daemon of any build.
+    fn config_of_required_build(&self) -> Option<&ConfigFlag> {
+        let id = match self {
+            Self::Lifecycle(verb) => match verb {
+                freddie_cli::Verb::Start(args) => args.id.reference(),
+                freddie_cli::Verb::Logs(args) => args.id.reference(),
+                // The instance lock already prevents a second daemon.
+                freddie_cli::Verb::Daemon(_)
+                | freddie_cli::Verb::Restart(_)
+                | freddie_cli::Verb::Status(_)
+                | freddie_cli::Verb::Stop(_) => return None,
+            },
+            Self::Errors(args) => args.id.reference(),
+            Self::Format(args) => args.id.reference(),
+            Self::Send(args) => args.id.reference(),
+            Self::ConfigPath(id) => id,
+            Self::Lsp(args) => args.id.reference(),
+        };
+        id.wrap_some()
+    }
 }
 
 #[derive(clap::Args, Debug)]

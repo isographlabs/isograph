@@ -7,6 +7,7 @@ license = { workspace = true }
 [dependencies]
 anstream = { workspace = true }
 anstyle = { workspace = true }
+buildid = "1.1.0"
 clap = { workspace = true }
 crossbeam = { workspace = true }
 derive_more = { workspace = true }

@@ -88,6 +88,7 @@ async fn serve<TProfile: CompilationProfile>(
     let port_file = crate::discover::PortFile {
         port: nonzero_port,
         pid: std::process::id(),
+        build: crate::same_build::BuildId::of_this_process(),
     };
     if let Err(e) = crate::discover::write_port_file(port_path.reference(), port_file) {
         tracing::error!(error = %e, "could not write the port file");

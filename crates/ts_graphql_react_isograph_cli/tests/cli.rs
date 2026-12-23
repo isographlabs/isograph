@@ -339,6 +339,79 @@ fn start_with_a_closed_leftover_port_then_send() {
 }
 
 #[test]
+fn a_command_of_another_build_than_the_running_daemon_exits_2() {
+    let daemon = Daemon::start();
+    let path = port_file_path(daemon.reference());
+    let mut port_file = serde_json::from_str::<serde_json::Value>(
+        std::fs::read_to_string(path.reference())
+            .expect("the port file")
+            .reference(),
+    )
+    .expect("the port file is JSON");
+    assert!(port_file["build"].is_string(), "{port_file}");
+    port_file["build"] = "another-build".to();
+    std::fs::write(path.reference(), port_file.to_string())
+        .expect("a test can write the port file");
+
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let commands: [&[&str]; 8] = [
+        &[],
+        &["start"],
+        &["logs"],
+        &["errors"],
+        &["format"],
+        &["send", "--file", frame.to_str().expect("utf-8")],
+        &["config-path"],
+        &["lsp"],
+    ];
+    for args in commands {
+        let output = daemon.isograph(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        let text = stderr(output.reference());
+        assert!(text.contains("daemon:  another-build"), "{args:?}: {text}");
+        assert!(
+            text.contains("isograph restart --config"),
+            "{args:?}: {text}"
+        );
+    }
+
+    let status = daemon.isograph(["status"].reference());
+    assert!(status.status.success(), "{}", stderr(status.reference()));
+    let restarted = daemon.isograph(["restart", "--filesystem", "injected"].reference());
+    assert!(
+        restarted.status.success(),
+        "{}",
+        stderr(restarted.reference())
+    );
+    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
+    assert!(sent.status.success(), "{}", stderr(sent.reference()));
+}
+
+#[test]
+fn restart_ignores_a_leftover_port_that_another_program_has_taken() {
+    let daemon = Daemon::start();
+    let path = port_file_path(daemon.reference());
+    let _ = daemon.isograph(STOP);
+    let listener =
+        std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("binding an ephemeral port");
+    let port = listener
+        .local_addr()
+        .expect("the listener has an address")
+        .port();
+    std::fs::write(
+        path.reference(),
+        serde_json::json!({ "port": port, "pid": 1, "build": "another-build" }).to_string(),
+    )
+    .expect("a test can write a leftover port file");
+    let restarted = daemon.isograph(["restart", "--filesystem", "injected"].reference());
+    assert!(
+        restarted.status.success(),
+        "{}",
+        stderr(restarted.reference())
+    );
+}
+
+#[test]
 fn start_with_missing_source_files_exits_1() {
     let dir = tempfile::tempdir().expect("a test can create a temp directory");
     let config = dir.path().join("isograph.config.json");
