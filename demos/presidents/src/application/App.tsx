@@ -96,6 +96,17 @@ function routeOf(hash: string): Route {
   }
 }
 
+function numberOf(route: Route): TermNumber {
+  switch (route.kind) {
+    case 'Gallery':
+    case 'Lineage':
+      return route.number;
+    case 'MountRushmore':
+    case 'Favorites':
+      return initialNumber;
+  }
+}
+
 function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
@@ -105,7 +116,7 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
     case 'Lineage':
       return {
         kind,
-        number: 'number' in current ? current.number : initialNumber,
+        number: numberOf(current),
       };
   }
 }
