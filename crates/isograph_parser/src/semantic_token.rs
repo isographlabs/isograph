@@ -4,13 +4,13 @@ use span::{Span, WithOptionalSpan};
 use crate::layout::Layout;
 use crate::{NonBracketTokenKind, SplitToken};
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum DeclarationOrReference {
     Declaration,
     Reference,
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum IsographSemanticToken {
     Keyword,
     Type(DeclarationOrReference),

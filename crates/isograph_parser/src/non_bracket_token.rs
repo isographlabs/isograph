@@ -3,7 +3,7 @@ use std::fmt;
 use crate::IsographLangTokenKind;
 
 /// `IsographLangTokenKind` without the eight bracket tokens.
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum NonBracketTokenKind {
     Error,
     ErrorUnterminatedString,
@@ -24,7 +24,7 @@ pub enum NonBracketTokenKind {
     BlockStringLiteral,
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum BracketKind {
     Parenthesis,
     Brace,
@@ -53,13 +53,13 @@ impl BracketKind {
     }
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum BracketToken {
     Open(BracketKind),
     Close(BracketKind),
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SplitToken {
     Bracket(BracketToken),
     NonBracket(NonBracketTokenKind),

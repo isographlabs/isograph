@@ -43,7 +43,7 @@ pub struct IntegerValue(pub i64);
 
 /// Spec 2.10.2 `FloatValue`. The value is stored as its bits so that the tree
 /// can be `Eq`.
-#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub struct FloatValue(u64);
 
 impl FloatValue {

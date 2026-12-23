@@ -134,7 +134,7 @@ pub enum DirectiveRepeatability {
 }
 
 /// Spec 3.13 `DirectiveLocation`.
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, strum::EnumString)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, strum::EnumString)]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum DirectiveLocation {
     Query,
@@ -158,7 +158,7 @@ pub enum DirectiveLocation {
     InputFieldDefinition,
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct DirectiveLocationWrapper(pub DirectiveLocation);
 
 /// Spec 3.1 `TypeSystemDefinitionOrExtension`.

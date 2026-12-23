@@ -100,7 +100,7 @@ impl ChunkSeparator {
     }
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SeparatorToken {
     Comma,
     LineBreak,
