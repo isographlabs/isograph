@@ -98,7 +98,8 @@ A hook that:
 - `setState` throws if called before the initial commit.
 - The `state` (a disposable item) is guaranteed to be undisposed during the tick in which it is returned from the hook. It will not be disposed until after it can no longer be returned from this hook, even in the presence of concurrent rendering.
 - Every time the hook commits, a given disposable item is currently exposed in the state. All items previously passed to `setState` are guaranteed to never be returned from the hook, so they are disposed at that time.
-- When the hook unmounts, all disposable items passed to `setState` are disposed.
+- When the hook unmounts, all disposable items passed to `setState` are disposed. An item passed to `setState` after that is disposed at once.
+  - Two cases are not covered, and the item is never disposed. In React 18 and React 19 before 19.2, the component is removed while a `Suspense` fallback hides it, and `setState` is called after that. In React 19.2 and later, `setState` is called while `Activity` hides the component, and the component is removed before it is shown again.
 
 ```typescript
 const {
