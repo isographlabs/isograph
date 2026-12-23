@@ -421,22 +421,71 @@ mod tests {
         assert!(compile(&mut state).is_empty());
 
         present(&mut state, "/tmp/proj/src/a.ts", CLEAN);
-        let effects = compile(&mut state);
-        let [IsographEffect::PublishDiagnostics(publish)] = effects.as_slice() else {
-            panic!("expected a single notification, got {effects:?}");
-        };
-        assert!(
-            publish.sender.same_channel(
-                state.live_sessions.0[subscriber.reference()]
-                    .sender
-                    .reference()
-            )
-        );
-        assert_eq!(publish.notifications.len(), 1);
-        let notification = publish.notifications[0].reference();
-        assert_eq!(notification.method, "isograph/errorsChanged");
-        assert_eq!(notification.params, serde_json::json!([]));
+        assert_errors_changed(&mut state, &[subscriber], serde_json::json!([]));
         assert!(compile(&mut state).is_empty());
+    }
+
+    fn assert_errors_changed(
+        state: &mut IsographState<TestProfile>,
+        subscribers: &[ClientId],
+        expected: serde_json::Value,
+    ) {
+        let effects = compile(state);
+        assert_eq!(effects.len(), subscribers.len());
+        for client in subscribers {
+            let sender = state.live_sessions.0[client].sender.reference();
+            let notifications = effects
+                .iter()
+                .find_map(|effect| match effect {
+                    IsographEffect::PublishDiagnostics(publish)
+                        if publish.sender.same_channel(sender) =>
+                    {
+                        publish.notifications.as_slice().wrap_some()
+                    }
+                    _ => None,
+                })
+                .expect("the client subscribed before the disk errors changed");
+            assert_eq!(notifications.len(), 1);
+            assert_eq!(notifications[0].method, "isograph/errorsChanged");
+            assert_eq!(notifications[0].params, expected);
+        }
+    }
+
+    #[test]
+    fn both_subscribers_receive_errors_and_only_the_remaining_one_receives_the_correction() {
+        let mut state = state();
+        let first = started(&mut state);
+        let second = started(&mut state);
+        for client in [first, second] {
+            watch_errors(&mut state, client, serde_json::Value::Null)
+                .expect("the watch request has unit parameters and a config directory");
+        }
+
+        present(&mut state, "/tmp/proj/src/a.ts", BROKEN);
+        let reports = errors(state.reference());
+        assert!(!reports.is_empty());
+        assert_errors_changed(&mut state, &[first, second], serde_json::json!(reports));
+
+        handle(&mut state, ClientConnectionEvent::Gone(first).to());
+        present(&mut state, "/tmp/proj/src/a.ts", CLEAN);
+        assert_errors_changed(&mut state, &[second], serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_change_to_only_the_excerpt_notifies_the_subscriber() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/a.ts", UNDEFINED_FIELD);
+        let client = started(&mut state);
+        let mut expected = watch_errors(&mut state, client, serde_json::Value::Null)
+            .expect("the watch request has unit parameters and a config directory");
+
+        present(
+            &mut state,
+            "/tmp/proj/src/a.ts",
+            format!("{UNDEFINED_FIELD}\n// context").as_str(),
+        );
+        expected[0]["excerpt"]["lines_after"] = serde_json::json!(["// context"]);
+        assert_errors_changed(&mut state, &[client], expected);
     }
 
     #[test]
