@@ -18,9 +18,9 @@ pub(crate) enum ReadArtifactError {
     Invalid(#[from] InvalidArtifactPathError),
 }
 
-/// A link is listed with this text. No artifact has it, so the next write
-/// replaces or deletes the link.
-const LINK_TEXT: &str = "\u{FFFD}";
+/// An entry that is not a regular file is listed with this text. No artifact
+/// has it, so the next write replaces or deletes the entry.
+const NOT_A_FILE_TEXT: &str = "\u{FFFD}";
 
 /// A missing folder has no files. A file that is not UTF-8 is listed with its
 /// lossy text, which matches no artifact, so the next write replaces it. An
@@ -44,7 +44,7 @@ fn read_artifact(
     folder: &ArtifactFolder,
     entry: &FolderEntry,
 ) -> Result<(ArtifactPath, String), ReadArtifactError> {
-    let (FolderEntry::File(relative) | FolderEntry::Link(relative)) = entry;
+    let (FolderEntry::File(relative) | FolderEntry::NotAFile(relative)) = entry;
     let file = folder.0.join(relative);
     let segments = relative
         .components()
@@ -52,8 +52,8 @@ fn read_artifact(
         .collect::<Option<Vec<&str>>>()
         .ok_or_else(|| ReadArtifactError::NotUtf8(file.clone()))?;
     let path = ArtifactPath::try_from(segments.join("/"))?;
-    if let FolderEntry::Link(_) = entry {
-        return (path, LINK_TEXT.to_owned()).wrap_ok();
+    if let FolderEntry::NotAFile(_) = entry {
+        return (path, NOT_A_FILE_TEXT.to_owned()).wrap_ok();
     }
     let bytes = std::fs::read(file.reference())
         .map_err(|source| ReadArtifactError::Read(PathError { path: file, source }))?;
@@ -63,11 +63,13 @@ fn read_artifact(
 /// The path is relative to the artifact folder.
 enum FolderEntry {
     File(PathBuf),
-    Link(PathBuf),
+    /// A link, a named pipe, an empty folder or another special file.
+    NotAFile(PathBuf),
 }
 
-/// Visits every file and link at any depth under `root.join(relative)`, and
-/// does not follow the links. `root` can itself be a link.
+/// Visits every entry at any depth under `root.join(relative)`, except the
+/// folders that have entries. Does not follow links. `root` can itself be a
+/// link.
 fn visit_entries(
     root: &Path,
     relative: PathBuf,
@@ -80,20 +82,23 @@ fn visit_entries(
             source,
         })
     };
-    let entries = match std::fs::read_dir(directory.reference()) {
-        Ok(entries) => entries,
+    let mut entries = match std::fs::read_dir(directory.reference()) {
+        Ok(entries) => entries.peekable(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => return,
         Err(error) => return visit(read_error(error).wrap_err()),
     };
+    if entries.peek().is_none() && directory != root {
+        return visit(FolderEntry::NotAFile(relative).wrap_ok());
+    }
     entries.for_each(|entry| {
         let typed = entry
             .and_then(|entry| (relative.join(entry.file_name()), entry.file_type()?).wrap_ok());
         match typed {
-            Ok((path, file_type)) if file_type.is_symlink() => {
-                visit(FolderEntry::Link(path).wrap_ok());
-            }
             Ok((path, file_type)) if file_type.is_dir() => visit_entries(root, path, visit),
-            Ok((path, _)) => visit(FolderEntry::File(path).wrap_ok()),
+            Ok((path, file_type)) if file_type.is_file() => {
+                visit(FolderEntry::File(path).wrap_ok());
+            }
+            Ok((path, _)) => visit(FolderEntry::NotAFile(path).wrap_ok()),
             Err(error) => visit(read_error(error).wrap_err()),
         }
     });
@@ -123,7 +128,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
     // old path after writing the new one would remove the new artifact.
     changes.deletes.iter().try_for_each(|path| {
         let file = file_path(folder.reference(), path.dereference());
-        remove_link_on_path(folder.0.reference(), file.reference())?;
+        remove_obstacle(folder.0.reference(), file.reference())?;
         if let Err(source) = std::fs::remove_file(file.reference())
             && source.kind() != io::ErrorKind::NotFound
         {
@@ -134,7 +139,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
     })?;
     changes.writes.iter().try_for_each(|(path, text)| {
         let file = file_path(folder.reference(), path.dereference());
-        remove_link_on_path(folder.0.reference(), file.reference())?;
+        remove_obstacle(folder.0.reference(), file.reference())?;
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent).map_err(|source| {
                 WriteArtifactsError::CreateFolder(PathError {
@@ -155,31 +160,50 @@ fn file_path(folder: &ArtifactFolder, path: ArtifactPath) -> PathBuf {
         .fold(folder.0.clone(), |joined, segment| joined.join(segment))
 }
 
-/// Removes the outermost link among `file` and the folders between it and
-/// `folder`, so that a write or a removal at `file` stays inside `folder`.
-fn remove_link_on_path(folder: &Path, file: &Path) -> Result<(), WriteArtifactsError> {
+/// Removes the outermost obstacle to a file at `file`, which is an entry at
+/// `file` that is not a regular file, or an entry between it and `folder` that
+/// is not a folder. A link is such an entry, so a write or a removal at `file`
+/// stays inside `folder`.
+fn remove_obstacle(folder: &Path, file: &Path) -> Result<(), WriteArtifactsError> {
     file.ancestors()
         .take_while(|ancestor| *ancestor != folder)
-        .filter(|ancestor| ancestor.is_symlink())
-        .last()
-        .map_or_else(|| ().wrap_ok(), remove_link)
-}
-
-/// Leaves the link's target in place.
-fn remove_link(link: &Path) -> Result<(), WriteArtifactsError> {
-    std::fs::remove_file(link)
-        .or_else(|error| match error.kind() {
-            io::ErrorKind::NotFound => ().wrap_ok(),
-            // On Windows, `remove_file` fails on a link to a directory.
-            _ if cfg!(windows) => std::fs::remove_dir(link),
-            _ => error.wrap_err(),
-        })
-        .map_err(|source| {
-            WriteArtifactsError::Remove(PathError {
-                path: link.to_owned(),
-                source,
+        .filter(|ancestor| {
+            ancestor.symlink_metadata().is_ok_and(|metadata| {
+                if *ancestor == file {
+                    !metadata.is_file()
+                } else {
+                    !metadata.is_dir()
+                }
             })
         })
+        .last()
+        .map_or_else(|| ().wrap_ok(), remove_entry)
+}
+
+/// Leaves a link's target in place. Fails for a folder that is not empty.
+fn remove_entry(entry: &Path) -> Result<(), WriteArtifactsError> {
+    let removed = if entry.symlink_metadata().is_ok_and(|entry| entry.is_dir()) {
+        std::fs::remove_dir(entry)
+    } else {
+        std::fs::remove_file(entry).or_else(|error| {
+            // On Windows, `remove_file` fails on a link to a directory.
+            if cfg!(windows) {
+                std::fs::remove_dir(entry)
+            } else {
+                error.wrap_err()
+            }
+        })
+    };
+    match removed {
+        Err(source) if source.kind() != io::ErrorKind::NotFound => {
+            WriteArtifactsError::Remove(PathError {
+                path: entry.to_owned(),
+                source,
+            })
+            .wrap_err()
+        }
+        Ok(()) | Err(_) => ().wrap_ok(),
+    }
 }
 
 /// Removes each folder between `file` and `folder`, innermost first, until one
@@ -334,6 +358,40 @@ mod tests {
             changes,
         })
         .expect("the test folder is writable");
+    }
+
+    #[test]
+    fn an_artifact_replaces_an_empty_folder() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        std::fs::create_dir_all(folder.0.join("iso.ts")).expect("the test owns the folder");
+        std::fs::create_dir_all(folder.0.join("Old/Empty")).expect("the test owns the folder");
+        let files = [(path("iso.ts"), "iso".to_owned())];
+        replace_artifacts(folder.reference(), files.as_slice());
+        assert_eq!(
+            read_artifact_files(&folder),
+            ArtifactFiles(BTreeMap::from(files))
+        );
+        assert!(!folder.0.join("Old").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_named_pipe_is_deleted_and_not_read() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        std::fs::create_dir_all(folder.0.as_path()).expect("the test owns the folder");
+        let made = std::process::Command::new("mkfifo")
+            .arg(folder.0.join("pipe"))
+            .status()
+            .expect("unix has mkfifo");
+        assert!(made.success());
+        let files = [(path("iso.ts"), "iso".to_owned())];
+        replace_artifacts(folder.reference(), files.as_slice());
+        assert_eq!(
+            read_artifact_files(&folder),
+            ArtifactFiles(BTreeMap::from(files))
+        );
     }
 
     #[cfg(unix)]
