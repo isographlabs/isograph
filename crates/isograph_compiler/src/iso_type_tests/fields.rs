@@ -307,14 +307,25 @@ fn a_selection_does_not_infer_type_arguments_from_values() {
 }
 
 #[test]
-fn a_duplicate_argument_reports_its_own_type_error_without_changing_the_first_definition() {
+fn a_duplicate_argument_reports_its_own_type_error_and_takes_a_value() {
     let db = db_with_fixture(
-        "iso(`field String.use(n: Number, n: Missing)`) iso(`field String.page { use(1) }`)",
+        "iso(`field String.use(n: Number, n: Missing)`) iso(`field String.page { use(1, 2) }`)",
     );
     assert!(matches!(fixture_errors(db.reference()).as_slice(), [
         (name, ValidationError::DuplicateArgumentDefinition(_)),
         (ty, ValidationError::UnknownEntity(_)),
     ] if name == "n" && ty == "Missing"));
+}
+
+#[test]
+fn a_field_that_is_defined_again_checks_its_selections_with_its_own_arguments() {
+    let db = db_with_fixture(
+        "iso(`field Root.take(n: Number)`) iso(`field Root.page(x: Number)`) iso(`field Root.page(y: Number) { a: take(y), b: take(x) }`)",
+    );
+    assert!(matches!(fixture_errors(db.reference()).as_slice(), [
+        (name, ValidationError::DuplicateDefinition(_)),
+        (variable, ValidationError::UndeclaredVariable(_)),
+    ] if name == "page" && variable == "x"));
 }
 
 #[test]
@@ -339,13 +350,6 @@ fn a_selection_is_an_error_unless_a_field_with_a_broken_parent_can_match_the_rec
         (
             "iso(`field User.name`) iso(`field<T> T<String>.name`)",
             None,
-        ),
-        ("iso(`field User.name`) iso(`field<5> T.name`)", None),
-        (
-            "iso(`field<5> User.name`)",
-            "Field `Pet<String>.name` is not defined."
-                .to_owned()
-                .wrap_some(),
         ),
     ] {
         let declarations = format!("iso(`entity Pet<T>`) iso(`entity User`) {fields}");

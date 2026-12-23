@@ -57,35 +57,14 @@ fn a_use_of_a_type_is_not_checked_against_type_parameters_that_did_not_parse() {
 }
 
 #[test]
-fn a_selection_is_not_checked_against_a_header_with_a_mistake() {
+fn a_selection_is_not_checked_against_a_part_of_a_header_that_did_not_parse() {
     for (field, selection, mistake) in [
-        ("e(a: Number, a: String)", "e(1, \"a\")", "a"),
-        (
-            "e(a: Number b: Boolean, c: String)",
-            "e(1, true, \"c\")",
-            "b",
-        ),
-        ("e(a: Number,, b: String)", "e(1, true, \"c\")", ","),
         ("e(5, b: String)", "e(1, \"b\")", "5"),
-        ("e(true: Number)", "e", "true"),
-        ("e extra(a: Number)", "e(1)", "extra"),
         ("e<T(a: T) to T", "e<String>(\"a\") { e }", "<"),
-        ("e to String { ", "e(1)", "{"),
-        ("e extra to String", "e { e }", "extra"),
-        ("e<T>(a: Number)", "e(1)", "T"),
-        ("e<T, T>(a: T)", "e<String>(\"a\")", "T"),
         ("e<5>(a: Number)", "e<String>(1)", "5"),
-        ("e<Number>(a: Number)", "e<String>(1)", "Number"),
-        ("e<Root>(a: Root)", "e<String>(1)", "Root"),
-        (
-            "e<Number>(a: Number) to Number",
-            "e<String>(1) { n }",
-            "Number",
-        ),
     ] {
-        let text = format!(
-            "iso(`field Number.n`) iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)"
-        );
+        let text =
+            format!("iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)");
         assert_eq!(mistakes(text.as_str()), [mistake], "{field}");
     }
 }
@@ -95,25 +74,23 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
     for (field, selection, expected) in [
         (
             "e(a: Number, a: String)",
-            "e(x, y)",
-            ["a", "x", "y"].as_slice(),
+            "e(x, \"b\")",
+            ["a", "x"].as_slice(),
         ),
         (
             "e(a: Missing, b: Number)",
             "e(x, true, 1)",
             &["Missing", "1", "x", "true"],
         ),
-        (
-            "e(a: Number, a: Number) to String",
-            "e(1, 2) { x }",
-            &["a", "x"],
-        ),
-        ("e<T>(a: Number) to String", "e(1) { x }", &["T", "x"]),
+        ("e<T>(a: Number) to String", "e(1) { x }", &["T", "e"]),
         (
             "e<T>(a: T, a: T) to T",
-            "e<String>(1, 2) { x }",
+            "e<String>(\"a\", \"b\") { x }",
             &["a", "x"],
         ),
+        ("e(a: Number extra)", "e(\"x\")", &["extra", "\"x\""]),
+        ("e extra(a: Number)", "e(1)", &["extra", "1"]),
+        ("e extra to String", "e { e }", &["extra", "{ e }"]),
     ] {
         let text =
             format!("iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)");

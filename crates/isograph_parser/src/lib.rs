@@ -58,7 +58,7 @@ pub use isograph_resolution_node::IsographResolutionNode;
 pub use layout::{LineEnding, line_width};
 pub use matched_brackets::{BracketError, CloseBracket, NonBracketToken, OpenBracket};
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};
-pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError, parse_error_in};
+pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError};
 pub use parse_iso_literal::{
     Description, DescriptionParent, DescriptionPath, EntityBody, EntityDeclaration,
     EntityDeclarationPath, EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath,

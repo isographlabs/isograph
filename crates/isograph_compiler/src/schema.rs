@@ -10,9 +10,9 @@ use iso_types::{
     BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
 };
 use isograph_parser::{
-    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError, ParsedIsoLiteral,
-    RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation, VariantDeclaration,
-    canonical_entity_name, canonical_type, items_that_parsed,
+    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
+    SelectableDeclaration, TypeAnnotation, VariantDeclaration, canonical_entity_name,
+    canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -728,22 +728,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
 pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLiteralItem> {
     pub path: RelativePathToSourceFile,
     pub literal: &'db IsoLiteral<THost::LiteralContext>,
-    pub parsed: &'db ParsedIsoLiteral,
     pub item: &'db TItem,
-}
-
-impl<THost: HostLanguage, TItem> SourceIsoLiteralItem<'_, THost, TItem> {
-    /// Finds an unmatched bracket before `body` or at its opening bracket.
-    pub(crate) fn unmatched_bracket_before(&self, body: Option<Span>) -> Option<()> {
-        self.parsed
-            .errors
-            .iter()
-            .any(|error| {
-                matches!(error.item, ParseError::Bracket(_))
-                    && body.is_none_or(|body| error.location.start <= body.start)
-            })
-            .to_option()
-    }
 }
 
 type SelectableLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, SelectableDeclaration>;
@@ -756,7 +741,6 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
         SourceIsoLiteralItem {
             path: self.path,
             literal: self.literal,
-            parsed: self.parsed,
             item,
         }
         .wrap_some()
@@ -769,7 +753,6 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
         SourceIsoLiteralItem {
             path: self.path,
             literal: self.literal,
-            parsed: self.parsed,
             item,
         }
         .wrap_some()
@@ -786,7 +769,6 @@ pub(crate) fn literal_item<TProfile: CompilationProfile>(
     SourceIsoLiteralItem {
         path: literal.path,
         literal: source,
-        parsed,
         item: source.declaration(parsed).ok()??,
     }
     .wrap_some()

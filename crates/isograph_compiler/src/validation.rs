@@ -34,11 +34,11 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, SelectionOwner, check_arguments, field_scope};
+use crate::check_value::{Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::directive_set::DirectiveSetError;
-use crate::field_declaration::{field_header_check, loadable_variables};
+use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::resolve_selection::{
     enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
     wildcard_payload,
@@ -330,6 +330,8 @@ fn complete<'a, T: 'a, E: 'a>(
         .to_option()
 }
 
+/// `None` when several literals declare `field`, or when text after its
+/// declaration did not parse.
 fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -339,8 +341,11 @@ fn unique_declaration<TProfile: CompilationProfile>(
     SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>,
 )> {
     let mut declarations = source_selectable_definitions(db, client, field);
-    let first = declarations.next()?;
-    declarations.next().is_none().to_option().map(|()| first)
+    let (literal, source) = declarations.next()?;
+    let parsed = parsed_iso_literal(db, source.literal.iso_literal_text.clone());
+    (declarations.next().is_none() && parsed.extra().is_none())
+        .to_option()
+        .map(|()| (literal, source))
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
@@ -639,14 +644,11 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         problems.push(literal_diagnostic(error));
     });
     if let Some(parent) = parent {
-        let scope = if candidate.is_some_and(|field| field.overlaps.is_empty()) {
-            field_scope(db, client, key, parameters.as_slice())
-        } else {
-            Scope {
-                owner,
-                variables: None,
-                type_parameters: parameters.as_slice(),
-            }
+        let variables = argument_definitions(db, client, parameters.as_slice(), variables);
+        let scope = Scope {
+            owner,
+            variables: variables.as_deref(),
+            type_parameters: parameters.as_slice(),
         };
         validate_selection_set(
             db,

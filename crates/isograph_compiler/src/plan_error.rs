@@ -569,6 +569,28 @@ mod tests {
     }
 
     #[test]
+    fn a_mistake_in_a_header_does_not_hide_a_self_selection() {
+        let contents = "iso(`field Root.outer<T> { inner }`) iso(`field Root.inner { inner }`) iso(`loadable outer<String>`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
+            .as_ref()
+            .expect("the fixture writes src/a.ts");
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [unused, cycle] if matches!(
+                    unused.message,
+                    CompilerError::Validation(ValidationError::UnusedTypeParameter(_))
+                ) && matches!(
+                    cycle.message,
+                    CompilerError::Plan(AddressedPlanError::SelfSelection(_))
+                )
+            ),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
     fn a_mistake_in_a_match_does_not_hide_a_growing_argument() {
         let contents = "iso(`field String.next to Option<String>`) iso(`field String.opaque`) iso(`field String.walk<T>(value: T) { walk<Array<T>>([value]), match next { Some => { opaque { next } }, None => {} } }`)";
         let db = db_with(&[("src/a.ts", contents)]);

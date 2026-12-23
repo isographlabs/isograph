@@ -2,7 +2,7 @@ use crate::declaration::{constructor_shape, resolve_type_with};
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb,
     MissingFieldArgument, SelectableKey, TooManyFieldArguments, UndeclaredVariableError,
-    ValidationError, VariableTypeMismatch, WrittenValueType, field_argument_definitions,
+    ValidationError, VariableTypeMismatch, WrittenValueType,
 };
 use common_lang_types::VariableName;
 use indexmap::set::Slice;
@@ -26,21 +26,6 @@ pub enum SelectionOwner {
     Field(SelectableKey),
     #[strum(to_string = "loadable")]
     Loadable,
-}
-
-pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    type_parameters: &'a Slice<TypeParameterName>,
-) -> Scope<'a> {
-    Scope {
-        owner: SelectionOwner::Field(field),
-        type_parameters,
-        variables: field_argument_definitions(db, client, field)
-            .as_deref()
-            .ok(),
-    }
 }
 
 pub(crate) fn check_arguments<TProfile: CompilationProfile>(

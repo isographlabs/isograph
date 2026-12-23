@@ -1,20 +1,10 @@
 use std::fmt;
 
-use prelude::Postfix;
-use span::{Span, WithSpan};
 use thiserror::Error;
 
 use crate::{
     BracketError, BracketKind, ChunkContentItem, CommaWithoutItem, NonBracketTokenKind, OpenBracket,
 };
-
-pub fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()> {
-    let range = span.start..span.end;
-    parse_errors
-        .iter()
-        .any(|error| range.contains(error.location.start.reference()))
-        .to_option()
-}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
 pub enum AstError {

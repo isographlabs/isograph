@@ -2668,7 +2668,10 @@ mod tests {
             page_plan(
                 "iso(`entity User`) iso(`field Root.user(42: Number) to User`) iso(`field Root.Page { user(1) }`)",
             ),
-            message("The header of field `Root.user` has an error.").wrap_err()
+            message(
+                "A selection in the declaration of `Root.Page` passes arguments that have an error."
+            )
+            .wrap_err()
         );
         assert!(matches!(
             page_plan_error(
