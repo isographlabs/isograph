@@ -24,6 +24,11 @@ export const Later = iso(`
     loadable(start: Number)user(1) { avatar, posts(start, length) }
   }
 `)(a);
+export const Both = iso(`
+  field User.Both {
+    details:loadable{ avatar,  }
+  }
+`)(a);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":17}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":10,"character":6}}}
@@ -67,3 +72,6 @@ export const Later = iso(`
 {"jsonrpc":"2.0","id":40,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
 {"jsonrpc":"2.0","id":41,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
 {"jsonrpc":"2.0","id":42,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":6}}}
+{"jsonrpc":"2.0","id":43,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":13}}}
+{"jsonrpc":"2.0","id":44,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":23}}}
+{"jsonrpc":"2.0","id":45,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":30}}}

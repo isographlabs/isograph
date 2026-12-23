@@ -915,6 +915,7 @@ mod validation_tests {
             ),
             ("loadable(n: Number)", [].as_slice()),
             ("later: loadable(n: Number) { terms(n) }", [].as_slice()),
+            ("later: loadable { terms(count) }", [].as_slice()),
             (
                 "loadable(n: Number) { terms(n) }",
                 [(

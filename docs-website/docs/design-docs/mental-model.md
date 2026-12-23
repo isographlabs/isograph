@@ -471,7 +471,7 @@ A record of another type is reached through a selectable on `Root`, such as `fie
 
 A loadable is not a selectable, because no selection can name it.
 
-`loadable` also stands inside a field, in front of a selected field:
+`loadable` also stands inside a field, in front of a selected field or a set:
 
 ```text
 field Root.Page {

@@ -346,22 +346,32 @@ pub(crate) fn parse_selection_item(
 fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>> {
     let mut following = cursor.peek_kinds_after_next();
     let next = following.next()?;
-    if let ChunkContentItem::Group(group) = next {
-        matches!(group.opening.item.0, BracketKind::Parenthesis).to_option()?;
+    if let ChunkContentItem::Group(group) = next
+        && matches!(group.opening.item.0, BracketKind::Parenthesis)
+    {
         let chunks = group.children.item.0.as_slice();
         if chunks.is_empty() {
-            token_of_kind(following.next()?, NonBracketTokenKind::Identifier)?;
+            name_or_braces(following.next()?)?;
         } else {
             chunks
                 .iter()
                 .find_map(|chunk| name_and_colon(chunk.item.reference()))?;
         }
     } else {
-        token_of_kind(next, NonBracketTokenKind::Identifier)?;
+        name_or_braces(next)?;
     }
     cursor
         .consume_keyword("loadable", IsographSemanticToken::Keyword)
         .map(|location| LoadableKeyword.with_span(location))
+}
+
+/// `Some` when `item` is a name or a pair of braces.
+fn name_or_braces(item: &ChunkContentItem) -> Option<()> {
+    if let ChunkContentItem::Group(group) = item {
+        matches!(group.opening.item.0, BracketKind::Brace).to_option()
+    } else {
+        token_of_kind(item, NonBracketTokenKind::Identifier)
+    }
 }
 
 /// `Some` when the chunk starts with `name:`.
@@ -486,12 +496,14 @@ mod tests {
     }
 
     #[test]
-    fn loadable_is_a_keyword_before_a_field_and_before_declared_parameters() {
+    fn loadable_is_a_keyword_before_a_field_a_set_and_declared_parameters() {
         for text in [
             "{ loadable foo }",
             "{ loadable(id: FooId) foo(id) }",
             "{ loadable() foo }",
             "{ loadable loadable }",
+            "{ loadable { foo } }",
+            "{ loadable() { foo } }",
         ] {
             let (item, errors) = first_item_and_error_count(text);
             assert!(
@@ -523,6 +535,7 @@ mod tests {
     fn both_places_of_a_loadable_have_the_same_node() {
         for text in [
             "loadable foo",
+            "loadable { foo }",
             "loadable(id: Option<FooId>, size: Number) foo<Bar>({ id: id }, size) @baz",
             "loadable(id: FooId, 3) foo(id)",
         ] {
