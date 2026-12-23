@@ -1,5 +1,11 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useHasCommittedRef } from './useHasCommittedRef';
 
 export const UNASSIGNED_STATE: unique symbol = Symbol();
@@ -66,11 +72,28 @@ type ICI<T> = {
  *   location by calling setState on some parent component that has already
  *   mounted, and therefore passing in different props.
  *   - This may only work in concurrent mode, though.
+ *
+ * Calling setState after the hook unmounts:
+ * - The item is disposed at once and never enters the set, because no later
+ *   commit or unmount would dispose it.
  */
 export function useUpdatableDisposableState<
   T = never,
 >(): UseUpdatableDisposableStateReturnValue<T> {
   const hasCommittedRef = useHasCommittedRef();
+
+  // StrictMode and Activity run the cleanups of layout and passive effects and
+  // then the effects again, children first, so a child's effect can call
+  // setState before this component's effects have run again. React does not run
+  // the cleanup of an insertion effect in those cases. Fast Refresh does, and
+  // runs the effect again directly afterward.
+  const hasUnmountedRef = useRef(false);
+  useInsertionEffect(() => {
+    hasUnmountedRef.current = false;
+    return () => {
+      hasUnmountedRef.current = true;
+    };
+  }, []);
 
   const undisposedICIs = useRef(new Set<ICI<T>>());
   const setStateCountRef = useRef(0);
@@ -85,6 +108,10 @@ export function useUpdatableDisposableState<
         throw new Error(
           'Calling setState before the component has committed is unsafe and disallowed.',
         );
+      }
+      if (hasUnmountedRef.current) {
+        itemCleanupPair[1]();
+        return;
       }
 
       const ici: ICI<T> = {
