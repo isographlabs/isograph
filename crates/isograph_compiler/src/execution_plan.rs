@@ -1366,7 +1366,7 @@ mod tests {
 
     fn page_plan_error(sources: &str) -> PlanError {
         let db = page_db(sources);
-        let page = key("Query", "Page");
+        let page = key("Root", "Page");
         loadable_execution_plan(db.reference(), CLIENT, page)
             .clone()
             .expect_err("the fixture's plan fails")
@@ -1390,11 +1390,11 @@ mod tests {
     }
 
     fn page_plan(sources: &str) -> Result<ExecutionPlan, String> {
-        plan_of(page_db(sources).reference(), key("Query", "Page"))
+        plan_of(page_db(sources).reference(), key("Root", "Page"))
     }
 
     fn page_plan_in(db: &IsographDb<TestProfile>) -> ExecutionPlan {
-        plan_of(db, key("Query", "Page")).expect("the fixture's plan derives")
+        plan_of(db, key("Root", "Page")).expect("the fixture's plan derives")
     }
 
     fn message(message: &str) -> String {
@@ -1608,7 +1608,7 @@ mod tests {
     }
 
     fn demo_plan(db: &IsographDb<TestProfile>) -> ExecutionPlan {
-        plan_of(db, key("Query", "HomePage")).expect("the demo's plan derives")
+        plan_of(db, key("Root", "HomePage")).expect("the demo's plan derives")
     }
 
     #[test]
@@ -1618,14 +1618,14 @@ mod tests {
         assert_eq!(
             fields(plan.reference()).collect::<Vec<_>>(),
             [
-                key("Query", "featuredPresident"),
-                key("Query", "Header"),
-                key("Query", "HomePage"),
+                key("Root", "featuredPresident"),
+                key("Root", "Header"),
+                key("Root", "HomePage"),
             ]
         );
         let president = nested_under(
             db.reference(),
-            step(plan.reference(), key("Query", "featuredPresident")),
+            step(plan.reference(), key("Root", "featuredPresident")),
         );
         assert_eq!(
             fields(president.steps.reference()).collect::<Vec<_>>(),
@@ -1645,7 +1645,7 @@ mod tests {
         let plan = demo_plan(db.reference());
         let president = nested_under(
             db.reference(),
-            step(plan.reference(), key("Query", "featuredPresident")),
+            step(plan.reference(), key("Root", "featuredPresident")),
         );
         assert_eq!(
             president.selection_sets,
@@ -1663,11 +1663,11 @@ mod tests {
             selections(vec![select("number", 3)]).wrap_some()
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "Header")).data,
+            step(plan.reference(), key("Root", "Header")).data,
             selections(vec![select("featuredPresident", 1)]).wrap_some()
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "HomePage")).data,
+            step(plan.reference(), key("Root", "HomePage")).data,
             selections(vec![select("Header", 2), select("featuredPresident", 0)]).wrap_some()
         );
     }
@@ -1678,7 +1678,7 @@ mod tests {
         let plan = demo_plan(db.reference());
         let president = nested_under(
             db.reference(),
-            step(plan.reference(), key("Query", "featuredPresident")),
+            step(plan.reference(), key("Root", "featuredPresident")),
         );
         let name = step(president.steps.reference(), key("President", "name"));
         assert!(to_target(name).selected_without_selection_set);
@@ -1712,11 +1712,11 @@ mod tests {
     fn a_step_has_the_directive_set_of_its_field() {
         let plan = demo_plan(demo_db().reference());
         assert_eq!(
-            step(plan.reference(), key("Query", "featuredPresident")).directive_set,
+            step(plan.reference(), key("Root", "featuredPresident")).directive_set,
             DISPOSABLE
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "HomePage")).directive_set,
+            step(plan.reference(), key("Root", "HomePage")).directive_set,
             NO_DIRECTIVE
         );
     }
@@ -1727,7 +1727,7 @@ mod tests {
         let plan = demo_plan(db.reference());
         let president = nested_under(
             db.reference(),
-            step(plan.reference(), key("Query", "featuredPresident")),
+            step(plan.reference(), key("Root", "featuredPresident")),
         );
         let predecessor = step(president.steps.reference(), key("President", "predecessor"));
         let others_on_mount_rushmore = step(
@@ -1747,15 +1747,15 @@ mod tests {
     #[test]
     fn different_projections_of_one_tag_share_the_payload_and_forward_arguments() {
         let db = page_db(
-            "iso(`entity Query`) iso(`field Query.choice to Option<String>`) \
+            "iso(`field Root.choice to Option<String>`) \
              iso(`field String.at(i: Number)`) iso(`field String.size`) \
              iso(`field Option<String>.Badge(i: Number) { as Some { at(i) } }`) \
-             iso(`field Query.Page(i: Number) { choice { Badge(i), as Some { at(i) }, card: as Some { at(i), size } } }`)",
+             iso(`field Root.Page(i: Number) { choice { Badge(i), as Some { at(i) }, card: as Some { at(i), size } } }`)",
         );
         let page = page_plan_in(db.reference());
         let option = nested_under(
             db.reference(),
-            step(page.reference(), key("Query", "choice")),
+            step(page.reference(), key("Root", "choice")),
         );
         let [PlanStep::Variant(some), PlanStep::Field(badge)] = option.steps.0.as_slice() else {
             panic!("the shared variant precedes Badge");
@@ -1796,9 +1796,9 @@ mod tests {
     #[test]
     fn matches_with_different_aliases_share_one_payload_call() {
         let db = page_db(
-            "iso(`entity Query`) iso(`field Query.choice to Option<String>`) \
+            "iso(`field Root.choice to Option<String>`) \
              iso(`field String.at(i: Number)`) \
-             iso(`field Query.Page(i: Number) { \
+             iso(`field Root.Page(i: Number) { \
                 a: match choice { None => {}, Some => { x: at(i) } }, \
                 b: match choice { Some => { y: at(i) }, None => {} } \
              }`)",
@@ -1806,7 +1806,7 @@ mod tests {
         let page = page_plan_in(db.reference());
         let option = nested_under(
             db.reference(),
-            step(page.reference(), key("Query", "choice")),
+            step(page.reference(), key("Root", "choice")),
         );
         let [PlanStep::Variant(_), PlanStep::Variant(some)] = option.steps.0.as_slice() else {
             panic!("the option has two variants");
@@ -1848,13 +1848,13 @@ mod tests {
     #[test]
     fn a_generic_payload_and_a_concrete_payload_share_one_parent_reader() {
         let db = page_db(
-            "iso(`entity Query`) iso(`field Query.choice<T> to Option<T>`) \
-             iso(`field Query.Page<U>(x: U) { a: choice<U> { as Some {} }, b: choice<Number> { as Some {} } }`)",
+            "iso(`field Root.choice<T> to Option<T>`) \
+             iso(`field Root.Page<U>(x: U) { a: choice<U> { as Some {} }, b: choice<Number> { as Some {} } }`)",
         );
         let page = page_plan_in(db.reference());
         let option = nested_under(
             db.reference(),
-            step(page.reference(), key("Query", "choice")),
+            step(page.reference(), key("Root", "choice")),
         );
         assert_eq!(option.selection_sets.len(), 1);
         let [PlanStep::Variant(some)] = option.steps.0.as_slice() else {
@@ -1898,10 +1898,11 @@ mod tests {
     #[test]
     fn an_empty_reader_keeps_the_outer_entity_and_erases_its_arguments() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.source<T> to T`) \
-             iso(`field Query.Page { a: source<Option<String>> {}, b: source<Option<Number>> {} }`)",
-        ).expect("the page selects two instantiations of source");
-        let nested = nested_key(step(plan.reference(), key("Query", "source")));
+            "iso(`field Root.source<T> to T`) \
+             iso(`field Root.Page { a: source<Option<String>> {}, b: source<Option<Number>> {} }`)",
+        )
+        .expect("the page selects two instantiations of source");
+        let nested = nested_key(step(plan.reference(), key("Root", "source")));
         assert_eq!(
             nested.entity,
             "Option".intern().to::<EntityName>().wrap_some()
@@ -1912,11 +1913,11 @@ mod tests {
     #[test]
     fn a_parameter_does_not_hide_the_concrete_target_of_a_shared_step() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.source<T> to T`) \
-             iso(`field Query.Page<U>(x: U) { a: source<U> {}, b: source<Number> {} }`)",
+            "iso(`field Root.source<T> to T`) \
+             iso(`field Root.Page<U>(x: U) { a: source<U> {}, b: source<Number> {} }`)",
         )
         .expect("the generic page selects an unresolved and a concrete target");
-        let nested = nested_key(step(plan.reference(), key("Query", "source")));
+        let nested = nested_key(step(plan.reference(), key("Root", "source")));
         assert_eq!(
             nested.entity,
             "Number".intern().to::<EntityName>().wrap_some()
@@ -1927,18 +1928,18 @@ mod tests {
     #[test]
     fn conflicting_targets_share_one_step_and_one_reader_at_each_depth() {
         let db = page_db(
-            "iso(`entity Query`) iso(`field Query.parent to String`) \
+            "iso(`field Root.parent to String`) \
              iso(`field String.source<T> to T`) \
-             iso(`field Query.Page { a: parent { source<Number> {} }, b: parent { source<String> {} } }`)",
+             iso(`field Root.Page { a: parent { source<Number> {} }, b: parent { source<String> {} } }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("a", 0), select("b", 0)]).wrap_some()
         );
         let parent = nested_under(
             db.reference(),
-            step(plan.reference(), key("Query", "parent")),
+            step(plan.reference(), key("Root", "parent")),
         );
         assert_eq!(parent.selection_sets.len(), 1);
         assert_eq!(parent.steps.0.len(), 1);
@@ -1950,18 +1951,18 @@ mod tests {
     #[test]
     fn resolved_targets_do_not_reorder_readers_or_steps() {
         let db = page_db(
-            "iso(`entity Query`) iso(`field Query.parent to String`) \
+            "iso(`field Root.parent to String`) \
              iso(`field String.source<T> to T`) iso(`field String.title`) iso(`field String.year`) \
-             iso(`field Query.Page { a: parent { source<Number> {}, year }, b: parent { source<String> {}, title } }`)",
+             iso(`field Root.Page { a: parent { source<Number> {}, year }, b: parent { source<String> {}, title } }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("a", 1), select("b", 0)]).wrap_some()
         );
         let parent = nested_under(
             db.reference(),
-            step(plan.reference(), key("Query", "parent")),
+            step(plan.reference(), key("Root", "parent")),
         );
         assert_eq!(
             fields(parent.steps.reference()).collect::<Vec<_>>(),
@@ -1975,9 +1976,9 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_declaration_selection_set_has_an_empty_plan_selection_set() {
-        let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`loadable Query.Page`)";
+        let sources = "iso(`field Root.Page {}`) iso(`loadable Root.Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
-        let page = key("Query", "Page");
+        let page = key("Root", "Page");
         let plan = plan_of(db.reference(), page).expect("the fixture's plan derives");
         assert_eq!(
             step(plan.reference(), page).data,
@@ -1987,11 +1988,8 @@ mod tests {
 
     #[test]
     fn a_field_whose_declaration_selection_set_selects_a_field_that_is_not_defined_is_declared() {
-        let db = db_with(&[(
-            "src/a.ts",
-            "iso(`entity Query`) iso(`field Query.Page @disposable { nope }`)",
-        )]);
-        let page = key("Query", "Page");
+        let db = db_with(&[("src/a.ts", "iso(`field Root.Page @disposable { nope }`)")]);
+        let page = key("Root", "Page");
         assert_eq!(
             declared_field(db.reference(), CLIENT, page)
                 .clone_err()
@@ -2007,15 +2005,15 @@ mod tests {
     #[test]
     fn a_field_with_to_selected_only_without_a_selection_set_fills_one_position() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field Query.other`) iso(`field Query.Page { user, other }`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field Root.other`) iso(`field Root.Page { user, other }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
-            step(plan.reference(), key("Query", "user")).target,
+            step(plan.reference(), key("Root", "user")).target,
             ExecutionPlanStepTarget::To(without_selection_set())
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("other", 0), select("user", 1)]).wrap_some()
         );
     }
@@ -2023,7 +2021,7 @@ mod tests {
     fn db_with_user(page: &str) -> IsographDb<TestProfile> {
         page_db(
             [
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name`)",
+                "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`)",
                 page,
             ]
             .join(" ")
@@ -2040,37 +2038,37 @@ mod tests {
 
     #[test]
     fn a_field_with_to_selected_only_with_selection_sets_fills_one_position_per_selection_set() {
-        let db = db_with_user("iso(`field Query.Page { user { name } }`)");
+        let db = db_with_user("iso(`field Root.Page { user { name } }`)");
         let plan = page_plan_in(db.reference());
-        let user = step(plan.reference(), key("Query", "user"));
+        let user = step(plan.reference(), key("Root", "user"));
         assert!(!to_target(user).selected_without_selection_set);
         assert_eq!(
             nested_under(db.reference(), user),
             opaque_user_name().reference()
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("user", 0)]).wrap_some()
         );
     }
 
     #[test]
     fn a_field_selected_with_and_without_a_selection_set_fills_the_position_without_one_first() {
-        let db = db_with_user("iso(`field Query.Page { me: user { name }, user }`)");
+        let db = db_with_user("iso(`field Root.Page { me: user { name }, user }`)");
         let plan = page_plan_in(db.reference());
-        let user = step(plan.reference(), key("Query", "user"));
+        let user = step(plan.reference(), key("Root", "user"));
         assert!(to_target(user).selected_without_selection_set);
         assert_eq!(
             nested_under(db.reference(), user),
             opaque_user_name().reference()
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("me", 1), select("user", 0)]).wrap_some()
         );
     }
 
-    const USER_WITH_CARD_AND_BEST_FRIEND: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name`) iso(`field User.email`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { email } }`)";
+    const USER_WITH_CARD_AND_BEST_FRIEND: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field User.email`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { email } }`)";
 
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
@@ -2157,7 +2155,7 @@ mod tests {
         );
     }
 
-    const USER_WITH_NAME_AND_EMAIL: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name`) iso(`field User.email`)";
+    const USER_WITH_NAME_AND_EMAIL: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field User.email`)";
 
     fn db_with_readers(readers: &str) -> IsographDb<TestProfile> {
         page_db([USER_WITH_NAME_AND_EMAIL, readers].join(" ").as_str())
@@ -2167,7 +2165,7 @@ mod tests {
         db: &'db IsographDb<TestProfile>,
         plan: &ExecutionPlan,
     ) -> &'db Vec<PlanReader> {
-        nested_under(db, step(plan, key("Query", "user")))
+        nested_under(db, step(plan, key("Root", "user")))
             .selection_sets
             .reference()
     }
@@ -2175,7 +2173,7 @@ mod tests {
     #[test]
     fn two_readers_with_equal_nested_selection_sets_share_one_selection_set() {
         let db = db_with_readers(
-            "iso(`field Query.A { user { name } }`) iso(`field Query.B { user { name } }`) iso(`field Query.Page { A, B }`)",
+            "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`field Root.Page { A, B }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
@@ -2184,7 +2182,7 @@ mod tests {
         );
         for reader in ["A", "B"] {
             assert_eq!(
-                step(plan.reference(), key("Query", reader)).data,
+                step(plan.reference(), key("Root", reader)).data,
                 selections(vec![select("user", 0)]).wrap_some(),
                 "{reader}"
             );
@@ -2194,7 +2192,7 @@ mod tests {
     #[test]
     fn two_readers_with_the_same_selections_in_another_order_share_one_selection_set() {
         let db = db_with_readers(
-            "iso(`field Query.A { user { name, email } }`) iso(`field Query.B { user { email, name } }`) iso(`field Query.Page { A, B }`)",
+            "iso(`field Root.A { user { name, email } }`) iso(`field Root.B { user { email, name } }`) iso(`field Root.Page { A, B }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
@@ -2205,7 +2203,7 @@ mod tests {
         );
         for reader in ["A", "B"] {
             assert_eq!(
-                step(plan.reference(), key("Query", reader)).data,
+                step(plan.reference(), key("Root", reader)).data,
                 selections(vec![select("user", 0)]).wrap_some(),
                 "{reader}"
             );
@@ -2214,7 +2212,7 @@ mod tests {
 
     #[test]
     fn a_selection_with_an_alias_reads_under_the_alias() {
-        let db = db_with_readers("iso(`field Query.Page { me: user { fullName: name } }`)");
+        let db = db_with_readers("iso(`field Root.Page { me: user { fullName: name } }`)");
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
@@ -2223,7 +2221,7 @@ mod tests {
                 .reference()
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("me", 0)]).wrap_some()
         );
     }
@@ -2231,18 +2229,18 @@ mod tests {
     #[test]
     fn a_selection_set_on_the_same_record_adds_one_step_after_the_fields_it_reads() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.user`) iso(`field Query.Page { user, a: { user }, b: { me: user, inner: { user } }, c: { user }, empty: {} }`)",
+            "iso(`field Root.user`) iso(`field Root.Page { user, a: { user }, b: { me: user, inner: { user } }, c: { user }, empty: {} }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
             plan.0,
             vec![
-                PlanStep::Field(opaque(key("Query", "user"), NO_DIRECTIVE, None)),
+                PlanStep::Field(opaque(key("Root", "user"), NO_DIRECTIVE, None)),
                 PlanStep::SelectionSet(selections(vec![select("user", 0)])),
                 PlanStep::SelectionSet(selections(vec![select("inner", 1), select("me", 0)])),
                 PlanStep::SelectionSet(selections(vec![])),
                 PlanStep::Field(opaque(
-                    key("Query", "Page"),
+                    key("Root", "Page"),
                     NO_DIRECTIVE,
                     selections(vec![
                         select("a", 1),
@@ -2260,7 +2258,7 @@ mod tests {
     #[test]
     fn a_selection_set_compares_the_arguments_that_the_enclosing_field_received() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.user(id: Number)`) iso(`field Query.Card(id: Number) { a: { user(id) }, b: { user(1) } }`) iso(`field Query.Page { one: Card(1), two: Card(2) }`)",
+            "iso(`field Root.user(id: Number)`) iso(`field Root.Card(id: Number) { a: { user(id) }, b: { user(1) } }`) iso(`field Root.Page { one: Card(1), two: Card(2) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -2275,11 +2273,10 @@ mod tests {
     #[test]
     fn two_readers_of_a_record_share_the_step_of_an_equal_selection_set() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name`) iso(`field Query.Page { x: user { a: { name } }, y: user { b: { name } } }`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field Root.Page { x: user { a: { name } }, y: user { b: { name } } }`)",
         );
         let plan = page_plan_in(db.reference());
-        let record_plan =
-            nested_under(db.reference(), step(plan.reference(), key("Query", "user")));
+        let record_plan = nested_under(db.reference(), step(plan.reference(), key("Root", "user")));
         assert_eq!(
             record_plan.steps.0,
             vec![
@@ -2299,10 +2296,10 @@ mod tests {
     #[test]
     fn the_record_plan_of_a_field_that_selects_itself_through_a_field_with_to_holds_its_own_key() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { Card } }`) iso(`field Query.Page { user { Card } }`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { Card } }`) iso(`field Root.Page { user { Card } }`)",
         );
         let plan = page_plan_in(db.reference());
-        let user = step(plan.reference(), key("Query", "user"));
+        let user = step(plan.reference(), key("Root", "user"));
         let best_friend = step(
             nested_under(db.reference(), user).steps.reference(),
             key("User", "bestFriend"),
@@ -2314,19 +2311,19 @@ mod tests {
     fn a_cycle_on_one_record_names_the_field_that_the_walk_reaches_again() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`field Query.Page { First }`) iso(`field Query.First { Second }`) iso(`field Query.Second { Second }`)",
+                "iso(`field Root.Page { First }`) iso(`field Root.First { Second }`) iso(`field Root.Second { Second }`)",
             ),
             message(
-                "`Query.Second` selects itself on the same record: `Query.Second` selects `Query.Second`."
+                "`Root.Second` selects itself on the same record: `Root.Second` selects `Root.Second`."
             )
             .wrap_err()
         );
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`field Query.Page { A }`) iso(`field Query.A { B, C }`) iso(`field Query.B { D }`) iso(`field Query.D { E }`) iso(`field Query.E { B }`) iso(`field Query.C { A }`)",
+                "iso(`field Root.Page { A }`) iso(`field Root.A { B, C }`) iso(`field Root.B { D }`) iso(`field Root.D { E }`) iso(`field Root.E { B }`) iso(`field Root.C { A }`)",
             ),
             message(
-                "`Query.B` selects itself on the same record: `Query.B` selects `Query.D`, which selects `Query.E`, which selects `Query.B`."
+                "`Root.B` selects itself on the same record: `Root.B` selects `Root.D`, which selects `Root.E`, which selects `Root.B`."
             )
             .wrap_err()
         );
@@ -2345,25 +2342,25 @@ mod tests {
     #[test]
     fn selections_of_one_field_are_one_step_for_each_distinct_list_of_arguments() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
+            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.Page { a: user(1), b: user(1), c: user(2) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
             fields_and_arguments(plan.reference()),
             vec![
                 (
-                    key("Query", "user"),
+                    key("Root", "user"),
                     ArgumentValue::Number("1".intern().to()).wrap_vec()
                 ),
                 (
-                    key("Query", "user"),
+                    key("Root", "user"),
                     ArgumentValue::Number("2".intern().to()).wrap_vec()
                 ),
-                (key("Query", "Page"), vec![]),
+                (key("Root", "Page"), vec![]),
             ]
         );
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("a", 0), select("b", 0), select("c", 1)]).wrap_some()
         );
     }
@@ -2371,37 +2368,37 @@ mod tests {
     #[test]
     fn an_argument_that_is_a_variable_is_the_value_that_the_enclosing_field_received() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.leaf(c: Number)`) iso(`field Query.Inner(b: Number) { leaf(b) }`) iso(`field Query.Outer(a: Number) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
+            "iso(`field Root.leaf(c: Number)`) iso(`field Root.Inner(b: Number) { leaf(b) }`) iso(`field Root.Outer(a: Number) { Inner(a) }`) iso(`field Root.Page { Outer(7) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
             fields_and_arguments(plan.reference()),
             vec![
                 (
-                    key("Query", "leaf"),
+                    key("Root", "leaf"),
                     ArgumentValue::Number("7".intern().to()).wrap_vec()
                 ),
                 (
-                    key("Query", "Inner"),
+                    key("Root", "Inner"),
                     ArgumentValue::Number("7".intern().to()).wrap_vec()
                 ),
                 (
-                    key("Query", "Outer"),
+                    key("Root", "Outer"),
                     ArgumentValue::Number("7".intern().to()).wrap_vec()
                 ),
-                (key("Query", "Page"), vec![]),
+                (key("Root", "Page"), vec![]),
             ]
         );
     }
 
     #[test]
     fn the_field_of_a_loadable_receives_each_argument_of_the_loadable_at_its_position() {
-        let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Number, b: Number)`)")
+        let plan = page_plan("iso(`field Root.Page(a: Number, b: Number)`)")
             .expect("the fixture's plan derives");
         assert_eq!(
             fields_and_arguments(plan.reference()),
             (
-                key("Query", "Page"),
+                key("Root", "Page"),
                 vec![
                     ArgumentValue::Variable(PlanVariable(0)),
                     ArgumentValue::Variable(PlanVariable(1)),
@@ -2415,10 +2412,12 @@ mod tests {
     fn a_variable_that_the_field_does_not_declare_is_an_error() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.Page { user(missing) }`)",
+                "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.Page { user(missing) }`)",
             ),
-            message("A selection in the declaration of `Query.Page` passes arguments that have an error.")
-                .wrap_err()
+            message(
+                "A selection in the declaration of `Root.Page` passes arguments that have an error."
+            )
+            .wrap_err()
         );
     }
 
@@ -2426,19 +2425,19 @@ mod tests {
     fn an_argument_definition_that_did_not_parse_is_an_error_of_a_selection_of_the_field() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: Number) to User`) iso(`field Query.Page { user(1) }`)",
+                "iso(`entity User`) iso(`field Root.user(42: Number) to User`) iso(`field Root.Page { user(1) }`)",
             ),
-            message("The header of field `Query.user` has an error.").wrap_err()
+            message("The header of field `Root.user` has an error.").wrap_err()
         );
         assert!(matches!(
             page_plan_error(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: Number) to User`) iso(`field Query.Page { user(1) }`)",
+                "iso(`entity User`) iso(`field Root.user(42: Number) to User`) iso(`field Root.Page { user(1) }`)",
             ),
             PlanError::InvalidDeclaration(InvalidDeclarationError::Lookup(_))
         ));
     }
 
-    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree([], 1) } }`) iso(`loadable Query.Page`)";
+    const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`loadable Root.Page`)";
 
     fn tree_keys(fields: &str) -> Result<usize, String> {
         keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
@@ -2468,18 +2467,14 @@ mod tests {
     #[test]
     fn a_broken_field_the_loadable_does_not_reach_does_not_fail_the_plan() {
         let unreached = [
-            "iso(`field Query.Other @updatable`)",
-            "iso(`field Query.Other { nope }`)",
+            "iso(`field Root.Other @updatable`)",
+            "iso(`field Root.Other { nope }`)",
         ];
         for other in unreached {
             assert_eq!(
-                page_plan(
-                    ["iso(`entity Query`) iso(`field Query.Page`)", other]
-                        .join(" ")
-                        .as_str(),
-                )
-                .map(|plan| fields(plan.reference()).collect::<Vec<_>>()),
-                key("Query", "Page").wrap_vec().wrap_ok(),
+                page_plan(["iso(`field Root.Page`)", other].join(" ").as_str(),)
+                    .map(|plan| fields(plan.reference()).collect::<Vec<_>>()),
+                key("Root", "Page").wrap_vec().wrap_ok(),
                 "{other}"
             );
         }
@@ -2488,12 +2483,12 @@ mod tests {
     #[test]
     fn a_later_reader_can_shift_the_positions_of_earlier_selections() {
         let db = db_with_readers(
-            "iso(`field Query.other`) \
-             iso(`field Query.Page { a: user { name }, b: other, c: user { email } }`)",
+            "iso(`field Root.other`) \
+             iso(`field Root.Page { a: user { name }, b: other, c: user { email } }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
-            step(plan.reference(), key("Query", "Page")).data,
+            step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("a", 1), select("b", 2), select("c", 0)]).wrap_some()
         );
     }
@@ -2504,12 +2499,12 @@ mod tests {
             ("src/user.ts", "iso(`field User.name to String`)"),
             (
                 "src/page.ts",
-                "iso(`entity Query`) iso(`entity User`) \
-                iso(`field Query.user to User`) iso(`field Query.Page { user { name {} } }`)",
+                "iso(`entity User`) \
+                iso(`field Root.user to User`) iso(`field Root.Page { user { name {} } }`)",
             ),
         ]);
         let plan = page_plan_in(db.reference());
-        let user = step(plan.reference(), key("Query", "user"));
+        let user = step(plan.reference(), key("Root", "user"));
         db.insert_disk_file(
             "src/user.ts".intern().to(),
             SOURCE_FILE,
@@ -2524,12 +2519,8 @@ mod tests {
     #[test]
     fn a_selection_set_under_a_field_without_to_does_not_change_the_plan() {
         assert_eq!(
-            page_plan(
-                "iso(`entity Query`) iso(`field Query.name`) iso(`field Query.Page { name { length } }`)",
-            ),
-            page_plan(
-                "iso(`entity Query`) iso(`field Query.name`) iso(`field Query.Page { name }`)"
-            )
+            page_plan("iso(`field Root.name`) iso(`field Root.Page { name { length } }`)",),
+            page_plan("iso(`field Root.name`) iso(`field Root.Page { name }`)")
         );
     }
 
@@ -2537,9 +2528,9 @@ mod tests {
     fn a_loadable_on_a_field_declared_with_to_selects_it_without_a_selection_set() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`loadable Query.user`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`loadable Root.user`)",
         )]);
-        let user = key("Query", "user");
+        let user = key("Root", "user");
         let plan = plan_of(db.reference(), user).expect("the fixture's plan derives");
         assert_eq!(
             step(plan.reference(), user).target,
@@ -2551,28 +2542,28 @@ mod tests {
     fn a_loadable_on_a_field_declared_without_to_has_an_opaque_last_step() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`entity Query`) iso(`field Query.Page`) iso(`loadable Query.Page`)",
+            "iso(`field Root.Page`) iso(`loadable Root.Page`)",
         )]);
         let plan =
-            plan_of(db.reference(), key("Query", "Page")).expect("the fixture's plan derives");
+            plan_of(db.reference(), key("Root", "Page")).expect("the fixture's plan derives");
         assert_eq!(
             plan.0
                 .last()
                 .and_then(field_step)
                 .map(|step| (step.field, step.target.clone())),
-            (key("Query", "Page"), ExecutionPlanStepTarget::Opaque).wrap_some()
+            (key("Root", "Page"), ExecutionPlanStepTarget::Opaque).wrap_some()
         );
     }
 
     #[test]
     fn a_loadable_on_a_field_that_is_not_defined_is_a_lookup_error() {
-        let db = db_with(&[("src/a.ts", "iso(`entity Query`) iso(`loadable Query.nope`)")]);
+        let db = db_with(&[("src/a.ts", "iso(`loadable Root.nope`)")]);
         assert_eq!(
-            plan_of(db.reference(), key("Query", "nope")),
-            message("Field `Query.nope` is not defined.").wrap_err()
+            plan_of(db.reference(), key("Root", "nope")),
+            message("Field `Root.nope` is not defined.").wrap_err()
         );
         assert!(matches!(
-            loadable_execution_plan(db.reference(), CLIENT, key("Query", "nope")),
+            loadable_execution_plan(db.reference(), CLIENT, key("Root", "nope")),
             Err(PlanError::InvalidDeclaration(
                 InvalidDeclarationError::Lookup(_)
             ))
@@ -2588,12 +2579,12 @@ mod tests {
     #[test]
     fn a_key_that_two_loadables_reach_is_listed_once() {
         let db = db_with_readers(
-            "iso(`field Query.A { user { name } }`) iso(`field Query.B { user { name } }`) iso(`loadable Query.A`) iso(`loadable Query.B`)",
+            "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`loadable Root.A`) iso(`loadable Root.B`)",
         );
-        let plan = plan_of(db.reference(), key("Query", "A")).expect("the fixture's plan derives");
+        let plan = plan_of(db.reference(), key("Root", "A")).expect("the fixture's plan derives");
         assert_eq!(
             keys_of(db.reference()),
-            nested_key(step(plan.reference(), key("Query", "user")))
+            nested_key(step(plan.reference(), key("Root", "user")))
                 .clone()
                 .wrap_vec()
                 .wrap_ok()
@@ -2602,19 +2593,21 @@ mod tests {
 
     #[test]
     fn no_key_is_listed_when_no_selection_has_a_nested_selection_set() {
-        let db = page_db("iso(`entity Query`) iso(`field Query.Page`) iso(`loadable Query.Page`)");
+        let db = page_db("iso(`field Root.Page`) iso(`loadable Root.Page`)");
         assert_eq!(keys_of(db.reference()), vec![].wrap_ok());
     }
 
     #[test]
     fn the_error_of_a_record_plan_two_levels_below_a_loadable_is_the_error_of_the_keys() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Query.Page { user { bestFriend { name(1) } } }`) iso(`loadable Query.Page`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Root.Page { user { bestFriend { name(1) } } }`) iso(`loadable Root.Page`)",
         );
         assert_eq!(
             keys_of(db.reference()),
-            message("A selection in the declaration of `Query.Page` passes arguments that have an error.")
-                .wrap_err()
+            message(
+                "A selection in the declaration of `Root.Page` passes arguments that have an error."
+            )
+            .wrap_err()
         );
         assert!(matches!(
             record_plan_keys(db.reference(), CLIENT),
@@ -2628,10 +2621,10 @@ mod tests {
     fn a_self_selection_is_placed_on_the_selection_in_the_field_that_the_walk_was_in() {
         assert_eq!(
             address(page_plan_error(
-                "iso(`entity Query`) iso(`field Query.Page { First }`) iso(`field Query.First { Second }`) iso(`field Query.Second { Second }`)",
+                "iso(`field Root.Page { First }`) iso(`field Root.First { Second }`) iso(`field Root.Second { Second }`)",
             )),
             PlanErrorAddress::Selection(SelectionAddress {
-                field: key("Query", "Second"),
+                field: key("Root", "Second"),
                 parents: Vec::new(),
                 alias: selection_name("Second"),
             })
@@ -2709,7 +2702,7 @@ mod tests {
     #[test]
     fn plan_errors_holds_the_error_of_each_failing_loadable() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.A { user(x) }`) iso(`field Query.B { user(y) }`) iso(`loadable Query.A`) iso(`loadable Query.B`)",
+            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.A { user(x) }`) iso(`field Root.B { user(y) }`) iso(`loadable Root.A`) iso(`loadable Root.B`)",
         );
         assert_eq!(
             plan_errors(db.reference(), CLIENT)
@@ -2718,17 +2711,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 message(
-                    "A selection in the declaration of `Query.A` passes arguments that have an error."
+                    "A selection in the declaration of `Root.A` passes arguments that have an error."
                 ),
                 message(
-                    "A selection in the declaration of `Query.B` passes arguments that have an error."
+                    "A selection in the declaration of `Root.B` passes arguments that have an error."
                 ),
             ]
         );
         assert_eq!(
             keys_of(db.reference()),
             message(
-                "A selection in the declaration of `Query.A` passes arguments that have an error."
+                "A selection in the declaration of `Root.A` passes arguments that have an error."
             )
             .wrap_err()
         );

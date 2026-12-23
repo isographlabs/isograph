@@ -57,9 +57,9 @@ mod tests {
             );
         }
         assert_eq!(
-            ArtifactPath::try_from("Query/loadables/A/loadable.ts".to_owned())
+            ArtifactPath::try_from("Root/loadables/A/loadable.ts".to_owned())
                 .map(|path| path.as_str().to_owned()),
-            "Query/loadables/A/loadable.ts".to_owned().wrap_ok()
+            "Root/loadables/A/loadable.ts".to_owned().wrap_ok()
         );
     }
 }

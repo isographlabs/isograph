@@ -1600,9 +1600,9 @@ mod tests {
     }
 
     const HOME_URI: &str = "file:///tmp/proj/src/Home.ts";
-    const HOME_DISK: &str = "export const Home = iso(`loadable Query.HomeRoute`)";
-    const FIELD_X: &str = "iso(`field Query.x{id}`)";
-    const LOADABLE_A: &str = "iso(`loadable Query.A`)";
+    const HOME_DISK: &str = "export const Home = iso(`loadable Root.HomeRoute`)";
+    const FIELD_X: &str = "iso(`field Root.x{id}`)";
+    const LOADABLE_A: &str = "iso(`loadable Root.A`)";
 
     fn lsp_type(token: lsp_types::SemanticToken) -> lsp_types::SemanticTokenType {
         isograph_lsp::semantic_token_legend().token_types[token.token_type as usize].clone()
@@ -1720,7 +1720,7 @@ mod tests {
         let [edit] = edits.as_slice() else {
             panic!("expected one edit, got {edits:?}");
         };
-        assert_eq!(edit.new_text, "\n  field Query.x {\n    id\n  }\n");
+        assert_eq!(edit.new_text, "\n  field Root.x {\n    id\n  }\n");
     }
 
     #[test]
@@ -1909,7 +1909,7 @@ mod tests {
             did_open_markdown(
                 one.client,
                 README_URI,
-                "# Home\n\n```iso\nloadable Query.HomeRoute\n```\n",
+                "# Home\n\n```iso\nloadable Root.HomeRoute\n```\n",
             ),
         );
         let token = first_token(semantic_tokens(&mut state, &one, README_URI));
@@ -1930,7 +1930,7 @@ mod tests {
         let one = live_client(&mut state);
         let notes = "file:///tmp/proj/notes.mdown";
         let a = "file:///tmp/proj/a.md";
-        let text = "```iso\nloadable Query.HomeRoute\n```\n";
+        let text = "```iso\nloadable Root.HomeRoute\n```\n";
         handle(&mut state, did_open_markdown(one.client, notes, text));
         handle(&mut state, did_open(one.client, a, text));
         assert_eq!(
@@ -1951,11 +1951,11 @@ mod tests {
         let one = live_client(&mut state);
         handle(
             &mut state,
-            did_open(one.client, X_URI, "iso(`field Query.x{id}\n`)"),
+            did_open(one.client, X_URI, "iso(`field Root.x{id}\n`)"),
         );
         handle(
             &mut state,
-            did_open_markdown(one.client, README_URI, "```iso\nfield Query.x{id}\n```\n"),
+            did_open_markdown(one.client, README_URI, "```iso\nfield Root.x{id}\n```\n"),
         );
         let typescript = formatting_edits(&mut state, &one, X_URI).expect("the buffer has text");
         let markdown = formatting_edits(&mut state, &one, README_URI).expect("the buffer has text");
@@ -2060,11 +2060,9 @@ mod tests {
 
     #[test]
     fn an_unresolved_loadable_has_no_hover() {
-        let mut state = with_disk_home();
-        let one = live_client(&mut state);
-        let mut hover =
-            |needle: &str| hover_text(&mut state, &one, HOME_URI, 0, column(HOME_DISK, needle));
-        assert_eq!(hover("Query"), None);
+        let text = "iso(`loadable User.HomeRoute`)";
+        let hover = |needle: &str| hover_on_disk(text, 0, column(text, needle));
+        assert_eq!(hover("User"), None);
         assert_eq!(hover("HomeRoute"), None);
         assert_eq!(hover("loadable"), None);
         assert_eq!(hover("."), None);
@@ -2072,14 +2070,14 @@ mod tests {
 
     #[test]
     fn hover_outside_the_interior_is_null() {
-        let text = "iso(`field Query.x`)";
+        let text = "iso(`field Root.x`)";
         let opening = column(text, "`");
         let closing = column(text, "`)");
         assert_eq!(hover_on_disk(text, 0, 1), None);
         assert_eq!(hover_on_disk(text, 0, opening), None);
         assert_eq!(
             hover_on_disk(text, 0, closing - 1),
-            some("field **Query.x**")
+            some("field **Root.x**")
         );
         assert_eq!(hover_on_disk(text, 0, closing), None);
     }
@@ -2098,7 +2096,7 @@ mod tests {
         assert_eq!(result["contents"]["kind"], serde_json::json!("markdown"));
         assert_eq!(
             result["contents"]["value"],
-            serde_json::json!("field **Query.x**")
+            serde_json::json!("field **Root.x**")
         );
     }
 
@@ -2110,21 +2108,21 @@ mod tests {
         let two = live_client(&mut state);
         handle(
             &mut state,
-            did_open(one.client, HOME_URI, "iso(`field Query.z`)"),
+            did_open(one.client, HOME_URI, "iso(`field Root.z`)"),
         );
         let character = column(FIELD_X, "x");
         assert_eq!(
             hover_text(&mut state, one.reference(), HOME_URI, 0, character),
-            some("field **Query.z**")
+            some("field **Root.z**")
         );
         assert_eq!(
             hover_text(&mut state, two.reference(), HOME_URI, 0, character),
-            some("field **Query.x**")
+            some("field **Root.x**")
         );
         handle(&mut state, did_close(one.client, HOME_URI));
         assert_eq!(
             hover_text(&mut state, one.reference(), HOME_URI, 0, character),
-            some("field **Query.x**")
+            some("field **Root.x**")
         );
     }
 
@@ -2136,19 +2134,19 @@ mod tests {
         let character = column(FIELD_X, "x");
         assert_eq!(
             hover_text(&mut state, one.reference(), HOME_URI, 0, character),
-            some("field **Query.x**")
+            some("field **Root.x**")
         );
         handle(
             &mut state,
             did_change(
                 one.client,
                 HOME_URI,
-                serde_json::json!([{ "text": "iso(`field Query.z`)" }]),
+                serde_json::json!([{ "text": "iso(`field Root.z`)" }]),
             ),
         );
         assert_eq!(
             hover_text(&mut state, one.reference(), HOME_URI, 0, character),
-            some("field **Query.z**")
+            some("field **Root.z**")
         );
     }
 
@@ -2162,7 +2160,7 @@ mod tests {
         );
         assert_eq!(
             hover_on_disk(text.reference(), 1, column(FIELD_X, "x")),
-            some("field **Query.x**")
+            some("field **Root.x**")
         );
     }
 
@@ -2171,7 +2169,7 @@ mod tests {
         let text = format!("{FIELD_X} iso(`struct Box<T>(T)`)");
         assert_eq!(
             hover_on_disk(text.reference(), 0, column(text.reference(), "x")),
-            some("field **Query.x**")
+            some("field **Root.x**")
         );
         assert_eq!(
             hover_on_disk(text.reference(), 0, column(text.reference(), "T)")),
@@ -2184,7 +2182,7 @@ mod tests {
     }
 
     const DECLARED: &str = "iso(`field Pet.x(id: ID) { id }`)";
-    const LOADABLE_QUERY_X: &str = "iso(`loadable Query.X`)";
+    const LOADABLE_USER_X: &str = "iso(`loadable User.X`)";
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
 
@@ -2196,8 +2194,8 @@ mod tests {
             (DECLARED, column(DECLARED, "Pet")),
             (DECLARED, column(DECLARED, "ID")),
             (DECLARED, column(DECLARED, "{ id") + 2),
-            (LOADABLE_QUERY_X, column(LOADABLE_QUERY_X, "Query")),
-            (LOADABLE_QUERY_X, column(LOADABLE_QUERY_X, "X")),
+            (LOADABLE_USER_X, column(LOADABLE_USER_X, "User")),
+            (LOADABLE_USER_X, column(LOADABLE_USER_X, "X")),
             (NESTED, column(NESTED, "owner")),
             (NESTED, column(NESTED, "name")),
             (ALIASED, column(ALIASED, "b:")),
@@ -2240,7 +2238,7 @@ mod tests {
         let others = [
             (DECLARED, column(DECLARED, "field")),
             (DECLARED, column(DECLARED, "{")),
-            (LOADABLE_QUERY_X, column(LOADABLE_QUERY_X, "loadable")),
+            (LOADABLE_USER_X, column(LOADABLE_USER_X, "loadable")),
         ];
         for (text, character) in undeclared_schema_name_positions().chain(others) {
             assert_eq!(
@@ -2425,7 +2423,7 @@ mod tests {
             let text = format!("{prefix}{FIELD_X}");
             assert_eq!(
                 hover_on_disk(text.reference(), 0, column(text.reference(), "x")),
-                some("field **Query.x**"),
+                some("field **Root.x**"),
                 "after {prefix:?}"
             );
         }
@@ -2437,7 +2435,7 @@ mod tests {
             let text = format!("const x = 1;{line_break}{FIELD_X}");
             assert_eq!(
                 hover_on_disk(text.reference(), 1, column(FIELD_X, "x")),
-                some("field **Query.x**"),
+                some("field **Root.x**"),
                 "after {line_break:?}"
             );
         }
@@ -2512,7 +2510,7 @@ mod tests {
 
     #[test]
     fn hover_range_on_the_first_and_last_characters_of_a_field_name() {
-        let text = "iso(`field Query.fullName`)";
+        let text = "iso(`field Root.fullName`)";
         let first = column(text, "fullName");
         let last = column(text, "`)") - 1;
         assert_eq!(
@@ -2570,9 +2568,9 @@ mod tests {
 
     #[test]
     fn hover_on_an_unparsed_declaration_is_null() {
-        let text = "iso(`fieldd Query.foo`)";
+        let text = "iso(`fieldd Root.foo`)";
         assert_eq!(hover_on_disk(text, 0, column(text, "fieldd")), None);
-        assert_eq!(hover_on_disk(text, 0, column(text, "Query")), None);
+        assert_eq!(hover_on_disk(text, 0, column(text, "Root")), None);
     }
 
     #[test]
@@ -2673,8 +2671,8 @@ mod tests {
         assert_eq!(highlights(&mut state, &one, HOME_URI, 0, first), expected);
         assert_eq!(highlights(&mut state, &one, HOME_URI, 0, last), expected);
         assert_eq!(
-            highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, "Query")),
-            highlight_of(0, HOME_DISK, "Query")
+            highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, "Root")),
+            highlight_of(0, HOME_DISK, "Root")
         );
     }
 
@@ -2693,15 +2691,15 @@ mod tests {
         let mut state = with_disk_home();
         let one = live_client(&mut state);
         assert_eq!(
-            highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, " Query")),
+            highlights(&mut state, &one, HOME_URI, 0, column(HOME_DISK, " Root")),
             Vec::new().wrap_some()
         );
-        let trailing = "iso(`loadable Query.A  `)";
+        let trailing = "iso(`loadable Root.A  `)";
         assert_eq!(
             highlights_on_disk(trailing, 0, column(trailing, "  `") + 1),
             Vec::new().wrap_some()
         );
-        let comma = "iso(`field Query.x { a, b }`)";
+        let comma = "iso(`field Root.x { a, b }`)";
         assert_eq!(
             highlights_on_disk(comma, 0, column(comma, ",")),
             Vec::new().wrap_some()
@@ -2740,8 +2738,8 @@ mod tests {
     fn highlight_in_two_literals_is_each_literals_token() {
         let text = format!("{LOADABLE_A}\n{FIELD_X}");
         assert_eq!(
-            highlights_on_disk(&text, 0, column(LOADABLE_A, "Query")),
-            highlight_of(0, LOADABLE_A, "Query")
+            highlights_on_disk(&text, 0, column(LOADABLE_A, "Root")),
+            highlight_of(0, LOADABLE_A, "Root")
         );
         assert_eq!(
             highlights_on_disk(&text, 1, column(FIELD_X, "id")),
@@ -2757,14 +2755,14 @@ mod tests {
     #[test]
     fn highlight_after_a_wide_char_is_in_utf16_columns() {
         let text = format!("const s = \"😀\"; {LOADABLE_A}");
-        let start = column(&text, "Query");
+        let start = column(&text, "Root");
         assert_eq!(
             start,
-            text.find("Query").expect("the fixture has Query") as u32 - 2
+            text.find("Root").expect("the fixture has Root") as u32 - 2
         );
         assert_eq!(
             highlights_on_disk(&text, 0, start),
-            text_highlight(0, start, start + 5)
+            text_highlight(0, start, start + 4)
         );
     }
 
@@ -2781,8 +2779,8 @@ mod tests {
         );
         assert_eq!(highlights(&mut state, &two, HOME_URI, 0, id), None);
         assert_eq!(
-            highlights(&mut state, &two, HOME_URI, 0, column(HOME_DISK, "Query")),
-            highlight_of(0, HOME_DISK, "Query")
+            highlights(&mut state, &two, HOME_URI, 0, column(HOME_DISK, "Root")),
+            highlight_of(0, HOME_DISK, "Root")
         );
     }
 
@@ -2805,7 +2803,7 @@ mod tests {
                 ClientId(1),
                 lsp_server::RequestId::from(1),
                 lsp_types::request::HoverRequest::METHOD,
-                hover_params(HOME_URI, 0, column(HOME_DISK, "Query")),
+                hover_params(HOME_URI, 0, column(HOME_DISK, "Root")),
             ),
         );
         assert!(effects.is_empty());
@@ -3379,7 +3377,7 @@ mod tests {
 
     const BROKEN: &str = "iso(`loadable`)";
     const EMPTY_LITERAL: &str = "iso(` `)";
-    const CLEAN: &str = "export const Query = iso(`entity Query`)";
+    const CLEAN: &str = "export const User = iso(`entity User`)";
 
     fn empty_literal_message() -> String {
         isograph_parser::ParseError::Ast(isograph_parser::AstError::EmptyLiteral).to_string()
@@ -3475,7 +3473,7 @@ mod tests {
     fn an_editor_buffer_selecting_an_undefined_field_publishes_that_validation_error() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
-        let text = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
+        let text = "export const x = iso(`field Root.x { nope }`)(() => null)";
         let armed = handle(&mut state, did_open(client_1, X_URI, text));
         let effects = fire(&mut state, armed);
         let start = text.find("nope").expect("the fixture selects nope") as u32;
@@ -3490,7 +3488,7 @@ mod tests {
                     ),
                     severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
                     source: "isograph".to_owned().wrap_some(),
-                    message: "Field `Query.nope` is not defined.".to_owned(),
+                    message: "Field `Root.nope` is not defined.".to_owned(),
                     ..Default::default()
                 }
                 .wrap_vec()
@@ -3543,7 +3541,7 @@ mod tests {
         let (client_1, rx) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
-            did_open(client_1, X_URI, "export const Query = iso`entity Query`"),
+            did_open(client_1, X_URI, "export const User = iso`entity User`"),
         );
         let effects = fire(&mut state, armed);
         assert_eq!(

@@ -124,7 +124,7 @@ fn an_uncalled_field_literal_becomes_the_identity_function() {
         SourceType::Module,
         r#"
 export const HomeRoute = iso(`
-    field Query.HomeRoute @component {
+    field Root.HomeRoute @component {
       pets {
         id
       }
@@ -144,7 +144,7 @@ fn a_called_field_literal_becomes_its_argument() {
         r#"
 import { iso } from "@iso";
 export const HomeRoute = iso(`
-  field Query.HomeRoute @component {
+  field Root.HomeRoute @component {
     pets {
       id
     }
@@ -164,7 +164,7 @@ export const HomeRoute = function HomeRouteComponent(iso) {
 
 #[test]
 fn a_pointer_literal_is_an_error() {
-    let errors = transform_errors("export const p = iso(`pointer Query.p to Pet { id }`)(f);");
+    let errors = transform_errors("export const p = iso(`pointer Root.p to Pet { id }`)(f);");
     assert_eq!(
         errors,
         ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
@@ -179,14 +179,14 @@ fn a_loadable_in_a_module_becomes_a_hoisted_import() {
         SourceType::Module,
         r#"
 function test() {
-  const a = iso(`loadable Query.HomeRoute`);
+  const a = iso(`loadable Root.HomeRoute`);
 }
 "#,
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";
+import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";
 
 function test() {
-  const a = _Query__HomeRoute;
+  const a = _Root__HomeRoute;
 }
 "#,
     );
@@ -200,12 +200,12 @@ fn a_loadable_in_a_script_becomes_a_require_call() {
         SourceType::Script,
         r#"
 const { fragmentReference } = useLazyReference(
-  iso(`loadable Query.HomeRoute`),
+  iso(`loadable Root.HomeRoute`),
   {},
 );
 "#,
         r#"
-const { fragmentReference } = useLazyReference(require("../../__isograph/Query/loadables/HomeRoute/loadable.ts").default, {});
+const { fragmentReference } = useLazyReference(require("../../__isograph/Root/loadables/HomeRoute/loadable.ts").default, {});
 "#,
     );
 }
@@ -218,23 +218,23 @@ fn a_loadable_inside_a_field_function_is_transformed() {
         SourceType::Module,
         r#"
 export const HomeRoute = iso(`
-  field Query.HomeRoute @component {
+  field Root.HomeRoute @component {
     pets {
       id
     }
   }
 `)(function HomeRouteComponent({ data }) {
   const { fragmentReference } = useImperativeReference(
-    iso(`loadable Query.PetFavoritePhrase`),
+    iso(`loadable Root.PetFavoritePhrase`),
   );
   return "Render";
 });
 "#,
         r#"
-import _Query__PetFavoritePhrase from "../../__isograph/Query/loadables/PetFavoritePhrase/loadable.ts";
+import _Root__PetFavoritePhrase from "../../__isograph/Root/loadables/PetFavoritePhrase/loadable.ts";
 
 export const HomeRoute = function HomeRouteComponent({ data }) {
-  const { fragmentReference } = useImperativeReference(_Query__PetFavoritePhrase);
+  const { fragmentReference } = useImperativeReference(_Root__PetFavoritePhrase);
   return "Render";
 };
 "#,
@@ -248,14 +248,14 @@ fn two_literals_of_one_loadable_produce_one_import() {
         FILE,
         SourceType::Module,
         r#"
-const a = iso(`loadable Query.HomeRoute`);
-const b = iso(`loadable Query.HomeRoute`);
+const a = iso(`loadable Root.HomeRoute`);
+const b = iso(`loadable Root.HomeRoute`);
 "#,
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";
+import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";
 
-const a = _Query__HomeRoute;
-const b = _Query__HomeRoute;
+const a = _Root__HomeRoute;
+const b = _Root__HomeRoute;
 "#,
     );
 }
@@ -269,11 +269,11 @@ fn the_artifact_is_under_the_output_directory() {
         .reference(),
         "/project/src/pages/Home.tsx",
         SourceType::Module,
-        "const a = iso(`loadable Query.HomeRoute`);",
+        "const a = iso(`loadable Root.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "../generated/__isograph/Query/loadables/HomeRoute/loadable.ts";
+import _Root__HomeRoute from "../generated/__isograph/Root/loadables/HomeRoute/loadable.ts";
 
-const a = _Query__HomeRoute;
+const a = _Root__HomeRoute;
 "#,
     );
 }
@@ -284,11 +284,11 @@ fn an_artifact_in_the_files_directory_gets_a_dot_slash_prefix() {
         no_output_directory().reference(),
         "/project/File.tsx",
         SourceType::Module,
-        "const a = iso(`loadable Query.HomeRoute`);",
+        "const a = iso(`loadable Root.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "./__isograph/Query/loadables/HomeRoute/loadable.ts";
+import _Root__HomeRoute from "./__isograph/Root/loadables/HomeRoute/loadable.ts";
 
-const a = _Query__HomeRoute;
+const a = _Root__HomeRoute;
 "#,
     );
 }
@@ -302,11 +302,11 @@ fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
         .reference(),
         "/project/File.tsx",
         SourceType::Module,
-        "const a = iso(`loadable Query.HomeRoute`);",
+        "const a = iso(`loadable Root.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "./src/generated/__isograph/Query/loadables/HomeRoute/loadable.ts";
+import _Root__HomeRoute from "./src/generated/__isograph/Root/loadables/HomeRoute/loadable.ts";
 
-const a = _Query__HomeRoute;
+const a = _Root__HomeRoute;
 "#,
     );
 }
@@ -372,12 +372,12 @@ fn a_called_loadable_in_a_module_stays_a_call_of_the_import() {
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
-        "const a = iso(`loadable Query.HomeRoute`)(record, iso(`loadable Query.Other`));",
+        "const a = iso(`loadable Root.HomeRoute`)(record, iso(`loadable Root.Other`));",
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";
-import _Query__Other from "../../__isograph/Query/loadables/Other/loadable.ts";
+import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";
+import _Root__Other from "../../__isograph/Root/loadables/Other/loadable.ts";
 
-const a = _Query__HomeRoute(record, _Query__Other);
+const a = _Root__HomeRoute(record, _Root__Other);
 "#,
     );
 }
@@ -388,9 +388,9 @@ fn a_called_loadable_in_a_script_stays_a_call_of_the_require() {
         no_output_directory().reference(),
         FILE,
         SourceType::Script,
-        "const a = iso(`loadable Query.HomeRoute`)(record);",
+        "const a = iso(`loadable Root.HomeRoute`)(record);",
         r#"
-const a = require("../../__isograph/Query/loadables/HomeRoute/loadable.ts").default(record);
+const a = require("../../__isograph/Root/loadables/HomeRoute/loadable.ts").default(record);
 "#,
     );
 }
@@ -400,7 +400,7 @@ fn an_unknown_keyword_is_an_error() {
     let errors = transform_errors(
         r#"
 export const HomeRoute = iso(`
-  unknown Query.HomeRoute @component {
+  unknown Root.HomeRoute @component {
     pets {
       id
     }
@@ -440,7 +440,7 @@ fn a_spread_supplies_the_field_function() {
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
-        "const a = iso(`field Query.HomeRoute`)(...fields);",
+        "const a = iso(`field Root.HomeRoute`)(...fields);",
         "const a = ((x) => x)(...fields);",
     );
 }
@@ -450,7 +450,7 @@ fn a_field_call_without_arguments_is_an_error() {
     let errors = transform_errors(
         r#"
 export const HomeRoute = iso(`
-  field Query.HomeRoute @component {
+  field Root.HomeRoute @component {
     pets {
       id
     }
@@ -466,21 +466,21 @@ export const HomeRoute = iso(`
 
 #[test]
 fn a_substitution_is_an_error() {
-    let errors = transform_errors("const a = iso(`field Query.${x} { id }`)(f);");
+    let errors = transform_errors("const a = iso(`field Root.${x} { id }`)(f);");
     assert_eq!(errors, ["Substitutions are not allowed in iso fragments."]);
 }
 
 #[test]
 fn a_spread_template_is_not_a_literal_argument() {
     assert_eq!(
-        transform_errors("const a = iso(...`loadable Query.HomeRoute`);"),
+        transform_errors("const a = iso(...`loadable Root.HomeRoute`);"),
         ["Only template literals are allowed in iso fragments."]
     );
 }
 
 #[test]
 fn a_non_template_argument_is_an_error() {
-    let errors = transform_errors("const a = iso('loadable Query.HomeRoute');");
+    let errors = transform_errors("const a = iso('loadable Root.HomeRoute');");
     assert_eq!(
         errors,
         ["Only template literals are allowed in iso fragments."]
@@ -495,7 +495,7 @@ fn an_iso_call_without_arguments_is_an_error() {
 
 #[test]
 fn a_relative_file_name_cannot_reach_the_artifact() {
-    let errors = transform_errors_in("src/File.tsx", "const a = iso(`loadable Query.HomeRoute`);");
+    let errors = transform_errors_in("src/File.tsx", "const a = iso(`loadable Root.HomeRoute`);");
     assert_eq!(
         errors,
         [

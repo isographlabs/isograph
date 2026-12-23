@@ -65,7 +65,7 @@ describe('Babel plugin Isograph', () => {
         },
       },
     };
-    const result = transform('iso(`loadable Query.HomeRoute`);', {
+    const result = transform('iso(`loadable Root.HomeRoute`);', {
       babelrc: false,
       filename: 'Home.ts',
       plugins: [other, [plugin, { searchFrom: project }]],
@@ -75,7 +75,7 @@ describe('Babel plugin Isograph', () => {
 
   test('a loadable import needs a source filename', () => {
     expect(() =>
-      transform('iso(`loadable Query.HomeRoute`);', {
+      transform('iso(`loadable Root.HomeRoute`);', {
         babelrc: false,
         plugins: [[plugin, { searchFrom: project }]],
       }),
@@ -85,7 +85,7 @@ describe('Babel plugin Isograph', () => {
   test('should return an identity for non called iso function', () => {
     const code = `
       export const HomeRoute = iso(\`
-          field Query.HomeRoute @component {
+          field Root.HomeRoute @component {
             pets {
               id
             }
@@ -100,7 +100,7 @@ describe('Babel plugin Isograph', () => {
     const code = `
       import { iso } from '@iso';
       export const HomeRoute = iso(\`
-          field Query.HomeRoute @component {
+          field Root.HomeRoute @component {
             pets {
               id
             }
@@ -121,7 +121,7 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('should reject a pointer literal', () => {
-    const code = 'export const p = iso(`pointer Query.p to Pet { id }`)(f);';
+    const code = 'export const p = iso(`pointer Root.p to Pet { id }`)(f);';
 
     expect(() => transformIn(code, project)).toThrow(
       'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
@@ -129,11 +129,11 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('should transform a loadable in a module to an import', () => {
-    const code = `function test() { const a=iso(\`loadable Query.HomeRoute\`); }`;
+    const code = `function test() { const a=iso(\`loadable Root.HomeRoute\`); }`;
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
+        'import _HomeRoute from "../../../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
         'function test() {',
         '  const a = _HomeRoute;',
         '}',
@@ -152,11 +152,11 @@ describe('Babel plugin Isograph', () => {
 
   test('should import a loadable once when it appears twice', () => {
     const code =
-      'const a = iso(`loadable Query.HomeRoute`); const b = iso(`loadable Query.HomeRoute`);';
+      'const a = iso(`loadable Root.HomeRoute`); const b = iso(`loadable Root.HomeRoute`);';
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
+        'import _HomeRoute from "../../../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
         'const b = _HomeRoute;',
       ].join('\n'),
@@ -164,7 +164,7 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('should transform a loadable in a script to a require call', () => {
-    const code = 'const a = iso(`loadable Query.HomeRoute`);';
+    const code = 'const a = iso(`loadable Root.HomeRoute`);';
 
     expect(
       transformIn(
@@ -174,7 +174,7 @@ describe('Babel plugin Isograph', () => {
         'script',
       ),
     ).toBe(
-      'const a = require("../../../../__isograph/Query/loadables/HomeRoute/loadable.ts").default;',
+      'const a = require("../../../../__isograph/Root/loadables/HomeRoute/loadable.ts").default;',
     );
   });
 
@@ -183,22 +183,22 @@ describe('Babel plugin Isograph', () => {
       source_files: ['src/**'],
       output_directory: 'src/generated',
     });
-    const code = 'const a = iso(`loadable Query.HomeRoute`);';
+    const code = 'const a = iso(`loadable Root.HomeRoute`);';
 
     expect(transformIn(code, outputProject, 'src/pages/Home.ts')).toBe(
       [
-        'import _HomeRoute from "../generated/__isograph/Query/loadables/HomeRoute/loadable.ts";',
+        'import _HomeRoute from "../generated/__isograph/Root/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );
   });
 
   test('should prefix ./ when the artifact is in the same folder', () => {
-    const code = 'const a = iso(`loadable Query.HomeRoute`);';
+    const code = 'const a = iso(`loadable Root.HomeRoute`);';
 
     expect(transformIn(code, project, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./__isograph/Query/loadables/HomeRoute/loadable.ts";',
+        'import _HomeRoute from "./__isograph/Root/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );
@@ -209,11 +209,11 @@ describe('Babel plugin Isograph', () => {
       source_files: ['src/**'],
       output_directory: 'src/generated',
     });
-    const code = 'const a = iso(`loadable Query.HomeRoute`);';
+    const code = 'const a = iso(`loadable Root.HomeRoute`);';
 
     expect(transformIn(code, outputProject, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./src/generated/__isograph/Query/loadables/HomeRoute/loadable.ts";',
+        'import _HomeRoute from "./src/generated/__isograph/Root/loadables/HomeRoute/loadable.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );
@@ -297,7 +297,7 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('should reject an unknown keyword', () => {
-    const code = 'const a = iso(`unknown Query.HomeRoute`);';
+    const code = 'const a = iso(`unknown Root.HomeRoute`);';
 
     expect(() => transformIn(code, project)).toThrow(
       'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
@@ -321,12 +321,12 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('a field call preserves the spread operator', () => {
-    const code = 'const a = iso(`field Query.HomeRoute`)(...fields);';
+    const code = 'const a = iso(`field Root.HomeRoute`)(...fields);';
     expect(transformIn(code, project)).toBe('const a = (x => x)(...fields);');
   });
 
   test.each(['', 'f, g'])('rejects a field call with (%s)', (args) => {
-    const code = `const a = iso(\`field Query.HomeRoute\`)(${args});`;
+    const code = `const a = iso(\`field Root.HomeRoute\`)(${args});`;
 
     expect(() => transformIn(code, project)).toThrow(
       'Invalid iso tag usage. The iso function should be passed exactly one argument.',
@@ -334,7 +334,7 @@ describe('Babel plugin Isograph', () => {
   });
 
   test('should reject a substitution', () => {
-    const code = 'const a = iso(`field Query.${x} { id }`)(f);';
+    const code = 'const a = iso(`field Root.${x} { id }`)(f);';
 
     expect(() => transformIn(code, project)).toThrow(
       'BabelPluginIsograph: Substitutions are not allowed in iso fragments.',

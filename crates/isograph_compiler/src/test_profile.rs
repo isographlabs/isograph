@@ -82,9 +82,9 @@ impl CompilationProfile for TestProfile {
 /// The iso literals of a project about presidents. `HomePage` and `Header`
 /// both select `featuredPresident`, each with a selection set of its own.
 pub(crate) const DEMO: &str = "
-    iso(`entity Query`) iso(`entity President`) iso(`entity Int`)
+    iso(`entity President`) iso(`entity Int`)
     iso(`entity Name`)
-    iso(`field Query.featuredPresident to President @disposable`)
+    iso(`field Root.featuredPresident to President @disposable`)
     iso(`field President.name to Name`)
     iso(`field Name.asString to String`)
     iso(`field String.uppercase to String`)
@@ -92,17 +92,17 @@ pub(crate) const DEMO: &str = "
     iso(`field President.number to Int`)
     iso(`field President.predecessor to President @disposable { number }`)
     iso(`field President.othersOnMountRushmore to President @disposable`)
-    iso(`field Query.Header @disposable {
+    iso(`field Root.Header @disposable {
         featuredPresident { name { asString { uppercase } }, yearsInOffice }
     }`)
-    iso(`field Query.HomePage {
+    iso(`field Root.HomePage {
         Header,
         featuredPresident { name, predecessor { name }, othersOnMountRushmore { name } }
     }`)
 ";
 
 /// The loadable of the project of [`DEMO`].
-pub(crate) const DEMO_LOADABLE: &str = "iso(`loadable Query.HomePage`)";
+pub(crate) const DEMO_LOADABLE: &str = "iso(`loadable Root.HomePage`)";
 
 pub(crate) const CLIENT: ClientId = ClientId(1);
 

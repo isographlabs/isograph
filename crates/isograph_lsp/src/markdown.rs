@@ -239,7 +239,7 @@ mod tests {
             FileMembership {
                 source_file: IncludeFile::Include,
             },
-            "iso(`loadable Query.HomeRoute`)".to_owned(),
+            "iso(`loadable Root.HomeRoute`)".to_owned(),
         );
         assert!(document_iso_literal(&db, literal_id(path, 1)).is_none());
     }

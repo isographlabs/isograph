@@ -701,10 +701,10 @@ pub(crate) mod tests {
         });
     }
 
-    pub(crate) const TWO_LITERALS: &str = "const a = iso(`field Query.x{id,name}`)(() => 1);\nconst b = 1;\nconst c = iso(`field Query.y{id}`);\nexport default c;\n";
-    pub(crate) const TWO_LITERALS_PRETTY: &str = "const a = iso(`\n  field Query.x {\n    id\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Query.y {\n    id\n  }\n`);\nexport default c;\n";
-    pub(crate) const THREE_LITERALS: &str = "const a = iso(`field Query.x{id,name}`);\nconst b = 1;\nconst c = iso(`field Query.y{id}`);\nfoo(c);\nconst d = iso(`field Query.z{a,b,c}`);\nexport default d;\n";
-    pub(crate) const THREE_LITERALS_PRETTY: &str = "const a = iso(`\n  field Query.x {\n    id\n    name\n  }\n`);\nconst b = 1;\nconst c = iso(`\n  field Query.y {\n    id\n  }\n`);\nfoo(c);\nconst d = iso(`\n  field Query.z {\n    a\n    b\n    c\n  }\n`);\nexport default d;\n";
+    pub(crate) const TWO_LITERALS: &str = "const a = iso(`field Root.x{id,name}`)(() => 1);\nconst b = 1;\nconst c = iso(`field Root.y{id}`);\nexport default c;\n";
+    pub(crate) const TWO_LITERALS_PRETTY: &str = "const a = iso(`\n  field Root.x {\n    id\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nexport default c;\n";
+    pub(crate) const THREE_LITERALS: &str = "const a = iso(`field Root.x{id,name}`);\nconst b = 1;\nconst c = iso(`field Root.y{id}`);\nfoo(c);\nconst d = iso(`field Root.z{a,b,c}`);\nexport default d;\n";
+    pub(crate) const THREE_LITERALS_PRETTY: &str = "const a = iso(`\n  field Root.x {\n    id\n    name\n  }\n`);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nfoo(c);\nconst d = iso(`\n  field Root.z {\n    a\n    b\n    c\n  }\n`);\nexport default d;\n";
 
     /// Formats `buffer` as client 1's editor buffer, checks the edits, and
     /// returns the edited text.
@@ -742,7 +742,7 @@ pub(crate) mod tests {
     #[test]
     fn two_literals_with_the_second_already_pretty_format_to_both_pretty() {
         assert_formats_to(
-            "const a = iso(`field Query.x{id,name}`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Query.y {\n    id\n  }\n`);\nexport default c;\n",
+            "const a = iso(`field Root.x{id,name}`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nexport default c;\n",
             TWO_LITERALS_PRETTY,
         );
     }
@@ -750,36 +750,36 @@ pub(crate) mod tests {
     #[test]
     fn a_first_literal_that_shrinks_formats_the_second() {
         assert_formats_to(
-            "const a = iso(`\n\n  field Query.x {\n\n    id,\n\n\n    name,\n\n  }\n\n`)(() => 1);\nconst b = 1;\nconst c = iso(`field Query.y{id}`);\nexport default c;\n",
-            "const a = iso(`\n  field Query.x {\n    id\n\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Query.y {\n    id\n  }\n`);\nexport default c;\n",
+            "const a = iso(`\n\n  field Root.x {\n\n    id,\n\n\n    name,\n\n  }\n\n`)(() => 1);\nconst b = 1;\nconst c = iso(`field Root.y{id}`);\nexport default c;\n",
+            "const a = iso(`\n  field Root.x {\n    id\n\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nexport default c;\n",
         );
     }
 
     #[test]
     fn a_literal_with_parse_errors_between_two_good_ones_is_left_unchanged() {
         assert_formats_to(
-            "const a = iso(`field Query.x{id,name}`);\nconst b = iso(`not a declaration`);\nconst c = iso(`field Query.y{id}`);\n",
-            "const a = iso(`\n  field Query.x {\n    id\n    name\n  }\n`);\nconst b = iso(`not a declaration`);\nconst c = iso(`\n  field Query.y {\n    id\n  }\n`);\n",
+            "const a = iso(`field Root.x{id,name}`);\nconst b = iso(`not a declaration`);\nconst c = iso(`field Root.y{id}`);\n",
+            "const a = iso(`\n  field Root.x {\n    id\n    name\n  }\n`);\nconst b = iso(`not a declaration`);\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\n",
         );
     }
 
     #[test]
     fn multi_byte_text_before_a_literal_on_its_line_offsets_it_in_utf16() {
         assert_formats_to(
-            "const a = iso(`field Pet.x \"Café ü 日本\" {id,name}`); const s = \"日本😀\"; const c = iso(`field Query.y{id}`);\n",
-            "const a = iso(`\n  field Pet.x\n  \"Café ü 日本\"\n  {\n    id\n    name\n  }\n`); const s = \"日本😀\"; const c = iso(`\n  field Query.y {\n    id\n  }\n`);\n",
+            "const a = iso(`field Pet.x \"Café ü 日本\" {id,name}`); const s = \"日本😀\"; const c = iso(`field Root.y{id}`);\n",
+            "const a = iso(`\n  field Pet.x\n  \"Café ü 日本\"\n  {\n    id\n    name\n  }\n`); const s = \"日本😀\"; const c = iso(`\n  field Root.y {\n    id\n  }\n`);\n",
         );
     }
 
     #[test]
     fn crlf_line_endings_are_preserved_inside_and_outside_the_literals() {
         assert_formats_to(
-            "const a = iso(`field Query.x{id,name}`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Query.y {\r\n\r\n    id,\r\n  }\r\n`);\r\nexport default c;\r\n",
-            "const a = iso(`\r\n  field Query.x {\r\n    id\r\n    name\r\n  }\r\n`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Query.y {\r\n    id\r\n  }\r\n`);\r\nexport default c;\r\n",
+            "const a = iso(`field Root.x{id,name}`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Root.y {\r\n\r\n    id,\r\n  }\r\n`);\r\nexport default c;\r\n",
+            "const a = iso(`\r\n  field Root.x {\r\n    id\r\n    name\r\n  }\r\n`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Root.y {\r\n    id\r\n  }\r\n`);\r\nexport default c;\r\n",
         );
         assert_formats_to(
-            "const a = iso(`field Query.x { user { id\r\n\r\nname }\r\ncount }`);\r\n",
-            "const a = iso(`\r\n  field Query.x {\r\n    user {\r\n      id\r\n\r\n      name\r\n    }\r\n    count\r\n  }\r\n`);\r\n",
+            "const a = iso(`field Root.x { user { id\r\n\r\nname }\r\ncount }`);\r\n",
+            "const a = iso(`\r\n  field Root.x {\r\n    user {\r\n      id\r\n\r\n      name\r\n    }\r\n    count\r\n  }\r\n`);\r\n",
         );
     }
 

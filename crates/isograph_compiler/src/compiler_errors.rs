@@ -171,7 +171,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`entity Query`) iso(`field Query.x { nope }`)".to_owned(),
+            "iso(`field Root.x { nope }`)".to_owned(),
         );
         let validation_errors =
             iso_literal_validation_errors_in_file(db.reference(), CLIENT, path())
@@ -286,7 +286,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`loadable Query.Missing`) iso(` `)".to_owned(),
+            "iso(`loadable Root.Missing`) iso(` `)".to_owned(),
         );
         let errors = errors(db.reference()).expect("the file has text");
         assert!(matches!(
@@ -305,7 +305,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`entity Query`) iso(`field Query.x { y }`) iso(`field Query.y`)".to_owned(),
+            "iso(`field Root.x { y }`) iso(`field Root.y`)".to_owned(),
         );
         assert_eq!(errors(db.reference()), Vec::new().wrap_some());
     }

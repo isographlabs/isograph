@@ -565,9 +565,9 @@ mod tests {
 
     #[test]
     fn one_line_loadable_is_index_zero_from_the_first_to_the_last_interior_byte() {
-        let contents = "iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`loadable Root.HomeRoute`)";
         let (db, path) = db_with(contents);
-        let interior = "loadable Query.HomeRoute";
+        let interior = "loadable Root.HomeRoute";
         let start = column_of(contents, interior);
         let last = interior.len() as u32 - 1;
         assert_eq!(
@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn iso_and_both_backticks_are_outside_the_literal() {
-        let contents = "iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`loadable Root.HomeRoute`)";
         let (db, path) = db_with(contents);
         let opening = column_of(contents, "`");
         let closing = contents
@@ -609,7 +609,7 @@ mod tests {
 
     #[test]
     fn multiline_literal_is_found_on_its_interior_line() {
-        let (db, path) = db_with("iso(`\nloadable Query.HomeRoute\n`)");
+        let (db, path) = db_with("iso(`\nloadable Root.HomeRoute\n`)");
         assert_eq!(
             literal_at(&db, path, at(1, 0)),
             (index(path, 0), Span::new(1, 2)).wrap_some()
@@ -620,7 +620,7 @@ mod tests {
 
     #[test]
     fn two_literals_on_one_line_are_index_zero_and_one() {
-        let contents = "iso(`field Pet.fullName { id }`) iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`field Pet.fullName { id }`) iso(`loadable Root.HomeRoute`)";
         let (db, path) = db_with(contents);
         assert_eq!(
             literal_at(&db, path, at(0, column_of(contents, "field")))
@@ -640,7 +640,7 @@ mod tests {
 
     #[test]
     fn a_prepended_line_moves_the_literal_to_the_next_line() {
-        let contents = "iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`loadable Root.HomeRoute`)";
         let (mut db, path) = db_with(contents);
         let character = column_of(contents, "loadable");
         let before = literal_at(&db, path, at(0, character));
@@ -651,13 +651,13 @@ mod tests {
 
     #[test]
     fn lengthening_an_earlier_line_keeps_the_literal_at_the_position() {
-        let (mut db, path) = db_with("const x = 1;\niso(`loadable Query.HomeRoute`)");
+        let (mut db, path) = db_with("const x = 1;\niso(`loadable Root.HomeRoute`)");
         let before = literal_at(&db, path, at(1, 5));
         assert_eq!(before, (index(path, 0), Span::new(0, 1)).wrap_some());
         db.insert_disk_file(
             path,
             SOURCE_FILE,
-            "const x = 1; const y = 2;\niso(`loadable Query.HomeRoute`)".to_owned(),
+            "const x = 1; const y = 2;\niso(`loadable Root.HomeRoute`)".to_owned(),
         );
         assert_eq!(literal_at(&db, path, at(1, 5)), before);
     }
@@ -673,7 +673,7 @@ mod tests {
                 source_file: isograph_compiler::IncludeFile::Skip,
             },
             isograph_compiler::DocumentLanguage::Markdown,
-            "Prose iso(`loadable Query.B`)\n\n```ts\niso(`loadable Query.A`)\n```\n\nMore iso(`loadable Query.C`)\n"
+            "Prose iso(`loadable Root.B`)\n\n```ts\niso(`loadable Root.A`)\n```\n\nMore iso(`loadable Root.C`)\n"
                 .to_owned(),
         );
         let id_at = |position| literal_at(&db, path, position).map(|(literal_id, _)| literal_id);
@@ -685,12 +685,12 @@ mod tests {
 
     #[test]
     fn a_buffer_names_its_literal_for_its_client_and_disk_for_another() {
-        let (mut db, path) = db_with("iso(`loadable Query.Disk`)");
+        let (mut db, path) = db_with("iso(`loadable Root.Disk`)");
         db.set_editor_buffer(
             client(),
             path,
             SOURCE_FILE,
-            "iso(`loadable Query.Buffer`)".to_owned(),
+            "iso(`loadable Root.Buffer`)".to_owned(),
         );
         let position = at(0, "iso(`".len() as u32);
         let text_for = |client: ClientId| {
@@ -702,13 +702,13 @@ mod tests {
                 .iso_literal_text
                 .clone()
         };
-        assert_eq!(text_for(client()), "loadable Query.Buffer");
-        assert_eq!(text_for(ClientId(2)), "loadable Query.Disk");
+        assert_eq!(text_for(client()), "loadable Root.Buffer");
+        assert_eq!(text_for(ClientId(2)), "loadable Root.Disk");
     }
 
     #[test]
     fn hover_range_on_the_first_and_last_characters_of_a_field_name() {
-        let contents = "iso(`field Query.fullName`)";
+        let contents = "iso(`field Root.fullName`)";
         let (db, path) = db_with(contents);
         let start = column_of(contents, "fullName");
         let last = column_of(contents, "`)") - 1;
@@ -725,7 +725,7 @@ mod tests {
     #[test]
     fn hover_range_after_a_wide_char_on_the_line_is_in_utf16_columns() {
         for prefix in ["const s = \"😀\"; ", "const s = \"é\"; "] {
-            let contents = format!("{prefix}iso(`field Query.x`)");
+            let contents = format!("{prefix}iso(`field Root.x`)");
             let (db, path) = db_with(contents.reference());
             let x = utf16_column_of(contents.reference(), "x", 0);
             assert_eq!(
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn hover_range_in_a_multiline_literal_is_on_the_cursor_line() {
-        let (db, path) = db_with("iso(`\nfield Query.fullName\n`)");
+        let (db, path) = db_with("iso(`\nfield Root.fullName\n`)");
         assert_eq!(
             hover_range(db.reference(), path, at(1, 16)),
             char_range(1, 16, 17)
@@ -774,7 +774,7 @@ mod tests {
 
     #[test]
     fn hover_outside_the_literal_is_none() {
-        let contents = "iso(`loadable Query.HomeRoute`)";
+        let contents = "iso(`loadable Root.HomeRoute`)";
         let (db, path) = db_with(contents);
         let closing = contents
             .rfind('`')

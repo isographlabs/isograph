@@ -230,14 +230,14 @@ mod tests {
     }
 
     fn declaration_directives(directives: &str) -> IsographFieldDirectiveList {
-        field_declaration(format!("field Query.user to User {directives}").reference())
+        field_declaration(format!("field Root.user to User {directives}").reference())
             .directive_set
             .expect("the fixture writes a directive list")
             .item
     }
 
     fn selection_directives(directives: &str) -> IsographFieldDirectiveList {
-        field_declaration(format!("field Query.Foo {{ bar {directives} }}").reference())
+        field_declaration(format!("field Root.Foo {{ bar {directives} }}").reference())
             .selection_set
             .expect("the fixture writes a selection set")
             .item
@@ -325,13 +325,13 @@ mod tests {
         db.insert_disk_file(
             "src/a.ts".intern().to(),
             SOURCE_FILE,
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.disposable to User @disposable`) iso(`field Query.plain to User`) iso(`field Query.updatable to User @updatable`)".to_owned(),
+            "iso(`entity User`) iso(`field Root.disposable to User @disposable`) iso(`field Root.plain to User`) iso(`field Root.updatable to User @updatable`)".to_owned(),
         );
         let set_of = |selectable: &str| {
             field_directive_set(
                 db.reference(),
                 ClientId(1),
-                crate::test_profile::key("Query", selectable),
+                crate::test_profile::key("Root", selectable),
             )
             .clone()
         };
@@ -354,7 +354,7 @@ mod tests {
         );
         assert_eq!(
             set_of("missing"),
-            Diagnostic::new("Field `Query.missing` is not defined.".to_owned(), None).wrap_err()
+            Diagnostic::new("Field `Root.missing` is not defined.".to_owned(), None).wrap_err()
         );
     }
 
@@ -366,13 +366,13 @@ mod tests {
             FileMembership {
                 source_file: IncludeFile::Include,
             },
-            "iso(`entity Query`) iso(`field Query.only @disposable(: 2)`) iso(`field Query.second @disposable(1, : 2)`) iso(`field Query.unknown @updatable(: 2)`) iso(`field Query.empty @disposable()`)".to_owned(),
+            "iso(`field Root.only @disposable(: 2)`) iso(`field Root.second @disposable(1, : 2)`) iso(`field Root.unknown @updatable(: 2)`) iso(`field Root.empty @disposable()`)".to_owned(),
         );
         let set_of = |selectable: &str| {
             field_directive_set(
                 db.reference(),
                 ClientId(1),
-                crate::test_profile::key("Query", selectable),
+                crate::test_profile::key("Root", selectable),
             )
             .clone()
         };

@@ -23,14 +23,13 @@ const SOURCE_FILE: FileMembership = FileMembership {
 };
 
 const FOUR_KINDS: &str = "
-    export const Query = iso(`entity Query`)<null>();
     export const User = iso(`entity User`)<null>();
-    export const a = iso(`field Query.a`)(() => null);
-    export const b = iso(`field Query.b @disposable`)(() => null);
-    export const c = iso(`field Query.c to Array<User>`)(() => null);
-    export const d = iso(`field Query.d to User @disposable`)(() => null);
-    export const Page = iso(`field Query.Page { a, b, c, d }`)(() => null);
-    iso(`loadable Query.Page`);
+    export const a = iso(`field Root.a`)(() => null);
+    export const b = iso(`field Root.b @disposable`)(() => null);
+    export const c = iso(`field Root.c to Array<User>`)(() => null);
+    export const d = iso(`field Root.d to User @disposable`)(() => null);
+    export const Page = iso(`field Root.Page { a, b, c, d }`)(() => null);
+    iso(`loadable Root.Page`);
 ";
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -220,34 +219,33 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
             export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Query.user to User`)(() => null);
-            iso(`loadable Query.user`);
+            export const user = iso(`field Root.user to User`)(() => null);
+            iso(`loadable Root.user`);
         ",
     )]);
-    let loadable = text_at(artifacts.as_slice(), "Query/loadables/user/loadable.ts");
+    let loadable = text_at(artifacts.as_slice(), "Root/loadables/user/loadable.ts");
     assert!(
         loadable.contains(
-            "import type { Query__user__no_selection_set } from '../../../Query/fields/user/output_type';"
+            "import type { Root__user__no_selection_set } from '../../../Root/fields/user/output_type';"
         ),
         "{loadable}"
     );
     assert!(
         without_whitespace(loadable)
-            .contains("asItemCleanupPair<ReturnType<typeofQuery__user__no_selection_set>>;"),
+            .contains("asItemCleanupPair<ReturnType<typeofRoot__user__no_selection_set>>;"),
         "{loadable}"
     );
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/loadables/user/execution_plan.ts",
+        "Root/loadables/user/execution_plan.ts",
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
 
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let page = text_at(artifacts.as_slice(), "Query/loadables/Page/loadable.ts");
+    let page = text_at(artifacts.as_slice(), "Root/loadables/Page/loadable.ts");
     assert!(
-        without_whitespace(page).contains("asItemCleanupPair<Query__Page__output_type>;"),
+        without_whitespace(page).contains("asItemCleanupPair<Root__Page__output_type>;"),
         "{page}"
     );
 }
@@ -257,8 +255,8 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
     for return_type in [
-        "): IdentityWithInput<Query__a__param>;",
-        "): DisposableIdentityWithInput<Query__b__param>;",
+        "): IdentityWithInput<Root__a__param>;",
+        "): DisposableIdentityWithInput<Root__b__param>;",
         "=> ConstructedField<never extends T ? ReadonlyArray<User> : never>",
         "=> ItemCleanupPair<ConstructedField<never extends T ? User : never>>",
     ] {
@@ -274,13 +272,13 @@ fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = without_whitespace(text_at(
         artifacts.as_slice(),
-        "Query/loadables/Page/execution_plan.ts",
+        "Root/loadables/Page/execution_plan.ts",
     ));
     for step in [
-        "kind:'ConstructOpaqueField',field:Query__a__resolver,",
-        "kind:'ConstructDisposableOpaqueField',field:Query__b__resolver,",
-        "kind:'ConstructField',field:Query__c__resolver,",
-        "kind:'ConstructDisposableField',field:Query__d__resolver,",
+        "kind:'ConstructOpaqueField',field:Root__a__resolver,",
+        "kind:'ConstructDisposableOpaqueField',field:Root__b__resolver,",
+        "kind:'ConstructField',field:Root__c__resolver,",
+        "kind:'ConstructDisposableField',field:Root__d__resolver,",
     ] {
         assert!(plan.contains(step), "{step}\n{plan}");
     }
@@ -291,19 +289,19 @@ fn the_output_type_of_a_disposable_field_is_the_first_element_of_what_its_functi
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     for (path, returned) in [
         (
-            "Query/fields/a/output_type.ts",
+            "Root/fields/a/output_type.ts",
             "ReturnType<typeof resolver>;",
         ),
         (
-            "Query/fields/b/output_type.ts",
+            "Root/fields/b/output_type.ts",
             "ReturnType<typeof resolver>[0];",
         ),
         (
-            "Query/fields/c/output_type.ts",
+            "Root/fields/c/output_type.ts",
             "ReturnType<typeof resolver>,",
         ),
         (
-            "Query/fields/d/output_type.ts",
+            "Root/fields/d/output_type.ts",
             "ReturnType<typeof resolver>[0],",
         ),
     ] {
@@ -317,17 +315,16 @@ fn data_is_null_without_a_selection_set_and_an_empty_record_with_an_empty_select
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a`)(() => null);
-            export const b = iso(`field Query.b {}`)(() => null);
+            export const a = iso(`field Root.a`)(() => null);
+            export const b = iso(`field Root.b {}`)(() => null);
         ",
     )]);
     assert!(
-        text_at(artifacts.as_slice(), "Query/fields/a/param_type.ts")
+        text_at(artifacts.as_slice(), "Root/fields/a/param_type.ts")
             .contains("readonly data: null;")
     );
     assert!(
-        text_at(artifacts.as_slice(), "Query/fields/b/param_type.ts")
+        text_at(artifacts.as_slice(), "Root/fields/b/param_type.ts")
             .contains("readonly data: Record<PropertyKey, never>;")
     );
 }
@@ -347,7 +344,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/loadables/Page/execution_plan.ts",
+        "Root/loadables/Page/execution_plan.ts",
     );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
     assert!(plan.contains("nested: null"), "{plan}");
@@ -356,19 +353,18 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
             export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Query.user to User`)(() => null);
+            export const user = iso(`field Root.user to User`)(() => null);
             export const name = iso(`field User.name`)(() => null);
-            export const Page = iso(`field Query.Page { user, name: user { name } }`)(() => null);
-            export const Nested = iso(`field Query.Nested { user { name } }`)(() => null);
-            iso(`loadable Query.Page`);
-            iso(`loadable Query.Nested`);
+            export const Page = iso(`field Root.Page { user, name: user { name } }`)(() => null);
+            export const Nested = iso(`field Root.Nested { user { name } }`)(() => null);
+            iso(`loadable Root.Page`);
+            iso(`loadable Root.Nested`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/loadables/Page/execution_plan.ts",
+        "Root/loadables/Page/execution_plan.ts",
     );
     for expected in [
         "selectedWithoutSelectionSet: true",
@@ -379,7 +375,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
 
     let nested = text_at(
         artifacts.as_slice(),
-        "Query/loadables/Nested/execution_plan.ts",
+        "Root/loadables/Nested/execution_plan.ts",
     );
     assert!(
         nested.contains("selectedWithoutSelectionSet: false"),
@@ -400,14 +396,13 @@ fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file()
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
             export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Query.user to User`)(() => null);
+            export const user = iso(`field Root.user to User`)(() => null);
             export const name = iso(`field User.name`)(() => null);
-            export const A = iso(`field Query.A { user { name } }`)(() => null);
-            export const B = iso(`field Query.B { user { name } }`)(() => null);
-            iso(`loadable Query.A`);
-            iso(`loadable Query.B`);
+            export const A = iso(`field Root.A { user { name } }`)(() => null);
+            export const B = iso(`field Root.B { user { name } }`)(() => null);
+            iso(`loadable Root.A`);
+            iso(`loadable Root.B`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -417,8 +412,8 @@ fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file()
         record_plans[0].trim_end_matches(".ts")
     );
     for loadable in [
-        "Query/loadables/A/execution_plan.ts",
-        "Query/loadables/B/execution_plan.ts",
+        "Root/loadables/A/execution_plan.ts",
+        "Root/loadables/B/execution_plan.ts",
     ] {
         let plan = text_at(artifacts.as_slice(), loadable);
         assert!(plan.contains(import.as_str()), "{import}\n{plan}");
@@ -531,13 +526,12 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
             export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Query.user to User`)(() => null);
+            export const user = iso(`field Root.user to User`)(() => null);
             export const bestFriend = iso(`field User.bestFriend to User`)(() => null);
             export const Card = iso(`field User.Card { bestFriend { Card } }`)(() => null);
-            export const Page = iso(`field Query.Page { user { Card } }`)(() => null);
-            iso(`loadable Query.Page`);
+            export const Page = iso(`field Root.Page { user { Card } }`)(() => null);
+            iso(`loadable Root.Page`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -566,7 +560,7 @@ fn a_plan_has_no_comments() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/loadables/Page/execution_plan.ts",
+        "Root/loadables/Page/execution_plan.ts",
     );
     assert!(!plan.contains("//"), "{plan}");
 }
@@ -576,14 +570,13 @@ fn a_plan_without_a_selection_does_not_import_selection_name() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const Only = iso(`field Query.Only`)(() => null);
-            iso(`loadable Query.Only`);
+            export const Only = iso(`field Root.Only`)(() => null);
+            iso(`loadable Root.Only`);
         ",
     )]);
     let plan = text_at(
         artifacts.as_slice(),
-        "Query/loadables/Only/execution_plan.ts",
+        "Root/loadables/Only/execution_plan.ts",
     );
     assert!(!plan.contains("SelectionName"), "{plan}");
     assert!(
@@ -620,11 +613,10 @@ fn a_named_import_whose_imported_name_is_its_local_name_has_no_as() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const resolver = iso(`field Query.a`)(() => null);
+            export const resolver = iso(`field Root.a`)(() => null);
         ",
     )]);
-    let output_type = text_at(artifacts.as_slice(), "Query/fields/a/output_type.ts");
+    let output_type = text_at(artifacts.as_slice(), "Root/fields/a/output_type.ts");
     assert!(
         output_type.contains("import type { resolver } from"),
         "{output_type}"
@@ -636,12 +628,11 @@ fn kind_is_the_first_property_of_a_step() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a`)(() => null);
-            iso(`loadable Query.a`);
+            export const a = iso(`field Root.a`)(() => null);
+            iso(`loadable Root.a`);
         ",
     )]);
-    let plan = text_at(artifacts.as_slice(), "Query/loadables/a/execution_plan.ts");
+    let plan = text_at(artifacts.as_slice(), "Root/loadables/a/execution_plan.ts");
     assert!(
         without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
         "{plan}"
@@ -653,16 +644,15 @@ fn the_members_of_an_object_type_are_in_byte_order_of_their_names() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a`)(() => null);
-            export const B = iso(`field Query.B`)(() => null);
-            export const Page = iso(`field Query.Page { a, B }`)(() => null);
+            export const a = iso(`field Root.a`)(() => null);
+            export const B = iso(`field Root.B`)(() => null);
+            export const Page = iso(`field Root.Page { a, B }`)(() => null);
         ",
     )]);
-    let param_type = text_at(artifacts.as_slice(), "Query/fields/Page/param_type.ts");
+    let param_type = text_at(artifacts.as_slice(), "Root/fields/Page/param_type.ts");
     assert!(
         without_whitespace(param_type).contains(
-            "readonlydata:{readonlyB:Query__B__output_type;readonlya:Query__a__output_type;};"
+            "readonlydata:{readonlyB:Root__B__output_type;readonlya:Root__a__output_type;};"
         ),
         "{param_type}"
     );
@@ -673,14 +663,13 @@ fn a_selection_set_with_one_selection_is_an_object_type_with_one_member() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a`)(() => null);
-            export const Page = iso(`field Query.Page { a }`)(() => null);
+            export const a = iso(`field Root.a`)(() => null);
+            export const Page = iso(`field Root.Page { a }`)(() => null);
         ",
     )]);
-    let param_type = text_at(artifacts.as_slice(), "Query/fields/Page/param_type.ts");
+    let param_type = text_at(artifacts.as_slice(), "Root/fields/Page/param_type.ts");
     assert!(
-        without_whitespace(param_type).contains("readonlydata:{readonlya:Query__a__output_type;};"),
+        without_whitespace(param_type).contains("readonlydata:{readonlya:Root__a__output_type;};"),
         "{param_type}"
     );
 }
@@ -690,11 +679,10 @@ fn the_input_of_a_field_without_arguments_has_an_empty_tuple_of_parameters() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a`)(() => null);
+            export const a = iso(`field Root.a`)(() => null);
         ",
     )]);
-    let param_type = text_at(artifacts.as_slice(), "Query/fields/a/param_type.ts");
+    let param_type = text_at(artifacts.as_slice(), "Root/fields/a/param_type.ts");
     assert!(
         without_whitespace(param_type).contains("readonlyparameters:readonly[];"),
         "{param_type}"
@@ -706,12 +694,11 @@ fn a_loadable_passes_an_empty_list_of_variables() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a`)(() => null);
-            iso(`loadable Query.a`);
+            export const a = iso(`field Root.a`)(() => null);
+            iso(`loadable Root.a`);
         ",
     )]);
-    let loadable = text_at(artifacts.as_slice(), "Query/loadables/a/loadable.ts");
+    let loadable = text_at(artifacts.as_slice(), "Root/loadables/a/loadable.ts");
     assert!(
         without_whitespace(loadable).contains("executeLoadable(executionPlan(),[],record)"),
         "{loadable}"
@@ -719,37 +706,36 @@ fn a_loadable_passes_an_empty_list_of_variables() {
 }
 
 const ARGUMENTS: &str = "
-    export const Query = iso(`entity Query`)<null>();
     export const User = iso(`entity User`)<null>();
     export const Int = iso(`entity Int`)<number>();
     export const ID = iso(`entity ID`)<string>();
-    export const a = iso(`field Query.a(id: ID, size: Int)`)(() => null);
-    export const c = iso(`field Query.c(id: Int) to User`)(() => null);
-    export const plain = iso(`field Query.plain`)(() => null);
+    export const a = iso(`field Root.a(id: ID, size: Int)`)(() => null);
+    export const c = iso(`field Root.c(id: Int) to User`)(() => null);
+    export const plain = iso(`field Root.plain`)(() => null);
 ";
 
 #[test]
 fn parameters_type_ts_holds_one_labelled_member_for_each_argument_definition() {
     let artifacts = generated(&[(HOME_PAGE, ARGUMENTS)]);
-    let parameters = text_at(artifacts.as_slice(), "Query/fields/a/parameters_type.ts");
+    let parameters = text_at(artifacts.as_slice(), "Root/fields/a/parameters_type.ts");
     assert!(
         without_whitespace(parameters)
-            .contains("exporttypeQuery__a__parameters=readonly[id:ID,size:Int]"),
+            .contains("exporttypeRoot__a__parameters=readonly[id:ID,size:Int]"),
         "{parameters}"
     );
     assert!(
         artifacts
             .iter()
-            .all(|(path, _)| path.as_str() != "Query/fields/plain/parameters_type.ts")
+            .all(|(path, _)| path.as_str() != "Root/fields/plain/parameters_type.ts")
     );
 }
 
 #[test]
 fn the_input_of_a_field_with_arguments_has_their_tuple_type_as_parameters() {
     let artifacts = generated(&[(HOME_PAGE, ARGUMENTS)]);
-    let param_type = text_at(artifacts.as_slice(), "Query/fields/a/param_type.ts");
+    let param_type = text_at(artifacts.as_slice(), "Root/fields/a/param_type.ts");
     assert!(
-        without_whitespace(param_type).contains("readonlyparameters:Query__a__parameters;"),
+        without_whitespace(param_type).contains("readonlyparameters:Root__a__parameters;"),
         "{param_type}"
     );
 }
@@ -757,16 +743,15 @@ fn the_input_of_a_field_with_arguments_has_their_tuple_type_as_parameters() {
 fn plan_of_page(parameters: &str, page: &str) -> String {
     let source = format!(
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a({parameters})`)(() => null);
+            export const a = iso(`field Root.a({parameters})`)(() => null);
             export const Page = iso(`{page}`)(() => null);
-            iso(`loadable Query.Page`);
+            iso(`loadable Root.Page`);
         "
     );
     let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
     without_whitespace(text_at(
         artifacts.as_slice(),
-        "Query/loadables/Page/execution_plan.ts",
+        "Root/loadables/Page/execution_plan.ts",
     ))
 }
 
@@ -774,7 +759,7 @@ fn plan_of_page(parameters: &str, page: &str) -> String {
 fn a_step_prints_literal_list_and_variable_argument_values() {
     let plan = plan_of_page(
         "b: Boolean, f: Boolean, i: Number, l: Array<Number>, s: String",
-        "field Query.Page(x: Number) { a(true, false, 1, [x], \"text\") }",
+        "field Root.Page(x: Number) { a(true, false, 1, [x], \"text\") }",
     );
     for expected in [
         "args:[{kind:'Literal',value:true",
@@ -789,13 +774,13 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
 
 #[test]
 fn a_negative_integer_argument_is_printed_with_its_sign() {
-    let plan = plan_of_page("value: Number", "field Query.Page { a(-7) }");
+    let plan = plan_of_page("value: Number", "field Root.Page { a(-7) }");
     assert!(plan.contains("args:[{kind:'Literal',value:-7"), "{plan}");
 }
 
 #[test]
 fn negative_zero_is_printed_as_negative_zero() {
-    let plan = plan_of_page("value: Number", "field Query.Page { a(-0) }");
+    let plan = plan_of_page("value: Number", "field Root.Page { a(-0) }");
     assert!(plan.contains("args:[{kind:'Literal',value:-0"), "{plan}");
 }
 
@@ -804,16 +789,15 @@ fn a_loadable_of_a_field_with_arguments_takes_them_after_the_record() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
             export const Int = iso(`entity Int`)<number>();
-            export const a = iso(`field Query.a(size: Int)`)(() => null);
-            iso(`loadable Query.a`);
+            export const a = iso(`field Root.a(size: Int)`)(() => null);
+            iso(`loadable Root.a`);
         ",
     )]);
-    let loadable = text_at(artifacts.as_slice(), "Query/loadables/a/loadable.ts");
+    let loadable = text_at(artifacts.as_slice(), "Root/loadables/a/loadable.ts");
     assert!(
         without_whitespace(loadable).contains(
-            "(record:Query,...parameters:Query__a__parameters)=>executeLoadable(executionPlan(),parameters,record)"
+            "(record:null,...parameters:Root__a__parameters)=>executeLoadable(executionPlan(),parameters,record)"
         ),
         "{loadable}"
     );
@@ -865,11 +849,10 @@ fn reserved_argument_names_get_escaped_tuple_labels() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a(class: Number, string: String)`)(() => null);
+            export const a = iso(`field Root.a(class: Number, string: String)`)(() => null);
         ",
     )]);
-    let parameters = text_at(artifacts.as_slice(), "Query/fields/a/parameters_type.ts");
+    let parameters = text_at(artifacts.as_slice(), "Root/fields/a/parameters_type.ts");
     assert!(
         without_whitespace(parameters).contains("readonly[$class:number,string:string]"),
         "{parameters}"
@@ -881,14 +864,13 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
             export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Query.user to User`)(() => null);
+            export const user = iso(`field Root.user to User`)(() => null);
             export const name = iso(`field User.name(length: Number)`)(() => null);
-            export const A = iso(`field Query.A { user { name(1) } }`)(() => null);
-            export const B = iso(`field Query.B { user { name(2) } }`)(() => null);
-            iso(`loadable Query.A`);
-            iso(`loadable Query.B`);
+            export const A = iso(`field Root.A { user { name(1) } }`)(() => null);
+            export const B = iso(`field Root.B { user { name(2) } }`)(() => null);
+            iso(`loadable Root.A`);
+            iso(`loadable Root.B`);
         ",
     )]);
     let record_plans = record_plan_paths(artifacts.as_slice());
@@ -899,11 +881,11 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
 fn a_field_whose_parent_has_no_entity_literal_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
-        "export const a = iso(`field Query.a`)(() => null);",
+        "export const a = iso(`field User.a`)(() => null);",
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "Entity `Query` is not defined."
+        "Entity `User` is not defined."
     );
 }
 
@@ -912,13 +894,13 @@ fn an_entity_literal_that_is_not_exported_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
         "
-            iso(`entity Query`)<null>();
-            export const a = iso(`field Query.a`)(() => null);
+            iso(`entity User`)<null>();
+            export const a = iso(`field User.a`)(() => null);
         ",
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "The declaration of `Query` has an error."
+        "The declaration of `User` has an error."
     );
 }
 
@@ -927,14 +909,13 @@ fn a_field_literal_that_is_not_exported_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            iso(`field Query.Only`)(() => null);
-            iso(`loadable Query.Only`);
+            iso(`field Root.Only`)(() => null);
+            iso(`loadable Root.Only`);
         ",
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "The `field Query.Only` literal is not assigned to an exported const."
+        "The `field Root.Only` literal is not assigned to an exported const."
     );
 }
 
@@ -943,9 +924,8 @@ fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
     let files = [(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const Only = iso(`field Query.Only`)(() => null);
-            iso(`loadable Query.Only`);
+            export const Only = iso(`field Root.Only`)(() => null);
+            iso(`loadable Root.Only`);
         ",
     )];
     let mut db = sources(files.as_slice());
@@ -965,9 +945,8 @@ fn a_source_file_with_no_path_from_the_artifact_folder_is_an_error() {
     let files = [(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const Only = iso(`field Query.Only`)(() => null);
-            iso(`loadable Query.Only`);
+            export const Only = iso(`field Root.Only`)(() => null);
+            iso(`loadable Root.Only`);
         ",
     )];
     let mut db = sources(files.as_slice());
@@ -989,14 +968,13 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
         "
-            export const Query = iso(`entity Query`)<null>();
-            export const Page = iso(`field Query.Page { nope }`)(() => null);
-            iso(`loadable Query.Page`);
+            export const Page = iso(`field Root.Page { nope }`)(() => null);
+            iso(`loadable Root.Page`);
         ",
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "Field `Query.nope` is not defined."
+        "Field `Root.nope` is not defined."
     );
 }
 

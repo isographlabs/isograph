@@ -326,11 +326,12 @@ mod tests {
             .collect()
     }
 
-    const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`loadable Query.Page`)";
+    const SCHEMA: &str =
+        "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`loadable Root.Page`)";
 
     #[test]
     fn a_self_selection_inside_selection_sets_is_at_the_inner_selection() {
-        let source = "iso(`entity Query`) iso(`field Query.Card { x: { y: { Card } } }`) iso(`loadable Query.Card`)";
+        let source = "iso(`field Root.Card { x: { y: { Card } } }`) iso(`loadable Root.Card`)";
         let db = db_with(&[("src/a.ts", source)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -340,7 +341,7 @@ mod tests {
 
     #[test]
     fn an_undeclared_variable_is_in_the_file_of_the_field_that_uses_it() {
-        let page = "iso(`field Query.Page { user(missing) }`)";
+        let page = "iso(`field Root.Page { user(missing) }`)";
         let db = db_with(&[("src/a.ts", SCHEMA), ("src/b.ts", page)]);
         assert_eq!(
             compiler_errors_in_file(db.reference(), CLIENT, path("src/b.ts"))
@@ -350,7 +351,7 @@ mod tests {
                 .map(|error| (error.message.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                "Undeclared variable `missing` in `Query.Page`.".to_owned(),
+                "Undeclared variable `missing` in `Root.Page`.".to_owned(),
                 span_of(page, "missing", 0)
             )
                 .wrap_vec()
@@ -401,7 +402,7 @@ mod tests {
 
     #[test]
     fn a_self_selection_is_at_the_name_of_the_selection() {
-        let contents = "iso(`entity Query`) iso(`field Query.Page { Second }`) iso(`field Query.Second { Second }`) iso(`loadable Query.Page`)";
+        let contents = "iso(`field Root.Page { Second }`) iso(`field Root.Second { Second }`) iso(`loadable Root.Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -433,7 +434,8 @@ mod tests {
 
     #[test]
     fn an_argument_count_error_is_reported_once_by_validation() {
-        let contents = "iso(`entity Query`) iso(`field Query.name`) iso(`field Query.Page { name(1) }`) iso(`loadable Query.Page`)";
+        let contents =
+            "iso(`field Root.name`) iso(`field Root.Page { name(1) }`) iso(`loadable Root.Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert!(matches!(
             plan_errors(db.reference(), CLIENT).as_slice(),

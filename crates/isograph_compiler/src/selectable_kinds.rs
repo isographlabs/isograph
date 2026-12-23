@@ -61,7 +61,7 @@ mod tests {
     #[test]
     fn a_declaration_lists_its_own_kind_then_each_selection_that_resolves() {
         assert_eq!(
-            kinds("field Query.Page to President { featuredPresident { name missing } missing }"),
+            kinds("field Root.Page to President { featuredPresident { name missing } missing }"),
             vec![
                 (to("President"), "Page"),
                 (to("President"), "featuredPresident"),
@@ -86,10 +86,10 @@ mod tests {
     #[test]
     fn a_loadable_lists_the_kind_of_the_selectable_it_names() {
         assert_eq!(
-            kinds("loadable Query.HomePage"),
+            kinds("loadable Root.HomePage"),
             (SelectableKind::Opaque, "HomePage").wrap_vec()
         );
-        assert_eq!(kinds("loadable Query.missing"), vec![]);
+        assert_eq!(kinds("loadable Root.missing"), vec![]);
     }
 
     #[test]
@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn a_selection_that_does_not_parse_leaves_the_selections_that_parse() {
         assert_eq!(
-            kinds("field Query.x { 1, featuredPresident }"),
+            kinds("field Root.x { 1, featuredPresident }"),
             vec![
                 (SelectableKind::Opaque, "x"),
                 (to("President"), "featuredPresident"),
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn an_entity_declaration_and_an_unparsed_literal_list_nothing() {
-        assert_eq!(kinds("entity Query"), vec![]);
+        assert_eq!(kinds("entity User"), vec![]);
         assert_eq!(kinds("field {"), vec![]);
     }
 }

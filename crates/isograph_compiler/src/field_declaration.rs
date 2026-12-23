@@ -968,7 +968,7 @@ mod tests {
 
     fn argument_definitions_of(sources: &str) -> DiagnosticResult<Vec<ArgumentDefinition>> {
         let db = db_with(&[("src/a.ts", sources)]);
-        let field = key("Query", "a");
+        let field = key("Root", "a");
         field_argument_definitions(db.reference(), CLIENT, field).clone()
     }
 
@@ -984,7 +984,7 @@ mod tests {
     #[test]
     fn the_argument_definitions_of_a_field_are_in_the_order_of_its_declaration() {
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Number, ids: String)`)"),
+            argument_definitions_of("iso(`field Root.a(size: Number, ids: String)`)"),
             vec![
                 ArgumentDefinition {
                     name: "size".intern().to(),
@@ -997,13 +997,13 @@ mod tests {
             ]
             .wrap_ok()
         );
-        assert_eq!(argument_definitions_of("iso(`field Query.a`)"), Ok(vec![]));
+        assert_eq!(argument_definitions_of("iso(`field Root.a`)"), Ok(vec![]));
     }
 
     #[test]
     fn the_first_argument_definition_of_a_name_is_used() {
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Number, size: String)`)"),
+            argument_definitions_of("iso(`field Root.a(size: Number, size: String)`)"),
             ArgumentDefinition {
                 name: "size".intern().to(),
                 type_: primitive("Number").wrap_ok(),
@@ -1024,10 +1024,10 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_selection_set_has_an_empty_reader_selection_set() {
-        let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`loadable Query.Page`)";
+        let sources = "iso(`field Root.Page {}`) iso(`loadable Root.Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
-            declaration_selection_set_of(db.reference(), key("Query", "Page")),
+            declaration_selection_set_of(db.reference(), key("Root", "Page")),
             ReaderSelectionSet(BTreeMap::new()).wrap_some().wrap_ok()
         );
     }
@@ -1037,18 +1037,18 @@ mod tests {
         let db = db_with(&[
             (
                 "src/a.ts",
-                "iso(`entity Query`) iso(`field Query.user to Query`) iso(`field Query.name`) iso(`field Query.other`) iso(`field Query.A { user { name }, other }`)",
+                "iso(`field Root.user to Root`) iso(`field Root.name`) iso(`field Root.other`) iso(`field Root.A { user { name }, other }`)",
             ),
             (
                 "src/b.ts",
-                "\n\n   iso(`field   Query.B   {\n  user { name },\n  other\n}`)",
+                "\n\n   iso(`field   Root.B   {\n  user { name },\n  other\n}`)",
             ),
         ]);
-        let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
+        let a = declaration_selection_set_of(db.reference(), key("Root", "A"));
         assert_eq!(a.as_ref().map(Option::is_some), true.wrap_ok());
         assert_eq!(
             a,
-            declaration_selection_set_of(db.reference(), key("Query", "B"))
+            declaration_selection_set_of(db.reference(), key("Root", "B"))
         );
     }
 
@@ -1061,13 +1061,13 @@ mod tests {
             "{ user { name { first, 42 } }, other }",
         ] {
             let sources = format!(
-                "iso(`entity Query`) iso(`field Query.user to Query`) iso(`field Query.name to Query`) iso(`field Query.first`) iso(`field Query.A {selection_set}`)"
+                "iso(`field Root.user to Root`) iso(`field Root.name to Root`) iso(`field Root.first`) iso(`field Root.A {selection_set}`)"
             );
             let db = db_with(&[("src/a.ts", sources.as_str())]);
             assert_eq!(
-                declaration_selection_set_of(db.reference(), key("Query", "A")),
+                declaration_selection_set_of(db.reference(), key("Root", "A")),
                 Diagnostic::new(
-                    "A selection in the selection set of `Query.A` did not parse.".to_owned(),
+                    "A selection in the selection set of `Root.A` did not parse.".to_owned(),
                     None
                 )
                 .wrap_err(),
@@ -1078,26 +1078,27 @@ mod tests {
 
     #[test]
     fn an_argument_that_did_not_parse_fails_the_selection_set_and_leftover_keeps_the_selection() {
-        let sources = "iso(`entity Query`) iso(`field Query.user(id: Number)`) iso(`field Query.A { user(: 1), other extra }`)";
+        let sources =
+            "iso(`field Root.user(id: Number)`) iso(`field Root.A { user(: 1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
-            declaration_selection_set_of(db.reference(), key("Query", "A")),
+            declaration_selection_set_of(db.reference(), key("Root", "A")),
             Diagnostic::new(
-                "A selection in the declaration of `Query.A` passes arguments that have an error."
+                "A selection in the declaration of `Root.A` passes arguments that have an error."
                     .to_owned(),
                 None,
             )
             .wrap_err()
         );
-        let sources = "iso(`entity Query`) iso(`field Query.user(id: Number)`) iso(`field Query.other`) iso(`field Query.A { user(1), other extra }`)";
+        let sources = "iso(`field Root.user(id: Number)`) iso(`field Root.other`) iso(`field Root.A { user(1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
-            declaration_selection_set_of(db.reference(), key("Query", "A")),
+            declaration_selection_set_of(db.reference(), key("Root", "A")),
             ReaderSelectionSet(BTreeMap::from([
                 (
                     "user".intern().to(),
                     ReaderSelectionItem::Field(ReaderSelection {
-                        name: key("Query", "user"),
+                        name: key("Root", "user"),
                         type_arguments: Vec::new(),
                         arguments: ArgumentValue::Number("1".intern().to()).wrap_vec(),
                         selection_set: None,
@@ -1106,7 +1107,7 @@ mod tests {
                 (
                     "other".intern().to(),
                     ReaderSelectionItem::Field(ReaderSelection {
-                        name: key("Query", "other"),
+                        name: key("Root", "other"),
                         type_arguments: Vec::new(),
                         arguments: Vec::new(),
                         selection_set: None,
@@ -1119,11 +1120,10 @@ mod tests {
     }
 
     fn aliases_and_names(selection_set: &str) -> Vec<(&'static str, &'static str)> {
-        let sources = format!(
-            "iso(`entity Query`) iso(`field Query.a`) iso(`field Query.b`) iso(`field Query.A {selection_set}`)"
-        );
+        let sources =
+            format!("iso(`field Root.a`) iso(`field Root.b`) iso(`field Root.A {selection_set}`)");
         let db = db_with(&[("src/a.ts", sources.as_str())]);
-        declaration_selection_set_of(db.reference(), key("Query", "A"))
+        declaration_selection_set_of(db.reference(), key("Root", "A"))
             .expect("the fixture's selection set parses")
             .expect("the fixture's field has a selection set")
             .0
@@ -1142,13 +1142,13 @@ mod tests {
     fn selections_written_in_another_order_are_equal_reader_selection_sets() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`entity Query`) iso(`field Query.a to Query`) iso(`field Query.b`) iso(`field Query.c`) iso(`field Query.d`) iso(`field Query.A { b, a { d, c } }`) iso(`field Query.B { a { c, d }, b }`)",
+            "iso(`field Root.a to Root`) iso(`field Root.b`) iso(`field Root.c`) iso(`field Root.d`) iso(`field Root.A { b, a { d, c } }`) iso(`field Root.B { a { c, d }, b }`)",
         )]);
-        let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
+        let a = declaration_selection_set_of(db.reference(), key("Root", "A"));
         assert_eq!(a.as_ref().map(Option::is_some), true.wrap_ok());
         assert_eq!(
             a,
-            declaration_selection_set_of(db.reference(), key("Query", "B"))
+            declaration_selection_set_of(db.reference(), key("Root", "B"))
         );
     }
 
@@ -1190,15 +1190,14 @@ mod tests {
 
     #[test]
     fn a_later_selection_of_an_alias_is_not_read() {
-        let sources =
-            "iso(`entity Query`) iso(`field Query.a`) iso(`field Query.A { a, a { 42 } }`)";
+        let sources = "iso(`field Root.a`) iso(`field Root.A { a, a { 42 } }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
-            declaration_selection_set_of(db.reference(), key("Query", "A")),
+            declaration_selection_set_of(db.reference(), key("Root", "A")),
             ReaderSelectionSet(BTreeMap::from([(
                 "a".intern().to(),
                 ReaderSelectionItem::Field(ReaderSelection {
-                    name: key("Query", "a"),
+                    name: key("Root", "a"),
                     type_arguments: Vec::new(),
                     arguments: vec![],
                     selection_set: None,

@@ -157,12 +157,12 @@ mod tests {
         db.insert_disk_file(
             schema,
             SOURCE_FILE,
-            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const user = iso(`field Query.user(id: String) to User`)(() => null) iso(`loadable Query.Page`)".to_owned(),
+            "export const User = iso(`entity User`) export const user = iso(`field Root.user(id: String) to User`)(() => null) iso(`loadable Root.Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
             SOURCE_FILE,
-            "export const Page = iso(`field Query.Page {\n  user(missing)\n}`)(() => null)"
+            "export const Page = iso(`field Root.Page {\n  user(missing)\n}`)(() => null)"
                 .to_owned(),
         );
         let diagnostics = lsp_diagnostics_for_file(&db, client(), page)
@@ -174,7 +174,7 @@ mod tests {
                 .map(|diagnostic| (diagnostic.message.as_str(), diagnostic.range))
                 .collect::<Vec<_>>(),
             (
-                "Undeclared variable `missing` in `Query.Page`.",
+                "Undeclared variable `missing` in `Root.Page`.",
                 lsp_types::Range::new(
                     lsp_types::Position::new(1, 7),
                     lsp_types::Position::new(1, 14)
@@ -837,12 +837,12 @@ mod validation_tests {
         );
     }
 
-    const PAGE: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name to User`) iso(`field Query.Page { user { name } }`)";
+    const PAGE: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name to User`) iso(`field Root.Page { user { name } }`)";
 
     #[test]
     fn a_page_and_its_loadable_have_no_error() {
         assert_eq!(
-            errors_in([PAGE, "iso(`loadable Query.Page`)"].join(" ").as_str(), &[]),
+            errors_in([PAGE, "iso(`loadable Root.Page`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
@@ -850,7 +850,7 @@ mod validation_tests {
     #[test]
     fn a_loadable_on_a_field_declared_with_to_has_no_error() {
         assert_eq!(
-            errors_in([PAGE, "iso(`loadable Query.user`)"].join(" ").as_str(), &[]),
+            errors_in([PAGE, "iso(`loadable Root.user`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
@@ -861,7 +861,7 @@ mod validation_tests {
             errors_in(
                 [
                     PAGE,
-                    "iso(`field Query.Other { user, user2: user { name { name } } }`)"
+                    "iso(`field Root.Other { user, user2: user { name { name } } }`)"
                 ]
                 .join(" ")
                 .as_str(),
@@ -959,7 +959,7 @@ mod validation_tests {
 
     #[test]
     fn a_directive_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`loadable Query.Page @loadable`)", &[]);
+        let errors = errors_in("iso(`loadable Root.Page @loadable`)", &[]);
         assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
     }
 
@@ -997,7 +997,7 @@ mod validation_tests {
 
     #[test]
     fn a_directive_on_a_field_declaration_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`field Query.Page @updatable { x }`)", &[]);
+        let errors = errors_in("iso(`field Root.Page @updatable { x }`)", &[]);
         assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
         let errors = errors_in("iso(`field Owner.x @loadable { displayName }`)", &[]);
         assert_eq!(errors.len(), 1);
@@ -1035,15 +1035,12 @@ mod validation_tests {
         assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
     }
 
-    const QUERY: (&str, &str) = (
-        "src/Query.ts",
-        "iso(`entity Query`) iso(`field Query.user`)",
-    );
+    const ROOT: (&str, &str) = ("src/Root.ts", "iso(`field Root.user`)");
 
     #[test]
     fn disposable_on_a_field_declaration_has_no_error() {
         assert_eq!(
-            errors_in("iso(`field Query.Header @disposable { user }`)", &[QUERY]),
+            errors_in("iso(`field Root.Header @disposable { user }`)", &[ROOT]),
             vec![]
         );
     }
@@ -1066,8 +1063,8 @@ mod validation_tests {
     fn a_directive_list_is_not_judged_while_an_argument_does_not_parse() {
         for directives in ["@disposable(1, : 2)", "@disposable(: 2)", "@updatable(: 2)"] {
             let errors = errors_in(
-                format!("iso(`field Query.Header {directives} {{ user }}`)").as_str(),
-                &[QUERY],
+                format!("iso(`field Root.Header {directives} {{ user }}`)").as_str(),
+                &[ROOT],
             );
             assert_eq!(errors, vec![], "{directives}");
         }
@@ -1075,13 +1072,13 @@ mod validation_tests {
 
     #[test]
     fn disposable_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`loadable Query.HomePage @disposable`)", &[QUERY]);
+        let errors = errors_in("iso(`loadable Root.HomePage @disposable`)", &[ROOT]);
         assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
     }
 
     #[test]
     fn disposable_on_a_selection_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`field Query.Header { user @disposable }`)", &[QUERY]);
+        let errors = errors_in("iso(`field Root.Header { user @disposable }`)", &[ROOT]);
         assert_eq!(errors.len(), 1);
         assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
     }

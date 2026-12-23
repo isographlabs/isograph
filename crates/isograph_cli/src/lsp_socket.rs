@@ -606,7 +606,7 @@ mod tests {
             event_rx,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/x.ts"),
-                presence: Presence::Present("iso(`field Query.x{id}`)".to_owned()),
+                presence: Presence::Present("iso(`field Root.x{id}`)".to_owned()),
             })),
         )
         .await;
@@ -1067,7 +1067,7 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/Home.ts"),
                 presence: Presence::Present(
-                    "export const Home = iso(`loadable Query.HomeRoute`)".to_owned(),
+                    "export const Home = iso(`loadable Root.HomeRoute`)".to_owned(),
                 ),
             })),
         )
@@ -1232,7 +1232,7 @@ mod tests {
             serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
                 .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id\n  }\n");
+        assert_eq!(edits[0].new_text, "\n  field Root.x {\n    id\n  }\n");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1244,7 +1244,7 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/x.ts"),
                 presence: Presence::Present(
-                    "iso(`field Query.x{id}`); iso(`not a declaration`)".to_owned(),
+                    "iso(`field Root.x{id}`); iso(`not a declaration`)".to_owned(),
                 ),
             })),
         )
@@ -1263,7 +1263,7 @@ mod tests {
             serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
                 .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id\n  }\n");
+        assert_eq!(edits[0].new_text, "\n  field Root.x {\n    id\n  }\n");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1353,7 +1353,7 @@ mod tests {
                     DiskFileChanged {
                         path: PathBuf::from("/tmp/proj/src/Home.ts"),
                         presence: Presence::Present(
-                            "export const Home = iso(`loadable Query.HomeRoute`)".to_owned(),
+                            "export const Home = iso(`loadable Root.HomeRoute`)".to_owned(),
                         ),
                     },
                 )))
@@ -1369,7 +1369,7 @@ mod tests {
                         "uri": uri,
                         "languageId": "typescript",
                         "version": 1,
-                        "text": "iso(`field Query.x{id}`)"
+                        "text": "iso(`field Root.x{id}`)"
                     }
                 }),
             }),

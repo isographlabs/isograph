@@ -520,8 +520,8 @@ mod tests {
             pet_x
         );
         assert_eq!(
-            declaration_name_at(db.reference(), "loadable Query.X", "X").err(),
-            selectable_named_error(db.reference(), "Query", "X")
+            declaration_name_at(db.reference(), "loadable Root.X", "X").err(),
+            selectable_named_error(db.reference(), "Root", "X")
         );
     }
 

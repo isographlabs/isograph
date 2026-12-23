@@ -173,14 +173,14 @@ mod tests {
         write(dir.path(), "src/__isograph/iso.ts", "iso");
         write(
             dir.path(),
-            "src/__isograph/Query/loadables/A/loadable.ts",
+            "src/__isograph/Root/loadables/A/loadable.ts",
             "a",
         );
         write(dir.path(), "src/beside.ts", "beside");
         assert_eq!(
             read_artifact_files(&folder_in(dir.path())),
             ArtifactFiles(BTreeMap::from([
-                (path("Query/loadables/A/loadable.ts"), "a".to_owned()),
+                (path("Root/loadables/A/loadable.ts"), "a".to_owned()),
                 (path("iso.ts"), "iso".to_owned()),
             ]))
         );
@@ -193,7 +193,7 @@ mod tests {
         write(dir.path(), "src/__isograph/iso.ts", "old iso");
         write(
             dir.path(),
-            "src/__isograph/Query/loadables/A/loadable.ts",
+            "src/__isograph/Root/loadables/A/loadable.ts",
             "a",
         );
         write(
@@ -204,7 +204,7 @@ mod tests {
         write(dir.path(), "src/beside.ts", "beside");
         let unchanged = dir
             .path()
-            .join("src/__isograph/Query/loadables/A/loadable.ts");
+            .join("src/__isograph/Root/loadables/A/loadable.ts");
         let modified_before = std::fs::metadata(unchanged.as_path())
             .and_then(|metadata| metadata.modified())
             .expect("the test wrote this file");
@@ -225,7 +225,7 @@ mod tests {
             read_artifact_files(&folder),
             ArtifactFiles(BTreeMap::from([
                 (path("Pet/loadables/C/loadable.ts"), "c".to_owned()),
-                (path("Query/loadables/A/loadable.ts"), "a".to_owned()),
+                (path("Root/loadables/A/loadable.ts"), "a".to_owned()),
                 (path("iso.ts"), "new iso".to_owned()),
             ]))
         );

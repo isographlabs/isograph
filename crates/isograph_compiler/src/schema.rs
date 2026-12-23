@@ -931,20 +931,20 @@ mod tests {
     use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, loadable};
 
     const KINDS: &str = "
-        iso(`entity Query`) iso(`entity User`)
-        iso(`field Query.plain`)
-        iso(`field Query.user to User`)
+        iso(`entity User`)
+        iso(`field Root.plain`)
+        iso(`field Root.user to User`)
     ";
 
     fn kind_of(selectable: &str) -> DiagnosticResult<SelectableKind> {
         let db = db_with(&[("src/a.ts", KINDS)]);
-        let key = key("Query", selectable);
+        let key = key("Root", selectable);
         selectable_kind(db.reference(), CLIENT, key).clone()
     }
 
     fn selection_set_target_of(selectable: &str) -> DiagnosticResult<EntityName> {
         let db = db_with(&[("src/a.ts", KINDS)]);
-        let key = key("Query", selectable);
+        let key = key("Root", selectable);
         let literal = crate::field_declaration::field_literal(db.reference(), CLIENT, key)
             .ok_or_else(|| crate::field_declaration::field_declaration_diagnostic(key))?;
         crate::selectable_for_path::selectable_target(key, literal.item)
@@ -964,7 +964,7 @@ mod tests {
         );
         assert_eq!(
             kind_of("missing"),
-            error("Field `Query.missing` is not defined.").wrap_err()
+            error("Field `Root.missing` is not defined.").wrap_err()
         );
     }
 
@@ -976,11 +976,11 @@ mod tests {
         );
         assert_eq!(
             selection_set_target_of("plain"),
-            error("Field `Query.plain` has no target to select into.").wrap_err()
+            error("Field `Root.plain` has no target to select into.").wrap_err()
         );
         assert_eq!(
             selection_set_target_of("missing"),
-            error("Field `Query.missing` is not defined.").wrap_err()
+            error("Field `Root.missing` is not defined.").wrap_err()
         );
     }
 
@@ -1044,17 +1044,17 @@ mod tests {
 
     #[test]
     fn the_definitions_of_an_entity_in_one_file_are_in_position_order() {
-        let text = "iso(`entity Query`) iso(`entity Query`)";
+        let text = "iso(`entity User`) iso(`entity User`)";
         let db = db_with(&[("src/a.ts", text)]);
-        let definitions = entity_definitions(db.reference(), CLIENT, "Query".intern().to());
+        let definitions = entity_definitions(db.reference(), CLIENT, "User".intern().to());
         assert_eq!(
             definitions
                 .filter_map(|entity| entity.definition)
                 .map(|location| location.span.0.start as usize)
                 .collect::<Vec<_>>(),
             vec![
-                text.find("Query").expect("the test writes Query"),
-                text.rfind("Query").expect("the test writes Query"),
+                text.find("User").expect("the test writes User"),
+                text.rfind("User").expect("the test writes User"),
             ]
         );
     }
@@ -1065,10 +1065,10 @@ mod tests {
             entity_definition_paths(
                 &[
                     ("src/c.ts", KINDS),
-                    ("src/b.ts", "iso(`entity Query`)"),
+                    ("src/b.ts", "iso(`entity User`)"),
                     ("src/a.ts", KINDS),
                 ],
-                "Query"
+                "User"
             ),
             (
                 "src/a.ts".to_owned(),
@@ -1082,7 +1082,7 @@ mod tests {
     fn a_selectable_that_no_source_file_defines_is_undefined() {
         for files in [vec![], ("src/a.ts", KINDS).wrap_vec()] {
             let db = db_with(files.reference());
-            let key = key("Query", "missing");
+            let key = key("Root", "missing");
             assert_eq!(
                 selectable_definitions(db.reference(), CLIENT, key),
                 None,
@@ -1093,8 +1093,8 @@ mod tests {
 
     #[test]
     fn a_field_with_an_unparsed_target_keeps_its_name() {
-        let db = db_with(&[("src/a.ts", "iso(`field Query.a to`)")]);
-        let key = key("Query", "a");
+        let db = db_with(&[("src/a.ts", "iso(`field Root.a to`)")]);
+        let key = key("Root", "a");
         assert_eq!(
             selectable_kind(db.reference(), CLIENT, key),
             SelectableKind::To(None).wrap_ok().reference()
@@ -1104,12 +1104,12 @@ mod tests {
     #[test]
     fn the_first_definition_of_a_selectable_is_the_first_in_path_order() {
         let db = db_with(&[
-            ("src/b.ts", "iso(`field Query.plain to Query`)"),
+            ("src/b.ts", "iso(`field Root.plain to Root`)"),
             ("src/a.ts", KINDS),
         ]);
-        let key = key("Query", "plain");
+        let key = key("Root", "plain");
         let definitions = selectable_definitions(db.reference(), CLIENT, key)
-            .expect("the test defines Query.plain");
+            .expect("the test defines Root.plain");
         assert_eq!(definitions.first.definition.path.to_string(), "src/a.ts");
         assert_eq!(definitions.first.kind, SelectableKind::Opaque);
         assert_eq!(
@@ -1118,7 +1118,7 @@ mod tests {
                 .iter()
                 .map(|selectable| selectable.kind)
                 .collect::<Vec<_>>(),
-            SelectableKind::To("Query".intern().to::<EntityName>().wrap_some()).wrap_vec()
+            SelectableKind::To("Root".intern().to::<EntityName>().wrap_some()).wrap_vec()
         );
     }
 
@@ -1126,7 +1126,7 @@ mod tests {
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_LOADABLE)]);
         let entities = embedded_entity_names(db.reference(), CLIENT);
-        for entity in ["Query", "President", "Int", "Name"] {
+        for entity in ["President", "Int", "Name"] {
             assert!(
                 entities.contains_key(entity.intern().to::<EntityName>().reference()),
                 "{entity}"
@@ -1135,14 +1135,14 @@ mod tests {
         let fields = declared_field_keys(db.reference(), CLIENT)
             .checked()
             .expect("the fixture contains only resolved field parents");
-        for field in [key("Query", "HomePage"), key("String", "uppercase")] {
+        for field in [key("Root", "HomePage"), key("String", "uppercase")] {
             assert!(fields.contains(field.reference()), "{field}");
         }
         assert_eq!(
             loadable_keys(db.reference(), CLIENT)
                 .checked()
                 .expect("the fixture contains only resolved loadables"),
-            BTreeSet::from([loadable("Query", "HomePage")]).reference()
+            BTreeSet::from([loadable("Root", "HomePage")]).reference()
         );
     }
 
@@ -1157,7 +1157,7 @@ mod tests {
             loadable_keys(db.reference(), CLIENT)
                 .checked()
                 .expect("the fixture contains only resolved loadables"),
-            BTreeSet::from([loadable("Query", "HomePage")]).reference()
+            BTreeSet::from([loadable("Root", "HomePage")]).reference()
         );
     }
 
@@ -1166,25 +1166,22 @@ mod tests {
         let db = db_with(&[
             (
                 "src/a.ts",
-                "iso(`entity User`) iso(`entity Query`) iso(`field User.name`) iso(`field Query.user to User`)",
+                "iso(`entity User`) iso(`field User.name`) iso(`field Root.user to User`)",
             ),
             (
                 "src/b.ts",
-                "iso(`entity Query`) iso(`field Query.user to User`)",
+                "iso(`entity User`) iso(`field Root.user to User`)",
             ),
         ]);
         assert_eq!(
             embedded_entity_names(db.reference(), CLIENT),
-            &BTreeMap::from([
-                ("Query".intern().to::<EntityName>(), EntityKeyword::Entity),
-                ("User".intern().to::<EntityName>(), EntityKeyword::Entity),
-            ])
+            &BTreeMap::from([("User".intern().to::<EntityName>(), EntityKeyword::Entity)])
         );
         assert_eq!(
             declared_field_keys(db.reference(), CLIENT)
                 .checked()
                 .expect("the fixture contains only resolved field parents"),
-            &BTreeSet::from([key("Query", "user"), key("User", "name")])
+            &BTreeSet::from([key("Root", "user"), key("User", "name")])
         );
     }
 

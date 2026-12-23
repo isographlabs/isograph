@@ -42,7 +42,7 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, ValidationError)
 fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
     let errors = |ty: &str| {
         fixture_errors(db_with_fixture(format!(
-            "iso(`entity Query`) iso(`field Query.leaf(c: Option<Number>)`) iso(`field Query.Outer(a: {ty}) {{ leaf(a) }}`)"
+            "iso(`field Root.leaf(c: Option<Number>)`) iso(`field Root.Outer(a: {ty}) {{ leaf(a) }}`)"
         ).as_str()).reference())
     };
     let mismatch = errors("Option<String>");
@@ -50,7 +50,7 @@ fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
     assert_eq!(mismatch[0].0, "a");
     assert_eq!(
         mismatch[0].1.to_string(),
-        "`Query.leaf` expects `Option<Number>`, but `Query.Outer` declares `a` as `Option<String>`."
+        "`Root.leaf` expects `Option<Number>`, but `Root.Outer` declares `a` as `Option<String>`."
     );
     assert!(errors("Option<Number>").is_empty());
 }
@@ -58,7 +58,7 @@ fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
 #[test]
 fn an_undeclared_variable_in_a_nested_selection_set_is_at_its_use() {
     let db = db_with_fixture(
-        "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.friend(id: Number) to User`) iso(`field Query.Page { u: user { f: friend(missing) } }`)",
+        "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.friend(id: Number) to User`) iso(`field Root.Page { u: user { f: friend(missing) } }`)",
     );
     let errors = fixture_errors(db.reference());
     assert_eq!(errors.len(), 1);

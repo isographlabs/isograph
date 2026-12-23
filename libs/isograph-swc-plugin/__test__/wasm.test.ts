@@ -31,14 +31,14 @@ function transformWithPlugin(
 describe('the swc_isograph_plugin wasm under @swc/core', () => {
   test('a loadable becomes a hoisted import', async () => {
     const { code } = await transformWithPlugin(
-      'export const a = iso(`loadable Query.HomeRoute`);',
+      'export const a = iso(`loadable Root.HomeRoute`);',
       { root_dir: rootDir, config: { source_files: ['src/**'] } },
     );
 
     expect(code).toBe(
       [
-        'import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
-        'export const a = _Query__HomeRoute;',
+        'import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
+        'export const a = _Root__HomeRoute;',
         '',
       ].join('\n'),
     );
@@ -57,7 +57,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
   test('a called field literal becomes its argument', async () => {
     const { code } = await transformWithPlugin(
-      'export const HomeRoute = iso(`field Query.HomeRoute { id }`)(f);',
+      'export const HomeRoute = iso(`field Root.HomeRoute { id }`)(f);',
       { root_dir: rootDir, config: { output_directory: 'src' } },
     );
 
@@ -86,14 +86,14 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
   test('a called loadable stays a call of the import', async () => {
     const { code } = await transformWithPlugin(
-      'export const a = iso(`loadable Query.HomeRoute`)(record);',
+      'export const a = iso(`loadable Root.HomeRoute`)(record);',
       { root_dir: rootDir, config: {} },
     );
 
     expect(code).toBe(
       [
-        'import _Query__HomeRoute from "../../__isograph/Query/loadables/HomeRoute/loadable.ts";',
-        'export const a = _Query__HomeRoute(record);',
+        'import _Root__HomeRoute from "../../__isograph/Root/loadables/HomeRoute/loadable.ts";',
+        'export const a = _Root__HomeRoute(record);',
         '',
       ].join('\n'),
     );
@@ -118,7 +118,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
   test('an invalid iso literal is an error', async () => {
     await expect(
-      transformWithPlugin('const a = iso(`unknown Query.HomeRoute`);', {
+      transformWithPlugin('const a = iso(`unknown Root.HomeRoute`);', {
         root_dir: rootDir,
         config: {},
       }),
