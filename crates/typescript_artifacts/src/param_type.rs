@@ -12,7 +12,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ImportedName, LocalName, ModuleImports};
+use crate::imports::{ImportedName, LocalName, ModuleImports, TypeOwner};
 use crate::loadable::loadable_function_type;
 use crate::module::{
     MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -48,13 +48,14 @@ where
         .as_ref();
     let mut imports = ModuleImports::default();
     let name = imports.identifier(LocalName::ParamType(field))?;
+    let owner = TypeOwner::Field(field);
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, field, data, &mut imports)?,
+        Some(data) => object_type(db, client, owner, data, &mut imports)?,
     };
     let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
     let parent = field_parent(db, client, field).clone_err()?;
-    let self_type = imports.iso_type(field, parent)?;
+    let self_type = imports.iso_type(owner, parent)?;
     let (type_params, parameters_type) = if field_argument_names(db, client, field)
         .clone_err()?
         .is_empty()
@@ -90,7 +91,7 @@ where
 fn object_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    owner: SelectableKey,
+    owner: TypeOwner,
     selection_set: &ReaderSelectionSet<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
@@ -102,32 +103,41 @@ fn object_type<TProfile: CompilationProfile>(
             .0
             .iter()
             .map(|(alias, selection)| {
-                let type_ = match selection {
-                    ReaderSelectionItem::Field(field) => {
-                        selected_type(db, client, owner, field, imports)?
-                    }
-                    ReaderSelectionItem::SelectionSet(set) => {
-                        object_type(db, client, owner, set, imports)?
-                    }
-                    ReaderSelectionItem::Loadable(loadable) => TypeScriptType::Function(
-                        loadable_function_type(db, client, owner, loadable, imports)?.boxed(),
-                    ),
-                    ReaderSelectionItem::Variant(variant) => TypeScriptType::Union(vec![
-                        object_type(
-                            db,
-                            client,
-                            owner,
-                            variant.selection_set.selections.reference(),
-                            imports,
-                        )?,
-                        TypeScriptType::Keyword(TypeScriptKeyword::Null),
-                    ]),
-                };
+                let type_ = item_type(db, client, owner, selection, imports)?;
                 property(alias.lookup(), type_).map_err(Diagnostic::from)
             })
             .collect::<DiagnosticResult<BTreeMap<_, _>>>()?,
     )
     .wrap_ok()
+}
+
+/// The type of the value that a selection reads.
+fn item_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: TypeOwner,
+    item: &ReaderSelectionItem<VariableName>,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType> {
+    match item {
+        ReaderSelectionItem::Field(field) => selected_type(db, client, owner, field, imports),
+        ReaderSelectionItem::SelectionSet(set) => object_type(db, client, owner, set, imports),
+        ReaderSelectionItem::Loadable(loadable) => {
+            let function = loadable_function_type(db, client, owner, loadable, imports)?;
+            TypeScriptType::Function(function.boxed()).wrap_ok()
+        }
+        ReaderSelectionItem::Variant(variant) => TypeScriptType::Union(vec![
+            object_type(
+                db,
+                client,
+                owner,
+                variant.selection_set.selections.reference(),
+                imports,
+            )?,
+            TypeScriptType::Keyword(TypeScriptKeyword::Null),
+        ])
+        .wrap_ok(),
+    }
 }
 
 fn empty_object(imports: &mut ModuleImports) -> Result<TypeScriptType, IdentifierError> {
@@ -151,7 +161,7 @@ fn property(
 fn nested_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    owner: SelectableKey,
+    owner: TypeOwner,
     nested: &NestedSelectionSet<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
@@ -170,7 +180,7 @@ fn nested_type<TProfile: CompilationProfile>(
 pub(crate) fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    owner: SelectableKey,
+    owner: TypeOwner,
     selection: &ReaderSelection<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {

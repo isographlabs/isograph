@@ -252,7 +252,7 @@ pub(crate) fn typescript_parameters<'a>(
             let (label, type_) = parameter?;
             TupleMember {
                 label,
-                type_: imports.iso_type(field, type_)?,
+                type_: imports.iso_type(TypeOwner::Field(field), type_)?,
             }
             .wrap_ok()
         })

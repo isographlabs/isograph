@@ -327,18 +327,18 @@ impl ModuleImports {
 
     pub(crate) fn iso_type(
         &mut self,
-        field: SelectableKey,
+        owner: TypeOwner,
         target: &IsoType,
     ) -> Result<TypeScriptType, IdentifierError> {
-        typescript_type(target, TypeOwner::Field(field), self)
+        typescript_type(target, owner, self)
     }
 
     pub(crate) fn type_arguments(
         &mut self,
-        field: SelectableKey,
+        owner: TypeOwner,
         args: &[IsoType],
     ) -> Result<Vec<TypeScriptType>, IdentifierError> {
-        args.iter().map(|arg| self.iso_type(field, arg)).collect()
+        args.iter().map(|arg| self.iso_type(owner, arg)).collect()
     }
 
     pub(crate) fn field_parameters<TProfile: CompilationProfile>(

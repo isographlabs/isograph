@@ -750,66 +750,70 @@ fn validate_selection_set<TProfile: CompilationProfile>(
         .iter()
         .filter_map(|slot| slot.item.as_ref().ok());
     parsed.for_each(|slot| {
-        let selection = match slot.item.item.item.item.reference() {
-            SelectionItem::Field(field) => field,
-            SelectionItem::SelectionSet(set) => {
-                return validate_selection_set(db, client, scope, parent, set, report);
-            }
-            SelectionItem::Loadable(loadable) => {
-                return validate_loadable(
-                    db,
-                    client,
-                    scope,
-                    parent,
-                    loadable,
-                    slot.extra.as_ref(),
-                    report,
-                );
-            }
-            SelectionItem::Variant(variant) => {
-                let name = variant.name;
-                let Some((_, payload)) =
-                    resolve_variant(db, client, parent, name.item.0, &mut |error| {
-                        report(error.with_span(name.location), None);
-                    })
-                else {
-                    return;
-                };
-                let Ok(nested) = variant.selection_set.as_ref() else {
-                    return;
-                };
-                match payload {
-                    Some(target) => validate_selection_set(
-                        db,
-                        client,
-                        scope,
-                        ParentType {
-                            type_: target.reference(),
-                            type_source: TypeSource::Payload(name.item.0).wrap_some(),
-                        },
-                        nested.item.reference(),
-                        report,
-                    ),
-                    None if nested.item.0.is_empty() => {}
-                    None => report(
-                        ValidationError::UnitVariantSelection(name.item.0)
-                            .with_span(nested.location),
-                        None,
-                    ),
-                }
-                return;
-            }
-        };
-        validate_selection(
+        validate_item(
             db,
             client,
             scope,
             parent,
-            selection,
+            slot.item.item.item.item.reference(),
             slot.extra.as_ref(),
             report,
         );
     });
+}
+
+/// `extra` holds the items that did not parse after the selection.
+fn validate_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    item: &SelectionItem,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
+) {
+    match item {
+        SelectionItem::Field(field) => {
+            validate_selection(db, client, scope, parent, field, extra, report);
+        }
+        SelectionItem::SelectionSet(set) => {
+            validate_selection_set(db, client, scope, parent, set, report);
+        }
+        SelectionItem::Loadable(loadable) => {
+            validate_loadable(db, client, scope, parent, loadable, extra, report);
+        }
+        SelectionItem::Variant(variant) => {
+            let name = variant.name;
+            let Some((_, payload)) =
+                resolve_variant(db, client, parent, name.item.0, &mut |error| {
+                    report(error.with_span(name.location), None);
+                })
+            else {
+                return;
+            };
+            let Ok(nested) = variant.selection_set.as_ref() else {
+                return;
+            };
+            match payload {
+                Some(target) => validate_selection_set(
+                    db,
+                    client,
+                    scope,
+                    ParentType {
+                        type_: target.reference(),
+                        type_source: TypeSource::Payload(name.item.0).wrap_some(),
+                    },
+                    nested.item.reference(),
+                    report,
+                ),
+                None if nested.item.0.is_empty() => {}
+                None => report(
+                    ValidationError::UnitVariantSelection(name.item.0).with_span(nested.location),
+                    None,
+                ),
+            }
+        }
+    }
 }
 
 /// `extra` holds the items that did not parse after the selection.

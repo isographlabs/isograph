@@ -728,8 +728,6 @@ fn reader_selection_set<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     selection_set: &SelectionSet,
 ) -> DiagnosticResult<ReaderSelectionSet<VariableName>> {
-    let unparsed = || Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None);
-    let record = parent.type_;
     selection_set
         .0
         .iter()
@@ -737,7 +735,9 @@ fn reader_selection_set<TProfile: CompilationProfile>(
             let selection = slot
                 .item
                 .as_ref()
-                .map_err(|_| unparsed())?
+                .map_err(|_| {
+                    Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None)
+                })?
                 .item
                 .item
                 .reference();
@@ -755,60 +755,76 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .item
                 .0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                let value = match selection.item.item.reference() {
-                    SelectionItem::Field(field) => ReaderSelectionItem::Field(reader_selection(
-                        db, client, scope, record, field,
-                    )?),
-                    SelectionItem::Variant(variant) => {
-                        let nested = variant.selection_set.as_ref().map_err(|()| unparsed())?;
-                        let name = variant.name.item.0;
-                        let mut problem = None;
-                        let (entity, payload) =
-                            resolve_variant(db, client, parent, name, &mut |error| {
-                                problem.get_or_insert(error);
-                            })
-                            .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
-                        let selection_set = match payload {
-                            Some(ty) => nested_selection_set(
-                                db,
-                                client,
-                                scope,
-                                ParentType {
-                                    type_: ty.reference(),
-                                    type_source: TypeSource::Payload(name).wrap_some(),
-                                },
-                                nested.item.reference(),
-                            )?,
-                            None if nested.item.0.is_empty() => NestedFields {
-                                entity: None,
-                                selections: ReaderSelectionSet(BTreeMap::new()),
-                            },
-                            None => {
-                                return Diagnostic::new(
-                                    ValidationError::UnitVariantSelection(name).to_string(),
-                                    None,
-                                )
-                                .wrap_err();
-                            }
-                        };
-                        ReaderSelectionItem::Variant(ReaderVariant {
-                            entity,
-                            variant: name,
-                            selection_set,
-                        })
-                    }
-                    SelectionItem::SelectionSet(set) => ReaderSelectionItem::SelectionSet(
-                        reader_selection_set(db, client, scope, parent, set)?,
-                    ),
-                    SelectionItem::Loadable(loadable) => ReaderSelectionItem::Loadable(
-                        reader_loadable(db, client, scope, parent, loadable)?,
-                    ),
-                };
-                entry.insert(value);
+                entry.insert(reader_item(
+                    db,
+                    client,
+                    scope,
+                    parent,
+                    selection.item.item.reference(),
+                )?);
             }
             selections.wrap_ok()
         })
         .map(ReaderSelectionSet)
+}
+
+fn reader_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    item: &SelectionItem,
+) -> DiagnosticResult<ReaderSelectionItem<VariableName>> {
+    match item {
+        SelectionItem::Field(field) => {
+            reader_selection(db, client, scope, parent.type_, field).map(ReaderSelectionItem::Field)
+        }
+        SelectionItem::Variant(variant) => {
+            let nested = variant.selection_set.as_ref().map_err(|()| {
+                Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None)
+            })?;
+            let name = variant.name.item.0;
+            let mut problem = None;
+            let (entity, payload) = resolve_variant(db, client, parent, name, &mut |error| {
+                problem.get_or_insert(error);
+            })
+            .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
+            let selection_set = match payload {
+                Some(ty) => nested_selection_set(
+                    db,
+                    client,
+                    scope,
+                    ParentType {
+                        type_: ty.reference(),
+                        type_source: TypeSource::Payload(name).wrap_some(),
+                    },
+                    nested.item.reference(),
+                )?,
+                None if nested.item.0.is_empty() => NestedFields {
+                    entity: None,
+                    selections: ReaderSelectionSet(BTreeMap::new()),
+                },
+                None => {
+                    return Diagnostic::new(
+                        ValidationError::UnitVariantSelection(name).to_string(),
+                        None,
+                    )
+                    .wrap_err();
+                }
+            };
+            ReaderSelectionItem::Variant(ReaderVariant {
+                entity,
+                variant: name,
+                selection_set,
+            })
+            .wrap_ok()
+        }
+        SelectionItem::SelectionSet(set) => reader_selection_set(db, client, scope, parent, set)
+            .map(ReaderSelectionItem::SelectionSet),
+        SelectionItem::Loadable(loadable) => {
+            reader_loadable(db, client, scope, parent, loadable).map(ReaderSelectionItem::Loadable)
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

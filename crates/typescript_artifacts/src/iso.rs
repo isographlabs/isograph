@@ -13,7 +13,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::IdentifierError;
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
@@ -207,7 +207,7 @@ fn field_overload(
             imports,
         ),
         Some(target) => {
-            let ty = imports.iso_type(key, target)?;
+            let ty = imports.iso_type(TypeOwner::Field(key), target)?;
             let record = if matches!(target, IsoType::Entity(entity) if opaque_application(entity, entities).is_some())
             {
                 // The conditional defers resolving the entity type until

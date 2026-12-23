@@ -2,14 +2,14 @@ use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderLoadable,
-    SelectableKey, anonymous_field,
+    anonymous_field,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
 use crate::identifier::Identifier;
-use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName};
+use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, TupleMember,
     TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
@@ -132,14 +132,15 @@ fn literal_function_type<TProfile: CompilationProfile>(
     loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<FunctionType> {
-    loadable_function_type(db, client, loadable.selection.name, loadable, imports)
+    let owner = TypeOwner::Field(loadable.selection.name);
+    loadable_function_type(db, client, owner, loadable, imports)
 }
 
 /// `(<parameters>) => ItemCleanupPair<value>`
 pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    owner: SelectableKey,
+    owner: TypeOwner,
     loadable: &ReaderLoadable<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<FunctionType> {
