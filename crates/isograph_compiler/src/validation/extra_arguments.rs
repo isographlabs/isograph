@@ -51,10 +51,8 @@ impl TooManyFieldArguments {
             return None;
         }
         let source = unique_declaration(db, client, self.field)?;
-        // Validation counts only the first declaration of each parameter.
         if let Some(parameters) = source.item.variable_definitions.as_ref()
-            && (parameters.item.0.len() != self.declared
-                || parse_error_in(parameters.location, source.parsed.errors.as_slice()).is_some())
+            && parse_error_in(parameters.location, source.parsed.errors.as_slice()).is_some()
         {
             return None;
         }

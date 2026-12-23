@@ -47,7 +47,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     client: ClientId,
     scope: Scope<'_>,
     selected: SelectableKey,
-    declared: &[ArgumentDefinition],
+    declared: Option<&[ArgumentDefinition]>,
     selection: &Selection,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
@@ -99,15 +99,8 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
             );
             return None;
         }
-        let IsoType::Entity(applied) = resolve_type_with(
-            db,
-            client,
-            scope.type_parameters,
-            written,
-            &mut |_| ().wrap_ok(),
-            report,
-        )
-        .ok()?
+        let IsoType::Entity(applied) =
+            resolve_type_with(db, client, scope.type_parameters, written, report).ok()?
         else {
             return None;
         };
@@ -115,7 +108,11 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     };
     let named = constructor_shape(db, client, name.item.0)
         .as_ref()
-        .inspect_err(|problem| report(problem.validation_error().with_span(name.location)))
+        .inspect_err(|problem| {
+            if let Some(error) = problem.validation_error() {
+                report(error.with_span(name.location));
+            }
+        })
         .ok()?;
     (named, found).wrap_some()
 }

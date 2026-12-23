@@ -13,8 +13,7 @@ fn assert_mismatch_in_invalid_field(declarations: &str, selection: &str) {
     assert!(
         matches!(
             errors.as_slice(),
-            [(_, ValidationError::InvalidSelectable(_)), (value, ValidationError::LiteralMismatch(_))]
-                if value == "true"
+            [(value, ValidationError::LiteralMismatch(_))] if value == "true"
         ),
         "{errors:?}"
     );
@@ -65,6 +64,15 @@ fn a_broken_parameter_does_not_hide_a_mismatch_in_the_next_argument() {
 }
 
 #[test]
+fn a_variant_whose_payload_did_not_parse_accepts_a_value_with_a_payload() {
+    let errors = selection_errors(
+        "iso(`enum TermEnd { Died of(Number) }`) iso(`field String.use(value: TermEnd)`)",
+        "use(TermEnd.Died(1))",
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
 fn a_broken_parameter_does_not_hide_the_known_parents_of_a_field() {
     let errors = selection_errors(
         "iso(`field Number.use(a: Missing)`) iso(`field Boolean.use`)",
@@ -85,7 +93,6 @@ fn a_broken_record_member_type_leaves_the_key_list_and_other_types_known() {
         matches!(
             errors.as_slice(),
             [
-                (_, ValidationError::InvalidSelectable(_)),
                 (value, ValidationError::LiteralMismatch(_)),
                 (key, ValidationError::UnknownKey(_)),
                 (_, ValidationError::MissingKey(missing))
@@ -214,13 +221,7 @@ fn a_broken_payload_type_does_not_make_a_declared_argument_surplus() {
             &format!("iso(`{declaration}`) iso(`field String.use(value: Broken)`)"),
             &format!("use({value})"),
         );
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [(_, ValidationError::InvalidSelectable(_))]
-            ),
-            "{errors:?}"
-        );
+        assert!(errors.is_empty(), "{errors:?}");
     }
 }
 

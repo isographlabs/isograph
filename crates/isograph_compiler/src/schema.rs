@@ -11,7 +11,8 @@ use iso_types::{
 use isograph_parser::{
     BracketError, EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError,
     ParsedIsoLiteral, RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation,
-    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
+    UnparsedChunkItems, VariantDeclaration, canonical_entity_name, canonical_type,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -334,15 +335,7 @@ pub fn member_type<TProfile: CompilationProfile>(
         if annotation_is_unparsed(annotation, errors).is_some() {
             return None;
         }
-        resolve_type_with(
-            db,
-            client,
-            parameters.as_slice(),
-            annotation,
-            &mut |_| ().wrap_ok(),
-            &mut |_| {},
-        )
-        .ok()
+        resolve_type_with(db, client, parameters.as_slice(), annotation, &mut |_| {}).ok()
     };
     let ty = match member.member {
         MemberName::Key(key) => {
@@ -453,10 +446,10 @@ pub fn loadable_keys<TProfile: CompilationProfile>(
         let IsoLiteralItem::Loadable(declaration) = source.item else {
             return None;
         };
-        let unparsed = || {
+        let unresolved = || {
             Diagnostic::new(
                 format!(
-                    "The loadable for field `{}` did not parse.",
+                    "The loadable for field `{}` could not be resolved.",
                     declaration.name.item.0
                 ),
                 None,
@@ -474,7 +467,7 @@ pub fn loadable_keys<TProfile: CompilationProfile>(
         )
         .filter(|_| problem.is_none())
         .ok_or_else(|| {
-            problem.map_or_else(unparsed, |error| Diagnostic::new(error.to_string(), None))
+            problem.map_or_else(unresolved, |error| Diagnostic::new(error.to_string(), None))
         })
         .wrap_some()
     }))
@@ -495,7 +488,7 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
                     .is_empty()
                     .to_option()
                     .map(|()| candidate.key.wrap_ok()),
-                Err(error) => error.clone().wrap_err().wrap_some(),
+                Err(unresolved) => unresolved.diagnostic.clone().wrap_err().wrap_some(),
             }),
     )
 }
@@ -828,6 +821,22 @@ pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLite
 }
 
 impl<THost: HostLanguage, TItem> SourceIsoLiteralItem<'_, THost, TItem> {
+    pub(crate) fn unparsed_rest(&self) -> Option<&WithSpan<UnparsedChunkItems>> {
+        self.parsed.item.as_ref().ok()?.item.extra.as_ref()
+    }
+
+    /// Finds an unmatched bracket before `body` or at its opening bracket.
+    pub(crate) fn unmatched_bracket_before(&self, body: Option<Span>) -> Option<()> {
+        self.parsed
+            .errors
+            .iter()
+            .any(|error| {
+                matches!(error.item, ParseError::Bracket(_))
+                    && body.is_none_or(|body| error.location.start <= body.start)
+            })
+            .to_option()
+    }
+
     pub(crate) fn bracket_errors_in(
         &self,
         span: Span,

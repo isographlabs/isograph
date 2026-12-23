@@ -115,8 +115,13 @@ impl SelectionParent {
                 type_: parent,
                 type_source: None,
             };
-            let (_, payload) =
-                crate::resolve_selection::resolve_variant(db, client, parent, variant).ok()?;
+            let (_, payload) = crate::resolve_selection::resolve_variant(
+                db,
+                client,
+                parent,
+                variant,
+                &mut |_| {},
+            )?;
             return payload.map(Self::Typed);
         }
         let member = crate::EntityMember {

@@ -67,10 +67,12 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
+/// `declared` is `None` when the parameters are not known. Each value is then
+/// checked without an expected type.
 pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     variables: Option<&[ArgumentDefinition]>,
     parse_errors: &[WithSpan<ParseError>],
-    declared: &[ArgumentDefinition],
+    declared: Option<&[ArgumentDefinition]>,
     selection: &Selection,
     report: &mut TReport,
     resolve: &impl Fn(
@@ -83,6 +85,20 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         .arguments
         .as_ref()
         .map_or_else(Default::default, |list| list.item.0.as_slice());
+    let Some(declared) = declared else {
+        items_that_parsed(passed).for_each(|argument| {
+            check_value(
+                variables,
+                parse_errors,
+                argument.item.0.reference(),
+                None,
+                resolve,
+                emit,
+                report,
+            );
+        });
+        return None;
+    };
     let unparsed = selection
         .arguments
         .as_ref()

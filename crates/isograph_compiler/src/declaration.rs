@@ -1,12 +1,10 @@
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{EntityName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
-use iso_types::{
-    EntityType, IsoType, NamedEntity, Payload, Shape, TypeArgumentCountError, TypeParameterName,
-    built_in,
-};
+use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     BracketError, EntityBody, EntityDeclaration, ParseError, Slot, TypeAnnotation,
@@ -16,7 +14,7 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::schema::{entity_literal, source_entity_definitions};
+use crate::schema::{SourceIsoLiteralItem, entity_literal, source_entity_definitions};
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, UnknownEntityError, ValidationError,
     entity_named, named_type_head,
@@ -31,10 +29,12 @@ pub enum NameProblem {
 }
 
 impl NameProblem {
-    pub(crate) fn validation_error(self) -> ValidationError {
+    /// `None` for an invalid declaration, whose errors are reported where they
+    /// are written.
+    pub(crate) fn validation_error(self) -> Option<ValidationError> {
         match self {
-            NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
-            NameProblem::InvalidDeclaration(entity) => ValidationError::InvalidDeclaration(entity),
+            NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error).wrap_some(),
+            NameProblem::InvalidDeclaration(_) => None,
         }
     }
 }
@@ -45,9 +45,7 @@ pub fn entity_validity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<(), NameProblem> {
-    entity_validity_without(name, BTreeSet::new(), |current| {
-        local_shape(db, client, current)
-    })
+    validity_of_reachable(name, |current| local_shape(db, client, current))
 }
 
 #[memo]
@@ -56,7 +54,7 @@ pub fn entity_host_validity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<(), NameProblem> {
-    entity_validity_without(name, BTreeSet::new(), |current| {
+    validity_of_reachable(name, |current| {
         literal_host_validity(db, client, current).dereference()?;
         local_shape(db, client, current)
     })
@@ -76,11 +74,12 @@ fn literal_host_validity<TProfile: CompilationProfile>(
     ().wrap_ok()
 }
 
-fn entity_validity_without<'db>(
+/// Checks `name` and each entity that its declaration reaches.
+fn validity_of_reachable<'db>(
     name: EntityName,
-    mut visited: BTreeSet<EntityName>,
     lookup: impl Fn(EntityName) -> Result<&'db NamedEntity, NameProblem>,
 ) -> Result<(), NameProblem> {
+    let mut visited = BTreeSet::new();
     let mut pending = name.wrap_vec();
     while let Some(current) = pending.pop() {
         if visited.insert(current) {
@@ -144,7 +143,6 @@ fn resolved_declaration<TProfile: CompilationProfile>(
                     client,
                     type_parameters.as_slice(),
                     annotation,
-                    &mut |_| ().wrap_ok(),
                     &mut |_| {},
                 )
                 .ok()
@@ -249,17 +247,23 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
             }
             EntityBody::Record(record) => ConstructorShape::Record(member_names(
                 body.location,
-                errors,
+                literal.reference(),
                 record.0.as_slice(),
-                |member| member.key.item.0,
-                |_| (),
+                |member| member.item.item.key.item.0,
+                |_| ().wrap_some(),
             )),
             EntityBody::Enum(variants) => ConstructorShape::Enum(member_names(
                 body.location,
-                errors,
+                literal.reference(),
                 variants.0.as_slice(),
-                |variant| variant.name.item.0,
-                |variant| variant.payload.as_ref().map(|_| ()),
+                |variant| variant.item.item.name.item.0,
+                |variant| {
+                    let payload = variant.item.item.payload.as_ref().map(|_| ());
+                    if payload.is_none() && variant.extra.is_some() {
+                        return None;
+                    }
+                    payload.wrap_some()
+                },
             )),
         },
     };
@@ -272,30 +276,50 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
 
 fn member_names<T, K: Ord, V>(
     body: Span,
-    errors: &[WithSpan<ParseError>],
+    literal: &SourceIsoLiteralItem<'_, impl HostLanguage, EntityDeclaration>,
     slots: &[WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>],
-    name: impl Fn(&T) -> K,
-    value: impl Fn(&T) -> V,
+    name: impl Fn(&Slot<T, UnparsedChunkItems>) -> K,
+    value: impl Fn(&Slot<T, UnparsedChunkItems>) -> Option<V>,
 ) -> MemberNames<K, V> {
     let mut members = BTreeMap::new();
-    items_that_parsed(slots).for_each(|member| {
-        let item = member.item.reference();
-        members.entry(name(item)).or_insert_with(|| value(item));
-    });
-    if errors.iter().any(|error| {
-        error.location.start == body.start
-            && matches!(
-                error.item,
-                ParseError::Bracket(BracketError::UnmatchedOpen(_))
-            )
-    }) || slots
+    slots
         .iter()
-        .any(|slot| !slot.item.as_ref().is_ok_and(|slot| slot.extra.is_none()))
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .for_each(|slot| {
+            if let Entry::Vacant(entry) = members.entry(name(slot))
+                && let Some(value) = value(slot)
+            {
+                entry.insert(value);
+            }
+        });
+    if literal.unparsed_rest().is_some()
+        || literal.parsed.errors.iter().any(|error| {
+            body.contains(error.location)
+                && matches!(
+                    error.item,
+                    ParseError::Bracket(BracketError::UnmatchedOpen(_))
+                )
+        })
+        || slots
+            .iter()
+            .any(|slot| !slot.item.as_ref().is_ok_and(|slot| slot.extra.is_none()))
     {
         MemberNames::Incomplete(members)
     } else {
         MemberNames::Complete(members)
     }
+}
+
+pub(crate) fn type_validity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    ty: &IsoType,
+) -> Option<()> {
+    let mut names = Vec::new();
+    push_type_dependencies(ty, &mut names);
+    names
+        .into_iter()
+        .try_for_each(|name| entity_validity(db, client, name).as_ref().ok().copied())
 }
 
 fn push_dependencies(shape: &Shape, pending: &mut Vec<EntityName>) {
@@ -398,19 +422,6 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     let Some(Ok(body)) = declaration.body.as_ref() else {
         return errors;
     };
-    let mut checked = BTreeMap::new();
-    let mut check = |name| {
-        checked
-            .entry(name)
-            .or_insert_with(|| {
-                entity_validity_without(
-                    name,
-                    BTreeSet::from([declaration.name.item.0]),
-                    |current| local_shape(db, client, current),
-                )
-            })
-            .dereference()
-    };
     let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
                           errors: &mut Vec<WithSpan<ValidationError>>| {
         let _ = check_parsed_annotations(
@@ -419,7 +430,6 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             parameters.as_slice(),
             annotation,
             parse_errors,
-            &mut check,
             &mut |error| errors.push(error),
         );
     };
@@ -504,17 +514,17 @@ pub(crate) fn check_parsed_annotations<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     parse_errors: &[WithSpan<ParseError>],
-    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Result<IsoType, TypeResolutionError> {
     if annotation_is_unparsed(annotation, parse_errors).is_none() {
-        return resolve_type_with(db, client, type_parameters, annotation, check, report);
+        return resolve_type_with(db, client, type_parameters, annotation, report);
     }
     let name = annotation.item.name;
     if scoped_type_parameter(type_parameters, name.item.0).is_none()
-        && let Err(problem) = check(name.item.0)
+        && let Err(problem) = named_type_head(db, client, name.item.0)
+        && let Some(error) = problem.validation_error()
     {
-        report(problem.validation_error().with_span(name.location));
+        report(error.with_span(name.location));
     }
     if let Some(Ok(arguments)) = annotation.item.arguments.as_ref() {
         items_that_parsed(arguments.item.0.reference()).for_each(|argument| {
@@ -524,7 +534,6 @@ pub(crate) fn check_parsed_annotations<TProfile: CompilationProfile>(
                 type_parameters,
                 argument,
                 parse_errors,
-                check,
                 report,
             );
         });
@@ -555,14 +564,7 @@ pub(crate) fn resolve_type<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Result<EntityType, TypeResolutionError> {
-    resolve_entity_type_with(
-        db,
-        client,
-        Slice::new(),
-        annotation,
-        &mut |name| entity_validity(db, client, name).dereference(),
-        report,
-    )
+    resolve_entity_type_with(db, client, Slice::new(), annotation, report)
 }
 
 pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
@@ -570,7 +572,6 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Result<IsoType, TypeResolutionError> {
     let name = annotation.item.name.item.0;
@@ -583,14 +584,13 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
                 ValidationError::TypeParameterArguments(parameter).with_span(annotation.location),
             );
             let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
-                resolve_type_with(db, client, type_parameters, argument, check, report)
+                resolve_type_with(db, client, type_parameters, argument, report)
             });
             return TypeResolutionError::Invalid.wrap_err();
         }
         return IsoType::Parameter(parameter).wrap_ok();
     }
-    resolve_entity_type_with(db, client, type_parameters, annotation, check, report)
-        .map(IsoType::Entity)
+    resolve_entity_type_with(db, client, type_parameters, annotation, report).map(IsoType::Entity)
 }
 
 fn resolve_entity_type_with<TProfile: CompilationProfile>(
@@ -598,7 +598,6 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Result<EntityType, TypeResolutionError> {
     let name = annotation.item.name.item.0;
@@ -610,31 +609,45 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
         .transpose()
         .map_err(|_| TypeResolutionError::Unparsed)?;
     let head = named_type_head(db, client, name).dereference();
-    if let Err(problem) = head.and_then(|_| check(name)) {
-        report(
-            problem
-                .validation_error()
-                .with_span(annotation.item.name.location),
-        );
+    if let Err(problem) = head
+        && let Some(error) = problem.validation_error()
+    {
+        report(error.with_span(annotation.item.name.location));
     }
     let arguments = match arguments {
         None => Vec::new().wrap_ok(),
         Some(arguments) => resolve_type_arguments(arguments.item.as_ref(), |argument| {
-            resolve_type_with(db, client, type_parameters, argument, check, report)
+            resolve_type_with(db, client, type_parameters, argument, report)
         }),
     };
-    if let Err(NameProblem::InvalidDeclaration(_)) = head
-        && let Ok(arguments) = arguments.as_ref()
-        && let Some(error) = invalid_header_count(db, client, name, arguments.len())
-    {
-        report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
-    }
     head.map_err(|_| TypeResolutionError::Invalid)?
         .apply(arguments?)
         .map_err(|error| {
-            report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
+            if lost_type_parameters(db, client, name).is_none() {
+                report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
+            }
             TypeResolutionError::Invalid
         })
+}
+
+/// `Some` when the type parameters can be missing from the parsed declaration,
+/// because of an unmatched bracket or text that did not parse.
+fn lost_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<()> {
+    let literal = entity_literal(db, client, name).ok()??;
+    if literal.item.type_parameters.is_some() {
+        return None;
+    }
+    if literal.unparsed_rest().is_some() {
+        return ().wrap_some();
+    }
+    match literal.item.body.as_ref()? {
+        Ok(body) => literal.unmatched_bracket_before(body.location.wrap_some()),
+        Err(_) => ().wrap_some(),
+    }
 }
 
 pub(crate) fn resolve_type_arguments(
@@ -661,29 +674,4 @@ pub(crate) fn resolve_type_arguments(
             (Err(Unparsed), _) | (_, Err(Unparsed)) => Unparsed.wrap_err(),
         },
     )
-}
-
-fn invalid_header_count<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-    passed: usize,
-) -> Option<TypeArgumentCountError> {
-    let literal = entity_literal(db, client, name).ok()??;
-    let declared = literal
-        .item
-        .type_parameters
-        .as_ref()?
-        .as_ref()
-        .ok()?
-        .item
-        .0
-        .len();
-    (declared != passed)
-        .to_option()
-        .map(|()| TypeArgumentCountError {
-            entity: name,
-            declared,
-            passed,
-        })
 }

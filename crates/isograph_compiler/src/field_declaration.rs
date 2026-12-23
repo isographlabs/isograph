@@ -25,13 +25,17 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
+    type_validity,
 };
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_field_type, resolve_selection,
     resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
-use crate::validation::{ParentType, SelectableKey, TypeSource, UnparsedSelectionError};
+use crate::validation::{
+    ParentType, SelectableKey, TypeSource, UnparsedSelectionError,
+    duplicate_argument_definition_errors, literal_argument_name_errors,
+};
 use crate::{
     ClientId, CompilationProfile, EnumSelection, HostLanguage, IsoLiteralStartIndex, IsographDb,
     ValidationError,
@@ -305,7 +309,10 @@ pub fn field_target<TProfile: CompilationProfile>(
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let Some(target) = literal.item.target_type.as_ref() else {
-        return None.wrap_ok();
+        return match lost_header_text(literal.reference()) {
+            None => None.wrap_ok(),
+            Some(()) => field_header_diagnostic(field).wrap_err(),
+        };
     };
     let annotation = target.as_ref().map_err(|()| TargetTypeError::Unparsed)?;
     target_type(
@@ -342,6 +349,111 @@ fn header_types(
         .chain(declaration.target_type.iter().flatten())
 }
 
+fn check_parent_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+    scope: &mut IndexSet<TypeParameterName>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    let annotation = declaration.parent_type.reference();
+    parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, scope, parameter, report);
+        if !mentions(annotation.item.reference(), parameter.item.0) {
+            report(
+                ValidationError::ParentTypeParameterNotInParent(parameter.item.0)
+                    .with_span(parameter.location),
+            );
+        }
+    });
+}
+
+fn check_own_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+    scope: &mut IndexSet<TypeParameterName>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, scope, parameter, report);
+        if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
+            report(
+                ValidationError::UnusedTypeParameter(parameter.item.0)
+                    .with_span(parameter.location),
+            );
+        }
+    });
+}
+
+pub(crate) fn field_header_diagnostic(field: SelectableKey) -> Diagnostic {
+    Diagnostic::new(format!("The header of field `{field}` has an error."), None)
+}
+
+/// `Some` when a part of the header can be missing from the parsed declaration,
+/// because of an unmatched bracket or text that did not parse.
+fn lost_header_text(
+    literal: &SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
+) -> Option<()> {
+    if literal.unparsed_rest().is_some() {
+        return ().wrap_some();
+    }
+    let body = literal.item.selection_set.as_ref().map(|set| set.location);
+    literal.unmatched_bracket_before(body)
+}
+
+/// `Some` when a type parameter list or the argument list has a mistake other
+/// than an error in the type of an argument.
+#[memo]
+pub(crate) fn field_header_problem<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> Option<()> {
+    let literal = field_literal(db, client, field)?;
+    lost_header_text(literal.reference())
+        .or_else(|| type_parameter_problem(db, client, literal.reference()))
+        .or_else(|| argument_list_problem(field, literal.reference()))
+}
+
+fn type_parameter_problem<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    literal: &SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>,
+) -> Option<()> {
+    let declaration = literal.item;
+    let errors = literal.parsed.errors.as_slice();
+    if parameters_parsed(declaration.type_parameters.as_ref(), errors).is_none() {
+        return ().wrap_some();
+    }
+    let mut problem = None;
+    let mut scope = IndexSet::new();
+    let mut report = |_| problem = ().wrap_some();
+    check_parent_type_parameters(db, client, declaration, &mut scope, &mut report);
+    check_own_type_parameters(db, client, declaration, &mut scope, &mut report);
+    problem
+}
+
+fn argument_list_problem(
+    field: SelectableKey,
+    literal: &SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
+) -> Option<()> {
+    let list = literal.item.variable_definitions.as_ref()?;
+    let outside_types = literal.parsed.errors.iter().any(|error| {
+        list.location.contains(error.location)
+            && !items_that_parsed(list.item.0.reference())
+                .any(|argument| argument.item.type_.location.contains(error.location))
+    });
+    if outside_types {
+        return ().wrap_some();
+    }
+    duplicate_argument_definition_errors(field, list.wrap_some())
+        .map(|(error, _)| error)
+        .chain(literal_argument_name_errors(list.wrap_some()))
+        .next()
+        .map(|_| ())
+}
+
 pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -351,25 +463,9 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
 ) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();
-    parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
-        check_type_parameter(db, client, &mut scope, parameter, report);
-        if !mentions(annotation.item.reference(), parameter.item.0) {
-            report(
-                ValidationError::ParentTypeParameterNotInParent(parameter.item.0)
-                    .with_span(parameter.location),
-            );
-        }
-    });
+    check_parent_type_parameters(db, client, declaration, &mut scope, report);
     let parent = resolve_field_type(db, client, scope.as_slice(), annotation, errors, report).ok();
-    parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
-        check_type_parameter(db, client, &mut scope, parameter, report);
-        if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
-            report(
-                ValidationError::UnusedTypeParameter(parameter.item.0)
-                    .with_span(parameter.location),
-            );
-        }
-    });
+    check_own_type_parameters(db, client, declaration, &mut scope, report);
     header_types(declaration).for_each(|annotation| {
         let _ = resolve_field_type(db, client, scope.as_slice(), annotation, errors, report);
     });
@@ -470,13 +566,13 @@ pub fn field_parent<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FieldValidity {
+enum FieldValidity {
     Valid,
     Invalid,
 }
 
 #[memo]
-pub(crate) fn field_validity<TProfile: CompilationProfile>(
+fn field_validity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
@@ -515,6 +611,18 @@ pub(crate) fn field_validity<TProfile: CompilationProfile>(
     field_header_check(db, client, declaration, errors, &mut |_| {
         validity = FieldValidity::Invalid;
     });
+    let parameters = field_parameters(declaration);
+    let invalid_type = std::iter::once(declaration.parent_type.reference())
+        .chain(header_types(declaration))
+        .any(|annotation| {
+            record_type(db, client, parameters.as_slice(), annotation)
+                .ok()
+                .and_then(|ty| type_validity(db, client, ty.reference()))
+                .is_none()
+        });
+    if invalid_type {
+        return FieldValidity::Invalid;
+    }
     validity
 }
 
@@ -594,8 +702,12 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                     SelectionItem::Variant(variant) => {
                         let nested = variant.selection_set.as_ref().map_err(|()| unparsed())?;
                         let name = variant.name.item.0;
-                        let (entity, payload) = resolve_variant(db, client, parent, name)
-                            .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+                        let mut problem = None;
+                        let (entity, payload) =
+                            resolve_variant(db, client, parent, name, &mut |error| {
+                                problem.get_or_insert(error);
+                            })
+                            .ok_or_else(|| unresolved_selection(scope.field, problem))?;
                         let selection_set = match payload {
                             Some(ty) => nested_selection_set(
                                 db,
@@ -636,6 +748,14 @@ fn reader_selection_set<TProfile: CompilationProfile>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A selection in the declaration of `{0}` could not be resolved.")]
 pub(crate) struct UnresolvedSelectionError(pub SelectableKey);
+
+fn unresolved_selection(field: SelectableKey, problem: Option<ValidationError>) -> Diagnostic {
+    let message = problem.map_or_else(
+        || UnresolvedSelectionError(field).to_string(),
+        |error| error.to_string(),
+    );
+    Diagnostic::new(message, None)
+}
 
 fn nested_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -689,11 +809,10 @@ fn reader_body<TProfile: CompilationProfile>(
         }
         SelectionBody::Match(arms) => arms,
     };
-    let invalid = || Diagnostic::new(UnresolvedSelectionError(scope.field).to_string(), None);
+    let invalid = || unresolved_selection(scope.field, None);
     let entity = target.type_.entity_name().ok_or_else(invalid)?;
-    let iso_value_check::MemberNames::Complete(variants) =
-        enum_variants(db, client, target, EnumSelection::Match)
-            .map_err(|error| Diagnostic::new(error.to_string(), None))?
+    let Some(iso_value_check::MemberNames::Complete(variants)) =
+        enum_variants(db, client, target, EnumSelection::Match, &mut |_| {})
     else {
         return invalid().wrap_err();
     };
@@ -717,8 +836,8 @@ fn reader_body<TProfile: CompilationProfile>(
                 .or(wildcard)
                 .ok_or_else(invalid)?;
             let nested = arm.item.body.as_ref().map_err(|()| invalid())?;
-            let (_, payload) = resolve_variant(db, client, target, name)
-                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+            let (_, payload) =
+                resolve_variant(db, client, target, name, &mut |_| {}).ok_or_else(invalid)?;
             let nested = payload
                 .as_ref()
                 .map(|type_| {
@@ -756,29 +875,22 @@ fn reader_selection<TProfile: CompilationProfile>(
         },
     )
     .filter(|_| problem.is_none())
-    .ok_or_else(|| {
-        Diagnostic::new(
-            problem.map_or_else(
-                || UnresolvedSelectionError(scope.field).to_string(),
-                |error| error.to_string(),
-            ),
-            None,
-        )
-    })?;
+    .ok_or_else(|| unresolved_selection(scope.field, problem))?;
+    let type_arguments = resolved.type_arguments?;
     let record = resolved.record?;
     let arguments = check_arguments(
         db,
         client,
         scope,
         resolved.field,
-        resolved.parameters.as_slice(),
+        resolved.parameters.as_deref(),
         selection,
         &mut |_| {},
     )
     .ok_or_else(unchecked)?;
     ReaderSelection {
         name: resolved.field,
-        type_arguments: resolved.type_arguments,
+        type_arguments,
         arguments,
         selection_set: selection
             .selection_set

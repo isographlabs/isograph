@@ -175,20 +175,6 @@ fn duplicate_field_declarations_suppress_argument_removal() {
 }
 
 #[test]
-fn duplicate_parameter_names_do_not_make_an_argument_removable() {
-    let buffer = "export const take = iso(`field String.take(n: Number, n: Number)`)(read);\n\
-                  export const page = iso(`field String.page { take(1, 2) }`)(view);";
-    assert!(quick_fixes(buffer, "Too many arguments").is_empty());
-}
-
-#[test]
-fn a_missing_parameter_separator_does_not_make_an_argument_removable() {
-    let buffer = "export const take = iso(`field String.take(n: Number m: Number)`)(read);\n\
-                  export const page = iso(`field String.page { take(1, 2) }`)(view);";
-    assert!(quick_fixes(buffer, "Too many arguments").is_empty());
-}
-
-#[test]
 fn a_missing_argument_has_no_fix_even_with_a_matching_variable_in_scope() {
     let buffer = "export const take = iso(`field String.take(n: Number)`)(read);\n\
                   export const page = iso(`field String.page(n: Number) { take }`)(view);";

@@ -2304,7 +2304,7 @@ mod tests {
             page_plan(
                 "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: Number) to User`) iso(`field Query.Page { user(1) }`)",
             ),
-            message("A field named `user` has an error in its declaration.").wrap_err()
+            message("The header of field `Query.user` has an error.").wrap_err()
         );
         assert!(matches!(
             page_plan_error(

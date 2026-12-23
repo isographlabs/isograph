@@ -379,13 +379,6 @@ mod validation_tests {
         ValidationError::UnknownEntity(UnknownEntityError(entity(name)))
     }
 
-    fn invalid_selectable(name: &str) -> (ValidationError, String) {
-        (
-            ValidationError::InvalidSelectable(name.intern().to()),
-            name.to_owned(),
-        )
-    }
-
     fn assert_unknown_selectables(errors: &[(ValidationError, String)], names: &[&str]) {
         assert_eq!(errors.len(), names.len());
         errors.iter().zip(names).for_each(|((error, text), name)| {
@@ -521,11 +514,11 @@ mod validation_tests {
         );
         assert_eq!(
             errors_in("iso(`field Owner.a { partial(1, 2, 3) }`)", &[fields]),
-            invalid_selectable("partial").wrap_vec()
+            vec![]
         );
         assert_eq!(
             errors_in("iso(`field Owner.a { failed(2, 3) }`)", &[fields]),
-            invalid_selectable("failed").wrap_vec()
+            vec![]
         );
     }
 
@@ -602,18 +595,6 @@ mod validation_tests {
         assert_eq!(
             errors_in("iso(`field Owner.x(a: Number, a Number)`)", &[]),
             vec![]
-        );
-    }
-
-    #[test]
-    fn arguments_are_counted_against_the_first_definition_of_each_name() {
-        let fields = (
-            "src/Fields.ts",
-            "iso(`field Owner.twice(a: Number, a: Number)`)",
-        );
-        assert_eq!(
-            errors_in("iso(`field Owner.x { twice(1, 2) }`)", &[fields]),
-            too_many("twice", 1, 2, "2").wrap_vec()
         );
     }
 
@@ -727,7 +708,7 @@ mod validation_tests {
                 "iso(`field Pet.card { owner { nope }, id }`)",
                 &[("src/Pet.ts", pet)]
             ),
-            invalid_selectable("owner").wrap_vec()
+            vec![]
         );
     }
 

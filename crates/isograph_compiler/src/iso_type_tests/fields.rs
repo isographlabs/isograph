@@ -1,4 +1,4 @@
-use super::{db_with_fixture, fixture_errors};
+use super::{FIXTURE, db_with, db_with_fixture, fixture_errors};
 use crate::test_profile::CLIENT;
 use crate::{DuplicateDefinitionError, ValidationError, field_parent, loadable_keys};
 use iso_types::{CommonRecord, IsoType};
@@ -130,9 +130,7 @@ fn an_unknown_variant_is_reported_on_the_name_even_with_an_alias() {
 #[test]
 fn an_incomplete_enum_cannot_rule_out_a_variant() {
     let db = db_with_fixture("iso(`enum Mode { 5 }`) iso(`field Mode.page { as Off {} }`)");
-    assert!(matches!(fixture_errors(db.reference()).as_slice(),
-        [(_, ValidationError::InvalidDeclaration(_)), (name, ValidationError::InvalidDeclaration(_))]
-            if name == "Off"));
+    assert!(fixture_errors(db.reference()).is_empty());
 }
 
 #[test]
@@ -309,4 +307,49 @@ fn a_duplicate_argument_reports_its_own_type_error_without_changing_the_first_de
         (name, ValidationError::DuplicateArgumentDefinition(_)),
         (ty, ValidationError::UnknownEntity(_)),
     ] if name == "n" && ty == "Missing"));
+}
+
+#[test]
+fn a_selection_is_an_error_unless_a_field_with_a_broken_parent_can_match_the_record() {
+    for (fields, expected) in [
+        (
+            "iso(`field Missing.name`)",
+            "Field `Pet<String>.name` is not defined."
+                .to_owned()
+                .wrap_some(),
+        ),
+        (
+            "iso(`field Missing.name`) iso(`field User.name`)",
+            "`name` is on `User`, and this record's type is `Pet<String>`."
+                .to_owned()
+                .wrap_some(),
+        ),
+        (
+            "iso(`field User.name`) iso(`field<T> Pet<T, Strin>.name`)",
+            None,
+        ),
+        (
+            "iso(`field User.name`) iso(`field<T> T<String>.name`)",
+            None,
+        ),
+        ("iso(`field User.name`) iso(`field<5> T.name`)", None),
+        (
+            "iso(`field<5> User.name`)",
+            "Field `Pet<String>.name` is not defined."
+                .to_owned()
+                .wrap_some(),
+        ),
+    ] {
+        let declarations = format!("iso(`entity Pet<T>`) iso(`entity User`) {fields}");
+        let page = "iso(`field Pet<String>.page { name }`)";
+        let db = db_with(&[("src/fields.ts", declarations.as_str()), (FIXTURE, page)]);
+        assert_eq!(
+            fixture_errors(db.reference())
+                .into_iter()
+                .map(|(_, error)| error.to_string())
+                .collect::<Vec<_>>(),
+            expected.into_iter().collect::<Vec<_>>(),
+            "{fields}"
+        );
+    }
 }

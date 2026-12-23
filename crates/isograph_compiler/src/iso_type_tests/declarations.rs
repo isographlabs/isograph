@@ -20,8 +20,112 @@ fn unknown(text: &str) -> ValidationError {
     ValidationError::UnknownEntity(UnknownEntityError(name(text)))
 }
 
-fn invalid(text: &str) -> ValidationError {
-    ValidationError::InvalidDeclaration(name(text))
+/// The text at the span of each error of the project.
+fn mistakes(text: &str) -> Vec<&str> {
+    crate::compiler_errors_in_file(db_with_fixture(text).reference(), CLIENT, fixture_path())
+        .as_ref()
+        .expect("the fixture supplies a source file")
+        .iter()
+        .map(|error| &text[error.location.0.as_usize_range()])
+        .collect()
+}
+
+#[test]
+fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
+    for (declaration, mistake) in [
+        ("enum TermEnd { Elected, 5 }", "5"),
+        ("enum TermEnd { Elected, Elected }", "Elected"),
+        ("enum TermEnd { Elected, Died(Missing) }", "Missing"),
+        ("enum TermEnd<T, T> { Elected }", "T"),
+        ("enum TermEnd {} Elected", "Elected"),
+    ] {
+        let text = format!(
+            "iso(`{declaration}`) iso(`struct Term {{ end: TermEnd }}`) \
+             iso(`field TermEnd.label`) iso(`field String.term to Term`) \
+             iso(`field String.end(end: TermEnd) to TermEnd`) \
+             iso(`field String.page {{ term, end(TermEnd.Elected) {{ as Elected {{}} }} }}`) \
+             iso(`loadable String.page`)"
+        );
+        assert_eq!(mistakes(text.as_str()), [mistake], "{declaration}");
+    }
+}
+
+#[test]
+fn a_use_of_a_type_is_not_checked_against_a_header_with_a_mistake() {
+    for (declaration, mistake) in [
+        ("struct Box<T, T>(T)", "T"),
+        ("struct Box<5>(Number)", "5"),
+        ("struct Box(Number)<T>", "<T>"),
+        ("struct Box with<T>(T)", "with"),
+        ("struct Box(Number", "("),
+    ] {
+        let text = format!("iso(`{declaration}`) iso(`field String.p to Box<String>`)");
+        assert_eq!(mistakes(text.as_str()), [mistake], "{declaration}");
+    }
+}
+
+#[test]
+fn a_selection_is_not_checked_against_a_header_with_a_mistake() {
+    for (field, selection, mistake) in [
+        ("e(a: Number, a: String)", "e(1, \"a\")", "a"),
+        (
+            "e(a: Number b: Boolean, c: String)",
+            "e(1, true, \"c\")",
+            "b",
+        ),
+        ("e(a: Number,, b: String)", "e(1, true, \"c\")", ","),
+        ("e(5, b: String)", "e(1, \"b\")", "5"),
+        ("e(true: Number)", "e", "true"),
+        ("e extra(a: Number)", "e(1)", "extra"),
+        ("e<T(a: T) to T", "e<String>(\"a\") { e }", "<"),
+        ("e to String { ", "e(1)", "{"),
+        ("e extra to String", "e { e }", "extra"),
+        ("e<T>(a: Number)", "e(1)", "T"),
+        ("e<T, T>(a: T)", "e<String>(\"a\")", "T"),
+        ("e<5>(a: Number)", "e<String>(1)", "5"),
+        ("e<Number>(a: Number)", "e<String>(1)", "Number"),
+        (
+            "e<Number>(a: Number) to Number",
+            "e<String>(1) { n }",
+            "Number",
+        ),
+    ] {
+        let text = format!(
+            "iso(`field Number.n`) iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)"
+        );
+        assert_eq!(mistakes(text.as_str()), [mistake], "{field}");
+    }
+}
+
+#[test]
+fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
+    for (field, selection, expected) in [
+        (
+            "e(a: Number, a: String)",
+            "e(x, y)",
+            ["a", "x", "y"].as_slice(),
+        ),
+        (
+            "e(a: Missing, b: Number)",
+            "e(x, true, 1)",
+            &["Missing", "1", "true"],
+        ),
+        (
+            "e(a: Number, a: Number) to String",
+            "e(1, 2) { x }",
+            &["a", "x"],
+        ),
+        ("e<T>(a: Number) to String", "e(1) { x }", &["T", "x"]),
+        (
+            "e<T>(a: T, a: T) to T",
+            "e<String>(1, 2) { x }",
+            &["a", "x"],
+        ),
+    ] {
+        let text =
+            format!("iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)");
+        assert_eq!(mistakes(text.as_str()), expected, "{field}");
+    }
 }
 
 #[test]
@@ -160,18 +264,9 @@ fn an_error_invalidates_only_the_wrappers_that_reach_it() {
     let db = db_with_fixture(
         "iso(`struct A(Int)`) iso(`struct B(A)`) iso(`struct C(B)`) iso(`struct D(Number)`)",
     );
-    let errors = fixture_errors(db.reference());
     assert_eq!(
-        errors,
-        vec![
-            ("Int".to_owned(), unknown("Int")),
-            ("A".to_owned(), invalid("A")),
-            ("B".to_owned(), invalid("B")),
-        ]
-    );
-    assert_eq!(
-        errors[1].1.to_string(),
-        "The declaration of `A` has an error."
+        fixture_errors(db.reference()),
+        ("Int".to_owned(), unknown("Int")).wrap_vec()
     );
     assert_eq!(
         entity_validity(db.reference(), CLIENT, name("C")),
@@ -190,14 +285,11 @@ fn recursive_wrappers_are_valid() {
 }
 
 #[test]
-fn an_error_in_a_cycle_is_not_reported_back_to_its_source() {
+fn an_error_in_a_cycle_is_reported_once() {
     let db = db_with_fixture("iso(`struct A(B)`) iso(`struct B(A, Number)`)");
     assert_eq!(
         fixture_errors(db.reference()),
-        vec![
-            ("B".to_owned(), invalid("B")),
-            ("Number".to_owned(), ValidationError::WrappedTypeCount),
-        ]
+        ("Number".to_owned(), ValidationError::WrappedTypeCount).wrap_vec()
     );
 }
 
@@ -254,8 +346,8 @@ fn a_failed_record_slot_invalidates_its_dependents() {
     let db =
         db_with_fixture("iso(`struct User { name, age: Number }`) iso(`struct Account(User)`)");
     assert_eq!(
-        fixture_errors(db.reference()),
-        ("User".to_owned(), invalid("User")).wrap_vec()
+        entity_validity(db.reference(), CLIENT, name("Account")).dereference(),
+        NameProblem::InvalidDeclaration(name("Account")).wrap_err()
     );
 }
 

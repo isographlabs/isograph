@@ -87,8 +87,6 @@ pub enum ValidationError {
     UndeclaredVariable(UndeclaredVariableError),
     #[error("{0}")]
     VariableTypeMismatch(VariableTypeMismatch),
-    #[error("The declaration of `{0}` has an error.")]
-    InvalidDeclaration(EntityName),
     #[error("{0}")]
     TypeArgumentCount(iso_types::TypeArgumentCountError),
     #[error("The type parameter `{0}` takes no type arguments.")]
@@ -139,8 +137,6 @@ pub enum ValidationError {
     ParentMismatch(Box<ParentMismatch>),
     #[error("{0}")]
     SelectionTypeArgumentCount(SelectionTypeArgumentCountError),
-    #[error("A field named `{0}` has an error in its declaration.")]
-    InvalidSelectable(SelectableName),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -278,10 +274,7 @@ fn unique_declaration<TProfile: CompilationProfile>(
 ) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
     let mut declarations = source_selectable_definitions(db, client, field);
     let source = declarations.next()?;
-    if declarations.next().is_some() || source.parsed.item.as_ref().ok()?.item.extra.is_some() {
-        return None;
-    }
-    source.wrap_some()
+    declarations.next().is_none().to_option().map(|()| source)
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
@@ -455,7 +448,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     problems.into_iter()
 }
 
-fn duplicate_argument_definition_errors(
+pub(crate) fn duplicate_argument_definition_errors(
     field: SelectableKey,
     variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = (WithSpan<ValidationError>, &WithSpan<TypeAnnotation>)> {
@@ -479,7 +472,7 @@ fn duplicate_argument_definition_errors(
         })
 }
 
-fn literal_argument_name_errors(
+pub(crate) fn literal_argument_name_errors(
     variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
     variables
@@ -545,33 +538,35 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             SelectionItem::Field(field) => field,
             SelectionItem::Variant(variant) => {
                 let name = variant.name;
-                match resolve_variant(db, client, parent, name.item.0) {
-                    Err(error) => report(site.diagnostic(error.with_span(name.location))),
-                    Ok((_, payload)) => {
-                        let Ok(nested) = variant.selection_set.as_ref() else {
-                            return;
-                        };
-                        match payload {
-                            Some(target) => validate_selection_set(
-                                db,
-                                client,
-                                scope,
-                                ParentType {
-                                    type_: target.reference(),
-                                    type_source: TypeSource::Payload(name.item.0).wrap_some(),
-                                },
-                                nested.item.reference(),
-                                report,
-                            ),
-                            None if nested.item.0.is_empty() => {}
-                            None => report(
-                                site.diagnostic(
-                                    ValidationError::UnitVariantSelection(name.item.0)
-                                        .with_span(nested.location),
-                                ),
-                            ),
-                        }
-                    }
+                let Some((_, payload)) =
+                    resolve_variant(db, client, parent, name.item.0, &mut |error| {
+                        report(site.diagnostic(error.with_span(name.location)));
+                    })
+                else {
+                    return;
+                };
+                let Ok(nested) = variant.selection_set.as_ref() else {
+                    return;
+                };
+                match payload {
+                    Some(target) => validate_selection_set(
+                        db,
+                        client,
+                        scope,
+                        ParentType {
+                            type_: target.reference(),
+                            type_source: TypeSource::Payload(name.item.0).wrap_some(),
+                        },
+                        nested.item.reference(),
+                        report,
+                    ),
+                    None if nested.item.0.is_empty() => {}
+                    None => report(
+                        site.diagnostic(
+                            ValidationError::UnitVariantSelection(name.item.0)
+                                .with_span(nested.location),
+                        ),
+                    ),
                 }
                 return;
             }
@@ -593,7 +588,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             client,
             scope,
             resolved.field,
-            resolved.parameters.as_slice(),
+            resolved.parameters.as_deref(),
             selection,
             &mut site.argument_diagnostics(
                 db,
@@ -649,9 +644,16 @@ pub(crate) fn validate_body<TProfile: CompilationProfile>(
         }
         SelectionBody::Match(arms) => arms,
     };
-    let variants = match enum_variants(db, client, parent.item, EnumSelection::Match) {
-        Ok(variants) => variants,
-        Err(error) => return report(scope.site.diagnostic(error.with_span(parent.location))),
+    let Some(variants) = enum_variants(
+        db,
+        client,
+        parent.item,
+        EnumSelection::Match,
+        &mut |error| {
+            report(scope.site.diagnostic(error.with_span(parent.location)));
+        },
+    ) else {
+        return;
     };
     let mut seen = BTreeSet::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
@@ -664,32 +666,32 @@ pub(crate) fn validate_body<TProfile: CompilationProfile>(
                 ValidationError::DuplicateMatchArm(name.0).with_span(pattern.location),
             ));
         }
-        match resolve_variant(db, client, parent.item, name.0) {
-            Err(error) => report(scope.site.diagnostic(error.with_span(pattern.location))),
-            Ok((_, payload)) => {
-                let Ok(nested) = arm.item.body.as_ref() else {
-                    return;
-                };
-                match payload {
-                    Some(target) => {
-                        validate_body(
-                            db,
-                            client,
-                            scope,
-                            ParentType {
-                                type_: target.reference(),
-                                type_source: TypeSource::Payload(name.0).wrap_some(),
-                            }
-                            .with_span(pattern.location),
-                            nested,
-                            report,
-                        );
+        let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |error| {
+            report(scope.site.diagnostic(error.with_span(pattern.location)));
+        }) else {
+            return;
+        };
+        let Ok(nested) = arm.item.body.as_ref() else {
+            return;
+        };
+        match payload {
+            Some(target) => {
+                validate_body(
+                    db,
+                    client,
+                    scope,
+                    ParentType {
+                        type_: target.reference(),
+                        type_source: TypeSource::Payload(name.0).wrap_some(),
                     }
-                    None => validate_unit_arm(name.0, nested, &mut |error| {
-                        report(scope.site.diagnostic(error));
-                    }),
-                }
+                    .with_span(pattern.location),
+                    nested,
+                    report,
+                );
             }
+            None => validate_unit_arm(name.0, nested, &mut |error| {
+                report(scope.site.diagnostic(error));
+            }),
         }
     });
     if let Some((target, nested)) = check_coverage(

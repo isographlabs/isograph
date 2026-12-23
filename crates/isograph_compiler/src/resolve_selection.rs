@@ -18,14 +18,16 @@ use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, constructor_shape,
     resolve_type_arguments, resolve_type_with,
 };
-use crate::field_declaration::{parameters_parsed, parent_parameters};
+use crate::field_declaration::{
+    field_header_diagnostic, field_header_problem, parameters_parsed, parent_parameters,
+};
 use crate::schema::source_iso_literal_items;
 use crate::validation::ParentType;
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, DuplicateSelectableError,
-    EnumSelection, ExpectedEnumError, FieldValidity, IsographDb, NonEnumType, SelectableKey,
-    UnknownSelectableError, ValidationError, entity_validity, field_argument_definitions,
-    field_target, field_type_parameters, field_validity, parse_error_in,
+    EnumSelection, ExpectedEnumError, IsographDb, NonEnumType, SelectableKey,
+    UnknownSelectableError, ValidationError, entity_named, field_argument_definitions,
+    field_target, field_type_parameters, parse_error_in,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -58,25 +60,24 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     client: ClientId,
     parent: ParentType<'_>,
     selection: EnumSelection,
-) -> Result<&'db MemberNames<VariantName, Option<()>>, ValidationError> {
-    let record = entity_type(parent, selection)?;
-    let named = constructor_shape(db, client, record.name())
-        .as_ref()
-        .map_err(|error| error.validation_error())?;
+    report: &mut impl FnMut(ValidationError),
+) -> Option<&'db MemberNames<VariantName, Option<()>>> {
+    let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
+    let named = constructor_shape(db, client, record.name()).as_ref().ok()?;
     let non_enum = match named.shape.reference() {
-        ConstructorShape::Enum(variants) => return variants.wrap_ok(),
+        ConstructorShape::Enum(variants) => return variants.wrap_some(),
         ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => NonEnumType::Struct,
         ConstructorShape::Opaque if record.name() == "Array".intern().to::<EntityName>() => {
             NonEnumType::List
         }
         ConstructorShape::Opaque => NonEnumType::Opaque,
     };
-    ValidationError::ExpectedEnum(ExpectedEnumError {
+    report(ValidationError::ExpectedEnum(ExpectedEnumError {
         type_source: parent.type_source,
         found: non_enum(record.clone()),
         selection,
-    })
-    .wrap_err()
+    }));
+    None
 }
 
 pub(crate) fn wildcard_payload(
@@ -98,45 +99,52 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     client: ClientId,
     parent: ParentType<'_>,
     variant: VariantName,
-) -> Result<(common_lang_types::EntityName, Option<IsoType>), ValidationError> {
+    report: &mut impl FnMut(ValidationError),
+) -> Option<(common_lang_types::EntityName, Option<IsoType>)> {
     let selection = EnumSelection::Variant(variant);
-    let record = entity_type(parent, selection)?;
+    let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
+    if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection, report)?
+        && !names.contains_key(variant.reference())
+    {
+        report(ValidationError::UnknownVariant(crate::QualifiedVariant {
+            entity: crate::WrittenValueType::Applied(record.clone()),
+            variant,
+        }));
+        return None;
+    }
     let entity = record.name();
-    let invalid = || ValidationError::InvalidDeclaration(entity);
     let member = crate::EntityMember {
         entity,
         member: crate::MemberName::Variant(variant),
     };
-    let Some((declared, crate::MemberType::Variant((_, payload)))) =
-        crate::member_type(db, client, member).as_ref()
+    let (declared, crate::MemberType::Variant((_, payload))) =
+        crate::member_type(db, client, member).as_ref()?
     else {
-        if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection)?
-            && !names.contains_key(variant.reference())
-        {
-            return ValidationError::UnknownVariant(crate::QualifiedVariant {
-                entity: crate::WrittenValueType::Applied(record.clone()),
-                variant,
-            })
-            .wrap_err();
-        }
-        return invalid().wrap_err();
+        return None;
     };
-    let applied = payload
-        .as_ref()
-        .map(|ty| {
+    let applied = match payload {
+        None => None,
+        Some(ty) => {
             let bindings =
-                match_parent(IsoType::Entity(declared.clone()).reference(), parent.type_)
-                    .ok_or_else(invalid)?;
-            ty.substitute(bindings.reference()).wrap_ok()
-        })
-        .transpose()?;
-    (entity, applied).wrap_ok()
+                match_parent(IsoType::Entity(declared.clone()).reference(), parent.type_)?;
+            ty.substitute(bindings.reference()).wrap_some()
+        }
+    };
+    (entity, applied).wrap_some()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FieldOfName {
     pub definition: DefinitionLocation,
-    pub parent: DiagnosticResult<KeyedField>,
+    pub parent: Result<KeyedField, UnresolvedParent>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct UnresolvedParent {
+    pub diagnostic: Diagnostic,
+    /// `None` when the parent can be a type parameter, which matches every
+    /// record.
+    pub entity: Option<EntityName>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -166,30 +174,47 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
             declaration.name.location,
         );
         let errors = source.parsed.errors.as_slice();
-        let unparsed =
-            || Diagnostic::new(format!("The parent of field `{name}` did not parse."), None);
-        let parent = if parameters_parsed(declaration.parent_type_parameters.as_ref(), errors)
-            .is_some()
+        let parameters = parent_parameters(declaration);
+        let parameters_parsed =
+            parameters_parsed(declaration.parent_type_parameters.as_ref(), errors);
+        let unresolved = |problem: Option<ValidationError>| {
+            let message = problem.map_or_else(
+                || format!("The parent of field `{name}` could not be resolved."),
+                |error| error.to_string(),
+            );
+            let entity = declaration.parent_name().item.0;
+            UnresolvedParent {
+                diagnostic: Diagnostic::new(message, None),
+                entity: if parameters.contains(
+                    entity
+                        .unchecked_conversion::<TypeParameterName>()
+                        .reference(),
+                ) || parameters_parsed.is_none()
+                    && entity_named(db, client, entity).is_err()
+                {
+                    None
+                } else {
+                    entity.wrap_some()
+                },
+            }
+        };
+        let parent = if parameters_parsed.is_some()
             && annotation_is_unparsed(declaration.parent_type.reference(), errors).is_none()
         {
-            let parameters = parent_parameters(declaration);
             let mut problem = None;
             resolve_type_with(
                 db,
                 client,
                 parameters.as_slice(),
                 declaration.parent_type.reference(),
-                &mut |_| ().wrap_ok(),
                 &mut |error| {
                     problem.get_or_insert(error.item);
                 },
             )
             .map(|parent| keyed_field(name, parent, fields.as_slice()))
-            .map_err(|_| {
-                problem.map_or_else(unparsed, |error| Diagnostic::new(error.to_string(), None))
-            })
+            .map_err(|_| unresolved(problem))
         } else {
-            unparsed().wrap_err()
+            unresolved(None).wrap_err()
         };
         fields.push(FieldOfName { definition, parent });
     });
@@ -274,14 +299,7 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
 ) -> Result<IsoType, TypeResolutionError> {
-    resolve_type_with(
-        db,
-        client,
-        type_parameters,
-        annotation,
-        &mut |_| ().wrap_ok(),
-        &mut |_| {},
-    )
+    resolve_type_with(db, client, type_parameters, annotation, &mut |_| {})
 }
 
 pub(crate) fn resolve_field_type<TProfile: CompilationProfile>(
@@ -298,7 +316,6 @@ pub(crate) fn resolve_field_type<TProfile: CompilationProfile>(
         type_parameters,
         annotation,
         parse_errors,
-        &mut |name| entity_validity(db, client, name).dereference(),
         report,
     )
 }
@@ -349,35 +366,38 @@ pub struct SelectionTypeArgumentCountError {
     pub passed: usize,
 }
 
+/// `None` when a declaration that can match the record has an error, which is
+/// reported where it is written.
 fn unmatched<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &IsoType,
     field: SelectableName,
-) -> ValidationError {
+) -> Option<ValidationError> {
     let candidates = fields_named(db, client, field);
-    if candidates.is_empty() {
-        return ValidationError::UnknownSelectable(UnknownSelectableError {
-            record: record.clone(),
-            field,
-        });
-    }
-    let resolved = candidates
+    if candidates
         .iter()
-        .filter_map(|candidate| candidate.parent.as_ref().ok());
-    if resolved.clone().any(|candidate| {
-        !candidate.overlaps.is_empty()
-            && match_parent(candidate.parent.reference(), record).is_some()
-    }) {
-        return ValidationError::InvalidSelectable(field);
+        .any(|candidate| match candidate.parent.as_ref() {
+            Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
+            Err(unresolved) => {
+                unresolved.entity.is_none() || unresolved.entity == record.entity_name()
+            }
+        })
+    {
+        return None;
     }
     let parents = NonEmpty::collect(
-        resolved
+        candidates
+            .iter()
+            .filter_map(|candidate| candidate.parent.as_ref().ok())
             .filter(|candidate| candidate.overlaps.is_empty())
             .map(|candidate| candidate.parent.clone()),
     );
     match parents {
-        None => ValidationError::InvalidSelectable(field),
+        None => ValidationError::UnknownSelectable(UnknownSelectableError {
+            record: record.clone(),
+            field,
+        }),
         Some(parents) => ValidationError::ParentMismatch(
             ParentMismatch {
                 field,
@@ -387,6 +407,7 @@ fn unmatched<TProfile: CompilationProfile>(
             .boxed(),
         ),
     }
+    .wrap_some()
 }
 
 pub(crate) type TypeArguments = Result<WithSpan<Box<TypeArgumentList>>, ()>;
@@ -431,11 +452,13 @@ fn instantiate<TProfile: CompilationProfile>(
 ) -> Option<Instantiation> {
     let types = field_type_parameters(db, client, field).as_ref().ok()?;
     if types.own.len() != own.len() {
-        report(SelectionTypeArgumentCountError {
-            field: field.selectable,
-            declared: types.own.len(),
-            passed: own.len(),
-        });
+        if field_header_problem(db, client, field).is_none() {
+            report(SelectionTypeArgumentCountError {
+                field: field.selectable,
+                declared: types.own.len(),
+                passed: own.len(),
+            });
+        }
         return None;
     }
     if types.parent.len() != bindings.len() {
@@ -504,25 +527,35 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     client: ClientId,
     record: &IsoType,
     name: WithSpan<SelectableName>,
-    own: Option<Vec<IsoType>>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<Instantiation> {
-    let Some((field, bindings)) = selected_field(db, client, record, name.item) else {
-        report(unmatched(db, client, record, name.item).with_span(name.location));
+) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+    let selected = selected_field(db, client, record, name.item);
+    if selected.is_none()
+        && let Some(error) = unmatched(db, client, record, name.item)
+    {
+        report(error.with_span(name.location));
+    }
+    selected
+}
+
+/// `None` when the type contains a type parameter.
+fn without_parameters(ty: &IsoType) -> Option<&IsoType> {
+    let IsoType::Entity(entity) = ty else {
         return None;
     };
-    if field_validity(db, client, field).dereference() == FieldValidity::Invalid {
-        report(ValidationError::InvalidSelectable(name.item).with_span(name.location));
-    }
-    instantiate(db, client, field, bindings, own?, &mut |error| {
-        report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
-    })
+    entity
+        .arguments()
+        .iter()
+        .try_for_each(|argument| without_parameters(argument).map(|_| ()))?;
+    ty.wrap_some()
 }
 
 pub(crate) struct ResolvedSelection {
     pub field: SelectableKey,
-    pub type_arguments: Vec<IsoType>,
-    pub parameters: Vec<ArgumentDefinition>,
+    /// `Err` when the field's header has a mistake.
+    pub type_arguments: DiagnosticResult<Vec<IsoType>>,
+    /// `None` when the field's header has a mistake.
+    pub parameters: Option<Vec<ArgumentDefinition>>,
     pub record: DiagnosticResult<Option<IsoType>>,
 }
 
@@ -544,8 +577,41 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
         report,
     );
     let name = selection.name.map(|name| name.0.unchecked_conversion());
-    let applied = resolve_on_record(db, client, record, name, own, report)?;
-    let parameters = field_argument_definitions(db, client, applied.field)
+    let (field, bindings) = resolve_on_record(db, client, record, name, report)?;
+    let applied = instantiate(db, client, field, bindings, own?, &mut |error| {
+        report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
+    });
+    let target = field_target(db, client, field)
+        .as_ref()
+        .map_err(Clone::clone);
+    if field_header_problem(db, client, field).is_some() {
+        // The name of a shadowing type parameter can mean the entity.
+        let bindings = applied.map(|applied| applied.bindings).filter(|bindings| {
+            bindings
+                .keys()
+                .all(|name| entity_named(db, client, name.unchecked_conversion()).is_err())
+        });
+        let record = target.and_then(|target| {
+            let Some(ty) = target else {
+                return None.wrap_ok();
+            };
+            match bindings.as_ref() {
+                Some(bindings) => ty.substitute(bindings).wrap_some(),
+                None => without_parameters(ty).cloned(),
+            }
+            .map(Some)
+            .ok_or_else(|| field_header_diagnostic(field))
+        });
+        return ResolvedSelection {
+            field,
+            type_arguments: field_header_diagnostic(field).wrap_err(),
+            parameters: None,
+            record,
+        }
+        .wrap_some();
+    }
+    let applied = applied?;
+    let parameters = field_argument_definitions(db, client, field)
         .as_ref()
         .ok()?
         .iter()
@@ -557,19 +623,16 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
                 .map(|ty| ty.substitute(applied.bindings.reference()))
                 .map_err(Postfix::dereference),
         })
-        .collect();
-    let record = field_target(db, client, applied.field)
-        .as_ref()
-        .map(|target| {
-            target
-                .as_ref()
-                .map(|ty| ty.substitute(applied.bindings.reference()))
-        })
-        .map_err(Clone::clone);
+        .collect::<Vec<_>>();
+    let record = target.map(|target| {
+        target
+            .as_ref()
+            .map(|ty| ty.substitute(applied.bindings.reference()))
+    });
     ResolvedSelection {
-        field: applied.field,
-        type_arguments: applied.type_arguments,
-        parameters,
+        field,
+        type_arguments: applied.type_arguments.wrap_ok(),
+        parameters: parameters.wrap_some(),
         record,
     }
     .wrap_some()
@@ -596,14 +659,17 @@ pub(crate) fn loadable_resolution<TProfile: CompilationProfile>(
         return None;
     }
     let record = crate::declaration::resolve_type(db, client, parent, report).ok()?;
-    let applied = resolve_on_record(
+    let name = declaration.name.map(|name| name.0);
+    let (field, bindings) = resolve_on_record(
         db,
         client,
         IsoType::Entity(record.clone()).reference(),
-        declaration.name.map(|name| name.0),
-        own,
+        name,
         report,
     )?;
+    let applied = instantiate(db, client, field, bindings, own?, &mut |error| {
+        report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
+    })?;
     LoadableKey {
         record,
         field: applied.field,

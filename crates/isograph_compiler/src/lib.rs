@@ -57,7 +57,6 @@ pub use field_declaration::{
     field_parent, field_target, field_type_parameters, field_value_parameters,
     selectable_reader_selection_set, target_detail_of_declaration,
 };
-use field_declaration::{FieldValidity, field_validity};
 pub use field_key::FieldOwner;
 pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
