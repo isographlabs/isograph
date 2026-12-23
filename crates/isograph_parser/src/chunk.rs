@@ -315,7 +315,7 @@ fn record_leftover_item(tokens: &mut Vec<RecordedToken>, item: &WithSpan<ChunkCo
                 group.opening.location,
             );
             for chunk in group.children.item.0.reference() {
-                record_leftover_chunk(tokens, chunk.item.reference());
+                record_leftover_items(tokens, chunk.item.contents.reference());
             }
             if let Some(closing) = group.closing {
                 record_leftover_span(
@@ -328,17 +328,13 @@ fn record_leftover_item(tokens: &mut Vec<RecordedToken>, item: &WithSpan<ChunkCo
     }
 }
 
-fn record_leftover_chunk(tokens: &mut Vec<RecordedToken>, chunk: &Chunk) {
-    for item in chunk.contents.iter() {
+fn record_leftover_items(
+    tokens: &mut Vec<RecordedToken>,
+    items: &NonEmpty<WithSpan<ChunkContentItem>>,
+) {
+    for item in items.iter() {
         record_leftover_item(tokens, item);
     }
-}
-
-fn record_leftover_extra(tokens: &mut Vec<RecordedToken>, extra: &UnparsedChunkItems) {
-    extra
-        .0
-        .iter()
-        .for_each(|item| record_leftover_item(tokens, item));
 }
 
 fn record_leftover_span(
@@ -365,7 +361,7 @@ pub(crate) fn parse_stream<P>(
                     stream.cursor().report_leftover(leftover, remaining.first());
                     let extra = UnparsedChunkItems(remaining);
                     let leftover_span = extra.span();
-                    record_leftover_extra(stream.tokens(), extra.reference());
+                    record_leftover_items(stream.tokens(), extra.0.reference());
                     extra.with_span(leftover_span).wrap_some()
                 }
             };
@@ -380,7 +376,7 @@ pub(crate) fn parse_stream<P>(
             let unparsed = match stream.remaining_contents() {
                 Some(remaining) => {
                     let extra = UnparsedChunkItems(remaining);
-                    record_leftover_extra(stream.tokens(), extra.reference());
+                    record_leftover_items(stream.tokens(), extra.0.reference());
                     extra
                 }
                 None => UnparsedChunkItems(failed_extra()),
