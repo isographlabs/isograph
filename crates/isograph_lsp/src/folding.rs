@@ -101,4 +101,28 @@ mod tests {
         assert_eq!((fold.start_line, fold.end_line), (0, 2));
         assert_eq!((fold.start_character, fold.end_character), (None, None));
     }
+
+    #[test]
+    fn a_range_limit_of_one_keeps_the_first_unrestricted_fold() {
+        let path = "src/page.ts";
+        let db = db_with(&[(path, "iso(`field Root.Page { pet {\n  name\n}\n}`)")]);
+        let ranges = |capabilities| {
+            folding_ranges(
+                db.reference(),
+                ClientId(1),
+                path.intern().to(),
+                capabilities,
+            )
+            .expect("the fixture provides the source file")
+        };
+        let unrestricted = ranges(None);
+        assert_eq!(unrestricted.len(), 2);
+
+        let capabilities = FoldingRangeClientCapabilities {
+            range_limit: 1.wrap_some(),
+            ..Default::default()
+        };
+        let limited = ranges(capabilities.reference().wrap_some());
+        assert_eq!(limited, unrestricted[..1]);
+    }
 }
