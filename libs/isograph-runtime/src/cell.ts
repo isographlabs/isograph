@@ -1,7 +1,10 @@
-export type Cell<T> = {
+export type ReadonlyCell<T> = {
   readonly get: () => T;
-  readonly set: (next: T) => void;
   readonly subscribe: (notify: () => void) => () => void;
+};
+
+export type Cell<T> = ReadonlyCell<T> & {
+  readonly set: (next: T) => void;
 };
 
 export function createCell<T>(initial: T): Cell<T> {

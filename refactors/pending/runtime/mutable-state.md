@@ -68,11 +68,11 @@ The Favorite button calls `data.isFavorite.set(favorite ? 'false' : 'true')`. Re
 [Upstream](https://github.com/isographlabs/isograph/blob/b8be8ba38/libs/isograph-react/src/core/startUpdate.ts#L193-L219) writes to a normalized record. In i2 the [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L237-L308) constructs each field once per record and passes the same cell to both readers. Each component subscribes independently. React reads the value again when the cell signals a change.
 
 ```ts
-// from libs/isograph-react/src/index.ts
+// from libs/isograph-react/src/useCell.ts
+import type { ReadonlyCell } from '@isograph/runtime';
 import { useSyncExternalStore } from 'react';
-import type { Cell } from '@isograph/runtime';
 
-export function useCell<T>(cell: Cell<T>): T {
+export function useCell<T>(cell: ReadonlyCell<T>): T {
   return useSyncExternalStore(cell.subscribe, cell.get);
 }
 ```
@@ -84,10 +84,13 @@ The field owns the cell, which holds the current value and its subscribers. Reop
 
 ```ts
 // from libs/isograph-runtime/src/cell.ts
-export type Cell<T> = {
+export type ReadonlyCell<T> = {
   readonly get: () => T;
-  readonly set: (next: T) => void;
   readonly subscribe: (notify: () => void) => () => void;
+};
+
+export type Cell<T> = ReadonlyCell<T> & {
+  readonly set: (next: T) => void;
 };
 
 export function createCell<T>(initial: T): Cell<T> {

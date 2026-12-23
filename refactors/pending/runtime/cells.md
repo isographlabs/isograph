@@ -10,14 +10,18 @@ A field returns a cell when its value can change after the field has returned. T
 - `cell.get()` returns the current value.
 - `cell.set(next)` replaces the value and calls the listeners synchronously. It does nothing when `Object.is` finds the two values equal.
 - `cell.subscribe(notify)` returns a function that removes the listener.
+- `ReadonlyCell<T>` is a cell without `set`. The owner keeps the writable cell and gives readers this type.
 - `useCell(cell)` reads the cell during render. The component renders again when the value changes.
 
 ```ts
 // from libs/isograph-runtime/src/cell.ts
-export type Cell<T> = {
+export type ReadonlyCell<T> = {
   readonly get: () => T;
-  readonly set: (next: T) => void;
   readonly subscribe: (notify: () => void) => () => void;
+};
+
+export type Cell<T> = ReadonlyCell<T> & {
+  readonly set: (next: T) => void;
 };
 
 export function createCell<T>(initial: T): Cell<T> {
@@ -43,11 +47,11 @@ export function createCell<T>(initial: T): Cell<T> {
 ```
 
 ```ts
-// from libs/isograph-react/src/index.ts
+// from libs/isograph-react/src/useCell.ts
+import type { ReadonlyCell } from '@isograph/runtime';
 import { useSyncExternalStore } from 'react';
-import type { Cell } from '@isograph/runtime';
 
-export function useCell<T>(cell: Cell<T>): T {
+export function useCell<T>(cell: ReadonlyCell<T>): T {
   return useSyncExternalStore(cell.subscribe, cell.get);
 }
 ```
