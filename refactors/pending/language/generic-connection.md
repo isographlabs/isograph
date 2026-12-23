@@ -1,34 +1,88 @@
-# A list for every connection
+# Pagination for every connection
 
-Every connection has a field `List`. The caller selects what one row shows and renders a row. `List` loads the pages and shows the loading state, Retry and More.
+Every connection has a field `usePagination`. A page selects what it needs of each row, calls the hook, and renders the rows itself. It calls `fetchMore` when it wants the next page.
 
 ## Use a connection
-
-The All terms page selects `List` on the connection and `Card` on each row. `List` is a component, and its child is a function that renders one row.
 
 ```tsx
 // from demos/presidents/src/application/pages/AllTermsPage.tsx, after
 export const AllTermsPage = iso(`
   field Root.AllTermsPage(pageSize: PageSize) {
     termsConnection(pageSize) {
-      List {
+      usePagination {
+        number
         Card
       }
     }
   }
-`)(({ data }) => {
-  const { List } = data.termsConnection;
+`)(({ data, parameters: [pageSize] }) => {
+  const { usePagination } = data.termsConnection;
+
+  function TermList({ onSelect }: SelectProps) {
+    const { results, latest } = usePagination();
+    return (
+      <>
+        <ol className="favorites">
+          {results.map(({ number, Card }) => (
+            <li key={number}>
+              <Card onSelect={onSelect} />
+            </li>
+          ))}
+        </ol>
+        <NextPage latest={latest} pageSize={pageSize} />
+      </>
+    );
+  }
+
   return function AllTermsPageComponent({ onSelect }: SelectProps) {
     return (
       <main>
         <h2 className="headline">All terms</h2>
-        <Suspense fallback={<p className="blank">Loading…</p>}>
-          <List>{({ Card }) => <Card onSelect={onSelect} />}</List>
+        <Suspense fallback={<p className="next-page">Loading…</p>}>
+          <TermList onSelect={onSelect} />
         </Suspense>
       </main>
     );
   };
 });
+```
+
+- `results` has the rows of every page, in order. TypeScript infers the type of a row from the selection, so a row here has `number` and `Card`.
+- `latest` is the state of the latest request. Once it succeeds, it has `fetchMore`, which is `null` after the last page. Once it fails, it has `retry`.
+- `usePagination` suspends until the first page arrives, so `TermList` is a component of its own inside the Suspense boundary.
+
+`NextPage` is an ordinary component of the demo, and any page with a connection can use it. `NearEnd` calls `fetchMore(pageSize)` when the end of the list is near. It is copied from #1664 without a change, and so are the styles of `next-page`.
+
+```tsx
+// from demos/presidents/src/application/components/NextPage.tsx, after
+export function NextPage({
+  latest,
+  pageSize,
+}: {
+  readonly latest: UsePaginationReturnValue<unknown>['latest'];
+  readonly pageSize: PageSize;
+}) {
+  const state = getPromiseState(latest);
+  switch (state.kind) {
+    case 'Pending':
+      return <p className="next-page">Loading…</p>;
+    case 'Err':
+      return (
+        <div className="next-page">
+          <p>The page did not load.</p>
+          <button type="button" className="step" onClick={state.error.retry}>
+            Retry
+          </button>
+        </div>
+      );
+    case 'Ok': {
+      const { fetchMore } = state.value;
+      return fetchMore == null ? null : (
+        <NearEnd fetchMore={fetchMore} pageSize={pageSize} />
+      );
+    }
+  }
+}
 ```
 
 `App` loads the page as it loads every other page. This call sends the request for the first ten terms.
@@ -43,27 +97,8 @@ What the user sees:
 
 - Loading… appears under the heading until the first ten terms arrive.
 - The next ten load when the end of the list is near, with Loading… under the list.
-- When a later request fails, the terms stay and Retry appears under them. When the first request fails, `List` throws the error to the nearest error boundary and there is no Retry.
+- When a later request fails, the terms stay and Retry appears under them. When the first request fails, `usePagination` throws the error to the nearest error boundary and there is no Retry.
 - After the last term, nothing appears under the list.
-
-Another page can show other fields of the same list. TypeScript infers the type of the row from the selection, so this row has only `number` and `yearsInOffice`. This example is not in the PR.
-
-```tsx
-termsConnection(pageSize) {
-  List {
-    number
-    yearsInOffice
-  }
-}
-
-<List>
-  {({ number, yearsInOffice }) => (
-    <>
-      {number}: {yearsInOffice}
-    </>
-  )}
-</List>
-```
 
 ## A new connection
 
@@ -85,25 +120,30 @@ A `Connection<T>` is a whole list and not one page. Pages, edges and cursors are
 
 ```ts
 // from demos/presidents/src/data-layer/connection.ts, after
-export type Row<TRow> = { readonly cursor: string; readonly node: TRow };
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { UseConnectionSpecPaginationArgs } from '@isograph/react';
+import type { PromiseWrapper } from '@isograph/runtime';
+import { iso } from '../__isograph/iso';
 
-export type Page<TRow> = {
-  readonly edges: ReadonlyArray<Row<TRow>>;
+export type Page<TEdge> = {
+  readonly edges: ReadonlyArray<TEdge>;
   readonly pageInfo: {
     readonly hasNextPage: boolean;
     readonly endCursor: string | null;
   };
 };
 
-export type LoadPage<TRow> = (
+export type LoadPage<TEdge> = (
   args: UseConnectionSpecPaginationArgs<string | null>,
-) => ItemCleanupPair<PromiseWrapper<Page<TRow>>>;
+) => ItemCleanupPair<PromiseWrapper<Page<TEdge>>>;
 
-export type RowOf<TLoadPage> =
-  TLoadPage extends LoadPage<infer TRow> ? TRow : never;
+export type LoadNodes<T> = LoadPage<{ readonly node: T }>;
+
+export type NodeOf<TLoadNodes> =
+  TLoadNodes extends LoadNodes<infer T> ? T : never;
 
 export type ConnectionValue<T> = {
-  readonly loadPage: LoadPage<T>;
+  readonly loadPage: LoadNodes<T>;
   readonly pageSize: number;
 };
 
@@ -113,32 +153,43 @@ export const Connection = iso(`
 `)<<T>() => ConnectionValue<T>>();
 ```
 
-## `List`
+## `usePagination`
 
-`field<T> Connection<T>.List to T` exists on every connection. `construct` constructs the fields that all readers selected on a row, and `read` returns those of one reader.
+`field<T> Connection<T>.usePagination to T` exists on every connection. `construct` constructs the fields that all readers selected on a node, and `read` returns those of one reader.
 
-```tsx
-// from demos/presidents/src/data-layer/List.tsx, after
+```ts
+// from demos/presidents/src/data-layer/usePagination.ts, after
+import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
+import {
+  useConnectionSpecPagination,
+  type UsePaginationReturnValue,
+} from '@isograph/react';
+import {
+  mapPromiseWrapper,
+  type PromiseWrapper,
+  readPromise,
+  transpose,
+} from '@isograph/runtime';
+import { iso } from '../__isograph/iso';
+import type { LoadNodes, LoadPage, NodeOf, Page } from './connection';
+
 type Pages<TRow> = {
   readonly firstPage: PromiseWrapper<Page<TRow>>;
   readonly loadPage: LoadPage<TRow>;
 };
 
-/** Constructs `T` in each row of the pages that `loadPage` loads. */
-const constructRows =
+/** Constructs each node of the pages that `loadPage` loads. */
+const constructNodes =
   <T, C>(
-    loadPage: LoadPage<T>,
-    construct: (row: T) => ItemCleanupPair<C>,
+    loadPage: LoadNodes<T>,
+    construct: (node: T) => ItemCleanupPair<C>,
   ): LoadPage<C> =>
   (args) => {
     const [page, cancel] = loadPage(args);
     const [rows, dispose] = transpose(
       mapPromiseWrapper(page, ({ edges, pageInfo }) => {
         const [constructed, cleanup] = joinCleanups(
-          ...edges.map(({ cursor, node }): ItemCleanupPair<Row<C>> => {
-            const [row, disposeRow] = construct(node);
-            return [{ cursor, node: row }, disposeRow];
-          }),
+          ...edges.map(({ node }) => construct(node)),
         );
         return [{ edges: constructed, pageInfo }, cleanup] as const;
       }),
@@ -152,14 +203,14 @@ const constructRows =
     ];
   };
 
-export const List = iso(`
-  field<T> Connection<T>.List to T
+export const usePagination = iso(`
+  field<T> Connection<T>.usePagination to T
 `)(({ self: { loadPage, pageSize } }) => ({
   noSelectionSet: () => null,
-  mergedSelectionSet: <C,>(
-    construct: (row: RowOf<typeof loadPage>) => ItemCleanupPair<C>,
+  mergedSelectionSet: <C>(
+    construct: (node: NodeOf<typeof loadPage>) => ItemCleanupPair<C>,
   ): ItemCleanupPair<Pages<C>> => {
-    const loadRows = constructRows(loadPage, construct);
+    const loadRows = constructNodes(loadPage, construct);
     const [firstPage, cleanup] = loadRows({ first: pageSize, after: null });
     return [{ firstPage, loadPage: loadRows }, cleanup];
   },
@@ -168,7 +219,7 @@ export const List = iso(`
     read: (row: C) => TRow,
   ) => {
     const readPage = ({ edges, pageInfo }: Page<C>): Page<TRow> => ({
-      edges: edges.map(({ cursor, node }) => ({ cursor, node: read(node) })),
+      edges: edges.map(read),
       pageInfo,
     });
     const firstPage = mapPromiseWrapper(constructed.firstPage, readPage);
@@ -177,46 +228,26 @@ export const List = iso(`
       return [mapPromiseWrapper(page, readPage), cleanup];
     };
 
-    return function ListComponent({
-      children,
-    }: {
-      readonly children: (row: TRow) => ReactNode;
-    }) {
+    return function usePagination(): UsePaginationReturnValue<TRow> {
       const { edges, pageInfo } = readPromise(firstPage);
       const { results, latest } = useConnectionSpecPagination(
         loadNextPage,
         pageInfo,
       );
-      const state = getPromiseState(latest);
-      return (
-        <>
-          <ol className="favorites">
-            {[...edges, ...results].map(({ cursor, node }) => (
-              <li key={cursor}>{children(node)}</li>
-            ))}
-          </ol>
-          {state.kind === 'Pending' && <p>Loading…</p>}
-          {state.kind === 'Err' && (
-            <button onClick={state.error.retry}>Retry</button>
-          )}
-          {state.kind === 'Ok' && state.value.fetchMore != null && (
-            <button onClick={() => state.value.fetchMore?.(pageSize)}>More</button>
-          )}
-        </>
-      );
+      return { results: [...edges, ...results], latest };
     };
   },
 }));
 ```
 
-- The first request starts when the page is constructed, before React renders. `List` suspends until it arrives, so the page puts a Suspense boundary around it.
-- The later pages belong to the component, through [`useConnectionSpecPagination`](https://github.com/isographlabs/isograph/pull/1663). Unmounting the list disposes them.
-- `List` owns its requests. Another field on the connection, such as a total count, would send its own.
-- The demo loads the next page when the end of the list is near, in place of the button.
-- A package cannot provide a field yet, so `Connection` and `List` are in the project.
+- The first request starts when the page is constructed, before React renders.
+- The later pages belong to the component that calls the hook, through [`useConnectionSpecPagination`](https://github.com/isographlabs/isograph/pull/1663). Unmounting the component disposes them.
+- `usePagination` owns its requests. Another field on the connection, such as a total count, would send its own.
+- `usePagination` without braces is `null`. `noSelectionSet` cannot return a cleanup, so nothing could cancel a request that it starts.
+- A package cannot provide a field yet, so `Connection` and `usePagination` are in the project.
 
 ## The PR
 
-One PR replaces #1664: the types and `List` above, `termsConnection`, and the All terms page. The compiler and the runtime do not change. The PR does not use `loadable`.
+One PR replaces #1664: the types and `usePagination` above, `termsConnection`, `NextPage`, and the All terms page. The compiler and the runtime do not change. The PR does not use `loadable`.
 
 A small project with this code and two pages that select different fields compiles and type checks. A test loads three pages, fails one and retries it, and checks that every row and every request is disposed, with and without StrictMode.
