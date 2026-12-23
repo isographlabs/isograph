@@ -51,6 +51,7 @@ impl TooManyFieldArguments {
             return None;
         }
         let source = unique_declaration(db, client, self.field)?;
+        // A misplaced bracket can put a parameter inside the type of another.
         if let Some(parameters) = source.item.variable_definitions.as_ref()
             && parse_error_in(parameters.location, source.parsed.errors.as_slice()).is_some()
         {
