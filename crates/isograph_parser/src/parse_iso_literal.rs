@@ -11,8 +11,8 @@ use crate::layout::Group;
 use crate::string_value::intern_quoted_string;
 use crate::types::consume_type_argument_list;
 use crate::{
-    AstError, BracketError, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference, Expectation,
-    Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    AstError, BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
+    Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
     NonBracketTokenKind, ParseError, RecordDeclaration, RecordedToken, SelectionSet, Slot,
     TypeAnnotation, TypeAnnotationPath, TypeArgumentList, TypeParameterList, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclarationList, VariantDeclarationPath, VariantList,
@@ -43,15 +43,15 @@ pub struct EntityDeclaration {
     #[resolve_field(ok)]
     #[parent_variant(EntityDeclaration)]
     pub type_parameters: Option<Result<WithSpan<TypeParameterList>, ()>>,
-    /// `None` for `entity`, which has no payload.
-    #[resolve_field(ok)]
-    pub body: Option<Result<WithSpan<EntityBody>, MissingBody>>,
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub description: Option<WithSpan<Description>>,
+    /// `None` for `entity`, which has no payload.
+    #[resolve_field(ok)]
+    pub body: Option<Result<WithSpan<EntityBody>, MissingBody>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -336,21 +336,9 @@ fn parse_iso_literal_item(
         )
         .map_err(|()| cursor.expected(DECLARATION_KEYWORD))?;
     match keyword.text().parse::<DeclarationKeyword>() {
-        Ok(DeclarationKeyword::Entity) => {
-            IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok()
-        }
-        Ok(DeclarationKeyword::Struct) => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
-            parse_struct_body(cursor)
-                .map(Some)
-                .map_err(|error| (MissingBody::Struct, error))
-        })?)
-        .wrap_ok(),
-        Ok(DeclarationKeyword::Enum) => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
-            parse_enum_body(cursor)
-                .map(Some)
-                .map_err(|error| (MissingBody::Enum, error))
-        })?)
-        .wrap_ok(),
+        Ok(DeclarationKeyword::Entity) => IsoLiteralItem::Entity(parse_entity(cursor)?).wrap_ok(),
+        Ok(DeclarationKeyword::Struct) => IsoLiteralItem::Entity(parse_struct(cursor)?).wrap_ok(),
+        Ok(DeclarationKeyword::Enum) => IsoLiteralItem::Entity(parse_enum(cursor)?).wrap_ok(),
         Ok(DeclarationKeyword::Loadable) => {
             IsoLiteralItem::Loadable(parse_loadable(cursor)?).wrap_ok()
         }
@@ -382,61 +370,85 @@ fn parse_type_dot_name(
     (parent_type, name).wrap_ok()
 }
 
-fn parse_entity(
-    cursor: &mut ItemCursor<'_>,
-    parse_body: impl FnOnce(
-        &mut ItemCursor<'_>,
-    )
-        -> Result<Option<WithSpan<EntityBody>>, (MissingBody, WithSpan<AstError>)>,
-) -> Result<EntityDeclaration, WithSpan<AstError>> {
-    let name = cursor
-        .require_token(
-            NonBracketTokenKind::Identifier,
-            IsographSemanticToken::Type(DeclarationOrReference::Declaration),
-        )
-        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
-    let type_parameters = consume_type_parameter_list(cursor);
-    let body = match parse_body(cursor) {
-        Ok(body) => body.map(Ok),
-        Err((missing, error)) => {
-            cursor.consume_line_breaks();
-            cursor.report_error(error);
-            missing.wrap_err().wrap_some()
-        }
-    };
-    let directive_set = consume_directives(cursor);
-    cursor.consume_line_breaks();
-    let description = consume_description(cursor);
-    cursor.consume_line_breaks();
+fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
+    let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
+    let (directive_set, description) = consume_directives_and_description(cursor);
     EntityDeclaration {
-        name: name.interned().map(EntityNameWrapper),
+        name,
         type_parameters,
-        body,
         directive_set,
         description,
+        body: None,
     }
     .wrap_ok()
 }
 
-fn parse_struct_body(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<EntityBody>, WithSpan<AstError>> {
-    if let Some(wrapped) = consume_wrapped_type(cursor) {
-        return wrapped.map(EntityBody::Wrapper).wrap_ok();
+fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
+    let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
+    let wrapped = consume_wrapped_type(cursor);
+    let (directive_set, description) = consume_directives_and_description(cursor);
+    let body = match wrapped {
+        Some(wrapped) => wrapped.map(EntityBody::Wrapper).wrap_ok(),
+        None => consume_entity_braces(cursor, Expectation::StructPayload, |cursor, children| {
+            EntityBody::Record(parse_record_declaration(cursor, children))
+        })
+        .map_err(|()| MissingBody::Struct),
+    };
+    EntityDeclaration {
+        name,
+        type_parameters,
+        directive_set,
+        description,
+        body: body.wrap_some(),
     }
-    cursor
-        .require_group(GroupKind::Brace, parse_record_declaration)
-        .map(|record| record.map(EntityBody::Record))
-        .map_err(|()| cursor.expected(Expectation::StructPayload))
+    .wrap_ok()
 }
 
-fn parse_enum_body(
+fn parse_enum(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
+    let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
+    let (directive_set, description) = consume_directives_and_description(cursor);
+    let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor, children| {
+        EntityBody::Enum(parse_variant_list(cursor, children))
+    })
+    .map_err(|()| MissingBody::Enum);
+    EntityDeclaration {
+        name,
+        type_parameters,
+        directive_set,
+        description,
+        body: body.wrap_some(),
+    }
+    .wrap_ok()
+}
+
+type EntityNameAndParameters = (
+    WithSpan<EntityNameWrapper>,
+    Option<Result<WithSpan<TypeParameterList>, ()>>,
+);
+
+fn parse_entity_name_and_parameters(
     cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<EntityBody>, WithSpan<AstError>> {
-    cursor
-        .require_group(GroupKind::Brace, parse_variant_list)
-        .map(|variants| variants.map(EntityBody::Enum))
-        .map_err(|()| cursor.expected(Expectation::EnumVariants))
+) -> Result<EntityNameAndParameters, WithSpan<AstError>> {
+    let name = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+        Expectation::Token(NonBracketTokenKind::Identifier),
+    )?;
+    let type_parameters = consume_type_parameter_list(cursor);
+    (name.map(EntityNameWrapper), type_parameters).wrap_ok()
+}
+
+fn consume_entity_braces(
+    cursor: &mut ItemCursor<'_>,
+    expected: Expectation,
+    parse_inside: impl FnOnce(&mut ItemCursor<'_>, &WithSpan<ChunkedLevel>) -> EntityBody,
+) -> Result<WithSpan<EntityBody>, ()> {
+    let body = cursor
+        .require_group(GroupKind::Brace, parse_inside)
+        .map_err(|()| cursor.expected(expected))
+        .map_err(|error| cursor.report_error(error));
+    cursor.consume_line_breaks();
+    body
 }
 
 fn parse_loadable(cursor: &mut ItemCursor<'_>) -> Result<LoadableDeclaration, WithSpan<AstError>> {
@@ -461,10 +473,7 @@ fn parse_selectable_declaration(
     let type_parameters = consume_field_type_parameter_list(cursor);
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
-    let directive_set = consume_directives(cursor);
-    cursor.consume_line_breaks();
-    let description = consume_description(cursor);
-    cursor.consume_line_breaks();
+    let (directive_set, description) = consume_directives_and_description(cursor);
     let selection_set = consume_selection_set(cursor);
     cursor.consume_line_breaks();
     SelectableDeclaration {
@@ -492,6 +501,21 @@ fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<Type
     parse_type_annotation(cursor)
         .map_err(|error| cursor.report_error(error))
         .wrap_some()
+}
+
+/// The directives are on the line of the text before them. Line breaks can
+/// precede and follow the description.
+fn consume_directives_and_description(
+    cursor: &mut ItemCursor<'_>,
+) -> (
+    Option<WithSpan<IsographFieldDirectiveList>>,
+    Option<WithSpan<Description>>,
+) {
+    let directive_set = consume_directives(cursor);
+    cursor.consume_line_breaks();
+    let description = consume_description(cursor);
+    cursor.consume_line_breaks();
+    (directive_set, description)
 }
 
 pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {

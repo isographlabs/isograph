@@ -1,7 +1,8 @@
-enum Shape<T> {
+enum Shape<T>
+"A shape in the sketch."
+{
   Point
   "A point has no length."
   Line(T)
   "The payload gives the length."
 }
-"A shape in the sketch."

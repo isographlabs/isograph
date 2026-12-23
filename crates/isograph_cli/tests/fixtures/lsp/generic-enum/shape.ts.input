@@ -4,5 +4,5 @@ export const sketch = iso(`field Number.sketch { p: draw(Shape.Point), l: draw(S
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":1,"character":63}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":1,"character":85}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":1,"character":85}}}
-{"jsonrpc":"2.0","id":4,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.iso"},"position":{"line":1,"character":2},"context":{"includeDeclaration":false}}}
-{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.iso"},"position":{"line":3,"character":7}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.iso"},"position":{"line":3,"character":2},"context":{"includeDeclaration":false}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.iso"},"position":{"line":5,"character":7}}}

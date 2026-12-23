@@ -1,5 +1,5 @@
 {"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Point** of `Shape<T>`\n\nA point has no length."},"range":{"end":{"character":64,"line":1},"start":{"character":63,"line":1}}}}
 {"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Line** of `Shape<T>`, with a payload of type `T`\n\nThe payload gives the length."},"range":{"end":{"character":86,"line":1},"start":{"character":85,"line":1}}}}
-{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":6,"line":3},"start":{"character":2,"line":3}},"uri":"file:///tmp/proj/src/shape.iso"}]}
+{"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":6,"line":5},"start":{"character":2,"line":5}},"uri":"file:///tmp/proj/src/shape.iso"}]}
 {"id":4,"jsonrpc":"2.0","result":[{"range":{"end":{"character":68,"line":1},"start":{"character":63,"line":1}},"uri":"file:///tmp/proj/src/shape.ts"}]}
 {"id":5,"jsonrpc":"2.0","result":[{"range":{"end":{"character":12,"line":0},"start":{"character":11,"line":0}},"uri":"file:///tmp/proj/src/shape.iso"}]}

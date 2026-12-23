@@ -266,6 +266,72 @@ fn a_struct_without_a_payload_is_an_error() {
 }
 
 #[test]
+fn a_description_comes_after_parentheses_and_before_braces() {
+    for literal in [
+        "struct Range \"d\" { from: Number }",
+        "struct Range\n\"d\"\n{ from: Number }",
+        "enum Size \"d\" { Compact }",
+        "struct Cursor(String) \"d\"",
+    ] {
+        let parsed = parse_iso_literal(literal);
+        assert_eq!(parsed.errors, vec![], "{literal}");
+        let declaration = entity_of(parsed.reference());
+        assert!(matches!(declaration.body, Some(Ok(_))), "{literal}");
+        assert_eq!(
+            declaration
+                .description
+                .map(|description| description.location),
+            span_of(literal, "\"d\"").wrap_some(),
+            "{literal}"
+        );
+    }
+}
+
+#[test]
+fn a_description_after_braces_is_an_error() {
+    for literal in [
+        "struct Range { from: Number } \"d\"",
+        "enum Size { Compact }\n\"d\"",
+    ] {
+        assert_eq!(
+            parse_iso_literal(literal).errors,
+            expected(
+                Expectation::EndOfDeclaration,
+                Found::Token(NonBracketTokenKind::StringLiteral)
+            )
+            .with_span(span_of(literal, "\"d\""))
+            .wrap_vec(),
+            "{literal}"
+        );
+    }
+}
+
+#[test]
+fn a_missing_payload_is_an_error_after_the_description() {
+    let literal = "struct Foo \"d\"\n\n";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(Expectation::StructPayload, Found::EndOfChunk)
+            .with_span(end_of(literal.trim_end()))
+            .wrap_vec()
+    );
+}
+
+#[test]
+fn parentheses_after_the_description_are_an_error() {
+    let literal = "struct Foo \"d\" (String)";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::StructPayload,
+            Found::Group(OpenBracket(BracketKind::Parenthesis))
+        )
+        .with_span(span_of(literal, "(String)"))
+        .wrap_vec()
+    );
+}
+
+#[test]
 fn a_struct_payload_in_square_brackets_is_an_error() {
     let literal = "struct Foo[Number]";
     assert_eq!(

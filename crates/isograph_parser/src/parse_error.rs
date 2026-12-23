@@ -91,7 +91,10 @@ impl fmt::Display for Expectation {
             Expectation::TypeAnnotation => write!(f, "a type, like 'Number' or 'Option<Cursor>'"),
             Expectation::TypeParameter => write!(f, "a type parameter, like 'T'"),
             Expectation::StructPayload => {
-                write!(f, "a payload, like '(String)' or '{{ name: String }}'")
+                write!(
+                    f,
+                    "a payload, like '(String)' directly after the name or '{{ name: String }}'"
+                )
             }
             Expectation::RecordKeyDeclaration => write!(f, "a record key, like 'name: String'"),
             Expectation::EnumVariants => {
@@ -205,7 +208,7 @@ mod tests {
         );
         assert_eq!(
             Expectation::StructPayload.to_string(),
-            "a payload, like '(String)' or '{ name: String }'",
+            "a payload, like '(String)' directly after the name or '{ name: String }'",
         );
         assert_eq!(
             Expectation::RecordKeyDeclaration.to_string(),

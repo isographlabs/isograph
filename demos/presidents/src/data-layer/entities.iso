@@ -10,16 +10,19 @@ struct TermNumber(Number)
 struct Year(Number)
 "A calendar year, such as 1789."
 
-struct Term {
+struct Term
+"A term covers one continuous stretch in office, even across elections."
+{
   number: TermNumber
   president: President
   start: Year
   end: Year
   termEnd: TermEnd
 }
-"A term covers one continuous stretch in office, even across elections."
 
-enum TermEnd {
+enum TermEnd
+"How the president left office."
+{
   Completed
   "The president served until the scheduled end of the term."
 
@@ -29,53 +32,59 @@ enum TermEnd {
   Resigned(Resignation)
   "Nixon resigned on August 9, 1974."
 }
-"How the president left office."
 
-struct Death {
+struct Death
+"The date and cause of death, and who took office next."
+{
   date: String
   successorName: Name
   reason: DeathReason
 }
-"The date and cause of death, and who took office next."
 
-enum DeathReason {
+enum DeathReason
+"Why the president died in office."
+{
   Assassination(Assassination)
   "For Lincoln, the assassin was John Wilkes Booth."
 
   Medical(Medical)
   "Harrison’s doctors diagnosed pneumonia, but the diagnosis is disputed."
 }
-"Why the president died in office."
 
-struct Assassination {
+struct Assassination
+"Four presidents in the collection were assassinated."
+{
   assassin: Name
 }
-"Four presidents in the collection were assassinated."
 
-struct Medical {
+struct Medical
+"The recorded or suspected cause of death."
+{
   reason: String
 }
-"The recorded or suspected cause of death."
 
-struct Resignation {
+struct Resignation
+"The effective date and the signed resignation letter."
+{
   effectiveDate: String
   letterUrl: String
 }
-"The effective date and the signed resignation letter."
 
-enum Neighbor {
+enum Neighbor
+"For John Adams, Predecessor gives Washington and Successor gives Jefferson."
+{
   Predecessor
   "Washington has no predecessor."
 
   Successor
   "The collection ends with Nixon, so he has no successor here."
 }
-"For John Adams, Predecessor gives Washington and Successor gives Jefferson."
 
-struct President {
+struct President
+"Cleveland served two separate terms. Both point to the same president."
+{
   id: PresidentId
   name: Name
   portraitUrl: String
   portraitCredit: String
 }
-"Cleveland served two separate terms. Both point to the same president."

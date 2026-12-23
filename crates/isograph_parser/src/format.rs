@@ -347,6 +347,35 @@ mod tests {
     }
 
     #[test]
+    fn the_description_of_an_entity_is_on_its_own_line() {
+        for (text, expected) in [
+            (
+                "struct Range \"d\" { from: Number }",
+                "\n  struct Range\n  \"d\"\n  {\n    from: Number\n  }\n",
+            ),
+            (
+                "enum Size<T> \"d\" { Compact }",
+                "\n  enum Size<T>\n  \"d\"\n  {\n    Compact\n  }\n",
+            ),
+            (
+                "struct Cursor(String) \"d\"",
+                "\n  struct Cursor(String)\n  \"d\"\n",
+            ),
+        ] {
+            assert_eq!(formatted(text), expected);
+            assert_eq!(formatted(expected), expected);
+        }
+    }
+
+    #[test]
+    fn braces_without_a_description_are_on_the_line_of_the_name() {
+        assert_eq!(
+            formatted("struct Range\n{ from: Number }"),
+            "\n  struct Range {\n    from: Number\n  }\n"
+        );
+    }
+
+    #[test]
     fn no_tokens_is_a_newline() {
         assert_eq!(
             format_recorded(

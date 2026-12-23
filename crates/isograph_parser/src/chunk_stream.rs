@@ -345,8 +345,11 @@ impl<'a> ItemCursor<'a> {
         value.with_span(span).wrap_ok()
     }
 
+    /// The empty span after the last consumed item that is not a line break.
     fn end_span(&self) -> Span {
-        Span::new(self.previous_end, self.previous_end)
+        let consumed = &self.text[..self.previous_end as usize];
+        let end = consumed.trim_end().len();
+        Span::from_usize(end, end)
     }
 }
 

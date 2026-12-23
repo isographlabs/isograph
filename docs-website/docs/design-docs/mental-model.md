@@ -200,16 +200,16 @@ A selectable declaration's parent is a type. The type may name an entity from an
 
 ## EntityDeclaration
 
-An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each a unit or a wrapper of one type. A declaration may write type parameters after its name. The parser accepts an optional directive list after the declaration; validation accepts no directive there. An optional quoted description follows the directives and appears on hover at the declaration and uses of the type. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
+An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each a unit or a wrapper of one type. A declaration may write type parameters after its name. The type in parentheses of a wrapper comes next. The parser then accepts an optional directive list; validation accepts no directive there. An optional quoted description follows the directives, before the braces of a record or an enum, and appears on hover at the declaration and uses of the type. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
 
 ```rust
 struct EntityDeclaration {
     name: WithSpan<EntityNameWrapper>,
     type_parameters: Option<WithSpan<TypeParameterList>>,
-    /// `None` for `entity`, which has no payload.
-    body: Option<WithSpan<EntityBody>>,
     directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     description: Option<WithSpan<Description>>,
+    /// `None` for `entity`, which has no payload.
+    body: Option<WithSpan<EntityBody>>,
 }
 
 enum EntityBody {
