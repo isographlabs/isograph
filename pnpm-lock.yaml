@@ -75,6 +75,9 @@ importers:
       vite:
         specifier: 5.4.21
         version: 5.4.21(@types/node@22.17.2)(terser@5.43.1)
+      vitest:
+        specifier: ^2.1.2
+        version: 2.1.9(@types/node@22.17.2)(terser@5.43.1)
 
   docs-website:
     dependencies:

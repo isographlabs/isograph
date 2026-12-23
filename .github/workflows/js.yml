@@ -60,6 +60,9 @@ jobs:
       - name: Typecheck the presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter presidents-demo typecheck
+      - name: Test the presidents demo
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter presidents-demo test
       - name: Build the presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter presidents-demo build
