@@ -116,7 +116,7 @@ The demo itself gains little, because its cells hold single values. The gain com
 
 ### The grammar and the values
 
-`readable` stands in front of a selection, and the result is a selection. It also stands in front of the set of a field. When `readable` is the keyword and when it is the name of a field follows the rule for `loadable` in [loadable.md](../language/loadable.md): it is the keyword directly before a name, and before `{` and `(` the contents decide.
+`readable` stands in front of a selection, and the result is a selection. It also stands in front of the set of a field. When `readable` is the keyword and when it is the name of a field follows the rule for `loadable` in [loadable.md](../language/loadable.md#fields-with-the-name-of-a-keyword): it is the keyword directly before a name and before a set, and `readable(id)`, `readable<T>` and `readable` alone are fields. A field `readable` without arguments and type arguments cannot be selected with a set.
 
 - The value of `readable S` is a `ReadonlyCell` of the value of `S`, for every selection `S`.
 - If `S` is a field with `@cell` and without `to`, the value is the same cell that the function returned. It has `set` if the author returned a `Cell`. An author who does not want readers to write returns a `ReadonlyCell`.

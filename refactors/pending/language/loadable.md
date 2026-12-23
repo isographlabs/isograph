@@ -55,6 +55,38 @@ One rule gives the value of each selection:
 
 A selection has a default name if it starts with a field or a variant: a field gives its own name, `as Some` gives `Some`, and `match foo` and `loadable foo` give `foo`. A set and `match { ... }` have none, so they need an alias inside a selection set.
 
+### Fields with the name of a keyword
+
+A field can have the name `as`, `match` or `loadable`. A GraphQL schema can have a field `match`, and nobody can rename it. The parser decides from the text of the selection, without any type: a word is a keyword if the text after it can complete the form that the keyword starts. Otherwise it is the name of a field.
+
+- Each of the three words is a keyword directly before a name.
+- `match {` is the keyword if an item in the braces has a `=>`, and otherwise the field `match` with a set.
+- `loadable {` is the keyword.
+- `loadable(` is the keyword if an item in the parentheses has the form `name:`, and otherwise the field `loadable` with arguments. `loadable()` is the keyword if a selection follows.
+- `loadable<` is the keyword if every item in the brackets is a single name and parameters or a selection follow.
+
+```text
+match { score }                        the field match with a set
+match {}                               the field match with an empty set
+match { Some => { a } None => {} }     a match on the current record
+match match { Some => {} None => {} }  a match on the field match
+as { a }                               the field as with a set
+loadable                               the field loadable
+loadable(id)                           the field loadable with an argument
+loadable(id) { a }                     the same with a set
+loadable<User>(id)                     the field loadable with a type argument
+loadable(id: UserId) user(id)          the keyword
+loadable { a }                         the keyword before a set
+loadable loadable                      the keyword before the field loadable
+loadable match { score }               the keyword before the field match
+```
+
+A top-level literal starts with the keyword `loadable`, and the same rules hold for the text after it.
+
+`loadable { a }` has two readings, and the parser takes the keyword. A field `loadable` without arguments therefore cannot be selected with a set, unless one of its type arguments is more than a name, as in `loadable<Array<User>> { a }`. The grammar has no other way to write this selection. Without a set, or with an argument, the field can be selected.
+
+While the user types `result: match { Som`, no `=>` exists yet. The editor shows the field `match` with a set, so it reports "Field `T.match` is not defined." if the type has no such field, and it does not complete the name of the variant. With the first `=>` the braces become arms, and completion offers the variants. An arm that is edited while another arm exists does not change the reading. `match foo { Som` completes the variant from the start, because `match` stands before a name. In the same way, `loadable(aft` is the field until the colon after the name of the parameter.
+
 ## What the user writes and gets
 
 `loadable` stands in front of any selection, and the result is a selection:
@@ -92,10 +124,10 @@ Type parameters stand after the keyword, as at the top level. The type parameter
 ### Errors
 
 - `loadable(id: FooId) foo`: "Missing argument `id` for `Root.foo`." An omitted argument is always an error. The parameter is also reported as unused.
-- `loadable { foo }` without an alias: the error of [aliased-selection-set.md](../../past/language/aliased-selection-set.md) for a set without an alias.
+- `loadable { foo }` without an alias: "This selection needs an alias, like `details: ...`."
 - A parameter that has the name of a variable in scope: "`Root.Page` declares `id` more than once." Two sibling loadables can declare the same name. The same rule holds for type parameters: "The type parameter `T` is declared more than once." Each name in a literal then has one meaning, and a reader does not have to look upward to learn which `id` an argument means. A rename is always possible.
-- A parameter that nothing uses: "The parameter `id` of `loadable` is not used."
-- `match loadable foo { Some => { name } None => {} }`: "`foo` is loadable, so it is a function and has no variants to match. Write `loadable match foo { ... }` to match its value." The error points at `loadable`.
+- A parameter that nothing uses: "The parameter `id` is not used."
+- `match loadable foo { Some => { name } None => {} }`: "This selection is not an enum, so it has no variants to match." This is the error for every operand of `match` whose value is not a record. It points at the operand.
 
 ### Composition
 
@@ -427,7 +459,6 @@ The arms of a `match` are the last brace group of the selection. An operand can 
 ```text
 match foo { arms }                     the operand is foo
 match { arms }                         no operand
-match { foo } { arms }                 the operand is a set
 match foo { name } { arms }            the operand is foo { name }
 match match foo { arms } { arms }      the inner match takes the first group
 ```
@@ -451,15 +482,48 @@ An item ends at a line break or a comma outside brackets, and a top-level litera
             .peek()
             .is_some_and(|peek| is_brace_group(peek.view().item.reference()))
     }
+
+    pub(crate) fn next_identifier(&mut self) -> Option<&'a str> {
+        let text = self.text;
+        let peek = self.items.peek()?;
+        let item = peek.view();
+        if !is_token(item.item.reference(), NonBracketTokenKind::Identifier) {
+            return None;
+        }
+        text[item.location.as_usize_range()].wrap_some()
+    }
+
+    /// The items after the next one, up to the arms of enclosing matches.
+    pub(crate) fn after_next_in_selection(
+        &mut self,
+        arms: ArmGroups,
+    ) -> impl Iterator<Item = &'a ChunkContentItem> + use<'a> {
+        let mut groups = self.brace_groups().saturating_sub(arms.0);
+        self.items
+            .after_next()
+            .map(|item| item.item.reference())
+            .take_while(move |item| {
+                if !is_brace_group(item) {
+                    return true;
+                }
+                let has_group = groups > 0;
+                groups = groups.saturating_sub(1);
+                has_group
+            })
+    }
 ```
 
 ```rust
 // from crates/isograph_parser/src/chunk_stream.rs, after
-fn is_brace_group(item: &ChunkContentItem) -> bool {
+pub(crate) fn is_brace_group(item: &ChunkContentItem) -> bool {
     matches!(
         item,
         ChunkContentItem::Group(group) if group.opening.item.0 == BracketKind::Brace
     )
+}
+
+pub(crate) fn is_token(item: &ChunkContentItem, kind: NonBracketTokenKind) -> bool {
+    matches!(item, ChunkContentItem::NonBracket(token) if token.0 == kind)
 }
 ```
 
@@ -475,44 +539,40 @@ pub(crate) fn parse_selection_item(
     expected_name: Expectation,
     arms: ArmGroups,
 ) -> Result<SelectionItem, WithSpan<AstError>> {
-    match consume_keyword_or_set(cursor, arms)? {
-        Some(selection) => selection.wrap_ok(),
+    if cursor.brace_groups() > arms.0
+        && let Some(set) = consume_selection_set(cursor)
+    {
+        return SelectionItem::SelectionSet(set.item).wrap_ok();
+    }
+    match consume_selection_keyword(cursor, arms) {
         None => parse_field(cursor, expected_name, arms).map(SelectionItem::Field),
+        Some(keyword) => match keyword.item {
+            SelectionKeyword::As => parse_variant(cursor, arms).map(SelectionItem::Variant),
+            SelectionKeyword::Match => parse_match(cursor, arms).map(SelectionItem::Match),
+        },
     }
 }
 
-/// `as V foo`, `match foo { ... }` or `{ ... }`. Consumes nothing when the
-/// selection starts with the name of a field.
-fn consume_keyword_or_set(
+/// `foo<Number>(1) { ... }`
+pub(crate) fn parse_field(
+    cursor: &mut ItemCursor<'_>,
+    expected_name: Expectation,
+    arms: ArmGroups,
+) -> Result<Selection, WithSpan<AstError>>
+
+/// `as V foo` after the keyword.
+fn parse_variant(
     cursor: &mut ItemCursor<'_>,
     arms: ArmGroups,
-) -> Result<Option<SelectionItem>, WithSpan<AstError>>
+) -> Result<VariantSelection, WithSpan<AstError>>
 
-/// The selection after `as V` or after the parameters of a `loadable`. When
-/// only arms follow, the selection is missing and the parser reports nothing,
-/// because the operand of a `match` is then not an enum, which is the error
-/// that the user sees.
-fn consume_inner_selection(
-    cursor: &mut ItemCursor<'_>,
-    arms: ArmGroups,
-) -> Result<WithSpan<Box<SelectionItem>>, ()> {
-    if arms.0 > 0 && next_is_arms(cursor, arms) {
-        return ().wrap_err();
-    }
-    cursor
-        .spanning(|cursor| {
-            parse_selection_item(cursor, Expectation::Selection, arms).map(Box::new)
-        })
-        .map_err(|error| cursor.report_error(error))
-}
-
-/// `match <operand> { arms }` after the keyword.
+/// `match foo { arms }` after the keyword.
 fn parse_match(
     cursor: &mut ItemCursor<'_>,
     arms: ArmGroups,
 ) -> Result<MatchSelection, WithSpan<AstError>> {
     let arms = ArmGroups(arms.0 + 1);
-    let operand = if next_is_arms(cursor, arms) {
+    let operand = if cursor.next_is_brace_group() {
         None
     } else {
         cursor
@@ -528,46 +588,154 @@ fn parse_match(
     .wrap_ok()
 }
 
-fn next_is_arms(cursor: &mut ItemCursor<'_>, arms: ArmGroups) -> bool {
-    cursor.next_is_brace_group() && cursor.brace_groups() <= arms.0
+/// The selection after `as V` or after the parameters of a `loadable`.
+fn consume_inner_selection(
+    cursor: &mut ItemCursor<'_>,
+    arms: ArmGroups,
+) -> Result<WithSpan<Box<SelectionItem>>, ()> {
+    cursor
+        .spanning(|cursor| {
+            parse_selection_item(cursor, Expectation::Selection, arms).map(Box::new)
+        })
+        .map_err(|error| cursor.report_error(error))
 }
 ```
 
-`parse_field` reads the set after a field too, and returns a `Selection`. `parse_field` and the set branch of `consume_keyword_or_set` take a brace group only if `cursor.brace_groups() > arms.0`. A selection in a set and in an arm and the selection after a top-level `loadable` start with `ArmGroups(0)`, and `parse_loadable` gains the parameter `arms` and calls `consume_inner_selection`. `next_is_arms`, `next_is_brace_group` and `is_brace_group` return a `bool`, because each answers a yes/no question about one token.
+`parse_field` takes the set after a field only if `cursor.brace_groups() > arms.0`. A selection in a set and in an arm and the selection after a top-level `loadable` start with `ArmGroups(0)`, and `parse_loadable` gains the parameter `arms` and calls `consume_inner_selection`. `parse_match_arm` no longer looks for the word `match`, because `parse_selection_item` finds it.
+
+The functions that return a `bool` each answer a yes/no question about one item.
 
 ### Keywords
 
-Today `as` and `match` are keywords only before a name, and a field can have the name `match`. `match { ... }` in a set then has two readings: the field `match` with a set, and a `match` on the current record. This change makes `as` and `match` keywords wherever a selection starts, and change 3 does the same for `loadable`. A field cannot have one of the three names. The alternative is a rule by which the parser chooses between the two readings, and the user would have to know that rule. An alias can still have these names, because a colon follows it. A declaration reports the name:
+Today `as` and `match` are keywords only before a name, and `match {` after `=>` always starts arms. One function now decides for every place:
 
 ```rust
-// from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
-    #[error("A field cannot be named `{0}`, because `{0}` is a keyword in a selection.")]
-    KeywordFieldName(SelectableName),
+// from crates/isograph_parser/src/selections.rs, after
+/// A word that starts a selection other than a field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString)]
+#[strum(serialize_all = "lowercase")]
+enum SelectionKeyword {
+    As,
+    Match,
+}
+
+/// Consumes nothing when the next word is the name of a field.
+fn consume_selection_keyword(
+    cursor: &mut ItemCursor<'_>,
+    arms: ArmGroups,
+) -> Option<WithSpan<SelectionKeyword>> {
+    let keyword = cursor.next_identifier()?.parse::<SelectionKeyword>().ok()?;
+    let mut later = cursor.after_next_in_selection(arms);
+    let is_keyword = match keyword {
+        SelectionKeyword::As => later.next().is_some_and(is_name),
+        SelectionKeyword::Match => later
+            .next()
+            .is_some_and(|item| is_name(item) || is_arm_group(item)),
+    };
+    if !is_keyword {
+        return None;
+    }
+    let token = cursor.consume_token_if(
+        NonBracketTokenKind::Identifier,
+        IsographSemanticToken::Keyword,
+    )?;
+    keyword.with_span(token.location).wrap_some()
+}
+
+fn is_name(item: &ChunkContentItem) -> bool {
+    is_token(item, NonBracketTokenKind::Identifier)
+}
+
+/// Braces that contain a `=>` between their own items.
+fn is_arm_group(item: &ChunkContentItem) -> bool {
+    let ChunkContentItem::Group(group) = item else {
+        return false;
+    };
+    is_brace_group(item)
+        && group.children.item.0.iter().any(|chunk| {
+            chunk
+                .item
+                .contents()
+                .iter()
+                .any(|item| is_token(item.item.reference(), NonBracketTokenKind::Arrow))
+        })
+}
+```
+
+The brackets of a literal are matched and split into items before the grammar runs, so the lookahead reads a tree that exists. It costs one scan of the items of one group, and an accessor for the private field `contents` of `Chunk`:
+
+```rust
+// from crates/isograph_parser/src/chunk.rs, after
+impl Chunk {
+    pub(crate) fn contents(&self) -> &NonEmpty<WithSpan<ChunkContentItem>> {
+        self.contents.reference()
+    }
+}
 ```
 
 ### An operand that is not an enum
 
-`match` reads a record, so its operand is a field without a set, or nothing. Every other operand parses, and the check reports why its value has no variants. The operand itself is checked like any selection, so hover, go-to-definition, completion and formatting work inside it. The arms are not checked, because there is no variant to look up.
+`match` reads a record, so its operand is a field without a set, or nothing. Every other operand parses and is checked like any selection, so hover, go-to-definition, completion and formatting work inside it. Its value is not a record, so the check reports one error at the operand: "This selection is not an enum, so it has no variants to match." A field that is declared without `to` has no record either and gets the same error. The arms are not checked then, because there is no variant to look up.
+
+`ExpectedEnumError` reports it, as it reports a record that is not an enum:
 
 ```rust
-// from crates/isograph_compiler/src/validation/match_operand.rs, after
-/// The operand of a `match` is a selection whose value is not a record.
+// from crates/isograph_compiler/src/validation/expected_enum.rs, before
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum MatchOperandError {
-    #[error("A selection set is an object and has no variants to match.")]
-    SelectionSet,
-    #[error("`as {0}` is an object or null and has no variants to match.")]
-    Variant(VariantName),
-    #[error("The result of a `match` is not a record and has no variants to match.")]
-    Match,
+#[error("{}, so it has {selection}.", found_text(type_source.as_ref(), found))]
+pub struct ExpectedEnumError {
+    pub type_source: Option<TypeSource>,
+    pub found: NonEnumType,
+    pub selection: EnumSelection,
 }
 ```
 
-A field with a set reports `SelectionSet` at the set. The error for a field whose record is not an enum stays `ExpectedEnumError`. These errors are a type of their own, because `NonEnumType` holds the types of records, and an operand of this kind has no record type.
+```rust
+// from crates/isograph_compiler/src/validation/expected_enum.rs, after
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{found}, so it has {selection}.")]
+pub struct ExpectedEnumError {
+    pub found: NonEnum,
+    pub selection: EnumSelection,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
+pub enum NonEnum {
+    #[strum(to_string = "{0}")]
+    Record(NonEnumRecord),
+    /// A selection whose value is not a record.
+    #[strum(to_string = "This selection is not an enum")]
+    Selection,
+}
+
+/// A record that a selection or a match reads.
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{}", found_text(type_source.as_ref(), found))]
+pub struct NonEnumRecord {
+    pub type_source: Option<TypeSource>,
+    pub found: NonEnumType,
+}
+```
+
+The texts for records stay. In `opaque_selection.rs`, `SelectionSetOnFieldWithoutTargetError::diagnostic` loses its case for `match`, because it is now called only for a set, and the test `deleting_only_the_match_body_would_leave_invalid_syntax` is deleted with it.
 
 In the resolved form, `match foo { ... }` stays the field `foo` with a nested `Match`, and `match { ... }` is a `Match` item.
 
-An item without a default name needs an alias. For a selection that ends in a set, the error is the one of [aliased-selection-set.md](../../past/language/aliased-selection-set.md). For `match { ... }` it is "A `match` without an operand needs an alias, like `result: match { ... }`."
+An item of a selection set that has no default name needs an alias. One error covers a set, a `match { ... }` and every selection that ends in one of them:
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, before, in enum ValidationError
+    #[error("A selection set needs an alias, like `details: {{ {0} }}`.")]
+    SelectionSetWithoutAlias(SelectionName),
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
+    #[error("This selection needs an alias, like `details: ...`.")]
+    MissingAlias,
+```
+
+`selection_syntax_errors` reports it at each `AliasedSelection` whose `response_name` is `None`. `first_field_name`, which wrote the example into the old text, is deleted.
 
 ## Change 3: `loadable` in a selection, and the fun fact
 
@@ -771,7 +939,7 @@ impl AnonymousField {
             .collect::<BTreeMap<_, _>>();
         let selection = compose_item(received.reference(), self.selection.reference());
         AnonymousFieldKey {
-            entity: root_name().wrap_some(),
+            entity: ROOT.dereference().wrap_some(),
             selection: pico::intern_ref(db, selection.reference()),
         }
     }
@@ -899,7 +1067,71 @@ pub type LoadableDeclarationPath<'a> =
     Loadable(#[parent_variant(Literal)] LoadableDeclaration),
 ```
 
-`consume_keyword_or_set` calls `parse_loadable(cursor, keyword, arms)` after the keyword `loadable`, as `parse_iso_literal_item` does. `default_name` of a `Loadable` is the default name of its selection. `LoadableDeclaration::outer_group` gives a `loadable` in a `loadable` the group of the inner one.
+`SelectionKeyword` gains `Loadable`, and `parse_selection_item` calls `parse_loadable(cursor, keyword, arms)` for it, as `parse_iso_literal_item` does for the first word of a literal.
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after, in consume_selection_keyword
+        SelectionKeyword::Loadable => starts_loadable(later),
+```
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after
+/// `items` can be the rest of a loadable after its keyword.
+fn starts_loadable<'a>(mut items: impl Iterator<Item = &'a ChunkContentItem>) -> bool {
+    let first = items.next();
+    let next = if first.is_some_and(is_list_of_names) {
+        items.next()
+    } else {
+        first
+    };
+    match next {
+        Some(ChunkContentItem::Group(group))
+            if group.opening.item.0 == BracketKind::Parenthesis =>
+        {
+            declares_parameters(group)
+                || (group.children.item.0.is_empty() && items.next().is_some_and(starts_selection))
+        }
+        Some(item) => starts_selection(item),
+        None => false,
+    }
+}
+
+fn starts_selection(item: &ChunkContentItem) -> bool {
+    is_name(item) || is_brace_group(item)
+}
+
+/// `<T, U>`, which can declare type parameters.
+fn is_list_of_names(item: &ChunkContentItem) -> bool {
+    matches!(
+        item,
+        ChunkContentItem::Group(group)
+            if group.opening.item.0 == BracketKind::Angle
+                && group.children.item.0.iter().all(|chunk| {
+                    let contents = chunk.item.contents();
+                    contents.len() == 1 && is_name(contents.first().item.reference())
+                })
+    )
+}
+
+/// An item of the group starts with `name:`. No argument does.
+fn declares_parameters(group: &ChunkedGroup) -> bool {
+    group.children.item.0.iter().any(|chunk| {
+        let mut contents = chunk
+            .item
+            .contents()
+            .iter()
+            .map(|item| item.item.reference());
+        contents.next().is_some_and(is_name)
+            && contents
+                .next()
+                .is_some_and(|item| is_token(item, NonBracketTokenKind::Colon))
+    })
+}
+```
+
+`loadable(id: UserId)` without a selection is the keyword, so its parameters keep their hover while the user types. In `match loadable { Some => {} None => {} }` the braces hold the arms of the `match`, so `loadable` is a field.
+
+ `default_name` of a `Loadable` is the default name of its selection. `LoadableDeclaration::outer_group` gives a `loadable` in a `loadable` the group of the inner one.
 
 ### One function each for the scope and the checks
 
@@ -1212,16 +1444,7 @@ fn unused_parameter_errors(
 
 A use is counted for the declaration that it resolves to, by the place of that declaration.
 
-`MatchOperandError` gains two variants, both reported at the keyword:
-
-```rust
-// from crates/isograph_compiler/src/validation/match_operand.rs, after, in enum MatchOperandError
-    /// The operand is `loadable` in front of a field without a set.
-    #[error("`{0}` is loadable, so it is a function and has no variants to match. Write `loadable match {0} {{ ... }}` to match its value.")]
-    LoadableField(SelectionName),
-    #[error("A `loadable` selection is a function and has no variants to match.")]
-    Loadable,
-```
+A `loadable` as the operand of a `match` gets the error that every operand without a record gets (change 2).
 
 ### The resolved selection
 
@@ -2078,7 +2301,7 @@ To the paragraph on a selectable that needs its own value, it adds: "A selection
 
 ### Tests
 
-- Parser: `loadable` in a selection set, in an arm, after `as V`, as the operand of `match` and after `loadable`, with and without an alias. The text of a top-level literal and the same text in a selection set give equal nodes, except for their spans.
+- Parser: each row for `loadable` in "Fields with the name of a keyword". `loadable` in a selection set, in an arm, after `as V`, as the operand of `match` and after `loadable`, with and without an alias. The text of a top-level literal and the same text in a selection set give equal nodes, except for their spans.
 - Validation: each error of this doc. An inner `loadable` uses a parameter of an outer one. Two siblings declare the same name.
 - Plan: two loadables that differ only in the names and types of their parameters share a step. A top-level literal and a `loadable` in a field that select the same have one `AnonymousFieldKey`. `loadable foo` next to `foo` gives two steps. A captured variable inside a list keeps its position.
 - Recursion: a field that selects itself under `loadable` has a finite list of plan keys. A captured variable that is wrapped reports `GrowingArgumentError`, and a wrapped parameter does not.
@@ -2091,16 +2314,17 @@ Changes 1 and 2 have these tests:
 
 - Plan: a record plan with a set, a nested set and a `match` has the expected steps and positions, and equal sets under one field share a step.
 - Runtime: `matchedArm` with an arm whose value is null, a unit arm and a selected arm.
-- Parser: each row of the table of `match` operands, `match` without arms, and `as` and `match` at the start of an item without a selection after them.
-- Validation: each `MatchOperandError`, and hover inside such an operand in the language server fixture. A field with the name `match` is an error at its declaration.
+- Parser: each row of the table of `match` operands and each row for `as` and `match` in "Fields with the name of a keyword", and `match foo` without arms. The rows for `loadable` belong to step 10.
+- Validation: a set, a field with a set, a field without `to`, `as V foo` and `match foo { ... }` as the operand of `match` have the same error, and hover works inside each in the language server fixture. A set and a `match { ... }` without an alias have the same error. Fields with the names `match` and `as` can be declared and selected.
 - Generator: the type of an arm that is a field, of `as Some name` and of `result: match { ... }`.
 
 ## What stays special
 
+- `loadable { a }` is the keyword before a set, so a field `loadable` without arguments cannot be selected with a set.
 - A set after `loadable` in a selection set needs an alias, and a set after a top-level `loadable` does not. The record of a `loadable` in a selection is the one that the selection reads, and at the top level it is `Root`. These are the only differences between the two positions.
 - The arm and the payload of a unit variant are `{}`, because they have no record.
 - The body of a declared field is a set, because it names the properties of `data`.
-- The operand of `match` must be a field without a set, or nothing, because `match` needs a record and every other selection gives a value that is not one. Each such operand still parses.
+- The operand of `match` must be a field without a set, or nothing, because `match` needs a record and every other selection gives a value that is not one. The parser accepts every operand, and one error reports the others.
 - `match foo { ... }` is stored as the field `foo` with a nested selection, because the field `foo` applies its own structure, such as a list, around the arms.
 - The planner has a step for a selection on the current record and a nested plan for a selection on another record, because only a field or a variant can reach another record.
 - A `loadable` reports an unused parameter and a `field` does not, for the reason in anonymous-fields.md.
@@ -2115,16 +2339,15 @@ Each step is one PR. Each builds and passes its tests without the next one. The 
 
 1. `ReaderVariant` holds a `NestedSelectionSet`, and `NestedFields` is deleted (change 1). Behavior-preserving refactor.
 2. Every selection has its value in a step, and a record plan names positions instead of holding readers (change 1). It changes generated record plans and nothing that a user sees. It depends on step 1.
-3. A field cannot have the name `as`, `match` or `loadable`, and `as` and `match` are keywords wherever a selection starts (change 2, "Keywords"). It changes behavior. Until step 5, `match { ... }` outside of an arm reports the missing operand. It depends on nothing.
-4. Any selection can stand after `=>` and after `as V` (change 2). The user can write `Some => name` and `as Some name`. It depends on steps 2 and 3.
-5. Any selection can stand after `match`, and `match` without an operand can stand in every position (change 2). The user can write `result: match { ... }`, and `match` on a value that is not an enum says why. It depends on step 4.
-6. The runtime has the step `Loadable` (change 3, "The runtime step"). It is an unused addition with its tests. Step 11 generates the first such step. It depends on nothing.
-7. The plan of a top-level literal has a file by the hash of its selection, and `plan_keys` replaces `record_plan_keys` (change 3, "The plan of an anonymous field has a file of its own"). It changes the paths of generated plans and nothing that a user sees. It depends on step 2.
-8. `loadable_scope`, `validate_loadable` and `resolve_loadable` receive the enclosing scope and record (change 3, "One function each for the scope and the checks"). `resolve_loadable` returns the `AnonymousField` of loadable-selection-sets.md until step 11. Behavior-preserving refactor. It depends on nothing.
-9. `variable_for_path` and `type_parameter_for_path` walk outward one place at a time (change 3, "Variables and type parameters in scope"). Behavior-preserving refactor. It depends on step 5.
-10. The check for growing arguments works on one selection, and `SelectionAddress` holds steps (change 3, "Arguments that grow"). It leaves out the arm for `Loadable`. Behavior-preserving refactor. It depends on step 5.
-11. `loadable` stands in a selection (change 3). The user can load any selection later, with parameters. Hover on the keyword shows the header. It depends on steps 2 to 10.
-12. Hover on the keyword in a selection shows the type of the function. It depends on step 11.
-13. The presidents demo shows a fun fact on a click. It depends on step 11.
+3. Any selection can stand after `=>` and after `as V` (change 2). The user can write `Some => name` and `as Some name`. It depends on step 2.
+4. Any selection can stand after `match`, and `match` without an operand can stand in every position (change 2). The user can write `result: match { ... }`. `consume_selection_keyword` decides between a keyword and a field, `NonEnum::Selection` reports an operand without a record, and `MissingAlias` replaces `SelectionSetWithoutAlias`. It depends on step 3.
+5. The runtime has the step `Loadable` (change 3, "The runtime step"). It is an unused addition with its tests. Step 10 generates the first such step. It depends on nothing.
+6. The plan of a top-level literal has a file by the hash of its selection, and `plan_keys` replaces `record_plan_keys` (change 3, "The plan of an anonymous field has a file of its own"). It changes the paths of generated plans and nothing that a user sees. It depends on step 2.
+7. `loadable_scope`, `validate_loadable` and `resolve_loadable` receive the enclosing scope and record (change 3, "One function each for the scope and the checks"). `resolve_loadable` returns the `AnonymousField` of loadable-selection-sets.md until step 10. Behavior-preserving refactor. It depends on nothing.
+8. `variable_for_path` and `type_parameter_for_path` walk outward one place at a time (change 3, "Variables and type parameters in scope"). Behavior-preserving refactor. It depends on step 4.
+9. The check for growing arguments works on one selection, and `SelectionAddress` holds steps (change 3, "Arguments that grow"). It leaves out the arm for `Loadable`. Behavior-preserving refactor. It depends on step 4.
+10. `loadable` stands in a selection (change 3). The user can load any selection later, with parameters. Hover on the keyword shows the header. It depends on steps 2 to 9.
+11. Hover on the keyword in a selection shows the type of the function. It depends on step 10.
+12. The presidents demo shows a fun fact on a click. It depends on step 10.
 
 Pagination uses `loadable` and gets its own design. `data.termsAfter` above has the type of the `load` parameter of `createRequests` in #1194, and nothing in this doc has to change for it.

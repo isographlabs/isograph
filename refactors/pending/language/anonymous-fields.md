@@ -35,7 +35,7 @@ The compiler reports these errors:
 - `loadable missing`: "Field `Root.missing` is not defined."
 - `loadable GalleryPage(n)`: "Undeclared variable `n` in `loadable`."
 - `loadable(n: Number, n: Number) foo(n)`: "`loadable` declares `n` more than once."
-- `loadable(n: Number) MountRushmorePage`: "The parameter `n` of `loadable` is not used." The caller would pass a value that nothing can read. A `field` accepts an unused parameter, because its function receives it.
+- `loadable(n: Number) MountRushmorePage`: "The parameter `n` is not used." The caller would pass a value that nothing can read. A `field` accepts an unused parameter, because its function receives it.
 - `loadable`: "Expected a selection, found nothing more."
 - `loadable Root.foo`: "Expected the end of the declaration, found '.'." at the period, and "Field `Root.Root` is not defined." at `Root`.
 
@@ -458,7 +458,7 @@ pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
 /// The built-in entity `Root` as a type.
 pub fn root_type() -> IsoType {
     IsoType::Entity(EntityType {
-        name: root_name(),
+        name: ROOT.dereference(),
         arguments: Vec::new(),
     })
 }
@@ -579,7 +579,7 @@ fn unused_parameter_errors(
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
-    #[error("The parameter `{0}` of `loadable` is not used.")]
+    #[error("The parameter `{0}` is not used.")]
     UnusedParameter(VariableName),
 ```
 

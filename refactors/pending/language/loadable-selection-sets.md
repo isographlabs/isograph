@@ -65,7 +65,7 @@ TypeScript infers `T` and `U` from the arguments of the call. The `T` of `empty<
 
 An error inside the selection has the text and the place that it has inside a `field`. The new errors are:
 
-- `loadable<T> foo`: "The type parameter `T` of `loadable` is not used."
+- `loadable<T> foo`: "The type parameter `T` is not used."
 - `loadable<T, T>` and `loadable<User>`, where `User` is a type, have the messages that a field has today.
 
 `Root` has no variants, so `loadable as Some { name }` has the error that `as` has on every type that is not an enum. The literal selects a field first: `loadable term(n) { as Some { name } }`.
@@ -619,7 +619,7 @@ fn unused_parameter_errors(
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
-    #[error("The type parameter `{0}` of `loadable` is not used.")]
+    #[error("The type parameter `{0}` is not used.")]
     UnusedLoadableTypeParameter(TypeParameterName),
 ```
 
