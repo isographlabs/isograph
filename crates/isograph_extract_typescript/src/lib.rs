@@ -414,6 +414,14 @@ mod tests {
     }
 
     #[test]
+    fn recovery_finds_a_literal_with_an_invalid_escape() {
+        let source = "class A { @d /`\\u\n`\niso(`entity Pet \\u`);";
+        let literals = extract(source);
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].iso_literal_text, r"entity Pet \u");
+    }
+
+    #[test]
     fn commented_literal_is_skipped() {
         let source = "// export const Foo = iso(`field Pet.fullName { id }`)(";
         assert_eq!(extract(source), vec![]);

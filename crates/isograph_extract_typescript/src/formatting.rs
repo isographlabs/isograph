@@ -9,7 +9,7 @@ use swc_common::{BytePos, GLOBALS, Globals, Mark, SyntaxContext};
 use swc_ecma_ast::{
     BindingIdent, Callee, Decl, Expr, Module, ModuleDecl, ModuleItem, Program, VarDeclKind,
 };
-use swc_ecma_parser::{Lexer, Parser, StringInput, Syntax, TsSyntax, error::Error};
+use swc_ecma_parser::{Lexer, Parser, StringInput, Syntax, TsSyntax, error::Error, input::Tokens};
 use swc_ecma_transforms_base::resolver;
 use swc_ecma_visit::{Visit, VisitWith};
 
@@ -92,20 +92,29 @@ pub(super) fn recover_iso_calls(
     while !parser.input().cur_string().is_empty() {
         let start = parser.cur_pos();
         let item = parser.parse_module_item();
+        // SWC takes the value of a template with an invalid escape but stays on
+        // the token. Parsing a template without its value panics.
+        let parsed = if parser.input().cur_string().starts_with('`')
+            && parser.input().iter.get_token_value().is_none()
+        {
+            parser.cur_pos().max(start)
+        } else {
+            start
+        };
         // SWC leaves an unmatched closing brace for the enclosing block.
-        if parser.cur_pos() <= start {
+        if parser.cur_pos() <= parsed {
             // SWC rereads an unfinished regular expression on every bump until
             // its start is cleared.
             parser.input_mut().set_next_regexp(None);
             // The first bump can return a token that SWC already peeked at.
             // Every later token takes at least one byte of the file.
             for _ in 0..=contents.len() {
-                if parser.cur_pos() > start {
+                if parser.cur_pos() > parsed {
                     break;
                 }
                 parser.bump();
             }
-            if parser.cur_pos() <= start {
+            if parser.cur_pos() <= parsed {
                 break;
             }
         }
