@@ -12,7 +12,9 @@ use common_lang_types::{
 };
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
+use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
+use iso_value_check::Variables;
 use isograph_parser::{
     ArmPattern, ParseError, SelectableDeclaration, Selection, SelectionBody, SelectionItem,
     SelectionSet, Slot, TypeAnnotation, TypeParameterList, UnparsedChunkItems, VariableDeclaration,
@@ -20,9 +22,9 @@ use isograph_parser::{
 };
 use pico_macros::memo;
 use prelude::Postfix;
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, check_arguments, field_scope};
+use crate::check_value::{Scope, check_arguments};
 use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_type_parameter, parse_error_in,
     type_validity,
@@ -473,6 +475,53 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     (parent, scope)
 }
 
+/// The type of each variable in the body of a declaration. The first
+/// definition of a name decides its type. The type of a name in text that did
+/// not parse is not known.
+pub(crate) fn variables_of_declaration<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parameters: &Slice<TypeParameterName>,
+    declaration: &SelectableDeclaration,
+    errors: &[WithSpan<ParseError>],
+    literal_text: &str,
+) -> Variables {
+    let mut variables = Variables::new();
+    let Some(list) = declaration.variable_definitions.as_ref() else {
+        return variables;
+    };
+    let mut unparsed_start = list.location.start;
+    list.item
+        .0
+        .iter()
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .filter(|slot| annotation_is_unparsed(slot.item.item.type_.reference(), errors).is_none())
+        .for_each(|slot| {
+            let argument = slot.item.reference();
+            let unparsed = Span::new(unparsed_start, argument.location.start);
+            insert_unknown_names(literal_text, unparsed, &mut variables);
+            variables
+                .entry(argument.item.name.item.0)
+                .or_insert_with(|| parameter_type(db, client, parameters, slot, errors));
+            unparsed_start = argument.location.end;
+        });
+    let unparsed = Span::new(unparsed_start, list.location.end);
+    insert_unknown_names(literal_text, unparsed, &mut variables);
+    variables
+}
+
+fn insert_unknown_names(literal_text: &str, unparsed: Span, variables: &mut Variables) {
+    literal_text
+        .get(unparsed.as_usize_range())
+        .into_iter()
+        .flat_map(|text| text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_'))
+        .for_each(|name| {
+            variables
+                .entry(name.intern().to())
+                .or_insert(ParameterTypeError::Unparsed.wrap_err());
+        });
+}
+
 /// Returns the first argument definition of each name of
 /// `field entity.selectable`, in the order of the declaration. `Err` when the
 /// field is not defined or when a definition did not parse.
@@ -652,17 +701,25 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         .as_ref()
         .map_err(Clone::clone)?;
     let parameters = field_parameters(literal.item);
-    let scope = field_scope(
+    let parse_errors = literal.parsed.errors.as_slice();
+    let variables = variables_of_declaration(
         db,
         client,
-        field,
-        crate::compiler_errors::LiteralSite {
+        parameters.as_slice(),
+        literal.item,
+        parse_errors,
+        literal.extraction.iso_literal_text.as_str(),
+    );
+    let scope = Scope {
+        site: crate::compiler_errors::LiteralSite {
             path: literal.path,
             span: literal.extraction.span(),
         },
-        parameters.as_slice(),
-        literal.parsed.errors.as_slice(),
-    );
+        field,
+        type_parameters: parameters.as_slice(),
+        variables: variables.reference(),
+        parse_errors,
+    };
     let parent = ParentType {
         type_: parent,
         type_source: None,

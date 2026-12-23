@@ -4,12 +4,12 @@ use crate::resolve_selection::resolve_field_type;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb,
     MissingFieldArgument, SelectableKey, TooManyFieldArguments, UndeclaredVariableError,
-    ValidationError, VariableTypeMismatch, WrittenValueType, field_argument_definitions,
+    ValidationError, VariableTypeMismatch, WrittenValueType,
 };
 use common_lang_types::VariableName;
 use indexmap::set::Slice;
 use iso_types::{IsoType, NamedEntity, TypeParameterName};
-use iso_value_check::{ConstructorShape, ValueError};
+use iso_value_check::{ConstructorShape, ValueError, Variables};
 use isograph_parser::{ParseError, Selection, ValueType};
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -19,27 +19,8 @@ pub(crate) struct Scope<'a> {
     pub(crate) site: LiteralSite,
     pub(crate) field: SelectableKey,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
-    pub(crate) variables: Option<&'a [ArgumentDefinition]>,
+    pub(crate) variables: &'a Variables,
     pub(crate) parse_errors: &'a [WithSpan<ParseError>],
-}
-
-pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    site: LiteralSite,
-    type_parameters: &'a Slice<TypeParameterName>,
-    parse_errors: &'a [WithSpan<ParseError>],
-) -> Scope<'a> {
-    Scope {
-        site,
-        field,
-        type_parameters,
-        variables: field_argument_definitions(db, client, field)
-            .as_deref()
-            .ok(),
-        parse_errors,
-    }
 }
 
 pub(crate) fn check_arguments<TProfile: CompilationProfile>(
