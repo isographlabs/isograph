@@ -40,7 +40,7 @@ field User.Page(self: User) {
 - `owner` selects `User.Card` on the user that owns `Page`. This is the same read as `owner: $root { Card }`.
 - `guest` selects `User.Card` on the user passed as the parameter. The two users have the same type. The value identifies the record, so the compiler never searches for a matching ancestor type.
 
-Like [`match`](match.md#which-matches-compile), `on` has special meaning only before another identifier in the same selection. A field named `on` still works. The alias occupies the normal result namespace. Without an alias the result key is `User`, so the two `on` selections above would collide. The shorter `$User(self)` would compete with `$root` and `$super` for names.
+Like [`match`](../../past/language/match.md#which-matches-compile), `on` has special meaning only before another identifier in the same selection. A field named `on` still works. The alias occupies the normal result namespace. Without an alias the result key is `User`, so the two `on` selections above would collide. The shorter `$User(self)` would compete with `$root` and `$super` for names.
 
 The planner knows where to place `owner` because `$self` identifies a record in this declaration. For `guest`, an arbitrary parameter supplies a value without a path back to a record plan. The type alone cannot justify sharing a construction or merging a [GraphQL read](../graphql-plugin.md#can-an-upward-selection-cause-a-network-waterfall). Supporting arbitrary values would require settling who constructs and releases their fields. The namespace proposal leaves that runtime decision open.
 
@@ -67,7 +67,7 @@ site: $root { language }
 - `$super` goes up one record in the current declaration. Inside `cover`, it selects on the album. Inside `album`, it selects on the library. At the outermost level the compiler reports that there is no enclosing record.
 - `$root` goes to the first record in the same declaration. Inside `Library.Page` it always means the library.
 - Inside `$super { … }` lookup resumes at the chosen record. In the example, `$super { $super { language } }` reaches the library. Aliases and braces alone introduce no records.
-- Inside a [match arm](match.md), `$super` returns to the record that selected the matched field. If `Album.thumbnail` points to `Option<Photo>`, the parent of the photo is the album. The enum contributes no fields.
+- Inside a [match arm](../../past/language/match.md), `$super` returns to the record that selected the matched field. If `Album.thumbnail` points to `Option<Photo>`, the parent of the photo is the album. The enum contributes no fields.
 - Completion and hover use the chosen record’s substituted type. Go-to-definition on `$super` visits the selection that introduced the enclosing record, or the declaration’s parent type if that record is the root. On `$root` it visits that parent type. Renaming an ordinary field called `root` leaves `$root` alone.
 
 ## Can a field reach its caller?

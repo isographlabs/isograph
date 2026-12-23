@@ -84,7 +84,7 @@ One rule gives the value of each selection:
 
 A selection has a default name if it starts with a field or a variant: a field gives its own name, `as Some` gives `Some`, and `match foo` and `loadable foo` give `foo`. A set and `match { ... }` have none, so they need an alias inside a selection set.
 
-This doc implements the grammar at the top level for every selection that i2 parses in a selection set. [aliased-selection-set.md](aliased-selection-set.md) adds the set as an item. [loadable.md](loadable.md) adds `loadable` in a selection, `match` on any operand, and any selection after `=>` and after `as Variant`. Until then, `as Variant` takes a set and `match` without an operand parses only after `=>`, as today.
+This doc implements the grammar at the top level for every selection that i2 parses in a selection set. [loadable.md](loadable.md) adds `loadable` in a selection, `match` on any operand, and any selection after `=>` and after `as Variant`. Until then, `as Variant` takes a set and `match` without an operand parses only after `=>`, as today.
 
 The record type stands in one place for every form, directly after the parameters. A `.` joins it to a field, and any other selection follows it:
 
@@ -208,7 +208,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
 ]);
 ```
 
-This is the one place where this design depends on `returnData` of [aliased-selection-set.md](aliased-selection-set.md). The last value of a plan is always the value of the anonymous field, so `executeLoadable` and the executor do not change:
+This is the one place where this design depends on `returnData` of [aliased-selection-set.md](../../past/language/aliased-selection-set.md). The last value of a plan is always the value of the anonymous field, so `executeLoadable` and the executor do not change:
 
 - A field is the last step of its own plan, because the fields that it reads come first. One reader selects it, so its step appends one value.
 - `as V { ... }` is a plan with one step.
@@ -281,7 +281,7 @@ These alternatives break something:
 
 A top-level loadable holds one selection without an alias, and so do an arm and the operand of `match` in [loadable.md](loadable.md). Today `match foo { ... }` is a field whose body is a list of arms. Then `match` cannot hold any other operand, and a second type, `SelectionBody`, exists beside `SelectionItem`. This change makes `match` a kind of `SelectionItem` and removes `SelectionBody`. The same literals parse, the same errors are reported, and the same files are generated.
 
-The prefactor of [aliased-selection-set.md](aliased-selection-set.md) moves the alias into `AliasedSelection { reader_alias, item: WithSpan<SelectionItem> }`. The snippets start from there.
+A slot of a selection set holds an `AliasedSelection { reader_alias, item: WithSpan<SelectionItem> }`.
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, before
@@ -1127,7 +1127,7 @@ pub fn anonymous_field_plan<TProfile: CompilationProfile>(
 }
 ```
 
-`PlanStep::SelectionSet` and the second parameter of `plan_selection_set` come from [aliased-selection-set.md](aliased-selection-set.md). `loadable_arguments` is gone because the literal writes the arguments.
+`PlanStep::SelectionSet` and the second parameter of `plan_selection_set` come from [aliased-selection-set.md](../../past/language/aliased-selection-set.md). `loadable_arguments` is gone because the literal writes the arguments.
 
 `walk_plans` starts from the anonymous fields:
 
@@ -1829,15 +1829,15 @@ Language server, in a new fixture `crates/isograph_cli/tests/fixtures/lsp/anonym
    - (b) Hover shows the iso header and no type or path, and no trait changes.
    - Recommendation: (a). The name of the file is a hash, so hover is the only place that connects the literal to it.
 
-[aliased-selection-set.md](aliased-selection-set.md) says that a set without an alias parses and that a check reports it. This doc relies on that: `consume_keyword_or_set` is one function for both positions. If a set without an alias failed to parse, `parse_selection` would need its own test for `{` before it calls that function, and nothing at the top level would change.
+[aliased-selection-set.md](../../past/language/aliased-selection-set.md) says that a set without an alias parses and that a check reports it. This doc relies on that: `consume_keyword_or_set` is one function for both positions. If a set without an alias failed to parse, `parse_selection` would need its own test for `{` before it calls that function, and nothing at the top level would change.
 
 ## Steps
 
-Each step is one PR. [aliased-selection-set.md](aliased-selection-set.md) lands first. Its first PR brings `AliasedSelection`, and a later one brings `returnData`.
+Each step is one PR.
 
-1. Change 1: `match` is a kind of `SelectionItem`, and `ReaderSelectionItem` replaces `ReaderBody`. It is a behavior-preserving refactor and depends on `AliasedSelection`. The parser half and the compiler half can be two PRs in that order.
+1. Change 1: `match` is a kind of `SelectionItem`, and `ReaderSelectionItem` replaces `ReaderBody`. It is a behavior-preserving refactor. The parser half and the compiler half can be two PRs in that order.
 2. Change 2: the function file of a top-level `loadable` is named by a hash of the literal's text, both plugins import that path, and `iso.ts` compares the exact text. It changes the paths of generated files. The application behaves as before. It depends on nothing.
-3. Change 3: a top-level `loadable` is an anonymous field, with type parameters, declared parameters and any selection. It changes behavior and depends on steps 1 and 2 and on `returnData`. The user can write `loadable(id: UserId) Root { ... }`, and the four literals of the demo declare their parameters.
+3. Change 3: a top-level `loadable` is an anonymous field, with type parameters, declared parameters and any selection. It changes behavior and depends on steps 1 and 2. The user can write `loadable(id: UserId) Root { ... }`, and the four literals of the demo declare their parameters.
 4. Change 4: hover on `loadable` shows the parameters, the type of the function and the generated file. It adds behavior and depends on step 3.
 5. Change 5: the favorites page of the demo loads a selection set. It depends on step 3. The user sees the same page.
 

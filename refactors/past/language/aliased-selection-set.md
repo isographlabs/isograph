@@ -98,7 +98,7 @@ foo
 
 ### Without this form
 
-A project can already declare a field that returns the record itself, as [field-self-type.md](field-self-type.md) describes, and select `details: self { ... }`:
+A project can already declare a field that returns the record itself, as [field-self-type.md](../../pending/language/field-self-type.md) describes, and select `details: self { ... }`:
 
 ```ts
 // from src/fields.ts, a file of the user's project

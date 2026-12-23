@@ -61,7 +61,7 @@ Type parameters stand after the keyword, as at the top level. The type parameter
 ### Errors
 
 - `loadable(id: FooId) foo`: "Missing argument `id` for `Root.foo`." An omitted argument is always an error. The parameter is also reported as unused.
-- `loadable { foo }` without an alias: the error of [aliased-selection-set.md](aliased-selection-set.md) for a set without an alias.
+- `loadable { foo }` without an alias: the error of [aliased-selection-set.md](../../past/language/aliased-selection-set.md) for a set without an alias.
 - A parameter that has the name of a variable in scope: "`Root.Page` declares `id` more than once." Two sibling loadables can declare the same name. The same rule holds for type parameters: "The type parameter `T` is declared more than once." Open question 2 covers this.
 - A parameter that nothing uses: "The parameter `id` of `loadable` is not used."
 - `match loadable foo { Some => { name } None => {} }`: "`foo` is loadable, so it is a function and has no variants to match. Write `loadable match foo { ... }` to match its value." The error points at `loadable`.
@@ -111,7 +111,7 @@ The selection after `loadable` is planned on its own:
 
 ## Change 1: the value of every selection is the value of a step
 
-A record plan has two parts today: steps, and readers that build an object from the values of the steps. A reader builds a set (`readFields`) or picks an arm (`readMatch`). A selection can now be a field, a function or a nested `match` in any position, and each would need its own reader. With `returnData` of [aliased-selection-set.md](aliased-selection-set.md), a set is a step already. This change makes `match` a step too, so each reader is the position of one value.
+A record plan has two parts today: steps, and readers that build an object from the values of the steps. A reader builds a set (`readFields`) or picks an arm (`readMatch`). A selection can now be a field, a function or a nested `match` in any position, and each would need its own reader. With `returnData` of [aliased-selection-set.md](../../past/language/aliased-selection-set.md), a set is a step already. This change makes `match` a step too, so each reader is the position of one value.
 
 Users see no change. The generated record plans change.
 
@@ -530,7 +530,7 @@ A field with a set reports `SelectionSet` at the set. The error for a field whos
 
 In the resolved form, `match foo { ... }` stays the field `foo` with a nested `Match`, and `match { ... }` is a `Match` item.
 
-An item without a default name needs an alias. For a selection that ends in a set, the error is the one of [aliased-selection-set.md](aliased-selection-set.md). For `match { ... }` it is "A `match` without an operand needs an alias, like `result: match { ... }`."
+An item without a default name needs an alias. For a selection that ends in a set, the error is the one of [aliased-selection-set.md](../../past/language/aliased-selection-set.md). For `match { ... }` it is "A `match` without an operand needs an alias, like `result: match { ... }`."
 
 ## Change 3: `loadable` in a selection, and the fun fact
 
@@ -1787,7 +1787,7 @@ Changes 1 and 2 have these tests:
 
 Each step is one PR. The steps of [anonymous-fields.md](anonymous-fields.md) land first.
 
-1. Change 1: every selection has its value in a step, and a record plan names positions instead of holding readers. It changes generated record plans and nothing that a user sees. It depends on `returnData` and on steps 1 and 3 of anonymous-fields.md.
+1. Change 1: every selection has its value in a step, and a record plan names positions instead of holding readers. It changes generated record plans and nothing that a user sees. It depends on steps 1 and 3 of anonymous-fields.md.
 2. Change 2: any selection can stand after `=>`, after `as V` and after `match`, and `as` and `match` are reserved. It changes behavior and depends on step 1. The user can write `Some => name` and `result: match { ... }`, and `match` on a value that is not an enum says why.
 3. Change 3: `loadable` stands in a selection, and the presidents demo shows a fun fact on a click. It adds behavior and depends on step 2. The user can load any selection later, with parameters.
 4. Pagination uses `loadable`. It gets its own design. `data.termsAfter` above has the type of the `load` parameter of `createRequests` in #1194, and nothing in this doc has to change for it.
