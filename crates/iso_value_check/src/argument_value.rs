@@ -45,19 +45,19 @@ pub struct VariantArgumentValue<TVariable> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: Result<IsoType, ParameterTypeError>,
+    pub type_: Result<IsoType, TypeResolutionError>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ParameterTypeError {
-    #[error("The parameter type did not parse.")]
+pub enum TypeResolutionError {
+    #[error("The type did not parse.")]
     Unparsed,
-    #[error("The parameter type has an error.")]
+    #[error("The type has an error.")]
     Invalid,
 }
 
-impl From<ParameterTypeError> for Diagnostic {
-    fn from(error: ParameterTypeError) -> Self {
+impl From<TypeResolutionError> for Diagnostic {
+    fn from(error: TypeResolutionError) -> Self {
         Diagnostic::new(error.to_string(), None)
     }
 }

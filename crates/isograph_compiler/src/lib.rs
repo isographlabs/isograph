@@ -54,8 +54,8 @@ pub use execution_plan::{
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedFields, NestedSelectionSet,
-    ObjectArgumentValue, ParameterTypeError, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch,
-    ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, TargetTypeError,
+    ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
+    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, TypeResolutionError,
     VariantArgumentValue, WrapperArgumentValue, field_argument_definitions, field_argument_names,
     field_declaration_diagnostic, field_header, field_literal_context, field_parent, field_target,
     field_type_parameters, field_value_parameters, selectable_reader_selection_set,

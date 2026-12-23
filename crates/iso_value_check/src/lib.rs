@@ -3,7 +3,7 @@ mod number;
 mod value_error;
 
 pub use argument_value::{
-    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterTypeError,
+    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, TypeResolutionError,
     VariantArgumentValue, WrapperArgumentValue,
 };
 use intern::string_key::Intern;

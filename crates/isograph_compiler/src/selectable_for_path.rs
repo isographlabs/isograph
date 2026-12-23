@@ -23,7 +23,7 @@ use crate::resolve_selection::{
 use crate::type_parameter_for_path::SelectingDeclaration;
 use crate::validation::{ParentType, SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, TargetTypeError, named_type_head,
+    ClientId, CompilationProfile, IsographDb, Selectable, TypeResolutionError, named_type_head,
     selectable_named,
 };
 
@@ -283,7 +283,7 @@ impl SelectionLookup {
                 .unchecked_conversion::<TypeParameterName>()
                 .reference(),
         ) {
-            return TargetTypeError::Invalid.to::<Diagnostic>().wrap_err();
+            return TypeResolutionError::Invalid.to::<Diagnostic>().wrap_err();
         }
         if annotation.item.arguments.is_some() {
             return SelectionParent::Incomplete(target).wrap_ok();
@@ -431,7 +431,7 @@ pub(crate) fn selectable_target(
             Diagnostic::new(SelectionSetOnFieldWithoutTargetError(key).to_string(), None)
         })?
         .as_ref()
-        .map_err(|()| TargetTypeError::Unparsed.to())
+        .map_err(|()| TypeResolutionError::Unparsed.to())
 }
 
 pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(

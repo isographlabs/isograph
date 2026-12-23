@@ -4,16 +4,14 @@ use common_lang_types::{DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
-use iso_value_check::{ConstructorShape, MemberNames};
+use iso_value_check::{ConstructorShape, MemberNames, TypeResolutionError};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use nonempty::NonEmpty;
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::declaration::{
-    TypeResolutionError, constructor_shape, resolve_type_arguments, resolve_type_with,
-};
+use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};

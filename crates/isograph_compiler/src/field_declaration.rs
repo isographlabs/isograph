@@ -1,6 +1,6 @@
 use crate::type_parameter_for_path::{SelectingDeclaration, parameters};
 pub use iso_value_check::{
-    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterTypeError,
+    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, TypeResolutionError,
     VariantArgumentValue, WrapperArgumentValue,
 };
 use std::collections::btree_map::Entry;
@@ -23,7 +23,7 @@ use prelude::{ErrClone, Postfix};
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, SelectionOwner, check_arguments};
-use crate::declaration::{TypeResolutionError, check_type_parameter, resolve_type_with};
+use crate::declaration::{check_type_parameter, resolve_type_with};
 use crate::plan_error::{SelectionStep, ValueStep};
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
@@ -220,32 +220,6 @@ pub struct ReaderMatch<V, A = Vec<IsoType>> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PlanVariable(pub usize);
 
-fn parameter_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parameters: &Slice<TypeParameterName>,
-    annotation: &WithSpan<TypeAnnotation>,
-) -> Result<IsoType, ParameterTypeError> {
-    record_type(db, client, parameters, annotation).map_err(|error| match error {
-        TypeResolutionError::Unparsed => ParameterTypeError::Unparsed,
-        TypeResolutionError::Invalid => ParameterTypeError::Invalid,
-    })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum TargetTypeError {
-    #[error("The type after `to` did not parse.")]
-    Unparsed,
-    #[error("The type after `to` has an error.")]
-    Invalid,
-}
-
-impl From<TargetTypeError> for Diagnostic {
-    fn from(error: TargetTypeError) -> Self {
-        Diagnostic::new(error.to_string(), None)
-    }
-}
-
 pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -254,23 +228,11 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     let target = declaration.target_type.as_ref()?.as_ref().ok()?;
     if let Some(Ok(_)) = target.item.arguments.as_ref()
         && let Ok(resolved) =
-            target_type(db, client, field_parameters(declaration).as_slice(), target)
+            record_type(db, client, field_parameters(declaration).as_slice(), target)
     {
         return resolved.to_string().wrap_some();
     }
     target.item.name.item.0.to_string().wrap_some()
-}
-
-fn target_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parameters: &Slice<TypeParameterName>,
-    annotation: &WithSpan<TypeAnnotation>,
-) -> Result<IsoType, TargetTypeError> {
-    record_type(db, client, parameters, annotation).map_err(|error| match error {
-        TypeResolutionError::Unparsed => TargetTypeError::Unparsed,
-        TypeResolutionError::Invalid => TargetTypeError::Invalid,
-    })
 }
 
 #[memo]
@@ -284,8 +246,10 @@ pub fn field_target<TProfile: CompilationProfile>(
     let Some(target) = literal.item.target_type.as_ref() else {
         return None.wrap_ok();
     };
-    let annotation = target.as_ref().map_err(|()| TargetTypeError::Unparsed)?;
-    target_type(
+    let annotation = target
+        .as_ref()
+        .map_err(|()| TypeResolutionError::Unparsed)?;
+    record_type(
         db,
         client,
         field_parameters(literal.item).as_slice(),
@@ -453,7 +417,7 @@ pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
         .into_iter()
         .map(|definition| ArgumentDefinition {
             name: definition.item.name.item.0,
-            type_: parameter_type(
+            type_: record_type(
                 db,
                 client,
                 type_parameters,

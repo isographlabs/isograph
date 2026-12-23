@@ -4,7 +4,7 @@ use common_lang_types::{EntityName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
 use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in};
-use iso_value_check::{ConstructorShape, MemberNames};
+use iso_value_check::{ConstructorShape, MemberNames, TypeResolutionError};
 use isograph_parser::{
     EntityBody, EntityDeclaration, Slot, TypeAnnotation, TypeArgumentList,
     TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, every_item, items_that_parsed,
@@ -358,14 +358,6 @@ fn scoped_type_parameter(
         .iter()
         .copied()
         .find(|key| key == parameter.reference())
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum TypeResolutionError {
-    #[error("The type did not parse.")]
-    Unparsed,
-    #[error("The type has an error.")]
-    Invalid,
 }
 
 pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
