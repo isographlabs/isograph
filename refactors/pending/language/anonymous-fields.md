@@ -458,7 +458,7 @@ pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
 /// The built-in entity `Root` as a type.
 pub fn root_type() -> IsoType {
     IsoType::Entity(EntityType {
-        name: ROOT.dereference(),
+        name: *ROOT,
         arguments: Vec::new(),
     })
 }

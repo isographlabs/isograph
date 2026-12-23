@@ -82,7 +82,7 @@ A loadable on another type has a new error, at the type.
 // from src/App.tsx
 iso(`loadable User.Avatar`)
               ^^^^
-A loadable starts at `Root`, and this one starts at `User`. Select `Avatar` in a field of `Root`, and load that field.
+A loadable must start at `Root`, not at `User`.
 ```
 
 The type is resolved first. `loadable Usr.Avatar` reports only "Entity `Usr` is not defined.", and `loadable Array<Usr>.first` does the same. When the type resolves and is not `Root`, the error above is the only error about the type and the field name. The compiler does not also report that the field does not exist on that type, because the author has to change the type first. The written type arguments of the field are still checked.
@@ -95,7 +95,7 @@ A loadable on another type has no generated file. Like every other error in a lo
 - Go to definition on `Root` has no location. If the project declares `Root`, the declaration is a location, as for the other built-in names.
 - Rename on `Root` is not offered.
 - Find references on `Root` lists every use in the project.
-- Completion offers fields after `loadable Root.` as it does today. i2 has no completion for the name of a type.
+- Completion offers nothing in a `loadable` literal and nothing for the name of a type, as today.
 - In `loadable User.Avatar`, hover and go to definition on `User` and `Avatar` still answer. They read the type as written and do not depend on the check that the type is `Root`.
 
 Nothing in `crates/isograph_lsp` changes. All of this follows from the entry in the list of built-in entities.
@@ -285,7 +285,7 @@ The second group tests something about the type itself. A field on `Root` leads 
 The third group tests a loadable of a generic field. The field stays generic, on `Root` or on every type:
 
 - `loadable_type_arguments_put_the_inferred_types_first`: ``field<T> T.get<U>(key: U)`` with `loadable Root.get<String>`, whose type arguments are `Root` and `String`.
-- `a_generic_loadable_uses_the_record_arguments_before_the_field_arguments` and the plugin tests with the same name become `the_folder_of_a_generic_loadable_has_its_type_arguments`: `field Root.pair<T, U>(first: T, second: U)` with `loadable Root.pair<Option<Number>, String>`. The folder is `Root/loadables/pair$Option$Number$String`.
+- `a_generic_loadable_uses_the_record_arguments_before_the_field_arguments` and the plugin tests with the same name become `the_folder_of_a_generic_loadable_has_its_type_arguments`: `field<T> T.pair<U, V>(first: U, second: V)` with `loadable Root.pair<Option<Number>, String>`. The type of the parameters has the arguments `<null, Option<number>, string>`, and the folder is `Root/loadables/pair$Option$Number$String`.
 - The fixture `generic-loadable`: `field<T> T.pair<U>(other: U) to Result<T, U>` with `loadable Root.pair<String>`. Its hover shows that `T` is `Root`.
 
 `a_struct_is_a_valid_target_and_parent` in `file_diagnostics.rs` drops its loadable, because the test is about the declaration `field Cursor.x to Cursor`.
@@ -294,30 +294,23 @@ The third group tests a loadable of a generic field. The field stays generic, on
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, a new variant of ValidationError
-    #[error("{0}")]
-    LoadableNotOnRoot(LoadableNotOnRoot),
+    #[error("A loadable must start at `Root`, not at `{0}`.")]
+    LoadableNotOnRoot(EntityType),
+```
+
+`iso_types` interns the name once and exports it beside `built_in`, because the check compares with it.
+
+```rust
+// from crates/iso_types/src/built_in.rs, before
+const ROOT: &str = "Root";
 ```
 
 ```rust
-// from crates/isograph_compiler/src/validation.rs
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "A loadable starts at `Root`, and this one starts at `{record}`. Select `{field}` in a field of `Root`, and load that field."
-)]
-pub struct LoadableNotOnRoot {
-    pub record: EntityType,
-    pub field: SelectableName,
-}
+// from crates/iso_types/src/built_in.rs, after
+pub static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
 ```
 
-`iso_types` gets the name that the check compares with, and exports it beside `built_in`.
-
-```rust
-// from crates/iso_types/src/built_in.rs
-pub fn root_name() -> EntityName {
-    ROOT.intern().to()
-}
-```
+The entry in `BUILT_INS` passes `ROOT.lookup()`.
 
 ```rust
 // from crates/isograph_compiler/src/resolve_selection.rs, inside loadable_resolution, before
@@ -329,14 +322,8 @@ pub fn root_name() -> EntityName {
 // from crates/isograph_compiler/src/resolve_selection.rs, inside loadable_resolution, after
     let record = crate::declaration::resolve_type(db, client, parent, report).ok()?;
     let name = declaration.name.map(|name| name.0);
-    if record.name() != root_name() {
-        report(
-            ValidationError::LoadableNotOnRoot(LoadableNotOnRoot {
-                record,
-                field: name.item,
-            })
-            .with_span(parent.location),
-        );
+    if record.name() != *ROOT {
+        report(ValidationError::LoadableNotOnRoot(record).with_span(parent.location));
         return None;
     }
 ```
@@ -552,7 +539,7 @@ The plugin also provides the selectable `Root.query`, whose target is `Query`. T
 - In `typescript_artifacts/src/iso_type/tests.rs`: `struct Boxed(Root)` is an object with the key `value` and the brand, and a plan writes the argument `Boxed(root)` as an object.
 - `entity Root` is an error at the name, and so is a type parameter named `Root`. Both are new rows of the existing tests that use `String` or `Option`.
 - `a_loadable_checks_its_entity_then_its_field` in `file_diagnostics.rs`: `loadable Ownr.missing` reports the unknown entity, `loadable Owner.displayName` and `loadable Owner.missing` report only `LoadableNotOnRoot` at `Owner`, `loadable Root.missing` reports the unknown field, and `loadable Root.page` reports nothing.
-- `a_loadable_on_another_type_keeps_hover_and_definition` in `definition.rs`: both answer on `name` in `loadable Pet.name`.
+- `a_loadable_on_another_type_keeps_hover_and_definition` in `definition.rs`: both answer on `Pet` and on `name` in `loadable Pet.name`.
 - `a_loadable_passes_an_empty_list_of_variables` expects `()=>executeLoadable(executionPlan(),[],null)`. `a_loadable_of_a_field_with_arguments_takes_them_after_the_record` becomes `a_loadable_takes_the_arguments_of_its_field` and expects `(...parameters:Root__a__parameters)=>executeLoadable(executionPlan(),parameters,null)`.
 - A loadable of `field<T> T.describe` on `Root` generates the type argument `null`.
 

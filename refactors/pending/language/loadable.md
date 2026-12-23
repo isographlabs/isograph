@@ -939,7 +939,7 @@ impl AnonymousField {
             .collect::<BTreeMap<_, _>>();
         let selection = compose_item(received.reference(), self.selection.reference());
         AnonymousFieldKey {
-            entity: ROOT.dereference().wrap_some(),
+            entity: (*ROOT).wrap_some(),
             selection: pico::intern_ref(db, selection.reference()),
         }
     }
