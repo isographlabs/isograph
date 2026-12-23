@@ -26,7 +26,10 @@ const renderRequests = (
     initialProps: load,
   });
 
-async function fetchMore({ latest }: Requests<string, string>, letter: string) {
+async function fetchMore(
+  { latest }: Requests<string, [letter: string]>,
+  letter: string,
+) {
   await act(async () => readPromise(latest).fetchMore(letter));
 }
 

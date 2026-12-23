@@ -2,50 +2,50 @@
 import { readPromise, wrapPromise } from '@isograph/runtime';
 import { act, renderHook } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import {
-  useConnectionSpecPagination,
-  type UseConnectionSpecPaginationArgs,
-} from '../src/index';
+import { useConnectionSpecPagination } from '../src/index';
 
 const edges = [
+  { cursor: 'cursor a', node: 'a' },
+  { cursor: 'cursor b', node: 'b' },
   { cursor: 'cursor c', node: 'c' },
   { cursor: 'cursor d', node: 'd' },
   { cursor: 'cursor e', node: 'e' },
 ];
 
-const fetchPage = async ({
-  after,
-}: UseConnectionSpecPaginationArgs<string | null>) =>
+const fetchPage = async (_first: number, after: string | null) =>
   after === 'cursor b'
     ? {
-        edges: edges.slice(0, 2),
+        edges: edges.slice(2, 4),
         pageInfo: { hasNextPage: true, endCursor: 'cursor d' },
       }
     : {
-        edges: edges.slice(2),
+        edges: edges.slice(4),
         pageInfo: { hasNextPage: false, endCursor: 'cursor e' },
       };
 
-const firstPage = { hasNextPage: true, endCursor: 'cursor b' };
+const firstPage = {
+  edges: edges.slice(0, 2),
+  pageInfo: { hasNextPage: true, endCursor: 'cursor b' },
+};
 
-function openList(fetch: typeof fetchPage, initialState = firstPage) {
-  const load = (args: UseConnectionSpecPaginationArgs<string | null>) =>
-    [wrapPromise(fetch(args)), () => {}] as const;
-  return renderHook(() => useConnectionSpecPagination(load, initialState));
+function openList(fetch: typeof fetchPage, first = firstPage) {
+  const load = (first: number, after: string | null) =>
+    [wrapPromise(fetch(first, after)), () => {}] as const;
+  return renderHook(() => useConnectionSpecPagination(load, first));
 }
 
 test('fetchMore continues after the last cursor until the last page', async () => {
   const fetch = vi.fn(fetchPage);
   const { result } = openList(fetch);
-  expect(result.current.results).toEqual([]);
+  expect(result.current.results).toEqual(firstPage.edges);
   expect(fetch).not.toHaveBeenCalled();
 
   await act(async () => readPromise(result.current.latest).fetchMore?.(2));
-  expect(fetch).toHaveBeenLastCalledWith({ first: 2, after: 'cursor b' });
-  expect(result.current.results).toEqual(edges.slice(0, 2));
+  expect(fetch).toHaveBeenLastCalledWith(2, 'cursor b');
+  expect(result.current.results).toEqual(edges.slice(0, 4));
 
   await act(async () => readPromise(result.current.latest).fetchMore?.(5));
-  expect(fetch).toHaveBeenLastCalledWith({ first: 5, after: 'cursor d' });
+  expect(fetch).toHaveBeenLastCalledWith(5, 'cursor d');
   expect(result.current.results).toEqual(edges);
   expect(readPromise(result.current.latest).fetchMore).toBeNull();
 });
@@ -60,8 +60,8 @@ test('fetchMore of a pending page continues after that page', async () => {
 
 test('there is nothing to fetch after a first page that is the last one', async () => {
   const { result } = openList(fetchPage, {
-    hasNextPage: false,
-    endCursor: 'cursor b',
+    ...firstPage,
+    pageInfo: { hasNextPage: false, endCursor: 'cursor b' },
   });
   expect(readPromise(result.current.latest).fetchMore).toBeNull();
 });

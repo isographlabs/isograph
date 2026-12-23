@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { PageSize, TermNumber } from '../__isograph/types';
+import type { TermNumber } from '../__isograph/types';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
@@ -40,9 +40,7 @@ function load(route: Route) {
     case 'Favorites':
       return loadFavoritesPage(favoriteIds());
     case 'AllTerms':
-      return iso(`loadable(pageSize: PageSize) AllTermsPage(pageSize)`)(
-        brand<PageSize>(10),
-      );
+      return iso(`loadable(pageSize: Number) AllTermsPage(pageSize)`)(10);
   }
 }
 

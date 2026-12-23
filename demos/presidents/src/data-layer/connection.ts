@@ -27,13 +27,6 @@ export const pageInfo = iso(`
   return applyDirectly(self.pageInfo);
 });
 
-export const cursor = iso(`
-  field<T> Edge<T>.cursor to Cursor
-`)(({ self }) => {
-  log('constructing', `Edge(${self.cursor}).cursor`);
-  return applyDirectly(self.cursor);
-});
-
 export const node = iso(`
   field<T> Edge<T>.node to T
 `)(({ self }) => {

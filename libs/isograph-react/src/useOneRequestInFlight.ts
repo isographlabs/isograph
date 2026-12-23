@@ -11,7 +11,7 @@ import {
 } from '@isograph/runtime';
 import { useMemo, useReducer } from 'react';
 
-export type Requests<T, TArgs> = {
+export type Requests<T, TArgs extends ReadonlyArray<unknown>> = {
   /** The value of each request that succeeded, oldest first. */
   readonly values: ReadonlyArray<T>;
   /** The state of the latest request. */
@@ -19,7 +19,7 @@ export type Requests<T, TArgs> = {
     {
       /** `null` before the first request. */
       readonly value: T | null;
-      readonly fetchMore: (args: TArgs) => void;
+      readonly fetchMore: (...args: TArgs) => void;
     },
     { readonly error: unknown; readonly retry: () => void }
   >;
@@ -35,8 +35,8 @@ type Request<T, TArgs> = {
  * list. `fetchMore` makes the next request, and `retry` repeats a failed one.
  * Unmounting disposes all of them.
  */
-export function useOneRequestInFlight<T, TArgs>(
-  load: (args: TArgs) => ItemCleanupPair<PromiseWrapper<T>>,
+export function useOneRequestInFlight<T, TArgs extends ReadonlyArray<unknown>>(
+  load: (...args: TArgs) => ItemCleanupPair<PromiseWrapper<T>>,
 ): Requests<T, TArgs> {
   const { entries, setEntries } =
     useDisposableArray<ReferenceCountedPointer<Request<T, TArgs>>>();
@@ -51,7 +51,7 @@ export function useOneRequestInFlight<T, TArgs>(
         values.push(result.value);
       }
     }
-    const fetchMore = (args: TArgs) => start(entries, args);
+    const fetchMore = (...args: TArgs) => start(entries, args);
     return {
       values,
       latest:
@@ -72,7 +72,7 @@ export function useOneRequestInFlight<T, TArgs>(
   function start(previous: typeof entries, args: TArgs): void {
     // The requests of an older render are all disposed.
     if (entries[0]?.[0].isDisposed() === true) return;
-    const [wrapper, cleanup] = load(args);
+    const [wrapper, cleanup] = load(...args);
     setEntries([
       ...previous.map(([pointer]) => pointer.cloneIfNotDisposed()!),
       createReferenceCountedPointer([{ args, wrapper }, cleanup]),

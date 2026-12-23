@@ -13,13 +13,8 @@ type Connection<TEdge, TCursor> = {
   readonly pageInfo: PageInfo<TCursor>;
 };
 
-export type UseConnectionSpecPaginationArgs<TCursor> = {
-  readonly first: number;
-  readonly after: TCursor;
-};
-
 export type UsePaginationReturnValue<TEdge> = {
-  /** The items of every page that the hook loaded, in order. */
+  /** The items of every page, in order. */
   readonly results: ReadonlyArray<TEdge>;
   /** The state of the latest request. */
   readonly latest: PromiseWrapper<
@@ -32,19 +27,20 @@ export type UsePaginationReturnValue<TEdge> = {
 };
 
 /**
- * Loads the later pages of a connection and joins their edges. The component
- * loads the first page itself and passes its `pageInfo` as `initialState`.
+ * Loads the pages after `firstPage` and joins the edges of all pages. The
+ * component loads the first page itself.
  */
 export function useConnectionSpecPagination<TEdge, TCursor>(
   load: (
-    args: UseConnectionSpecPaginationArgs<TCursor>,
+    first: number,
+    after: TCursor,
   ) => ItemCleanupPair<PromiseWrapper<Connection<TEdge, TCursor>>>,
-  initialState: PageInfo<TCursor>,
+  firstPage: Connection<TEdge, TCursor>,
 ): UsePaginationReturnValue<TEdge> {
   const requests = useOneRequestInFlight(load);
   return useMemo(() => {
     const { values, latest } = requests;
-    const results: Array<TEdge> = [];
+    const results = [...firstPage.edges];
     for (const { edges } of values) {
       for (const edge of edges) {
         results.push(edge);
@@ -53,14 +49,13 @@ export function useConnectionSpecPagination<TEdge, TCursor>(
     return {
       results,
       latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => {
-        const { hasNextPage, endCursor }: PageInfo<TCursor> =
-          value?.pageInfo ?? initialState;
+        const { hasNextPage, endCursor } = (value ?? firstPage).pageInfo;
         return {
           fetchMore: hasNextPage
-            ? (count) => fetchMore({ first: count, after: endCursor })
+            ? (count) => fetchMore(count, endCursor)
             : null,
         };
       }),
     };
-  }, [requests, initialState]);
+  }, [requests, firstPage]);
 }

@@ -1,22 +1,18 @@
-import {
-  useConnectionSpecPagination,
-  type UseConnectionSpecPaginationArgs,
-} from '@isograph/react';
-import { brand, getPromiseState, readPromise } from '@isograph/runtime';
+import { useConnectionSpecPagination } from '@isograph/react';
+import { getPromiseState, readPromise } from '@isograph/runtime';
 import { Suspense, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
-import type { Cursor, Option, PageSize } from '../../__isograph/types';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 
 export const AllTermsPage = iso(`
-  field Root.AllTermsPage(pageSize: PageSize)
+  field Root.AllTermsPage(pageSize: Number)
   "Cleveland appears twice, as the 22nd and the 24th president."
   {
     firstPage: allTerms(pageSize, Option<Cursor>.None) {
       edges {
-        cursor
         node {
+          number
           Card
         }
       }
@@ -25,13 +21,13 @@ export const AllTermsPage = iso(`
         endCursor
       }
     }
-    moreTerms: loadable(first: PageSize, after: Option<Cursor>) allTerms(
+    moreTerms: loadable(first: Number, after: Option<Cursor>) allTerms(
       first
       after
     ) {
       edges {
-        cursor
         node {
+          number
           Card
         }
       }
@@ -44,29 +40,20 @@ export const AllTermsPage = iso(`
 `)(({ data, parameters: [pageSize] }) => {
   log('constructing', `Root.AllTermsPage(${pageSize})`);
 
-  const loadPage = ({
-    first,
-    after,
-  }: UseConnectionSpecPaginationArgs<Option<Cursor>>) =>
-    data.moreTerms(brand<PageSize>(first), after);
-
   function TermList({ onSelect }: SelectProps) {
-    const firstPage = readPromise(data.firstPage);
     const { results, latest } = useConnectionSpecPagination(
-      loadPage,
-      firstPage.pageInfo,
+      data.moreTerms,
+      readPromise(data.firstPage),
     );
     const state = getPromiseState(latest);
     return (
       <>
         <ol className="favorites">
-          {[...firstPage.edges, ...results].map(
-            ({ cursor, node: { Card } }) => (
-              <li key={cursor}>
-                <Card onSelect={onSelect} />
-              </li>
-            ),
-          )}
+          {results.map(({ node: { number, Card } }) => (
+            <li key={number}>
+              <Card onSelect={onSelect} />
+            </li>
+          ))}
         </ol>
         {state.kind === 'Pending' && <p className="next-page">Loading…</p>}
         {state.kind === 'Err' && (
@@ -103,7 +90,7 @@ function NearEnd({
   pageSize,
 }: {
   readonly fetchMore: (count: number) => void;
-  readonly pageSize: PageSize;
+  readonly pageSize: number;
 }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {

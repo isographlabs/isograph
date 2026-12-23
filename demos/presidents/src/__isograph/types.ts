@@ -72,9 +72,6 @@ export type PageInfo = {
 } & {
   readonly [nominal]: readonly ['PageInfo'];
 };
-export type PageSize = number & {
-  readonly [nominal]: readonly ['PageSize'];
-};
 export type President = {
   readonly id: PresidentId;
   readonly name: Name;

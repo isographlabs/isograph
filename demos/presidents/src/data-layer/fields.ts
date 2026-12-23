@@ -272,7 +272,7 @@ export const terms = iso(`
 
 export const allTerms = iso(`
   field Root.allTerms(
-    first: PageSize
+    first: Number
     after: Option<Cursor>
   ) to Connection<Term> @disposable
   "The terms after the cursor. None starts with Washington."

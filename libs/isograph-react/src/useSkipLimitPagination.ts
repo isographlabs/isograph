@@ -4,27 +4,24 @@ import { useCallback, useMemo } from 'react';
 import type { UsePaginationReturnValue } from './useConnectionSpecPagination';
 import { useOneRequestInFlight } from './useOneRequestInFlight';
 
-export type UseSkipLimitPaginationArgs = {
-  readonly skip: number;
-  readonly limit: number;
-};
-
 /**
- * Loads the later pages of a list and joins their items. The component loads
- * the first page itself and passes its length as `skip`.
+ * Loads the pages after `firstPage`, which starts at the first item of the
+ * list, and joins the items of all pages. The component loads the first page
+ * itself.
  */
 export function useSkipLimitPagination<TItem>(
   load: (
-    args: UseSkipLimitPaginationArgs,
+    skip: number,
+    limit: number,
   ) => ItemCleanupPair<PromiseWrapper<ReadonlyArray<TItem>>>,
-  { skip }: { readonly skip: number },
+  firstPage: ReadonlyArray<TItem>,
 ): UsePaginationReturnValue<TItem> {
   const loadPage = useCallback(
-    (args: UseSkipLimitPaginationArgs) => {
-      const [wrapper, cleanup] = load(args);
+    (skip: number, limit: number) => {
+      const [wrapper, cleanup] = load(skip, limit);
       const page = mapPromiseWrapper(wrapper, (items) => ({
         items,
-        end: args.skip + items.length,
+        end: skip + items.length,
       }));
       return [page, cleanup] as const;
     },
@@ -33,7 +30,7 @@ export function useSkipLimitPagination<TItem>(
   const requests = useOneRequestInFlight(loadPage);
   return useMemo(() => {
     const { values, latest } = requests;
-    const results: Array<TItem> = [];
+    const results = [...firstPage];
     for (const { items } of values) {
       for (const item of items) {
         results.push(item);
@@ -45,8 +42,8 @@ export function useSkipLimitPagination<TItem>(
         fetchMore:
           value?.items.length === 0
             ? null
-            : (count) => fetchMore({ skip: value?.end ?? skip, limit: count }),
+            : (count) => fetchMore(value?.end ?? firstPage.length, count),
       })),
     };
-  }, [requests, skip]);
+  }, [requests, firstPage]);
 }
