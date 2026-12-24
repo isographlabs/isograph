@@ -292,7 +292,7 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
             }
         });
     format!(
-        "{header}{function_type}\n\nEach call constructs the selection. The caller runs the cleanup.{file}"
+        "{header}{function_type}\n\nThe store of the environment decides what a call constructs. The caller runs the cleanup.{file}"
     )
     .wrap_some()
 }

@@ -211,7 +211,7 @@ export const returnData = <D>({ data }: { readonly data: D }): D => data;
 export function loadable(plan: () => NestedPlan) {
   return ({ self, parameters }: Omit<FieldInput, 'data'>) =>
     (...rest: ReadonlyArray<unknown>): ItemCleanupPair<unknown> =>
-      executeLoadable(plan().steps, [...parameters, ...rest], self);
+      execute(plan().steps, [...parameters, ...rest], self);
 }
 
 type MatchArm = {
@@ -253,12 +253,31 @@ type DisposableOpaqueFieldFn<TInput> = (
   input: TInput,
 ) => ItemCleanupPair<unknown>;
 
+/** The first argument of a top-level `fn`. */
+export type Environment = { readonly store: Store };
+
 /**
- * The caller must run the returned cleanup exactly once. A field or reader
- * that throws during construction prevents the caller from receiving the
- * cleanup for earlier steps. A cleanup that throws stops the reverse walk.
+ * Runs `plan` on `record` and can keep what the plan constructs. The caller
+ * must run the returned cleanup exactly once.
  */
-export function executeLoadable(
+export type Store = {
+  readonly execute: (
+    plan: ExecutionPlan,
+    variables: Variables,
+    record: unknown,
+  ) => ItemCleanupPair<unknown>;
+};
+
+/**
+ * The returned store keeps nothing, so each call constructs everything. A field
+ * or reader that throws during construction prevents the caller from receiving
+ * the cleanup for earlier steps. A cleanup that throws stops the reverse walk.
+ */
+export function createNoopStore(): Store {
+  return { execute };
+}
+
+function execute(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,

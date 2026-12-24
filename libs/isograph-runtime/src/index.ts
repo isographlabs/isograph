@@ -1,7 +1,8 @@
 export {
   applyDirectly,
   type ConstructedField,
-  executeLoadable,
+  createNoopStore,
+  type Environment,
   loadable,
   type NestedPlan,
   readFields,
@@ -10,6 +11,7 @@ export {
   returnData,
   type SelectionName,
   selectVariant,
+  type Store,
   wholeRecord,
 } from './executionPlan';
 export {

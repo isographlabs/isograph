@@ -474,7 +474,7 @@ The value of the last one is an object with `user` and `settings`.
 
 A `fn` can declare type parameters, as in `fn<T>(record: T) => at<T>(record) { describe }`. The caller of the function supplies them.
 
-A `fn` literal gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written, and every parameter is used.
+A `fn` literal gives the application a function. Its first argument is the environment, and one argument for each parameter follows. The environment holds a store. A call lets the store construct the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. A store can return what an earlier call constructed. `createNoopStore()` returns a store that keeps nothing, so each call constructs everything. Every argument of the selection is written, and every parameter is used.
 
 A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument.
 
@@ -488,7 +488,7 @@ field Root.Page {
 }
 ```
 
-The value of the selection is a function. Each call constructs the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function captures the variables of the field that the selection uses. It can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
+The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call lets that store construct the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function captures the variables of the field that the selection uses. It can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
 
 In a selection, `fn` is the keyword only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise it is the name of a field.
 

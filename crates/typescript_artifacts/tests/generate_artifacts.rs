@@ -797,7 +797,10 @@ fn a_loadable_passes_an_empty_list_of_variables() {
         in_loadable("fn() => a", "loadable.ts").as_str(),
     );
     let loadable = without_whitespace(loadable);
-    for expected in ["exportdefault()=>executeLoadable(", "().steps,[],null,)"] {
+    for expected in [
+        "exportdefault(environment:Environment)=>environment.store.execute(",
+        "().steps,[],null,)",
+    ] {
         assert!(loadable.contains(expected), "{loadable}");
     }
 }
@@ -880,8 +883,8 @@ fn negative_zero_is_printed_as_negative_zero() {
 }
 
 #[test]
-fn a_parameter_of_a_loadable_does_not_shadow_an_import() {
-    let literal = "fn(executeLoadable: Int) => a(executeLoadable)";
+fn a_parameter_of_a_loadable_does_not_shadow_the_environment() {
+    let literal = "fn(environment: Int) => a(environment)";
     let artifacts = generated(&[(
         HOME_PAGE,
         format!(
@@ -899,7 +902,7 @@ fn a_parameter_of_a_loadable_does_not_shadow_an_import() {
     );
     let loadable = without_whitespace(loadable);
     for expected in [
-        "(...parameters:readonly[executeLoadable:Int])=>executeLoadable(Root__record_plan__",
+        "(environment:Environment,...parameters:readonly[environment:Int])=>environment.store.execute(Root__record_plan__",
         "().steps,parameters,null,)",
     ] {
         assert!(loadable.contains(expected), "{loadable}");
@@ -966,9 +969,12 @@ fn the_function_of_a_loadable_has_its_type_parameters() {
     for (literal, function) in [
         (
             "fn<T, U>(items: Array<T>, key: U) => find<T, U>(items, key)",
-            "exportdefault<T,U>(...parameters:readonly[items:ReadonlyArray<T>,key:U])=>",
+            "exportdefault<T,U>(environment:Environment,...parameters:readonly[items:ReadonlyArray<T>,key:U])=>",
         ),
-        ("fn<T>() => empty<T>", "exportdefault<T>()=>"),
+        (
+            "fn<T>() => empty<T>",
+            "exportdefault<T>(environment:Environment)=>",
+        ),
     ] {
         let artifacts = generated(&[(
             HOME_PAGE,

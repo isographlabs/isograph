@@ -1,13 +1,16 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { executeLoadable } from '@isograph/runtime';
+import type { Environment } from '@isograph/runtime';
 import type { Root__terms__read } from '../../Root/fields/terms/output_type';
 import Root__record_plan__7348b54054e1a3ae from '../../Root/record_plans/7348b54054e1a3ae';
 import type { Term__Card__output_type } from '../../Term/fields/Card/output_type';
 import type { Term__number__read } from '../../Term/fields/number/output_type';
 import type { PresidentId, TermNumber } from '../../types';
 
-export default (...parameters: readonly [ids: ReadonlyArray<PresidentId>]) =>
-  executeLoadable(
+export default (
+  environment: Environment,
+  ...parameters: readonly [ids: ReadonlyArray<PresidentId>]
+) =>
+  environment.store.execute(
     Root__record_plan__7348b54054e1a3ae().steps,
     parameters,
     null,
