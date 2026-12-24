@@ -3,6 +3,7 @@ name = "ts_graphql_react_isograph_cli"
 version = { workspace = true }
 edition = { workspace = true }
 license = { workspace = true }
+default-run = "isograph"
 
 [[bin]]
 name = "isograph"

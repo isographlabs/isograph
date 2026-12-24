@@ -1,4 +1,5 @@
 {
+  "$schema": "../../libs/isograph-compiler/isograph-config-schema.json",
   "source_files": ["src/**/*.iso", "src/**/*.ts", "src/**/*.tsx"],
   "output_directory": "src"
 }

@@ -6,6 +6,7 @@
 **/dist/**
 **/relay-crates/**
 refactors/**
+libs/isograph-compiler/isograph-config-schema.json
 .vscode/**
 vscode-extension/**
 **/tests/fixtures/**

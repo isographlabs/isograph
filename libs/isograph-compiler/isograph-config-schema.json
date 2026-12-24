@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "IsographProjectConfig",
+  "description": "This struct is deserialized from an isograph.config.json file.",
+  "type": "object",
+  "required": [
+    "source_files"
+  ],
+  "properties": {
+    "$schema": {
+      "description": "The user may hard-code the JSON Schema for their version of the config.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "output_directory": {
+      "description": "The directory, relative to the config file's directory, whose `__isograph` folder holds the generated artifacts. If this is not set, the compiler writes no artifacts, and the Babel and SWC plugins look for `__isograph` in the config file's directory.",
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_files": {
+      "description": "Glob patterns relative to the config file's directory.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

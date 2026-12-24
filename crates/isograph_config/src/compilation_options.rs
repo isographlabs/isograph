@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 pub static ISOGRAPH_FOLDER: &str = "__isograph";
 
 /// This struct is deserialized from an isograph.config.json file.
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, JsonSchema, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct IsographProjectConfig {
     /// The user may hard-code the JSON Schema for their version of the config.
@@ -14,9 +15,9 @@ pub struct IsographProjectConfig {
     /// Glob patterns relative to the config file's directory.
     pub source_files: Vec<String>,
     /// The directory, relative to the config file's directory, whose
-    /// `__isograph` folder holds the generated artifacts. Absent: the compiler
-    /// writes no artifacts, and the transforms look in the config file's
-    /// directory.
+    /// `__isograph` folder holds the generated artifacts. If this is not set, the
+    /// compiler writes no artifacts, and the Babel and SWC plugins look for
+    /// `__isograph` in the config file's directory.
     #[serde(default)]
     pub output_directory: Option<PathBuf>,
 }

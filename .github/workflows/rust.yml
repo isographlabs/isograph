@@ -97,7 +97,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-test-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-test-${{ hashFiles('crates/**', 'relay-crates/**', 'libs/isograph-compiler/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -108,6 +108,9 @@ jobs:
       - name: Run cargo test
         if: steps.passed.outputs.cache-hit != 'true'
         run: cargo test
+      - name: Check the JSON Schema of the config
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo run --locked --bin build_json_schema && ./scripts/check-git-status.sh
       - name: Check iso formatting in demos
         if: steps.passed.outputs.cache-hit != 'true'
         shell: bash

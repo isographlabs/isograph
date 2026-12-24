@@ -4,11 +4,14 @@ version = { workspace = true }
 edition = { workspace = true }
 license = { workspace = true }
 
-[dependencies]
-serde = { workspace = true, features = ["derive"] }
+[[bin]]
+name = "build_json_schema"
+path = "src/main.rs"
 
-[dev-dependencies]
+[dependencies]
 prelude = { path = "../prelude" }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 
 [lints]
