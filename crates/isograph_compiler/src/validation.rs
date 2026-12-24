@@ -19,8 +19,8 @@ pub use iso_value_check::{
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, EntityName, IsographDirectiveName, RelativePathToSourceFile, SelectableName,
-    SelectionName, ValueKeyName, VariableName, VariantName,
+    Diagnostic, EntityName, IsographDirectiveName, RelatedInformation, RelativePathToSourceFile,
+    SelectableName, SelectionName, ValueKeyName, VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -40,7 +40,6 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
-use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::growing_argument::{GrowingArgumentError, growing_argument_errors};
 use crate::resolve_selection::{
@@ -48,8 +47,8 @@ use crate::resolve_selection::{
     wildcard_payload,
 };
 use crate::schema::{
-    DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem, keyword_of,
-    source_selectable_definitions,
+    DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_item,
+    source_entity_definitions, source_selectable_definitions,
 };
 use crate::self_selection::{SelfSelectionError, self_selection_errors};
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
@@ -277,9 +276,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
             let start = start.dereference();
             iso_literal_validation_errors(db, literal)
                 .iter()
-                .map(move |error| {
-                    FileDiagnostic::new(error.message.clone(), error.location.in_file(start))
-                })
+                .map(move |error| error.clone().map_location(|span| span.in_file(start)))
         })
         .collect::<Vec<_>>()
         .wrap_some()
@@ -560,17 +557,33 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     literal: LiteralId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<LiteralDiagnostic<ValidationError>> {
-    (built_in(name.item.0).is_some()
-        || literals_declaring(db, literal.client, DeclaredName::Entity(name.item.0))
-            .first()
-            .is_some_and(|first| first.dereference() != literal))
-    .to_option()
-    .map(|()| {
-        Diagnostic::new(
+    let related_information = if built_in(name.item.0).is_some() {
+        Vec::new()
+    } else {
+        let (earlier, source) =
+            source_entity_definitions(db, literal.client, name.item.0).next()?;
+        if earlier == literal {
+            return None;
+        }
+        earlier_declaration(earlier, source.item.name.location).wrap_vec()
+    };
+    Diagnostic {
+        related_information,
+        ..Diagnostic::new(
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0)),
             LiteralSpan(name.location),
         )
-    })
+    }
+    .wrap_some()
+}
+
+/// `name` is the span of the name that `literal` declares.
+fn earlier_declaration(literal: LiteralId, name: Span) -> RelatedInformation {
+    RelatedInformation {
+        message: "The earlier declaration.",
+        literal,
+        span: LiteralSpan(name),
+    }
 }
 
 fn selectable_declaration_errors<TProfile: CompilationProfile>(
@@ -593,21 +606,26 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         .find(|(candidate, _)| candidate == literal.reference())
         .and_then(|(_, parent)| parent.as_ref().ok());
     if let Some(candidate) = candidate {
-        problems.extend(candidate.overlaps.iter().filter_map(|overlap| {
+        problems.extend(candidate.overlaps.iter().map(|overlap| {
             let duplicate = DuplicateSelectableError {
                 key: candidate.key,
-                earlier: fields_with_literals(db, client, name)
-                    .nth(overlap.earlier)?
-                    .0,
                 record: overlap.record.clone(),
             };
-            Diagnostic::new(
-                ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-                    duplicate,
-                )),
-                LiteralSpan(declaration.name.location),
-            )
-            .wrap_some()
+            let earlier = fields_with_literals(db, client, name)
+                .nth(overlap.earlier)
+                .and_then(|(earlier, _)| {
+                    let source = literal_item(db, earlier)?.selectable()?;
+                    earlier_declaration(earlier, source.item.name.location).wrap_some()
+                });
+            Diagnostic {
+                related_information: earlier.into_iter().collect(),
+                ..Diagnostic::new(
+                    ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+                        duplicate,
+                    )),
+                    LiteralSpan(declaration.name.location),
+                )
+            }
         }));
     }
     let owner = SelectionOwner::Field(key);

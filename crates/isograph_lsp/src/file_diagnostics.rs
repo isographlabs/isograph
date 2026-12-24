@@ -1,8 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, CompilerError, DefinitionLocation, DuplicateDefinitionError,
-    IsographDb, LiteralSpan, ValidationError, compiler_errors_in_file, entity_definition_locations,
-    parsed_iso_literal, selectable_name_location,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
+    RelatedInformation, compiler_errors_in_file, iso_literal_starts_in_file, parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -16,7 +15,7 @@ const DIAGNOSTIC_SOURCE: &str = "isograph";
 pub struct FileDiagnostic {
     range: lsp_types::Range,
     message: String,
-    related_definition: Option<DefinitionLocation>,
+    related_information: Vec<(&'static str, DefinitionLocation)>,
 }
 
 pub(crate) fn diagnostic(range: lsp_types::Range, message: String) -> lsp_types::Diagnostic {
@@ -32,16 +31,23 @@ pub(crate) fn diagnostic(range: lsp_types::Range, message: String) -> lsp_types:
 impl FileDiagnostic {
     pub fn into_lsp(
         self,
-        location: impl FnOnce(DefinitionLocation) -> Option<lsp_types::Location>,
+        location: impl Fn(DefinitionLocation) -> Option<lsp_types::Location>,
     ) -> lsp_types::Diagnostic {
-        lsp_types::Diagnostic {
-            related_information: self.related_definition.and_then(location).map(|location| {
+        let related_information = self
+            .related_information
+            .into_iter()
+            .filter_map(|(message, definition)| {
                 lsp_types::DiagnosticRelatedInformation {
-                    location,
-                    message: "The earlier declaration.".to_owned(),
+                    location: location(definition)?,
+                    message: message.to_owned(),
                 }
-                .wrap_vec()
-            }),
+                .wrap_some()
+            })
+            .collect::<Vec<_>>();
+        lsp_types::Diagnostic {
+            related_information: (!related_information.is_empty())
+                .to_option()
+                .map(|()| related_information),
             ..diagnostic(self.range, self.message)
         }
     }
@@ -63,30 +69,30 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .map(|error| FileDiagnostic {
             range: line_index.range(error.location),
             message: error.message.to_string(),
-            related_definition: match error.message.reference() {
-                CompilerError::Validation(ValidationError::DuplicateDefinition(duplicate)) => {
-                    earlier_definition(db, client, duplicate)
-                }
-                _ => None,
-            },
+            related_information: error
+                .related_information
+                .iter()
+                .filter_map(|related| (related.message, related_location(db, related)?).wrap_some())
+                .collect(),
         })
         .collect::<Vec<_>>()
         .wrap_some()
 }
 
-fn earlier_definition<TProfile: CompilationProfile>(
+fn related_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
-    duplicate: &DuplicateDefinitionError,
+    related: &RelatedInformation,
 ) -> Option<DefinitionLocation> {
-    match duplicate {
-        DuplicateDefinitionError::Entity(name) => {
-            entity_definition_locations(db, client, name.dereference())
-                .next()
-                .flatten()
-        }
-        DuplicateDefinitionError::Selectable(field) => selectable_name_location(db, field.earlier),
-    }
+    let LiteralId {
+        client,
+        path,
+        index,
+    } = related.literal;
+    let start = iso_literal_starts_in_file(db, client, path)
+        .as_ref()?
+        .get(index)?
+        .dereference();
+    DefinitionLocation::of_name(path, start, related.span.0).wrap_some()
 }
 
 /// Returns the parse errors of the iso literals of a Markdown document.
@@ -109,7 +115,7 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
                         LiteralSpan(error.location).in_file(literal.iso_literal_start_index),
                     ),
                     message: error.item.to_string(),
-                    related_definition: None,
+                    related_information: Vec::new(),
                 })
         })
         .collect::<Vec<_>>()
@@ -736,30 +742,38 @@ mod validation_tests {
     #[test]
     fn a_duplicated_field_is_an_error_on_each_later_definition() {
         let once = "iso(`field Owner.d`)";
-        let duplicate = |file| {
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-                DuplicateSelectableError {
-                    key: key("Owner", "d"),
-                    earlier: LiteralId {
-                        client: client(),
-                        path: path(file),
-                        index: 0,
-                    },
-                    record: None,
-                },
-            ))
+        let duplicate = ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+            DuplicateSelectableError {
+                key: key("Owner", "d"),
+                record: None,
+            },
+        ));
+        let earlier_literals = |db: &IsographDb<TestProfile>, file: &str| {
+            iso_literal_validation_errors_in_file(db, client(), path(file))
+                .iter()
+                .flatten()
+                .flat_map(|error| error.related_information.iter())
+                .map(|related| related.literal)
+                .collect::<Vec<_>>()
+        };
+        let first_of = |file| LiteralId {
+            client: client(),
+            path: path(file),
+            index: 0,
         };
         let twice = "iso(`field Owner.d`) iso(`field Owner.d`)";
+        let db = db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", twice)]);
         assert_eq!(
-            error_starts(
-                &db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", twice)]),
-                "src/a.ts"
-            ),
+            error_starts(&db, "src/a.ts"),
             (
-                duplicate("src/a.ts"),
+                duplicate.clone(),
                 twice.rfind(".d").expect("the fixture writes Owner.d") + 1
             )
                 .wrap_vec()
+        );
+        assert_eq!(
+            earlier_literals(&db, "src/a.ts"),
+            first_of("src/a.ts").wrap_vec()
         );
         let db = db_with(&[
             ("src/z.ts", once),
@@ -769,7 +783,11 @@ mod validation_tests {
         assert_eq!(errors_of(&db, "src/b.ts", once), vec![]);
         assert_eq!(
             errors_of(&db, "src/z.ts", once),
-            (duplicate("src/b.ts"), "d".to_owned()).wrap_vec()
+            (duplicate, "d".to_owned()).wrap_vec()
+        );
+        assert_eq!(
+            earlier_literals(&db, "src/z.ts"),
+            first_of("src/b.ts").wrap_vec()
         );
     }
 

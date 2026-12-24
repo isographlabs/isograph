@@ -123,7 +123,7 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
 
 /// The location of the name that `literal` declares, when `literal` declares a
 /// selectable.
-pub fn selectable_name_location<TProfile: CompilationProfile>(
+pub(crate) fn selectable_name_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<DefinitionLocation> {
@@ -538,7 +538,6 @@ pub fn named_type_head<TProfile: CompilationProfile>(
 )]
 pub struct DuplicateSelectableError {
     pub key: SelectableKey,
-    pub earlier: LiteralId,
     pub record: Option<iso_types::CommonRecord>,
 }
 
