@@ -33,8 +33,12 @@ impl ProjectGlobs {
         self.artifact_folder.as_path()
     }
 
+    pub fn absolute_artifact_folder(&self, config_directory: &Path) -> PathBuf {
+        config_directory.join(self.artifact_folder.reference())
+    }
+
     pub fn is_in_artifact_folder(&self, path: &Path, config_directory: &Path) -> bool {
-        path.starts_with(config_directory.join(self.artifact_folder.reference()))
+        path.starts_with(self.absolute_artifact_folder(config_directory))
     }
 
     /// `directory` is absolute.
