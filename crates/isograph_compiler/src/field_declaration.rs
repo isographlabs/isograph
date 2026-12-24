@@ -22,7 +22,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, SelectionOwner, check_arguments};
+use crate::check_value::{Callee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, resolve_type_with};
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
@@ -873,10 +873,10 @@ fn reader_selection<TProfile: CompilationProfile>(
     let arguments = check_arguments(
         db,
         client,
-        scope,
-        resolved.field,
+        Callee::Field((scope, resolved.field)),
         resolved.parameters.as_deref(),
-        selection,
+        selection.name.location,
+        selection.arguments.as_ref(),
         &mut |_| {},
     )
     .ok_or_else(unchecked)?;

@@ -6,7 +6,7 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{WithSpan, WithSpanPostfix};
 
 use super::{DirectiveTarget, UnknownDirective, ValidationError};
-use crate::check_value::check_directive_arguments;
+use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
@@ -64,7 +64,15 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
         if let Err(DuplicateKey(duplicate)) = insert_into_set_if_unique(&mut seen, name) {
             report(ValidationError::DuplicateDirective(duplicate).with_span(directive.location));
         }
-        check_directive_arguments(db, client, definition, directive.item.reference(), report);
+        check_arguments(
+            db,
+            client,
+            Callee::Directive(name),
+            definition.parameters.as_slice().wrap_some(),
+            directive.item.name.location,
+            directive.item.arguments.as_ref(),
+            report,
+        );
     });
 }
 
@@ -74,8 +82,7 @@ mod tests {
     use isograph_parser::{IsoLiteralItem, parse_iso_literal};
     use prelude::Postfix;
 
-    use crate::check_value::check_directive_arguments;
-    use crate::directive_set::DirectiveDefinition;
+    use crate::check_value::{Callee, check_arguments};
     use crate::test_profile::{CLIENT, db_with, key};
     use crate::{LiteralId, field_argument_definitions, iso_literal_validation_errors};
 
@@ -157,16 +164,10 @@ mod tests {
             "src/a.ts",
             "iso(`field String.example(label: String, count: Number)`)",
         )]);
-        let definition = DirectiveDefinition {
-            name: "example".intern().to(),
-            parameters: field_argument_definitions(
-                db.reference(),
-                CLIENT,
-                key("String", "example"),
-            )
-            .clone()
-            .expect("the fixture declares the field"),
-        };
+        let parameters =
+            field_argument_definitions(db.reference(), CLIENT, key("String", "example"))
+                .as_ref()
+                .expect("the fixture declares the field");
         for (arguments, errors) in [
             (r#"("a", 1)"#, expected(&[])),
             (
@@ -209,11 +210,13 @@ mod tests {
                 .as_ref()
                 .expect("the directive of the fixture parses");
             let mut found = Vec::new();
-            check_directive_arguments(
+            check_arguments(
                 db.reference(),
                 CLIENT,
-                definition.reference(),
-                directive.item.reference(),
+                Callee::Directive(directive.item.name.item.0),
+                parameters.as_slice().wrap_some(),
+                directive.item.name.location,
+                directive.item.arguments.as_ref(),
                 &mut |error| {
                     found.push((
                         text[error.location.as_usize_range()].to_owned(),

@@ -36,7 +36,7 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Scope, SelectionOwner, check_arguments};
+use crate::check_value::{Callee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
@@ -894,10 +894,10 @@ fn validate_selection<TProfile: CompilationProfile>(
     check_arguments(
         db,
         client,
-        scope,
-        resolved.field,
+        Callee::Field((scope, resolved.field)),
         resolved.parameters.as_deref(),
-        selection,
+        selection.name.location,
+        selection.arguments.as_ref(),
         &mut |error| report(error, complete_selection),
     );
     if let Some(Ok(nested)) = selection.selection_set.as_ref()
