@@ -51,7 +51,7 @@ pub(crate) fn check(id: &ConfigFlag) -> Result<(), DifferentBuild> {
         port,
         build: daemon,
         ..
-    }) = discover::read_port(discover::port_file(instance.lock_file()).as_path())
+    }) = discover::read_port(discover::port_file(instance.lock_file()).reference())
     else {
         return ().wrap_ok();
     };

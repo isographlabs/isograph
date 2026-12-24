@@ -226,8 +226,18 @@ fn checked_config(config_path: &ConfigPath, text: String) -> ConfigFile {
     }
 }
 
-pub fn port_file(lock: &Path) -> PathBuf {
-    lock.with_extension("port")
+/// The path of a daemon's port file, which is next to its lock file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortFilePath(PathBuf);
+
+impl PortFilePath {
+    pub fn as_path(&self) -> &Path {
+        self.0.as_path()
+    }
+}
+
+pub fn port_file(lock: &Path) -> PortFilePath {
+    PortFilePath(lock.with_extension("port"))
 }
 
 /// The contents of the port file: the port of the daemon's LSP listener, the
@@ -259,16 +269,19 @@ pub(crate) struct WritePort {
 /// Replaces the file at `path` in one rename, so a reader sees the previous
 /// file or the whole new one. Only the holder of the instance lock writes the
 /// port file, so the temporary file's name is fixed.
-pub(crate) fn write_port_file(path: &Path, port_file: PortFile) -> Result<(), WritePortFileError> {
+pub(crate) fn write_port_file(
+    path: &PortFilePath,
+    port_file: PortFile,
+) -> Result<(), WritePortFileError> {
     let text = serde_json::to_string(port_file.reference()).map_err(WritePortFileError::Encode)?;
-    let temporary = path.with_extension("port.tmp");
+    let temporary = path.as_path().with_extension("port.tmp");
     fs::write(temporary.reference(), text).map_err(|source| {
         WritePortFileError::Write(WritePort {
             path: temporary.clone(),
             source,
         })
     })?;
-    fs::rename(temporary.reference(), path).map_err(|source| {
+    fs::rename(temporary.reference(), path.as_path()).map_err(|source| {
         WritePortFileError::Rename(WritePort {
             path: temporary,
             source,
@@ -300,18 +313,18 @@ pub(crate) enum PortError {
     Connect(Connect),
 }
 
-pub(crate) fn connect_to_daemon(path: &Path) -> Result<TcpStream, PortError> {
+pub(crate) fn connect_to_daemon(path: &PortFilePath) -> Result<TcpStream, PortError> {
     let port = read_port(path)?.port.get();
     TcpStream::connect((Ipv4Addr::LOCALHOST, port))
         .map_err(|source| PortError::Connect(Connect { port, source }))
 }
 
-pub(crate) fn read_port(path: &Path) -> Result<PortFile, PortError> {
-    match fs::read_to_string(path) {
+pub(crate) fn read_port(path: &PortFilePath) -> Result<PortFile, PortError> {
+    match fs::read_to_string(path.as_path()) {
         Ok(text) => serde_json::from_str(text.reference()).map_err(PortError::BadPort),
         Err(source) if source.kind() == io::ErrorKind::NotFound => PortError::NoPort.wrap_err(),
         Err(source) => PortError::ReadPort(ReadPort {
-            path: path.to_owned(),
+            path: path.as_path().to_owned(),
             source,
         })
         .wrap_err(),
@@ -953,7 +966,7 @@ mod tests {
     #[test]
     fn port_file_is_the_lock_with_a_port_extension() {
         assert_eq!(
-            super::port_file(Path::new("/tmp/isograph-abcd.lock")),
+            super::port_file(Path::new("/tmp/isograph-abcd.lock")).as_path(),
             Path::new("/tmp/isograph-abcd.port")
         );
     }
@@ -972,15 +985,15 @@ mod tests {
 
     fn read_port_of(text: &str) -> Result<super::PortFile, super::PortError> {
         let dir = temp();
-        let path = dir.path().join("isograph.port");
-        write_file(path.reference(), text);
+        let path = super::port_file(dir.path().join("isograph.lock").as_path());
+        write_file(path.as_path(), text);
         super::read_port(path.reference())
     }
 
     #[test]
     fn read_port_reads_what_write_port_file_wrote() {
         let dir = temp();
-        let path = dir.path().join("isograph.port");
+        let path = super::port_file(dir.path().join("isograph.lock").as_path());
         let written = super::PortFile {
             port: NonZeroU16::new(53124).expect("53124 is not zero"),
             pid: 7,

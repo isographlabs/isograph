@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn read_port_of_a_missing_file_is_no_port() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
-        let path = dir.path().join("gone.port");
+        let path = crate::discover::port_file(dir.path().join("gone.lock").as_path());
         let err = crate::discover::read_port(path.reference())
             .map_err(super::SendError::from)
             .expect_err("the file is missing");

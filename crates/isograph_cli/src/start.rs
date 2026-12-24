@@ -12,7 +12,7 @@ use notify::Watcher;
 use prelude::Postfix;
 
 use crate::Isograph;
-use crate::discover::{self, PortError};
+use crate::discover::{self, PortError, PortFilePath};
 
 const DEADLINE: Duration = Duration::from_secs(5);
 
@@ -67,14 +67,15 @@ enum StartWaitEvent {
 }
 
 pub(crate) fn wait_until_listening(
-    port_path: &Path,
+    port_path: &PortFilePath,
     lock: &Path,
     pid: Pid,
 ) -> Result<(), WaitError> {
     let deadline = Instant::now() + DEADLINE;
     let directory = port_path
+        .as_path()
         .parent()
-        .ok_or_else(|| WaitError::NoDirectory(port_path.to_owned()))?;
+        .ok_or_else(|| WaitError::NoDirectory(port_path.as_path().to_owned()))?;
     let (event_tx, event_rx) = crossbeam::channel::unbounded();
     let mut watcher = notify::recommended_watcher({
         let event_tx = event_tx.clone();
@@ -106,7 +107,7 @@ pub(crate) fn wait_until_listening(
 /// Returns `None` while the wait goes on.
 fn outcome(
     event: StartWaitEvent,
-    port_path: &Path,
+    port_path: &PortFilePath,
     lock: &Path,
     pid: Pid,
 ) -> Option<Result<(), WaitError>> {
@@ -120,7 +121,7 @@ fn outcome(
     }
 }
 
-fn listening(port_path: &Path, lock: &Path, pid: Pid) -> Option<Result<(), WaitError>> {
+fn listening(port_path: &PortFilePath, lock: &Path, pid: Pid) -> Option<Result<(), WaitError>> {
     match freddie_single_instance::holder_at(lock) {
         Ok(Held::By(owner)) if owner == pid => {}
         Ok(Held::By(_) | Held::Unnamed | Held::Free) => {

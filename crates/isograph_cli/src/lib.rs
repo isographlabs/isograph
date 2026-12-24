@@ -210,7 +210,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
             }
         };
         let port_path = discover::port_file(instance.lock_file());
-        let _ = std::fs::remove_file(port_path.reference());
+        let _ = std::fs::remove_file(port_path.as_path());
         crate::daemon::run::<TProfile>(path, port_path, args.filesystem);
     }
 

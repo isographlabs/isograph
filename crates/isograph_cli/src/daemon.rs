@@ -1,5 +1,4 @@
 use std::ops::ControlFlow;
-use std::path::PathBuf;
 
 use freddie_timer::TimerEffect;
 use isograph_compiler::{CompilationProfile, ProjectGlobs};
@@ -8,7 +7,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
-use crate::discover::ConfigPath;
+use crate::discover::{ConfigPath, PortFilePath};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
 use crate::event::{
     ArtifactsChangedEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent,
@@ -20,7 +19,7 @@ use crate::write_artifacts::ArtifactWriter;
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: ConfigPath,
-    port_path: PathBuf,
+    port_path: PortFilePath,
     filesystem: Filesystem,
 ) {
     unwind_panics_on_this_thread();
@@ -61,7 +60,7 @@ fn unwind_panics_on_this_thread() {
 
 async fn serve<TProfile: CompilationProfile>(
     config_path: ConfigPath,
-    port_path: PathBuf,
+    port_path: PortFilePath,
     filesystem: Filesystem,
 ) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
@@ -109,7 +108,7 @@ async fn serve<TProfile: CompilationProfile>(
             Ok(watcher) => watcher,
             Err(e) => {
                 tracing::error!(error = %e, "could not start the watcher");
-                let _ = std::fs::remove_file(port_path.reference());
+                let _ = std::fs::remove_file(port_path.as_path());
                 return;
             }
         };
@@ -172,7 +171,7 @@ async fn serve<TProfile: CompilationProfile>(
     // exits, and the process exits after the instance lock is released, so a
     // client whose connection closed does not find this daemon holding the
     // lock.
-    let _ = std::fs::remove_file(port_path.reference());
+    let _ = std::fs::remove_file(port_path.as_path());
 }
 
 async fn run_disk_reader<TProfile: CompilationProfile>(
@@ -391,7 +390,9 @@ mod tests {
     use std::time::Duration;
 
     use super::{perform, run_effect_loop, run_event_loop};
-    use crate::discover::{absolute_path_for_test, artifact_folder_for_test, config_path_for_test};
+    use crate::discover::{
+        absolute_path_for_test, artifact_folder_for_test, config_path_for_test, port_file,
+    };
     use crate::effect::IsographEffect;
     use crate::event::{AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions};
     use crate::state::IsographState;
@@ -422,14 +423,14 @@ mod tests {
     #[tokio::test]
     async fn a_failed_watch_registration_removes_the_published_port() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
-        let port_path = project.path().join("isograph.port");
+        let port_path = port_file(project.path().join("isograph.lock").as_path());
         super::serve::<TestProfile>(
             config_path_for_test(project.path().join("missing").reference()),
             port_path.clone(),
             crate::Filesystem::Watch,
         )
         .await;
-        assert!(!port_path.exists());
+        assert!(!port_path.as_path().exists());
     }
 
     #[tokio::test(start_paused = true)]
@@ -446,7 +447,7 @@ mod tests {
             crate::idle_shutdown::IDLE_SHUTDOWN * 2,
             super::serve::<TestProfile>(
                 config_path,
-                project.path().join("isograph.port"),
+                port_file(project.path().join("isograph.lock").as_path()),
                 crate::Filesystem::Injected,
             ),
         )
