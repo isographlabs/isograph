@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -250,6 +250,44 @@ pub(crate) fn categorize_and_filter_events(
     } else {
         changes.wrap_some()
     }
+}
+
+/// Returns the paths where something changed in the artifact folder. They are
+/// relative to that folder, and the empty path is the folder itself.
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn changed_artifacts(
+    events: &[DebouncedEvent],
+    globs: &ProjectGlobs,
+    config_path: &Path,
+) -> BTreeSet<PathBuf> {
+    let folder = globs.absolute_artifact_folder(config_directory(config_path));
+    let relative = |path: &Path| {
+        // A folder that is moved is the only path in its event.
+        if folder.starts_with(path) {
+            PathBuf::new().wrap_some()
+        } else {
+            path.strip_prefix(folder.reference())
+                .ok()
+                .map(Path::to_owned)
+        }
+    };
+    events
+        .iter()
+        .flat_map(|event| event.paths.iter().map(move |path| (event.kind, path)))
+        .filter_map(|(kind, path)| {
+            let relative = relative(path)?;
+            match kind {
+                EventKind::Access(_) | EventKind::Other => None,
+                EventKind::Modify(ModifyKind::Name(_)) => relative.wrap_some(),
+                // Windows also reports the folder of each changed file.
+                EventKind::Modify(_) if path.is_dir() => None,
+                EventKind::Any
+                | EventKind::Create(_)
+                | EventKind::Remove(_)
+                | EventKind::Modify(_) => relative.wrap_some(),
+            }
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -537,7 +575,7 @@ pub(crate) fn read_source_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
@@ -555,8 +593,8 @@ mod tests {
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::{
-        DiskRequest, SourceFileEvent, categorize_and_filter_events, scan, scan_project, start,
-        warn_unreadable,
+        DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
+        scan_project, start, warn_unreadable,
     };
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
@@ -1149,6 +1187,45 @@ mod tests {
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
         );
+    }
+
+    fn changed_artifacts_of(h: &Harness, event: Event) -> BTreeSet<PathBuf> {
+        changed_artifacts(
+            &[DebouncedEvent::new(event, Instant::now())],
+            h.globs.reference(),
+            h.config_path.reference(),
+        )
+    }
+
+    #[test]
+    fn a_change_in_the_artifact_folder_names_the_path_in_that_folder() {
+        let h = Harness::with_output(&["src/**"], Path::new("src").wrap_some());
+        let event = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
+            .add_path(h.abs("src/a.in"))
+            .add_path(h.abs("src/__isograph/Root/a.ts"));
+        assert_eq!(
+            changed_artifacts_of(h.reference(), event),
+            BTreeSet::from([PathBuf::from("Root/a.ts")])
+        );
+    }
+
+    #[test]
+    fn a_moved_parent_of_the_artifact_folder_names_the_whole_folder() {
+        let h = Harness::with_output(&["src/**"], Path::new("src").wrap_some());
+        let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::From)))
+            .add_path(h.abs("src"));
+        assert_eq!(
+            changed_artifacts_of(h.reference(), event),
+            BTreeSet::from([PathBuf::new()])
+        );
+    }
+
+    #[test]
+    fn a_folder_that_only_contains_a_change_is_not_named() {
+        let h = Harness::new(&[]);
+        h.write("__isograph/a.ts", "a");
+        let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(h.abs(ISOGRAPH_FOLDER));
+        assert_eq!(changed_artifacts_of(h.reference(), event), BTreeSet::new());
     }
 
     #[test]
