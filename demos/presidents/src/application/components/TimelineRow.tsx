@@ -14,14 +14,13 @@ export const TimelineRow = iso(`
   "The card is on the left, and the facts are on the right."
   {
     Card
-    number
     president {
       facts
       loadFacts: loadable facts
     }
   }
-`)(({ data }) => {
-  log('constructing', `Term(${data.number}).TimelineRow`);
+`)(({ data, self }) => {
+  log('constructing', `Term(${self.number}).TimelineRow`);
   const { facts, loadFacts } = data.president;
   return function TimelineRowComponent({ onSelect }: SelectProps) {
     const { state, setState } =
