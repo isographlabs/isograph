@@ -2,16 +2,14 @@ use std::collections::HashMap;
 
 use common_lang_types::{EntityName, VariantName};
 use isograph_parser::{
-    ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, LoadableDeclarationParent,
-    ParsedIsoLiteral, SelectionBodyParent, SelectionItemParent, SelectionSetParent,
-    SelectionSetPath, VariantNameWrapperParent,
+    ArmPattern, IsographResolutionNode as Node, LoadableDeclarationParent, ParsedIsoLiteral,
+    SelectionBodyParent, SelectionItemParent, SelectionSetParent, SelectionSetPath,
+    VariantNameWrapperParent,
 };
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKey, SelectingDeclaration, SelectionParent,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, SelectionParent};
 
 /// A selected name resolved on its parent, or another syntax path.
 pub enum ResolvedPath<'a> {
@@ -57,24 +55,15 @@ pub fn for_each_resolved_path<TProfile: CompilationProfile>(
 ) {
     let mut parents = HashMap::new();
     parsed.for_each_path(|path| {
-        if let Some(resolved) = resolve_path(db, client, parsed, path.reference(), &mut parents) {
+        if let Some(resolved) = resolve_path(db, client, path.reference(), &mut parents) {
             visit(resolved);
         }
     });
 }
 
-fn selecting_declaration(parsed: &ParsedIsoLiteral) -> Option<SelectingDeclaration<'_>> {
-    match parsed.item.as_ref().ok()?.item.item.item.reference() {
-        IsoLiteralItem::Selectable(field) => SelectingDeclaration::Selectable(field).wrap_some(),
-        IsoLiteralItem::Loadable(loadable) => SelectingDeclaration::Loadable(loadable).wrap_some(),
-        IsoLiteralItem::Entity(_) => None,
-    }
-}
-
 fn resolve_path<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parsed: &ParsedIsoLiteral,
     path: &'a WithSpan<Node<'a>>,
     parents: &mut HashMap<Span, SelectionParent>,
 ) -> Option<WithSpan<ResolvedPath<'a>>> {
@@ -104,8 +93,7 @@ fn resolve_path<'a, TProfile: CompilationProfile>(
                 .ok()?;
             let key = lookup.key();
             if let Some(Ok(set)) = selection.inner.selection_set.as_ref()
-                && let Some(declaration) = selecting_declaration(parsed)
-                && let Ok(nested) = lookup.nested(db, client, declaration, selection.inner)
+                && let Ok(nested) = lookup.nested(db, client, selection)
             {
                 parents.insert(set.location, nested);
             }

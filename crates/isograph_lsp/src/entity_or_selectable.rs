@@ -82,7 +82,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                     )?
                 }
                 VariantNameWrapperParent::Selection(variant) => {
-                    let (_, parent) = item_context(db, client, variant.parent.reference()).ok()?;
+                    let parent = item_context(db, client, variant.parent.reference()).ok()?;
                     parent.entity_name()?
                 }
             };
@@ -108,7 +108,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                let (_, parent) = item_context(db, client, selection.parent.reference()).ok()?;
+                let parent = item_context(db, client, selection.parent.reference()).ok()?;
                 selection_target(db, client, parent.reference(), selection.inner)
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {

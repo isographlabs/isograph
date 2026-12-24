@@ -5,11 +5,11 @@ use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
     HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, SelectableKey,
-    SelectingDeclaration, SelectionParent, WithFileSpan, editable_calls,
-    entity_definition_locations, entity_for_selection_set_path, entity_name_error, entity_named,
-    field_parent, iso_literals_in_file, item_context, member_definitions,
-    overlapping_field_definitions, parsed_iso_literal, selectable_named, source_file_paths,
-    variable_name_error, variant_name_error,
+    SelectionParent, WithFileSpan, editable_calls, entity_definition_locations,
+    entity_for_selection_set_path, entity_name_error, entity_named, field_parent,
+    iso_literals_in_file, item_context, member_definitions, overlapping_field_definitions,
+    parsed_iso_literal, selectable_named, source_file_paths, variable_name_error,
+    variant_name_error,
 };
 use isograph_parser::{
     ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -245,56 +245,49 @@ fn check_parent<TProfile: CompilationProfile>(
     }
 }
 
-fn checked_selection_parent<'a, TProfile: CompilationProfile>(
+fn checked_selection_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    set: &SelectionSetPath<'a>,
-) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
-    let (declaration, parent) = match set.parent.reference() {
-        SelectionSetParent::SelectableDeclaration(declaration) => (
-            SelectingDeclaration::Selectable(declaration.inner),
-            SelectionParent::of_declaration(db, client, declaration.inner),
-        ),
+    set: &SelectionSetPath<'_>,
+) -> LSPRuntimeResult<SelectionParent> {
+    let parent = match set.parent.reference() {
+        SelectionSetParent::SelectableDeclaration(declaration) => {
+            SelectionParent::of_declaration(db, client, declaration.inner)
+        }
         SelectionSetParent::Selection(body) => return checked_body_parent(db, client, body),
         SelectionSetParent::Item(parent) => return checked_item_parent(db, client, parent),
         SelectionSetParent::VariantSelection(variant) => {
-            let (declaration, parent) =
-                checked_item_parent(db, client, variant.parent.reference())?;
+            let parent = checked_item_parent(db, client, variant.parent.reference())?;
             let name = variant.inner.name.item.0;
             check_variant(db, client, parent.reference(), name)?;
-            let payload = parent
+            parent
                 .variant_payload(db, client, name)
-                .ok_or(LSPRuntimeError::ExpectedError)?;
-            (declaration, payload)
+                .ok_or(LSPRuntimeError::ExpectedError)?
         }
     };
     check_parent(db, client, parent.reference())?;
-    (declaration, parent).wrap_ok()
+    parent.wrap_ok()
 }
 
-fn checked_item_parent<'a, TProfile: CompilationProfile>(
+fn checked_item_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: &SelectionItemParent<'a>,
-) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
+    parent: &SelectionItemParent<'_>,
+) -> LSPRuntimeResult<SelectionParent> {
     match parent.enclosing_item() {
         Ok(selection) => checked_selection_parent(db, client, selection.parent.parent.reference()),
-        Err(loadable) => (
-            SelectingDeclaration::Loadable(loadable),
-            SelectionParent::root(),
-        )
-            .wrap_ok(),
+        Err(_) => SelectionParent::root().wrap_ok(),
     }
 }
 
-fn checked_body_parent<'a, TProfile: CompilationProfile>(
+fn checked_body_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    body: &SelectionBodyParent<'a>,
-) -> LSPRuntimeResult<(SelectingDeclaration<'a>, SelectionParent)> {
-    let (declaration, parent) = match body {
+    body: &SelectionBodyParent<'_>,
+) -> LSPRuntimeResult<SelectionParent> {
+    let parent = match body {
         SelectionBodyParent::Field(field) => {
-            let (declaration, parent) = checked_item_parent(db, client, field.parent.reference())?;
+            let parent = checked_item_parent(db, client, field.parent.reference())?;
             let lookup = parent
                 .lookup(db, client, field.inner.name.item.0.unchecked_conversion())
                 .map_err(|_| LSPRuntimeError::ExpectedError)?;
@@ -305,25 +298,22 @@ fn checked_body_parent<'a, TProfile: CompilationProfile>(
                 ))
             })?;
             check_edit(db, client, definition.path, definition.span)?;
-            let nested = lookup
-                .nested(db, client, declaration, field.inner)
-                .map_err(|_| LSPRuntimeError::ExpectedError)?;
-            (declaration, nested)
+            lookup
+                .nested(db, client, field)
+                .map_err(|_| LSPRuntimeError::ExpectedError)?
         }
         SelectionBodyParent::MatchArm(arm) => {
-            let (declaration, parent) =
-                checked_body_parent(db, client, arm.parent.parent.parent.reference())?;
+            let parent = checked_body_parent(db, client, arm.parent.parent.parent.reference())?;
             if let ArmPattern::Variant(name) = arm.inner.pattern.item.reference() {
                 check_variant(db, client, parent.reference(), name.0)?;
             }
-            let payload = parent
+            parent
                 .arm_payload(db, client, arm)
-                .map_err(|_| LSPRuntimeError::ExpectedError)?;
-            (declaration, payload)
+                .map_err(|_| LSPRuntimeError::ExpectedError)?
         }
     };
     check_parent(db, client, parent.reference())?;
-    (declaration, parent).wrap_ok()
+    parent.wrap_ok()
 }
 
 fn check_variant<TProfile: CompilationProfile>(
@@ -638,9 +628,7 @@ fn reference_parent<TProfile: CompilationProfile>(
     if let Node::SelectionNameWrapper(name) = node
         && let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
     {
-        return item_context(db, client, selection.parent.reference())
-            .ok()
-            .map(|(_, parent)| parent);
+        return item_context(db, client, selection.parent.reference()).ok();
     }
     entity_for_selection_set_path(db, client, selection_slot(node)?.parent.reference()).ok()
 }

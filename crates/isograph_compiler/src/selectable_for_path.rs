@@ -6,8 +6,8 @@ use iso_types::{IsoType, TypeParameterName, root_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     ArgumentListParent, ArgumentPath, ArmPattern, MatchArmPath, MatchArms, MatchArmsPath,
-    SelectableDeclaration, SelectableNameWrapperPath, Selection, SelectionBodyParent,
-    SelectionItemParent, SelectionSetParent, SelectionSetPath, TypeAnnotation, VariableDeclaration,
+    SelectableDeclaration, SelectableNameWrapperPath, SelectionBodyParent, SelectionItemParent,
+    SelectionPath, SelectionSetParent, SelectionSetPath, TypeAnnotation, VariableDeclaration,
     items_that_parsed, positioned_items,
 };
 use prelude::Postfix;
@@ -20,7 +20,7 @@ use crate::resolve_selection::{
     SelectionDetails, TypeArguments, field_key, field_of_key, record_type, selected_field,
     selection_details,
 };
-use crate::type_parameter_for_path::SelectingDeclaration;
+use crate::type_parameter_for_path::type_parameters_in_scope;
 use crate::validation::{ParentType, SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
     ClientId, CompilationProfile, IsographDb, Selectable, TypeResolutionError, named_type_head,
@@ -260,15 +260,14 @@ impl SelectionLookup {
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        declaration: SelectingDeclaration<'_>,
-        selection: &Selection,
+        selection: &SelectionPath<'_>,
     ) -> DiagnosticResult<SelectionParent> {
         let key = self.key();
         if let Some(details) = self.details(
             db,
             client,
-            declaration.type_parameters().as_slice(),
-            selection.type_arguments.as_ref(),
+            type_parameters_in_scope(selection.parent.reference()).as_slice(),
+            selection.inner.type_arguments.as_ref(),
         ) && let Some(target) = details.target
         {
             return SelectionParent::Typed(target).wrap_ok();
@@ -292,50 +291,36 @@ impl SelectionLookup {
     }
 }
 
-/// The declaration that a selection is part of, and the record that the
-/// selection reads.
-pub fn item_context<'a, TProfile: CompilationProfile>(
+/// The record that a selection reads.
+pub fn item_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: &SelectionItemParent<'a>,
-) -> DiagnosticResult<(SelectingDeclaration<'a>, SelectionParent)> {
+    parent: &SelectionItemParent<'_>,
+) -> DiagnosticResult<SelectionParent> {
     match parent.enclosing_item() {
-        Ok(selection) => selection_context(db, client, selection.parent.parent.reference()),
-        Err(loadable) => (
-            SelectingDeclaration::Loadable(loadable),
-            SelectionParent::root(),
-        )
-            .wrap_ok(),
+        Ok(selection) => {
+            entity_for_selection_set_path(db, client, selection.parent.parent.reference())
+        }
+        Err(_) => SelectionParent::root().wrap_ok(),
     }
 }
 
+/// The record that the selections of a set read.
 pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selection_set_path: &SelectionSetPath<'_>,
 ) -> DiagnosticResult<SelectionParent> {
-    selection_context(db, client, selection_set_path).map(|(_, parent)| parent)
-}
-
-/// The declaration that a selection set is part of, and the record that its
-/// selections read.
-pub fn selection_context<'a, TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    selection_set_path: &SelectionSetPath<'a>,
-) -> DiagnosticResult<(SelectingDeclaration<'a>, SelectionParent)> {
     match selection_set_path.parent.reference() {
-        SelectionSetParent::SelectableDeclaration(declaration) => (
-            SelectingDeclaration::Selectable(declaration.inner),
-            SelectionParent::of_declaration(db, client, declaration.inner),
-        )
-            .wrap_ok(),
-        SelectionSetParent::VariantSelection(selection) => {
-            let (field, parent) = item_context(db, client, selection.parent.reference())?;
-            let name = selection.inner.name.item.0;
-            let payload = parent.require_payload(db, client, name)?;
-            (field, payload).wrap_ok()
+        SelectionSetParent::SelectableDeclaration(declaration) => {
+            SelectionParent::of_declaration(db, client, declaration.inner).wrap_ok()
         }
+        SelectionSetParent::VariantSelection(selection) => item_context(
+            db,
+            client,
+            selection.parent.reference(),
+        )?
+        .require_payload(db, client, selection.inner.name.item.0),
         SelectionSetParent::Item(parent) => item_context(db, client, parent),
         SelectionSetParent::Selection(body) => selection_body_context(db, client, body),
     }
@@ -348,52 +333,44 @@ pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
 ) -> Option<EntityName> {
     selection_body_context(db, client, arms.parent.reference())
         .ok()?
-        .1
         .entity_name()
 }
 
-fn selection_body_context<'a, TProfile: CompilationProfile>(
+fn selection_body_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    body: &SelectionBodyParent<'a>,
-) -> DiagnosticResult<(SelectingDeclaration<'a>, SelectionParent)> {
+    body: &SelectionBodyParent<'_>,
+) -> DiagnosticResult<SelectionParent> {
     match body {
         SelectionBodyParent::MatchArm(arm) => {
-            let (field, parent) =
-                selection_body_context(db, client, arm.parent.parent.parent.reference())?;
-            let payload = parent.arm_payload(db, client, arm)?;
-            (field, payload).wrap_ok()
+            selection_body_context(db, client, arm.parent.parent.parent.reference())?
+                .arm_payload(db, client, arm)
         }
         SelectionBodyParent::Field(selection) => {
-            let (field, parent) = item_context(db, client, selection.parent.reference())?;
-            let lookup = parent.lookup(
-                db,
-                client,
-                selection.inner.name.item.0.unchecked_conversion(),
-            )?;
-            (field, lookup.nested(db, client, field, selection.inner)?).wrap_ok()
+            let name = selection.inner.name.item.0.unchecked_conversion();
+            item_context(db, client, selection.parent.reference())?
+                .lookup(db, client, name)?
+                .nested(db, client, selection)
         }
     }
 }
 
-/// `context` is what `item_context` or `selection_context` returned for
-/// `selection`.
 pub fn selection_hover<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    context: (SelectingDeclaration<'_>, SelectionParent),
-    selection: &Selection,
+    selection: &SelectionPath<'_>,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
-    let (declaration, parent) = context;
-    let lookup = parent
-        .lookup(db, client, selection.name.item.0.unchecked_conversion())
+    let name = selection.inner.name.item.0.unchecked_conversion();
+    let lookup = item_context(db, client, selection.parent.reference())
+        .ok()?
+        .lookup(db, client, name)
         .ok()?;
     let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
     let details = lookup.details(
         db,
         client,
-        declaration.type_parameters().as_slice(),
-        selection.type_arguments.as_ref(),
+        type_parameters_in_scope(selection.parent.reference()).as_slice(),
+        selection.inner.type_arguments.as_ref(),
     );
     (selectable, details).wrap_some()
 }
@@ -411,7 +388,7 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     let location = argument.parent.inner.item.location;
     let index = positioned_items(list.inner.0.as_slice())
         .position(|argument| argument.location == location)?;
-    let (_, parent) = item_context(db, client, selection.parent.reference()).ok()?;
+    let parent = item_context(db, client, selection.parent.reference()).ok()?;
     let name = selection.inner.name.item.0.unchecked_conversion();
     let field = parent.key(db, client, name).ok()?;
     let declaration = field_literal(db, client, field)?.item;
@@ -478,7 +455,7 @@ mod tests {
         else {
             panic!("the fixture selects a field");
         };
-        let (_, parent) = item_context(db, CLIENT, selection.parent.reference())?;
+        let parent = item_context(db, CLIENT, selection.parent.reference())?;
         let key = parent.key(
             db,
             CLIENT,

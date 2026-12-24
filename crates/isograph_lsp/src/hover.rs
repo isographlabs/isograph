@@ -6,21 +6,21 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
     FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
-    Selectable, SelectingDeclaration, SelectionDetails, SelectionParent, anonymous_field,
-    document_language, entity_named, field_header, field_target, field_type_parameters,
-    field_value_parameters, item_context, key_signature, key_signature_of_declaration,
-    loadable_literals, loadable_text, parameter_for_argument, selection_context, selection_hover,
-    target_detail_of_declaration, variable_for_path, variant_signature,
+    Selectable, SelectionDetails, anonymous_field, document_language, entity_named, field_header,
+    field_target, field_type_parameters, field_value_parameters, item_context, key_signature,
+    key_signature_of_declaration, loadable_literals, loadable_text, parameter_for_argument,
+    selection_hover, target_detail_of_declaration, variable_for_path, variant_signature,
     variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, LoadableDeclaration,
     LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath,
-    Selection, SelectionItem, SelectionNameWrapperParent, TypeAnnotationParent,
+    SelectionItem, SelectionNameWrapperParent, SelectionPath, TypeAnnotationParent,
     ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
     VariableNameWrapperParent, VariantNameWrapperParent, canonical_header, canonical_parameters,
     canonical_type, canonical_type_parameters, items_that_parsed, resolve_offset,
+    selected_field_path,
 };
 use prelude::Postfix;
 
@@ -67,17 +67,15 @@ fn hover_markdown<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                let context = item_context(db, client, selection.parent.reference()).ok()?;
-                selection_hover_markdown(db, client, context, selection.inner)
+                selection_hover_markdown(db, client, selection)
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
                     SelectionItem::SelectionSet(_) => None,
-                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
-                        let field = item.selected_field()?;
-                        let context = selection_context(db, client, set).ok()?;
-                        selection_hover_markdown(db, client, context, field)
+                    SelectionItem::Field(_) | SelectionItem::Loadable(_) => {
+                        let field = selected_field_path(selection)?;
+                        selection_hover_markdown(db, client, field.reference())
                     }
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
@@ -126,7 +124,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
                 VariantNameWrapperParent::Selection(selection) => {
-                    let (_, parent) = item_context(db, client, selection.parent.reference()).ok()?;
+                    let parent = item_context(db, client, selection.parent.reference()).ok()?;
                     let entity = parent.entity_name()?;
                     variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
@@ -414,10 +412,9 @@ fn push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDe
 fn selection_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    context: (SelectingDeclaration<'_>, SelectionParent),
-    selection: &Selection,
+    selection: &SelectionPath<'_>,
 ) -> Option<String> {
-    let (selectable, details) = selection_hover(db, client, context, selection)?;
+    let (selectable, details) = selection_hover(db, client, selection)?;
     field_hover_markdown(db, client, selectable, details).wrap_some()
 }
 

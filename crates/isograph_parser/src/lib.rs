@@ -74,6 +74,7 @@ pub use selections::{
     SelectionItemParent, SelectionNameWrapper, SelectionNameWrapperParent,
     SelectionNameWrapperPath, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
     SelectionSlotPath, VariantSelection, VariantSelectionPath, Wildcard, WildcardPath,
+    selected_field_path,
 };
 pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{

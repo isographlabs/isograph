@@ -1,7 +1,7 @@
 use std::ops::Deref;
 
 use prelude::Postfix;
-use resolve_position::{PathLink, PositionResolutionPath};
+use resolve_position::{PathLink, PositionResolutionPath, ResolvePosition};
 use resolve_position_macros::ResolvePosition;
 use span::{Span, WithSpan, WithSpanPostfix};
 
@@ -82,6 +82,32 @@ impl SelectionItem {
             Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.selected_field(),
             Self::Variant(_) | Self::SelectionSet(_) => None,
         }
+    }
+}
+
+/// The path of the `selected_field` of the item.
+pub fn selected_field_path<'a>(
+    selection: &'a AliasedSelectionPath<'a>,
+) -> Option<SelectionPath<'a>> {
+    let parent = SelectionItemParent::AliasedSelection(PathLink::Borrowed(selection));
+    field_path(selection.inner.item.item.reference(), parent)
+}
+
+fn field_path<'a>(
+    item: &'a SelectionItem,
+    parent: SelectionItemParent<'a>,
+) -> Option<SelectionPath<'a>> {
+    match item {
+        SelectionItem::Field(field) => field.path(parent).wrap_some(),
+        SelectionItem::Loadable(loadable) => {
+            let selection = loadable.selection.as_ref().ok()?.item.reference();
+            let path = LoadableDeclarationPath {
+                inner: loadable,
+                parent: LoadableDeclarationParent::Selection(parent),
+            };
+            field_path(selection, SelectionItemParent::Loadable(path.to()))
+        }
+        SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
     }
 }
 
