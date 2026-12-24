@@ -13,7 +13,7 @@ struct Year(Number)
 struct Term
 "A term covers one continuous stretch in office, even across elections."
 {
-  number: TermNumber
+  number: TermNumber @id
   president: President
   start: Year
   end: Year
@@ -83,7 +83,7 @@ enum Neighbor
 struct President
 "Cleveland served two separate terms. Both point to the same president."
 {
-  id: PresidentId
+  id: PresidentId @id
   name: Name
   portraitUrl: String
   portraitCredit: String
