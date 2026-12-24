@@ -11,7 +11,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Edge__node__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Term__record_plan__93c823c4f51d9bf6,
     },
   ],

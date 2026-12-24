@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../../application/components/Card';
 import { TimelineRow as Term__TimelineRow__resolver } from '../../../application/components/TimelineRow';
 import {
@@ -17,15 +17,13 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__number__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
       field: Term__president__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: President__record_plan__6e9a451cd0af6f7a,
     },
     {
@@ -33,8 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__yearsInOffice__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',

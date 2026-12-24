@@ -12,7 +12,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: selectVariant('TermEnd.Completed'),
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: $any__record_plan__bd6864dd82029162,
     },
     {
@@ -20,7 +19,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: selectVariant('TermEnd.DiedInOffice'),
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Death__record_plan__e4f47bc7f1bb1426,
     },
     {
@@ -28,7 +26,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: selectVariant('TermEnd.Resigned'),
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Resignation__record_plan__cf1301408e53a276,
     },
   ],

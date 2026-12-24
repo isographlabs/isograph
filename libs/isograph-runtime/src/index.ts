@@ -7,9 +7,11 @@ export {
   type NestedPlan,
   readFields,
   readMatch,
+  readRecord,
   returnData,
   type SelectionName,
   selectVariant,
+  wholeRecord,
 } from './executionPlan';
 export {
   getPromiseState,

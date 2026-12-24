@@ -11,7 +11,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: selectVariant('DeathReason.Assassination'),
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Assassination__record_plan__8a20ecf688a5da68,
     },
     {
@@ -19,7 +18,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: selectVariant('DeathReason.Medical'),
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Medical__record_plan__bebf0803978b26f0,
     },
   ],

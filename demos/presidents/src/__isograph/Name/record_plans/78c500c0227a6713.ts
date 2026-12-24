@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, readRecord } from '@isograph/runtime';
 import { asString as Name__asString__resolver } from '../../../data-layer/fields';
 import String__record_plan__062e08cc45ae75fc from '../../String/record_plans/062e08cc45ae75fc';
 
@@ -11,11 +11,11 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Name__asString__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: String__record_plan__062e08cc45ae75fc,
     },
   ],
   selectionSets: [
+    readRecord,
     readFields([
       {
         alias: 'asString' as SelectionName,

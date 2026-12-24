@@ -15,7 +15,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
       },
     ],
     data: null,
-    selectedWithoutSelectionSet: false,
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {
@@ -28,7 +27,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
       },
     ],
     data: null,
-    selectedWithoutSelectionSet: false,
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {
@@ -41,7 +39,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
       },
     ],
     data: null,
-    selectedWithoutSelectionSet: false,
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {
@@ -54,7 +51,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
       },
     ],
     data: null,
-    selectedWithoutSelectionSet: false,
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {

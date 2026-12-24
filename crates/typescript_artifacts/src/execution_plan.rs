@@ -4,8 +4,8 @@ use isograph_compiler::{
     ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan,
     ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, MatchProjection,
     NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
-    SelectableDeclarationDirectiveSet, StepFunction, ToStep, VariantStep, loadable_execution_plan,
-    nested_record_plan,
+    RecordPlanReader, SelectableDeclarationDirectiveSet, StepFunction, VariantStep,
+    loadable_execution_plan, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -168,13 +168,12 @@ fn variant_step_expression<TProfile: CompilationProfile>(
         }
         .boxed(),
     );
-    let nested = imports.record_plan(record_plan_file(db, variant.nested.reference()))?;
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         field,
         Vec::new(),
         Expression::Null,
-        to_properties(BooleanLiteral::False, nested)?.wrap_some(),
+        nested_plan_expression(db, variant.nested.reference(), imports)?.wrap_some(),
     )
 }
 
@@ -224,11 +223,11 @@ fn step_expression<TProfile: CompilationProfile>(
         None => Expression::Null,
         Some(data) => selection_set_expression(data, imports)?,
     };
-    let to = match step.target.reference() {
+    let nested = match step.target.reference() {
         ExecutionPlanStepTarget::Opaque => None,
-        ExecutionPlanStepTarget::To(to) => field_target_properties(db, to, imports)?.wrap_some(),
+        ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
     };
-    step_object(step.directive_set, field, args, data, to)
+    step_object(step.directive_set, field, args, data, nested)
 }
 
 fn step_object(
@@ -236,9 +235,9 @@ fn step_object(
     field: Expression,
     args: Vec<Expression>,
     data: Expression,
-    to: Option<[ObjectProperty; 2]>,
+    nested: Option<Expression>,
 ) -> Result<Expression, IdentifierError> {
-    let kind = match (to.as_ref(), directive_set) {
+    let kind = match (nested.as_ref(), directive_set) {
         (None, SelectableDeclarationDirectiveSet::None(_)) => "ConstructOpaqueField",
         (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
             "ConstructDisposableOpaqueField"
@@ -252,7 +251,10 @@ fn step_object(
         property("args", Expression::Array(args))?,
         property("data", data)?,
     ];
-    Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect()).wrap_ok()
+    let nested = nested
+        .map(|nested| property("nested", nested))
+        .transpose()?;
+    Expression::Object(common.into_iter().chain(nested).collect()).wrap_ok()
 }
 
 fn argument_value_expression(
@@ -388,35 +390,17 @@ fn read_fields_expression(
     .wrap_ok()
 }
 
-fn field_target_properties<TProfile: CompilationProfile>(
+fn nested_plan_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    to: &ToStep,
+    key: &RecordPlanKey,
     imports: &mut ModuleImports,
-) -> Result<[ObjectProperty; 2], IdentifierError> {
-    let selected_without_selection_set = if to.selected_without_selection_set {
-        BooleanLiteral::True
-    } else {
-        BooleanLiteral::False
-    };
-    let nested = match to.nested.as_ref() {
-        None => Expression::Null,
-        Some(key) => imports.record_plan(record_plan_file(db, key))?,
-    };
-    to_properties(selected_without_selection_set, nested)
-}
-
-fn to_properties(
-    selected_without_selection_set: BooleanLiteral,
-    nested: Expression,
-) -> Result<[ObjectProperty; 2], IdentifierError> {
-    [
-        property(
-            "selectedWithoutSelectionSet",
-            Expression::Boolean(selected_without_selection_set),
-        )?,
-        property("nested", nested)?,
-    ]
-    .wrap_ok()
+) -> Result<Expression, IdentifierError> {
+    match key.nested_selection_sets.as_slice() {
+        [RecordPlanReader::WholeRecord] => {
+            imports.runtime_function(RuntimeFunctionName::WholeRecord)
+        }
+        _ => imports.record_plan(record_plan_file(db, key)),
+    }
 }
 
 fn match_expression(
@@ -467,6 +451,9 @@ fn nested_expression<TProfile: CompilationProfile>(
                     .selection_sets
                     .iter()
                     .map(|reader| match reader {
+                        PlanReader::WholeRecord => {
+                            imports.runtime_function(RuntimeFunctionName::ReadRecord)
+                        }
                         PlanReader::Fields(set) => read_fields_expression(set, imports),
                         PlanReader::Match(projection) => match_expression(projection, imports),
                     })

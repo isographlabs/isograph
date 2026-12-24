@@ -10,7 +10,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: selectVariant('Option.Some'),
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Term__record_plan__0d654d664a994b95,
     },
   ],

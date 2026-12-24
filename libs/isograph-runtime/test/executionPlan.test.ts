@@ -7,9 +7,11 @@ import {
   loadable,
   readFields,
   readMatch,
+  readRecord,
   returnData,
   selectVariant,
   transpose,
+  wholeRecord,
   wrapPromise,
   type ExecutionPlan,
   type NestedPlan,
@@ -393,7 +395,6 @@ describe('executeLoadable', () => {
           field: selectVariant('Option.None'),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({ steps: [], selectionSets: [readFields([])] }),
         },
       ];
@@ -410,7 +411,6 @@ describe('executeLoadable', () => {
         field: selectVariant('Option.Some'),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: false,
         nested: () => ({
           steps: [
             {
@@ -472,7 +472,6 @@ describe('executeLoadable', () => {
         field: selectVariant('Option.None'),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: false,
         nested: empty,
       },
       {
@@ -480,7 +479,6 @@ describe('executeLoadable', () => {
         field: selectVariant('Option.Some'),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: false,
         nested: some,
       },
     ];
@@ -495,7 +493,6 @@ describe('executeLoadable', () => {
           ]),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: optionSteps(() => ({
               steps: [
@@ -541,7 +538,6 @@ describe('executeLoadable', () => {
           field: ({ self }: Input) => applyDirectly(self),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: optionSteps(() => ({
               steps: optionSteps(empty),
@@ -562,10 +558,10 @@ describe('executeLoadable', () => {
     });
 
     test('a record without an active arm violates the closed enum contract', () => {
-      expect(() => readOption([null, null])).toThrow(
+      expect(() => readOption({ values: [null, null], record: null })).toThrow(
         'The record did not match any declared variant.',
       );
-      expect(() => readMatch([])([])).toThrow(
+      expect(() => readMatch([])({ values: [], record: null })).toThrow(
         'The record did not match any declared variant.',
       );
     });
@@ -580,7 +576,6 @@ describe('executeLoadable', () => {
         field: direct('user', () => userRecord),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: false,
         nested: () => ({
           steps: [
             {
@@ -638,7 +633,6 @@ describe('executeLoadable', () => {
         field: direct('user', () => record),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: true,
         nested: () => ({
           steps: [
             {
@@ -655,6 +649,7 @@ describe('executeLoadable', () => {
             },
           ],
           selectionSets: [
+            readRecord,
             readFields([select('a', 0)]),
             readFields([select('b', 1)]),
           ],
@@ -691,7 +686,6 @@ describe('executeLoadable', () => {
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -699,7 +693,6 @@ describe('executeLoadable', () => {
                 field: direct('name', () => 'name record'),
                 args: [],
                 data: null,
-                selectedWithoutSelectionSet: false,
                 nested: () => ({
                   steps: [
                     {
@@ -742,7 +735,6 @@ describe('executeLoadable', () => {
           field: () => applyDirectly('user'),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -774,7 +766,6 @@ describe('executeLoadable', () => {
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -821,7 +812,6 @@ describe('executeLoadable', () => {
           field: direct('first', () => first),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: recordWithName,
         },
         {
@@ -829,7 +819,6 @@ describe('executeLoadable', () => {
           field: direct('second', () => second),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: recordWithName,
         },
         {
@@ -892,7 +881,6 @@ describe('executeLoadable', () => {
             field: direct('bestFriend', () => mia),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: bestFriendWithCardAndFoo,
           },
         ],
@@ -907,7 +895,6 @@ describe('executeLoadable', () => {
           field: direct('user', () => sam),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: userWithFooAndBestFriend,
         },
         // value 1
@@ -936,7 +923,6 @@ describe('executeLoadable', () => {
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({ steps: [], selectionSets: [readFields([])] }),
         },
         {
@@ -962,8 +948,7 @@ describe('executeLoadable', () => {
           field: promised('user', user.promise),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: true,
-          nested: null,
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -980,7 +965,6 @@ describe('executeLoadable', () => {
           field: promised('user', user.promise),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               // value 0
@@ -1030,7 +1014,6 @@ describe('executeLoadable', () => {
           field: promised('user', user.promise),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -1091,7 +1074,6 @@ describe('executeLoadable', () => {
           field: promised('user', user.promise),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -1099,7 +1081,6 @@ describe('executeLoadable', () => {
                 field: promised('bestFriend', bestFriend.promise),
                 args: [],
                 data: null,
-                selectedWithoutSelectionSet: false,
                 nested: () => ({
                   steps: [
                     {
@@ -1159,7 +1140,6 @@ describe('executeLoadable', () => {
           field: promised('first', first.promise),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -1177,7 +1157,6 @@ describe('executeLoadable', () => {
           field: promised('second', second.promise),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -1225,7 +1204,6 @@ describe('executeLoadable', () => {
           field: nullable('user', user.promise),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -1264,7 +1242,6 @@ describe('executeLoadable', () => {
         field: list('friends', records),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: false,
         nested: () => ({
           steps: [
             {
@@ -1290,8 +1267,7 @@ describe('executeLoadable', () => {
           field: list('friends', [r1, r2]),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: true,
-          nested: null,
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -1354,7 +1330,6 @@ describe('executeLoadable', () => {
           field: listOfPromised('friends', [first.promise, second.promise]),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -1421,7 +1396,6 @@ describe('executeLoadable', () => {
             field: directOrNull('friend', ({ self }) => friend(self as R)),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: recordWithCard,
           },
           // value 2
@@ -1441,7 +1415,6 @@ describe('executeLoadable', () => {
           field: direct('me', () => me),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: recordWithCard,
         },
         // value 1
@@ -1508,7 +1481,6 @@ describe('executeLoadable', () => {
               list('children', (self as Folder).children)(),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: folderWithTree,
           },
           {
@@ -1526,7 +1498,6 @@ describe('executeLoadable', () => {
           field: direct('root', () => root),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: folderWithTree,
         },
         {
@@ -1591,7 +1562,6 @@ describe('executeLoadable', () => {
               nullable('friend', (self as Later).friend)(),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: recordWithCard,
           },
           {
@@ -1609,7 +1579,6 @@ describe('executeLoadable', () => {
           field: direct('me', () => laterAlice),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: recordWithCard,
         },
         {
@@ -1673,7 +1642,6 @@ describe('executeLoadable', () => {
             ),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: recordWithB,
           },
           {
@@ -1701,7 +1669,6 @@ describe('executeLoadable', () => {
             ),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: recordWithA,
           },
           {
@@ -1719,7 +1686,6 @@ describe('executeLoadable', () => {
           field: direct('me', () => alice),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: recordWithA,
         },
         {
@@ -1773,7 +1739,6 @@ describe('executeLoadable', () => {
             ),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: recordWithCard,
           },
           {
@@ -1794,7 +1759,6 @@ describe('executeLoadable', () => {
           field: direct('me', () => alice),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: recordWithCard,
         },
       ];
@@ -1887,7 +1851,6 @@ describe('executeLoadable', () => {
           ],
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -1972,7 +1935,6 @@ describe('executeLoadable', () => {
             }),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: false,
             nested: () => ({
               steps: [
                 {
@@ -2112,7 +2074,6 @@ describe('executeLoadable', () => {
           ),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -2142,10 +2103,10 @@ describe('executeLoadable', () => {
     });
 
     test.each([
-      ['without braces', null],
+      ['without braces', wholeRecord],
       [
         'with and without braces',
-        () => ({ steps: [], selectionSets: [readFields([])] }),
+        () => ({ steps: [], selectionSets: [readRecord, readFields([])] }),
       ],
     ])(
       'a field selected %s calls mergedSelectionSet once, and its cleanup runs once',
@@ -2165,7 +2126,6 @@ describe('executeLoadable', () => {
             }),
             args: [],
             data: null,
-            selectedWithoutSelectionSet: true,
             nested,
           },
         ];
@@ -2183,7 +2143,6 @@ describe('executeLoadable', () => {
           field: list('friends', [{ id: '1' }, { id: '2' }]),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: () => ({
             steps: [
               {
@@ -2208,7 +2167,6 @@ describe('executeLoadable', () => {
         field: promised('user', user),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: false,
         nested: () => ({
           steps: [
             {
@@ -2297,8 +2255,7 @@ describe('executeLoadable', () => {
           ),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: true,
-          nested: null,
+          nested: wholeRecord,
         },
       ],
       selectionSets: [readFields([select('uppercase', 0)])],
@@ -2310,11 +2267,10 @@ describe('executeLoadable', () => {
           field: direct('asString', ({ self }) => self),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: stringWithUppercase,
         },
       ],
-      selectionSets: [readFields([select('asString', 0)])],
+      selectionSets: [readRecord, readFields([select('asString', 0)])],
     });
     const presidentWithName = (): NestedPlan => ({
       steps: [
@@ -2323,8 +2279,7 @@ describe('executeLoadable', () => {
           field: nameField,
           args: [],
           data: null,
-          selectedWithoutSelectionSet: true,
-          nested: null,
+          nested: wholeRecord,
         },
       ],
       selectionSets: [readFields([select('name', 0)])],
@@ -2339,15 +2294,13 @@ describe('executeLoadable', () => {
           ),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: true,
-          nested: null,
+          nested: wholeRecord,
         },
         {
           kind: 'ConstructField',
           field: nameField,
           args: [],
           data: null,
-          selectedWithoutSelectionSet: true,
           nested: nameWithAsString,
         },
         {
@@ -2358,8 +2311,7 @@ describe('executeLoadable', () => {
           ),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: true,
-          nested: null,
+          nested: wholeRecord,
         },
         {
           kind: 'ConstructDisposableField',
@@ -2369,7 +2321,6 @@ describe('executeLoadable', () => {
           ),
           args: [],
           data: [select('number', 3)],
-          selectedWithoutSelectionSet: false,
           nested: presidentWithName,
         },
         {
@@ -2383,7 +2334,6 @@ describe('executeLoadable', () => {
           ),
           args: [],
           data: null,
-          selectedWithoutSelectionSet: false,
           nested: presidentWithName,
         },
       ],
@@ -2405,7 +2355,6 @@ describe('executeLoadable', () => {
         ),
         args: [],
         data: null,
-        selectedWithoutSelectionSet: false,
         nested: presidentOfHeaderAndHomePage,
       },
       {

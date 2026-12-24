@@ -20,7 +20,6 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Connection__record_plan__ce71b9801ec7b29d,
     },
   ],

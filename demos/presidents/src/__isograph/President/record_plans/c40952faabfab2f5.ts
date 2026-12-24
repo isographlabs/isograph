@@ -1,5 +1,10 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { loadable, readFields, returnData } from '@isograph/runtime';
+import {
+  loadable,
+  readFields,
+  returnData,
+  wholeRecord,
+} from '@isograph/runtime';
 import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import { RevealFunFact as President__RevealFunFact__resolver } from '../../../application/components/RevealFunFact';
@@ -15,7 +20,7 @@ import {
   portraitUrl as President__portraitUrl__resolver,
   zoom as President__zoom__resolver,
 } from '../../../data-layer/fields';
-import Name__record_plan__11a01b0949fd2786 from '../../Name/record_plans/11a01b0949fd2786';
+import Name__record_plan__78c500c0227a6713 from '../../Name/record_plans/78c500c0227a6713';
 import President__record_plan__ea0584c2dd65aed3 from './ea0584c2dd65aed3';
 
 let recordPlan: NestedPlan | null = null;
@@ -43,16 +48,14 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__name__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: Name__record_plan__11a01b0949fd2786,
+      nested: Name__record_plan__78c500c0227a6713,
     },
     {
       kind: 'ConstructField',
       field: President__portraitCredit__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -87,8 +90,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__portraitUrl__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',

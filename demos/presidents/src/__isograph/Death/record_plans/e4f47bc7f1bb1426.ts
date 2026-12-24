@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, wholeRecord } from '@isograph/runtime';
 import {
   date as Death__date__resolver,
   reason as Death__reason__resolver,
@@ -15,15 +15,13 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Death__date__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
       field: Death__reason__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: DeathReason__record_plan__8f914dadc91f6b37,
     },
     {
@@ -31,8 +29,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Death__successorName__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

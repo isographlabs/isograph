@@ -85,8 +85,10 @@ pub(crate) enum RuntimeFunctionName {
     Loadable,
     ReadFields,
     ReadMatch,
+    ReadRecord,
     ReturnData,
     SelectVariant,
+    WholeRecord,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]

@@ -15,7 +15,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Connection__edges__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: Edge__record_plan__b445c90308ef6372,
     },
     {
@@ -23,7 +22,6 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Connection__pageInfo__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: false,
       nested: PageInfo__record_plan__cdc3b6a49de48f59,
     },
   ],

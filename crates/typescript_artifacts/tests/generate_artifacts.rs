@@ -237,7 +237,7 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
         artifacts.as_slice(),
         in_loadable("fn() => user", "execution_plan.ts").as_str(),
     );
-    assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
+    assert!(plan.contains("nested: wholeRecord"), "{plan}");
 
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let page = text_at(
@@ -410,9 +410,8 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
         artifacts.as_slice(),
         in_loadable("fn() => Page", "execution_plan.ts").as_str(),
     );
-    assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
-    assert!(plan.contains("nested: null"), "{plan}");
-    assert!(!plan.contains("selectionSets"), "{plan}");
+    assert!(plan.contains("nested: wholeRecord"), "{plan}");
+    assert_eq!(record_plan_paths(artifacts.as_slice()), Vec::<&str>::new());
 
     let artifacts = generated(&[(
         HOME_PAGE,
@@ -426,25 +425,29 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
             iso(`fn() => Nested`);
         ",
     )]);
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Page", "execution_plan.ts").as_str(),
-    );
-    for expected in [
-        "selectedWithoutSelectionSet: true",
-        "nested: User__record_plan__",
+    for (loadable, selection_sets) in [
+        ("fn() => Page", "selectionSets:[readRecord,readFields("),
+        ("fn() => Nested", "selectionSets:[readFields("),
     ] {
-        assert!(plan.contains(expected), "{expected}\n{plan}");
+        let plan = text_at(
+            artifacts.as_slice(),
+            in_loadable(loadable, "execution_plan.ts").as_str(),
+        );
+        let hash = plan
+            .split("User/record_plans/")
+            .nth(1)
+            .and_then(|rest| rest.split('\'').next())
+            .expect("the plan imports the record plan of `user`");
+        assert!(
+            plan.contains(format!("nested: User__record_plan__{hash}").as_str()),
+            "{plan}"
+        );
+        let record_plan = without_whitespace(text_at(
+            artifacts.as_slice(),
+            format!("User/record_plans/{hash}.ts").as_str(),
+        ));
+        assert!(record_plan.contains(selection_sets), "{record_plan}");
     }
-
-    let nested = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Nested", "execution_plan.ts").as_str(),
-    );
-    assert!(
-        nested.contains("selectedWithoutSelectionSet: false"),
-        "{nested}"
-    );
 }
 
 fn record_plan_paths(artifacts: &[(ArtifactPath, String)]) -> Vec<&str> {
@@ -965,8 +968,7 @@ fn a_loadable_with_a_selection_set_returns_the_object_of_the_set() {
         in_loadable(literal, "execution_plan.ts").as_str(),
     );
     assert!(
-        without_whitespace(plan)
-            .contains("selectedWithoutSelectionSet:false,nested:User__record_plan__"),
+        without_whitespace(plan).contains("nested:User__record_plan__"),
         "{plan}"
     );
 }

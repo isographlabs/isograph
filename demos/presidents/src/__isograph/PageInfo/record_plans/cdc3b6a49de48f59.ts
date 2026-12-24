@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, wholeRecord } from '@isograph/runtime';
 import {
   endCursor as PageInfo__endCursor__resolver,
   hasNextPage as PageInfo__hasNextPage__resolver,
@@ -13,16 +13,14 @@ export default (): NestedPlan => (recordPlan ??= {
       field: PageInfo__endCursor__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
       field: PageInfo__hasNextPage__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, wholeRecord } from '@isograph/runtime';
 import { medicalReason as Medical__reason__resolver } from '../../../data-layer/fields';
 
 let recordPlan: NestedPlan | null = null;
@@ -10,8 +10,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Medical__reason__resolver,
       args: [],
       data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

@@ -15,7 +15,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
       },
     ],
     data: null,
-    selectedWithoutSelectionSet: false,
     nested: Term__record_plan__b9861bf7c4bdb32b,
   },
   {

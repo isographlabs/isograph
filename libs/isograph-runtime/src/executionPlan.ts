@@ -16,21 +16,18 @@ type ExecutionPlanStep =
  * Calls the function of a field declared with `to` and without `@disposable`.
  * The function returns a `ConstructedField`.
  *
- * When `nested` is not null, it returns the plan of the records that the field
- * points to. The step calls `mergedSelectionSet` once, with a `constructRecord`
- * that runs that plan's `steps` on one record. The step then calls
- * `readerSelectionSet` once for each distinct reader and appends each result in
- * order. When `selectedWithoutSelectionSet` is true, the first reader is the
- * one without a selection set, which receives the record itself. The other
- * readers are the entries of that plan's `selectionSets`.
+ * `nested` returns the plan of the records that the field points to. The step
+ * calls `mergedSelectionSet` once, with a `constructRecord` that runs that
+ * plan's `steps` on one record. The step then calls `readerSelectionSet` once
+ * for each entry of that plan's `selectionSets` and appends each result in
+ * order.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly selectedWithoutSelectionSet: boolean;
-  readonly nested: (() => NestedPlan) | null;
+  readonly nested: () => NestedPlan;
 };
 
 /**
@@ -42,8 +39,7 @@ type ConstructDisposableFieldStep = {
   readonly field: DisposableFieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly selectedWithoutSelectionSet: boolean;
-  readonly nested: (() => NestedPlan) | null;
+  readonly nested: () => NestedPlan;
 };
 
 /**
@@ -70,8 +66,9 @@ type ConstructDisposableOpaqueFieldStep = {
 
 /**
  * `steps` runs on each record that a field declared with `to` points to.
- * `selectionSets` has one entry for each distinct selection set that readers
- * wrote under the field, and each entry reads the values of `steps`.
+ * `selectionSets` has one entry for each distinct reader of the field. The
+ * entry of a reader with a selection set reads the values of `steps`. The entry
+ * of a reader without one is `readRecord`, which comes first.
  *
  * A step holds a function that returns the `NestedPlan`, so that a step of a
  * `NestedPlan` can hold that same `NestedPlan`.
@@ -89,7 +86,16 @@ type Args = ReadonlyArray<ArgumentValue>;
 
 type SelectionSet = ReadonlyArray<Selection>;
 
-type Reader = (values: ReadonlyArray<unknown>) => object;
+type Reader = (constructedRecord: ConstructedRecord) => unknown;
+
+/**
+ * What the steps of a plan constructed on `record`. The object is never null,
+ * although `record` can be.
+ */
+type ConstructedRecord = {
+  readonly values: ReadonlyArray<unknown>;
+  readonly record: unknown;
+};
 
 /**
  * The property `alias` of a selection set's object holds the value at
@@ -213,7 +219,7 @@ type MatchArm = {
 };
 
 export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
-  return (values) => {
+  return ({ values }) => {
     for (const { kind, valueIndex, payload } of arms) {
       const selected = values[valueIndex];
       if (selected != null) {
@@ -255,20 +261,19 @@ export function executeLoadable(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const [values, dispose] = runPlan(plan, variables, record);
+  const [{ values }, dispose] = runPlan(plan, variables, record);
   return [values[values.length - 1], dispose];
 }
 
 /**
- * Runs each step of `plan` on `record`. Returns the plan's values in a pair
- * with a cleanup that disposes, in reverse order, everything the steps
- * constructed.
+ * Runs each step of `plan` on `record`. The cleanup in the returned pair
+ * disposes, in reverse order, everything the steps constructed.
  */
 function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
-): ItemCleanupPair<ReadonlyArray<unknown>> {
+): ItemCleanupPair<ConstructedRecord> {
   const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
@@ -312,7 +317,7 @@ function runPlan(
     }
   }
   return [
-    values,
+    { values, record },
     function dispose() {
       disposeInReverse(cleanups);
     },
@@ -320,25 +325,9 @@ function runPlan(
 }
 
 /**
- * What `constructRecord` returns when a reader without a selection set receives
- * the record. The object is never null, although `record` can be.
- */
-type KeptRecord = { readonly record: unknown };
-
-const readRecord = ({ record }: KeptRecord): unknown => record;
-
-type KeptRecordAndValues = KeptRecord & {
-  readonly values: ReadonlyArray<unknown>;
-};
-
-/**
- * Appends the value of each distinct reader of the field to `mutableValues`,
- * first the reader without a selection set and then one for each selection set.
+ * Appends the value of each distinct reader of the field to `mutableValues`.
  * `mergedSelectionSet` constructs the selected fields on each record that the
  * field points to. Returns the cleanup of what it constructed.
- *
- * That cleanup can keep everything that `constructRecord` returned in memory,
- * so `constructRecord` returns the record only when a reader receives it.
  */
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
@@ -346,51 +335,26 @@ function pushSelectionSetResults(
   step: ConstructFieldStep | ConstructDisposableFieldStep,
   variables: Variables,
 ): CleanupFn {
-  if (step.nested == null) {
-    const [constructed, dispose] = constructedField.mergedSelectionSet(
-      (record): ItemCleanupPair<KeptRecord> => [{ record }, noCleanup],
-    );
-    mutableValues.push(
-      constructedField.readerSelectionSet(constructed, readRecord),
-    );
-    return dispose;
-  }
-
   const { steps, selectionSets } = step.nested();
-  if (!step.selectedWithoutSelectionSet) {
-    const [constructed, dispose] = constructedField.mergedSelectionSet(
-      (record) => runPlan(steps, variables, record),
-    );
-    for (const read of selectionSets) {
-      mutableValues.push(
-        constructedField.readerSelectionSet(constructed, read),
-      );
-    }
-    return dispose;
-  }
-
-  const [constructed, dispose] = constructedField.mergedSelectionSet(
-    (record): ItemCleanupPair<KeptRecordAndValues> => {
-      const [values, disposeValues] = runPlan(steps, variables, record);
-      return [{ record, values }, disposeValues];
-    },
-  );
-  mutableValues.push(
-    constructedField.readerSelectionSet(constructed, readRecord),
+  const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
+    runPlan(steps, variables, record),
   );
   for (const read of selectionSets) {
-    mutableValues.push(
-      constructedField.readerSelectionSet(
-        constructed,
-        ({ values }: KeptRecordAndValues) => read(values),
-      ),
-    );
+    mutableValues.push(constructedField.readerSelectionSet(constructed, read));
   }
   return dispose;
 }
 
+/** The reader of a selection without a selection set. */
+export const readRecord: Reader = ({ record }) => record;
+
+const wholeRecordPlan: NestedPlan = { steps: [], selectionSets: [readRecord] };
+
+/** The plan of a record that is read only without a selection set. */
+export const wholeRecord = (): NestedPlan => wholeRecordPlan;
+
 export function readFields(selectionSet: SelectionSet): Reader {
-  return (values) => selectionData(selectionSet, values);
+  return ({ values }) => selectionData(selectionSet, values);
 }
 
 function selectionData(

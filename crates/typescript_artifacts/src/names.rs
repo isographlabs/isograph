@@ -171,8 +171,8 @@ fn hash_of_text(text: &str) -> u64 {
         .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
 }
 
-/// The name of the entity of `key`, then each selection set of `key` on its own
-/// line. Two keys that are not equal have different texts.
+/// The name of the entity of `key`, then each reader of `key` on its own line.
+/// Two keys that are not equal have different texts.
 fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &RecordPlanKey,
@@ -183,6 +183,7 @@ fn text_for_hash<TProfile: CompilationProfile>(
         .for_each(|nested_selection_set| {
             text.push('\n');
             match nested_selection_set {
+                RecordPlanReader::WholeRecord => text.push_str("whole record"),
                 RecordPlanReader::Fields(fields) => {
                     push_selection_set_text(&mut text, fields.lookup(db));
                 }
