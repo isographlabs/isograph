@@ -1012,20 +1012,14 @@ mod tests {
     use crate::schema::loadable_text;
     use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key};
     use crate::validation::SelectableKey;
-    use crate::{
-        ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-        IsographDb, SelectableDeclarationDirectiveSet,
-    };
+    use crate::{ClientId, IsographDb, SelectableDeclarationDirectiveSet};
 
     const CLIENT: ClientId = ClientId(1);
 
-    const NO_DIRECTIVE: SelectableDeclarationDirectiveSet =
-        SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {});
+    const NO_DIRECTIVE: SelectableDeclarationDirectiveSet = SelectableDeclarationDirectiveSet::None;
 
     const DISPOSABLE: SelectableDeclarationDirectiveSet =
-        SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet {
-            disposable: DisposableDirectiveParameters {},
-        });
+        SelectableDeclarationDirectiveSet::Disposable;
 
     const PAGE: &str = "fn() => Page";
 

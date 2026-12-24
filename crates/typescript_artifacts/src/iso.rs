@@ -191,8 +191,8 @@ fn field_overload(
     match target {
         None if type_params.is_empty() => {
             let identity = match directive_set {
-                SelectableDeclarationDirectiveSet::None(_) => RuntimeTypeName::IdentityWithInput,
-                SelectableDeclarationDirectiveSet::Disposable(_) => {
+                SelectableDeclarationDirectiveSet::None => RuntimeTypeName::IdentityWithInput,
+                SelectableDeclarationDirectiveSet::Disposable => {
                     RuntimeTypeName::DisposableIdentityWithInput
                 }
             };
@@ -240,8 +240,8 @@ fn resolver_identity(
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     let result = match directive_set {
-        SelectableDeclarationDirectiveSet::None(_) => value,
-        SelectableDeclarationDirectiveSet::Disposable(_) => imports.item_cleanup_pair(value)?,
+        SelectableDeclarationDirectiveSet::None => value,
+        SelectableDeclarationDirectiveSet::Disposable => imports.item_cleanup_pair(value)?,
     };
     let constraint = TypeScriptType::Function(
         FunctionType {

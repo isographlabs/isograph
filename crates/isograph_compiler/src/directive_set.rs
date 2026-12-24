@@ -29,20 +29,9 @@ pub(crate) fn id_directive() -> DirectiveDefinition {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SelectableDeclarationDirectiveSet {
-    Disposable(DisposableDirectiveSet),
-    None(EmptyDirectiveSet),
+    Disposable,
+    None,
 }
-
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct DisposableDirectiveSet {
-    pub disposable: DisposableDirectiveParameters,
-}
-
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct DisposableDirectiveParameters {}
-
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct EmptyDirectiveSet {}
 
 /// The directives of `id: UserId @id`.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,13 +53,13 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let Some(list) = literal.item.directive_set.as_ref() else {
-        return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
+        return SelectableDeclarationDirectiveSet::None.wrap_ok();
     };
     let disposable = find_directive(list.item.reference(), disposable_directive().name)
         .map_err(|error| Diagnostic::new(error.to_string(), None))?;
     match disposable {
-        Some(_) => SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default()),
-        None => SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        Some(_) => SelectableDeclarationDirectiveSet::Disposable,
+        None => SelectableDeclarationDirectiveSet::None,
     }
     .wrap_ok()
 }
@@ -116,8 +105,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DisposableDirectiveSet, EmptyDirectiveSet, RecordKeyDirectiveSet,
-        SelectableDeclarationDirectiveSet, field_directive_set, record_key_directive_set,
+        RecordKeyDirectiveSet, SelectableDeclarationDirectiveSet, field_directive_set,
+        record_key_directive_set,
     };
     use crate::test_profile::TestProfile;
     use crate::{ClientId, IsographDb};
@@ -163,12 +152,11 @@ mod tests {
         };
         assert_eq!(
             set_of("disposable"),
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
-                .wrap_ok()
+            SelectableDeclarationDirectiveSet::Disposable.wrap_ok()
         );
         assert_eq!(
             set_of("plain"),
-            SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok()
+            SelectableDeclarationDirectiveSet::None.wrap_ok()
         );
         assert_eq!(
             set_of("missing"),
@@ -191,9 +179,8 @@ mod tests {
             )
             .clone()
         };
-        let disposable =
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default());
-        let none = SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {});
+        let disposable = SelectableDeclarationDirectiveSet::Disposable;
+        let none = SelectableDeclarationDirectiveSet::None;
         for (directives, expected) in [
             ("@disposable(1)", disposable),
             ("@disposable(: 2)", disposable),
