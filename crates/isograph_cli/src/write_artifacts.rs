@@ -289,6 +289,23 @@ mod tests {
         assert_eq!(read_artifact_folder(folder.reference()), written);
     }
 
+    #[test]
+    fn a_write_after_forgetting_reads_the_folder() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let written = files([("iso.ts", "iso")]);
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(folder.clone(), written.clone())
+            .expect("the test folder is writable");
+        write(folder.0.reference(), "iso.ts", "changed");
+        writer.forget();
+        writer
+            .write(folder.clone(), written.clone())
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder.reference()), written);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_read_only_file_does_not_block_a_write() {

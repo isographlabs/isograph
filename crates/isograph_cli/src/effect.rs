@@ -39,6 +39,8 @@ pub enum IsographEffect {
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
     WriteArtifacts(WriteArtifactsEffect),
+    /// The next write reads the artifact folder.
+    ForgetArtifacts,
     /// Reads the config and the source files for a compile request.
     ReadProject(crate::event::AfterCompute),
 }
