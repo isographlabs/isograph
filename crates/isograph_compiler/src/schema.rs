@@ -534,29 +534,6 @@ pub fn named_type_head<TProfile: CompilationProfile>(
         .ok_or(NameProblem::InvalidDeclaration(name))
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "Field `{key}` is defined more than once{}.",
-    common_record_text(record.as_ref())
-)]
-pub struct DuplicateSelectableError {
-    pub key: SelectableKey,
-    pub record: Option<iso_types::CommonRecord>,
-}
-
-fn common_record_text(record: Option<&iso_types::CommonRecord>) -> impl std::fmt::Display + '_ {
-    std::fmt::from_fn(move |f| match record {
-        None => ().wrap_ok(),
-        Some(iso_types::CommonRecord::Exact(record)) => write!(
-            f,
-            ", and a record of type `{record}` matches this declaration and the earlier one"
-        ),
-        Some(iso_types::CommonRecord::Large) => {
-            f.write_str(", and the same record can match this declaration and the earlier one")
-        }
-    })
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompletionCandidate<Name = SelectableName> {
     pub name: Name,
@@ -925,7 +902,7 @@ mod tests {
         .expect("the fixture includes types.iso");
         assert_eq!(errors.len(), 1);
         assert_eq!(
-            errors[0].message.to_string(),
+            errors[0].message,
             "An opaque entity needs a host type. Declare it in an embedded iso call."
         );
         assert_eq!(&text[errors[0].location.0.as_usize_range()], "entity");

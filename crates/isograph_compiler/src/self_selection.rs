@@ -12,7 +12,6 @@ use crate::field_declaration::field_literal;
 use crate::resolve_selection::{field_of_key, selected_field};
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, SelectableKey,
-    ValidationError,
 };
 
 /// `route` holds the fields after a field on the way back to that field, which
@@ -34,7 +33,7 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     field: SelectableKey,
     record: &IsoType,
     selection_set: &SelectionSet,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let routes = self_selection_routes(db, client, field);
     if routes.is_empty() {
@@ -43,10 +42,10 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     for_each_field_on_record(db, client, record, selection_set, &mut |selected| {
         if let Some(route) = routes.get(selected.item.reference()) {
             report(Diagnostic::new(
-                ValidationError::Message(format!(
+                format!(
                     "`{field}` selects itself on the same record: `{field}`{}.",
                     route_text(route)
-                )),
+                ),
                 LiteralSpan(selected.location),
             ));
         }

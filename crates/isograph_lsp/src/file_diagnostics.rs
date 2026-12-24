@@ -337,7 +337,7 @@ mod validation_tests {
             .into_iter()
             .map(|error| {
                 (
-                    error.message.to_string(),
+                    error.message,
                     contents[error.location.0.as_usize_range()].to_owned(),
                 )
             })
@@ -350,7 +350,7 @@ mod validation_tests {
             .clone()
             .expect("the test inserted the file")
             .into_iter()
-            .map(|error| (error.message.to_string(), error.location.0.start as usize))
+            .map(|error| (error.message, error.location.0.start as usize))
             .collect()
     }
 

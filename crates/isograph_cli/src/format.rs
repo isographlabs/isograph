@@ -149,7 +149,7 @@ pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
         if kind == IsoSourceKind::Standalone
             && let Some(error) = standalone_declaration_error(text)
         {
-            diagnostic(error.location, error.item.reference());
+            diagnostic(error.location.0, error.message.reference());
             return None;
         }
         let parsed = parse(text);

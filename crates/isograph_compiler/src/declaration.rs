@@ -17,8 +17,8 @@ use crate::directive_set::{directive_named, id_directive};
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, ValidationError,
-    entity_named, named_type_head,
+    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, entity_named,
+    named_type_head,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,7 +240,7 @@ fn type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-    mut report: impl FnMut(LiteralDiagnostic<ValidationError>),
+    mut report: impl FnMut(LiteralDiagnostic<String>),
 ) -> IndexSet<TypeParameterName> {
     let mut parameters = IndexSet::new();
     declaration
@@ -259,21 +259,19 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
     client: ClientId,
     parameters: &mut IndexSet<TypeParameterName>,
     parameter: &WithSpan<TypeParameterNameWrapper>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let key = parameter.item.0;
     if !parameters.insert(key) {
         report(Diagnostic::new(
-            ValidationError::Message(format!(
-                "The type parameter `{key}` is declared more than once."
-            )),
+            format!("The type parameter `{key}` is declared more than once."),
             LiteralSpan(parameter.location),
         ));
     } else if entity_named(db, client, key.unchecked_conversion()).is_ok() {
         report(Diagnostic::new(
-            ValidationError::Message(format!(
+            format!(
                 "The type parameter `{key}` has the name of a type, so the name would refer to two types."
-            )),
+            ),
             LiteralSpan(parameter.location),
         ));
     }
@@ -299,30 +297,26 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-) -> Vec<LiteralDiagnostic<ValidationError>> {
+) -> Vec<LiteralDiagnostic<String>> {
     let mut errors = Vec::new();
     let name = declaration.name;
     if let Some(message) = entity_name_error(name.item.0) {
-        errors.push(Diagnostic::new(
-            ValidationError::Message(message),
-            LiteralSpan(name.location),
-        ));
+        errors.push(Diagnostic::new(message, LiteralSpan(name.location)));
     }
     let parameters = type_parameters(db, client, declaration, |error| errors.push(error));
     let Some(Ok(body)) = declaration.body.as_ref() else {
         return errors;
     };
-    let mut check_type =
-        |annotation: &WithSpan<TypeAnnotation>,
-         errors: &mut Vec<LiteralDiagnostic<ValidationError>>| {
-            let _ = resolve_type_with(
-                db,
-                client,
-                parameters.as_slice(),
-                annotation,
-                &mut |error| errors.push(error),
-            );
-        };
+    let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
+                          errors: &mut Vec<LiteralDiagnostic<String>>| {
+        let _ = resolve_type_with(
+            db,
+            client,
+            parameters.as_slice(),
+            annotation,
+            &mut |error| errors.push(error),
+        );
+    };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
             check_wrapper(wrapped, body.location, &mut check_type, &mut errors);
@@ -333,9 +327,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                 let key = member.item.key;
                 if let Err(DuplicateKey(name)) = insert_into_set_if_unique(&mut keys, key.item.0) {
                     errors.push(Diagnostic::new(
-                        ValidationError::Message(format!(
-                            "This record declares the key `{name}` more than once."
-                        )),
+                        format!("This record declares the key `{name}` more than once."),
                         LiteralSpan(key.location),
                     ));
                 }
@@ -356,7 +348,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             });
             errors.extend(ids.skip(1).map(|directive| {
                 Diagnostic::new(
-                    ValidationError::Message("A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.".to_owned()),
+                    "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.".to_owned(),
                     LiteralSpan(directive.location),
                 )
             }));
@@ -366,18 +358,13 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             items_that_parsed(variants.0.reference()).for_each(|variant| {
                 let name = variant.item.name;
                 if let Some(message) = variant_name_error(name.item.0) {
-                    errors.push(Diagnostic::new(
-                        ValidationError::Message(message),
-                        LiteralSpan(name.location),
-                    ));
+                    errors.push(Diagnostic::new(message, LiteralSpan(name.location)));
                 }
                 if let Err(DuplicateKey(duplicate)) =
                     insert_into_set_if_unique(&mut names, name.item.0)
                 {
                     errors.push(Diagnostic::new(
-                        ValidationError::Message(format!(
-                            "This enum declares the variant `{duplicate}` more than once."
-                        )),
+                        format!("This enum declares the variant `{duplicate}` more than once."),
                         LiteralSpan(name.location),
                     ));
                 }
@@ -398,8 +385,8 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
 fn check_wrapper(
     wrapped: &WrappedType,
     location: Span,
-    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<LiteralDiagnostic<ValidationError>>),
-    errors: &mut Vec<LiteralDiagnostic<ValidationError>>,
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<LiteralDiagnostic<String>>),
+    errors: &mut Vec<LiteralDiagnostic<String>>,
 ) {
     let slots = wrapped.0.as_slice();
     if let Ok(items) = every_item(slots)
@@ -407,9 +394,7 @@ fn check_wrapper(
     {
         let location = items.get(1).map_or(location, |second| second.location);
         errors.push(Diagnostic::new(
-            ValidationError::Message(
-                "A payload in parentheses holds exactly one type, as in `(String)`.".to_owned(),
-            ),
+            "A payload in parentheses holds exactly one type, as in `(String)`.".to_owned(),
             LiteralSpan(location),
         ));
     }
@@ -432,7 +417,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) -> Result<IsoType, TypeResolutionError> {
     let name = annotation.item.name.item.0;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
@@ -441,9 +426,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
                 .as_ref()
                 .map_err(|_| TypeResolutionError::Unparsed)?;
             report(Diagnostic::new(
-                ValidationError::Message(format!(
-                    "The type parameter `{parameter}` takes no type arguments."
-                )),
+                format!("The type parameter `{parameter}` takes no type arguments."),
                 LiteralSpan(annotation.location),
             ));
             let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
@@ -461,14 +444,14 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) -> Result<EntityType, TypeResolutionError> {
     let head = named_type_head(db, client, annotation.item.name.item.0).dereference();
     if let Err(problem) = head
         && let Some(message) = problem.message()
     {
         report(Diagnostic::new(
-            ValidationError::Message(message),
+            message,
             LiteralSpan(annotation.item.name.location),
         ));
     }
@@ -483,7 +466,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
         .apply(arguments?)
         .map_err(|error| {
             report(Diagnostic::new(
-                ValidationError::Message(error.to_string()),
+                error.to_string(),
                 LiteralSpan(annotation.location),
             ));
             TypeResolutionError::Invalid

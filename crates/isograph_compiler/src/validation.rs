@@ -14,8 +14,7 @@ use opaque_selection::selection_set_removal;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, EntityName, IsographDirectiveName, RelatedInformation, RelativePathToSourceFile,
-    VariableName, VariantName,
+    Diagnostic, RelatedInformation, RelativePathToSourceFile, VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -42,8 +41,8 @@ use crate::resolve_selection::{
     wildcard_payload,
 };
 use crate::schema::{
-    DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_item,
-    source_entity_definitions, source_selectable_definitions,
+    EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_item, source_entity_definitions,
+    source_selectable_definitions,
 };
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
@@ -52,27 +51,6 @@ use crate::{
     LiteralDiagnostic, LiteralId, LiteralSpan, QuickFix, iso_literal, iso_literal_starts_in_file,
     parsed_iso_literal,
 };
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ValidationError {
-    #[error("{0}")]
-    Standalone(crate::StandaloneDeclarationError),
-    #[error("{0}")]
-    Message(String),
-    #[error("{0}")]
-    DuplicateDefinition(DuplicateDefinitionError),
-    #[error("{0}")]
-    UnknownDirective(UnknownDirective),
-    #[error("The directive `@{0}` is written more than once.")]
-    DuplicateDirective(IsographDirectiveName),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{target} do not accept the directive `@{directive}`.")]
-pub struct UnknownDirective {
-    pub target: DirectiveTarget,
-    pub directive: IsographDirectiveName,
-}
 
 /// What a list of directives stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
@@ -97,14 +75,6 @@ pub struct ArgumentCountError {
     pub passed: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum DuplicateDefinitionError {
-    #[error("Entity `{0}` is defined more than once.")]
-    Entity(EntityName),
-    #[error("{0}")]
-    Selectable(DuplicateSelectableError),
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("A selection in the selection set of `{0}` did not parse.")]
 pub struct UnparsedSelectionError(pub SelectionOwner);
@@ -116,7 +86,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<FileDiagnostic<ValidationError>>> {
+) -> Option<Vec<FileDiagnostic<String>>> {
     iso_literal_starts_in_file(db, client, path)
         .as_ref()?
         .iter()
@@ -140,23 +110,19 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
 pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-) -> Vec<LiteralDiagnostic<ValidationError>> {
+) -> Vec<LiteralDiagnostic<String>> {
     let Some(source) = iso_literal(db, literal) else {
         return Vec::new();
     };
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
     match source.declaration(parsed) {
-        Err(error) => Diagnostic::new(
-            ValidationError::Standalone(error.item),
-            LiteralSpan(error.location),
-        )
-        .wrap_vec(),
+        Err(error) => error.wrap_vec(),
         Ok(None) => Vec::new(),
         Ok(Some(item)) => item_validation_errors(db, literal, item, parsed).collect(),
     }
 }
 
-type ValidationErrors<'a> = Box<dyn Iterator<Item = LiteralDiagnostic<ValidationError>> + 'a>;
+type ValidationErrors<'a> = Box<dyn Iterator<Item = LiteralDiagnostic<String>> + 'a>;
 
 fn removal(declaration: LiteralId, span: Span, title: StringKey) -> QuickFix {
     QuickFix {
@@ -245,7 +211,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> + use<TProfile> {
+) -> impl Iterator<Item = LiteralDiagnostic<String>> + use<TProfile> {
     let mut problems = Vec::new();
     validate_loadable(
         db,
@@ -290,7 +256,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     loadable: &LoadableDeclaration,
     extra: Option<&WithSpan<UnparsedChunkItems>>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let mut type_parameters = scope
         .type_parameters
@@ -345,7 +311,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
 /// in the literal uses.
 fn unused_parameter_errors(
     parsed: &ParsedIsoLiteral,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let mut used = BTreeSet::new();
     parsed.for_each_path(|path| match path.item.reference() {
@@ -371,10 +337,7 @@ fn unused_parameter_errors(
         unused_names(type_parameters, used.reference())
             .map(|name| {
                 Diagnostic::new(
-                    ValidationError::Message(format!(
-                        "The type parameter `{}` is not used.",
-                        name.item
-                    )),
+                    format!("The type parameter `{}` is not used.", name.item),
                     LiteralSpan(name.location),
                 )
             })
@@ -388,7 +351,7 @@ fn unused_parameter_errors(
         unused_names(variables, used.reference())
             .map(|name| {
                 Diagnostic::new(
-                    ValidationError::Message(format!("The parameter `{}` is not used.", name.item)),
+                    format!("The parameter `{}` is not used.", name.item),
                     LiteralSpan(name.location),
                 )
             })
@@ -413,7 +376,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     name: WithSpan<EntityNameWrapper>,
-) -> Option<LiteralDiagnostic<ValidationError>> {
+) -> Option<LiteralDiagnostic<String>> {
     let related_information = if built_in(name.item.0).is_some() {
         Vec::new()
     } else {
@@ -427,7 +390,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     Diagnostic {
         related_information,
         ..Diagnostic::new(
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0)),
+            format!("Entity `{}` is defined more than once.", name.item.0),
             LiteralSpan(name.location),
         )
     }
@@ -443,12 +406,25 @@ fn earlier_declaration(literal: LiteralId, name: Span) -> RelatedInformation {
     }
 }
 
+fn common_record_text(record: Option<&iso_types::CommonRecord>) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |f| match record {
+        None => ().wrap_ok(),
+        Some(iso_types::CommonRecord::Exact(record)) => write!(
+            f,
+            ", and a record of type `{record}` matches this declaration and the earlier one"
+        ),
+        Some(iso_types::CommonRecord::Large) => {
+            f.write_str(", and the same record can match this declaration and the earlier one")
+        }
+    })
+}
+
 fn selectable_declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> {
+) -> impl Iterator<Item = LiteralDiagnostic<String>> {
     let client = literal.client;
     let mut problems = Vec::new();
     let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
@@ -464,10 +440,11 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         .and_then(|(_, parent)| parent.as_ref().ok());
     if let Some(candidate) = candidate {
         problems.extend(candidate.overlaps.iter().map(|overlap| {
-            let duplicate = DuplicateSelectableError {
-                key: candidate.key,
-                record: overlap.record.clone(),
-            };
+            let message = format!(
+                "Field `{}` is defined more than once{}.",
+                candidate.key,
+                common_record_text(overlap.record.as_ref())
+            );
             let earlier = fields_with_literals(db, client, name)
                 .nth(overlap.earlier)
                 .and_then(|(earlier, _)| {
@@ -476,12 +453,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                 });
             Diagnostic {
                 related_information: earlier.into_iter().collect(),
-                ..Diagnostic::new(
-                    ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-                        duplicate,
-                    )),
-                    LiteralSpan(declaration.name.location),
-                )
+                ..Diagnostic::new(message, LiteralSpan(declaration.name.location))
             }
         }));
     }
@@ -539,12 +511,7 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
     owner: SelectionOwner,
     enclosing: &[ArgumentDefinition],
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<
-    Item = (
-        LiteralDiagnostic<ValidationError>,
-        &'a WithSpan<TypeAnnotation>,
-    ),
-> + use<'a> {
+) -> impl Iterator<Item = (LiteralDiagnostic<String>, &'a WithSpan<TypeAnnotation>)> + use<'a> {
     let mut seen = enclosing
         .iter()
         .map(|definition| definition.name)
@@ -558,10 +525,7 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
                 insert_into_set_if_unique(&mut seen, name.item.0).err()?;
             let message = format!("`{owner}` declares `{duplicate}` more than once.");
             (
-                Diagnostic::new(
-                    ValidationError::Message(message),
-                    LiteralSpan(name.location),
-                ),
+                Diagnostic::new(message, LiteralSpan(name.location)),
                 variable.item.type_.reference(),
             )
                 .wrap_some()
@@ -570,18 +534,14 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
 
 pub(crate) fn literal_argument_name_errors(
     variables: Option<&WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> + '_ {
+) -> impl Iterator<Item = LiteralDiagnostic<String>> + '_ {
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .filter_map(|variable| {
             let name = variable.item.name;
-            variable_name_error(name.item.0).map(|message| {
-                Diagnostic::new(
-                    ValidationError::Message(message),
-                    LiteralSpan(name.location),
-                )
-            })
+            variable_name_error(name.item.0)
+                .map(|message| Diagnostic::new(message, LiteralSpan(name.location)))
         })
 }
 
@@ -599,7 +559,7 @@ fn selection_syntax_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parsed: &ParsedIsoLiteral,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     parsed.for_each_path(|path| match path.item {
         Node::SelectionSet(set) => {
@@ -610,9 +570,9 @@ fn selection_syntax_errors<TProfile: CompilationProfile>(
                         insert_into_set_if_unique(&mut seen, name.item.0)
                 {
                     report(Diagnostic::new(
-                        ValidationError::Message(format!(
+                        format!(
                             "A field with name or alias `{response_name}` has already been defined"
-                        )),
+                        ),
                         LiteralSpan(name.location),
                     ));
                 }
@@ -624,9 +584,7 @@ fn selection_syntax_errors<TProfile: CompilationProfile>(
                 && selection.inner.reader_alias.is_none()
             {
                 report(Diagnostic::new(
-                    ValidationError::Message(
-                        "This selection needs an alias, like `details: ...`.".to_owned(),
-                    ),
+                    "This selection needs an alias, like `details: ...`.".to_owned(),
                     LiteralSpan(item.location),
                 ));
             }
@@ -661,7 +619,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     scope: Scope<'_>,
     parent: ParentType<'_>,
     selection_set: &SelectionSet,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let parsed = selection_set
         .0
@@ -688,7 +646,7 @@ fn validate_item<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     item: &SelectionItem,
     extra: Option<&WithSpan<UnparsedChunkItems>>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     match item {
         SelectionItem::Field(field) => {
@@ -704,10 +662,7 @@ fn validate_item<TProfile: CompilationProfile>(
             let name = variant.name;
             let Some((_, payload)) =
                 resolve_variant(db, client, parent, name.item.0, &mut |message| {
-                    report(Diagnostic::new(
-                        ValidationError::Message(message),
-                        LiteralSpan(name.location),
-                    ));
+                    report(Diagnostic::new(message, LiteralSpan(name.location)));
                 })
             else {
                 return;
@@ -729,7 +684,7 @@ fn validate_item<TProfile: CompilationProfile>(
                 ),
                 None if nested.item.0.is_empty() => {}
                 None => report(Diagnostic::new(
-                    ValidationError::Message(unit_variant_message(name.item.0)),
+                    unit_variant_message(name.item.0),
                     LiteralSpan(nested.location),
                 )),
             }
@@ -745,7 +700,7 @@ fn validate_selection<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     selection: &Selection,
     extra: Option<&WithSpan<UnparsedChunkItems>>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let Some(resolved) = resolve_selection(
         db,
@@ -783,7 +738,7 @@ fn validate_selection<TProfile: CompilationProfile>(
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(
-                    ValidationError::Message(no_target_message(resolved.field)),
+                    no_target_message(resolved.field),
                     LiteralSpan(nested.location),
                 )
             }),
@@ -810,7 +765,7 @@ fn validate_body<TProfile: CompilationProfile>(
     scope: Scope<'_>,
     parent: WithSpan<ParentType<'_>>,
     body: &WithSpan<SelectionBody>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let arms = match body.item.reference() {
         SelectionBody::Fields(set) => {
@@ -824,10 +779,7 @@ fn validate_body<TProfile: CompilationProfile>(
         parent.item,
         EnumSelection::Match,
         &mut |message| {
-            report(Diagnostic::new(
-                ValidationError::Message(message),
-                LiteralSpan(parent.location),
-            ));
+            report(Diagnostic::new(message, LiteralSpan(parent.location)));
         },
     ) else {
         return;
@@ -840,18 +792,12 @@ fn validate_body<TProfile: CompilationProfile>(
         };
         if !seen.insert(name.0) {
             report(Diagnostic::new(
-                ValidationError::Message(format!(
-                    "This match already has an arm for `{}`.",
-                    name.0
-                )),
+                format!("This match already has an arm for `{}`.", name.0),
                 LiteralSpan(pattern.location),
             ));
         }
         let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |message| {
-            report(Diagnostic::new(
-                ValidationError::Message(message),
-                LiteralSpan(pattern.location),
-            ));
+            report(Diagnostic::new(message, LiteralSpan(pattern.location)));
         }) else {
             return;
         };
@@ -893,11 +839,11 @@ fn validate_body<TProfile: CompilationProfile>(
 fn validate_unit_arm(
     variant: VariantName,
     nested: &WithSpan<SelectionBody>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     if !matches!(nested.item.reference(), SelectionBody::Fields(set) if set.0.is_empty()) {
         report(Diagnostic::new(
-            ValidationError::Message(unit_variant_message(variant)),
+            unit_variant_message(variant),
             LiteralSpan(nested.location),
         ));
     }
@@ -907,7 +853,7 @@ fn check_coverage<'a>(
     arms: WithSpan<&'a MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
     seen: &BTreeSet<VariantName>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) -> Option<(WithSpan<IsoType>, &'a WithSpan<SelectionBody>)> {
     let slots = arms.item.0.as_slice();
     let (prefix, last) = slots.split_at(slots.len().saturating_sub(1));
@@ -915,9 +861,7 @@ fn check_coverage<'a>(
         .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
         .inspect(|arm| {
             report(Diagnostic::new(
-                ValidationError::Message(
-                    "The wildcard must be the last arm of the match.".to_owned(),
-                ),
+                "The wildcard must be the last arm of the match.".to_owned(),
                 LiteralSpan(arm.item.pattern.location),
             ));
         })
@@ -939,7 +883,7 @@ fn check_coverage<'a>(
             .filter(|name| !seen.contains(*name))
             .for_each(|variant| {
                 report(Diagnostic::new(
-                    ValidationError::Message(format!("This match needs an arm for `{variant}`.")),
+                    format!("This match needs an arm for `{variant}`."),
                     LiteralSpan(arms.location),
                 ));
             });

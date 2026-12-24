@@ -4,7 +4,7 @@ use common_lang_types::Diagnostic;
 use isograph_parser::IsographFieldDirectiveList;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 
-use super::{DirectiveTarget, UnknownDirective, ValidationError};
+use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan};
@@ -24,26 +24,22 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
     client: ClientId,
     target: DirectiveTarget,
     directives: &IsographFieldDirectiveList,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let accepted = target.accepted_directives();
     let mut seen = BTreeSet::new();
     directives.0.iter().flatten().for_each(|directive| {
         let name = directive.item.name.item.0;
         let Some(definition) = accepted.iter().find(|definition| definition.name == name) else {
-            let unknown = UnknownDirective {
-                target,
-                directive: name,
-            };
             report(Diagnostic::new(
-                ValidationError::UnknownDirective(unknown),
+                format!("{target} do not accept the directive `@{name}`."),
                 LiteralSpan(directive.location),
             ));
             return;
         };
         if let Err(DuplicateKey(duplicate)) = insert_into_set_if_unique(&mut seen, name) {
             report(Diagnostic::new(
-                ValidationError::DuplicateDirective(duplicate),
+                format!("The directive `@{duplicate}` is written more than once."),
                 LiteralSpan(directive.location),
             ));
         }

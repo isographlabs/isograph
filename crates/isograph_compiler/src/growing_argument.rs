@@ -15,7 +15,7 @@ use crate::self_selection::ways_back;
 use crate::type_parameter_for_path::field_variable_for_path;
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, SelectableKey,
-    ValidationError, parsed_iso_literal,
+    parsed_iso_literal,
 };
 
 /// `route` lists the parameters that an argument passes through, in order. The
@@ -43,7 +43,7 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     parsed: &ParsedIsoLiteral,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     for_each_field_variable(parsed, |variable, value| {
         if let NonConstantValueParent::Argument(_) = value {
@@ -56,11 +56,11 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
         let routes = parameter_routes(db, client, FieldParameter { field, name });
         if let Some(route) = routes.get(receiver.reference()) {
             report(Diagnostic::new(
-                ValidationError::Message(format!(
+                format!(
                     "`{field}` reaches itself with a larger argument: `{field}` selects `{}` with `{name}` inside a list, a record or a payload{}.",
                     receiver.field,
                     route_text(route)
-                )),
+                ),
                 LiteralSpan(variable.location),
             ));
         }

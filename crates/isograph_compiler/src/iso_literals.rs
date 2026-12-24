@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_parser::{
     DeclarationKeyword, IsoLiteralItem, ParseError, ParsedIsoLiteral, declaration_keyword,
@@ -8,7 +8,6 @@ use isograph_parser::{
 };
 use pico_macros::memo;
 use prelude::Postfix;
-use span::{WithSpan, WithSpanPostfix};
 
 use crate::host_language::{
     CompilationProfile, HostLanguage, IsoLiteral, IsoLiteralExtraction, IsoSourceKind,
@@ -79,34 +78,28 @@ pub fn editable_calls<TProfile: CompilationProfile>(
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum StandaloneDeclarationError {
-    #[error("An opaque entity needs a host type. Declare it in an embedded iso call.")]
-    Entity,
-    #[error("A field needs a resolver. Declare it in an embedded iso call.")]
-    Field,
-    #[error(
-        "A function needs a host expression to expose its plan. Declare it in an embedded iso call."
-    )]
-    Loadable,
-}
-
-pub fn standalone_declaration_error(text: &str) -> Option<WithSpan<StandaloneDeclarationError>> {
+pub fn standalone_declaration_error(text: &str) -> Option<Diagnostic<String, LiteralSpan>> {
     let keyword = declaration_keyword(text)?;
-    let error = match keyword.item {
+    let message = match keyword.item {
         DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
-        DeclarationKeyword::Entity => StandaloneDeclarationError::Entity,
-        DeclarationKeyword::Field => StandaloneDeclarationError::Field,
-        DeclarationKeyword::Fn => StandaloneDeclarationError::Loadable,
+        DeclarationKeyword::Entity => {
+            "An opaque entity needs a host type. Declare it in an embedded iso call."
+        }
+        DeclarationKeyword::Field => {
+            "A field needs a resolver. Declare it in an embedded iso call."
+        }
+        DeclarationKeyword::Fn => {
+            "A function needs a host expression to expose its plan. Declare it in an embedded iso call."
+        }
     };
-    error.with_span(keyword.location).wrap_some()
+    Diagnostic::new(message.to_owned(), LiteralSpan(keyword.location)).wrap_some()
 }
 
 impl<TLiteralContext> IsoLiteral<TLiteralContext> {
     pub(crate) fn declaration<'a>(
         &self,
         parsed: &'a ParsedIsoLiteral,
-    ) -> Result<Option<&'a IsoLiteralItem>, WithSpan<StandaloneDeclarationError>> {
+    ) -> Result<Option<&'a IsoLiteralItem>, Diagnostic<String, LiteralSpan>> {
         if self.context.is_none()
             && let Some(error) = standalone_declaration_error(self.iso_literal_text.as_str())
         {

@@ -62,10 +62,7 @@ mod tests {
             };
             let problem = iso_literal_validation_errors(db.reference(), literal)
                 .iter()
-                .find(|error| {
-                    error.message.to_string()
-                        == "Field `String.label` has no target to select into."
-                })
+                .find(|error| error.message == "Field `String.label` has no target to select into.")
                 .expect("label has no target");
             assert!(problem.code_actions.is_empty(), "{selection}");
         }

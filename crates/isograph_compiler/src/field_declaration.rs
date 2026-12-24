@@ -32,9 +32,7 @@ use crate::validation::{
     EnumSelection, ParentType, SelectableKey, TypeSource, UnparsedSelectionError,
     unit_variant_message,
 };
-use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, ValidationError,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan};
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -312,17 +310,17 @@ fn check_parent_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &SelectableDeclaration,
     scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     let annotation = declaration.parent_type.reference();
     parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
         if !mentions(annotation.item.reference(), parameter.item.0) {
             report(Diagnostic::new(
-                ValidationError::Message(format!(
+                format!(
                     "The type parameter `{}` is declared after `field` and is not in the parent.",
                     parameter.item.0
-                )),
+                ),
                 LiteralSpan(parameter.location),
             ));
         }
@@ -334,16 +332,16 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &SelectableDeclaration,
     scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) {
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
         if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
             report(Diagnostic::new(
-                ValidationError::Message(format!(
+                format!(
                     "The type parameter `{}` is declared after the name and is in no parameter type and not after `to`.",
                     parameter.item.0
-                )),
+                ),
                 LiteralSpan(parameter.location),
             ));
         }
@@ -354,7 +352,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();
@@ -865,7 +863,7 @@ fn reader_selection<TProfile: CompilationProfile>(
         parent,
         selection,
         &mut |error| {
-            problem.get_or_insert_with(|| error.message.to_string());
+            problem.get_or_insert(error.message);
         },
     )
     .ok_or_else(|| unresolved_selection(scope.owner, problem))?;

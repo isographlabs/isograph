@@ -5,8 +5,8 @@ use prelude::Postfix;
 
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan, QuickFix,
-    ValidationError, editable_calls, iso_literal, iso_literal_host_errors_in_file,
-    iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
+    editable_calls, iso_literal, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
+    iso_literal_start, iso_literal_validation_errors_in_file,
 };
 
 pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
@@ -44,8 +44,6 @@ pub enum CompilerError {
     Parse(ParseError),
     #[error("{0}")]
     Message(String),
-    #[error("{0}")]
-    Validation(ValidationError),
 }
 
 #[memo]
@@ -63,12 +61,8 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .chain(
             host_errors
                 .iter()
+                .chain(validation_errors)
                 .map(|error| error.clone().map(CompilerError::Message)),
-        )
-        .chain(
-            validation_errors
-                .iter()
-                .map(|error| error.clone().map(CompilerError::Validation)),
         )
         .collect::<Vec<_>>()
         .wrap_some()
@@ -155,7 +149,7 @@ mod tests {
             errors(db.reference()),
             validation_errors
                 .into_iter()
-                .map(|error| error.map(CompilerError::Validation))
+                .map(|error| error.map(CompilerError::Message))
                 .collect::<Vec<_>>()
                 .wrap_some()
         );
@@ -235,14 +229,16 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(path(), "iso(`fn() => Missing`) iso(` `)".to_owned());
         let errors = errors(db.reference()).expect("the file has text");
-        assert!(matches!(
+        assert_eq!(
             errors
                 .iter()
-                .map(|error| error.message.reference())
-                .collect::<Vec<_>>()
-                .as_slice(),
-            [CompilerError::Parse(_), CompilerError::Validation(_)]
-        ));
+                .map(|error| error.message.to_string())
+                .collect::<Vec<_>>(),
+            [
+                "Expected a declaration. An isograph literal cannot be empty.",
+                "Field `Root.Missing` is not defined.",
+            ]
+        );
     }
 
     #[test]

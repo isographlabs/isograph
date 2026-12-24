@@ -140,7 +140,7 @@ fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
         .as_ref()
         .expect("the fixture includes src/types.iso");
     assert!(matches!(errors.as_slice(), [error]
-        if error.message.to_string() == "The variant name `_` must start with an uppercase letter."
+        if error.message == "The variant name `_` must start with an uppercase letter."
             && &text[error.location.0.as_usize_range()] == "_"));
 }
 
@@ -267,7 +267,7 @@ fn every_later_occurrence_of_a_record_key_is_a_duplicate() {
             .as_ref()
             .expect("the fixture supplies a source file")
             .iter()
-            .map(|error| (error.message.to_string(), error.location))
+            .map(|error| (error.message.clone(), error.location))
             .collect::<Vec<_>>(),
         [duplicate("kind: Number"), duplicate("kind: Boolean")]
     );

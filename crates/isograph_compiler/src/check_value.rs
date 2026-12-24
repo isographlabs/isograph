@@ -2,7 +2,7 @@ use crate::declaration::{constructor_shape, resolve_type_with};
 use crate::validation::extra_argument_removal;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralDiagnostic,
-    LiteralSpan, SelectableKey, ValidationError,
+    LiteralSpan, SelectableKey,
 };
 use common_lang_types::{Diagnostic, EntityName, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
@@ -50,7 +50,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     declared: Option<&[ArgumentDefinition]>,
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
     let (type_parameters, variables) = match callee {
         Callee::Field(callee) => (callee.scope.type_parameters, callee.scope.variables),
@@ -77,7 +77,7 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     written: &WithSpan<ValueType>,
-    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<String>),
 ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType)> {
     let name = written.item.name;
     let found = if written.item.arguments.is_none() {
@@ -94,10 +94,7 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
         .as_ref()
         .inspect_err(|problem| {
             if let Some(message) = problem.message() {
-                report(Diagnostic::new(
-                    ValidationError::Message(message),
-                    LiteralSpan(name.location),
-                ));
+                report(Diagnostic::new(message, LiteralSpan(name.location)));
             }
         })
         .ok()?;
@@ -123,7 +120,7 @@ fn value_diagnostic<TProfile: CompilationProfile>(
     client: ClientId,
     error: WithSpan<ValueError>,
     callee: Callee<'_>,
-) -> LiteralDiagnostic<ValidationError> {
+) -> LiteralDiagnostic<String> {
     let location = LiteralSpan(error.location);
     let message = match (error.item, callee) {
         (ValueError::Message(message), _) => message,
@@ -163,12 +160,12 @@ fn value_diagnostic<TProfile: CompilationProfile>(
                     })
                     .into_iter()
                     .collect(),
-                ..Diagnostic::new(ValidationError::Message(message), location)
+                ..Diagnostic::new(message, location)
             };
         }
         (ValueError::TooManyFieldArguments((declared, passed)), Callee::Directive(directive)) => {
             format!("Too many arguments for `@{directive}`. Expected {declared}, got {passed}.")
         }
     };
-    Diagnostic::new(ValidationError::Message(message), location)
+    Diagnostic::new(message, location)
 }
