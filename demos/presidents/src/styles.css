@@ -29,6 +29,16 @@
   --frame-mid: #b8903a;
   --frame-light: #f3e2a0;
   --brass-ink: #3b2a0e;
+  --gilt: linear-gradient(
+    135deg,
+    var(--frame-dark) 0%,
+    var(--frame-mid) 16%,
+    var(--frame-light) 30%,
+    var(--frame-mid) 46%,
+    var(--frame-dark) 60%,
+    var(--frame-light) 80%,
+    var(--frame-dark) 100%
+  );
 
   --sky-top: #dfe6e2;
   --sky-bottom: #f1ead8;
@@ -323,16 +333,7 @@ button {
   padding: var(--frame-border, 0.5rem);
   background:
     linear-gradient(var(--wall-stripe), var(--wall-stripe)) content-box,
-    linear-gradient(
-      135deg,
-      var(--frame-dark) 0%,
-      var(--frame-mid) 16%,
-      var(--frame-light) 30%,
-      var(--frame-mid) 46%,
-      var(--frame-dark) 60%,
-      var(--frame-light) 80%,
-      var(--frame-dark) 100%
-    );
+    var(--gilt);
   box-shadow:
     inset 0 0 0 1px rgb(255 255 255 / 0.3),
     inset 0 0 0 2px rgb(0 0 0 / 0.3),
@@ -796,23 +797,49 @@ button {
 .timeline-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  align-items: center;
+  align-items: start;
   gap: 1.5rem;
-  padding: 1.5rem 0;
+  padding: 1.5rem 2.5rem 1.5rem 0;
 }
 
+/* A sheet of paper in the same frame as the portrait, and as high. */
 .timeline-facts {
+  align-content: center;
   display: grid;
-  justify-items: start;
-  gap: 0.6rem;
+  min-height: 10.625rem;
+  margin: 0;
+  padding: 1.25rem 1.75rem;
+  border: 0.5rem solid transparent;
+  background:
+    linear-gradient(var(--paper), var(--paper)) padding-box,
+    var(--gilt) border-box;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.6),
+    0 0.5rem 1rem rgb(0 0 0 / 0.5);
+  color: var(--ink);
 }
 
-.timeline-facts p {
+.timeline-facts dt {
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.timeline-facts dd {
   margin: 0;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+.timeline-facts dd + dt {
+  margin-top: 0.7rem;
 }
 
 .timeline-facts .step {
-  border-color: currentColor;
+  display: block;
+  margin-top: 0.4rem;
 }
 
 .next-page {
@@ -1115,6 +1142,19 @@ button {
 
   .stepper-hint {
     display: none;
+  }
+
+  .timeline {
+    padding-inline: 1rem;
+  }
+
+  .timeline-row {
+    gap: 1rem;
+    padding-right: 0;
+  }
+
+  .timeline-facts {
+    padding: 1rem;
   }
 }
 

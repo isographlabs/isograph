@@ -31,15 +31,21 @@ export const TimelineRow = iso(`
     return (
       <div className="timeline-row">
         <data.Card onSelect={onSelect} />
-        <div className="timeline-facts">
-          <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-            <ReadPromiseWrapper wrapper={birthplace}>
-              {(place) => <p>Born in {place}.</p>}
-            </ReadPromiseWrapper>
+        <dl className="timeline-facts">
+          <dt>Born in</dt>
+          <dd>
+            <Suspense fallback={loading}>
+              <ReadPromiseWrapper wrapper={birthplace}>
+                {(place) => place}
+              </ReadPromiseWrapper>
+            </Suspense>
+          </dd>
+          <dt>Fun fact</dt>
+          <dd>
             <ErrorBoundary
               fallback={(reset) => (
                 <>
-                  <p>The fun fact did not load.</p>
+                  The fun fact did not load.
                   <button
                     type="button"
                     className="step"
@@ -53,15 +59,19 @@ export const TimelineRow = iso(`
                 </>
               )}
             >
-              <ReadPromiseWrapper
-                wrapper={state === UNASSIGNED_STATE ? funFact : state}
-              >
-                {(fact) => <p>{fact}</p>}
-              </ReadPromiseWrapper>
+              <Suspense fallback={loading}>
+                <ReadPromiseWrapper
+                  wrapper={state === UNASSIGNED_STATE ? funFact : state}
+                >
+                  {(fact) => fact}
+                </ReadPromiseWrapper>
+              </Suspense>
             </ErrorBoundary>
-          </Suspense>
-        </div>
+          </dd>
+        </dl>
       </div>
     );
   };
 });
+
+const loading = <span className="fun-fact-pending">Loading…</span>;
