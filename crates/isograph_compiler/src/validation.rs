@@ -48,6 +48,7 @@ use crate::schema::{
     DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem, keyword_of,
     source_selectable_definitions,
 };
+use crate::self_selection::{SelfSelectionError, self_selection_errors};
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic,
@@ -151,6 +152,8 @@ pub enum ValidationError {
     ParentMismatch(Box<ParentMismatch>),
     #[error("{0}")]
     SelectionTypeArgumentCount(SelectionTypeArgumentCountError),
+    #[error("{0}")]
+    SelfSelection(SelfSelectionError),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -670,6 +673,18 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             selection_set.item.reference(),
             &mut |error, selection| {
                 problems.push(selection_diagnostic(db, client, error, selection));
+            },
+        );
+        self_selection_errors(
+            db,
+            client,
+            key,
+            parent.reference(),
+            selection_set.item.reference(),
+            &mut |error| {
+                problems.push(literal_diagnostic(
+                    error.map(ValidationError::SelfSelection),
+                ));
             },
         );
     }

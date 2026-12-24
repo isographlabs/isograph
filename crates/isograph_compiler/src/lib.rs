@@ -22,6 +22,7 @@ mod schema;
 mod selectable_for_path;
 mod selectable_kinds;
 mod selection_walk;
+mod self_selection;
 #[cfg(test)]
 mod test_profile;
 mod type_parameter_for_path;
@@ -47,10 +48,9 @@ pub use directive_set::{
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, GrowingArgumentError, LoadableStep, MatchProjection, NestedPlan,
-    PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, SelfSelectionError,
-    ToStep, ValueIndex, VariantStep, composed_selection_set, declared_field,
-    growing_argument_check, loadable_execution_plan, nested_record_plan, plan_errors,
-    record_plan_keys,
+    PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, ToStep, ValueIndex,
+    VariantStep, composed_selection_set, declared_field, growing_argument_check,
+    loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedFields, NestedSelectionSet,
@@ -104,6 +104,7 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use selection_walk::{ResolvedPath, for_each_resolved_path};
+pub use self_selection::SelfSelectionError;
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,

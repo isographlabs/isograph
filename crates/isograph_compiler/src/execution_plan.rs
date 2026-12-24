@@ -21,9 +21,10 @@ use crate::field_declaration::{
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
-    SelectionAddress, SelectionStep, WithAddress,
+    SelectionAddress, WithAddress,
 };
 use crate::schema::{declared_field_keys, loadable_literals};
+use crate::self_selection::SelfSelectionError;
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
@@ -224,27 +225,6 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
             compose_selection_set(received.reference(), selection_set)
         })
         .wrap_ok()
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error(
-    "`{field}` selects itself on the same record: `{field}`{}.",
-    self_selection_route_text(.route)
-)]
-pub struct SelfSelectionError {
-    pub field: SelectableKey,
-    /// The fields after `field` on the way back to `field`, which is the last
-    /// one.
-    pub route: Vec<SelectableKey>,
-}
-
-fn self_selection_route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
-    std::fmt::from_fn(move |formatter| {
-        std::iter::once(" selects")
-            .chain(std::iter::repeat(", which selects"))
-            .zip(route)
-            .try_for_each(|(verb, selected)| write!(formatter, "{verb} `{selected}`"))
-    })
 }
 
 fn compose_selection_set(
@@ -479,14 +459,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
             .as_ref();
     if let Some(declaration_selection_set) = declaration_selection_set {
         entered.push(field);
-        insert_selection_set(
-            db,
-            client,
-            step_order,
-            entered,
-            &mut Vec::new(),
-            declaration_selection_set,
-        )?;
+        insert_selection_set(db, client, step_order, entered, declaration_selection_set)?;
         entered.pop();
     }
     step_order.fields.insert(
@@ -529,10 +502,9 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     client: ClientId,
     step_order: &mut StepOrder<'db>,
     entered: &mut Vec<SelectableKey>,
-    parents: &mut Vec<SelectionStep>,
     selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
 ) -> Result<(), PlanError> {
-    selection_set.0.iter().try_for_each(|(alias, item)| {
+    selection_set.0.values().try_for_each(|item| {
         let selection = match item {
             ReaderSelectionItem::Field(field) => field,
             ReaderSelectionItem::Variant(variant) => {
@@ -546,10 +518,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
                 return ().wrap_ok();
             }
             ReaderSelectionItem::SelectionSet(set) => {
-                parents.push(SelectionStep::Alias(alias.dereference()));
-                insert_selection_set(db, client, step_order, entered, parents, set)?;
-                parents.pop();
-                return ().wrap_ok();
+                return insert_selection_set(db, client, step_order, entered, set);
             }
             ReaderSelectionItem::Loadable(loadable) => {
                 step_order.loadables.insert(loadable);
@@ -558,10 +527,11 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
         };
         let step_key = StepKey::of(selection);
         if !step_order.fields.contains_key(step_key.reference())
-            && let Some(error) =
-                self_selection(entered, parents, selection.name, alias.dereference())
+            && let Some(error) = self_selection(entered, selection.name)
         {
-            return PlanError::Addressed(error.boxed()).wrap_err();
+            return InvalidDeclarationError::SelfSelection(error)
+                .to::<PlanError>()
+                .wrap_err();
         }
         insert_selection(
             db,
@@ -576,33 +546,18 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     })
 }
 
-/// `Some` when `field` is one of `entered`. The error is placed on the
-/// selection with `alias` in the declaration selection set of the last field
-/// of `entered`.
-fn self_selection(
-    entered: &[SelectableKey],
-    parents: &[SelectionStep],
-    field: SelectableKey,
-    alias: SelectionName,
-) -> Option<WithAddress<AddressedPlanError>> {
+/// `Some` when `field` is one of `entered`.
+fn self_selection(entered: &[SelectableKey], field: SelectableKey) -> Option<SelfSelectionError> {
     let position = entered.iter().position(|entered| *entered == field)?;
-    let selecting = entered.last()?.dereference();
-    WithAddress::new(
-        AddressedPlanError::SelfSelection(SelfSelectionError {
-            field,
-            route: entered
-                .iter()
-                .skip(position + 1)
-                .copied()
-                .chain(std::iter::once(field))
-                .collect(),
-        }),
-        PlanErrorAddress::Selection(SelectionAddress {
-            field: selecting,
-            parents: parents.to_vec(),
-            alias,
-        }),
-    )
+    SelfSelectionError {
+        field,
+        route: entered
+            .iter()
+            .skip(position + 1)
+            .copied()
+            .chain(std::iter::once(field))
+            .collect(),
+    }
     .wrap_some()
 }
 
@@ -781,14 +736,9 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     let mut step_order = StepOrder::default();
     let mut entered = Vec::new();
     readers.iter().try_for_each(|reader| match reader.0 {
-        ReaderBody::Fields(fields) => insert_selection_set(
-            db,
-            client,
-            &mut step_order,
-            &mut entered,
-            &mut Vec::new(),
-            fields,
-        ),
+        ReaderBody::Fields(fields) => {
+            insert_selection_set(db, client, &mut step_order, &mut entered, fields)
+        }
         ReaderBody::Match(matched) => {
             matched.arms.iter().for_each(|(variant, payload)| {
                 let nested = payload
@@ -1371,15 +1321,6 @@ mod tests {
         loadable_execution_plan(db.reference(), CLIENT, loadable_text(PAGE))
             .clone()
             .expect_err("the fixture's plan fails")
-    }
-
-    fn address(error: PlanError) -> PlanErrorAddress {
-        match error {
-            PlanError::Addressed(addressed) => addressed.location,
-            PlanError::InvalidDeclaration(error) => {
-                panic!("the fixture's error is found by the planner, not {error}")
-            }
-        }
     }
 
     fn selection_name(name: &str) -> SelectionName {
@@ -2868,20 +2809,6 @@ mod tests {
     }
 
     #[test]
-    fn a_self_selection_is_placed_on_the_selection_in_the_field_that_the_walk_was_in() {
-        assert_eq!(
-            address(page_plan_error(
-                "iso(`field Root.Page { First }`) iso(`field Root.First { Second }`) iso(`field Root.Second { Second }`)",
-            )),
-            PlanErrorAddress::Selection(SelectionAddress {
-                field: key("Root", "Second"),
-                parents: Vec::new(),
-                alias: selection_name("Second"),
-            })
-        );
-    }
-
-    #[test]
     fn a_recursive_argument_under_a_variant_keeps_the_alias_in_its_address() {
         let db = page_db(
             "iso(`field String.next to Option<String>`) \
@@ -2890,9 +2817,7 @@ mod tests {
         let error = growing_argument_check(db.reference(), CLIENT)
             .as_ref()
             .expect_err("walk passes value back in a list");
-        let PlanErrorAddress::Argument(argument) = error.location.reference() else {
-            panic!("the wrapped variable occurs in an argument");
-        };
+        let PlanErrorAddress::Argument(argument) = error.location.reference();
         assert_eq!(
             argument.selection.parents,
             [selection_name("next"), selection_name("child")].map(SelectionStep::Alias)
@@ -2908,9 +2833,7 @@ mod tests {
         let error = growing_argument_check(db.reference(), CLIENT)
             .as_ref()
             .expect_err("walk passes value back in a list");
-        let PlanErrorAddress::Argument(argument) = error.location.reference() else {
-            panic!("the wrapped variable occurs in an argument");
-        };
+        let PlanErrorAddress::Argument(argument) = error.location.reference();
         assert_eq!(
             argument.selection.parents,
             [
