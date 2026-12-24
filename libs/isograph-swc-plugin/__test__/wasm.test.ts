@@ -125,7 +125,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
         config: {},
       }),
     ).rejects.toThrow(
-      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'.",
+      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.",
     );
   });
 });

@@ -170,7 +170,7 @@ fn a_pointer_literal_is_an_error() {
     let errors = transform_errors("export const p = iso(`pointer Root.p to Pet { id }`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'."]
     );
 }
 
@@ -435,7 +435,7 @@ export const HomeRoute = iso(`
     );
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'."]
     );
 }
 
@@ -444,17 +444,17 @@ fn an_unknown_keyword_before_field_text_is_an_error() {
     let errors = transform_errors("export const p = iso(`unknown fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'."]
     );
 }
 
 #[test]
 fn a_keyword_joined_to_the_next_name_is_an_error() {
-    for text in ["fieldx.y", "loadablex"] {
+    for text in ["fieldx.y", "fnx"] {
         let errors = transform_errors(format!("export const p = iso(`{text}`)(f);").as_str());
         assert_eq!(
             errors,
-            ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'."],
+            ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'."],
             "{text}"
         );
     }
@@ -525,7 +525,7 @@ fn a_relative_file_name_cannot_reach_the_artifact() {
     assert_eq!(
         errors,
         [
-            "Cannot compute the path from this file to the loadable artifact. root_dir and the file name must both be absolute."
+            "Cannot compute the path from this file to the artifact of the function. root_dir and the file name must both be absolute."
         ]
     );
 }

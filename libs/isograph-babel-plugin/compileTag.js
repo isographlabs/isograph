@@ -99,7 +99,7 @@ function compileTag(t, path, file) {
 
 const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
-const loadableRegex = /^\s*loadable\b/;
+const loadableRegex = /^\s*(fn|loadable)\b/;
 
 const fieldRegex =
   /^\s*field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+)[A-Za-z_][A-Za-z0-9_]*\s*(?:<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*[A-Za-z_]/;
@@ -173,7 +173,7 @@ function compileImportStatement(t, path, hash, file) {
   const { config, filename, imports } = file;
   if (filename == null) {
     throw path.buildCodeFrameError(
-      'The Isograph Babel plugin needs a filename to import a loadable.',
+      'The Isograph Babel plugin needs a filename to import a function.',
     );
   }
   const folder = pathModule.dirname(filename);

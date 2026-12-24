@@ -1,15 +1,15 @@
 {
-  "loadable page": "0e12108a8ae8c76f",
-  "loadable<T> page<T>": "9c1c74ea9183d42d",
-  "loadable { page, user { name } }": "6aabfde831641854",
-  "  \tloadable page \t": "512a3114b1603888",
-  "\n  loadable page\n": "9bff33581f4b87aa",
-  "\r\n  loadable page\r\n": "9bff33581f4b87aa",
-  "\r  loadable page\r": "9bff33581f4b87aa",
-  "\ufeffloadable page": "f73c95a43ad538f5",
-  "loadable page(\"\\`\")": "c4ce6aca57fd54d0",
-  "loadable page(\"\\${x}\")": "62af732581d75cc2",
-  "loadable page(\"\\\\\")": "09ae662a219e701d",
-  "loadable page(\"\\u0041\")": "91b669876e23b160",
-  "loadable page(\"\u00e9 \ud835\udcb3\")": "20c96ecf45e33ae5"
+  "fn() => page": "85096158f66580a3",
+  "fn<T>() => page<T>": "98886bb0b366f28c",
+  "fn() => { page, user { name } }": "6da8e03beac97041",
+  "  \tfn() => page \t": "411323fbe71267e4",
+  "\n  fn() => page\n": "0cbbfde70c5b07a6",
+  "\r\n  fn() => page\r\n": "0cbbfde70c5b07a6",
+  "\r  fn() => page\r": "0cbbfde70c5b07a6",
+  "\ufefffn() => page": "ef1512550f364e61",
+  "fn() => page(\"\\`\")": "6709b7d25963277c",
+  "fn() => page(\"\\${x}\")": "ab3ca465c1f0e8de",
+  "fn() => page(\"\\\\\")": "273382851eed94ed",
+  "fn() => page(\"\\u0041\")": "1720498f3b6415e0",
+  "fn() => page(\"\u00e9 \ud835\udcb3\")": "085a4418425c15ab"
 }

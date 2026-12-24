@@ -80,7 +80,7 @@ describe('Babel plugin Isograph', () => {
         babelrc: false,
         plugins: [[plugin, { searchFrom: project }]],
       }),
-    ).toThrow('needs a filename to import a loadable');
+    ).toThrow('needs a filename to import a function');
   });
 
   test('should return an identity for non called iso function', () => {
@@ -313,7 +313,7 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test.each(['fieldx.y', 'loadablex'])(
+  test.each(['fieldx.y', 'fnx'])(
     'should reject the joined keyword in %s',
     (text) => {
       const code = `export const p = iso(\`${text}\`)(f);`;

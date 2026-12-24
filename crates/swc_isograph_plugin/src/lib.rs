@@ -24,7 +24,7 @@ use swc_core::{
 use thiserror::Error;
 
 static LOADABLE_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^loadable\b").expect("LOADABLE_REGEX is a valid regex"));
+    LazyLock::new(|| Regex::new(r"^(fn|loadable)\b").expect("LOADABLE_REGEX is a valid regex"));
 
 static FIELD_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
@@ -202,7 +202,7 @@ enum ArtifactReference {
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
 enum IsographTransformError {
-    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'loadable' or 'field'.")]
+    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.")]
     InvalidIsoKeyword,
     #[error(
         "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
@@ -231,7 +231,7 @@ enum IsographTransformError {
     SubstitutionsNotAllowedInIsoFragments,
 
     #[error(
-        "Cannot compute the path from this file to the loadable artifact. root_dir and the file name must both be absolute."
+        "Cannot compute the path from this file to the artifact of the function. root_dir and the file name must both be absolute."
     )]
     ArtifactPathUnavailable,
 }
