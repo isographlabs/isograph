@@ -6,8 +6,8 @@ export { disposeStorage };
 
 const favoritePrefix = 'presidents:favorite:';
 
-export function favorite(number: PresidentNumber) {
-  return createStoredCell(favoritePrefix + number, 'false');
+export function favorite(presidentNumber: PresidentNumber) {
+  return createStoredCell(favoritePrefix + presidentNumber, 'false');
 }
 
 export function favoriteNumbers() {
@@ -19,5 +19,5 @@ export function favoriteNumbers() {
     .map((key) => Number(key.slice(favoritePrefix.length)))
     .filter(Number.isInteger)
     .sort((a, b) => a - b)
-    .map((number) => brand<PresidentNumber>(number));
+    .map((favorite) => brand<PresidentNumber>(favorite));
 }

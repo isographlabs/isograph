@@ -28,13 +28,13 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`fn(number: PresidentNumber) => GalleryPage(number)`)(
-        route.number,
-      );
+      return iso(
+        `fn(presidentNumber: PresidentNumber) => GalleryPage(presidentNumber)`,
+      )(route.number);
     case 'Lineage':
-      return iso(`fn(number: PresidentNumber) => LineagePage(number)`)(
-        route.number,
-      );
+      return iso(
+        `fn(presidentNumber: PresidentNumber) => LineagePage(presidentNumber)`,
+      )(route.number);
     case 'MountRushmore':
       return iso(`fn() => MountRushmorePage`)();
     case 'Favorites':
@@ -212,7 +212,9 @@ export function App() {
                 boundaries of the page's own. */}
             <Suspense fallback={null}>
               <Page
-                onSelect={(number) => navigate({ kind: 'Gallery', number })}
+                onSelect={(presidentNumber) =>
+                  navigate({ kind: 'Gallery', number: presidentNumber })
+                }
               />
             </Suspense>
           </div>

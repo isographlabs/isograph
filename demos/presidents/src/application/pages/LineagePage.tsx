@@ -5,18 +5,18 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const LineagePage = iso(`
-  field Root.LineagePage(number: PresidentNumber)
+  field Root.LineagePage(presidentNumber: PresidentNumber)
   "The list starts with the selected president and ends with Washington."
   {
-    president(number) {
+    president(presidentNumber) {
       when Some {
         TabTitle
         Lineage
       }
     }
   }
-`)(({ data, parameters: [number] }) => {
-  log('constructing', `Root.LineagePage(${number})`);
+`)(({ data, parameters: [presidentNumber] }) => {
+  log('constructing', `Root.LineagePage(${presidentNumber})`);
   return function LineagePageComponent({ onSelect }: SelectProps) {
     return (
       <main className="lineage-page">

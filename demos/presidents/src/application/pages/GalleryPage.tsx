@@ -7,10 +7,10 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(number: PresidentNumber)
+  field Root.GalleryPage(presidentNumber: PresidentNumber)
   "The previous and next presidents flank the selected portrait."
   {
-    president(number) {
+    president(presidentNumber) {
       when Some {
         TabTitle
         ZoomablePortrait
@@ -18,20 +18,20 @@ export const GalleryPage = iso(`
         Nameplate
       }
     }
-    predecessor: neighbor(number, Neighbor.Predecessor) {
+    predecessor: neighbor(presidentNumber, Neighbor.Predecessor) {
       when Some {
         Card
       }
     }
-    successor: neighbor(number, Neighbor.Successor) {
+    successor: neighbor(presidentNumber, Neighbor.Successor) {
       when Some {
         Card
       }
     }
-    Stepper(number)
+    Stepper(presidentNumber)
   }
-`)(({ data, parameters: [number] }) => {
-  log('constructing', `Root.GalleryPage(${number})`);
+`)(({ data, parameters: [presidentNumber] }) => {
+  log('constructing', `Root.GalleryPage(${presidentNumber})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
     return (
       <main className="gallery-page">

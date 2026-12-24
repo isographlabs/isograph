@@ -51,11 +51,11 @@ import type { Root__president__param } from './Root/fields/president/param_type'
 import type { Root__presidents__param } from './Root/fields/presidents/param_type';
 import type { Root__presidentsConnection__param } from './Root/fields/presidentsConnection/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
-import type loadable__3315e4d08a029d71 from './loadables/3315e4d08a029d71/loadable';
+import type loadable__01bbe34b515bbdb3 from './loadables/01bbe34b515bbdb3/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
-import type loadable__46f5d31686b5200b from './loadables/46f5d31686b5200b/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
 import type loadable__8ebaabbd0a49a8ef from './loadables/8ebaabbd0a49a8ef/loadable';
+import type loadable__c36ac6d2ce4b0aa9 from './loadables/c36ac6d2ce4b0aa9/loadable';
 import type {
   Connection,
   Cursor,
@@ -333,26 +333,26 @@ export function iso<$3$T>(
   literal:
     & $3$T
     & MatchesExactString<
-      `fn(number: PresidentNumber) => GalleryPage(number)`,
-      $3$T
-    >,
-): typeof loadable__46f5d31686b5200b;
-export function iso<$3$T>(
-  literal:
-    & $3$T
-    & MatchesExactString<
-      `fn(number: PresidentNumber) => LineagePage(number)`,
-      $3$T
-    >,
-): typeof loadable__3315e4d08a029d71;
-export function iso<$3$T>(
-  literal:
-    & $3$T
-    & MatchesExactString<
       `fn(pageSize: Number) => TimelinePage(pageSize)`,
       $3$T
     >,
 ): typeof loadable__3e3a43e463de91fe;
+export function iso<$3$T>(
+  literal:
+    & $3$T
+    & MatchesExactString<
+      `fn(presidentNumber: PresidentNumber) => GalleryPage(presidentNumber)`,
+      $3$T
+    >,
+): typeof loadable__c36ac6d2ce4b0aa9;
+export function iso<$3$T>(
+  literal:
+    & $3$T
+    & MatchesExactString<
+      `fn(presidentNumber: PresidentNumber) => LineagePage(presidentNumber)`,
+      $3$T
+    >,
+): typeof loadable__01bbe34b515bbdb3;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

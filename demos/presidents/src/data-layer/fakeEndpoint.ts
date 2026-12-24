@@ -91,7 +91,7 @@ const nixonResignation: TermEnd = {
 };
 
 function president(
-  number: number,
+  presidentNumber: number,
   name: string,
   start: number,
   end: number,
@@ -100,7 +100,7 @@ function president(
   portraitCredit: string,
 ): President {
   return brand<President>({
-    number: brand<PresidentNumber>(number),
+    number: brand<PresidentNumber>(presidentNumber),
     name: brand<Name>(name),
     portraitUrl,
     portraitCredit,
@@ -479,8 +479,8 @@ const presidents: ReadonlyArray<President> = [
   ),
 ];
 
-const presidentWithNumber = (number: number): President | null =>
-  presidents.find((president) => president.number === number) ?? null;
+const presidentWithNumber = (presidentNumber: number): President | null =>
+  presidents.find((president) => president.number === presidentNumber) ?? null;
 
 type Route = {
   readonly pattern: RegExp;
@@ -493,11 +493,11 @@ const routes: ReadonlyArray<Route> = [
   { pattern: /^\/presidents\/(\d+)$/, answer: presidentWithNumber },
   {
     pattern: /^\/presidents\/(\d+)\/predecessor$/,
-    answer: (number) => presidentWithNumber(number - 1),
+    answer: (presidentNumber) => presidentWithNumber(presidentNumber - 1),
   },
   {
     pattern: /^\/presidents\/(\d+)\/successor$/,
-    answer: (number) => presidentWithNumber(number + 1),
+    answer: (presidentNumber) => presidentWithNumber(presidentNumber + 1),
   },
 ];
 
@@ -523,34 +523,38 @@ export function fetchPresidents(numbers: ReadonlyArray<PresidentNumber>) {
   );
 }
 
-function known(texts: ReadonlyMap<string, string>, number: PresidentNumber) {
-  const name = presidentWithNumber(number)?.name;
+function known(
+  texts: ReadonlyMap<string, string>,
+  presidentNumber: PresidentNumber,
+) {
+  const name = presidentWithNumber(presidentNumber)?.name;
   const text = name == null ? null : texts.get(name);
-  if (text == null) throw new Error(`Nothing is known about ${number}.`);
+  if (text == null)
+    throw new Error(`Nothing is known about ${presidentNumber}.`);
   return text;
 }
 
-export function fetchFunFact(number: PresidentNumber) {
-  return request(`/presidents/${number}/fun-fact`, () => {
+export function fetchFunFact(presidentNumber: PresidentNumber) {
+  return request(`/presidents/${presidentNumber}/fun-fact`, () => {
     // One request in ten fails so that the demo shows "Try again".
     if (Math.random() < 0.1) throw new Error('The fun fact request failed.');
-    return known(funFacts, number);
+    return known(funFacts, presidentNumber);
   });
 }
 
-export function fetchBirthplace(number: PresidentNumber) {
-  return request(`/presidents/${number}/birthplace`, () =>
-    known(birthplaces, number),
+export function fetchBirthplace(presidentNumber: PresidentNumber) {
+  return request(`/presidents/${presidentNumber}/birthplace`, () =>
+    known(birthplaces, presidentNumber),
   );
 }
 
-export function fetchFacts(number: PresidentNumber) {
-  return request(`/presidents/${number}/facts`, () => {
+export function fetchFacts(presidentNumber: PresidentNumber) {
+  return request(`/presidents/${presidentNumber}/facts`, () => {
     // One request in ten fails so that the demo shows "Try again".
     if (Math.random() < 0.1) throw new Error('The facts request failed.');
     return {
-      birthplace: known(birthplaces, number),
-      funFact: known(funFacts, number),
+      birthplace: known(birthplaces, presidentNumber),
+      funFact: known(funFacts, presidentNumber),
     };
   });
 }

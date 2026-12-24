@@ -1198,10 +1198,10 @@ mod generation_tests {
         let written = paths(files.reference());
         for path in [
             "iso.ts",
-            "loadables/46f5d31686b5200b/execution_plan.ts",
-            "loadables/46f5d31686b5200b/loadable.ts",
+            "loadables/c36ac6d2ce4b0aa9/execution_plan.ts",
+            "loadables/c36ac6d2ce4b0aa9/loadable.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
-            "loadables/3315e4d08a029d71/loadable.ts",
+            "loadables/01bbe34b515bbdb3/loadable.ts",
             "Root/fields/president/parameters_type.ts",
             "Root/fields/neighbor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",

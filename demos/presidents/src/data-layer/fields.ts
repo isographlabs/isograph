@@ -294,12 +294,14 @@ export const presidentsConnection = iso(`
 });
 
 export const president = iso(`
-  field Root.president(number: PresidentNumber) to Option<President> @disposable
+  field Root.president(
+    presidentNumber: PresidentNumber
+  ) to Option<President> @disposable
   "The demo ends with Nixon (37). Looking up 38 returns None."
-`)(({ parameters: [number] }) => {
-  const subject = `Root.president(${number})`;
+`)(({ parameters: [presidentNumber] }) => {
+  const subject = `Root.president(${presidentNumber})`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchPresident(`/presidents/${number}`);
+  const [wrapper, cancel] = fetchPresident(`/presidents/${presidentNumber}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -311,16 +313,18 @@ export const president = iso(`
 
 export const neighbor = iso(`
   field Root.neighbor(
-    number: PresidentNumber
+    presidentNumber: PresidentNumber
     side: Neighbor
   ) to Option<President> @disposable
   "The demo returns None before Washington and after Nixon."
-`)(({ parameters: [number, side] }) => {
-  const subject = `Root.neighbor(${number}, ${side.kind})`;
+`)(({ parameters: [presidentNumber, side] }) => {
+  const subject = `Root.neighbor(${presidentNumber}, ${side.kind})`;
   log('constructing', subject);
   const path =
     side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
-  const [wrapper, cancel] = fetchPresident(`/presidents/${number}/${path}`);
+  const [wrapper, cancel] = fetchPresident(
+    `/presidents/${presidentNumber}/${path}`,
+  );
   return [
     promisedRecord(wrapper),
     function cleanup() {
