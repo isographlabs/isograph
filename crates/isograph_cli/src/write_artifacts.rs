@@ -152,6 +152,8 @@ pub(crate) enum WriteArtifactsError {
     Write(PathError),
     #[error("could not remove {}: {}", .0.path.display(), .0.source)]
     Remove(PathError),
+    #[error("{} is a link", .0.display())]
+    Link(PathBuf),
 }
 
 /// Every path that this function writes or removes is `folder` joined with the
@@ -169,6 +171,7 @@ fn write_artifacts(
         .filter(|path| !files.0.contains_key(path))
         .try_for_each(|path| {
             let file = file_path(folder, path.dereference());
+            refuse_links(folder, file.reference())?;
             if let Err(source) = std::fs::remove_file(file.reference())
                 && source.kind() != io::ErrorKind::NotFound
             {
@@ -183,9 +186,23 @@ fn write_artifacts(
         .filter(|(path, text)| on_disk.0.get(path) != text.dereference().wrap_some())
         .try_for_each(|(path, text)| {
             let file = file_path(folder, path.dereference());
+            refuse_links(folder, file.reference())?;
             write_artifact(file.reference(), text)
                 .inspect_err(|_| remove_empty_ancestors(folder.0.reference(), file.reference()))
         })
+}
+
+/// A change below a link would change files outside of the folder.
+fn refuse_links(folder: &ArtifactFolder, file: &Path) -> Result<(), WriteArtifactsError> {
+    match file
+        .ancestors()
+        .skip(1)
+        .take_while(|above| above.starts_with(folder.0.reference()))
+        .find(|above| above.is_symlink())
+    {
+        Some(link) => WriteArtifactsError::Link(link.to_owned()).wrap_err(),
+        None => ().wrap_ok(),
+    }
 }
 
 fn write_artifact(file: &Path, text: &str) -> Result<(), WriteArtifactsError> {
@@ -284,6 +301,30 @@ mod tests {
             .write(folder.clone(), written.clone())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), written);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_write_does_not_follow_a_link_that_replaced_a_folder() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(dir.path(), "important/a.ts", "important");
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(folder.clone(), files([("Root/a.ts", "a")]))
+            .expect("the test folder is writable");
+        std::fs::remove_dir_all(folder.0.join("Root")).expect("the write created it");
+        std::os::unix::fs::symlink(dir.path().join("important"), folder.0.join("Root"))
+            .expect("the test owns the folder");
+        let next = files([("Root/b.ts", "b")]);
+        writer
+            .write(folder.clone(), next.clone())
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder.reference()), next);
+        assert_eq!(
+            read_artifact_folder(ArtifactFolder(dir.path().join("important")).reference()),
+            files([("a.ts", "important")])
+        );
     }
 
     #[cfg(unix)]
