@@ -167,7 +167,7 @@ pub enum DirectiveTarget {
     Entity(EntityKeyword),
     #[strum(to_string = "`field` declarations")]
     Field,
-    #[strum(to_string = "`loadable` declarations")]
+    #[strum(to_string = "`fn` declarations")]
     Loadable,
     #[strum(to_string = "Selections")]
     Selection,

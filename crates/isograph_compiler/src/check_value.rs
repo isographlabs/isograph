@@ -24,7 +24,7 @@ pub(crate) struct Scope<'a> {
 pub enum SelectionOwner {
     #[strum(to_string = "{0}")]
     Field(SelectableKey),
-    #[strum(to_string = "loadable")]
+    #[strum(to_string = "fn")]
     Loadable,
 }
 

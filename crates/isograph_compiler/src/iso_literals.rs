@@ -86,7 +86,7 @@ pub enum StandaloneDeclarationError {
     #[error("A field needs a resolver. Declare it in an embedded iso call.")]
     Field,
     #[error(
-        "A loadable needs a host expression to expose its plan. Declare it in an embedded iso call."
+        "A function needs a host expression to expose its plan. Declare it in an embedded iso call."
     )]
     Loadable,
 }

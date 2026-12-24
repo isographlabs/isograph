@@ -80,7 +80,7 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 8]> = LazyLock::new(|| {
         ),
         define(
             ROOT.lookup(),
-            "The built-in entity where an application starts. Each `loadable` literal loads a field of `Root`.",
+            "The built-in entity where an application starts. Each `fn` literal loads a field of `Root`.",
             IndexSet::new(),
             Shape::Opaque,
         ),

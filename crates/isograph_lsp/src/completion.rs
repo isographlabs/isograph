@@ -75,6 +75,7 @@ fn completion_items<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let trimmed = before.trim_end_matches([' ', '\t']);
     let end = trimmed.len();
+    let after_arrow = trimmed.ends_with("=>");
     let after_as = |item: &WithSpan<AliasedSelection>| {
         end < before.len()
             && item.item.item.item.selected_field().is_some_and(|field| {
@@ -197,7 +198,8 @@ fn completion_items<TProfile: CompilationProfile>(
             );
         }
         IsographResolutionNode::LoadableDeclaration(loadable) => {
-            selection_starts(loadable.inner).find(|start| start.dereference() == end)?;
+            (after_arrow || selection_starts(loadable.inner).any(|start| start == end))
+                .to_option()?;
             match loadable.parent.reference() {
                 LoadableDeclarationParent::Literal(_) => {
                     return root_items(db, client).wrap_some();
@@ -217,9 +219,9 @@ fn completion_items<TProfile: CompilationProfile>(
             let IsoLiteralItem::Loadable(loadable) = literal.inner.item.item.reference() else {
                 return None;
             };
-            return selection_starts(loadable)
-                .find(|start| start.dereference() == end)
-                .map(|_| root_items(db, client));
+            return (after_arrow || selection_starts(loadable).any(|start| start == end))
+                .to_option()
+                .map(|()| root_items(db, client));
         }
         IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
@@ -562,6 +564,8 @@ mod tests {
             "loadable as | Some {}",
             "loadable as So|me {}",
             "loadable(n: Number) as |",
+            "fn() => as |",
+            "fn() => as So|me {}",
         ] {
             let marked = format!("iso(`field Option<Pet>.card {{ as None {{}}, {selection} }}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&["Some"]), "{marked}");
@@ -669,8 +673,32 @@ mod tests {
     }
 
     #[test]
+    fn a_function_offers_fields_after_its_arrow() {
+        for function in [
+            "fn() => |",
+            "fn() =>|",
+            "fn() => na|",
+            "fn(id: String) => |",
+            "fn(id: String) => fn(name: String) => |",
+            "fn<T>() => |",
+            "fn => |",
+        ] {
+            let marked = format!("iso(`field Root.page`) iso(`{function}`)");
+            assert_eq!(labels_at(marked.as_str()), labels(&["page"]), "{marked}");
+            let marked = format!("iso(`field Pet.card {{ later: {function} }}`)");
+            assert_eq!(
+                labels_at(marked.as_str()),
+                labels(&["card", "name", "owner", "plain"]),
+                "{marked}"
+            );
+        }
+    }
+
+    #[test]
     fn inside_a_literal_but_not_in_a_selection_set_is_empty() {
         for marked in [
+            "iso(`field Root.page`) iso(`f|n() =>`)",
+            "iso(`field Root.page`) iso(`fn(|) =>`)",
             "iso(`field Root.page`) iso(`load|able`)",
             "iso(`field Root.page`) iso(`loadable|`)",
             "iso(`field Root.page`) iso(`loadable(|)`)",

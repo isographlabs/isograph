@@ -240,8 +240,8 @@ fn loadable_header(loadable: &LoadableDeclaration) -> String {
         .map(|list| list.item.reference());
     let arguments = parameters
         .and_then(canonical_parameters)
-        .unwrap_or_default();
-    let mut header = format!("```iso\nloadable{type_parameters}{arguments}\n```");
+        .unwrap_or_else(|| "()".to_owned());
+    let mut header = format!("```iso\nfn{type_parameters}{arguments}\n```");
     push_parameter_descriptions(&mut header, parameters);
     header
 }

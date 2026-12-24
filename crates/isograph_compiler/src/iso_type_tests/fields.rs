@@ -26,7 +26,7 @@ fn an_unknown_directive_names_what_it_stands_on() {
     for (literal, target) in [
         ("entity User @bad", "`entity` declarations"),
         ("field String.page @bad", "`field` declarations"),
-        ("loadable name @bad", "`loadable` declarations"),
+        ("fn() => name @bad", "`fn` declarations"),
         ("field String.page { name @bad }", "Selections"),
     ] {
         let fields = "iso(`field String.name`) iso(`field Root.name`)";

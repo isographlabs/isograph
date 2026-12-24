@@ -798,11 +798,11 @@ mod validation_tests {
             ),
             (
                 " page(n)",
-                [("Undeclared variable `n` in `loadable`.", "n")].as_slice(),
+                [("Undeclared variable `n` in `fn`.", "n")].as_slice(),
             ),
             (
                 "(n: Number, n: Number) page(n)",
-                [("`loadable` declares `n` more than once.", "n")].as_slice(),
+                [("`fn` declares `n` more than once.", "n")].as_slice(),
             ),
             (
                 "(n: Missing) page(n)",
@@ -819,7 +819,7 @@ mod validation_tests {
             (
                 "(n: String ]) page(n)",
                 [(
-                    "`Root.page` expects `Number`, but `loadable` declares `n` as `String`.",
+                    "`Root.page` expects `Number`, but `fn` declares `n` as `String`.",
                     "n",
                 )]
                 .as_slice(),
@@ -1078,7 +1078,7 @@ mod validation_tests {
             (
                 "{ friend(m), missing }",
                 [
-                    ("Undeclared variable `m` in `loadable`.", "m"),
+                    ("Undeclared variable `m` in `fn`.", "m"),
                     ("Field `User.missing` is not defined.", "missing"),
                     ("The parameter `n` is not used.", "n"),
                 ]
