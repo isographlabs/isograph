@@ -32,7 +32,7 @@ impl ArtifactWriter {
         {
             return delete_folder(folder.reference()).map_err(WriteArtifactsError::Remove);
         }
-        let whole_folder = BTreeSet::from([PathBuf::new()]);
+        let whole_folder = BTreeSet::from([folder.as_absolute_path().clone()]);
         let changed = match cause {
             WriteCause::Compile(changed) | WriteCause::FolderChange(changed) => changed,
             WriteCause::Request(_) => whole_folder.reference(),
@@ -113,26 +113,26 @@ impl Retry {
 }
 
 /// Whether everything that can have changed is on disk as `on_disk` lists it.
-fn holds(folder: &ArtifactFolder, on_disk: &ArtifactFiles, changed: &BTreeSet<PathBuf>) -> bool {
+fn holds(
+    folder: &ArtifactFolder,
+    on_disk: &ArtifactFiles,
+    changed: &BTreeSet<AbsolutePath>,
+) -> bool {
+    let changed = changed
+        .iter()
+        .map(AbsolutePath::as_path)
+        .collect::<BTreeSet<_>>();
     let is_changed = |path: &Path| path.ancestors().any(|above| changed.contains(above));
     let mut files = BTreeMap::new();
     changed
         .iter()
         .filter(|path| !path.parent().is_some_and(is_changed))
-        .try_for_each(|path| {
-            // Joining the empty path adds a `/`, which would follow a link.
-            let path = folder
-                .as_path()
-                .join(path)
-                .components()
-                .collect::<PathBuf>();
-            read_path(folder, path.reference(), &mut files)
-        })
+        .try_for_each(|path| read_path(folder, path, &mut files))
         .is_ok()
         && files.iter().eq(on_disk
             .0
             .iter()
-            .filter(|(path, _)| is_changed(Path::new(path.as_str()))))
+            .filter(|&(path, _)| is_changed(folder.join(path.dereference()).as_path())))
 }
 
 /// Deletes the folder if it holds anything that the daemon cannot have written,
@@ -325,14 +325,14 @@ fn remove_empty_ancestors(folder: &ArtifactFolder, file: &AbsolutePath) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::time::SystemTime;
 
     use isograph_compiler::{ArtifactFolder, ArtifactPath};
     use prelude::Postfix;
 
     use super::{ArtifactWriter, WriteArtifactsError};
-    use crate::discover::artifact_folder_for_test;
+    use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::state::{ArtifactFiles, WriteCause};
 
     fn read_artifact_folder(folder: &ArtifactFolder) -> ArtifactFiles {
@@ -373,8 +373,9 @@ mod tests {
         WriteCause::Compile(BTreeSet::new())
     }
 
-    fn folder_change(path: &str) -> WriteCause {
-        WriteCause::FolderChange(BTreeSet::from([PathBuf::from(path)]))
+    fn folder_change(folder: &Path, path: &str) -> WriteCause {
+        let path = absolute_path_for_test(folder.join(path).as_path());
+        WriteCause::FolderChange(BTreeSet::from([path]))
     }
 
     /// Writes two files, lets `change` change the folder and return what the
@@ -400,7 +401,7 @@ mod tests {
     fn an_edited_file_makes_the_writer_write_every_file() {
         assert_rewritten(|folder| {
             write(folder, "Root/a.ts", "edited");
-            folder_change("Root/a.ts")
+            folder_change(folder, "Root/a.ts")
         });
     }
 
@@ -408,7 +409,7 @@ mod tests {
     fn a_deleted_file_makes_the_writer_write_every_file() {
         assert_rewritten(|folder| {
             std::fs::remove_file(folder.join("Root/a.ts")).expect("the write created it");
-            folder_change("Root/a.ts")
+            folder_change(folder, "Root/a.ts")
         });
     }
 
@@ -416,7 +417,7 @@ mod tests {
     fn an_unknown_file_makes_the_writer_write_every_file() {
         assert_rewritten(|folder| {
             write(folder, "Root/unknown.ts", "unknown");
-            folder_change("Root/unknown.ts")
+            folder_change(folder, "Root/unknown.ts")
         });
     }
 
@@ -427,7 +428,7 @@ mod tests {
         assert_rewritten(|folder| {
             std::os::unix::fs::symlink(outside.path(), folder.join("link"))
                 .expect("the test owns the folder");
-            folder_change("link")
+            folder_change(folder, "link")
         });
     }
 
@@ -435,7 +436,7 @@ mod tests {
     fn an_unreported_change_makes_the_writer_write_every_file() {
         assert_rewritten(|folder| {
             write(folder, "Root/a.ts", "edited");
-            WriteCause::Compile(BTreeSet::from([PathBuf::new()]))
+            WriteCause::Compile(BTreeSet::from([absolute_path_for_test(folder)]))
         });
     }
 
@@ -450,12 +451,13 @@ mod tests {
             .write(folder.clone(), written.clone(), save().reference())
             .expect("the test folder is writable");
         let before = modified(folder.reference(), "Root/fields/a.ts");
-        let changed = ["Root", "Root/fields", "Root/fields/a.ts", ".tmpDeleted"];
+        let changed = ["Root", "Root/fields", "Root/fields/a.ts", ".tmpDeleted"]
+            .map(|path| absolute_path_for_test(folder.as_path().join(path).as_path()));
         writer
             .write(
                 folder.clone(),
                 written,
-                WriteCause::FolderChange(changed.map(PathBuf::from).to()).reference(),
+                WriteCause::FolderChange(changed.to()).reference(),
             )
             .expect("the test folder is writable");
         assert_eq!(modified(folder.reference(), "Root/fields/a.ts"), before);
@@ -506,7 +508,7 @@ mod tests {
         let result = writer.write(
             folder.clone(),
             written.clone(),
-            folder_change("unknown.ts").reference(),
+            folder_change(folder.as_path(), "unknown.ts").reference(),
         );
         set_permissions(parent.reference(), Permissions::from_mode(0o755))
             .expect("the test owns the folder");
@@ -567,7 +569,9 @@ mod tests {
     }
 
     /// Repeats a write that failed, after somebody has written a file.
-    fn assert_deleted_after_a_failure(cause: &WriteCause) -> Result<(), WriteArtifactsError> {
+    fn assert_deleted_after_a_failure(
+        cause: impl FnOnce(&Path) -> WriteCause,
+    ) -> Result<(), WriteArtifactsError> {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         let unwritable = files([("a".repeat(300).as_str(), "")]);
@@ -576,22 +580,25 @@ mod tests {
             .write(folder.clone(), unwritable.clone(), save().reference())
             .expect_err("the file name is too long");
         write(folder.as_path(), "iso.ts", "wrong");
-        let result = writer.write(folder.clone(), unwritable, cause);
+        let cause = cause(folder.as_path());
+        let result = writer.write(folder.clone(), unwritable, cause.reference());
         assert!(!folder.as_path().exists());
         result
     }
 
     #[test]
     fn a_change_of_the_folder_does_not_repeat_a_failed_write() {
-        assert_deleted_after_a_failure(folder_change("").reference())
+        assert_deleted_after_a_failure(|folder| folder_change(folder, ""))
             .expect("the writer only deletes the folder");
     }
 
     #[test]
     fn a_compile_with_changed_artifacts_repeats_a_failed_write() {
-        let changed = BTreeSet::from([PathBuf::from("iso.ts")]);
-        assert_deleted_after_a_failure(WriteCause::Compile(changed).reference())
-            .expect_err("the file name is still too long");
+        assert_deleted_after_a_failure(|folder| {
+            let changed = absolute_path_for_test(folder.join("iso.ts").as_path());
+            WriteCause::Compile(BTreeSet::from([changed]))
+        })
+        .expect_err("the file name is still too long");
     }
 
     #[test]

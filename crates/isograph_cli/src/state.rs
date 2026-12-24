@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use common_lang_types::{
-    CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
+    AbsolutePath, CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
@@ -39,16 +39,16 @@ impl ClientIdSource {
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
 /// What asks for a write. The paths are those that can have changed in the
-/// artifact folder since the last write. They are relative to the folder, and
-/// the empty path stands for everything in it.
+/// artifact folder since the last write. The path of the folder stands for
+/// everything in it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum WriteCause {
     /// A save or an edit of the config.
-    Compile(std::collections::BTreeSet<PathBuf>),
+    Compile(std::collections::BTreeSet<AbsolutePath>),
     /// Waits for the files. Any path can have changed.
     Request(crate::event::AfterCompute),
     /// Only the folder changed.
-    FolderChange(std::collections::BTreeSet<PathBuf>),
+    FolderChange(std::collections::BTreeSet<AbsolutePath>),
 }
 
 pub struct IsographState<TProfile: CompilationProfile> {
@@ -58,7 +58,7 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
     pub(crate) artifacts_debounce: Option<freddie_timer::TimerGuard>,
     /// The paths for the next `WriteCause`.
-    pub(crate) changed_artifacts: std::collections::BTreeSet<PathBuf>,
+    pub(crate) changed_artifacts: std::collections::BTreeSet<AbsolutePath>,
     /// `None` while a client is connected.
     pub(crate) idle_shutdown: Option<freddie_timer::TimerGuard>,
     client_ids: ClientIdSource,
@@ -505,12 +505,15 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: ConfigChangedEvent,
 ) -> Vec<IsographEffect> {
+    let is_same_config = state.db.get_singleton() == change.config.reference().wrap_some();
+    state.db.set(change.config);
     // The watcher does not report changes in the folder of a previous config,
     // and this config can name that folder again. This event also follows lost
     // file events.
-    state.changed_artifacts.insert(PathBuf::new());
-    let is_same_config = state.db.get_singleton() == change.config.reference().wrap_some();
-    state.db.set(change.config);
+    let folder = state.artifact_folder();
+    state
+        .changed_artifacts
+        .extend(folder.map(|folder| folder.as_absolute_path().clone()));
     match apply_disk_scan(&mut state.db, change.scan) {
         DiskScanResult::Unchanged if is_same_config => {
             crate::compile::arm_artifacts_debounce(state)
@@ -4368,10 +4371,12 @@ mod tests {
     mod config_changed {
         use std::collections::BTreeSet;
 
+        use common_lang_types::AbsolutePath;
         use isograph_compiler::ConfigFile;
 
         use super::*;
         use crate::compile::{CompilerErrorReport, compile, project_errors};
+        use crate::discover::absolute_path_for_test;
         use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent};
         use crate::state::WriteCause;
 
@@ -4442,6 +4447,10 @@ mod tests {
             );
         }
 
+        fn artifact_path(path: &str) -> AbsolutePath {
+            absolute_path_for_test(Path::new("/tmp/proj").join(path).as_path())
+        }
+
         fn write_cause(effects: Vec<IsographEffect>) -> WriteCause {
             let [IsographEffect::WriteArtifacts(write)] =
                 <[IsographEffect; 1]>::try_from(effects).expect("one effect")
@@ -4473,7 +4482,7 @@ mod tests {
             );
             assert_eq!(
                 write_cause(compile(&mut state)),
-                WriteCause::Compile(BTreeSet::from([PathBuf::new()]))
+                WriteCause::Compile(BTreeSet::from([artifact_path("two/__isograph")]))
             );
         }
 
@@ -4484,11 +4493,12 @@ mod tests {
                 &mut state,
                 valid(&["src/**"], "two", DiskScanEvent::default()),
             );
-            let reported = ArtifactsChangedEvent(BTreeSet::from([PathBuf::from("iso.ts")]));
+            let file = artifact_path("two/__isograph/iso.ts");
+            let reported = ArtifactsChangedEvent(BTreeSet::from([file.clone()]));
             let timer = handle(&mut state, reported.to());
             assert_eq!(
                 write_cause(fire(&mut state, timer)),
-                WriteCause::FolderChange(BTreeSet::from([PathBuf::new(), "iso.ts".to()]))
+                WriteCause::FolderChange(BTreeSet::from([artifact_path("two/__isograph"), file]))
             );
         }
 
@@ -4500,7 +4510,7 @@ mod tests {
             let timer = handle(&mut state, unchanged);
             assert_eq!(
                 write_cause(fire(&mut state, timer)),
-                WriteCause::FolderChange(BTreeSet::from([PathBuf::new()]))
+                WriteCause::FolderChange(BTreeSet::from([artifact_path("one/__isograph")]))
             );
         }
 

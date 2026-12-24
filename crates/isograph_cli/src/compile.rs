@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
+use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, DefinitionLocation, FileSpan, HostLanguage,
@@ -229,7 +229,7 @@ pub(crate) fn correct_artifacts<TProfile: CompilationProfile>(
 /// Returns no paths while the artifact folder still changes.
 fn take_changed_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
-) -> BTreeSet<PathBuf> {
+) -> BTreeSet<AbsolutePath> {
     if state.artifacts_debounce.is_some() {
         return BTreeSet::new();
     }
@@ -333,7 +333,7 @@ fn failed_body(error: impl std::fmt::Display) -> ResponseBody {
 
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
-    cause: fn(BTreeSet<PathBuf>) -> WriteCause,
+    cause: fn(BTreeSet<AbsolutePath>) -> WriteCause,
 ) -> Option<IsographEffect> {
     let folder = state.artifact_folder()?;
     let files = generated_files(state.compile_input().reference())
@@ -865,6 +865,7 @@ mod generation_tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
+    use common_lang_types::AbsolutePath;
     use freddie_timer::TimerEffect;
     use intern::string_key::Intern;
     use isograph_compiler::{ArtifactFolder, ArtifactPath, CompilationProfile};
@@ -1015,11 +1016,15 @@ mod generation_tests {
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
 
+    fn artifact(path: &str) -> AbsolutePath {
+        folder().join(ArtifactPath::try_from(path.to_owned()).expect("the test path is valid"))
+    }
+
     fn change_artifact(
         state: &mut IsographState<TestProfile>,
         path: &str,
     ) -> TimerEffect<TimerPayload> {
-        let changed = ArtifactsChangedEvent(BTreeSet::from([path.to()]));
+        let changed = ArtifactsChangedEvent(BTreeSet::from([artifact(path)]));
         let [IsographEffect::Timer(timer)] =
             <[IsographEffect; 1]>::try_from(handle(state, changed.to()))
                 .expect("a changed artifact returns one effect")
@@ -1049,7 +1054,7 @@ mod generation_tests {
         assert_eq!(paths(write.files.reference()), ARTIFACT_FILES);
         assert_eq!(
             write.cause,
-            WriteCause::FolderChange(BTreeSet::from(["iso.ts".to(), "types.ts".to()]))
+            WriteCause::FolderChange(["iso.ts", "types.ts"].map(artifact).to())
         );
     }
 
@@ -1063,7 +1068,7 @@ mod generation_tests {
         let write = written(fire(&mut state));
         assert_eq!(
             write.cause,
-            WriteCause::Compile(BTreeSet::from(["iso.ts".to()]))
+            WriteCause::Compile(BTreeSet::from([artifact("iso.ts")]))
         );
     }
 

@@ -248,38 +248,40 @@ pub(crate) fn categorize_and_filter_events(
     }
 }
 
-/// Returns the paths where something changed in the artifact folder. They are
-/// relative to that folder, and the empty path is the folder itself.
+/// Returns the paths where something changed in the artifact folder. A change of
+/// the whole folder has the path of the folder itself.
 pub(crate) fn changed_artifacts(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &ConfigPath,
-) -> BTreeSet<PathBuf> {
-    let folder = globs.absolute_artifact_folder(config_path.directory().as_path());
-    let relative = |path: &Path| {
+) -> BTreeSet<AbsolutePath> {
+    let Some(folder) = globs.absolute_artifact_folder(config_path.directory()) else {
+        return BTreeSet::new();
+    };
+    let in_folder = |path: &Path| {
         // A folder that is moved is the only path in its event.
-        if folder.starts_with(path) {
-            PathBuf::new().wrap_some()
+        if folder.as_path().starts_with(path) {
+            folder.as_absolute_path().clone().wrap_some()
+        } else if path.starts_with(folder.as_path()) {
+            AbsolutePath::try_from(path.to_owned()).ok()
         } else {
-            path.strip_prefix(folder.reference())
-                .ok()
-                .map(Path::to_owned)
+            None
         }
     };
     events
         .iter()
         .flat_map(|event| event.paths.iter().map(move |path| (event.kind, path)))
         .filter_map(|(kind, path)| {
-            let relative = relative(path)?;
+            let changed = in_folder(path)?;
             match kind {
                 EventKind::Access(_) | EventKind::Other => None,
-                EventKind::Modify(ModifyKind::Name(_)) => relative.wrap_some(),
+                EventKind::Modify(ModifyKind::Name(_)) => changed.wrap_some(),
                 // Windows also reports the folder of each changed file.
                 EventKind::Modify(_) if path.is_dir() => None,
                 EventKind::Any
                 | EventKind::Create(_)
                 | EventKind::Remove(_)
-                | EventKind::Modify(_) => relative.wrap_some(),
+                | EventKind::Modify(_) => changed.wrap_some(),
             }
         })
         .collect()
@@ -576,6 +578,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
+    use common_lang_types::AbsolutePath;
     use intern::string_key::Intern;
     use isograph_compiler::{
         CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, ProjectGlobs,
@@ -593,7 +596,7 @@ mod tests {
         DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
         scan_project, start, warn_unreadable,
     };
-    use crate::discover::{ConfigPath, config_path_for_test};
+    use crate::discover::{ConfigPath, absolute_path_for_test, config_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
 
@@ -1183,7 +1186,7 @@ mod tests {
         );
     }
 
-    fn changed_artifacts_of(h: &Harness, event: Event) -> BTreeSet<PathBuf> {
+    fn changed_artifacts_of(h: &Harness, event: Event) -> BTreeSet<AbsolutePath> {
         changed_artifacts(
             &[DebouncedEvent::new(event, Instant::now())],
             h.globs.reference(),
@@ -1192,14 +1195,16 @@ mod tests {
     }
 
     #[test]
-    fn a_change_in_the_artifact_folder_names_the_path_in_that_folder() {
+    fn a_change_in_the_artifact_folder_names_its_path() {
         let h = Harness::with_output(&["src/**"], Path::new("src").wrap_some());
         let event = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
             .add_path(h.abs("src/a.in"))
             .add_path(h.abs("src/__isograph/Root/a.ts"));
         assert_eq!(
             changed_artifacts_of(h.reference(), event),
-            BTreeSet::from([PathBuf::from("Root/a.ts")])
+            BTreeSet::from([absolute_path_for_test(
+                h.abs("src/__isograph/Root/a.ts").as_path()
+            )])
         );
     }
 
@@ -1210,13 +1215,13 @@ mod tests {
             .add_path(h.abs("src"));
         assert_eq!(
             changed_artifacts_of(h.reference(), event),
-            BTreeSet::from([PathBuf::new()])
+            BTreeSet::from([absolute_path_for_test(h.abs("src/__isograph").as_path())])
         );
     }
 
     #[test]
     fn a_folder_that_only_contains_a_change_is_not_named() {
-        let h = Harness::new(&[]);
+        let h = Harness::with_output(&[], Path::new(".").wrap_some());
         h.write("__isograph/a.ts", "a");
         let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(h.abs(ISOGRAPH_FOLDER));
         assert_eq!(changed_artifacts_of(h.reference(), event), BTreeSet::new());

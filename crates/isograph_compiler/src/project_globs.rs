@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToArtifactFolder};
+use common_lang_types::{
+    ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
+    RelativePathToArtifactFolder,
+};
 use globset::{Glob, GlobMatcher};
 use intern::Lookup;
 use isograph_config::ISOGRAPH_FOLDER;
@@ -30,12 +33,17 @@ impl ProjectGlobs {
         self.artifact_folder.map_or(ISOGRAPH_FOLDER, Lookup::lookup)
     }
 
-    pub fn absolute_artifact_folder(&self, config_directory: &Path) -> PathBuf {
-        config_directory.join(self.artifact_folder())
+    /// `None` when the config has no `output_directory`.
+    pub fn absolute_artifact_folder(
+        &self,
+        config_directory: CurrentWorkingDirectory,
+    ) -> Option<ArtifactFolder> {
+        self.artifact_folder
+            .map(|folder| config_directory.join_artifact_folder(folder))
     }
 
     pub fn is_in_artifact_folder(&self, path: &Path, config_directory: &Path) -> bool {
-        path.starts_with(self.absolute_artifact_folder(config_directory))
+        path.starts_with(config_directory.join(self.artifact_folder()))
     }
 
     /// `directory` is absolute.

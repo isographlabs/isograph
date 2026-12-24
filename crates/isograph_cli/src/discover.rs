@@ -138,6 +138,11 @@ pub struct InvalidConfig {
 }
 
 #[cfg(test)]
+pub(crate) fn absolute_path_for_test(path: &Path) -> AbsolutePath {
+    AbsolutePath::try_from(path.to_owned()).expect("the test path is absolute")
+}
+
+#[cfg(test)]
 pub(crate) fn config_path_for_test(directory: &Path) -> ConfigPath {
     AbsolutePath::try_from(directory.join("isograph.config.json"))
         .map(|path| ConfigPath::try_from(path).expect("the directory is UTF-8"))
@@ -536,12 +541,11 @@ mod tests {
     use std::num::NonZeroU16;
     use std::path::Path;
 
-    use common_lang_types::AbsolutePath;
     use prelude::Postfix;
 
     use super::{
-        ConfigPath, DiscoverError, LoadError, config_json, config_path, config_path_for_test,
-        load_project, nearest_config, slug, tsx_cli,
+        ConfigPath, DiscoverError, LoadError, absolute_path_for_test, config_json, config_path,
+        config_path_for_test, load_project, nearest_config, slug, tsx_cli,
     };
 
     fn temp() -> tempfile::TempDir {
@@ -549,8 +553,7 @@ mod tests {
     }
 
     fn config_at(path: &Path) -> ConfigPath {
-        let path = AbsolutePath::try_from(path.to_owned()).expect("the test path is absolute");
-        ConfigPath::try_from(path).expect("the test directory is UTF-8")
+        ConfigPath::try_from(absolute_path_for_test(path)).expect("the test directory is UTF-8")
     }
 
     fn write_file(path: &Path, contents: &str) {
@@ -728,10 +731,9 @@ mod tests {
 
         let path = Path::new(OsStr::from_bytes(b"/tmp/\xFF")).join("isograph.config.json");
         assert_eq!(
-            AbsolutePath::try_from(path).map(ConfigPath::try_from),
+            ConfigPath::try_from(absolute_path_for_test(path.as_path())),
             super::ConfigPathError::DirectoryNotUtf8(common_lang_types::ConfigDirectoryNotUtf8)
                 .wrap_err()
-                .wrap_ok()
         );
     }
 

@@ -391,7 +391,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{perform, run_effect_loop, run_event_loop};
-    use crate::discover::{artifact_folder_for_test, config_path_for_test};
+    use crate::discover::{absolute_path_for_test, artifact_folder_for_test, config_path_for_test};
     use crate::effect::IsographEffect;
     use crate::event::{AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions};
     use crate::state::IsographState;
@@ -536,7 +536,8 @@ mod tests {
             disk_rx,
             event_tx,
             config_path_for_test(project),
-            crate::discover::globs_for_test(&["**"], None).wrap_some(),
+            crate::discover::globs_for_test(&["**"], std::path::Path::new(".").wrap_some())
+                .wrap_some(),
         )
         .await;
         let Some(IsographEvent::ArtifactsChanged(changed)) = event_rx.recv().await else {
@@ -544,7 +545,10 @@ mod tests {
         };
         assert_eq!(
             changed.0,
-            [std::path::PathBuf::from("iso.ts")].into_iter().collect()
+            std::iter::once(absolute_path_for_test(
+                project.join("__isograph/iso.ts").as_path()
+            ))
+            .collect()
         );
         assert!(event_rx.recv().await.is_none());
     }
@@ -569,7 +573,8 @@ mod tests {
             disk_rx,
             event_tx,
             config_path_for_test(project),
-            crate::discover::globs_for_test(&["**"], None).wrap_some(),
+            crate::discover::globs_for_test(&["**"], std::path::Path::new(".").wrap_some())
+                .wrap_some(),
         )
         .await;
         assert!(matches!(

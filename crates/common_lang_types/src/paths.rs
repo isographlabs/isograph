@@ -135,6 +135,10 @@ impl fmt::Display for RelativePathToArtifactFolder {
 pub struct ArtifactFolder(AbsolutePath);
 
 impl ArtifactFolder {
+    pub fn as_absolute_path(&self) -> &AbsolutePath {
+        self.0.reference()
+    }
+
     pub fn as_path(&self) -> &Path {
         self.0.as_path()
     }

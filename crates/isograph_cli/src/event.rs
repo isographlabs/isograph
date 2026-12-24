@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::ClientId;
 use prelude::Postfix;
 
@@ -150,10 +150,10 @@ pub(crate) struct ArtifactsReplacedEvent {
     pub result: Result<(), crate::write_artifacts::WriteArtifactsError>,
 }
 
-/// The paths where something changed in the artifact folder. They are relative
-/// to that folder, and the empty path is the folder itself.
+/// The paths where something changed in the artifact folder. A change of the
+/// whole folder has the path of the folder itself.
 #[derive(Debug)]
-pub struct ArtifactsChangedEvent(pub BTreeSet<PathBuf>);
+pub struct ArtifactsChangedEvent(pub BTreeSet<AbsolutePath>);
 
 #[derive(Debug, derive_more::From)]
 #[expect(clippy::large_enum_variant)]
