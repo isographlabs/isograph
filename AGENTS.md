@@ -279,7 +279,9 @@ A loop is for a state machine the iterator traits do not express: a parser curso
 
 ## Errors
 
-Error types use `thiserror`: `#[error("...")]` on the derive, `#[error("{0}")]` when wrapping. No manual `Display` or `std::error::Error` impl.
+An error in an iso literal, a source file or the config is a `Diagnostic`, as upstream does it. The function that finds the mistake creates the diagnostic with its text, location and quick fixes. When a caller has to branch on the kind of mistake, the function returns a small enum that only this caller reads, and the caller turns it into a diagnostic. `ValidationError`, `CompilerError`, `ParseError` and `AstError` do not follow this rule yet, and `refactors/pending/one-diagnostic.md` removes them.
+
+Other error types, such as those of the CLI process, use `thiserror`: `#[error("...")]` on the derive, `#[error("{0}")]` when wrapping. No manual `Display` or `std::error::Error` impl.
 
 A non-error type must not implement `std::error::Error`. A non-error enum that needs `Display` uses `strum::Display` (`#[strum(to_string = "...")]` on the variants).
 
