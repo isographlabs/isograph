@@ -17,14 +17,33 @@ The store holds one entry for each record. A record is found by its type name an
 6. Each call of a `fn` runs the fetching field that the `fn` selects. So a refetch is a call of a `fn`, and so is a mutation. The old data stays visible until the response arrives.
 7. When a page closes, its components, cells and effects are released at once. The data of the last 10 closed pages is kept.
 
-## Questions for the owner
+## The new direction
 
-1. Is `to` the difference between a field that runs again and a field that runs once, as in rules 2 and 3? I recommend yes. It needs no directive, and every field of the demo is already on the correct side.
-2. Does a component read its data with `useCell(data)`? I recommend yes. The alternative is a function that receives `data` on each render, and then the compiler or a wrapper has to say which fields are components.
-3. Does each call of a `fn` run the fetching field that it selects, while everything below that field comes from the store? I recommend yes. Otherwise a second click on "Rename" or "Refresh" would do nothing.
-4. Does each fetching field have to state for how long its data can be reused? I recommend yes, without a default, because "never fetch again" would show old data forever.
-5. Is there one store for each browser page, created by the runtime? I recommend yes. A server needs one store for each request, and that waits until plans run on a server.
-6. Do you agree with the list in [What changes](#what-changes)? The two largest entries are that two places on the page share the zoom of one president, and that constructing a page takes about twice as long.
+The owner's rough outline of December 24 replaces rules 2 to 7 above. The rest of this doc is older and still describes those rules.
+
+- Nothing runs again. The function of a field is called once for a record. What it returns closes over the ID of the record, which never changes.
+- Everything else is read inside a subscription.
+- A component is the root of a subscription. It reads the data when it renders, and it renders again when that data changes.
+- The framework does not know what a request is. It has no rule about how long data can be reused.
+- The first store is [get-or-create](get-or-create-store.md). It collects no garbage.
+
+```ts
+// a sketch, `useRead` and `read` are placeholders
+export const Card = iso(`field President.Card { name }`)(({ data }) => {
+  // called once for each president
+  return function CardComponent() {
+    const { name } = useRead(data); // the subscription
+    return <h3>{name}</h3>;
+  };
+});
+```
+
+## Open questions
+
+1. What does a field that returns a plain value return, such as `yearsInOffice`? A proposal: a function that computes the value from the data. It has no subscription. Whoever reads it, a component for example, subscribes to the data that it reads.
+2. Does an entrypoint have to select something that is the root of a subscription? The alternative is that an entrypoint returns data that can only be read with `useRead`, or with a `subscribe` outside of React, so the caller becomes the root.
+3. An effect such as `TabTitle` is not a component, but it has to follow the name. Is it a root too?
+4. When a list gets a new item, or an `Option` changes from `None` to `Some`, the fields below it have to be constructed for the first time. Who does that, the read or the write?
 
 ## The direction
 
