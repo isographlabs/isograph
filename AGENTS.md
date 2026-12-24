@@ -212,7 +212,7 @@ Follow "Errors" in `docs-website/docs/design-docs/pico.md`.
 
 Some code does not follow these rules yet. Do not copy it, and do not add to it.
 
-For example, `directive_set` in `isograph_compiler` deserializes directives when something asks for them. An unknown directive leaves parsing, hover, semantic tokens, formatting and go-to-definition available.
+For example, `field_directive_set` in `isograph_compiler` looks for `@disposable` in the directives of a field when something asks for it. An unknown directive leaves parsing, hover, semantic tokens, formatting and go-to-definition available.
 
 ## Coding standards
 

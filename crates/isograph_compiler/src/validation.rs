@@ -1,7 +1,10 @@
+mod directives;
 mod expected_enum;
 mod extra_arguments;
 mod opaque_selection;
 
+pub(crate) use directives::check_directives;
+pub use directives::{MissingDirectiveArgument, TooManyDirectiveArguments, VariableInDirective};
 pub(crate) use expected_enum::ParentType;
 pub use expected_enum::{EnumSelection, ExpectedEnumError, NonEnumType, TypeSource};
 pub use extra_arguments::TooManyFieldArguments;
@@ -14,8 +17,8 @@ pub use iso_value_check::{
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    DeserializationError, EntityName, IsographDirectiveName, RelativePathToSourceFile,
-    SelectableName, SelectionName, ValueKeyName, VariableName, VariantName,
+    EntityName, IsographDirectiveName, RelativePathToSourceFile, SelectableName, SelectionName,
+    ValueKeyName, VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -24,21 +27,18 @@ use intern::string_key::{Intern, StringKey};
 use iso_types::{IsoType, TypeParameterName, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
-    ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
-    IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
-    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
-    TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
-    every_item, items_that_parsed,
+    ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographResolutionNode as Node,
+    LoadableDeclaration, MatchArms, ParsedIsoLiteral, SelectableDeclaration, Selection,
+    SelectionBody, SelectionItem, SelectionSet, Slot, TypeAnnotation, UnparsedChunkItems,
+    VariableDeclarationList, VariableNameWrapperParent, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
-use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
-use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::growing_argument::{GrowingArgumentError, growing_argument_errors};
 use crate::resolve_selection::{
@@ -52,9 +52,8 @@ use crate::schema::{
 use crate::self_selection::{SelfSelectionError, self_selection_errors};
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, FileDiagnostic,
-    IsographDb, LiteralDiagnostic, LiteralId, LiteralSpan, QuickFix,
-    SelectableDeclarationDirectiveSet, directive_set, iso_literal, iso_literal_starts_in_file,
+    ArgumentDefinition, ClientId, CompilationProfile, FileDiagnostic, IsographDb,
+    LiteralDiagnostic, LiteralId, LiteralSpan, QuickFix, iso_literal, iso_literal_starts_in_file,
     parsed_iso_literal,
 };
 use crate::{ParentMismatch, SelectionTypeArgumentCountError};
@@ -136,9 +135,15 @@ pub enum ValidationError {
     #[error("{0}")]
     TooManyFieldArguments(TooManyFieldArguments),
     #[error("{0}")]
-    DirectiveSet(DeserializationError),
-    #[error("{0}")]
     UnknownDirective(UnknownDirective),
+    #[error("The directive `@{0}` is written more than once.")]
+    DuplicateDirective(IsographDirectiveName),
+    #[error("{0}")]
+    TooManyDirectiveArguments(TooManyDirectiveArguments),
+    #[error("{0}")]
+    MissingDirectiveArgument(MissingDirectiveArgument),
+    #[error("{0}")]
+    VariableInDirective(VariableInDirective),
     #[error("The type parameter `{0}` is declared after `field` and is not in the parent.")]
     ParentTypeParameterNotInParent(TypeParameterName),
     #[error(
@@ -366,28 +371,34 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     let client = literal.client;
     match item {
         IsoLiteralItem::Entity(declaration) => {
-            duplicate_entity_error(db, literal, declaration.name)
-                .map_or_else(
-                    || declaration_errors(db, client, declaration),
-                    Postfix::wrap_vec,
-                )
-                .into_iter()
-                .chain(directive_set_error::<EmptyDirectiveSet>(
+            let mut errors = duplicate_entity_error(db, literal, declaration.name).map_or_else(
+                || declaration_errors(db, client, declaration),
+                Postfix::wrap_vec,
+            );
+            if let Some(list) = declaration.directive_set.as_ref() {
+                check_directives(
+                    db,
+                    client,
                     DirectiveTarget::Entity(keyword_of(declaration)),
-                    declaration.directive_set.as_ref(),
-                ))
-                .map(literal_diagnostic)
-                .boxed()
+                    list.item.reference(),
+                    &mut |error| errors.push(error),
+                );
+            }
+            errors.into_iter().map(literal_diagnostic).boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
+            let mut errors = Vec::new();
+            if let Some(list) = declaration.directive_set.as_ref() {
+                check_directives(
+                    db,
+                    client,
+                    DirectiveTarget::Field,
+                    list.item.reference(),
+                    &mut |error| errors.push(literal_diagnostic(error)),
+                );
+            }
             selectable_declaration_errors(db, literal, declaration, parsed)
-                .chain(
-                    directive_set_error::<SelectableDeclarationDirectiveSet>(
-                        DirectiveTarget::Field,
-                        declaration.directive_set.as_ref(),
-                    )
-                    .map(literal_diagnostic),
-                )
+                .chain(errors)
                 .boxed()
         }
         IsoLiteralItem::Loadable(declaration) => {
@@ -424,7 +435,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     unused_parameter_errors(parsed, &mut |error| {
         problems.push(literal_diagnostic(error));
     });
-    selection_syntax_errors(parsed, &mut |error| {
+    selection_syntax_errors(db, client, parsed, &mut |error| {
         problems.push(literal_diagnostic(error));
     });
     let directives = declaration
@@ -432,10 +443,15 @@ fn loadable_errors<TProfile: CompilationProfile>(
         .as_ref()
         .ok()
         .and_then(|selection| selection.item.directive_set());
-    problems.extend(
-        directive_set_error::<EmptyDirectiveSet>(DirectiveTarget::Loadable, directives)
-            .map(literal_diagnostic),
-    );
+    if let Some(list) = directives {
+        check_directives(
+            db,
+            client,
+            DirectiveTarget::Loadable,
+            list.item.reference(),
+            &mut |error| problems.push(literal_diagnostic(error)),
+        );
+    }
     problems.into_iter()
 }
 
@@ -554,34 +570,6 @@ fn unused_names<TName: Copy + Ord>(
     })
 }
 
-pub(crate) fn directive_set_error<'a, T: Deserialize<'a>>(
-    target: DirectiveTarget,
-    directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
-) -> Option<WithSpan<ValidationError>> {
-    let list = directives?;
-    match directive_set::<T>(list.item.reference()) {
-        Ok(_)
-        | Err(DirectiveSetError::UnparsedDirective(_) | DirectiveSetError::UnparsedArgument(_)) => {
-            None
-        }
-        Err(DirectiveSetError::UnknownDirective(directive)) => {
-            let location = list
-                .item
-                .0
-                .iter()
-                .flatten()
-                .find(|written| written.item.name.item.0 == directive)?
-                .location;
-            ValidationError::UnknownDirective(UnknownDirective { target, directive })
-                .with_span(location)
-                .wrap_some()
-        }
-        Err(DirectiveSetError::Deserialization(error)) => ValidationError::DirectiveSet(error)
-            .with_span(list.location)
-            .wrap_some(),
-    }
-}
-
 /// The error of a declaration that is not the first definition of its name.
 fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -654,7 +642,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
-    selection_syntax_errors(parsed, &mut |error| {
+    selection_syntax_errors(db, client, parsed, &mut |error| {
         problems.push(literal_diagnostic(error));
     });
     unused_parameter_errors(parsed, &mut |error| {
@@ -748,7 +736,9 @@ pub fn variable_name_error(name: VariableName) -> Option<ValidationError> {
         .map(|()| ValidationError::LiteralArgumentName)
 }
 
-fn selection_syntax_errors(
+fn selection_syntax_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     parsed: &ParsedIsoLiteral,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) {
@@ -774,11 +764,14 @@ fn selection_syntax_errors(
             {
                 report(ValidationError::MissingAlias.with_span(item.location));
             }
-            let directive_set = item.item.directive_set();
-            if let Some(error) =
-                directive_set_error::<EmptyDirectiveSet>(DirectiveTarget::Selection, directive_set)
-            {
-                report(error);
+            if let Some(list) = item.item.directive_set() {
+                check_directives(
+                    db,
+                    client,
+                    DirectiveTarget::Selection,
+                    list.item.reference(),
+                    report,
+                );
             }
         }
         _ => {}

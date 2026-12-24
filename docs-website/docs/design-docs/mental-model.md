@@ -378,7 +378,7 @@ Each enum variant has a qualified `kind` and a `value`. The field receives `{ ki
 
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
 
-A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, `struct`, `enum` or `fn` declaration or on a selection.
+A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The compiler defines the parameters of each directive, and validation checks the arguments like the arguments of a selection. `@disposable` and `@id` have no parameters. The arguments are constants for now: a variable in a directive is an error. Directives may accept variables later. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, `@id` or nothing on a key of a record, and nothing on an `entity`, `struct`, `enum` or `fn` declaration or on a selection.
 
 ## Selection
 

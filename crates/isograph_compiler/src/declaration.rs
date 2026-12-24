@@ -13,9 +13,8 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::directive_set::RecordKeyDirectiveSet;
 use crate::schema::first_entity_literal;
-use crate::validation::{DirectiveTarget, directive_set_error};
+use crate::validation::{DirectiveTarget, check_directives};
 use crate::{
     ClientId, CompilationProfile, IsographDb, UnknownEntityError, ValidationError, entity_named,
     named_type_head,
@@ -305,10 +304,15 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                     errors.push(ValidationError::DuplicateRecordKey(name).with_span(key.location));
                 }
                 check_type(member.item.type_.reference(), &mut errors);
-                errors.extend(directive_set_error::<RecordKeyDirectiveSet>(
-                    DirectiveTarget::RecordKey,
-                    member.item.directive_set.as_ref(),
-                ));
+                if let Some(list) = member.item.directive_set.as_ref() {
+                    check_directives(
+                        db,
+                        client,
+                        DirectiveTarget::RecordKey,
+                        list.item.reference(),
+                        &mut |error| errors.push(error),
+                    );
+                }
             });
         }
         EntityBody::Enum(variants) => {

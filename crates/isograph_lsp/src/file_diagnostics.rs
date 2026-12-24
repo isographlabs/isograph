@@ -392,12 +392,7 @@ mod validation_tests {
     fn directive_set_texts(errors: &[(ValidationError, String)]) -> Vec<&str> {
         errors
             .iter()
-            .filter(|(error, _)| {
-                matches!(
-                    error,
-                    ValidationError::DirectiveSet(_) | ValidationError::UnknownDirective(_)
-                )
-            })
+            .filter(|(error, _)| matches!(error, ValidationError::UnknownDirective(_)))
             .map(|(_, text)| text.as_str())
             .collect()
     }
@@ -1390,10 +1385,10 @@ mod validation_tests {
     }
 
     #[test]
-    fn two_unknown_directives_on_a_selection_are_one_error_on_the_first() {
+    fn each_unknown_directive_on_a_selection_is_an_error() {
         let errors = errors_in("iso(`field Owner.x { displayName @a @b }`)", &[]);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@a".wrap_vec());
+        assert_eq!(errors.len(), 2);
+        assert_eq!(directive_set_texts(&errors), vec!["@a", "@b"]);
     }
 
     #[test]
@@ -1424,22 +1419,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn disposable_with_an_argument_is_an_error_on_the_directive_list() {
-        let expected = errors_in("iso(`field Owner.x @disposable(true)`)", &[]);
-        assert_eq!(
-            directive_set_texts(&expected),
-            "@disposable(true)".wrap_vec()
-        );
-        for argument in ["1", "1.0", "1e0", "99999999999999999999"] {
-            let directive = format!("@disposable({argument})");
-            let errors = errors_in(format!("iso(`field Owner.x {directive}`)").as_str(), &[]);
-            assert_eq!(errors, (expected[0].0.clone(), directive).wrap_vec());
-        }
-    }
-
-    #[test]
-    fn a_directive_list_is_not_judged_while_an_argument_does_not_parse() {
-        for directives in ["@disposable(1, : 2)", "@disposable(: 2)", "@updatable(: 2)"] {
+    fn the_arguments_of_a_directive_are_not_counted_while_one_does_not_parse() {
+        for directives in ["@disposable(1, : 2)", "@disposable(: 2)"] {
             let errors = errors_in(
                 format!("iso(`field Root.Header {directives} {{ user }}`)").as_str(),
                 &[ROOT],

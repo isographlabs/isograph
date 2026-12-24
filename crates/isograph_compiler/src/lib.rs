@@ -41,9 +41,8 @@ pub use database::{
 };
 pub use declaration::{NameProblem, entity_host_shape, entity_name_error, variant_name_error};
 pub use directive_set::{
-    DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, UnparsedDirectiveError,
-    directive_set, field_directive_set,
+    DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
+    SelectableDeclarationDirectiveSet, field_directive_set,
 };
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
@@ -106,10 +105,11 @@ pub use self_selection::SelfSelectionError;
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
-    DuplicateResponseName, EnumSelection, ExpectedEnumError, LiteralMismatch, MissingFieldArgument,
-    NameMismatch, NonEnumType, QualifiedVariant, SelectableKey,
-    SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments, TypeSource,
-    UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
-    VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType, iso_literal_validation_errors,
+    DuplicateResponseName, EnumSelection, ExpectedEnumError, LiteralMismatch,
+    MissingDirectiveArgument, MissingFieldArgument, NameMismatch, NonEnumType, QualifiedVariant,
+    SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyDirectiveArguments,
+    TooManyFieldArguments, TypeSource, UndeclaredVariableError, UnknownEntityError,
+    UnknownSelectableError, ValidationError, VariableInDirective, VariableTypeMismatch,
+    WrittenTypeMismatch, WrittenValueType, iso_literal_validation_errors,
     iso_literal_validation_errors_in_file, variable_name_error,
 };
