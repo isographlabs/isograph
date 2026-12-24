@@ -8,7 +8,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
-use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
+use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteCause};
 use crate::event::{ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
@@ -325,24 +325,22 @@ pub(crate) fn perform(
             let WriteArtifactsEffect {
                 folder,
                 files,
-                request,
+                cause,
             } = write;
             tracing::debug!(
                 folder = %folder.0.display(),
                 files = files.0.len(),
                 "writing artifacts"
             );
-            if request.is_some() {
-                writer.forget();
-            }
-            let result = writer.write(folder, files);
-            match request {
-                Some(request) => {
-                    let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
-                }
-                None => result.unwrap_or_else(|error| {
+            match cause {
+                WriteCause::Compile => writer.write(folder, files).unwrap_or_else(|error| {
                     tracing::error!(%error, "could not write the artifacts");
                 }),
+                WriteCause::Request(request) => {
+                    writer.forget();
+                    let result = writer.write(folder, files);
+                    let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
+                }
             }
             ControlFlow::Continue(())
         }
@@ -537,7 +535,7 @@ mod tests {
                 files: crate::state::ArtifactFiles(
                     std::iter::once((too_long, String::new())).collect(),
                 ),
-                request: compile_request().wrap_some(),
+                cause: crate::effect::WriteCause::Request(compile_request()),
             }),
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
