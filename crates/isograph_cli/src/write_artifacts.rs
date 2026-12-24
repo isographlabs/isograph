@@ -29,7 +29,9 @@ impl ArtifactWriter {
     ) -> Result<(), WriteArtifactsError> {
         let on_disk = match self.on_disk.take() {
             Some((known, on_disk)) if known == folder => on_disk,
-            Some(_) | None => read_artifact_folder(folder.reference()),
+            Some(_) | None => {
+                read_artifact_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?
+            }
         };
         write_artifacts(folder.reference(), on_disk.reference(), files.reference())?;
         self.on_disk = (folder, files).wrap_some();
@@ -42,22 +44,27 @@ impl ArtifactWriter {
 /// files. A file that is not UTF-8 is listed with its lossy text, which matches
 /// no artifact, so a write replaces it.
 ///
-/// # Panics
-///
-/// Panics if it cannot delete the folder.
-fn read_artifact_folder(folder: &ArtifactFolder) -> ArtifactFiles {
+/// Fails if it cannot delete the folder.
+fn read_artifact_folder(folder: &ArtifactFolder) -> Result<ArtifactFiles, PathError> {
     let mut files = BTreeMap::new();
     let Err(error) = read_files_under(folder.0.reference(), "", &mut files) else {
-        return ArtifactFiles(files);
+        return ArtifactFiles(files).wrap_ok();
     };
     tracing::warn!(%error, "deleting the artifact folder");
-    // This does not follow links.
-    if let Err(source) = std::fs::remove_dir_all(folder.0.reference())
-        && source.kind() != io::ErrorKind::NotFound
-    {
-        panic!("could not delete {}: {source}", folder.0.display());
+    delete_folder(folder)?;
+    ArtifactFiles::default().wrap_ok()
+}
+
+/// Does not follow links.
+fn delete_folder(folder: &ArtifactFolder) -> Result<(), PathError> {
+    match std::fs::remove_dir_all(folder.0.reference()) {
+        Err(source) if source.kind() != io::ErrorKind::NotFound => PathError {
+            path: folder.0.clone(),
+            source,
+        }
+        .wrap_err(),
+        Ok(()) | Err(_) => ().wrap_ok(),
     }
-    ArtifactFiles::default()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -213,8 +220,12 @@ mod tests {
     use isograph_compiler::ArtifactPath;
     use prelude::Postfix;
 
-    use super::{ArtifactWriter, read_artifact_folder};
+    use super::ArtifactWriter;
     use crate::state::{ArtifactFiles, ArtifactFolder};
+
+    fn read_artifact_folder(folder: &ArtifactFolder) -> ArtifactFiles {
+        super::read_artifact_folder(folder).expect("a test can delete the folder")
+    }
 
     fn files<const N: usize>(files: [(&str, &str); N]) -> ArtifactFiles {
         ArtifactFiles(
@@ -238,6 +249,31 @@ mod tests {
 
     fn folder_in(root: &Path) -> ArtifactFolder {
         ArtifactFolder(root.join("src/__isograph"))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_deleted_is_corrected_by_the_next_write() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let parent = dir.path().join("src");
+        let written = files([("iso.ts", "iso")]);
+        let mut writer = ArtifactWriter::default();
+        std::fs::create_dir_all(folder.0.join("empty")).expect("the test owns the folder");
+        set_permissions(parent.reference(), Permissions::from_mode(0o555))
+            .expect("the test owns the folder");
+        writer
+            .write(folder.clone(), written.clone())
+            .expect_err("the parent of the folder is read-only");
+        set_permissions(parent.reference(), Permissions::from_mode(0o755))
+            .expect("the test owns the folder");
+        writer
+            .write(folder.clone(), written.clone())
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder.reference()), written);
     }
 
     #[test]
