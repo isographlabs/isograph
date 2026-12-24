@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
 use std::{fmt, io};
 
@@ -45,7 +46,22 @@ impl AbsolutePath {
     pub fn parent(&self) -> Option<Self> {
         self.0.parent().map(|parent| Self(parent.to_owned()))
     }
+
+    /// Fails if the two paths are on different Windows drives.
+    pub fn relative_to(&self, folder: &AbsolutePath) -> Result<PathBuf, NotDiffableError> {
+        pathdiff::diff_paths(
+            without_windows_verbatim_prefix(self.as_path()),
+            without_windows_verbatim_prefix(folder.as_path()),
+        )
+        // For another drive, `diff_paths` returns the absolute path.
+        .filter(|relative| relative.is_relative())
+        .ok_or(NotDiffableError)
+    }
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("the two paths are on different drives")]
+pub struct NotDiffableError;
 
 /// The absolute path of the folder that holds the config file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -192,6 +208,23 @@ impl ArtifactPath {
     pub fn as_str(&self) -> &'static str {
         self.0.lookup()
     }
+}
+
+pub(crate) fn without_windows_verbatim_prefix(path: &Path) -> Cow<'_, Path> {
+    match strip_windows_verbatim_prefix(path) {
+        Some(stripped) => Cow::Owned(stripped),
+        None => Cow::Borrowed(path),
+    }
+}
+
+fn strip_windows_verbatim_prefix(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?;
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        let mut unc = String::from(r"\\");
+        unc.push_str(rest);
+        return PathBuf::from(unc).wrap_some();
+    }
+    text.strip_prefix(r"\\?\").map(PathBuf::from)
 }
 
 fn interned_relative_path(path: &Path) -> Result<StringKey, InvalidRelativePathError> {

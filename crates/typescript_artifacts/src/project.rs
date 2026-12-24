@@ -1,9 +1,7 @@
-use std::path::Path;
-
 use common_lang_types::{
-    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+    ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName,
+    RelativePathToSourceFile,
 };
-use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey, artifact_folder,
     entity_literal_context, field_declaration_diagnostic, field_literal_context,
@@ -65,14 +63,23 @@ pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: RelativePathToSourceFile,
 ) -> DiagnosticResult<String> {
-    let artifact_folder = artifact_folder(db).clone_err()?;
-    let source = Path::new(path.lookup()).with_extension("");
-    pathdiff::diff_paths(source.as_path(), Path::new(artifact_folder.lookup()))
-        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
-        .ok_or_else(|| {
+    let artifact_folder = artifact_folder(db).clone_err()?.dereference();
+    let directory = db
+        .get_singleton::<CurrentWorkingDirectory>()
+        .ok_or_else(|| Diagnostic::new("The database has no config directory.".to_owned(), None))?;
+    directory
+        .join(path)
+        .relative_to(directory.join_artifact_folder(artifact_folder).as_absolute_path())
+        .map(|relative| {
+            relative
+                .with_extension("")
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .map_err(|error| {
             Diagnostic::new(
                 format!(
-                    "The source file `{path}` has no relative path from the artifact folder `{artifact_folder}`."
+                    "The source file `{path}` has no relative path from the artifact folder `{artifact_folder}`: {error}."
                 ),
                 None,
             )

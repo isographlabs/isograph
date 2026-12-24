@@ -1,10 +1,10 @@
 use intern::string_key::Intern;
 use prelude::Postfix;
-use std::borrow::Cow;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use span::Span;
 
+use crate::paths::without_windows_verbatim_prefix;
 use crate::{CurrentWorkingDirectory, RelativePathToSourceFile};
 
 /// A source, which consists of a filename, and an optional span
@@ -69,23 +69,6 @@ pub fn relative_path_from_absolute_and_working_directory(
         .intern()
         .to::<RelativePathToSourceFile>()
         .wrap_ok()
-}
-
-fn without_windows_verbatim_prefix(path: &Path) -> Cow<'_, Path> {
-    match strip_windows_verbatim_prefix(path) {
-        Some(stripped) => Cow::Owned(stripped),
-        None => Cow::Borrowed(path),
-    }
-}
-
-fn strip_windows_verbatim_prefix(path: &Path) -> Option<PathBuf> {
-    let text = path.to_str()?;
-    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-        let mut unc = String::from(r"\\");
-        unc.push_str(rest);
-        return PathBuf::from(unc).wrap_some();
-    }
-    text.strip_prefix(r"\\?\").map(PathBuf::from)
 }
 
 #[cfg(test)]

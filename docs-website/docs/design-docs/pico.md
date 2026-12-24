@@ -39,7 +39,7 @@ Memos take `&IsographDb<TProfile>`. `set` and `remove` take `&mut` and panic if 
 
 A source is an input fact. Disk contents and open editor buffers are sources. The config is a singleton source.
 
-The inner model does not know about the filesystem. A `DiskFile` is a row in the database, not a path the compiler opens. The watcher, `isograph send`, and the editor adapter observe the OS and intern facts. Memos read those facts. They do not open a path, they do not call `PathBuf`, they do not know where the config file lives.
+The inner model does not know about the filesystem. A `DiskFile` is a row in the database, not a path the compiler opens. The watcher, `isograph send`, and the editor adapter observe the OS and intern facts. Memos read those facts. They do not open a path. Only `source_from_artifact_folder` knows where the config file lives.
 
 `PathBuf` is an OS path. It belongs on events and in the outer process. A `PathBuf` on a source key, a tracked map, or a memo argument is a leak of the filesystem into the inner model.
 
@@ -83,7 +83,7 @@ A path is not a proof. Looking up by path can miss and return `None`. `#[derive(
 
 A path may have a `DiskFile`, one `EditorBuffer` per client that has it open, both, or neither. A read of file text through `file_contents(db, client, path)` reads client `c`'s `EditorBuffer` if present, otherwise `DiskFile`. The compiler is another client, `IsographState.compiler_client`.
 
-A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading or checking it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert an event `PathBuf`. Memos do not. They receive `RelativePathToSourceFile` as an argument.
+A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading or checking it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert an event `PathBuf`. One memo reads it, `source_from_artifact_folder` in `typescript_artifacts`, which computes the import of a source file. If the artifact folder is outside of the config directory, that import contains the name of the config directory. The other memos receive `RelativePathToSourceFile` as an argument.
 
 ## Memo
 

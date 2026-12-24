@@ -19,6 +19,9 @@ pub struct IsographProjectConfig {
     /// compiler writes no artifacts, and the Babel and SWC plugins look for
     /// `__isograph` in the config file's directory.
     ///
+    /// Each config needs a directory of its own. The compiler deletes every file
+    /// in the `__isograph` folder that it did not generate from this config.
+    ///
     /// `.` and `..` are resolved from the text of the path. `link/../gen` is
     /// `gen` next to `link`, also if `link` is a link to another directory.
     #[serde(default)]

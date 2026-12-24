@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+
+use common_lang_types::{AbsolutePath, CurrentWorkingDirectory};
 use intern::string_key::Intern;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, ConfigFile, HostLanguage, IsographDb,
@@ -29,6 +32,11 @@ const FOUR_KINDS: &str = "
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
+    let directory =
+        AbsolutePath::try_from(PathBuf::from("/project")).expect("the test path is absolute");
+    db.set(
+        CurrentWorkingDirectory::try_from(directory.reference()).expect("the test path is UTF-8"),
+    );
     for (path, contents) in files {
         db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
     }
@@ -44,8 +52,11 @@ fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
 }
 
 fn generated(files: &[(&str, &str)]) -> Vec<(ArtifactPath, String)> {
-    let db = project(files);
-    TypeScriptHostLanguage::generate_artifacts(db.reference(), CLIENT)
+    artifacts_of(project(files).reference())
+}
+
+fn artifacts_of(db: &IsographDb<TestProfile>) -> Vec<(ArtifactPath, String)> {
+    TypeScriptHostLanguage::generate_artifacts(db, CLIENT)
         .expect("the test's project prints")
         .into_iter()
         .cloned()
@@ -1155,7 +1166,7 @@ fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
 }
 
 #[test]
-fn a_source_file_with_no_path_from_the_artifact_folder_is_an_error() {
+fn an_output_directory_outside_the_config_directory_is_supported() {
     let files = [(
         HOME_PAGE,
         "
@@ -1165,11 +1176,13 @@ fn a_source_file_with_no_path_from_the_artifact_folder_is_an_error() {
     )];
     let mut db = sources(files.as_slice());
     db.set(ConfigFile::Json(
-        r#"{"source_files":["src/**"],"output_directory":".."}"#.to_owned(),
+        r#"{"source_files":["src/**"],"output_directory":"../generated"}"#.to_owned(),
     ));
-    assert_eq!(
-        error_message(db.reference()),
-        "The source file `src/HomePage.tsx` has no relative path from the artifact folder `../__isograph`."
+    let artifacts = artifacts_of(db.reference());
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Only");
+    assert!(
+        plan.contains("'../../../../project/src/HomePage'"),
+        "{plan}"
     );
 }
 

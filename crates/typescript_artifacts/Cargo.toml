@@ -12,7 +12,6 @@ intern = { path = "../../relay-crates/intern" }
 iso_types = { path = "../iso_types" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_parser = { path = "../isograph_parser" }
-pathdiff = { workspace = true }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }

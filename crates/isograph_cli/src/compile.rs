@@ -226,14 +226,26 @@ pub(crate) fn correct_artifacts<TProfile: CompilationProfile>(
     }
 }
 
-/// Returns no paths while the artifact folder still changes.
+/// Returns no paths while the artifact folder still changes. A folder outside
+/// the config directory is not watched, so everything in it can have changed at
+/// any time.
 fn take_changed_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
+    folder: &ArtifactFolder,
 ) -> BTreeSet<AbsolutePath> {
-    if state.artifacts_debounce.is_some() {
-        return BTreeSet::new();
+    let watched = if state.artifacts_debounce.is_some() {
+        BTreeSet::new()
+    } else {
+        std::mem::take(&mut state.changed_artifacts)
+    };
+    if folder
+        .as_path()
+        .starts_with(folder.config_directory().as_path())
+    {
+        watched
+    } else {
+        BTreeSet::from([folder.as_absolute_path().clone()])
     }
-    std::mem::take(&mut state.changed_artifacts)
 }
 
 fn notify_subscribers<'a, TProfile: CompilationProfile>(
@@ -340,9 +352,9 @@ fn generate_artifacts<TProfile: CompilationProfile>(
         .map_err(|error| tracing::error!(error = %error.message, "artifacts not written"))
         .ok()?;
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
+        cause: cause(take_changed_artifacts(state, folder.reference())),
         folder,
         files,
-        cause: cause(take_changed_artifacts(state)),
     })
     .wrap_some()
 }
@@ -1069,6 +1081,22 @@ mod generation_tests {
         assert_eq!(
             write.cause,
             WriteCause::Compile(BTreeSet::from([artifact("iso.ts")]))
+        );
+    }
+
+    #[test]
+    fn a_save_compares_the_whole_folder_outside_the_config_directory() {
+        let directory = Path::new("/tmp/proj");
+        let mut state = IsographState::<TestProfile>::for_test(
+            directory,
+            &["src/**"],
+            Path::new("../generated").wrap_some(),
+        );
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        let folder = crate::discover::artifact_folder_for_test(directory, "../generated");
+        assert_eq!(
+            written(fire(&mut state)).cause,
+            WriteCause::Compile(BTreeSet::from([folder.as_absolute_path().clone()]))
         );
     }
 
