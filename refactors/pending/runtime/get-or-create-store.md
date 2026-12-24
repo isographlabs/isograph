@@ -18,6 +18,15 @@ For a field that uses it, these properties of today do not hold any more:
 
 It also needs to know when two records are the same. `Root` is one record. For a struct with `@id`, it is the name of the type and the ID.
 
+## It belongs to TypeScript
+
+The store is a part of the TypeScript runtime. Another host language can have a runtime without one. So:
+
+- The parser, the checks and the planner do not know the store. `@id` stays a fact about the data.
+- `typescript_artifacts` decides which steps use the primitive when it writes a plan.
+- To write a plan of its own for `Card`, it needs one new fact from the planner: the plan of a field's own selection set. That says nothing about a store.
+- A setting for the store belongs into a section of the config for TypeScript. i2 has no such section. `isograph.config.json` has `source_files` and `output_directory`, which apply to every host language. The section, and who reads it, have to be designed first.
+
 ## Question 1: who says that a field uses it?
 
 ### The field
@@ -33,6 +42,7 @@ field Term.Card @store {
 - Every other field keeps the behavior of today.
 - The demo needs it on `Root.GalleryPage` and on `Term.Card`. What `GalleryPage` selects is held together with it.
 - It is a new directive, and it is an error on a record without an ID.
+- The iso language would get a directive for something that only TypeScript has. The host language would have to provide the directive, and today the compiler has one fixed list of directives.
 
 ### The struct
 
@@ -44,8 +54,9 @@ Every component and every request on a struct with `@id` uses it.
 
 ### The project
 
-A setting in `isograph.config.json` turns it on for every component and every request.
+A setting in the TypeScript section of the config turns it on for every component and every request.
 
+- The iso language does not change.
 - One line changes the behavior of every component, and no iso literal shows it.
 - `TabTitle` and "Retry" break without a way to exclude them.
 
@@ -56,7 +67,7 @@ The place that selects `Card` decides.
 - Two readers of the same card can disagree, and then there are two cards.
 - A page has to know whether a component that somebody else wrote can be shared.
 
-I hold the first one. The field is the only place where somebody knows whether sharing is correct.
+I hold the first one, because the field is the only place where somebody knows whether sharing is correct. Its open problem is how a host language provides a directive.
 
 ## Question 2: how does a plan say it?
 
