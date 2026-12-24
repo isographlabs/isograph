@@ -351,6 +351,16 @@ mod tests {
     }
 
     #[test]
+    fn a_directive_of_a_record_key_is_on_the_line_of_its_type() {
+        let expected = "\n  struct User {\n    id: Id @id\n    \"d\"\n\n    name: Name\n  }\n";
+        assert_eq!(
+            formatted("struct User { id:Id   @ id \"d\", name: Name }"),
+            expected
+        );
+        assert_eq!(formatted(expected), expected);
+    }
+
+    #[test]
     fn variants_break() {
         assert_eq!(
             formatted("enum Size { Compact, Between(Range) }"),

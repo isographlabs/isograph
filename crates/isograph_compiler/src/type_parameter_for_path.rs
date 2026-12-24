@@ -308,7 +308,8 @@ fn declarations_around_arguments<'a>(
                 IsographFieldDirectiveListParent::Selection(selection) => {
                     declarations_around_item(selection.parent.reference(), visit);
                 }
-                IsographFieldDirectiveListParent::EntityDeclaration(_) => {}
+                IsographFieldDirectiveListParent::EntityDeclaration(_)
+                | IsographFieldDirectiveListParent::RecordKeyDeclaration(_) => {}
             }
         }
     }

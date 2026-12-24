@@ -171,6 +171,8 @@ pub struct UnknownDirective {
 pub enum DirectiveTarget {
     #[strum(to_string = "`{0}` declarations")]
     Entity(EntityKeyword),
+    #[strum(to_string = "Record keys")]
+    RecordKey,
     #[strum(to_string = "`field` declarations")]
     Field,
     #[strum(to_string = "`fn` declarations")]
@@ -552,7 +554,7 @@ fn unused_names<TName: Copy + Ord>(
     })
 }
 
-fn directive_set_error<'a, T: Deserialize<'a>>(
+pub(crate) fn directive_set_error<'a, T: Deserialize<'a>>(
     target: DirectiveTarget,
     directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<WithSpan<ValidationError>> {

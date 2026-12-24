@@ -1340,6 +1340,17 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_record_key_accepts_only_the_id_directive() {
+        let errors = errors_in("iso(`struct User { a: Number @foo, b: Number @id }`)", &[]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].1, "@foo");
+        assert_eq!(
+            errors[0].0.to_string(),
+            "Record keys do not accept the directive `@foo`."
+        );
+    }
+
+    #[test]
     fn an_entity_with_an_invalid_directive_is_still_defined() {
         let selecting = "iso(`field Owner.x`)";
         let db = db_with(&[

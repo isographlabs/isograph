@@ -50,6 +50,33 @@ pub struct DisposableDirectiveSet {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct DisposableDirectiveParameters {}
 
+/// The directives of `id: UserId @id`.
+#[derive(Deserialize)]
+#[serde(from = "RecordKeyDirectives")]
+pub(crate) enum RecordKeyDirectiveSet {
+    Id,
+    None,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RecordKeyDirectives {
+    id: Option<IdDirectiveParameters>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct IdDirectiveParameters {}
+
+impl From<RecordKeyDirectives> for RecordKeyDirectiveSet {
+    fn from(directives: RecordKeyDirectives) -> Self {
+        match directives.id {
+            Some(IdDirectiveParameters {}) => Self::Id,
+            None => Self::None,
+        }
+    }
+}
+
 #[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EmptyDirectiveSet {}

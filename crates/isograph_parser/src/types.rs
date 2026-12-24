@@ -9,9 +9,10 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
-    EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
-    IsographSemanticToken, SelectableDeclarationPath, Slot, UnparsedChunkItems,
-    ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon, require_interned_identifier,
+    EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographFieldDirectiveList,
+    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
+    UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, consume_directives,
+    parse_name_colon, require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -83,6 +84,9 @@ pub struct RecordKeyDeclaration {
     #[resolve_field]
     #[parent_variant(RecordKeyDeclaration)]
     pub type_: WithSpan<TypeAnnotation>,
+    #[resolve_field]
+    #[parent_variant(RecordKeyDeclaration)]
+    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field]
     #[parent_variant(RecordKeyDeclaration)]
     pub description: Option<WithSpan<Description>>,
@@ -307,10 +311,12 @@ fn parse_record_key_declaration(
         },
         parse_type_annotation,
     )?;
+    let directive_set = consume_directives(cursor);
     let description = consume_description(cursor);
     RecordKeyDeclaration {
         key: key.map(ValueKeyNameWrapper),
         type_,
+        directive_set,
         description,
     }
     .wrap_ok()

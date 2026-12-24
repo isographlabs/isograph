@@ -107,6 +107,7 @@ fn record_key(literal: &str, key: &str, type_: &str) -> RecordKeyDeclaration {
     RecordKeyDeclaration {
         key: ValueKeyNameWrapper(key.intern().to()).with_span(span_of(literal, key)),
         type_: type_named(type_, span_of(literal, type_)),
+        directive_set: None,
         description: None,
     }
 }
@@ -597,6 +598,83 @@ fn a_record_key_can_have_a_description() {
 }
 
 #[test]
+fn a_record_key_can_have_directives_before_its_description() {
+    let literal = "struct User { id: Id @a @b(1) \"d\", name: Name }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        record_keys_of(entity_of(parsed.reference()))
+            .into_iter()
+            .map(|key| (
+                key.directive_set.as_ref().map(|list| list.location),
+                key.description.map(|description| description.location),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                span_of(literal, "@a @b(1)").wrap_some(),
+                span_of(literal, "\"d\"").wrap_some()
+            ),
+            (None, None),
+        ]
+    );
+}
+
+#[test]
+fn a_directive_of_a_record_key_without_a_name_keeps_the_key() {
+    let literal = "struct User { id: Id @ }";
+    let parsed = parse_iso_literal(literal);
+    let end = span_of(literal, "@").end;
+    assert_eq!(
+        parsed.errors,
+        expected(
+            Expectation::Token(NonBracketTokenKind::Identifier),
+            Found::EndOfChunk
+        )
+        .with_span(Span::new(end, end))
+        .wrap_vec()
+    );
+    let keys = record_keys_of(entity_of(parsed.reference()));
+    assert_eq!(
+        keys.iter().map(|key| key.key.item).collect::<Vec<_>>(),
+        [ValueKeyNameWrapper("id".intern().to())]
+    );
+}
+
+#[test]
+fn a_directive_in_place_of_the_type_of_a_record_key_is_an_error() {
+    let literal = "struct User { id: @id }";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::TypeAnnotation,
+            Found::Token(NonBracketTokenKind::At)
+        )
+        .with_span(span_of(literal, "@"))
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn a_variant_and_a_parameter_have_no_directives() {
+    for (literal, bracket) in [
+        ("enum Size { Compact @id }", BracketKind::Brace),
+        ("field Root.user(id: Id @id)", BracketKind::Parenthesis),
+    ] {
+        assert_eq!(
+            parse_iso_literal(literal).errors,
+            description_or(
+                Expectation::Separator(bracket),
+                Found::Token(NonBracketTokenKind::At)
+            )
+            .with_span(span_of(literal, "@"))
+            .wrap_vec(),
+            "{literal}"
+        );
+    }
+}
+
+#[test]
 fn a_parameter_can_have_a_description() {
     for literal in [
         "field User.avatar(size: Number \"The width.\", shape: Shape)",
@@ -679,7 +757,7 @@ fn a_comma_before_the_first_record_key_is_an_error() {
 
 #[test]
 fn the_tokens_of_a_record_declaration() {
-    let literal = "struct Range { from: Number }";
+    let literal = "struct Range { from: Number @start }";
     assert_semantic_tokens(
         literal,
         parse_iso_literal(literal).tokens.as_slice(),
@@ -699,6 +777,8 @@ fn the_tokens_of_a_record_declaration() {
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 "Number",
             ),
+            (IsographSemanticToken::At, "@"),
+            (IsographSemanticToken::DirectiveName, "start"),
             (IsographSemanticToken::Brace, "}"),
         ],
     );
