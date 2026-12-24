@@ -1,11 +1,10 @@
 use common_lang_types::{DiagnosticResult, LoadableText};
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan,
-    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, MatchProjection,
-    NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
-    RecordPlanReader, SelectableDeclarationDirectiveSet, StepFunction, VariantStep,
-    loadable_execution_plan, nested_record_plan,
+    ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, DeclaredFieldTarget,
+    ExecutionPlan, HostLanguage, IsographDb, MatchProjection, NestedPlan, PlanReader,
+    PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
+    SelectableDeclarationDirectiveSet, StepFunction, loadable_execution_plan, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -146,43 +145,9 @@ fn plan_expression<TProfile: CompilationProfile>(
 ) -> Result<Expression, IdentifierError> {
     plan.0
         .iter()
-        .map(|step| match step {
-            PlanStep::Field(field) => step_expression(db, field, imports),
-            PlanStep::Variant(variant) => variant_step_expression(db, variant, imports),
-            PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports),
-        })
+        .map(|step| step_expression(db, step, imports))
         .collect::<Result<_, _>>()
         .map(Expression::Array)
-}
-
-fn variant_step_expression<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    variant: &VariantStep,
-    imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
-    let tag = variant_tag(variant.entity, variant.variant);
-    step_object(
-        runtime_call(
-            RuntimeFunctionName::SelectVariant,
-            Expression::String(tag),
-            imports,
-        )?,
-        Vec::new(),
-        Expression::Null,
-        nested_plan_expression(db, variant.nested.reference(), imports)?,
-    )
-}
-
-fn selection_set_step_expression(
-    selection_set: &PlanSelectionSet,
-    imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
-    step_object(
-        imports.runtime_function(RuntimeFunctionName::ReturnData)?,
-        Vec::new(),
-        selection_set_expression(selection_set, imports)?,
-        imports.runtime_function(RuntimeFunctionName::WholeRecord)?,
-    )
 }
 
 /// `<name>(<argument>)`
@@ -201,44 +166,54 @@ fn runtime_call(
     .wrap_ok()
 }
 
-/// The function of the step returns a `ConstructedField`. The function of a
+/// The function of a step returns a `ConstructedField`. The function of a
 /// field declared without `to`, or with `@disposable`, returns something else,
 /// so the step has it in a call to a function of the runtime.
 fn function_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    step: &ExecutionPlanStep,
+    function: &StepFunction,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let field = match step.function.reference() {
-        StepFunction::Field(field) => imports.resolver(field.dereference())?,
-        StepFunction::Loadable(plan) => {
-            let plan = imports.record_plan(record_plan_file(db, plan))?;
-            return runtime_call(RuntimeFunctionName::Loadable, plan, imports);
+    let (name, argument) = match function {
+        StepFunction::Field((field, declared)) => {
+            let resolver = imports.resolver(field.dereference())?;
+            let name = match (declared.target, declared.directive_set) {
+                (DeclaredFieldTarget::To, SelectableDeclarationDirectiveSet::None(_)) => {
+                    return resolver.wrap_ok();
+                }
+                (DeclaredFieldTarget::To, SelectableDeclarationDirectiveSet::Disposable(_)) => {
+                    RuntimeFunctionName::Disposable
+                }
+                (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
+                    RuntimeFunctionName::Opaque
+                }
+                (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::Disposable(_)) => {
+                    RuntimeFunctionName::DisposableOpaque
+                }
+            };
+            (name, resolver)
         }
+        StepFunction::Variant((entity, variant)) => (
+            RuntimeFunctionName::SelectVariant,
+            Expression::String(variant_tag(entity.dereference(), variant.dereference())),
+        ),
+        StepFunction::SelectionSet => {
+            return imports.runtime_function(RuntimeFunctionName::ReturnData);
+        }
+        StepFunction::Loadable(plan) => (
+            RuntimeFunctionName::Loadable,
+            imports.record_plan(record_plan_file(db, plan))?,
+        ),
     };
-    let name = match (step.target.reference(), step.directive_set) {
-        (ExecutionPlanStepTarget::To(_), SelectableDeclarationDirectiveSet::None(_)) => {
-            return field.wrap_ok();
-        }
-        (ExecutionPlanStepTarget::To(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
-            RuntimeFunctionName::Disposable
-        }
-        (ExecutionPlanStepTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
-            RuntimeFunctionName::Opaque
-        }
-        (ExecutionPlanStepTarget::Opaque, SelectableDeclarationDirectiveSet::Disposable(_)) => {
-            RuntimeFunctionName::DisposableOpaque
-        }
-    };
-    runtime_call(name, field, imports)
+    runtime_call(name, argument, imports)
 }
 
 fn step_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    step: &ExecutionPlanStep,
+    step: &PlanStep,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let field = function_expression(db, step, imports)?;
+    let field = function_expression(db, step.function.reference(), imports)?;
     let args = step
         .arguments
         .iter()
@@ -248,21 +223,7 @@ fn step_expression<TProfile: CompilationProfile>(
         None => Expression::Null,
         Some(data) => selection_set_expression(data, imports)?,
     };
-    let nested = match step.target.reference() {
-        ExecutionPlanStepTarget::Opaque => {
-            imports.runtime_function(RuntimeFunctionName::WholeRecord)?
-        }
-        ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?,
-    };
-    step_object(field, args, data, nested)
-}
-
-fn step_object(
-    field: Expression,
-    args: Vec<Expression>,
-    data: Expression,
-    nested: Expression,
-) -> Result<Expression, IdentifierError> {
+    let nested = nested_plan_expression(db, step.nested.reference(), imports)?;
     Expression::Object(vec![
         property("field", field)?,
         property("args", Expression::Array(args))?,
