@@ -729,7 +729,10 @@ mod generation_tests {
     use crate::event::{
         ArtifactFilesReadEvent, DiskChanged, DiskFileChanged, InternalEvent, Presence,
     };
-    use crate::state::{ArtifactFiles, ArtifactFolder, ArtifactWriteCount, IsographState, handle};
+    use crate::state::{
+        ArtifactFiles, ArtifactFolder, ArtifactFolderRead, ArtifactWriteCount, IsographState,
+        handle,
+    };
     use crate::test_profile::TestProfile;
 
     const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`loadable HomeRoute`)\n";
@@ -917,7 +920,7 @@ mod generation_tests {
     fn a_read_of_the_folder_from_before_the_last_write_is_repeated() {
         let read_after = |write_count: ArtifactWriteCount| {
             InternalEvent::ArtifactFilesRead(ArtifactFilesReadEvent {
-                files: ArtifactFiles::default(),
+                folder: ArtifactFolderRead::Files(ArtifactFiles::default()),
                 write_count,
             })
         };
@@ -942,6 +945,23 @@ mod generation_tests {
     }
 
     #[test]
+    fn every_artifact_is_written_again_after_the_folder_was_deleted() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        changes(&mut state);
+        let read = ArtifactFilesReadEvent {
+            folder: ArtifactFolderRead::Deleted,
+            write_count: state.artifact_write_count,
+        };
+        let effects = handle(&mut state, InternalEvent::ArtifactFilesRead(read).to());
+        assert!(matches!(effects.as_slice(), [IsographEffect::Timer(_)]));
+        assert_eq!(
+            written_paths(changes(&mut state).reference()),
+            ARTIFACT_FILES
+        );
+    }
+
+    #[test]
     fn the_first_fire_diffs_against_the_files_read_from_the_folder() {
         let mut generated = state();
         present(&mut generated, "/tmp/proj/src/Home.ts", HOME_ROUTE);
@@ -956,14 +976,14 @@ mod generation_tests {
         let effects = handle(
             &mut state,
             InternalEvent::ArtifactFilesRead(ArtifactFilesReadEvent {
-                files: ArtifactFiles(BTreeMap::from([
+                folder: ArtifactFolderRead::Files(ArtifactFiles(BTreeMap::from([
                     iso,
                     (
                         ArtifactPath::try_from("Old/x.ts".to_owned())
                             .expect("the test path has no empty, `.` or `..` segment"),
                         "stale".to_owned(),
                     ),
-                ])),
+                ]))),
                 write_count: ArtifactWriteCount::default(),
             })
             .to(),

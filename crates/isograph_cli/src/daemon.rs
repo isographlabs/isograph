@@ -311,7 +311,7 @@ pub fn perform(
 
 fn send_artifact_files(read: ReadArtifactFilesEffect, event_tx: &UnboundedSender<IsographEvent>) {
     let read = ArtifactFilesReadEvent {
-        files: crate::write_artifacts::read_artifact_files(read.folder.reference()),
+        folder: crate::write_artifacts::read_artifact_folder(read.folder.reference()),
         write_count: read.write_count,
     };
     let _ = event_tx.send(InternalEvent::ArtifactFilesRead(read).to());

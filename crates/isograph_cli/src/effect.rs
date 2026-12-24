@@ -39,7 +39,8 @@ pub enum IsographEffect {
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
     WriteArtifacts(Box<WriteArtifactsEffect>),
-    /// Reads the generated files in the folder.
+    /// Reads the generated files in the folder, or deletes the folder if it
+    /// holds anything else.
     ReadArtifactFiles(ReadArtifactFilesEffect),
 }
 

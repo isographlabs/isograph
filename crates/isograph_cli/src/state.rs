@@ -43,6 +43,15 @@ pub struct ArtifactFolder(pub std::path::PathBuf);
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", content = "value")]
+pub enum ArtifactFolderRead {
+    Files(ArtifactFiles),
+    /// The folder held something that the daemon cannot have written or cannot
+    /// read, so the daemon deleted it.
+    Deleted,
+}
+
 /// How many writes of artifacts `handle` has returned. A read of the folder
 /// with another count is older than the last write.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -361,8 +370,16 @@ fn handle_artifact_files_read<TProfile: CompilationProfile>(
     read: ArtifactFilesReadEvent,
 ) -> Vec<IsographEffect> {
     if read.write_count == state.artifact_write_count {
-        state.artifact_files = read.files;
-        return no_effects();
+        return match read.folder {
+            ArtifactFolderRead::Files(files) => {
+                state.artifact_files = files;
+                no_effects()
+            }
+            ArtifactFolderRead::Deleted => {
+                state.artifact_files = ArtifactFiles::default();
+                crate::compile::arm_compile_debounce(state)
+            }
+        };
     }
     let Some(read_again) = state.read_artifact_files() else {
         return no_effects();

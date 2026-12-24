@@ -43,7 +43,7 @@ pub enum InternalEvent {
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct ArtifactFilesReadEvent {
-    pub files: crate::state::ArtifactFiles,
+    pub folder: crate::state::ArtifactFolderRead,
     /// The writes that came before the read.
     pub write_count: crate::state::ArtifactWriteCount,
 }
