@@ -49,7 +49,7 @@ export const TimelinePage = iso(`
     );
     return (
       <>
-        {/* The page of every row in this list has loaded. */}
+        {/* The requests for these terms have succeeded. */}
         <ol className="timeline">
           {results.map(({ node: { number, TimelineRow } }) => (
             <li key={number}>
