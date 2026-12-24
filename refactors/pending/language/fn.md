@@ -1,10 +1,10 @@
 # `fn` in place of `loadable`
 
-These are sketches of the syntax. The owner chose the arrow and optional parentheses. The rest is not approved. The meaning is that of `loadable` today: a call constructs the selection and returns the value and a cleanup.
+These are sketches of the syntax. The owner chose the arrow and leans toward required parentheses, also when they are empty. The rest is not approved. The meaning is that of `loadable` today: a call constructs the selection and returns the value and a cleanup.
 
 ```iso
 fn(first: Number) => allTerms(first) { number }
-fn => MountRushmorePage
+fn() => MountRushmorePage
 ```
 
 ## At the root
@@ -28,7 +28,7 @@ fn => MountRushmorePage
         route.number,
       );
     case 'MountRushmore':
-      return iso(`fn => MountRushmorePage`)();
+      return iso(`fn() => MountRushmorePage`)();
     case 'Timeline':
       return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(10);
 ```
@@ -57,7 +57,7 @@ export const RevealFunFact = iso(`
   field President.RevealFunFact
   "Both requests start at the click."
   {
-    facts: fn => {
+    facts: fn() => {
       funFact
       birthplace
     }
@@ -87,7 +87,7 @@ Without an alias, the function has the name of the field, as today. `data.avatar
 ```iso
 field User.Page {
   name
-  fn => avatar
+  fn() => avatar
 }
 ```
 
@@ -128,7 +128,7 @@ The next two do not work with `loadable` today. [loadable-positions.md](loadable
 ```iso
 field Root.CurrentItem {
   item: match currentItem {
-    Ready => fn => Card
+    Ready => fn() => Card
     Pending => {}
   }
 }
@@ -142,48 +142,43 @@ field Store.Lookup {
 
 ## When `fn` is the keyword
 
-`fn` is the keyword if a `=>` follows it, directly or after its type parameters and parameters. Otherwise it is the name of a field.
+`fn` is the keyword if parentheses and a `=>` follow it. Type parameters can stand before the parentheses. Otherwise `fn` is a name.
 
 ```text
-fn => avatar                  the keyword
+fn() => avatar                the keyword
 fn(id: UserId) => user(id)    the keyword
 fn                            the field fn
 fn(id)                        the field fn with an argument
 fn { a }                      the field fn with a set
-fn => fn                      the keyword before the field fn
+fn() => fn                    the keyword before the field fn
 ```
 
 The rule for `loadable` has to look for a `name:` inside the parentheses and for the start of a selection after them.
 
-`fn() => avatar` means the same as `fn => avatar`.
+Without the parentheses, `fn => avatar` in a selection set is an error that asks for `fn() =>`.
 
 ### Inside a `match`
 
-Each arm starts with a pattern, which is the name of a variant or `_`. So the word before the first arrow of an arm is always a pattern, and `fn` can be the keyword only after that arrow. A variant can have the name `fn`:
+An arm starts with a pattern, which is the name of a variant or `_`. A pattern has no parentheses, so `fn =>` is always the pattern for a variant named `fn`, and `fn() =>` is always a function:
 
 ```iso
 match currentItem {
   fn => { name }
-  Ready => fn => Card
+  Ready => fn() => Card
   Pending => {}
 }
 ```
 
-The first arm is for the variant `fn`. The second arm has a function as its value.
-
-[loadable-positions.md](loadable-positions.md) proposes `match { ... }` without an operand, for the current record. There, one text has two readings:
+This also holds for `match { ... }` without an operand, which [loadable-positions.md](loadable-positions.md) proposes. The first text is a match with an arm for the variant `fn`. The second is a field named `match` with a set that holds a function:
 
 ```iso
 match { fn => Card }
+match { fn() => Card }
 ```
 
-It is a match with an arm for the variant `fn`, or a field named `match` with a set that holds a function. The parser takes the match: `match {` is the keyword if an item in the braces starts with `name =>`, and `fn =>` counts. An alias gives the other reading, because the item then starts with `name:`.
+`match {` is the keyword if an item in the braces starts with `name =>` or `_ =>`.
 
-```iso
-match { Card: fn => Card }
-```
-
-### Types and variants named `fn`
+### Types named `fn`
 
 Keywords are case-sensitive, so `Fn` and `FN` are always names. A type named `fn` is possible too. A selection never starts with the name of a type, so the parser does not have to choose.
 
