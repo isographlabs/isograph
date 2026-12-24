@@ -1,19 +1,19 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { TimelinePage as Root__TimelinePage__resolver } from '../../../application/pages/TimelinePage';
-import { allTerms as Root__allTerms__resolver } from '../../../data-layer/fields';
-import Connection__record_plan__ce71b9801ec7b29d from '../../Connection/record_plans/ce71b9801ec7b29d';
-import Root__record_plan__b0d7caa7683d89ba from '../../Root/record_plans/b0d7caa7683d89ba';
+import { presidentsConnection as Root__presidentsConnection__resolver } from '../../../data-layer/fields';
+import Connection__record_plan__952f9c4e21c391af from '../../Connection/record_plans/952f9c4e21c391af';
+import Root__record_plan__24dc6247282adbb2 from '../../Root/record_plans/24dc6247282adbb2';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'Loadable',
-    plan: Root__record_plan__b0d7caa7683d89ba,
+    plan: Root__record_plan__24dc6247282adbb2,
     captured: [],
   },
   {
     kind: 'ConstructDisposableField',
-    field: Root__allTerms__resolver,
+    field: Root__presidentsConnection__resolver,
     args: [
       {
         kind: 'Variable',
@@ -41,7 +41,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Connection__record_plan__ce71b9801ec7b29d,
+    nested: Connection__record_plan__952f9c4e21c391af,
   },
   {
     kind: 'ConstructOpaqueField',
@@ -58,7 +58,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 1,
       },
       {
-        alias: 'loadMoreTerms' as SelectionName,
+        alias: 'loadMorePresidents' as SelectionName,
         valueIndex: 0,
       },
     ],

@@ -11,19 +11,14 @@ import type {
   Connection,
   Cursor,
   Edge,
-  Name,
   Option,
   PageInfo,
   President,
-  Term,
-  TermNumber,
-  Year,
 } from '../__isograph/types';
 import { log } from '../log';
 import { favorite } from '../storage';
 import {
   type FakeConnection,
-  type FakePresident,
   fetchBirthplace,
   fetchConnection,
   fetchDisposable,
@@ -35,10 +30,10 @@ import { promisedRecord, promisedRecords } from './promisedRecord';
 
 export const isFavorite = iso(`
   field President.isFavorite
-  "Both terms of the same president share one favorite."
+  "The browser remembers the favorites."
 `)(({ self }) => {
   log('constructing', `President(${self.name}).isFavorite`);
-  return favorite(self.id);
+  return favorite(self.number);
 });
 
 export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
@@ -52,10 +47,9 @@ export const zoom = iso(`
 });
 
 export const number = iso(`
-  field Term.number to TermNumber
-  "Washington is 1. The two Cleveland presidencies are 22 and 24."
+  field President.number to PresidentNumber
 `)(({ self }) => {
-  log('constructing', `Term(${self.number}).number`);
+  log('constructing', `President(${self.name}).number`);
   return applyDirectly(self.number);
 });
 
@@ -67,28 +61,19 @@ export const name = iso(`
   return applyDirectly(self.name);
 });
 
-export const president = iso(`
-  field Term.president to President
-  "Cleveland held office as the 22nd and 24th president."
-`)(({ self }) => {
-  log('constructing', `Term(${self.number}).president`);
-  return applyDirectly(self.president);
-});
-
 export const yearsInOffice = iso(`
-  field Term.yearsInOffice to String
-  "Washington’s term reads 1789–1797. Garfield’s reads 1881."
-`)(({ self: { start, end } }) => {
-  log('constructing', `Term(${start}, ${end}).yearsInOffice`);
+  field President.yearsInOffice to String
+  "Washington’s years read 1789–1797. Garfield’s read 1881."
+`)(({ self: { name, start, end } }) => {
+  log('constructing', `President(${name}).yearsInOffice`);
   const years = start === end ? String(start) : `${start}–${end}`;
   return applyDirectly(years);
 });
 
 export const termEnd = iso(`
-  field Term.termEnd to TermEnd
-  "Winning reelection continues the same term in this collection."
+  field President.termEnd to TermEnd
 `)(({ self }) => {
-  log('constructing', `Term(${self.number}).termEnd`);
+  log('constructing', `President(${self.name}).termEnd`);
   return applyDirectly(self.termEnd);
 });
 
@@ -170,7 +155,7 @@ export const funFact = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).funFact`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchFunFact(self.id);
+  const [wrapper, cancel] = fetchFunFact(self.number);
   return [
     wrapper,
     function cleanup() {
@@ -186,7 +171,7 @@ export const birthplace = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).birthplace`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchBirthplace(self.id);
+  const [wrapper, cancel] = fetchBirthplace(self.number);
   return [
     wrapper,
     function cleanup() {
@@ -202,7 +187,7 @@ export const facts = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).facts`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchFacts(self.id);
+  const [wrapper, cancel] = fetchFacts(self.number);
   return [
     wrapper,
     function cleanup() {
@@ -229,21 +214,6 @@ export const uppercase = iso(`
   return applyDirectly(uppercased);
 });
 
-function termFromResponse(body: FakePresident): Term {
-  return brand<Term>({
-    number: brand<TermNumber>(body.number),
-    start: brand<Year>(body.term.start),
-    end: brand<Year>(body.term.end),
-    termEnd: body.term.outcome,
-    president: brand<President>({
-      id: body.id,
-      name: brand<Name>(body.name),
-      portraitUrl: body.portraitUrl,
-      portraitCredit: body.portraitCredit,
-    }),
-  });
-}
-
 function cursorFromResponse(cursor: string | null): Option<Cursor> {
   return brand<Option<Cursor>>(
     cursor == null
@@ -252,12 +222,12 @@ function cursorFromResponse(cursor: string | null): Option<Cursor> {
   );
 }
 
-function connectionFromResponse(body: FakeConnection): Connection<Term> {
-  return brand<Connection<Term>>({
+function connectionFromResponse(body: FakeConnection): Connection<President> {
+  return brand<Connection<President>>({
     edges: body.edges.map(({ cursor, node }) =>
-      brand<Edge<Term>>({
+      brand<Edge<President>>({
         cursor: brand<Cursor>(cursor),
-        node: termFromResponse(node),
+        node,
       }),
     ),
     pageInfo: brand<PageInfo>({
@@ -271,32 +241,32 @@ function connectionFromResponse(body: FakeConnection): Connection<Term> {
 
 function fetchPresident(
   url: string,
-): ItemCleanupPair<PromiseWrapper<Option<Term>>> {
+): ItemCleanupPair<PromiseWrapper<Option<President>>> {
   const [wrapper, cancel] = fetchDisposable(url);
   return [
     mapPromiseWrapper(wrapper, (body) =>
       body == null
-        ? brand<Option<Term>>({ kind: 'Option.None', value: null })
-        : brand<Option<Term>>({
+        ? brand<Option<President>>({ kind: 'Option.None', value: null })
+        : brand<Option<President>>({
             kind: 'Option.Some',
-            value: termFromResponse(body),
+            value: body,
           }),
     ),
     cancel,
   ];
 }
 
-export const terms = iso(`
-  field Root.terms(ids: Array<PresidentId>) to Term @disposable
-  "One request returns each president’s first term in presidential order."
-`)(({ parameters: [ids] }) => {
-  const subject = `Root.terms([${ids.join(', ')}])`;
+export const presidents = iso(`
+  field Root.presidents(
+    numbers: Array<PresidentNumber>
+  ) to President @disposable
+  "One request returns the presidents in presidential order."
+`)(({ parameters: [numbers] }) => {
+  const subject = `Root.presidents([${numbers.join(', ')}])`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchPresidents(ids);
+  const [wrapper, cancel] = fetchPresidents(numbers);
   return [
-    promisedRecords(
-      mapPromiseWrapper(wrapper, (rows) => rows.map(termFromResponse)),
-    ),
+    promisedRecords(wrapper),
     function cleanup() {
       log('destroying', subject);
       cancel();
@@ -304,14 +274,14 @@ export const terms = iso(`
   ];
 });
 
-export const allTerms = iso(`
-  field Root.allTerms(
+export const presidentsConnection = iso(`
+  field Root.presidentsConnection(
     first: Number
     after: Option<Cursor>
-  ) to Connection<Term> @disposable
-  "The terms after the cursor. None starts with Washington."
+  ) to Connection<President> @disposable
+  "The presidents after the cursor. None starts with Washington."
 `)(({ parameters: [first, after] }) => {
-  const subject = `Root.allTerms(${first}, ${after.value})`;
+  const subject = `Root.presidentsConnection(${first}, ${after.value})`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchConnection(first, after.value);
   return [
@@ -323,13 +293,13 @@ export const allTerms = iso(`
   ];
 });
 
-export const term = iso(`
-  field Root.term(termNumber: TermNumber) to Option<Term> @disposable
+export const president = iso(`
+  field Root.president(number: PresidentNumber) to Option<President> @disposable
   "The demo ends with Nixon (37). Looking up 38 returns None."
-`)(({ parameters: [termNumber] }) => {
-  const subject = `Root.term(${termNumber})`;
+`)(({ parameters: [number] }) => {
+  const subject = `Root.president(${number})`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchPresident(`/presidents/${termNumber}`);
+  const [wrapper, cancel] = fetchPresident(`/presidents/${number}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -341,18 +311,16 @@ export const term = iso(`
 
 export const neighbor = iso(`
   field Root.neighbor(
-    termNumber: TermNumber
-    "The term whose neighbor is returned."
-
+    number: PresidentNumber
     side: Neighbor
-  ) to Option<Term> @disposable
+  ) to Option<President> @disposable
   "The demo returns None before Washington and after Nixon."
-`)(({ parameters: [termNumber, side] }) => {
-  const subject = `Root.neighbor(${termNumber}, ${side.kind})`;
+`)(({ parameters: [number, side] }) => {
+  const subject = `Root.neighbor(${number}, ${side.kind})`;
   log('constructing', subject);
   const path =
     side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
-  const [wrapper, cancel] = fetchPresident(`/presidents/${termNumber}/${path}`);
+  const [wrapper, cancel] = fetchPresident(`/presidents/${number}/${path}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -363,16 +331,13 @@ export const neighbor = iso(`
 });
 
 export const predecessor = iso(`
-  field Term.predecessor to Option<Term> @disposable
+  field President.predecessor to Option<President> @disposable
   "Washington has no predecessor, so the lookup returns None."
-  {
-    number
-  }
-`)(({ data }) => {
-  const subject = `Term(${data.number}).predecessor`;
+`)(({ self }) => {
+  const subject = `President(${self.name}).predecessor`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchPresident(
-    `/presidents/${data.number}/predecessor`,
+    `/presidents/${self.number}/predecessor`,
   );
   return [
     promisedRecord(wrapper),

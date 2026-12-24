@@ -1,3 +1,3 @@
-import type { TermNumber } from '../../../types';
+import type { PresidentNumber } from '../../../types';
 
-export type Root__GalleryPage__parameters = readonly [termNumber: TermNumber];
+export type Root__GalleryPage__parameters = readonly [number: PresidentNumber];

@@ -1,23 +1,23 @@
 import { brand, createLocalStorage } from '@isograph/runtime';
-import type { PresidentId } from './__isograph/types';
+import type { PresidentNumber } from './__isograph/types';
 
 const [createStoredCell, disposeStorage] = createLocalStorage();
 export { disposeStorage };
 
 const favoritePrefix = 'presidents:favorite:';
 
-export function favorite(id: PresidentId) {
-  return createStoredCell(favoritePrefix + id, 'false');
+export function favorite(number: PresidentNumber) {
+  return createStoredCell(favoritePrefix + number, 'false');
 }
 
-export function favoriteIds() {
+export function favoriteNumbers() {
   return Object.keys(localStorage)
     .filter(
       (key) =>
-        key.startsWith(favoritePrefix) &&
-        key.length > favoritePrefix.length &&
-        localStorage.getItem(key) === 'true',
+        key.startsWith(favoritePrefix) && localStorage.getItem(key) === 'true',
     )
-    .sort()
-    .map((key) => brand<PresidentId>(key.slice(favoritePrefix.length)));
+    .map((key) => Number(key.slice(favoritePrefix.length)))
+    .filter(Number.isInteger)
+    .sort((a, b) => a - b)
+    .map((number) => brand<PresidentNumber>(number));
 }

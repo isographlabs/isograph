@@ -17,10 +17,14 @@ import type { Medical__reason__param } from './Medical/fields/reason/param_type'
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { PageInfo__endCursor__param } from './PageInfo/fields/endCursor/param_type';
 import type { PageInfo__hasNextPage__param } from './PageInfo/fields/hasNextPage/param_type';
+import type { President__Card__param } from './President/fields/Card/param_type';
+import type { President__Lineage__param } from './President/fields/Lineage/param_type';
+import type { President__Nameplate__param } from './President/fields/Nameplate/param_type';
 import type { President__NameplateControls__param } from './President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
 import type { President__RevealFunFact__param } from './President/fields/RevealFunFact/param_type';
 import type { President__TabTitle__param } from './President/fields/TabTitle/param_type';
+import type { President__TimelineRow__param } from './President/fields/TimelineRow/param_type';
 import type { President__ZoomControls__param } from './President/fields/ZoomControls/param_type';
 import type { President__ZoomablePortrait__param } from './President/fields/ZoomablePortrait/param_type';
 import type { President__birthplace__param } from './President/fields/birthplace/param_type';
@@ -28,8 +32,12 @@ import type { President__facts__param } from './President/fields/facts/param_typ
 import type { President__funFact__param } from './President/fields/funFact/param_type';
 import type { President__isFavorite__param } from './President/fields/isFavorite/param_type';
 import type { President__name__param } from './President/fields/name/param_type';
+import type { President__number__param } from './President/fields/number/param_type';
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
+import type { President__predecessor__param } from './President/fields/predecessor/param_type';
+import type { President__termEnd__param } from './President/fields/termEnd/param_type';
+import type { President__yearsInOffice__param } from './President/fields/yearsInOffice/param_type';
 import type { President__zoom__param } from './President/fields/zoom/param_type';
 import type { Resignation__effectiveDate__param } from './Resignation/fields/effectiveDate/param_type';
 import type { Resignation__letterUrl__param } from './Resignation/fields/letterUrl/param_type';
@@ -38,25 +46,16 @@ import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_t
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__TimelinePage__param } from './Root/fields/TimelinePage/param_type';
-import type { Root__allTerms__param } from './Root/fields/allTerms/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
-import type { Root__term__param } from './Root/fields/term/param_type';
-import type { Root__terms__param } from './Root/fields/terms/param_type';
+import type { Root__president__param } from './Root/fields/president/param_type';
+import type { Root__presidents__param } from './Root/fields/presidents/param_type';
+import type { Root__presidentsConnection__param } from './Root/fields/presidentsConnection/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
-import type { Term__Card__param } from './Term/fields/Card/param_type';
-import type { Term__Lineage__param } from './Term/fields/Lineage/param_type';
-import type { Term__Nameplate__param } from './Term/fields/Nameplate/param_type';
-import type { Term__TimelineRow__param } from './Term/fields/TimelineRow/param_type';
-import type { Term__number__param } from './Term/fields/number/param_type';
-import type { Term__predecessor__param } from './Term/fields/predecessor/param_type';
-import type { Term__president__param } from './Term/fields/president/param_type';
-import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
-import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
-import type loadable__32a30f608cb659a9 from './loadables/32a30f608cb659a9/loadable';
+import type loadable__3315e4d08a029d71 from './loadables/3315e4d08a029d71/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
+import type loadable__46f5d31686b5200b from './loadables/46f5d31686b5200b/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__8b0f5dd4ebeb4483 from './loadables/8b0f5dd4ebeb4483/loadable';
-import type loadable__8d5045f10563d686 from './loadables/8d5045f10563d686/loadable';
+import type loadable__8ebaabbd0a49a8ef from './loadables/8ebaabbd0a49a8ef/loadable';
 import type {
   Connection,
   Cursor,
@@ -66,12 +65,11 @@ import type {
   Option,
   PageInfo,
   President,
-  Term,
+  PresidentNumber,
   TermEnd,
-  TermNumber,
 } from './types';
 
-type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
+type Type0__President = ItemCleanupPair<ConstructedField<Option<President>>>;
 export function iso<$3$T>(
   literal:
     & $3$T
@@ -119,10 +117,19 @@ export function iso<$3$T>(
   F extends (input: PageInfo__hasNextPage__param) => ConstructedField<boolean>,
 >(field: F) => F;
 export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field President.Card', $3$T>,
+): IdentityWithInput<President__Card__param>;
+export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field President.Lineage', $3$T>,
+): IdentityWithInput<President__Lineage__param>;
+export function iso<$3$T>(
   literal:
     & $3$T
     & MatchesWhitespaceAndString<'field President.NameplateControls', $3$T>,
 ): IdentityWithInput<President__NameplateControls__param>;
+export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field President.Nameplate', $3$T>,
+): IdentityWithInput<President__Nameplate__param>;
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field President.Portrait', $3$T>,
 ): IdentityWithInput<President__Portrait__param>;
@@ -134,6 +141,11 @@ export function iso<$3$T>(
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field President.TabTitle', $3$T>,
 ): DisposableIdentityWithInput<President__TabTitle__param>;
+export function iso<$3$T>(
+  literal:
+    & $3$T
+    & MatchesWhitespaceAndString<'field President.TimelineRow', $3$T>,
+): IdentityWithInput<President__TimelineRow__param>;
 export function iso<$3$T>(
   literal:
     & $3$T
@@ -166,6 +178,13 @@ export function iso<$3$T>(
   field: F,
 ) => F;
 export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field President.number', $3$T>,
+): <
+  F extends (
+    input: President__number__param,
+  ) => ConstructedField<PresidentNumber>,
+>(field: F) => F;
+export function iso<$3$T>(
   literal:
     & $3$T
     & MatchesWhitespaceAndString<'field President.portraitCredit', $3$T>,
@@ -180,6 +199,27 @@ export function iso<$3$T>(
     & MatchesWhitespaceAndString<'field President.portraitUrl', $3$T>,
 ): <
   F extends (input: President__portraitUrl__param) => ConstructedField<string>,
+>(field: F) => F;
+export function iso<$3$T>(
+  literal:
+    & $3$T
+    & MatchesWhitespaceAndString<'field President.predecessor', $3$T>,
+): <F extends (input: President__predecessor__param) => Type0__President>(
+  field: F,
+) => F;
+export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field President.termEnd', $3$T>,
+): <F extends (input: President__termEnd__param) => ConstructedField<TermEnd>>(
+  field: F,
+) => F;
+export function iso<$3$T>(
+  literal:
+    & $3$T
+    & MatchesWhitespaceAndString<'field President.yearsInOffice', $3$T>,
+): <
+  F extends (
+    input: President__yearsInOffice__param,
+  ) => ConstructedField<string>,
 >(field: F) => F;
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field President.zoom', $3$T>,
@@ -218,63 +258,34 @@ export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field Root.TimelinePage', $3$T>,
 ): IdentityWithInput<Root__TimelinePage__param>;
 export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Root.allTerms', $3$T>,
-): <
-  F extends (
-    input: Root__allTerms__param,
-  ) => ItemCleanupPair<ConstructedField<Connection<Term>>>,
->(field: F) => F;
-export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field Root.neighbor', $3$T>,
-): <F extends (input: Root__neighbor__param) => Type0__Term>(field: F) => F;
+): <F extends (input: Root__neighbor__param) => Type0__President>(
+  field: F,
+) => F;
 export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Root.terms', $3$T>,
+  literal:
+    & $3$T
+    & MatchesWhitespaceAndString<'field Root.presidentsConnection', $3$T>,
 ): <
   F extends (
-    input: Root__terms__param,
-  ) => ItemCleanupPair<ConstructedField<Term>>,
+    input: Root__presidentsConnection__param,
+  ) => ItemCleanupPair<ConstructedField<Connection<President>>>,
 >(field: F) => F;
 export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Root.term', $3$T>,
-): <F extends (input: Root__term__param) => Type0__Term>(field: F) => F;
+  literal: $3$T & MatchesWhitespaceAndString<'field Root.presidents', $3$T>,
+): <
+  F extends (
+    input: Root__presidents__param,
+  ) => ItemCleanupPair<ConstructedField<President>>,
+>(field: F) => F;
+export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field Root.president', $3$T>,
+): <F extends (input: Root__president__param) => Type0__President>(
+  field: F,
+) => F;
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field String.uppercase', $3$T>,
 ): <F extends (input: String__uppercase__param) => ConstructedField<string>>(
-  field: F,
-) => F;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.Card', $3$T>,
-): IdentityWithInput<Term__Card__param>;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.Lineage', $3$T>,
-): IdentityWithInput<Term__Lineage__param>;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.Nameplate', $3$T>,
-): IdentityWithInput<Term__Nameplate__param>;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.TimelineRow', $3$T>,
-): IdentityWithInput<Term__TimelineRow__param>;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.number', $3$T>,
-): <F extends (input: Term__number__param) => ConstructedField<TermNumber>>(
-  field: F,
-) => F;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.predecessor', $3$T>,
-): <F extends (input: Term__predecessor__param) => Type0__Term>(field: F) => F;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.president', $3$T>,
-): <F extends (input: Term__president__param) => ConstructedField<President>>(
-  field: F,
-) => F;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.termEnd', $3$T>,
-): <F extends (input: Term__termEnd__param) => ConstructedField<TermEnd>>(
-  field: F,
-) => F;
-export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Term.yearsInOffice', $3$T>,
-): <F extends (input: Term__yearsInOffice__param) => ConstructedField<string>>(
   field: F,
 ) => F;
 export function iso<$3$T>(
@@ -305,8 +316,8 @@ export function iso<$3$T>(
     & $3$T
     & MatchesExactString<
       `
-  fn(ids: Array<PresidentId>) => {
-    terms(ids) {
+  fn(numbers: Array<PresidentNumber>) => {
+    presidents(numbers) {
       number
       Card
     }
@@ -314,10 +325,26 @@ export function iso<$3$T>(
 `,
       $3$T
     >,
-): typeof loadable__32a30f608cb659a9;
+): typeof loadable__8ebaabbd0a49a8ef;
 export function iso<$3$T>(
   literal: $3$T & MatchesExactString<`fn() => MountRushmorePage`, $3$T>,
 ): typeof loadable__69e1e2a1a39aa6e7;
+export function iso<$3$T>(
+  literal:
+    & $3$T
+    & MatchesExactString<
+      `fn(number: PresidentNumber) => GalleryPage(number)`,
+      $3$T
+    >,
+): typeof loadable__46f5d31686b5200b;
+export function iso<$3$T>(
+  literal:
+    & $3$T
+    & MatchesExactString<
+      `fn(number: PresidentNumber) => LineagePage(number)`,
+      $3$T
+    >,
+): typeof loadable__3315e4d08a029d71;
 export function iso<$3$T>(
   literal:
     & $3$T
@@ -326,22 +353,6 @@ export function iso<$3$T>(
       $3$T
     >,
 ): typeof loadable__3e3a43e463de91fe;
-export function iso<$3$T>(
-  literal:
-    & $3$T
-    & MatchesExactString<
-      `fn(termNumber: TermNumber) => GalleryPage(termNumber)`,
-      $3$T
-    >,
-): typeof loadable__8b0f5dd4ebeb4483;
-export function iso<$3$T>(
-  literal:
-    & $3$T
-    & MatchesExactString<
-      `fn(termNumber: TermNumber) => LineagePage(termNumber)`,
-      $3$T
-    >,
-): typeof loadable__8d5045f10563d686;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

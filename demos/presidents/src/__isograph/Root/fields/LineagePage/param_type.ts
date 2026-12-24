@@ -1,20 +1,15 @@
+import type { President__Lineage__output_type } from '../../../President/fields/Lineage/output_type';
 import type { President__TabTitle__output_type } from '../../../President/fields/TabTitle/output_type';
-import type { Root__term__read } from '../../../Root/fields/term/output_type';
-import type { Term__Lineage__output_type } from '../../../Term/fields/Lineage/output_type';
-import type { Term__president__read } from '../../../Term/fields/president/output_type';
+import type { Root__president__read } from '../../../Root/fields/president/output_type';
 import type { Root__LineagePage__parameters } from './parameters_type';
 
 export type Root__LineagePage__param = {
   readonly data: {
-    readonly term: ReturnType<
-      typeof Root__term__read<{
+    readonly president: ReturnType<
+      typeof Root__president__read<{
         readonly Some: {
-          readonly Lineage: Term__Lineage__output_type;
-          readonly president: ReturnType<
-            typeof Term__president__read<{
-              readonly TabTitle: President__TabTitle__output_type;
-            }>
-          >;
+          readonly Lineage: President__Lineage__output_type;
+          readonly TabTitle: President__TabTitle__output_type;
         } | null;
       }>
     >;

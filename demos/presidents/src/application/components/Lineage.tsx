@@ -9,7 +9,7 @@ import { NoPredecessor } from './NoPredecessor';
 // this same field on another record. The annotation of the return type
 // breaks that circle.
 export const Lineage = iso(`
-  field Term.Lineage
+  field President.Lineage
   "Each card loads its predecessor, one at a time, back to Washington."
   {
     Card
@@ -20,7 +20,7 @@ export const Lineage = iso(`
     }
   }
 `)(({ data, self }): Component<SelectProps> => {
-  log('constructing', `Term(${self.number}).Lineage`);
+  log('constructing', `President(${self.name}).Lineage`);
   return function LineageComponent({ onSelect }) {
     return (
       <>

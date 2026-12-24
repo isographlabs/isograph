@@ -8,10 +8,8 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const TimelinePage = iso(`
-  field Root.TimelinePage(pageSize: Number)
-  "Cleveland appears twice, as the 22nd and the 24th president."
-  {
-    firstPage: allTerms(pageSize, Option.None) {
+  field Root.TimelinePage(pageSize: Number) {
+    firstPage: presidentsConnection(pageSize, Option.None) {
       edges {
         node {
           number
@@ -23,10 +21,10 @@ export const TimelinePage = iso(`
         endCursor
       }
     }
-    loadMoreTerms: fn(first: Number, after: Option<Cursor>) => allTerms(
-      first
-      after
-    ) {
+    loadMorePresidents: fn(
+      first: Number
+      after: Option<Cursor>
+    ) => presidentsConnection(first, after) {
       edges {
         node {
           number
@@ -42,14 +40,14 @@ export const TimelinePage = iso(`
 `)(({ data, parameters: [pageSize] }) => {
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
-  function TermList({ onSelect }: SelectProps) {
+  function PresidentList({ onSelect }: SelectProps) {
     const { results, requestId, latest } = useConnectionSpecPagination(
-      data.loadMoreTerms,
+      data.loadMorePresidents,
       readPromise(data.firstPage),
     );
     return (
       <>
-        {/* The requests for these terms have succeeded. */}
+        {/* The requests for these presidents have succeeded. */}
         <ol className="timeline">
           {results.map(({ node: { number, TimelineRow } }) => (
             <li key={number}>
@@ -100,7 +98,7 @@ export const TimelinePage = iso(`
       <main>
         <h2 className="headline">Timeline</h2>
         <Suspense fallback={<p className="next-page">Loading…</p>}>
-          <TermList onSelect={onSelect} />
+          <PresidentList onSelect={onSelect} />
         </Suspense>
       </main>
     );
