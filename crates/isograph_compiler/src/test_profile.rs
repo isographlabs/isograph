@@ -118,7 +118,7 @@ pub(crate) const DEMO: &str = "
 ";
 
 /// The loadable of the project of [`DEMO`].
-pub(crate) const DEMO_LOADABLE: &str = "iso(`loadable HomePage`)";
+pub(crate) const DEMO_LOADABLE: &str = "iso(`fn() => HomePage`)";
 
 pub(crate) const CLIENT: ClientId = ClientId(1);
 

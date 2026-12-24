@@ -1857,7 +1857,7 @@ describe('executeLoadable', () => {
       ...parameters: ReadonlyArray<unknown>
     ) => ItemCleanupPair<unknown>;
 
-    /** The plan of a `loadable` in front of `field`. */
+    /** The plan of a `fn` in front of `field`. */
     const planOf = (
       field: (input: Input) => ItemCleanupPair<unknown>,
       args: ReadonlyArray<number>,

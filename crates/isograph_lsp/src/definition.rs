@@ -272,7 +272,7 @@ mod tests {
     fn a_duplicated_field_has_every_definition_but_only_the_first_hover() {
         let first = "iso(`field Root.name to String`)";
         let later = "iso(`field Root.name to Number`)";
-        let usage = "iso(`loadable name`)";
+        let usage = "iso(`fn() => name`)";
         let db = db_with(&[
             ("src/b.ts", later),
             ("src/a.ts", first),
@@ -325,7 +325,7 @@ mod tests {
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
         let broken = "iso(`field Root.fullName { ) }`)";
-        let usage = "iso(`loadable fullName`)";
+        let usage = "iso(`fn() => fullName`)";
         let db = db_with(&[("src/fullName.ts", broken), ("src/use.ts", usage)]);
         assert_eq!(
             definition(db.reference(), "src/use.ts", position_of(usage, "fullName")),
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_clients_buffer_counts_for_that_client_only() {
-        let usage = "iso(`loadable name`)";
+        let usage = "iso(`fn() => name`)";
         let field = "iso(`field Root.name`)";
         let mut db = db_with(&[("src/use.ts", usage)]);
         db.set(ConfigFile::Json(

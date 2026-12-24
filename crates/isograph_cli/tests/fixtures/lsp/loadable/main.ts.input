@@ -4,11 +4,11 @@ export const posts = iso(`field User.posts(after: Number, size: Number)`)(a);
 export const avatar = iso(`field User.avatar to String`)(a);
 export const Page = iso(`
   field Root.Page(size: Number) {
-    loadable( id:Number )user( id )
-    other:loadable(id: Number) user(id)
+    fn( id:Number )=>user( id )
+    other:fn(id: Number) => user(id)
     author: user(1) {
-      firstPage: loadable(after: Number) posts(after, size)
-      loadable   avatar
+      firstPage: fn(after: Number) => posts(after, size)
+      fn() =>   avatar
     }
   }
 `)(a);
@@ -16,62 +16,62 @@ iso(`struct Box<T> { value: T }`);
 export const both = iso(`field<T> Box<T>.both<U>(left: T, right: U)`)(a);
 export const Pair = iso(`
   field<T> Box<T>.Pair(left: T) {
-    loadable(right: T "The second.") both<T>(left, right)
+    fn(right: T "The second.") => both<T>(left, right)
   }
 `)(a);
 export const Later = iso(`
   field Root.Later(length: Number) {
-    loadable(start: Number)user(1) { avatar, posts(start, length) }
+    fn(start: Number)=>user(1) { avatar, posts(start, length) }
   }
 `)(a);
 export const Both = iso(`
   field User.Both {
-    details:loadable{ avatar,  }
+    details:fn()=>{ avatar,  }
   }
 `)(a);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":17}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":10,"character":6}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":6}}}
-{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41}}}
-{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":26}}}
-{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47}}}
-{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":38}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":20}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":44}}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":51}}}
 {"jsonrpc":"2.0","id":8,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":6}}}
-{"jsonrpc":"2.0","id":9,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41}}}
-{"jsonrpc":"2.0","id":10,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":26}}}
-{"jsonrpc":"2.0","id":11,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47}}}
-{"jsonrpc":"2.0","id":12,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54}}}
-{"jsonrpc":"2.0","id":13,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41},"context":{"includeDeclaration":true}}}
-{"jsonrpc":"2.0","id":14,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":26},"context":{"includeDeclaration":true}}}
-{"jsonrpc":"2.0","id":15,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54},"context":{"includeDeclaration":true}}}
-{"jsonrpc":"2.0","id":16,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":31},"context":{"includeDeclaration":true}}}
-{"jsonrpc":"2.0","id":17,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41},"newName":"articles"}}
-{"jsonrpc":"2.0","id":18,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41},"newName":"avatar"}}
-{"jsonrpc":"2.0","id":19,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47},"newName":"cursor"}}
-{"jsonrpc":"2.0","id":20,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":47},"newName":"size"}}
-{"jsonrpc":"2.0","id":21,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54},"newName":"count"}}
-{"jsonrpc":"2.0","id":22,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":54},"newName":"after"}}
-{"jsonrpc":"2.0","id":23,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":36},"newName":"userId"}}
-{"jsonrpc":"2.0","id":24,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":36},"newName":"after"}}
-{"jsonrpc":"2.0","id":25,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":36},"newName":"size"}}
-{"jsonrpc":"2.0","id":26,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":41}}}
-{"jsonrpc":"2.0","id":27,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":43}}}
-{"jsonrpc":"2.0","id":28,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":10,"character":17}}}
-{"jsonrpc":"2.0","id":29,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":31}}}
-{"jsonrpc":"2.0","id":30,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":20}}}
-{"jsonrpc":"2.0","id":31,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":42}}}
-{"jsonrpc":"2.0","id":32,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":45}}}
-{"jsonrpc":"2.0","id":33,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":45}}}
-{"jsonrpc":"2.0","id":34,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":51}}}
-{"jsonrpc":"2.0","id":35,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":51}}}
-{"jsonrpc":"2.0","id":36,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":58}}}
-{"jsonrpc":"2.0","id":37,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":58}}}
-{"jsonrpc":"2.0","id":38,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":51},"newName":"after"}}
-{"jsonrpc":"2.0","id":39,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":39}}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":38}}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":20}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":44}}}
+{"jsonrpc":"2.0","id":12,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":51}}}
+{"jsonrpc":"2.0","id":13,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":38},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":14,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":20},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":15,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":51},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":16,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":27},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":17,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":38},"newName":"articles"}}
+{"jsonrpc":"2.0","id":18,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":38},"newName":"avatar"}}
+{"jsonrpc":"2.0","id":19,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":44},"newName":"cursor"}}
+{"jsonrpc":"2.0","id":20,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":44},"newName":"size"}}
+{"jsonrpc":"2.0","id":21,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":51},"newName":"count"}}
+{"jsonrpc":"2.0","id":22,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":51},"newName":"after"}}
+{"jsonrpc":"2.0","id":23,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":33},"newName":"userId"}}
+{"jsonrpc":"2.0","id":24,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":33},"newName":"after"}}
+{"jsonrpc":"2.0","id":25,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":33},"newName":"size"}}
+{"jsonrpc":"2.0","id":26,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":38}}}
+{"jsonrpc":"2.0","id":27,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":40}}}
+{"jsonrpc":"2.0","id":28,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":10,"character":16}}}
+{"jsonrpc":"2.0","id":29,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":28}}}
+{"jsonrpc":"2.0","id":30,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":14}}}
+{"jsonrpc":"2.0","id":31,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":39}}}
+{"jsonrpc":"2.0","id":32,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":41}}}
+{"jsonrpc":"2.0","id":33,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":41}}}
+{"jsonrpc":"2.0","id":34,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":47}}}
+{"jsonrpc":"2.0","id":35,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":47}}}
+{"jsonrpc":"2.0","id":36,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":54}}}
+{"jsonrpc":"2.0","id":37,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":54}}}
+{"jsonrpc":"2.0","id":38,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":47},"newName":"after"}}
+{"jsonrpc":"2.0","id":39,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":35}}}
 {"jsonrpc":"2.0","id":40,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
 {"jsonrpc":"2.0","id":41,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
-{"jsonrpc":"2.0","id":42,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":6}}}
+{"jsonrpc":"2.0","id":42,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":5}}}
 {"jsonrpc":"2.0","id":43,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":13}}}
-{"jsonrpc":"2.0","id":44,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":23}}}
-{"jsonrpc":"2.0","id":45,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":30}}}
+{"jsonrpc":"2.0","id":44,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":21}}}
+{"jsonrpc":"2.0","id":45,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":28}}}

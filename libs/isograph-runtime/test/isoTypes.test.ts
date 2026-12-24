@@ -12,8 +12,8 @@ test('generated overloads accept the leading whitespace the parser skips', () =>
 });
 
 test('the overload of a loadable accepts only its whole text', () => {
-  type Matches<T> = MatchesExactString<'loadable pair', T>;
-  type Text = 'loadable pair';
+  type Matches<T> = MatchesExactString<'fn() => pair', T>;
+  type Text = 'fn() => pair';
   expectTypeOf<Matches<Text>>().toEqualTypeOf<Text>();
   expectTypeOf<Matches<`${Text}<Number>`>>().toBeNever();
   expectTypeOf<Matches<` ${Text}`>>().toBeNever();

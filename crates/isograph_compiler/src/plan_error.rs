@@ -367,11 +367,11 @@ mod tests {
     }
 
     const SCHEMA: &str =
-        "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`loadable Page`)";
+        "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`fn() => Page`)";
 
     #[test]
     fn a_self_selection_inside_selection_sets_is_at_the_inner_selection() {
-        let source = "iso(`field Root.Card { x: { y: { Card } } }`) iso(`loadable Card`)";
+        let source = "iso(`field Root.Card { x: { y: { Card } } }`) iso(`fn() => Card`)";
         let db = db_with(&[("src/a.ts", source)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -381,8 +381,8 @@ mod tests {
 
     #[test]
     fn a_self_selection_in_each_of_two_files_is_in_the_file_of_its_field() {
-        let first = "iso(`field Root.First { First }`) iso(`loadable First`)";
-        let second = "iso(`loadable Second`) iso(`field Root.Second { Second }`)";
+        let first = "iso(`field Root.First { First }`) iso(`fn() => First`)";
+        let second = "iso(`fn() => Second`) iso(`field Root.Second { Second }`)";
         let db = db_with(&[("src/a.ts", first), ("src/b.ts", second)]);
         assert_eq!(
             [
@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn two_self_selections_in_one_file_are_both_errors_of_that_file() {
-        let contents = "iso(`field Root.First { First }`) iso(`loadable First`) iso(`field Root.Second { Second }`) iso(`loadable Second`)";
+        let contents = "iso(`field Root.First { First }`) iso(`fn() => First`) iso(`field Root.Second { Second }`) iso(`fn() => Second`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -478,7 +478,7 @@ mod tests {
             "root { walk<Array<T>>([next, value]) }",
         ] {
             let contents =
-                format!("iso(`field Root.walk<T>(value: T) {{ loadable(next: T) {selection} }}`)");
+                format!("iso(`field Root.walk<T>(value: T) {{ fn(next: T) => {selection} }}`)");
             let db = db_with(&[
                 ("src/a.ts", contents.as_str()),
                 ("src/root.ts", "iso(`field Root.root to Root`)"),
@@ -493,7 +493,7 @@ mod tests {
 
     #[test]
     fn a_self_selection_is_at_the_name_of_the_selection() {
-        let contents = "iso(`field Root.Page { Second }`) iso(`field Root.Second { Second }`) iso(`loadable Page`)";
+        let contents = "iso(`field Root.Page { Second }`) iso(`field Root.Second { Second }`) iso(`fn() => Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn a_duplicate_parameter_of_a_loadable_does_not_hide_a_self_selection() {
-        let contents = "iso(`field Root.user(id: Number)`) iso(`field Root.Page { loadable(id: Number, id: Number) user(id), Second }`) iso(`field Root.Second { Second }`) iso(`loadable Page`)";
+        let contents = "iso(`field Root.user(id: Number)`) iso(`field Root.Page { fn(id: Number, id: Number) => user(id), Second }`) iso(`field Root.Second { Second }`) iso(`fn() => Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
             .as_ref()
@@ -526,9 +526,9 @@ mod tests {
     #[test]
     fn an_incomplete_directive_or_loadable_does_not_hide_a_self_selection() {
         for contents in [
-            "iso(`field Root.page { page @ }`) iso(`loadable page`)",
-            "iso(`field Root.page { page }`) iso(`loadable page @`)",
-            "iso(`field Root.page { page, loadable(id: Number) }`) iso(`loadable page`)",
+            "iso(`field Root.page { page @ }`) iso(`fn() => page`)",
+            "iso(`field Root.page { page }`) iso(`fn() => page @`)",
+            "iso(`field Root.page { page, fn(id: Number) => }`) iso(`fn() => page`)",
         ] {
             let db = db_with(&[("src/a.ts", contents)]);
             let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_mistake_in_a_type_does_not_hide_a_self_selection() {
-        let contents = "iso(`struct A(Missing)`) iso(`field Root.page(a: A) { page(a) }`) iso(`loadable(a: A) page(a)`)";
+        let contents = "iso(`struct A(Missing)`) iso(`field Root.page(a: A) { page(a) }`) iso(`fn(a: A) => page(a)`)";
         let db = db_with(&[("src/a.ts", contents)]);
         let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
             .as_ref()
@@ -570,7 +570,7 @@ mod tests {
 
     #[test]
     fn a_mistake_in_a_header_does_not_hide_a_self_selection() {
-        let contents = "iso(`field Root.outer<T> { inner }`) iso(`field Root.inner { inner }`) iso(`loadable outer<String>`)";
+        let contents = "iso(`field Root.outer<T> { inner }`) iso(`field Root.inner { inner }`) iso(`fn() => outer<String>`)";
         let db = db_with(&[("src/a.ts", contents)]);
         let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
             .as_ref()
@@ -615,7 +615,7 @@ mod tests {
     #[test]
     fn an_argument_count_error_is_reported_once_by_validation() {
         let contents =
-            "iso(`field Root.name`) iso(`field Root.Page { name(1) }`) iso(`loadable Page`)";
+            "iso(`field Root.name`) iso(`field Root.Page { name(1) }`) iso(`fn() => Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert!(matches!(
             plan_errors(db.reference(), CLIENT).as_slice(),

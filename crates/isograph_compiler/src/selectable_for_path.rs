@@ -157,7 +157,7 @@ impl SelectionParent {
         )
     }
 
-    /// The record that a top-level `loadable` reads.
+    /// The record that a top-level `fn` reads.
     pub fn root() -> Self {
         Self::Typed(root_type())
     }
@@ -513,7 +513,7 @@ mod tests {
         let page = selectable_named_error(db.reference(), "Root", "page");
         assert!(page.is_some());
         assert_eq!(
-            walk_at(db.reference(), "loadable page", "page", 0).err(),
+            walk_at(db.reference(), "fn() => page", "page", 0).err(),
             page
         );
     }

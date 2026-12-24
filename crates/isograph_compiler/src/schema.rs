@@ -403,7 +403,7 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
         .map(|selectable| selectable.kind)
 }
 
-/// Each text of a top-level `loadable`.
+/// Each text of a top-level `fn`.
 #[memo]
 pub fn loadable_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -1029,20 +1029,20 @@ mod tests {
         }
         assert_eq!(
             loadable_literals(db.reference(), CLIENT),
-            &BTreeSet::from([loadable_text("loadable HomePage")])
+            &BTreeSet::from([loadable_text("fn() => HomePage")])
         );
     }
 
     #[test]
     fn the_text_of_a_loadable_has_lf_line_ends() {
         let db = db_with(&[
-            ("src/lf.ts", "iso(`\nloadable HomePage`)"),
-            ("src/crlf.ts", "iso(`\r\nloadable HomePage`)"),
-            ("src/cr.ts", "iso(`\rloadable HomePage`)"),
+            ("src/lf.ts", "iso(`\nfn() => HomePage`)"),
+            ("src/crlf.ts", "iso(`\r\nfn() => HomePage`)"),
+            ("src/cr.ts", "iso(`\rfn() => HomePage`)"),
         ]);
         assert_eq!(
             loadable_literals(db.reference(), CLIENT),
-            &BTreeSet::from([loadable_text("\nloadable HomePage")])
+            &BTreeSet::from([loadable_text("\nfn() => HomePage")])
         );
     }
 

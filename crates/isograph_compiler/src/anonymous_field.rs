@@ -11,7 +11,7 @@ use crate::field_declaration::{ReaderLoadable, reader_loadable};
 use crate::validation::{ParentType, UnparsedSelectionError};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// The `loadable` of a top-level literal. `Err` when a parameter or the
+/// The `fn` of a top-level literal. `Err` when a parameter or the
 /// selection has an error.
 #[memo]
 pub fn anonymous_field<TProfile: CompilationProfile>(
@@ -53,7 +53,7 @@ mod tests {
     use crate::test_profile::{CLIENT, db_with};
 
     /// No other test has a literal with this text.
-    const COUNTED: &str = "loadable counted";
+    const COUNTED: &str = "fn() => counted";
     static RUNS: AtomicUsize = AtomicUsize::new(0);
 
     pub(super) fn count_run(text: LoadableText) {
@@ -66,10 +66,10 @@ mod tests {
     fn a_change_that_the_literal_does_not_read_runs_nothing_again() {
         let mut db = db_with(&[
             ("src/page.ts", "iso(`field Root.counted`)"),
-            ("src/loadable.ts", "iso(`loadable counted`)"),
+            ("src/loadable.ts", "iso(`fn() => counted`)"),
             (
                 "src/other.ts",
-                "iso(`field Root.other`) iso(`loadable other`)",
+                "iso(`field Root.other`) iso(`fn() => other`)",
             ),
         ]);
         let text = loadable_text(COUNTED);
@@ -78,17 +78,17 @@ mod tests {
             (
                 "a description of another field",
                 "src/other.ts",
-                "iso(`field Root.other \"\"\"Text\"\"\"`) iso(`loadable other`)",
+                "iso(`field Root.other \"\"\"Text\"\"\"`) iso(`fn() => other`)",
             ),
             (
                 "a line above another loadable",
                 "src/other.ts",
-                "\niso(`field Root.other`) iso(`loadable other`)",
+                "\niso(`field Root.other`) iso(`fn() => other`)",
             ),
             (
                 "a line above the literal",
                 "src/loadable.ts",
-                "\niso(`loadable counted`)",
+                "\niso(`fn() => counted`)",
             ),
         ] {
             db.insert_disk_file(path.intern().to(), source.to_owned());

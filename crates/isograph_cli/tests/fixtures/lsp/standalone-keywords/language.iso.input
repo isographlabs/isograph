@@ -5,7 +5,7 @@ struct Token {
 enum Keyword {
   enum
   entity
-  loadable
+  fn
 }
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/language.iso"}}}

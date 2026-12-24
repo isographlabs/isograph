@@ -1614,9 +1614,9 @@ mod tests {
     }
 
     const HOME_URI: &str = "file:///tmp/proj/src/Home.ts";
-    const HOME_DISK: &str = "export const Home = iso(`loadable HomeRoute`)";
+    const HOME_DISK: &str = "export const Home = iso(`fn() => HomeRoute`)";
     const FIELD_X: &str = "iso(`field Root.x{id}`)";
-    const LOADABLE_A: &str = "iso(`loadable A`)";
+    const LOADABLE_A: &str = "iso(`fn() => A`)";
 
     fn lsp_type(token: lsp_types::SemanticToken) -> lsp_types::SemanticTokenType {
         isograph_lsp::semantic_token_legend().token_types[token.token_type as usize].clone()
@@ -1848,7 +1848,7 @@ mod tests {
         );
         let changed = first_token(semantic_tokens(&mut state, &one, HOME_URI));
         assert_eq!(lsp_type(changed), lsp_types::SemanticTokenType::KEYWORD);
-        assert_eq!(changed.length, 8);
+        assert_eq!(changed.length, 2);
         handle(&mut state, did_close(one.client, HOME_URI));
         assert_eq!(
             semantic_tokens(&mut state, &one, HOME_URI),
@@ -1869,7 +1869,7 @@ mod tests {
         );
         assert_eq!(
             first_token(semantic_tokens(&mut state, &two, HOME_URI)).length,
-            8
+            2
         );
     }
 
@@ -1887,7 +1887,7 @@ mod tests {
             5
         );
         assert_eq!(semantic_tokens(&mut state, &two, HOME_URI), disk_tokens);
-        assert_eq!(first_token(disk_tokens).length, 8);
+        assert_eq!(first_token(disk_tokens).length, 2);
     }
 
     #[test]
@@ -1923,7 +1923,7 @@ mod tests {
             did_open_markdown(
                 one.client,
                 README_URI,
-                "# Home\n\n```iso\nloadable HomeRoute\n```\n",
+                "# Home\n\n```iso\nfn() => HomeRoute\n```\n",
             ),
         );
         let token = first_token(semantic_tokens(&mut state, &one, README_URI));
@@ -1934,7 +1934,7 @@ mod tests {
                 lsp_type(token),
                 token.length
             ),
-            (3, 0, lsp_types::SemanticTokenType::KEYWORD, 8)
+            (3, 0, lsp_types::SemanticTokenType::KEYWORD, 2)
         );
     }
 
@@ -1944,7 +1944,7 @@ mod tests {
         let one = live_client(&mut state);
         let notes = "file:///tmp/proj/notes.mdown";
         let a = "file:///tmp/proj/a.md";
-        let text = "```iso\nloadable HomeRoute\n```\n";
+        let text = "```iso\nfn() => HomeRoute\n```\n";
         handle(&mut state, did_open_markdown(one.client, notes, text));
         handle(&mut state, did_open(one.client, a, text));
         assert_eq!(
@@ -2074,7 +2074,7 @@ mod tests {
 
     #[test]
     fn hover_on_a_loadable_links_to_its_generated_file() {
-        let text = "export const a = iso(`field Root.a`)(f); iso(`loadable a`);";
+        let text = "export const a = iso(`field Root.a`)(f); iso(`fn() => a`);";
         let mut state = IsographState::for_test(
             Path::new("/tmp/proj"),
             &["src/**"],
@@ -2082,12 +2082,12 @@ mod tests {
         );
         disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
         let one = live_client(&mut state);
-        let hover = hover_text(&mut state, &one, X_URI, 0, column(text, "loadable"))
+        let hover = hover_text(&mut state, &one, X_URI, 0, column(text, "fn"))
             .expect("the keyword has a hover");
         assert!(
             hover.ends_with(
-                "Generated file: [__isograph/loadables/5ac7cd4713cbd8ca/loadable.ts]\
-                 (file:///tmp/proj/src/__isograph/loadables/5ac7cd4713cbd8ca/loadable.ts)\n\
+                "Generated file: [__isograph/loadables/c7c54f08a65ed4da/loadable.ts]\
+                 (file:///tmp/proj/src/__isograph/loadables/c7c54f08a65ed4da/loadable.ts)\n\
                  The compiler writes it when the project has no errors."
             ),
             "{hover}"
@@ -2100,16 +2100,16 @@ mod tests {
         disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`field Root.a`)");
         let one = live_client(&mut state);
         let uri = "file:///tmp/proj/other/x.ts";
-        let text = "iso(`loadable a`)";
+        let text = "iso(`fn() => a`)";
         handle(&mut state, did_open(one.client, uri, text));
-        let hover = hover_text(&mut state, &one, uri, 0, column(text, "loadable"))
+        let hover = hover_text(&mut state, &one, uri, 0, column(text, "fn"))
             .expect("the keyword has a hover");
         assert!(!hover.contains("Generated file"), "{hover}");
     }
 
     #[test]
     fn an_unresolved_field_of_a_loadable_has_no_hover() {
-        let text = "iso(`loadable HomeRoute`)";
+        let text = "iso(`fn() => HomeRoute`)";
         assert_eq!(hover_on_disk(text, 0, column(text, "HomeRoute")), None);
     }
 
@@ -2227,7 +2227,7 @@ mod tests {
     }
 
     const DECLARED: &str = "iso(`field Pet.x(id: ID) { id }`)";
-    const LOADABLE_X: &str = "iso(`loadable X`)";
+    const LOADABLE_X: &str = "iso(`fn() => X`)";
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
 
@@ -2282,7 +2282,7 @@ mod tests {
         let others = [
             (DECLARED, column(DECLARED, "field")),
             (DECLARED, column(DECLARED, "{")),
-            (LOADABLE_X, column(LOADABLE_X, "loadable")),
+            (LOADABLE_X, column(LOADABLE_X, "fn")),
         ];
         for (text, character) in undeclared_schema_name_positions().chain(others) {
             assert_eq!(
@@ -2738,7 +2738,7 @@ mod tests {
             ),
             Vec::new().wrap_some()
         );
-        let trailing = "iso(`loadable A  `)";
+        let trailing = "iso(`fn() => A  `)";
         assert_eq!(
             highlights_on_disk(trailing, 0, column(trailing, "  `") + 1),
             Vec::new().wrap_some()
@@ -3423,7 +3423,7 @@ mod tests {
         did_change(client, uri, serde_json::json!([{ "text": text }]))
     }
 
-    const BROKEN: &str = "iso(`loadable`)";
+    const BROKEN: &str = "iso(`fn`)";
     const EMPTY_LITERAL: &str = "iso(` `)";
     const CLEAN: &str = "export const User = iso(`entity User`)";
 
@@ -3458,11 +3458,11 @@ mod tests {
         let (client_1, rx) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
-            did_open(client_1, X_URI, "const é = 1;\nconst 😀 = iso(`loadable`)"),
+            did_open(client_1, X_URI, "const é = 1;\nconst 😀 = iso(`fn`)"),
         );
         let effects = fire(&mut state, armed);
         let sent = published(effects, rx.reference());
-        let parsed = isograph_parser::parse_iso_literal("loadable");
+        let parsed = isograph_parser::parse_iso_literal("fn");
         let first = sent.get(X_URI).expect("the open file is published")[0]
             .range
             .start;
@@ -3479,7 +3479,7 @@ mod tests {
         let (client_1, rx) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
-            did_open(client_1, X_URI, "const a = 1;\r\niso(`loadable`)"),
+            did_open(client_1, X_URI, "const a = 1;\r\niso(`fn`)"),
         );
         let effects = fire(&mut state, armed);
         let sent = published(effects, rx.reference());
@@ -3895,7 +3895,7 @@ mod tests {
     fn a_parse_error_in_an_iso_block_publishes_at_its_range_in_the_markdown_buffer() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
-        let literal = "loadable\n";
+        let literal = "fn\n";
         let armed = handle(
             &mut state,
             did_open_markdown(
@@ -4432,7 +4432,7 @@ mod tests {
         #[test]
         fn a_fixed_config_compiles_with_its_new_globs() {
             let mut state = state();
-            disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`loadable`)");
+            disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`fn`)");
             handle(&mut state, invalid());
             let scan = DiskScanEvent {
                 complete_subtrees: BTreeSet::from([PathBuf::new()]),

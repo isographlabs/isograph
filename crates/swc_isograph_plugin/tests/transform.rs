@@ -182,14 +182,14 @@ fn a_loadable_in_a_module_becomes_a_hoisted_import() {
         SourceType::Module,
         r#"
 function test() {
-  const a = iso(`loadable HomeRoute`);
+  const a = iso(`fn() => HomeRoute`);
 }
 "#,
         r#"
-import _loadable__44ef28a17b84ad24 from "../../__isograph/loadables/44ef28a17b84ad24/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
 
 function test() {
-  const a = _loadable__44ef28a17b84ad24;
+  const a = _loadable__ec89c1d503b6a7b9;
 }
 "#,
     );
@@ -223,12 +223,12 @@ fn a_loadable_in_a_script_becomes_a_require_call() {
         SourceType::Script,
         r#"
 const { fragmentReference } = useLazyReference(
-  iso(`loadable HomeRoute`),
+  iso(`fn() => HomeRoute`),
   {},
 );
 "#,
         r#"
-const { fragmentReference } = useLazyReference(require("../../__isograph/loadables/44ef28a17b84ad24/loadable.ts").default, {});
+const { fragmentReference } = useLazyReference(require("../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts").default, {});
 "#,
     );
 }
@@ -248,16 +248,16 @@ export const HomeRoute = iso(`
   }
 `)(function HomeRouteComponent({ data }) {
   const { fragmentReference } = useImperativeReference(
-    iso(`loadable PetFavoritePhrase`),
+    iso(`fn() => PetFavoritePhrase`),
   );
   return "Render";
 });
 "#,
         r#"
-import _loadable__f2b2f4927b988572 from "../../__isograph/loadables/f2b2f4927b988572/loadable.ts";
+import _loadable__8b3c9465bb424237 from "../../__isograph/loadables/8b3c9465bb424237/loadable.ts";
 
 export const HomeRoute = function HomeRouteComponent({ data }) {
-  const { fragmentReference } = useImperativeReference(_loadable__f2b2f4927b988572);
+  const { fragmentReference } = useImperativeReference(_loadable__8b3c9465bb424237);
   return "Render";
 };
 "#,
@@ -271,14 +271,14 @@ fn two_literals_of_one_loadable_produce_one_import() {
         FILE,
         SourceType::Module,
         r#"
-const a = iso(`loadable HomeRoute`);
-const b = iso(`loadable HomeRoute`);
+const a = iso(`fn() => HomeRoute`);
+const b = iso(`fn() => HomeRoute`);
 "#,
         r#"
-import _loadable__44ef28a17b84ad24 from "../../__isograph/loadables/44ef28a17b84ad24/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
 
-const a = _loadable__44ef28a17b84ad24;
-const b = _loadable__44ef28a17b84ad24;
+const a = _loadable__ec89c1d503b6a7b9;
+const b = _loadable__ec89c1d503b6a7b9;
 "#,
     );
 }
@@ -292,11 +292,11 @@ fn the_artifact_is_under_the_output_directory() {
         .reference(),
         "/project/src/pages/Home.tsx",
         SourceType::Module,
-        "const a = iso(`loadable HomeRoute`);",
+        "const a = iso(`fn() => HomeRoute`);",
         r#"
-import _loadable__44ef28a17b84ad24 from "../generated/__isograph/loadables/44ef28a17b84ad24/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../generated/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
 
-const a = _loadable__44ef28a17b84ad24;
+const a = _loadable__ec89c1d503b6a7b9;
 "#,
     );
 }
@@ -307,11 +307,11 @@ fn an_artifact_in_the_files_directory_gets_a_dot_slash_prefix() {
         no_output_directory().reference(),
         "/project/File.tsx",
         SourceType::Module,
-        "const a = iso(`loadable HomeRoute`);",
+        "const a = iso(`fn() => HomeRoute`);",
         r#"
-import _loadable__44ef28a17b84ad24 from "./__isograph/loadables/44ef28a17b84ad24/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "./__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
 
-const a = _loadable__44ef28a17b84ad24;
+const a = _loadable__ec89c1d503b6a7b9;
 "#,
     );
 }
@@ -325,11 +325,11 @@ fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
         .reference(),
         "/project/File.tsx",
         SourceType::Module,
-        "const a = iso(`loadable HomeRoute`);",
+        "const a = iso(`fn() => HomeRoute`);",
         r#"
-import _loadable__44ef28a17b84ad24 from "./src/generated/__isograph/loadables/44ef28a17b84ad24/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "./src/generated/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
 
-const a = _loadable__44ef28a17b84ad24;
+const a = _loadable__ec89c1d503b6a7b9;
 "#,
     );
 }
@@ -395,12 +395,12 @@ fn a_called_loadable_in_a_module_stays_a_call_of_the_import() {
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
-        "const a = iso(`loadable HomeRoute`)(id, iso(`loadable Other`));",
+        "const a = iso(`fn() => HomeRoute`)(id, iso(`fn() => Other`));",
         r#"
-import _loadable__44ef28a17b84ad24 from "../../__isograph/loadables/44ef28a17b84ad24/loadable.ts";
-import _loadable__94922fe7486ada0b from "../../__isograph/loadables/94922fe7486ada0b/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
+import _loadable__9e013c88bbd51009 from "../../__isograph/loadables/9e013c88bbd51009/loadable.ts";
 
-const a = _loadable__44ef28a17b84ad24(id, _loadable__94922fe7486ada0b);
+const a = _loadable__ec89c1d503b6a7b9(id, _loadable__9e013c88bbd51009);
 "#,
     );
 }
@@ -411,9 +411,9 @@ fn a_called_loadable_in_a_script_stays_a_call_of_the_require() {
         no_output_directory().reference(),
         FILE,
         SourceType::Script,
-        "const a = iso(`loadable HomeRoute`)(id);",
+        "const a = iso(`fn() => HomeRoute`)(id);",
         r#"
-const a = require("../../__isograph/loadables/44ef28a17b84ad24/loadable.ts").default(id);
+const a = require("../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts").default(id);
 "#,
     );
 }
@@ -499,14 +499,14 @@ fn a_substitution_is_an_error() {
 #[test]
 fn a_spread_template_is_not_a_literal_argument() {
     assert_eq!(
-        transform_errors("const a = iso(...`loadable HomeRoute`);"),
+        transform_errors("const a = iso(...`fn() => HomeRoute`);"),
         ["Only template literals are allowed in iso fragments."]
     );
 }
 
 #[test]
 fn a_non_template_argument_is_an_error() {
-    let errors = transform_errors("const a = iso('loadable HomeRoute');");
+    let errors = transform_errors("const a = iso('fn() => HomeRoute');");
     assert_eq!(
         errors,
         ["Only template literals are allowed in iso fragments."]
@@ -521,7 +521,7 @@ fn an_iso_call_without_arguments_is_an_error() {
 
 #[test]
 fn a_relative_file_name_cannot_reach_the_artifact() {
-    let errors = transform_errors_in("src/File.tsx", "const a = iso(`loadable HomeRoute`);");
+    let errors = transform_errors_in("src/File.tsx", "const a = iso(`fn() => HomeRoute`);");
     assert_eq!(
         errors,
         [

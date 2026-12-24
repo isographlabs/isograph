@@ -384,10 +384,10 @@ mod tests {
     use crate::test_profile::TestProfile;
     use pico::Database;
 
-    const BROKEN: &str = "iso(`loadable`)";
+    const BROKEN: &str = "iso(`fn`)";
     const CLEAN: &str = "export const HomeRoute = iso(`field Root.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const x = iso(`field Root.x { nope }`)(() => null)";
-    const UNDECLARED_VARIABLE: &str = "export const id = iso(`field Root.id(id: String)`)(() => null) export const Page = iso(`field Root.Page { id(missing) }`)(() => null) iso(`loadable Page`)";
+    const UNDECLARED_VARIABLE: &str = "export const id = iso(`field Root.id(id: String)`)(() => null) export const Page = iso(`field Root.Page { id(missing) }`)(() => null) iso(`fn() => Page`)";
 
     fn state_with(source_files: &[&str]) -> IsographState<TestProfile> {
         IsographState::for_test(Path::new("/tmp/proj"), source_files, None)
@@ -803,8 +803,8 @@ mod generation_tests {
     use crate::test_profile::TestProfile;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
-    const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`loadable HomeRoute`)\n";
-    const BROKEN: &str = "iso(`loadable`)";
+    const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`fn() => HomeRoute`)\n";
+    const BROKEN: &str = "iso(`fn`)";
 
     const ARTIFACT_FILES: [&str; 9] = [
         "Root/fields/HomeRoute/output_type.ts",
@@ -812,8 +812,8 @@ mod generation_tests {
         "Root/fields/id/output_type.ts",
         "Root/fields/id/param_type.ts",
         "iso.ts",
-        "loadables/44ef28a17b84ad24/execution_plan.ts",
-        "loadables/44ef28a17b84ad24/loadable.ts",
+        "loadables/ec89c1d503b6a7b9/execution_plan.ts",
+        "loadables/ec89c1d503b6a7b9/loadable.ts",
         "tsconfig.json",
         "types.ts",
     ];
@@ -889,7 +889,7 @@ mod generation_tests {
         present(
             &mut state,
             "/tmp/proj/src/README.md",
-            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Root.Docs { id }`)(() => null);\niso(`loadable Docs`)\n```\n",
+            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Root.Docs { id }`)(() => null);\niso(`fn() => Docs`)\n```\n",
         );
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
@@ -1074,7 +1074,7 @@ mod generation_tests {
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
     }
 
-    const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer { Inner }`)(() => null);\niso(`loadable Outer`)\n";
+    const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer { Inner }`)(() => null);\niso(`fn() => Outer`)\n";
 
     #[test]
     fn editing_only_a_resolver_body_changes_no_artifact() {
@@ -1127,7 +1127,7 @@ mod generation_tests {
             &mut state,
             "/tmp/proj/src/Home.ts",
             HOME_ROUTE
-                .replace("iso(`loadable HomeRoute`)\n", "")
+                .replace("iso(`fn() => HomeRoute`)\n", "")
                 .as_str(),
         );
         assert_eq!(

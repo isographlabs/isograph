@@ -75,7 +75,7 @@ impl SelectionItem {
         }
     }
 
-    /// The field, with or without `loadable` in front of it.
+    /// The field, with or without `fn` in front of it.
     pub fn selected_field(&self) -> Option<&Selection> {
         match self {
             Self::Field(field) => field.wrap_some(),
@@ -223,13 +223,13 @@ pub type AliasedSelectionPath<'a> =
 #[derive(Debug)]
 pub enum SelectionItemParent<'a> {
     AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
-    /// The record is the one of the `loadable`.
+    /// The record is the one of the `fn`.
     Loadable(PathLink<'a, LoadableDeclarationPath<'a>>),
 }
 
 impl<'a> SelectionItemParent<'a> {
     /// The item of a selection set that the selection is in. `Err` holds the
-    /// `loadable` of a literal, which is in no selection set.
+    /// `fn` of a literal, which is in no selection set.
     pub fn enclosing_item(&self) -> Result<&AliasedSelectionPath<'a>, &'a LoadableDeclaration> {
         match self {
             Self::AliasedSelection(selection) => selection.deref().wrap_ok(),
@@ -725,10 +725,10 @@ mod tests {
     #[test]
     fn both_places_of_a_loadable_have_the_same_node() {
         for text in [
-            "loadable foo",
-            "loadable { foo }",
-            "loadable(id: Option<FooId>, size: Number) foo<Bar>({ id: id }, size) @baz",
-            "loadable(id: FooId, 3) foo(id)",
+            "fn() => foo",
+            "fn() => { foo }",
+            "fn(id: Option<FooId>, size: Number) => foo<Bar>({ id: id }, size) @baz",
+            "fn(id: FooId, 3) => foo(id)",
         ] {
             let in_field = first_item_and_error_count(format!("{{ {text} }}").as_str());
             let indent = "field A.b { ".len();

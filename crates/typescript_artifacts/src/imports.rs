@@ -53,7 +53,7 @@ pub(crate) enum LocalName {
 pub(crate) enum TypeOwner {
     Entity(EntityName),
     Field(SelectableKey),
-    /// A `loadable` of a literal, which belongs to no field.
+    /// A `fn` of a literal, which belongs to no field.
     Loadable,
 }
 

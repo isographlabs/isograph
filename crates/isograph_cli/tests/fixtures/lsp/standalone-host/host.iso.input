@@ -1,8 +1,8 @@
 entity Site
 field Root.page
-loadable page
+fn() => page
 struct Page(String)
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/host.iso"}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/host.iso"},"position":{"line":3,"character":7}}}
-{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/host.iso"},"position":{"line":2,"character":9}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/host.iso"},"position":{"line":2,"character":8}}}

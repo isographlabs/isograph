@@ -976,7 +976,7 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         std::fs::create_dir_all(src.reference()).expect("a test can create src");
         std::fs::write(
             src.join("Home.ts"),
-            "export const Home = iso(`loadable HomeRoute`)\n",
+            "export const Home = iso(`fn() => HomeRoute`)\n",
         )
         .expect("a test can write Home.ts");
         let daemon = Daemon(dir);
@@ -995,21 +995,21 @@ fn watch_interns_matching_files_and_skips_the_rest() {
     let src = daemon.0.path().join("src");
     std::fs::write(
         src.join("Other.ts"),
-        "export const Other = iso(`loadable Other`)\n",
+        "export const Other = iso(`fn() => Other`)\n",
     )
     .expect("a test can write Other.ts");
     poll(|| daemon.log_text().contains("Other.ts").to_option());
     std::fs::write(src.join("skip.rs"), "fn skip() {}\n").expect("a test can write skip.rs");
     std::fs::write(
         src.join("Home.test.ts"),
-        "export const HomeTest = iso(`loadable HomeTest`)\n",
+        "export const HomeTest = iso(`fn() => HomeTest`)\n",
     )
     .expect("a test can write Home.test.ts");
     // The daemon logs Later.ts after it handles the two files written before
     // it.
     std::fs::write(
         src.join("Later.ts"),
-        "export const Later = iso(`loadable Later`)\n",
+        "export const Later = iso(`fn() => Later`)\n",
     )
     .expect("a test can write Later.ts");
     let log = poll(|| {
@@ -1262,7 +1262,7 @@ fn absent(path: &std::path::Path) -> serde_json::Value {
     })
 }
 
-const CONTENTS: &str = "export const Home = iso(`loadable HomeRoute`)";
+const CONTENTS: &str = "export const Home = iso(`fn() => HomeRoute`)";
 const KEYWORD: u32 = 0;
 
 #[test]
@@ -1280,7 +1280,7 @@ fn send_of_a_present_iso_literal_returns_loadable_as_keyword() {
     assert!(!path.exists(), "injected send does not write the path");
     assert_eq!(tokens[0].delta_line, 0);
     assert_eq!(tokens[0].token_type, KEYWORD);
-    assert_eq!(tokens[0].length, 8);
+    assert_eq!(tokens[0].length, 2);
     assert_eq!(
         tokens[0].delta_start,
         "export const Home = iso(`".encode_utf16().count() as u32
@@ -1370,7 +1370,7 @@ fn send_prefix_increments_delta_line_and_keeps_keyword() {
     assert_eq!(after[0].delta_line, 1);
     assert_eq!(after[0].delta_start, before[0].delta_start);
     assert_eq!(after[0].token_type, KEYWORD);
-    assert_eq!(after[0].length, 8);
+    assert_eq!(after[0].length, 2);
 }
 
 #[test]
@@ -1396,7 +1396,7 @@ fn semantic_tokens_see_the_boot_scan_and_a_later_edit_on_disk() {
         .semantic_tokens_full(file_uri(path.reference()).as_str())
         .expect("the boot scan interned this path");
     assert_eq!(tokens[0].token_type, KEYWORD);
-    assert_eq!(tokens[0].length, 8);
+    assert_eq!(tokens[0].length, 2);
     std::fs::write(path.reference(), "").expect("a test can edit a source");
     poll(|| {
         client
@@ -1613,7 +1613,7 @@ process.stdout.write(JSON.stringify(config.default));"#,
 #[test]
 fn an_edit_of_the_config_changes_the_source_files() {
     let daemon = new_project();
-    write_project_file(daemon.reference(), "src/a.ts", "iso(`loadable`)");
+    write_project_file(daemon.reference(), "src/a.ts", "iso(`fn`)");
     let config = "isograph.config.json";
     write_project_file(daemon.reference(), config, r#"{"source_files":[]}"#);
     start(daemon.reference());
@@ -1719,7 +1719,7 @@ fn an_edit_during_startup_is_applied() {
     let Some(daemon) = new_script_project() else {
         return;
     };
-    write_project_file(daemon.reference(), "src/a.ts", "iso(`loadable`)");
+    write_project_file(daemon.reference(), "src/a.ts", "iso(`fn`)");
     // `isograph start` runs the script first, and the daemon runs it second.
     write_project_file(
         daemon.reference(),
@@ -1747,7 +1747,7 @@ fn a_config_that_is_invalid_at_startup_can_be_fixed() {
     let Some(daemon) = new_script_project() else {
         return;
     };
-    write_project_file(daemon.reference(), "src/a.ts", "iso(`loadable`)");
+    write_project_file(daemon.reference(), "src/a.ts", "iso(`fn`)");
     let config = "isograph.config.js";
     // `isograph start` runs the script first, and the daemon runs it second.
     write_project_file(

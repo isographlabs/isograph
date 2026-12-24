@@ -516,7 +516,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .item
                 .item
                 .reference();
-            // A `loadable` without a field selects nothing.
+            // A `fn` without a field selects nothing.
             if let SelectionItem::Loadable(loadable) = selection.item.item.reference()
                 && loadable.selection.is_err()
             {
@@ -699,7 +699,7 @@ fn reader_body<TProfile: CompilationProfile>(
     ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
 }
 
-/// The alias of what a `loadable` loads, as the only item of a set.
+/// The alias of what a `fn` loads, as the only item of a set.
 pub(crate) fn loaded_alias() -> SelectionName {
     "value".intern().to()
 }
@@ -807,7 +807,7 @@ pub(crate) fn for_each_variable<TVariable>(
 
 /// `visit` receives each field that `selection_set` selects at any depth, its
 /// alias, the steps to the set that contains it, and the parameters of each
-/// `loadable` in front of it or around it. The steps come after those that
+/// `fn` in front of it or around it. The steps come after those that
 /// `parents` already holds, and the parameters after those in `parameters`.
 pub(crate) fn for_each_selection<'a>(
     selection_set: &'a ReaderSelectionSet<VariableName>,
@@ -1046,7 +1046,7 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_selection_set_has_an_empty_reader_selection_set() {
-        let sources = "iso(`field Root.Page {}`) iso(`loadable Page`)";
+        let sources = "iso(`field Root.Page {}`) iso(`fn() => Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "Page")),

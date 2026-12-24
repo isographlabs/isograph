@@ -33,7 +33,7 @@ fn item_span(parent: &SelectionItemParent<'_>) -> Option<Span> {
     }
 }
 
-// Brace-delimited groups and the selection of a top-level `loadable` index the
+// Brace-delimited groups and the selection of a top-level `fn` index the
 // map. Each starts at a distinct token, even if the closing brace is missing.
 fn set_span(set: &SelectionSetPath<'_>) -> Option<Span> {
     let group = match set.parent.reference() {

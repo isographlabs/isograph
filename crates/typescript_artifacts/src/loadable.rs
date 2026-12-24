@@ -126,7 +126,7 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     swc::type_text(TypeScriptType::Function(function.boxed()).reference())
 }
 
-/// The type of the function that a top-level `loadable` returns.
+/// The type of the function that a top-level `fn` returns.
 fn literal_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

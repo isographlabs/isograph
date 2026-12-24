@@ -492,7 +492,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     );
 }
 
-/// Reports each parameter and each type parameter of a `loadable` that nothing
+/// Reports each parameter and each type parameter of a `fn` that nothing
 /// in the literal uses.
 fn unused_parameter_errors(
     parsed: &ParsedIsoLiteral,
@@ -760,7 +760,7 @@ fn selection_syntax_errors(
     });
 }
 
-/// The set, with or without `loadable` in front of it.
+/// The set, with or without `fn` in front of it.
 fn selected_set(item: &SelectionItem) -> Option<&SelectionSet> {
     match item {
         SelectionItem::SelectionSet(set) => set.wrap_some(),

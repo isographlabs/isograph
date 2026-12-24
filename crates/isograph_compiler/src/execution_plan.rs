@@ -1348,7 +1348,7 @@ mod tests {
             disposable: DisposableDirectiveParameters {},
         });
 
-    const PAGE: &str = "loadable Page";
+    const PAGE: &str = "fn() => Page";
 
     /// The database has `files` and a file with the literal [`PAGE`].
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -1609,7 +1609,7 @@ mod tests {
     }
 
     fn demo_plan(db: &IsographDb<TestProfile>) -> ExecutionPlan {
-        plan_of(db, "loadable HomePage").expect("the demo's plan derives")
+        plan_of(db, "fn() => HomePage").expect("the demo's plan derives")
     }
 
     #[test]
@@ -1752,9 +1752,9 @@ mod tests {
              iso(`field String.at(i: Number)`) iso(`field String.size`) \
              iso(`field Option<String>.Badge(i: Number) { as Some { at(i) } }`) \
              iso(`field Root.Page(i: Number) { choice { Badge(i), as Some { at(i) }, card: as Some { at(i), size } } }`) \
-             iso(`loadable(i: Number) Page(i)`)",
+             iso(`fn(i: Number) => Page(i)`)",
         );
-        let page = plan_of(db.reference(), "loadable(i: Number) Page(i)")
+        let page = plan_of(db.reference(), "fn(i: Number) => Page(i)")
             .expect("the fixture's plan derives");
         let option = nested_under(
             db.reference(),
@@ -1805,9 +1805,9 @@ mod tests {
                 a: match choice { None => {}, Some => { x: at(i) } }, \
                 b: match choice { Some => { y: at(i) }, None => {} } \
              }`) \
-             iso(`loadable(i: Number) Page(i)`)",
+             iso(`fn(i: Number) => Page(i)`)",
         );
-        let page = plan_of(db.reference(), "loadable(i: Number) Page(i)")
+        let page = plan_of(db.reference(), "fn(i: Number) => Page(i)")
             .expect("the fixture's plan derives");
         let option = nested_under(
             db.reference(),
@@ -1855,9 +1855,9 @@ mod tests {
         let db = page_db(
             "iso(`field Root.choice<T> to Option<T>`) \
              iso(`field Root.Page<U>(x: U) { a: choice<U> { as Some {} }, b: choice<Number> { as Some {} } }`) \
-             iso(`loadable Page<String>(\"x\")`)",
+             iso(`fn() => Page<String>(\"x\")`)",
         );
-        let page = plan_of(db.reference(), r#"loadable Page<String>("x")"#)
+        let page = plan_of(db.reference(), r#"fn() => Page<String>("x")"#)
             .expect("the fixture's plan derives");
         let option = nested_under(
             db.reference(),
@@ -1878,7 +1878,7 @@ mod tests {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.value to T`) \
              iso(`field<T> T.label`) iso(`field Root.box to Box<String>`) \
-             iso(`field Root.Page { box { value { label } } }`) iso(`loadable Page`)",
+             iso(`field Root.Page { box { value { label } } }`) iso(`fn() => Page`)",
         );
         let keys = keys_of(db.reference()).expect("the box has a value");
         assert!(
@@ -1893,7 +1893,7 @@ mod tests {
         let db = page_db(
             "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.next to Box<Option<T>>`) \
              iso(`field<T> Box<T>.List { next { List } }`) iso(`field Root.box to Box<String>`) \
-             iso(`field Root.Page { box { List } }`) iso(`loadable Page`)",
+             iso(`field Root.Page { box { List } }`) iso(`fn() => Page`)",
         );
         let keys = keys_of(db.reference()).expect("the list recurses on a new box");
         assert_eq!(keys.len(), 1);
@@ -1923,9 +1923,9 @@ mod tests {
         let db = page_db(
             "iso(`field Root.source<T> to T`) \
              iso(`field Root.Page<U>(x: U) { a: source<U> {}, b: source<Number> {} }`) \
-             iso(`loadable Page<String>(\"x\")`)",
+             iso(`fn() => Page<String>(\"x\")`)",
         );
-        let plan = plan_of(db.reference(), r#"loadable Page<String>("x")"#)
+        let plan = plan_of(db.reference(), r#"fn() => Page<String>("x")"#)
             .expect("the generic page selects an unresolved and a concrete target");
         let nested = nested_key(step(plan.reference(), key("Root", "source")));
         assert_eq!(
@@ -2275,7 +2275,7 @@ mod tests {
     #[test]
     fn two_loadables_that_differ_in_the_names_of_their_parameters_share_a_step() {
         let plan = page_plan(
-            "iso(`field Root.user(id: Number)`) iso(`field Root.Page { a: loadable(x: Number) user(x), b: loadable(y: Number) user(y) }`)",
+            "iso(`field Root.user(id: Number)`) iso(`field Root.Page { a: fn(x: Number) => user(x), b: fn(y: Number) => user(y) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(plan.0.len(), 2);
@@ -2288,7 +2288,7 @@ mod tests {
     #[test]
     fn a_field_and_a_loadable_of_the_field_have_a_step_each() {
         let plan = page_plan(
-            "iso(`field Root.user`) iso(`field Root.Page { user, later: loadable user }`)",
+            "iso(`field Root.user`) iso(`field Root.Page { user, later: fn() => user }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -2303,7 +2303,7 @@ mod tests {
 
     #[test]
     fn the_plan_of_a_loadable_numbers_what_it_captures_and_then_its_parameters() {
-        let page = "loadable(other: Number, size: Number) Page(other, size)";
+        let page = "fn(other: Number, size: Number) => Page(other, size)";
         let number = |text: &str| ArgumentValue::Number(text.intern().to());
         for (literal, captured, after, page_size) in [
             (
@@ -2313,7 +2313,7 @@ mod tests {
                 ArgumentValue::Variable(PlanVariable(0)),
             ),
             (
-                "loadable Constant",
+                "fn() => Constant",
                 Vec::new(),
                 PlanVariable(0),
                 number("20"),
@@ -2322,7 +2322,7 @@ mod tests {
             let db = page_db(
                 format!(
                     "iso(`field Root.termsAfter(after: Number, count: Number)`) \
-                     iso(`field Root.Page(other: Number, pageSize: Number) {{ firstPage: loadable(after: Number) termsAfter(after, pageSize) }}`) \
+                     iso(`field Root.Page(other: Number, pageSize: Number) {{ firstPage: fn(after: Number) => termsAfter(after, pageSize) }}`) \
                      iso(`field Root.Constant {{ Page(1, 20) }}`) iso(`{page}`)"
                 )
                 .as_str(),
@@ -2350,11 +2350,11 @@ mod tests {
 
     #[test]
     fn a_loadable_captures_the_variables_in_its_braces() {
-        let literal = "loadable(size: Number) Page(size)";
+        let literal = "fn(size: Number) => Page(size)";
         let db = page_db(
             format!(
                 "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.posts(after: Number, size: Number)`) \
-                 iso(`field Root.Page(size: Number) {{ later: loadable(after: Number) user {{ posts(after, size), more: loadable(next: Number) posts(next, size) }} }}`) \
+                 iso(`field Root.Page(size: Number) {{ later: fn(after: Number) => user {{ posts(after, size), more: fn(next: Number) => posts(next, size) }} }}`) \
                  iso(`{literal}`)"
             )
             .as_str(),
@@ -2387,11 +2387,11 @@ mod tests {
 
     #[test]
     fn a_loadable_captures_the_variables_in_the_arms_of_its_match() {
-        let literal = "loadable(size: Number) Page(size)";
+        let literal = "fn(size: Number) => Page(size)";
         let db = page_db(
             format!(
                 "iso(`entity User`) iso(`field Root.user to Option<User>`) iso(`field User.posts(size: Number)`) \
-                 iso(`field Root.Page(size: Number) {{ loadable match user {{ Some => {{ posts(size) }}, None => {{}} }} }}`) \
+                 iso(`field Root.Page(size: Number) {{ fn() => match user {{ Some => {{ posts(size) }}, None => {{}} }} }}`) \
                  iso(`{literal}`)"
             )
             .as_str(),
@@ -2405,11 +2405,11 @@ mod tests {
 
     #[test]
     fn a_loaded_set_captures_the_variables_in_it() {
-        let literal = "loadable(size: Number) Page(size)";
+        let literal = "fn(size: Number) => Page(size)";
         let db = page_db(
             format!(
                 "iso(`field Root.terms(after: Number, size: Number)`) \
-                 iso(`field Root.Page(size: Number) {{ later: loadable(after: Number) {{ terms(after, size) }} }}`) \
+                 iso(`field Root.Page(size: Number) {{ later: fn(after: Number) => {{ terms(after, size) }} }}`) \
                  iso(`{literal}`)"
             )
             .as_str(),
@@ -2424,8 +2424,8 @@ mod tests {
     #[test]
     fn a_field_that_loads_itself_has_one_record_plan_key() {
         for source in [
-            "iso(`field Root.Results(after: Number) { nextPage: loadable(next: Number) Results(next) }`) iso(`loadable(after: Number) Results(after)`)",
-            "iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: loadable(next: Number) Results([next], after) }`) iso(`loadable(after: Number) Results([], after)`)",
+            "iso(`field Root.Results(after: Number) { nextPage: fn(next: Number) => Results(next) }`) iso(`fn(after: Number) => Results(after)`)",
+            "iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: fn(next: Number) => Results([next], after) }`) iso(`fn(after: Number) => Results([], after)`)",
         ] {
             assert_eq!(
                 keys_of(page_db(source).reference()).map(|keys| keys.len()),
@@ -2573,7 +2573,7 @@ mod tests {
 
     #[test]
     fn the_field_of_a_loadable_receives_the_arguments_that_the_literal_writes() {
-        let literal = "loadable(x: Number, y: Number) Page(y, x, x, 7)";
+        let literal = "fn(x: Number, y: Number) => Page(y, x, x, 7)";
         let field = "iso(`field Root.Page(a: Number, b: Number, c: Number, d: Number)`)";
         let db = page_db(format!("{field} iso(`{literal}`)").as_str());
         let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
@@ -2594,7 +2594,7 @@ mod tests {
 
     #[test]
     fn the_last_step_of_a_loaded_set_is_the_object_of_the_set() {
-        let literal = "loadable { b, a, details: { a } }";
+        let literal = "fn() => { b, a, details: { a } }";
         let db =
             page_db(format!("iso(`field Root.a`) iso(`field Root.b`) iso(`{literal}`)").as_str());
         assert_eq!(
@@ -2615,7 +2615,7 @@ mod tests {
 
     #[test]
     fn the_plan_of_an_empty_loaded_set_is_one_empty_object() {
-        let literal = "loadable {}";
+        let literal = "fn() => {}";
         let db = page_db(format!("iso(`{literal}`)").as_str());
         assert_eq!(
             plan_of(db.reference(), literal),
@@ -2625,7 +2625,7 @@ mod tests {
 
     #[test]
     fn a_selection_in_the_braces_of_a_loadable_receives_its_parameters() {
-        let literal = "loadable(n: Number) user { friend(n) }";
+        let literal = "fn(n: Number) => user { friend(n) }";
         let db = page_db(
             format!(
                 "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.friend(n: Number)`) iso(`{literal}`)"
@@ -2681,7 +2681,7 @@ mod tests {
         ));
     }
 
-    const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`loadable Page`)";
+    const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`fn() => Page`)";
 
     fn tree_keys(fields: &str) -> Result<usize, String> {
         keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
@@ -2712,7 +2712,7 @@ mod tests {
         assert_eq!(
             keys_of(
                 page_db(
-                    "iso(`field Root.root to Root`) iso(`field Root.Tree<T>(value: T) { root { Tree<Array<T>>([value]) } }`) iso(`field Root.Page { root { Tree<Number>(1) } }`) iso(`loadable Page`)"
+                    "iso(`field Root.root to Root`) iso(`field Root.Tree<T>(value: T) { root { Tree<Array<T>>([value]) } }`) iso(`field Root.Page { root { Tree<Number>(1) } }`) iso(`fn() => Page`)"
                 )
                 .reference()
             ),
@@ -2786,10 +2786,10 @@ mod tests {
     fn a_loadable_on_a_field_declared_with_to_selects_it_without_a_selection_set() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`loadable user`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`fn() => user`)",
         )]);
         let user = key("Root", "user");
-        let plan = plan_of(db.reference(), "loadable user").expect("the fixture's plan derives");
+        let plan = plan_of(db.reference(), "fn() => user").expect("the fixture's plan derives");
         assert_eq!(
             step(plan.reference(), user).target,
             ExecutionPlanStepTarget::To(without_selection_set())
@@ -2829,9 +2829,9 @@ mod tests {
     #[test]
     fn a_key_that_two_loadables_reach_is_listed_once() {
         let db = db_with_readers(
-            "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`loadable A`) iso(`loadable B`)",
+            "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`fn() => A`) iso(`fn() => B`)",
         );
-        let plan = plan_of(db.reference(), "loadable A").expect("the fixture's plan derives");
+        let plan = plan_of(db.reference(), "fn() => A").expect("the fixture's plan derives");
         assert_eq!(
             keys_of(db.reference()),
             nested_key(step(plan.reference(), key("Root", "user")))
@@ -2843,14 +2843,14 @@ mod tests {
 
     #[test]
     fn no_key_is_listed_when_no_selection_has_a_nested_selection_set() {
-        let db = page_db("iso(`field Root.Page`) iso(`loadable Page`)");
+        let db = page_db("iso(`field Root.Page`) iso(`fn() => Page`)");
         assert_eq!(keys_of(db.reference()), vec![].wrap_ok());
     }
 
     #[test]
     fn the_error_of_a_record_plan_two_levels_below_a_loadable_is_the_error_of_the_keys() {
         let db = page_db(
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Root.Page { user { bestFriend { name(1) } } }`) iso(`loadable Page`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Root.Page { user { bestFriend { name(1) } } }`) iso(`fn() => Page`)",
         );
         assert_eq!(
             keys_of(db.reference()),
@@ -2947,9 +2947,9 @@ mod tests {
     #[test]
     fn an_argument_does_not_grow_when_it_contains_a_parameter_of_the_loadable() {
         let db = page_db(
-            "iso(`field Root.Results(after: Option<Number>, size: Number) { nextPage: loadable(cursor: Number) NextPage(cursor, size) }`) \
+            "iso(`field Root.Results(after: Option<Number>, size: Number) { nextPage: fn(cursor: Number) => NextPage(cursor, size) }`) \
              iso(`field Root.NextPage(cursor: Number, size: Number) { results: Results(Option<Number>.Some(cursor), size) }`) \
-             iso(`loadable Results(Option<Number>.None, 10)`)",
+             iso(`fn() => Results(Option<Number>.None, 10)`)",
         );
         assert_eq!(plan_errors(db.reference(), CLIENT).as_slice(), []);
     }
@@ -2971,7 +2971,7 @@ mod tests {
     #[test]
     fn plan_errors_holds_the_error_of_each_failing_loadable() {
         let db = page_db(
-            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.A { user(x) }`) iso(`field Root.B { user(y) }`) iso(`loadable A`) iso(`loadable B`)",
+            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.A { user(x) }`) iso(`field Root.B { user(y) }`) iso(`fn() => A`) iso(`fn() => B`)",
         );
         assert_eq!(
             plan_errors(db.reference(), CLIENT)

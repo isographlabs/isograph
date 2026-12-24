@@ -559,13 +559,11 @@ mod tests {
     #[test]
     fn a_variant_after_loadable_is_offered_as_without_loadable() {
         for selection in [
-            "loadable as |",
-            "loadable as | {}",
-            "loadable as | Some {}",
-            "loadable as So|me {}",
-            "loadable(n: Number) as |",
             "fn() => as |",
+            "fn() => as | {}",
+            "fn() => as | Some {}",
             "fn() => as So|me {}",
+            "fn(n: Number) => as |",
         ] {
             let marked = format!("iso(`field Option<Pet>.card {{ as None {{}}, {selection} }}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&["Some"]), "{marked}");
@@ -707,7 +705,7 @@ mod tests {
             "iso(`|field Pet.card { }`)",
             "iso(`field Pet.card|`)",
             "iso(`field Pet.card { name }|`)",
-            "iso(`field Root.pet to Pet`) iso(`loadable pet { name }|`)",
+            "iso(`field Root.pet to Pet`) iso(`fn() => pet { name }|`)",
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked:?}");
         }

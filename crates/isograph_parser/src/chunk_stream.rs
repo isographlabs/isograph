@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn require_token_records_the_role_the_caller_passed() {
         for (text, token) in [
-            ("loadable", IsographSemanticToken::Keyword),
+            ("fn", IsographSemanticToken::Keyword),
             (
                 "Query",
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),

@@ -226,7 +226,7 @@ mod tests {
     fn out_of_range_literal_id_is_none() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = "src/a.ts".intern().to();
-        db.insert_disk_file(path, "iso(`loadable HomeRoute`)".to_owned());
+        db.insert_disk_file(path, "iso(`fn() => HomeRoute`)".to_owned());
         assert!(document_iso_literal(&db, literal_id(path, 1)).is_none());
     }
 

@@ -70,14 +70,14 @@ mod tests {
         intern_file(
             &mut db,
             path,
-            "export const Home = iso(`loadable HomeRoute`)",
+            "export const Home = iso(`fn() => HomeRoute`)",
         );
         let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(lsp[0].token_type, KEYWORD);
-        assert_eq!(lsp[0].length, 8);
+        assert_eq!(lsp[0].length, 2);
         assert_eq!(
             lsp[0].delta_start,
             "export const Home = iso(`".encode_utf16().count() as u32
@@ -88,16 +88,16 @@ mod tests {
     fn two_iso_interiors_encode_both_loadables() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable A`)\niso(`loadable B`)");
+        intern_file(&mut db, path, "iso(`fn() => A`)\niso(`fn() => B`)");
         let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
         let mut keywords = lsp.iter().filter(|token| token.token_type == KEYWORD);
-        let first = *keywords.next().expect("the first interior has loadable");
-        let second = *keywords.next().expect("the second interior has loadable");
+        let first = *keywords.next().expect("the first interior has `fn`");
+        let second = *keywords.next().expect("the second interior has `fn`");
         assert!(keywords.next().is_none());
-        assert_eq!(first.length, 8);
-        assert_eq!(second.length, 8);
+        assert_eq!(first.length, 2);
+        assert_eq!(second.length, 2);
         assert_eq!(first.delta_start, "iso(`".encode_utf16().count() as u32);
         assert_eq!(second.delta_line, 1);
         assert_eq!(second.delta_start, "iso(`".encode_utf16().count() as u32);
@@ -129,7 +129,7 @@ mod tests {
     fn remove_disk_file_is_none() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
+        intern_file(&mut db, path, "iso(`fn() => HomeRoute`)");
         assert!(lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path).is_some());
         db.remove_disk_file(path);
         assert!(lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path).is_none());
@@ -146,7 +146,7 @@ mod tests {
     fn append_after_the_literal_keeps_encoded_tokens() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "export const Home = iso(`loadable HomeRoute`)";
+        let contents = "export const Home = iso(`fn() => HomeRoute`)";
         intern_file(&mut db, path, contents);
         let before = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -163,7 +163,7 @@ mod tests {
     fn prefix_increments_delta_line_and_keeps_delta_start() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "export const Home = iso(`loadable HomeRoute`)";
+        let contents = "export const Home = iso(`fn() => HomeRoute`)";
         intern_file(&mut db, path, contents);
         let before = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(after[0].delta_line, 1);
         assert_eq!(after[0].delta_start, before[0].delta_start);
         assert_eq!(after[0].token_type, KEYWORD);
-        assert_eq!(after[0].length, 8);
+        assert_eq!(after[0].length, 2);
     }
 
     #[test]
@@ -186,7 +186,7 @@ mod tests {
         intern_file(
             &mut db,
             path,
-            "export const Home = iso(`loadable HomeRoute`)",
+            "export const Home = iso(`fn() => HomeRoute`)",
         );
         let before = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -195,7 +195,7 @@ mod tests {
         intern_file(
             &mut db,
             path,
-            "export const Page = iso(`loadable HomeRoute`)",
+            "export const Page = iso(`fn() => HomeRoute`)",
         );
         let after = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -208,13 +208,13 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, "iso(`field Query.x { id }`)");
-        db.set_editor_buffer(client(), path, "iso(`loadable A`)".to_owned());
+        db.set_editor_buffer(client(), path, "iso(`fn() => A`)".to_owned());
         let buffer = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
             .expect("the client has a buffer")
             .clone();
         assert_eq!(buffer[0].token_type, KEYWORD);
-        assert_eq!(buffer[0].length, 8);
+        assert_eq!(buffer[0].length, 2);
         db.remove_editor_buffer(client(), path);
         let disk = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -239,16 +239,16 @@ mod tests {
 
     #[test]
     fn an_iso_block_encodes_its_keyword_at_the_first_content_line() {
-        let tokens = markdown_tokens("# Home\n\n```iso\n  loadable HomeRoute\n```\n");
+        let tokens = markdown_tokens("# Home\n\n```iso\n  fn() => HomeRoute\n```\n");
         assert_eq!(tokens[0].delta_line, 3);
         assert_eq!(tokens[0].delta_start, 2);
         assert_eq!(tokens[0].token_type, KEYWORD);
-        assert_eq!(tokens[0].length, 8);
+        assert_eq!(tokens[0].length, 2);
     }
 
     #[test]
     fn an_iso_literal_in_a_ts_block_encodes_its_keyword_inside_the_literal() {
-        let line = "export const Home = iso(`loadable HomeRoute`)";
+        let line = "export const Home = iso(`fn() => HomeRoute`)";
         let tokens = markdown_tokens(&format!("Text\n\n```ts\n{line}\n```\n"));
         assert_eq!(tokens[0].delta_line, 3);
         assert_eq!(
@@ -256,14 +256,14 @@ mod tests {
             "export const Home = iso(`".encode_utf16().count() as u32
         );
         assert_eq!(tokens[0].token_type, KEYWORD);
-        assert_eq!(tokens[0].length, 8);
+        assert_eq!(tokens[0].length, 2);
     }
 
     #[test]
     fn rust_json_and_prose_encode_nothing() {
         assert!(
             markdown_tokens(
-                "loadable A iso(`loadable B`)\n\n```rust\nloadable C\n```\n\n```json\n\"iso(`loadable D`)\"\n```\n"
+                "fn() => A iso(`fn() => B`)\n\n```rust\nfn() => C\n```\n\n```json\n\"iso(`fn() => D`)\"\n```\n"
             )
             .is_empty()
         );

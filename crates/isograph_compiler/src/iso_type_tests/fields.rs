@@ -278,7 +278,7 @@ fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_ta
 
 #[test]
 fn loadable_type_arguments_put_the_inferred_types_first() {
-    let literal = r#"loadable get<String>("key")"#;
+    let literal = r#"fn() => get<String>("key")"#;
     let db = db_with_fixture(format!("iso(`field<T> T.get<U>(key: U)`) iso(`{literal}`)").as_str());
     let field = anonymous_field(db.reference(), CLIENT, loadable_text(literal))
         .as_ref()

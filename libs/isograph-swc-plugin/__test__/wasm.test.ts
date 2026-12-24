@@ -32,14 +32,14 @@ function transformWithPlugin(
 describe('the swc_isograph_plugin wasm under @swc/core', () => {
   test('a loadable becomes a hoisted import', async () => {
     const { code } = await transformWithPlugin(
-      'export const a = iso(`loadable HomeRoute`);',
+      'export const a = iso(`fn() => HomeRoute`);',
       { root_dir: rootDir, config: { source_files: ['src/**'] } },
     );
 
     expect(code).toBe(
       [
-        'import _loadable__44ef28a17b84ad24 from "../../__isograph/loadables/44ef28a17b84ad24/loadable.ts";',
-        'export const a = _loadable__44ef28a17b84ad24;',
+        'import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'export const a = _loadable__ec89c1d503b6a7b9;',
         '',
       ].join('\n'),
     );
@@ -88,14 +88,14 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
   test('a called loadable stays a call of the import', async () => {
     const { code } = await transformWithPlugin(
-      'export const a = iso(`loadable HomeRoute`)(id);',
+      'export const a = iso(`fn() => HomeRoute`)(id);',
       { root_dir: rootDir, config: {} },
     );
 
     expect(code).toBe(
       [
-        'import _loadable__44ef28a17b84ad24 from "../../__isograph/loadables/44ef28a17b84ad24/loadable.ts";',
-        'export const a = _loadable__44ef28a17b84ad24(id);',
+        'import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'export const a = _loadable__ec89c1d503b6a7b9(id);',
         '',
       ].join('\n'),
     );

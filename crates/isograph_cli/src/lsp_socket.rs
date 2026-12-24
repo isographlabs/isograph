@@ -1072,7 +1072,7 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/Home.ts"),
                 presence: Presence::Present(
-                    "export const Home = iso(`loadable HomeRoute`)".to_owned(),
+                    "export const Home = iso(`fn() => HomeRoute`)".to_owned(),
                 ),
             })),
         )
@@ -1100,7 +1100,7 @@ mod tests {
             lsp_type(tokens.data[0]),
             lsp_types::SemanticTokenType::KEYWORD
         );
-        assert_eq!(tokens.data[0].length, 8);
+        assert_eq!(tokens.data[0].length, 2);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1358,7 +1358,7 @@ mod tests {
                     DiskFileChanged {
                         path: PathBuf::from("/tmp/proj/src/Home.ts"),
                         presence: Presence::Present(
-                            "export const Home = iso(`loadable HomeRoute`)".to_owned(),
+                            "export const Home = iso(`fn() => HomeRoute`)".to_owned(),
                         ),
                     },
                 )))

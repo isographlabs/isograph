@@ -275,7 +275,7 @@ enum IsoLiteral {
     Declaration(Declaration),
     /// `field Type.name`: its call is replaced with the call's argument.
     Field,
-    /// `loadable`: replaced with a reference to its artifact. A call
+    /// `fn`: replaced with a reference to its artifact. A call
     /// of it stays.
     Loadable(LoadableLiteral),
 }

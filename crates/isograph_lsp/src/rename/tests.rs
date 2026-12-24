@@ -411,7 +411,7 @@ fn a_field_rename_cannot_overlap_a_generic_field_or_capture_an_unknown_selection
 
 #[test]
 fn a_loadable_of_a_missing_field_does_not_block_a_rename_on_another_type() {
-    let text = "iso(`field String.a`); iso(`loadable broken`)";
+    let text = "iso(`field String.a`); iso(`fn() => broken`)";
     let db = db_with(&[(FIELD, text)]);
     let name = occurrence(text, "a", 0);
     assert_eq!(

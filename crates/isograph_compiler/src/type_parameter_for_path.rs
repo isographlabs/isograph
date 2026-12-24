@@ -201,7 +201,7 @@ fn field_type_parameter(
     })
 }
 
-/// `visit` receives each `loadable` that contains a selection at `parent`,
+/// `visit` receives each `fn` that contains a selection at `parent`,
 /// innermost first, and then the field that contains it.
 fn declarations_around_item<'a>(
     parent: &SelectionItemParent<'a>,

@@ -157,7 +157,7 @@ mod tests {
         let page = intern_path("src/b.ts");
         db.insert_disk_file(
             schema,
-            "export const User = iso(`entity User`) export const user = iso(`field Root.user(id: String) to User`)(() => null) iso(`loadable Page`)".to_owned(),
+            "export const User = iso(`entity User`) export const user = iso(`field Root.user(id: String) to User`)(() => null) iso(`fn() => Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
@@ -196,7 +196,7 @@ mod tests {
     fn each_diagnostic_is_an_error_from_isograph_with_the_parse_error_message() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        db.insert_disk_file(path, "iso(`loadable`)".to_owned());
+        db.insert_disk_file(path, "iso(`fn`)".to_owned());
         let errors = iso_literal_parse_errors_in_file(&db, client(), path)
             .clone()
             .expect("the test interned this path");
@@ -262,10 +262,7 @@ mod tests {
 
     #[test]
     fn crlf_and_lone_cr_before_the_literal_put_the_range_on_line_one() {
-        for contents in [
-            "const a = 1;\r\niso(`loadable`)",
-            "const a = 1;\riso(`loadable`)",
-        ] {
+        for contents in ["const a = 1;\r\niso(`fn`)", "const a = 1;\riso(`fn`)"] {
             let diagnostics = diagnostics_of(contents);
             assert!(!diagnostics.is_empty());
             assert!(
@@ -279,8 +276,8 @@ mod tests {
 
     #[test]
     fn a_surrogate_pair_before_the_literal_adds_two_to_the_start_character() {
-        let plain = diagnostics_of("iso(`loadable`)");
-        let wide = diagnostics_of("😀iso(`loadable`)");
+        let plain = diagnostics_of("iso(`fn`)");
+        let wide = diagnostics_of("😀iso(`fn`)");
         assert!(!plain.is_empty());
         assert_eq!(
             wide.iter()
@@ -785,31 +782,31 @@ mod validation_tests {
     fn a_loadable_checks_its_parameters_and_its_selection() {
         for (loadable, expected) in [
             (
-                " missing",
+                "() => missing",
                 [("Field `Root.missing` is not defined.", "missing")].as_slice(),
             ),
             (
-                " Root.page",
+                "() => Root.page",
                 [("Field `Root.Root` is not defined.", "Root")].as_slice(),
             ),
             (
-                " page",
+                "() => page",
                 [("Missing argument `size` for `Root.page`.", "page")].as_slice(),
             ),
             (
-                " page(n)",
+                "() => page(n)",
                 [("Undeclared variable `n` in `fn`.", "n")].as_slice(),
             ),
             (
-                "(n: Number, n: Number) page(n)",
+                "(n: Number, n: Number) => page(n)",
                 [("`fn` declares `n` more than once.", "n")].as_slice(),
             ),
             (
-                "(n: Missing) page(n)",
+                "(n: Missing) => page(n)",
                 [("Entity `Missing` is not defined.", "Missing")].as_slice(),
             ),
             (
-                "(true: Boolean) page(1)",
+                "(true: Boolean) => page(1)",
                 [
                     ("Naming variables `true` or `false` is not allowed.", "true"),
                     ("The parameter `true` is not used.", "true"),
@@ -817,7 +814,7 @@ mod validation_tests {
                 .as_slice(),
             ),
             (
-                "(n: String ]) page(n)",
+                "(n: String ]) => page(n)",
                 [(
                     "`Root.page` expects `Number`, but `fn` declares `n` as `String`.",
                     "n",
@@ -825,16 +822,16 @@ mod validation_tests {
                 .as_slice(),
             ),
             (
-                "(n: Number) page(1)",
+                "(n: Number) => page(1)",
                 [("The parameter `n` is not used.", "n")].as_slice(),
             ),
             (
-                "(n: Number) page(1 n)",
+                "(n: Number) => page(1 n)",
                 [("The parameter `n` is not used.", "n")].as_slice(),
             ),
-            ("(n: Number) page(n)", [].as_slice()),
+            ("(n: Number) => page(n)", [].as_slice()),
         ] {
-            let contents = format!("iso(`loadable{loadable}`)");
+            let contents = format!("iso(`fn{loadable}`)");
             let errors = errors_in(
                 contents.as_str(),
                 &[("src/page.ts", "iso(`field Root.page(size: Number)`)")],
@@ -855,11 +852,11 @@ mod validation_tests {
     fn a_loadable_in_a_field_checks_its_parameters_and_its_selection() {
         for (selections, expected) in [
             (
-                "loadable missing",
+                "fn() => missing",
                 [("Field `Root.missing` is not defined.", "missing")].as_slice(),
             ),
             (
-                "loadable(n: Number) terms",
+                "fn(n: Number) => terms",
                 [
                     ("Missing argument `size` for `Root.terms`.", "terms"),
                     ("The parameter `n` is not used.", "n"),
@@ -867,23 +864,23 @@ mod validation_tests {
                 .as_slice(),
             ),
             (
-                "loadable terms(n)",
+                "fn() => terms(n)",
                 [("Undeclared variable `n` in `Root.page`.", "n")].as_slice(),
             ),
             (
-                "loadable(count: Number) terms(count)",
+                "fn(count: Number) => terms(count)",
                 [("`Root.page` declares `count` more than once.", "count")].as_slice(),
             ),
             (
-                "loadable(count: String) named(count, 1)",
+                "fn(count: String) => named(count, 1)",
                 [("`Root.page` declares `count` more than once.", "count")].as_slice(),
             ),
             (
-                "loadable(n: Number, n: Number) terms(n)",
+                "fn(n: Number, n: Number) => terms(n)",
                 [("`Root.page` declares `n` more than once.", "n")].as_slice(),
             ),
             (
-                "loadable(n: String) terms(n)",
+                "fn(n: String) => terms(n)",
                 [(
                     "`Root.terms` expects `Number`, but `Root.page` declares `n` as `String`.",
                     "n",
@@ -891,7 +888,7 @@ mod validation_tests {
                 .as_slice(),
             ),
             (
-                "loadable(n: Missing) terms(1)",
+                "fn(n: Missing) => terms(1)",
                 [
                     ("Entity `Missing` is not defined.", "Missing"),
                     ("The parameter `n` is not used.", "n"),
@@ -899,7 +896,7 @@ mod validation_tests {
                 .as_slice(),
             ),
             (
-                "loadable(true: Boolean) terms(1)",
+                "fn(true: Boolean) => terms(1)",
                 [
                     ("Naming variables `true` or `false` is not allowed.", "true"),
                     ("The parameter `true` is not used.", "true"),
@@ -907,34 +904,34 @@ mod validation_tests {
                 .as_slice(),
             ),
             (
-                "terms(1), loadable terms(count)",
+                "terms(1), fn() => terms(count)",
                 [(
                     "A field with name or alias `terms` has already been defined",
                     "terms",
                 )]
                 .as_slice(),
             ),
-            ("loadable(n: Number)", [].as_slice()),
-            ("later: loadable(n: Number) { terms(n) }", [].as_slice()),
-            ("later: loadable { terms(count) }", [].as_slice()),
+            ("fn(n: Number) =>", [].as_slice()),
+            ("later: fn(n: Number) => { terms(n) }", [].as_slice()),
+            ("later: fn() => { terms(count) }", [].as_slice()),
             (
-                "loadable(n: Number) { terms(n) }",
+                "fn(n: Number) => { terms(n) }",
                 [(
                     "This selection needs an alias, like `details: ...`.",
-                    "loadable(n: Number) { terms(n) }",
+                    "fn(n: Number) => { terms(n) }",
                 )]
                 .as_slice(),
             ),
             (
-                "loadable(n: Number) home { terms(n), named(\"a\", count) }",
+                "fn(n: Number) => home { terms(n), named(\"a\", count) }",
                 [].as_slice(),
             ),
             (
-                "loadable(n: Number) terms(n), later: loadable(n: String) named(n, count)",
+                "fn(n: Number) => terms(n), later: fn(n: String) => named(n, count)",
                 [].as_slice(),
             ),
             (
-                "loadable(n: Number) terms(n), later: loadable(n: Number) terms(count)",
+                "fn(n: Number) => terms(n), later: fn(n: Number) => terms(count)",
                 [("The parameter `n` is not used.", "n")].as_slice(),
             ),
         ] {
@@ -965,7 +962,7 @@ mod validation_tests {
     fn a_loadable_reads_the_record_and_the_type_parameters_around_it() {
         assert_eq!(
             errors_in(
-                "iso(`field<T> Box<T>.page(value: T) { some: loadable(other: T) both<T>(value, other) }`)",
+                "iso(`field<T> Box<T>.page(value: T) { some: fn(other: T) => both<T>(value, other) }`)",
                 &[(
                     "src/box.ts",
                     "iso(`struct Box<T> { value: T }`) iso(`field<T> Box<T>.both<U>(a: T, b: U)`)",
@@ -1101,7 +1098,7 @@ mod validation_tests {
                 .as_slice(),
             ),
         ] {
-            let contents = format!("iso(`loadable(n: Number) user {body}`)");
+            let contents = format!("iso(`fn(n: Number) => user {body}`)");
             let errors = errors_in(
                 contents.as_str(),
                 &[(
@@ -1126,22 +1123,22 @@ mod validation_tests {
     #[test]
     fn a_loadable_checks_its_type_parameters() {
         for (loadable, expected) in [
-            ("<T>(item: T) keep<T>(item)", [].as_slice()),
-            ("<T> empty<T>", [].as_slice()),
+            ("<T>(item: T) => keep<T>(item)", [].as_slice()),
+            ("<T>() => empty<T>", [].as_slice()),
             (
-                "<T> page",
+                "<T>() => page",
                 [("The type parameter `T` is not used.", "T")].as_slice(),
             ),
             (
-                "<T, T> empty<T>",
+                "<T, T>() => empty<T>",
                 [("The type parameter `T` is declared more than once.", "T")].as_slice(),
             ),
             (
-                "<User> empty<User>",
+                "<User>() => empty<User>",
                 [("The type parameter `User` has the name of a type, so the name would refer to two types.", "User")].as_slice(),
             ),
         ] {
-            let contents = format!("iso(`loadable{loadable}`)");
+            let contents = format!("iso(`fn{loadable}`)");
             let errors = errors_in(
                 contents.as_str(),
                 &[(
@@ -1189,7 +1186,7 @@ mod validation_tests {
                 .as_slice(),
             ),
         ] {
-            let contents = format!("iso(`loadable {selection}`)");
+            let contents = format!("iso(`fn() => {selection}`)");
             let errors = errors_in(
                 contents.as_str(),
                 &[("src/page.ts", "iso(`field Root.page`)")],
@@ -1211,7 +1208,7 @@ mod validation_tests {
     #[test]
     fn a_page_and_its_loadable_have_no_error() {
         assert_eq!(
-            errors_in([PAGE, "iso(`loadable Page`)"].join(" ").as_str(), &[]),
+            errors_in([PAGE, "iso(`fn() => Page`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
@@ -1219,7 +1216,7 @@ mod validation_tests {
     #[test]
     fn a_loadable_on_a_field_declared_with_to_has_no_error() {
         assert_eq!(
-            errors_in([PAGE, "iso(`loadable user`)"].join(" ").as_str(), &[]),
+            errors_in([PAGE, "iso(`fn() => user`)"].join(" ").as_str(), &[]),
             vec![]
         );
     }
@@ -1309,7 +1306,7 @@ mod validation_tests {
 
     #[test]
     fn a_declaration_that_does_not_parse_has_no_validation_errors() {
-        for contents in ["iso(`field Ownr.`)", "iso(`loadable`)", "iso(`  `)"] {
+        for contents in ["iso(`field Ownr.`)", "iso(`fn`)", "iso(`  `)"] {
             assert_eq!(errors_in(contents, &[]), Vec::new(), "{contents:?}");
             let db = db_with(&[("src/a.ts", contents)]);
             assert!(
@@ -1328,7 +1325,7 @@ mod validation_tests {
 
     #[test]
     fn a_directive_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`loadable Page @loadable`)", &[]);
+        let errors = errors_in("iso(`fn() => Page @loadable`)", &[]);
         assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
     }
 
@@ -1441,7 +1438,7 @@ mod validation_tests {
 
     #[test]
     fn disposable_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`loadable HomePage @disposable`)", &[ROOT]);
+        let errors = errors_in("iso(`fn() => HomePage @disposable`)", &[ROOT]);
         assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
     }
 

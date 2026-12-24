@@ -269,11 +269,11 @@ mod tests {
 
     #[test]
     fn unexported_loadable() {
-        let source = "iso(`loadable HomeRoute`)";
+        let source = "iso(`fn() => HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).const_export_name, None);
-        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "fn() => HomeRoute");
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
         assert_eq!(
             super::context(&extracted[0]).associated_js_function,
@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn tagged_template() {
-        let source = "iso`loadable HomeRoute`";
+        let source = "iso`fn() => HomeRoute`";
         assert!(editable(source).is_empty());
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
@@ -298,7 +298,7 @@ mod tests {
             super::context(&extracted[0]).associated_js_function,
             AssociatedJsFunction::Absent
         );
-        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "fn() => HomeRoute");
     }
 
     #[test]
@@ -499,7 +499,7 @@ export const Bar = iso(`field Pet.bar { id }`)(";
     fn two_literals_in_one_file() {
         let source = "\
 export const fullName = iso(`field Pet.fullName { id }`)(
-iso(`loadable HomeRoute`)";
+iso(`fn() => HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 2);
         assert_eq!(
@@ -507,7 +507,7 @@ iso(`loadable HomeRoute`)";
             interned_export("fullName").wrap_some()
         );
         assert_eq!(super::context(&extracted[1]).const_export_name, None);
-        assert_eq!(extracted[1].literal.iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[1].literal.iso_literal_text, "fn() => HomeRoute");
     }
 
     #[test]
@@ -520,7 +520,7 @@ export const HomeRoute = iso(`
     }
   }
 `)(function HomeRouteComponent({ data }) {
-  iso(`loadable PetFavoritePhrase`);
+  iso(`fn() => PetFavoritePhrase`);
 });";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 2);
@@ -535,7 +535,7 @@ export const HomeRoute = iso(`
         assert_eq!(super::context(&extracted[1]).const_export_name, None);
         assert_eq!(
             extracted[1].literal.iso_literal_text,
-            "loadable PetFavoritePhrase"
+            "fn() => PetFavoritePhrase"
         );
         assert_eq!(
             super::context(&extracted[1]).associated_js_function,
@@ -550,7 +550,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn const_without_export_has_no_name() {
-        let source = "const Foo = iso(`loadable HomeRoute`)";
+        let source = "const Foo = iso(`fn() => HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).const_export_name, None);
@@ -558,7 +558,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn extra_space_before_equals_preserves_the_export_name() {
-        let source = "export const Foo  = iso(`loadable HomeRoute`)";
+        let source = "export const Foo  = iso(`fn() => HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(
@@ -569,7 +569,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn no_space_after_equals_preserves_the_export_name() {
-        let source = "export const Foo =iso(`loadable HomeRoute`)";
+        let source = "export const Foo =iso(`fn() => HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(
@@ -580,16 +580,16 @@ export const HomeRoute = iso(`
 
     #[test]
     fn trailing_comma_after_the_template() {
-        let source = "iso(`loadable HomeRoute`,)";
+        let source = "iso(`fn() => HomeRoute`,)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "fn() => HomeRoute");
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
     }
 
     #[test]
     fn function_call_without_close_paren() {
-        let source = "iso(`loadable HomeRoute`";
+        let source = "iso(`fn() => HomeRoute`";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]).call, IsoCall::FunctionCall);
@@ -601,20 +601,20 @@ export const HomeRoute = iso(`
 
     #[test]
     fn whitespace_between_iso_and_backtick() {
-        let source = "iso( `loadable HomeRoute`)";
+        let source = "iso( `fn() => HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
-        assert_eq!(extracted[0].literal.iso_literal_text, "loadable HomeRoute");
+        assert_eq!(extracted[0].literal.iso_literal_text, "fn() => HomeRoute");
     }
 
     #[test]
     fn multiline_literal() {
-        let source = "iso(`\nloadable HomeRoute\n`)";
+        let source = "iso(`\nfn() => HomeRoute\n`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(
             extracted[0].literal.iso_literal_text,
-            "\nloadable HomeRoute\n"
+            "\nfn() => HomeRoute\n"
         );
         assert_eq!(
             &source[extracted[0].iso_literal_start_index.0
@@ -626,12 +626,12 @@ export const HomeRoute = iso(`
 
     #[test]
     fn double_quoted_string_is_not_extracted() {
-        assert_eq!(extract("iso(\"loadable HomeRoute\")"), vec![]);
+        assert_eq!(extract("iso(\"fn() => HomeRoute\")"), vec![]);
     }
 
     #[test]
     fn double_slash_without_space_starts_a_comment() {
-        let source = "//iso(`loadable HomeRoute`)";
+        let source = "//iso(`fn() => HomeRoute`)";
         assert_eq!(extract(source), vec![]);
     }
 
@@ -742,12 +742,12 @@ mod memo_tests {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         assert!(iso_literals_in_file(&db, client(), path).is_none());
-        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
+        intern_file(&mut db, path, "iso(`fn() => HomeRoute`)");
         let literals = iso_literals_in_file(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(literals[0].iso_literal_text, "fn() => HomeRoute");
     }
 
     #[test]
@@ -801,8 +801,8 @@ mod memo_tests {
         let path = intern_path("src/a.ts");
         let source = "\
 export const fullName = iso(`field Pet.fullName { id }`)(
-iso(`loadable HomeRoute`)";
-        let texts = ["field Pet.fullName { id }", "loadable HomeRoute"];
+iso(`fn() => HomeRoute`)";
+        let texts = ["field Pet.fullName { id }", "fn() => HomeRoute"];
         intern_file(&mut db, path, source);
         assert_eq!(
             iso_literals_in_file(&db, client(), path)
@@ -833,12 +833,12 @@ iso(`loadable HomeRoute`)";
             "export const fullName = iso(`field Pet.fullName { id }`)(",
         );
         iso_literals_in_file(&db, client(), path);
-        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
+        intern_file(&mut db, path, "iso(`fn() => HomeRoute`)");
         let literals = iso_literals_in_file(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].iso_literal_text, "loadable HomeRoute");
+        assert_eq!(literals[0].iso_literal_text, "fn() => HomeRoute");
         let context = literals[0].context.expect("the fixture embeds an iso call");
         assert!(context.const_export_name.is_none());
     }
@@ -847,7 +847,7 @@ iso(`loadable HomeRoute`)";
     fn absent_then_extract_is_none() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
+        intern_file(&mut db, path, "iso(`fn() => HomeRoute`)");
         assert!(iso_literals_in_file(&db, client(), path).is_some());
         db.remove_disk_file(path);
         assert!(iso_literals_in_file(&db, client(), path).is_none());
@@ -856,7 +856,7 @@ iso(`loadable HomeRoute`)";
     #[test]
     fn parsed_loadable_has_no_errors() {
         let db = IsographDb::<TestProfile>::default();
-        let parsed = parsed_iso_literal(&db, "loadable HomeRoute".to_owned());
+        let parsed = parsed_iso_literal(&db, "fn() => HomeRoute".to_owned());
         assert!(parsed.errors.is_empty());
         assert!(matches!(
             iso_literal_item(parsed),
@@ -867,7 +867,7 @@ iso(`loadable HomeRoute`)";
     #[test]
     fn incomplete_loadable_has_a_parse_error() {
         let db = IsographDb::<TestProfile>::default();
-        let parsed = parsed_iso_literal(&db, "loadable".to_owned());
+        let parsed = parsed_iso_literal(&db, "fn".to_owned());
         assert!(matches!(
             iso_literal_item(parsed),
             Ok(IsoLiteralItem::Loadable(_))
@@ -891,7 +891,7 @@ iso(`loadable HomeRoute`)";
     #[test]
     fn parsed_iso_literal_of_the_same_text_matches_after_unrelated_file() {
         let mut db = IsographDb::<TestProfile>::default();
-        let text = "loadable HomeRoute".to_owned();
+        let text = "fn() => HomeRoute".to_owned();
         let first = parsed_iso_literal(&db, text.clone()).clone();
         let second = parsed_iso_literal(&db, text.clone()).clone();
         assert_eq!(first, second);
@@ -911,7 +911,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn tagged_template_is_missing_parentheses() {
-        let (_db, _path, literal, parsed) = one_literal("iso`loadable HomeRoute`");
+        let (_db, _path, literal, parsed) = one_literal("iso`fn() => HomeRoute`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, literal.span())
@@ -921,7 +921,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn incomplete_loadable_is_a_parse_error() {
-        let (db, path, literal, parsed) = one_literal("iso(`loadable`)");
+        let (db, path, literal, parsed) = one_literal("iso(`fn`)");
         assert!(!parsed.errors.is_empty());
         assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
         assert_eq!(
@@ -932,7 +932,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn loadable_without_export_is_valid() {
-        let (_db, _path, literal, parsed) = one_literal("iso(`loadable HomeRoute`)");
+        let (_db, _path, literal, parsed) = one_literal("iso(`fn() => HomeRoute`)");
         assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 
@@ -1054,7 +1054,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn host_error_span_is_the_span_of_the_literal() {
-        let (_db, _path, literal, parsed) = one_literal("iso`loadable HomeRoute`");
+        let (_db, _path, literal, parsed) = one_literal("iso`fn() => HomeRoute`");
         let errors = TypeScriptHostLanguage::literal_errors(&literal, &parsed);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].location, literal.span());
@@ -1062,7 +1062,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn valid_extraction_has_no_errors() {
-        let (_db, _path, literal, parsed) = one_literal("iso(`loadable HomeRoute`)");
+        let (_db, _path, literal, parsed) = one_literal("iso(`fn() => HomeRoute`)");
         assert!(parsed.errors.is_empty());
         assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
@@ -1087,7 +1087,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn host_errors_in_file_are_file_absolute() {
-        let source = "const a = 1;\niso`loadable HomeRoute`";
+        let source = "const a = 1;\niso`fn() => HomeRoute`";
         let (db, path, literal, _parsed) = one_literal(source);
         let start = source
             .find(literal.iso_literal_text.as_str())
@@ -1119,7 +1119,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn tagged_template_incomplete_loadable_is_parentheses_only() {
-        let (db, path, literal, parsed) = one_literal("iso`loadable`");
+        let (db, path, literal, parsed) = one_literal("iso`fn`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, literal.span())
@@ -1135,7 +1135,7 @@ iso(`loadable HomeRoute`)";
 
     #[test]
     fn a_loadable_has_a_token_for_each_part() {
-        let (_db, _path, _literal, parsed) = one_literal("iso(`loadable HomeRoute`)");
+        let (_db, _path, _literal, parsed) = one_literal("iso(`fn() => HomeRoute`)");
         assert!(parsed.errors.is_empty());
         assert!(matches!(
             iso_literal_item(&parsed),
@@ -1144,17 +1144,17 @@ iso(`loadable HomeRoute`)";
         assert_eq!(parsed.tokens[0].item, IsographSemanticToken::Keyword);
         assert_eq!(
             parsed.tokens[0].location,
-            Span::from_usize(0, 8).wrap_some()
+            Span::from_usize(0, 2).wrap_some()
         );
         assert_eq!(
-            parsed.tokens[1].item,
+            parsed.tokens[4].item,
             IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
         );
     }
 
     #[test]
     fn incomplete_loadable_keeps_the_keyword_token() {
-        let (_db, _path, _literal, parsed) = one_literal("iso(`loadable`)");
+        let (_db, _path, _literal, parsed) = one_literal("iso(`fn`)");
         assert!(!parsed.errors.is_empty());
         assert_eq!(parsed.tokens[0].item, IsographSemanticToken::Keyword);
     }
@@ -1232,7 +1232,7 @@ iso(`loadable HomeRoute`)";
     fn prefix_with_newline_moves_start_index_and_keeps_the_literal() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "iso(`loadable HomeRoute`)";
+        let contents = "iso(`fn() => HomeRoute`)";
         intern_file(&mut db, path, contents);
         let before = iso_literals_in_file(&db, client(), path).clone();
         let prefix = "const x = 1;\n";
@@ -1250,17 +1250,13 @@ iso(`loadable HomeRoute`)";
     fn prefix_with_emoji_is_a_byte_offset() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "const x = \"😀\";\niso(`loadable HomeRoute`)";
+        let contents = "const x = \"😀\";\niso(`fn() => HomeRoute`)";
         intern_file(&mut db, path, contents);
         assert_eq!(
             iso_literal_starts_in_file(&db, client(), path).clone(),
-            IsoLiteralStartIndex(
-                contents
-                    .find("loadable")
-                    .expect("the fixture contains loadable")
-            )
-            .wrap_vec()
-            .wrap_some()
+            IsoLiteralStartIndex(contents.find("fn").expect("the fixture contains fn"))
+                .wrap_vec()
+                .wrap_some()
         );
     }
 
@@ -1268,7 +1264,7 @@ iso(`loadable HomeRoute`)";
     fn append_after_the_literal_is_eq() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let contents = "iso(`loadable HomeRoute`)";
+        let contents = "iso(`fn() => HomeRoute`)";
         intern_file(&mut db, path, contents);
         let literals = iso_literals_in_file(&db, client(), path).clone();
         let starts = iso_literal_starts_in_file(&db, client(), path).clone();
@@ -1280,12 +1276,12 @@ iso(`loadable HomeRoute`)";
     #[test]
     fn context_only_rename_is_neq_with_the_same_text() {
         let (mut db, path, before, _parsed) =
-            one_literal("export const Home = iso(`loadable HomeRoute`)");
+            one_literal("export const Home = iso(`fn() => HomeRoute`)");
         let starts = iso_literal_starts_in_file(&db, client(), path).clone();
         intern_file(
             &mut db,
             path,
-            "export const Page = iso(`loadable HomeRoute`)",
+            "export const Page = iso(`fn() => HomeRoute`)",
         );
         let after = iso_literals_in_file(&db, client(), path)
             .as_ref()
@@ -1331,8 +1327,8 @@ iso(`loadable HomeRoute`)";
     fn iso_literal_parse_errors_are_the_parse_errors_shifted_to_the_file() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable`)");
-        let expected = shifted_parse_errors("loadable", IsoLiteralStartIndex("iso(`".len()));
+        intern_file(&mut db, path, "iso(`fn`)");
+        let expected = shifted_parse_errors("fn", IsoLiteralStartIndex("iso(`".len()));
         assert!(!expected.is_empty());
         assert_eq!(
             iso_literal_parse_errors_in_file(&db, client(), path).as_ref(),
@@ -1344,26 +1340,23 @@ iso(`loadable HomeRoute`)";
     fn prepending_text_shifts_iso_literal_parse_errors() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable`)");
+        intern_file(&mut db, path, "iso(`fn`)");
         let before = iso_literal_parse_errors_in_file(&db, client(), path)
             .clone()
             .expect("the test interned this path");
         let prefix = "const x = 1;\n";
-        intern_file(&mut db, path, format!("{prefix}iso(`loadable`)").as_str());
+        intern_file(&mut db, path, format!("{prefix}iso(`fn`)").as_str());
         let after = iso_literal_parse_errors_in_file(&db, client(), path)
             .clone()
             .expect("the test interned this path");
         assert!(!before.is_empty());
         assert_eq!(
             before,
-            shifted_parse_errors("loadable", IsoLiteralStartIndex("iso(`".len()))
+            shifted_parse_errors("fn", IsoLiteralStartIndex("iso(`".len()))
         );
         assert_eq!(
             after,
-            shifted_parse_errors(
-                "loadable",
-                IsoLiteralStartIndex(prefix.len() + "iso(`".len())
-            )
+            shifted_parse_errors("fn", IsoLiteralStartIndex(prefix.len() + "iso(`".len()))
         );
     }
 
@@ -1371,7 +1364,7 @@ iso(`loadable HomeRoute`)";
     fn iso_literal_parse_errors_cover_every_literal_in_the_file() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let first = "iso(`loadable`)";
+        let first = "iso(`fn`)";
         let separator = ";\n";
         intern_file(
             &mut db,
@@ -1379,7 +1372,7 @@ iso(`loadable HomeRoute`)";
             format!("{first}{separator}iso(` `)").as_str(),
         );
         let second_start = IsoLiteralStartIndex(first.len() + separator.len() + "iso(`".len());
-        let expected = shifted_parse_errors("loadable", IsoLiteralStartIndex("iso(`".len()))
+        let expected = shifted_parse_errors("fn", IsoLiteralStartIndex("iso(`".len()))
             .into_iter()
             .chain(shifted_parse_errors(" ", second_start))
             .collect::<Vec<_>>();
@@ -1398,8 +1391,8 @@ iso(`loadable HomeRoute`)";
     fn iso_literal_parse_errors_follow_each_clients_text() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`loadable HomeRoute`)");
-        db.set_editor_buffer(ClientId(1), path, "iso(`loadable`)".to_owned());
+        intern_file(&mut db, path, "iso(`fn() => HomeRoute`)");
+        db.set_editor_buffer(ClientId(1), path, "iso(`fn`)".to_owned());
         assert!(
             !iso_literal_parse_errors_in_file(&db, ClientId(1), path)
                 .as_ref()

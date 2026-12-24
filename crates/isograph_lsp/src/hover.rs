@@ -697,9 +697,9 @@ mod tests {
 
     #[test]
     fn one_line_loadable_is_index_zero_from_the_first_to_the_last_interior_byte() {
-        let contents = "iso(`loadable HomeRoute`)";
+        let contents = "iso(`fn() => HomeRoute`)";
         let (db, path) = db_with(contents);
-        let interior = "loadable HomeRoute";
+        let interior = "fn() => HomeRoute";
         let start = column_of(contents, interior);
         let last = interior.len() as u32 - 1;
         assert_eq!(
@@ -714,7 +714,7 @@ mod tests {
 
     #[test]
     fn iso_and_both_backticks_are_outside_the_literal() {
-        let contents = "iso(`loadable HomeRoute`)";
+        let contents = "iso(`fn() => HomeRoute`)";
         let (db, path) = db_with(contents);
         let opening = column_of(contents, "`");
         let closing = contents
@@ -731,17 +731,17 @@ mod tests {
 
     #[test]
     fn incomplete_loadable_has_parse_errors() {
-        let contents = "iso(`loadable`)";
+        let contents = "iso(`fn`)";
         let (db, path) = db_with(contents);
         let (_, parsed, _) =
-            ast_at_lsp_position(&db, client(), path, at(0, column_of(contents, "loadable")))
+            ast_at_lsp_position(&db, client(), path, at(0, column_of(contents, "fn")))
                 .expect("the interior is inside the literal");
         assert!(!parsed.errors.is_empty());
     }
 
     #[test]
     fn multiline_literal_is_found_on_its_interior_line() {
-        let (db, path) = db_with("iso(`\nloadable HomeRoute\n`)");
+        let (db, path) = db_with("iso(`\nfn() => HomeRoute\n`)");
         assert_eq!(
             literal_at(&db, path, at(1, 0)),
             (index(path, 0), Span::new(1, 2)).wrap_some()
@@ -752,7 +752,7 @@ mod tests {
 
     #[test]
     fn two_literals_on_one_line_are_index_zero_and_one() {
-        let contents = "iso(`field Pet.fullName { id }`) iso(`loadable HomeRoute`)";
+        let contents = "iso(`field Pet.fullName { id }`) iso(`fn() => HomeRoute`)";
         let (db, path) = db_with(contents);
         assert_eq!(
             literal_at(&db, path, at(0, column_of(contents, "field")))
@@ -760,7 +760,7 @@ mod tests {
             index(path, 0).wrap_some()
         );
         assert_eq!(
-            literal_at(&db, path, at(0, column_of(contents, "loadable")))
+            literal_at(&db, path, at(0, column_of(contents, "fn")))
                 .map(|(literal_id, _)| literal_id),
             index(path, 1).wrap_some()
         );
@@ -772,9 +772,9 @@ mod tests {
 
     #[test]
     fn a_prepended_line_moves_the_literal_to_the_next_line() {
-        let contents = "iso(`loadable HomeRoute`)";
+        let contents = "iso(`fn() => HomeRoute`)";
         let (mut db, path) = db_with(contents);
-        let character = column_of(contents, "loadable");
+        let character = column_of(contents, "fn");
         let before = literal_at(&db, path, at(0, character));
         db.insert_disk_file(path, "const x = 1;\n".to_owned() + contents);
         assert_eq!(literal_at(&db, path, at(1, character)), before);
@@ -783,12 +783,12 @@ mod tests {
 
     #[test]
     fn lengthening_an_earlier_line_keeps_the_literal_at_the_position() {
-        let (mut db, path) = db_with("const x = 1;\niso(`loadable HomeRoute`)");
+        let (mut db, path) = db_with("const x = 1;\niso(`fn() => HomeRoute`)");
         let before = literal_at(&db, path, at(1, 5));
         assert_eq!(before, (index(path, 0), Span::new(0, 1)).wrap_some());
         db.insert_disk_file(
             path,
-            "const x = 1; const y = 2;\niso(`loadable HomeRoute`)".to_owned(),
+            "const x = 1; const y = 2;\niso(`fn() => HomeRoute`)".to_owned(),
         );
         assert_eq!(literal_at(&db, path, at(1, 5)), before);
     }
@@ -801,7 +801,7 @@ mod tests {
             client(),
             path,
             isograph_compiler::DocumentLanguage::Markdown,
-            "Prose iso(`loadable B`)\n\n```ts\niso(`loadable A`)\n```\n\nMore iso(`loadable C`)\n"
+            "Prose iso(`fn() => B`)\n\n```ts\niso(`fn() => A`)\n```\n\nMore iso(`fn() => C`)\n"
                 .to_owned(),
         );
         let id_at = |position| literal_at(&db, path, position).map(|(literal_id, _)| literal_id);
@@ -813,8 +813,8 @@ mod tests {
 
     #[test]
     fn a_buffer_names_its_literal_for_its_client_and_disk_for_another() {
-        let (mut db, path) = db_with("iso(`loadable Disk`)");
-        db.set_editor_buffer(client(), path, "iso(`loadable Buffer`)".to_owned());
+        let (mut db, path) = db_with("iso(`fn() => Disk`)");
+        db.set_editor_buffer(client(), path, "iso(`fn() => Buffer`)".to_owned());
         let position = at(0, "iso(`".len() as u32);
         let text_for = |client: ClientId| {
             let (literal_id, _) = iso_literal_at_lsp_position(&db, client, path, position)
@@ -825,8 +825,8 @@ mod tests {
                 .iso_literal_text
                 .clone()
         };
-        assert_eq!(text_for(client()), "loadable Buffer");
-        assert_eq!(text_for(ClientId(2)), "loadable Disk");
+        assert_eq!(text_for(client()), "fn() => Buffer");
+        assert_eq!(text_for(ClientId(2)), "fn() => Disk");
     }
 
     #[test]
@@ -897,7 +897,7 @@ mod tests {
 
     #[test]
     fn hover_outside_the_literal_is_none() {
-        let contents = "iso(`loadable HomeRoute`)";
+        let contents = "iso(`fn() => HomeRoute`)";
         let (db, path) = db_with(contents);
         let closing = contents
             .rfind('`')
@@ -914,9 +914,9 @@ mod tests {
 
     #[test]
     fn the_link_to_the_generated_file_encodes_parentheses() {
-        let contents = "export const a = iso(`field Root.a`)(f); iso(`loadable a`);";
+        let contents = "export const a = iso(`field Root.a`)(f); iso(`fn() => a`);";
         let (db, path) = db_with(contents);
-        let position = at(0, column_of(contents, "loadable"));
+        let position = at(0, column_of(contents, "fn"));
         let hover = hover_for_position(db.reference(), client(), path, position, |_| {
             "file:///app%20(old)/loadable.ts"
                 .parse::<lsp_types::Uri>()
