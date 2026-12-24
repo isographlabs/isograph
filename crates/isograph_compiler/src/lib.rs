@@ -21,6 +21,7 @@ mod schema;
 mod selectable_for_path;
 mod selectable_kinds;
 mod self_selection;
+mod struct_member;
 #[cfg(test)]
 mod test_profile;
 mod type_parameter_for_path;
@@ -89,6 +90,7 @@ pub use selectable_for_path::{
     selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
+pub use struct_member::{MemberRecords, member_records};
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     SelectableKey, iso_literal_validation_errors, iso_literal_validation_errors_in_file,

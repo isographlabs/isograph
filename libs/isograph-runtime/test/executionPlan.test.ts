@@ -9,6 +9,8 @@ import {
   readMatch,
   readRecord,
   returnData,
+  selectListMember,
+  selectMember,
   selectVariant,
   transpose,
   wholeRecord,
@@ -404,6 +406,48 @@ describe('createNoopStore', () => {
       ]);
       expect(() => firstCleanup()).not.toThrow();
       expect(() => secondCleanup()).not.toThrow();
+    });
+  });
+
+  describe('members of a struct', () => {
+    test('the value of a member is the record of its step', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: selectMember('president'),
+          args: [],
+          data: null,
+          nested: wholeRecord,
+        },
+      ];
+      const president = { name: 'Grace' };
+      expect(execute(plan, [], { president })[0]).toBe(president);
+    });
+
+    test('each item of a list member is a record of its step', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: selectListMember('terms'),
+          args: [],
+          data: null,
+          nested: () => ({
+            steps: [
+              {
+                kind: 'ConstructDisposableOpaqueField',
+                field: disposableOpaque('Card', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [readFields([select('card', 0)])],
+          }),
+        },
+      ];
+      const [value, dispose] = execute(plan, [], { terms: [22, 24] });
+      expect(value).toEqual([{ card: 22 }, { card: 24 }]);
+      dispose();
+      expect(count('dispose Card')).toBe(2);
     });
   });
 

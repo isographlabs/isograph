@@ -15,6 +15,7 @@ use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};
+use crate::struct_member::selected_member;
 use crate::validation::{EnumSelection, NonEnumType, ParentType, expected_enum_message};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId,
@@ -238,12 +239,17 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     })
 }
 
+/// A field or a member of a struct, and the types that the type parameters of
+/// its parent stand for.
+pub(crate) type SelectedField = (SelectableKey, BTreeMap<TypeParameterName, IsoType>);
+
+/// The field or the member of a struct that `name` is on `record`.
 pub(crate) fn selected_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &IsoType,
     name: SelectableName,
-) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+) -> Option<SelectedField> {
     fields_named(db, client, name)
         .iter()
         .filter_map(|parent| parent.as_ref().ok())
@@ -252,6 +258,7 @@ pub(crate) fn selected_field<TProfile: CompilationProfile>(
             match_parent(candidate.parent.reference(), record)
                 .map(|bindings| (candidate.key, bindings))
         })
+        .or_else(|| selected_member(db, client, record, name).ok()?)
 }
 
 pub(crate) fn record_type<TProfile: CompilationProfile>(
@@ -293,7 +300,8 @@ fn unmatched<TProfile: CompilationProfile>(
     if candidates.iter().any(|candidate| match candidate.as_ref() {
         Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
         Err(unresolved) => unresolved.0.is_none() || unresolved.0 == record.entity_name(),
-    }) {
+    }) || selected_member(db, client, record, field).is_err()
+    {
         return None;
     }
     let parents = NonEmpty::collect(
@@ -414,7 +422,7 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     record: &IsoType,
     name: WithSpan<SelectableName>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+) -> Option<SelectedField> {
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
         && let Some(message) = unmatched(db, client, record, name.item)

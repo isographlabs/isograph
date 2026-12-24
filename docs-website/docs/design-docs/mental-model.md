@@ -4,7 +4,7 @@ The schema is a graph. An entity is a node. A selectable is a named pointer from
 
 There is one kind of selectable. A type is a named entity applied to type arguments, or a type parameter. `User`, `Root`, `String`, `Option<User>` and the result of `field User.Avatar` are entities.
 
-The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`, `struct` or `enum`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
+The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`, `struct` or `enum`) adds a named entity. A `struct` with braces also adds one selectable for each of its members. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
 
 The building blocks are `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Loadable`.
 
@@ -32,7 +32,7 @@ An entity or a selectable exists. The compiler core and the runtime do not know 
 
 There is more than one way to produce one:
 
-- An iso literal in the project declares it (`entity`, `struct`, `enum`, `field`).
+- An iso literal in the project declares it (`entity`, `struct`, `enum`, `field`). A `struct` with braces declares an entity and a selectable for each of its members.
 - The iso types define it: the built-in entities `String`, `Number`, `Boolean`, `Array`, `Root`, `Option`, `Result` and `Never`.
 - The layer below provides it.
 - A compiler plugin provides it from a schema that is not written in Isograph. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field. A SQL plugin would do the same for tables and columns.
@@ -66,11 +66,11 @@ The list of sources and its trait are the intended design and are not implemente
 
 A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
 
-Every selectable carries what the compiler needs in order to write a selection of that selectable into an execution plan. For a selectable that an iso literal declares, that is the function attached to the literal and the selection set that the function reads. A selectable that is provided carries the same kind of information, supplied by whatever provides it. The core writes the plan from that information.
+Every selectable carries what the compiler needs in order to write a selection of that selectable into an execution plan. For a `field`, that is the function attached to the literal and the selection set that the function reads. For a member of a struct, that is a function of the runtime that reads the member, because its value is already in the record. A selectable that is provided carries the same kind of information, supplied by whatever provides it. The core writes the plan from that information.
 
 There is no network protocol. Nothing in the model sends a request, merges the selections of a `fn` literal into one request, prints query text, or decides that an entity or a `fn` literal can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is an implementation detail of certain fields. The function of such a field sends a request when its step constructs the field, and the cleanup that the function returns cancels or releases it. Its step is a step like any other: the plan has no step kind for a query, and the runtime does not know that a request was sent. A GraphQL plugin provides the selectables of a GraphQL schema and the functions that construct them. GraphQL is not a layer and not a boundary between layers.
 
-A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function, is the complete case that the compiler supports first. It is not a special case next to a fetched one.
+A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function or read from a member of a struct, is the complete case that the compiler supports first. It is not a special case next to a fetched one.
 
 Not designed yet:
 
@@ -291,11 +291,30 @@ A selectable is identified by its parent and its name. Two selectables with one 
 
 Nested selections under a selection of this selectable are selections on its target, with the type parameters replaced by the types that the selection resolved.
 
+### Members of a struct
+
+A member of a struct is a selectable. `struct Term { number: Number, president: President }` has the selectables `Term.number` and `Term.president`, without a `field` for either.
+
+```iso
+field Term.Card {
+  number
+  president { name }
+}
+```
+
+The parent of a member is the struct with its own type parameters: `node` of `struct Edge<T> { node: T }` is on `Edge<T>`, and on an `Edge<Term>` its value is a `Term`. A member has no type parameters of its own and no parameters. It has the same step in the plan as a `field` with `to`, and the runtime provides the function of this step. The target of a member is its type.
+
+- Without a selection set, the reader receives the value of the member as it is in the record.
+- With a selection set, the reader receives the object of the selected fields, constructed on the value of the member.
+- When the member is declared with the type `Array<X>`, its target is `X`, and each item is a record. The reader receives a `ReadonlyArray` with the item or the object for each record, in the order of the items. Only one level of `Array` is taken off this way. A member that is declared with a type parameter, as `node: T` is, is never taken for a list, also when `T` stands for an `Array`.
+
+The value of a struct without braces, such as `struct Name(String)`, has no members. The variants of an enum are selected with `when` and `match`.
+
 ## SelectableDeclaration
 
 A `SelectableDeclaration` adds a selectable. The iso keyword is `field`. A selectable that a plugin provides is not a selectable declaration. A GraphQL field is not this form.
 
-Every selectable declaration produces exactly one selectable. Not every selectable comes from a declaration.
+Every selectable declaration produces exactly one selectable. Not every selectable comes from a selectable declaration.
 
 ```rust
 struct SelectableDeclaration {
@@ -441,7 +460,7 @@ The order in which a literal writes its selections has no meaning. `{ b, a }` an
 
 In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelectionItem`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error. The reader keeps the first selection of each alias, and validation reports each later one.
 
-A selectable declaration may have a selection set on its parent type. A selection may have a nested selection set on the type after `to` of its selectable, with the type parameters replaced.
+A selectable declaration may have a selection set on its parent type. A selection may have a nested selection set on the target of its selectable, with the type parameters replaced.
 
 A selection can also be a selection set on the current record, under an alias: `details: { name }`. The alias is required, because there is no name to use in its place. Its selections belong to the current record, so a field selected inside and outside the braces with equal arguments is constructed once, and the rule about a field's own value applies inside the braces. The braces are a namespace of aliases of their own.
 

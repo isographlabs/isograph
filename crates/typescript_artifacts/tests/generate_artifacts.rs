@@ -1439,6 +1439,55 @@ fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
     }
 }
 
+const MEMBERS: &str = "
+    iso(`struct Name(String)`);
+    iso(`struct President { name: Name }`);
+    iso(`struct Edge<T> { node: T }`);
+    iso(`struct Connection<T> { edges: Array<Edge<T>>, cursor: Option<Name> }`);
+    export const all = iso(`field Root.all to Connection<President>`)(() => null);
+    export const Page = iso(`field Root.Page { all { edges { node { name } }, raw: edges, cursor } }`)(() => null);
+    export const Generic = iso(`field<T> Edge<T>.Generic { node }`)(() => null);
+    iso(`fn() => Page`);
+";
+
+#[test]
+fn a_member_has_its_own_type_in_the_parameter_type() {
+    let artifacts = generated(&[(HOME_PAGE, MEMBERS)]);
+    let page = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Root/fields/Page/param_type.ts",
+    ));
+    for expected in [
+        "readonlycursor:Option<Name>;",
+        "readonlyedges:ReadonlyArray<{readonlynode:{readonlyname:Name;};}>;",
+        "readonlyraw:ReadonlyArray<Edge<President>>;",
+    ] {
+        assert!(page.contains(expected), "{expected}\n{page}");
+    }
+    let generic = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Edge/fields/Generic/param_type.ts",
+    ));
+    assert!(generic.contains("readonlynode:T;"), "{generic}");
+}
+
+#[test]
+fn the_step_of_a_member_calls_a_function_of_the_runtime() {
+    let artifacts = generated(&[(HOME_PAGE, MEMBERS)]);
+    let plans = artifacts
+        .iter()
+        .filter(|(path, _)| path.as_str().contains("record_plans/"))
+        .map(|(_, text)| without_whitespace(text))
+        .collect::<String>();
+    for expected in [
+        "{kind:'ConstructField',field:selectMember('cursor'),args:[],data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectListMember('edges'),args:[],data:null,nested:Edge__record_plan__",
+        "{kind:'ConstructField',field:selectMember('node'),args:[],data:null,nested:President__record_plan__",
+    ] {
+        assert!(plans.contains(expected), "{expected}\n{plans}");
+    }
+}
+
 #[test]
 fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
     let page = "

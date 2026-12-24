@@ -23,11 +23,14 @@ use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
-use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type};
+use crate::declaration::{
+    check_type_parameter, constructor_shape, invalid_type, resolve_type_with, unparsed_type,
+};
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
+use crate::struct_member::{member_of_key, records_of_member};
 use crate::validation::{
     EnumSelection, ParentType, SelectableKey, TypeSource, unit_variant_message,
 };
@@ -106,6 +109,16 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<FieldTypeParameters> {
+    if let Some(entity) = member_of_key(db, client, key) {
+        let declared = constructor_shape(db, client, entity)
+            .as_ref()
+            .map_err(|_| invalid_type())?;
+        return FieldTypeParameters {
+            parent: declared.type_parameters.iter().copied().collect(),
+            own: Vec::new(),
+        }
+        .wrap_ok();
+    }
     let literal =
         field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
     let names = |list: Option<&ParameterList>| {
@@ -232,12 +245,18 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     target.item.name.item.0.to_string().wrap_some()
 }
 
+/// The type of the records that a selection set under `field` reads. `None`
+/// when `field` is declared without `to`.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Option<IsoType>> {
+    if let Some(entity) = member_of_key(db, client, field) {
+        let (_, record) = records_of_member(db, client, entity, field.selectable)?;
+        return record.clone().wrap_some().wrap_ok();
+    }
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let Some(target) = literal.item.target_type.as_ref() else {
@@ -370,6 +389,9 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+    if member_of_key(db, client, field).is_some() {
+        return Vec::new().wrap_ok();
+    }
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     argument_definitions(

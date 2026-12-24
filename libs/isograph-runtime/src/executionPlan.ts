@@ -1,4 +1,8 @@
-import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
+import {
+  type CleanupFn,
+  type ItemCleanupPair,
+  joinCleanups,
+} from '@isograph/disposable-types';
 import { createConstantCell, type ReadonlyCell } from './cell';
 
 /**
@@ -14,13 +18,13 @@ type ExecutionPlanStep =
   | ConstructDisposableOpaqueFieldStep;
 
 /**
- * Calls the function of a field declared with `to` and without `@disposable`.
- * The function returns a `ConstructedField`.
+ * Calls the function of a field declared with `to` and without `@disposable`,
+ * or of a member of a struct. The function returns a `ConstructedField`.
  *
- * `nested` returns the plan of the records that the field points to. The step
- * calls `mergedSelectionSet` once, with a `constructRecord` that runs that
- * plan's `steps` on one record. The step then calls `readerSelectionSet` once
- * for each entry of that plan's `selectionSets` and appends each result in
+ * `nested` returns the plan of the records that the field or member points to.
+ * The step calls `mergedSelectionSet` once, with a `constructRecord` that runs
+ * that plan's `steps` on one record. The step then calls `readerSelectionSet`
+ * once for each entry of that plan's `selectionSets` and appends each result in
  * order.
  */
 type ConstructFieldStep = {
@@ -66,10 +70,11 @@ type ConstructDisposableOpaqueFieldStep = {
 };
 
 /**
- * `steps` runs on each record that a field declared with `to` points to.
- * `selectionSets` has one entry for each distinct reader of the field. The
- * entry of a reader with a selection set reads the values of `steps`. The entry
- * of a reader without one is `readRecord`, which comes first.
+ * `steps` runs on each record that a field declared with `to`, or a member of a
+ * struct, points to. `selectionSets` has one entry for each distinct reader of
+ * the field or member. The entry of a reader with a selection set reads the
+ * values of `steps`. The entry of a reader without one is `readRecord`, which
+ * comes first.
  *
  * A `fn` runs only `steps`. Its value is the last value of `steps`.
  *
@@ -138,21 +143,21 @@ type FieldInput = {
 };
 
 /**
- * What the function of a field declared with `to` returns. `R` is the type of
- * the records that the field points to.
+ * What the function of a field declared with `to`, or of a member of a struct,
+ * returns. `R` is the type of the records that the field or member points to.
  *
  * `mergedSelectionSet` is called once. It calls `constructRecord` once on each
- * record that the field points to. `constructRecord` constructs the fields
- * selected on that record and returns an object that holds them, which is never
- * null, in a pair with their cleanup, which the caller of `constructRecord`
- * owns. `mergedSelectionSet` returns the results in the field's own structure,
- * in a pair with a cleanup for them.
+ * of those records. `constructRecord` constructs the fields selected on that
+ * record and returns an object that holds them, which is never null, in a pair
+ * with their cleanup, which the caller of `constructRecord` owns.
+ * `mergedSelectionSet` returns the results in the structure of the field or
+ * member, in a pair with a cleanup for them.
  *
- * `readerSelectionSet` is called once for each distinct reader of the field,
- * with the result of `mergedSelectionSet` as `constructed`. `read` returns what
- * the reader receives for one record. For a reader with a selection set, that
- * is an object of the selected fields. For a reader without one, it is the
- * record itself. `readerSelectionSet` returns `constructed` with the result of
+ * `readerSelectionSet` is called once for each distinct reader, with the result
+ * of `mergedSelectionSet` as `constructed`. `read` returns what the reader
+ * receives for one record. For a reader with a selection set, that is an object
+ * of the selected fields. For a reader without one, it is the record itself.
+ * `readerSelectionSet` returns `constructed` with the result of
  * `constructRecord` for each record replaced by the result of `read`.
  *
  * `TConstructed` is the return type of `mergedSelectionSet`. When a field's
@@ -208,6 +213,28 @@ export function selectVariant(kind: `${string}.${string}`) {
     self.kind === kind ? applyDirectly(self.value) : inactiveVariant;
 }
 
+/** The function of the step of the member `name` of a struct. */
+export const selectMember =
+  (name: string) =>
+  ({ self }: { readonly self: { readonly [member: string]: unknown } }) =>
+    applyDirectly(self[name]);
+
+/**
+ * The function of the step of the member `name` of a struct when the member is
+ * a list. Each item is a record.
+ */
+export const selectListMember =
+  (name: string) =>
+  ({
+    self,
+  }: {
+    readonly self: { readonly [member: string]: ReadonlyArray<unknown> };
+  }): ConstructedField<unknown, ReadonlyArray<never>> => ({
+    mergedSelectionSet: (constructRecord) =>
+      joinCleanups(...self[name]!.map(constructRecord)),
+    readerSelectionSet: (constructed, read) => constructed.map(read),
+  });
+
 /** The function of the step whose value is the object of a selection set. */
 export const returnData = <D>({
   data,
@@ -247,9 +274,9 @@ export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
 // A step stores its field as one of these types with `never` as the input type,
 // because every field's function is assignable to that type. The executor calls
 // the field through the same type with `FieldInput` as the input type. For a
-// field declared with `to`, `TConstructed` is `never` on the step and `unknown`
-// at the call, where the executor passes the result of `mergedSelectionSet` to
-// `readerSelectionSet`.
+// field declared with `to` and for a member of a struct, `TConstructed` is
+// `never` on the step and `unknown` at the call, where the executor passes the
+// result of `mergedSelectionSet` to `readerSelectionSet`.
 
 type FieldFn<TInput, TConstructed> = (
   input: TInput,

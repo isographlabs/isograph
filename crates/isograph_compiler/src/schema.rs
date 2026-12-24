@@ -312,15 +312,10 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
     client: ClientId,
     member: EntityMember,
 ) -> Option<(EntityType, MemberType)> {
-    let parent = |parameters: &Slice<TypeParameterName>| {
-        EntityHead::resolve(member.entity, || parameters.wrap_some())?
-            .apply(parameters.iter().copied().map(IsoType::Parameter).collect())
-            .ok()
-    };
     let Some(literal) = entity_literal(db, client, member.entity).ok()? else {
         let entry = built_in(member.entity)?;
         return (
-            parent(entry.entity.type_parameters.as_ref())?,
+            declared_entity_type(member.entity, entry.entity.type_parameters.as_ref())?,
             provided_member(entry.entity.shape.reference(), member.member)?,
         )
             .wrap_some();
@@ -345,7 +340,21 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
             MemberType::Variant((name, payload))
         }
     };
-    (parent(parameters.as_slice())?, ty).wrap_some()
+    (
+        declared_entity_type(member.entity, parameters.as_slice())?,
+        ty,
+    )
+        .wrap_some()
+}
+
+/// `entity` applied to its own type parameters, like `Edge<T>`.
+pub(crate) fn declared_entity_type(
+    entity: EntityName,
+    parameters: &Slice<TypeParameterName>,
+) -> Option<EntityType> {
+    EntityHead::resolve(entity, || parameters.wrap_some())?
+        .apply(parameters.iter().copied().map(IsoType::Parameter).collect())
+        .ok()
 }
 
 #[memo]

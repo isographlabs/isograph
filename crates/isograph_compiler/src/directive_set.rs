@@ -15,6 +15,7 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
 use crate::field_declaration::{field_declaration_diagnostic, field_literal};
+use crate::struct_member::member_of_key;
 use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +71,9 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: crate::SelectableKey,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
+    if member_of_key(db, client, field).is_some() {
+        return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
+    }
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let Some(list) = literal.item.directive_set.as_ref() else {

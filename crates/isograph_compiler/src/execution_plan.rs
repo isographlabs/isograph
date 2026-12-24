@@ -20,6 +20,7 @@ use crate::field_declaration::{
     selectable_reader_selection_set,
 };
 use crate::schema::loadable_literals;
+use crate::struct_member::member_of_key;
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, NestedSelectionSet,
@@ -177,7 +178,8 @@ pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
     loadable_plan(db, root_type().entity_name(), loadable.reference()).wrap_ok()
 }
 
-/// The selection set with each variable replaced by its received value.
+/// The selection set of the declaration of `field` with each variable replaced
+/// by its received value.
 #[memo]
 pub fn composed_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -185,6 +187,9 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     field: SelectableKey,
     arguments: Vec<ArgumentValue<PlanVariable>>,
 ) -> DiagnosticResult<Option<ReaderSelectionSet<PlanVariable, ()>>> {
+    if member_of_key(db, client, field).is_some() {
+        return None.wrap_ok();
+    }
     let names = field_argument_names(db, client, field).clone_err()?;
     if names.len() != arguments.len() {
         return Diagnostic::new(
@@ -1132,6 +1137,24 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn the_step_of_a_member_is_the_step_of_a_field_with_a_target() {
+        let db = page_db(
+            "iso(`struct Term { number: Number }`) iso(`field Root.term to Term`) iso(`field Root.Page { term { number } }`)",
+        );
+        let page = page_plan_in(db.reference());
+        let term = nested_under(db.reference(), step(page.reference(), key("Root", "term")));
+        assert_eq!(
+            term.steps.0,
+            [PlanStep::Field(to(
+                key("Term", "number"),
+                NO_DIRECTIVE,
+                None,
+                whole_record()
+            ))]
+        );
     }
 
     #[test]
