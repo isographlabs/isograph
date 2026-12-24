@@ -289,12 +289,10 @@ mod tests {
 
 #[cfg(test)]
 mod validation_tests {
-    use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+    use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DuplicateDefinitionError, DuplicateSelectableError, IsographDb, LiteralId,
-        SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError, ValidationError,
-        iso_literal_validation_errors_in_file,
+        ClientId, IsographDb, LiteralId, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -312,21 +310,10 @@ mod validation_tests {
         s.intern().to()
     }
 
-    fn entity(s: &str) -> EntityName {
-        s.intern().to()
-    }
-
-    fn key(entity_name: &str, selectable: &str) -> SelectableKey {
-        SelectableKey::bare(
-            entity(entity_name),
-            selectable.intern().to::<SelectableName>(),
-        )
-    }
-
     /// Returns each validation error of `src/a.ts`, whose text is `contents`,
     /// and the text that the error's span covers. The database also holds
     /// `OWNER` in `src/Owner.ts` and the files in `others`.
-    fn errors_in(contents: &str, others: &[(&str, &str)]) -> Vec<(ValidationError, String)> {
+    fn errors_in(contents: &str, others: &[(&str, &str)]) -> Vec<(String, String)> {
         let db = db_with(
             &[
                 [("src/Owner.ts", OWNER), ("src/a.ts", contents)].as_slice(),
@@ -343,14 +330,14 @@ mod validation_tests {
         db: &IsographDb<TestProfile>,
         file: &str,
         contents: &str,
-    ) -> Vec<(ValidationError, String)> {
+    ) -> Vec<(String, String)> {
         iso_literal_validation_errors_in_file(db, client(), path(file))
             .clone()
             .expect("the test inserted the file")
             .into_iter()
             .map(|error| {
                 (
-                    error.message,
+                    error.message.to_string(),
                     contents[error.location.0.as_usize_range()].to_owned(),
                 )
             })
@@ -358,37 +345,33 @@ mod validation_tests {
     }
 
     /// Returns each validation error of `file` and the start of its span.
-    fn error_starts(db: &IsographDb<TestProfile>, file: &str) -> Vec<(ValidationError, usize)> {
+    fn error_starts(db: &IsographDb<TestProfile>, file: &str) -> Vec<(String, usize)> {
         iso_literal_validation_errors_in_file(db, client(), path(file))
             .clone()
             .expect("the test inserted the file")
             .into_iter()
-            .map(|error| (error.message, error.location.0.start as usize))
+            .map(|error| (error.message.to_string(), error.location.0.start as usize))
             .collect()
     }
 
-    fn unknown_entity(name: &str) -> ValidationError {
-        ValidationError::UnknownEntity(UnknownEntityError(entity(name)))
+    fn unknown_entity(name: &str) -> String {
+        format!("Entity `{name}` is not defined.")
     }
 
-    fn assert_unknown_selectables(errors: &[(ValidationError, String)], names: &[&str]) {
-        assert_eq!(errors.len(), names.len());
-        errors.iter().zip(names).for_each(|((error, text), name)| {
-            assert!(
-                matches!(
-                    error,
-                    ValidationError::UnknownSelectable(missing) if missing.record.to_string() == "Owner" && missing.field == name.intern().to::<SelectableName>()
-                ),
-                "{error:?}"
-            );
-            assert_eq!(text, name.dereference());
-        });
+    fn assert_unknown_selectables(errors: &[(String, String)], names: &[&str]) {
+        assert!(
+            errors.iter().cloned().eq(names.iter().map(|name| (
+                format!("Field `Owner.{name}` is not defined."),
+                name.to_string()
+            ))),
+            "{errors:?}"
+        );
     }
 
-    fn directive_set_texts(errors: &[(ValidationError, String)]) -> Vec<&str> {
+    fn directive_set_texts(errors: &[(String, String)]) -> Vec<&str> {
         errors
             .iter()
-            .filter(|(error, _)| matches!(error, ValidationError::UnknownDirective(_)))
+            .filter(|(error, _)| error.contains(" do not accept the directive "))
             .map(|(_, text)| text.as_str())
             .collect()
     }
@@ -457,18 +440,9 @@ mod validation_tests {
         assert_unknown_selectables(errors.as_slice(), &["nope"]);
     }
 
-    fn too_many(
-        field: &str,
-        declared: usize,
-        passed: usize,
-        text: &str,
-    ) -> (ValidationError, String) {
+    fn too_many(field: &str, declared: usize, passed: usize, text: &str) -> (String, String) {
         (
-            ValidationError::TooManyFieldArguments(isograph_compiler::TooManyFieldArguments {
-                field: key("Owner", field),
-                declared,
-                passed,
-            }),
+            format!("Too many arguments for `Owner.{field}`. Expected {declared}, got {passed}."),
             text.to_owned(),
         )
     }
@@ -518,10 +492,7 @@ mod validation_tests {
     fn a_missing_argument_is_not_reported_while_a_passed_argument_does_not_parse() {
         let missing = |variable: &str| {
             (
-                ValidationError::MissingFieldArgument(isograph_compiler::MissingFieldArgument {
-                    field: key("Owner", "both"),
-                    variable: variable.intern().to(),
-                }),
+                format!("Missing argument `{variable}` for `Owner.both`."),
                 "both".to_owned(),
             )
         };
@@ -563,12 +534,7 @@ mod validation_tests {
     fn each_later_argument_definition_with_one_name_is_an_error_on_that_definition() {
         let duplicate = || {
             (
-                ValidationError::DuplicateArgumentDefinition(
-                    isograph_compiler::DuplicateArgumentDefinition {
-                        owner: isograph_compiler::SelectionOwner::Field(key("Owner", "x")),
-                        variable: "a".intern().to(),
-                    },
-                ),
+                "`Owner.x` declares `a` more than once.".to_owned(),
                 "a".to_owned(),
             )
         };
@@ -592,7 +558,12 @@ mod validation_tests {
 
     #[test]
     fn an_argument_definition_named_as_a_literal_is_an_error_on_its_name() {
-        let literal = |name: &str| (ValidationError::LiteralArgumentName, name.to_owned());
+        let literal = |name: &str| {
+            (
+                "Naming variables `true` or `false` is not allowed.".to_owned(),
+                name.to_owned(),
+            )
+        };
         assert_eq!(
             errors_in(
                 "iso(`field Owner.x(true: Number, a: Number, false: Number)`)",
@@ -611,7 +582,7 @@ mod validation_tests {
 
     /// Returns the validation errors of `field Owner.x` with the selection
     /// set `body`, in a database that also holds `ARGUMENT_FIELDS`.
-    fn argument_value_errors(body: &str) -> Vec<(ValidationError, String)> {
+    fn argument_value_errors(body: &str) -> Vec<(String, String)> {
         errors_in(
             format!("iso(`field Owner.x {{ {body} }}`)").as_str(),
             &[ARGUMENT_FIELDS],
@@ -620,11 +591,14 @@ mod validation_tests {
 
     #[test]
     fn a_literal_mismatch_is_at_the_literal() {
-        for value in ["\"x\"", "true", "[1]"] {
-            let errors = argument_value_errors(format!("limited({value})").as_str());
-            assert_eq!(errors.len(), 1);
-            assert!(matches!(errors[0].0, ValidationError::LiteralMismatch(_)));
-            assert_eq!(errors[0].1, value);
+        for (value, found) in [("\"x\"", "String"), ("true", "Boolean"), ("[1]", "Array")] {
+            assert_eq!(
+                argument_value_errors(format!("limited({value})").as_str()),
+                [(
+                    format!("A value of type `{found}` does not fit `Number`."),
+                    value.to_owned()
+                )]
+            );
         }
     }
 
@@ -673,9 +647,7 @@ mod validation_tests {
         assert_eq!(
             errors_in("iso(`field Owner.x { displayName { id } }`)", &[]),
             (
-                ValidationError::SelectionSetOnFieldWithoutTarget(
-                    SelectionSetOnFieldWithoutTargetError(key("Owner", "displayName"))
-                ),
+                "Field `Owner.displayName` has no target to select into.".to_owned(),
                 "{ id }".to_owned()
             )
                 .wrap_vec()
@@ -706,8 +678,7 @@ mod validation_tests {
 
     #[test]
     fn a_duplicated_entity_is_an_error_on_each_later_definition() {
-        let duplicate =
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(entity("Pet")));
+        let duplicate = "Entity `Pet` is defined more than once.".to_owned();
         let once = "iso(`entity Pet`)";
         let twice = "iso(`entity Pet`) iso(`entity Pet`)";
         assert_eq!(
@@ -732,12 +703,7 @@ mod validation_tests {
     #[test]
     fn a_duplicated_field_is_an_error_on_each_later_definition() {
         let once = "iso(`field Owner.d`)";
-        let duplicate = ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-            DuplicateSelectableError {
-                key: key("Owner", "d"),
-                record: None,
-            },
-        ));
+        let duplicate = "Field `Owner.d` is defined more than once.".to_owned();
         let earlier_literals = |db: &IsographDb<TestProfile>, file: &str| {
             iso_literal_validation_errors_in_file(db, client(), path(file))
                 .iter()
@@ -840,14 +806,13 @@ mod validation_tests {
                 contents.as_str(),
                 &[("src/page.ts", "iso(`field Root.page(size: Number)`)")],
             );
-            assert!(
+            assert_eq!(
                 errors
                     .iter()
-                    .map(|(error, text)| (error.to_string(), text.as_str()))
-                    .eq(expected
-                        .iter()
-                        .map(|(message, text)| (message.to_string(), text.dereference()))),
-                "{loadable}: {errors:?}"
+                    .map(|(error, text)| (error.as_str(), text.as_str()))
+                    .collect::<Vec<_>>(),
+                expected,
+                "{loadable}"
             );
         }
     }
@@ -946,17 +911,14 @@ mod validation_tests {
                     "src/terms.ts",
                     "iso(`field Root.terms(size: Number)`) iso(`field Root.named(name: String, size: Number)`) iso(`field Root.home to Root`)",
                 )],
-            )
-            .into_iter()
-            .map(|(error, text)| (error.to_string(), text))
-            .collect::<Vec<_>>();
+            );
             errors.sort();
             assert_eq!(
-                errors,
-                expected
+                errors
                     .iter()
-                    .map(|(message, text)| (message.to_string(), text.to_string()))
+                    .map(|(error, text)| (error.as_str(), text.as_str()))
                     .collect::<Vec<_>>(),
+                expected,
                 "{selections}"
             );
         }
@@ -995,26 +957,25 @@ mod validation_tests {
         ] {
             assert_eq!(errors(selection), vec![], "{selection}");
         }
-        let name = |name: &str| name.intern().to();
         for (selection, error, text) in [
             (
                 "fn<T>(key: T) => both<T>(value, key)",
-                ValidationError::DuplicateTypeParameter(name("T")),
+                "The type parameter `T` is declared more than once.",
                 "T",
             ),
             (
                 "fn<U>(key: U) => fn<U>(other: U) => { a: both<U>(value, key), b: both<U>(value, other) }",
-                ValidationError::DuplicateTypeParameter(name("U")),
+                "The type parameter `U` is declared more than once.",
                 "U",
             ),
             (
                 "fn<U>() => both<T>(value, value)",
-                ValidationError::UnusedLoadableTypeParameter(name("U")),
+                "The type parameter `U` is not used.",
                 "U",
             ),
         ] {
             assert!(
-                errors(selection).contains(&(error, text.to_owned())),
+                errors(selection).contains(&(error.to_owned(), text.to_owned())),
                 "{selection}: {:?}",
                 errors(selection)
             );
@@ -1033,18 +994,14 @@ mod validation_tests {
     fn each_later_variant_is_a_duplicate_even_when_the_first_has_trailing_text() {
         let contents = "iso(`enum Size { Compact Full, Compact, Compact }`)";
         let db = db_with(&[("src/a.ts", contents)]);
-        let duplicate = ValidationError::DuplicateVariant("Compact".intern().to());
+        let duplicate = "This enum declares the variant `Compact` more than once.";
         assert_eq!(
             error_starts(db.reference(), "src/a.ts"),
             contents
                 .match_indices("Compact")
                 .skip(1)
-                .map(|(start, _)| (duplicate.clone(), start))
+                .map(|(start, _)| (duplicate.to_owned(), start))
                 .collect::<Vec<_>>()
-        );
-        assert_eq!(
-            duplicate.to_string(),
-            "This enum declares the variant `Compact` more than once."
         );
     }
 
@@ -1113,12 +1070,9 @@ mod validation_tests {
             assert_eq!(
                 errors
                     .iter()
-                    .map(|(error, text)| (error.to_string(), text.as_str()))
+                    .map(|(error, text)| (error.as_str(), text.as_str()))
                     .collect::<Vec<_>>(),
-                expected
-                    .iter()
-                    .map(|(message, text)| ((*message).to_owned(), *text))
-                    .collect::<Vec<_>>(),
+                expected,
                 "{body}"
             );
         }
@@ -1153,12 +1107,9 @@ mod validation_tests {
             assert_eq!(
                 errors
                     .iter()
-                    .map(|(error, text)| (error.to_string(), text.as_str()))
+                    .map(|(error, text)| (error.as_str(), text.as_str()))
                     .collect::<Vec<_>>(),
-                expected
-                    .iter()
-                    .map(|(message, text)| ((*message).to_owned(), *text))
-                    .collect::<Vec<_>>(),
+                expected,
                 "{loadable}"
             );
         }
@@ -1198,12 +1149,9 @@ mod validation_tests {
             assert_eq!(
                 errors
                     .iter()
-                    .map(|(error, text)| (error.to_string(), text.as_str()))
+                    .map(|(error, text)| (error.as_str(), text.as_str()))
                     .collect::<Vec<_>>(),
-                expected
-                    .iter()
-                    .map(|(message, text)| ((*message).to_owned(), *text))
-                    .collect::<Vec<_>>(),
+                expected,
                 "{selection}"
             );
         }
@@ -1248,7 +1196,7 @@ mod validation_tests {
             &[],
         )
         .into_iter()
-        .map(|(error, _)| error.to_string())
+        .map(|(error, _)| error)
         .collect::<Vec<String>>();
         assert_eq!(
             messages,
@@ -1348,7 +1296,7 @@ mod validation_tests {
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].1, "@foo");
         assert_eq!(
-            errors[0].0.to_string(),
+            errors[0].0,
             "Record keys do not accept the directive `@foo`."
         );
     }
