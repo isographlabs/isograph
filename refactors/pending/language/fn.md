@@ -157,16 +157,35 @@ The rule for `loadable` has to look for a `name:` inside the parentheses and for
 
 `fn() => avatar` means the same as `fn => avatar`.
 
-In an arm of a `match`, the first arrow ends the pattern and the second one belongs to the function. A variant named `fn` stays possible, because an arm starts with a pattern:
+### Inside a `match`
+
+Each arm starts with a pattern, which is the name of a variant or `_`. So the word before the first arrow of an arm is always a pattern, and `fn` can be the keyword only after that arrow. A variant can have the name `fn`:
 
 ```iso
 match currentItem {
+  fn => { name }
   Ready => fn => Card
   Pending => {}
 }
 ```
 
-[loadable-positions.md](loadable-positions.md) proposes `match { ... }` on the current record and recognizes it by a `=>` in the braces. A function in the set of a field named `match` has a `=>` too, so that rule has to look for a pattern directly before the arrow.
+The first arm is for the variant `fn`. The second arm has a function as its value.
+
+[loadable-positions.md](loadable-positions.md) proposes `match { ... }` without an operand, for the current record. There, one text has two readings:
+
+```iso
+match { fn => Card }
+```
+
+It is a match with an arm for the variant `fn`, or a field named `match` with a set that holds a function. The parser takes the match: `match {` is the keyword if an item in the braces starts with `name =>`, and `fn =>` counts. An alias gives the other reading, because the item then starts with `name:`.
+
+```iso
+match { Card: fn => Card }
+```
+
+### Types and variants named `fn`
+
+Keywords are case-sensitive, so `Fn` and `FN` are always names. A type named `fn` is possible too. A selection never starts with the name of a type, so the parser does not have to choose.
 
 ## What the word does not say
 
