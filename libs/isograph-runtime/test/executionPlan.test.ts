@@ -6,8 +6,6 @@ import {
   getPromiseState,
   readFields,
   readMatch,
-  returnData,
-  selectVariant,
   transpose,
   wrapPromise,
   type ExecutionPlan,
@@ -279,15 +277,11 @@ describe('executeLoadable', () => {
           data: null,
         },
         {
-          kind: 'ConstructOpaqueField',
-          field: returnData,
-          args: [],
+          kind: 'SelectionSet',
           data: [select('fullName', 0)],
         },
         {
-          kind: 'ConstructOpaqueField',
-          field: returnData,
-          args: [],
+          kind: 'SelectionSet',
           data: [],
         },
         {
@@ -388,11 +382,8 @@ describe('executeLoadable', () => {
     test('an active unit variant returns an empty object for its null payload', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
-          field: selectVariant('Option.None'),
-          args: [],
-          data: null,
-          selectedWithoutSelectionSet: false,
+          kind: 'SelectVariant',
+          variant: 'Option.None',
           nested: () => ({ steps: [], selectionSets: [readFields([])] }),
         },
       ];
@@ -405,11 +396,8 @@ describe('executeLoadable', () => {
 
     const some: ExecutionPlan = [
       {
-        kind: 'ConstructField',
-        field: selectVariant('Option.Some'),
-        args: [],
-        data: null,
-        selectedWithoutSelectionSet: false,
+        kind: 'SelectVariant',
+        variant: 'Option.Some',
         nested: () => ({
           steps: [
             {
@@ -467,19 +455,13 @@ describe('executeLoadable', () => {
     });
     const optionSteps = (some: () => NestedPlan): ExecutionPlan => [
       {
-        kind: 'ConstructField',
-        field: selectVariant('Option.None'),
-        args: [],
-        data: null,
-        selectedWithoutSelectionSet: false,
+        kind: 'SelectVariant',
+        variant: 'Option.None',
         nested: empty,
       },
       {
-        kind: 'ConstructField',
-        field: selectVariant('Option.Some'),
-        args: [],
-        data: null,
-        selectedWithoutSelectionSet: false,
+        kind: 'SelectVariant',
+        variant: 'Option.Some',
         nested: some,
       },
     ];

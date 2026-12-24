@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, returnData } from '@isograph/runtime';
+import { readFields } from '@isograph/runtime';
 import {
   birthplace as President__birthplace__resolver,
   funFact as President__funFact__resolver,
@@ -21,9 +21,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: null,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: returnData,
-      args: [],
+      kind: 'SelectionSet',
       data: [
         {
           alias: 'birthplace' as SelectionName,

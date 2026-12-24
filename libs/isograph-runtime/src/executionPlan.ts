@@ -7,11 +7,17 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
 type ExecutionPlanStep =
+  | FieldStep
+  | SelectionSetStep
+  | SelectVariantStep
+  | LoadableStep;
+
+/** Calls the function of a field. */
+type FieldStep =
   | ConstructFieldStep
   | ConstructDisposableFieldStep
   | ConstructOpaqueFieldStep
-  | ConstructDisposableOpaqueFieldStep
-  | LoadableStep;
+  | ConstructDisposableOpaqueFieldStep;
 
 /**
  * Calls the function of a field declared with `to` and without `@disposable`.
@@ -67,6 +73,24 @@ type ConstructDisposableOpaqueFieldStep = {
   readonly field: DisposableOpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
+};
+
+/** Appends the object of a selection set. */
+type SelectionSetStep = {
+  readonly kind: 'SelectionSet';
+  readonly data: SelectionSet;
+};
+
+/**
+ * Appends one value for each entry of the `selectionSets` of `nested`. When
+ * `variant` is the `kind` of the record of this step, the `steps` of `nested`
+ * run on the payload of the record, which is null for a unit variant, and each
+ * entry reads their values. Otherwise no step runs and each value is null.
+ */
+type SelectVariantStep = {
+  readonly kind: 'SelectVariant';
+  readonly variant: `${string}.${string}`;
+  readonly nested: () => NestedPlan;
 };
 
 /**
@@ -187,25 +211,7 @@ export const applyDirectly = <R>(
 
 const noCleanup: CleanupFn = () => {};
 
-const noRecords: ItemCleanupPair<null> = [null, noCleanup];
-
-const inactiveVariant: ConstructedField<never> = {
-  mergedSelectionSet: () => noRecords,
-  readerSelectionSet: () => null,
-};
-
-/** An active unit variant has a null payload and an empty reader object. */
-export function selectVariant(kind: `${string}.${string}`) {
-  return ({
-    self,
-  }: {
-    readonly self: { readonly kind: string; readonly value: unknown };
-  }): ConstructedField<unknown> =>
-    self.kind === kind ? applyDirectly(self.value) : inactiveVariant;
-}
-
-/** The function of the step whose value is the object of a selection set. */
-export const returnData = <D>({ data }: { readonly data: D }): D => data;
+type EnumValue = { readonly kind: string; readonly value: unknown };
 
 type MatchArm = {
   readonly kind: `${string}.${string}`;
@@ -273,19 +279,10 @@ function runPlan(
   const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
-    if (step.kind === 'Loadable') {
-      values.push(loadableFunction(step, variables, record));
-      continue;
-    }
-    const input: FieldInput = {
-      data: step.data == null ? null : selectionData(step.data, values),
-      parameters: substitute(step.args, variables),
-      self: record,
-    };
     switch (step.kind) {
       case 'ConstructField': {
         const constructedField = (step.field as FieldFn<FieldInput, unknown>)(
-          input,
+          fieldInput(step, values, variables, record),
         );
         cleanups.push(
           pushSelectionSetResults(values, constructedField, step, variables),
@@ -295,7 +292,7 @@ function runPlan(
       case 'ConstructDisposableField': {
         const [constructedField, cleanup] = (
           step.field as DisposableFieldFn<FieldInput, unknown>
-        )(input);
+        )(fieldInput(step, values, variables, record));
         cleanups.push(cleanup);
         cleanups.push(
           pushSelectionSetResults(values, constructedField, step, variables),
@@ -303,15 +300,39 @@ function runPlan(
         break;
       }
       case 'ConstructOpaqueField': {
-        values.push((step.field as OpaqueFieldFn<FieldInput>)(input));
+        values.push(
+          (step.field as OpaqueFieldFn<FieldInput>)(
+            fieldInput(step, values, variables, record),
+          ),
+        );
         break;
       }
       case 'ConstructDisposableOpaqueField': {
         const [value, cleanup] = (
           step.field as DisposableOpaqueFieldFn<FieldInput>
-        )(input);
+        )(fieldInput(step, values, variables, record));
         cleanups.push(cleanup);
         values.push(value);
+        break;
+      }
+      case 'SelectionSet': {
+        values.push(selectionData(step.data, values));
+        break;
+      }
+      case 'SelectVariant': {
+        const { kind, value } = record as EnumValue;
+        const { steps, selectionSets } = step.nested();
+        if (kind !== step.variant) {
+          values.push(...selectionSets.map(() => null));
+          break;
+        }
+        const [payloadValues, cleanup] = runPlan(steps, variables, value);
+        cleanups.push(cleanup);
+        values.push(...selectionSets.map((read) => read(payloadValues)));
+        break;
+      }
+      case 'Loadable': {
+        values.push(loadableFunction(step, variables, record));
         break;
       }
     }
@@ -322,6 +343,19 @@ function runPlan(
       disposeInReverse(cleanups);
     },
   ];
+}
+
+function fieldInput(
+  step: FieldStep,
+  values: ReadonlyArray<unknown>,
+  variables: Variables,
+  record: unknown,
+): FieldInput {
+  return {
+    data: step.data == null ? null : selectionData(step.data, values),
+    parameters: substitute(step.args, variables),
+    self: record,
+  };
 }
 
 function loadableFunction(
