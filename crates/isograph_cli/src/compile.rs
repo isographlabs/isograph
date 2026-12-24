@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -20,7 +21,7 @@ use crate::excerpt::Excerpt;
 use crate::lsp_request_dispatch::{
     ResponseBody, request_params, response_value, runtime_error_body,
 };
-use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, send_lsp_response};
+use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, WriteCause, send_lsp_response};
 use crate::timer::TimerPayload;
 
 pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -227,7 +228,7 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
             effects.push(IsographEffect::WriteArtifacts(WriteArtifactsEffect {
                 folder,
                 files,
-                request: request.wrap_some(),
+                cause: WriteCause::Request(request),
             }));
         }
         ControlFlow::Break(body) => {
@@ -298,7 +299,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
         folder,
         files,
-        request: None,
+        cause: WriteCause::Compile(BTreeSet::new()),
     })
     .wrap_some()
 }
@@ -829,7 +830,7 @@ mod generation_tests {
         DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent, LiveSession, LspEvent,
         LspRequest, Presence, ProjectReadEvent,
     };
-    use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, handle};
+    use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, WriteCause, handle};
     use crate::test_profile::TestProfile;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
@@ -1067,8 +1068,11 @@ mod generation_tests {
         else {
             panic!("the read arms the diagnostics timer and writes the artifacts");
         };
+        let WriteCause::Request(request) = write.cause else {
+            panic!("the write is for the request");
+        };
         let replaced = ArtifactsReplacedEvent {
-            request: write.request.expect("the write is for the request"),
+            request,
             result: ().wrap_ok(),
         };
         let response = response(handle(&mut state, replaced.to()), messages.reference());
@@ -1082,12 +1086,15 @@ mod generation_tests {
         let Some(IsographEffect::WriteArtifacts(write)) = effects.into_iter().next_back() else {
             panic!("the last effect writes the artifacts");
         };
+        let WriteCause::Request(request) = write.cause else {
+            panic!("the write is for the request");
+        };
         let error = PathError {
             path: "/tmp/proj/src/__isograph/iso.ts".to_owned().to(),
             source: std::io::Error::other("the disk is full"),
         };
         let replaced = ArtifactsReplacedEvent {
-            request: write.request.expect("the write is for the request"),
+            request,
             result: WriteArtifactsError::Write(error).wrap_err(),
         };
         let response = response(handle(&mut state, replaced.to()), messages.reference());

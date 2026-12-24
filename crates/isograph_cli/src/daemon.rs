@@ -10,7 +10,7 @@ use tokio::sync::oneshot::error::TryRecvError;
 use crate::Filesystem;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
 use crate::event::{ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent};
-use crate::state::{IsographState, handle};
+use crate::state::{IsographState, WriteCause, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError};
 use crate::write_artifacts::ArtifactWriter;
@@ -325,24 +325,23 @@ pub(crate) fn perform(
             let WriteArtifactsEffect {
                 folder,
                 files,
-                request,
+                cause,
             } = write;
             tracing::debug!(
                 folder = %folder.0.display(),
                 files = files.0.len(),
                 "writing artifacts"
             );
-            if request.is_some() {
-                writer.forget();
-            }
-            let result = writer.write(folder, files);
-            match request {
-                Some(request) => {
+            let result = writer.write(folder, files, cause.reference());
+            match cause {
+                WriteCause::Request(request) => {
                     let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
                 }
-                None => result.unwrap_or_else(|error| {
-                    tracing::error!(%error, "could not write the artifacts");
-                }),
+                WriteCause::Compile(_) | WriteCause::FolderChange(_) => {
+                    result.unwrap_or_else(|error| {
+                        tracing::error!(%error, "could not write the artifacts");
+                    });
+                }
             }
             ControlFlow::Continue(())
         }
@@ -520,6 +519,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_compile_request_makes_the_writer_compare_the_whole_folder() {
+        use crate::state::WriteCause;
+
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let folder = crate::state::ArtifactFolder(project.path().join("__isograph"));
+        let path = isograph_compiler::ArtifactPath::try_from("iso.ts".to_owned())
+            .expect("the path has one segment");
+        let files =
+            crate::state::ArtifactFiles(std::iter::once((path, "iso".to_owned())).collect());
+        let mut writer = crate::write_artifacts::ArtifactWriter::default();
+        let first = WriteCause::Compile(std::collections::BTreeSet::new());
+        writer
+            .write(folder.clone(), files.clone(), first.reference())
+            .expect("the test folder is writable");
+        std::fs::write(folder.0.join("iso.ts"), "edited").expect("the write created it");
+        writer
+            .write(
+                folder.clone(),
+                files,
+                WriteCause::Request(compile_request()).reference(),
+            )
+            .expect("the test folder is writable");
+        assert_eq!(
+            std::fs::read_to_string(folder.0.join("iso.ts")).expect("the write created it"),
+            "iso"
+        );
+    }
+
     #[tokio::test]
     async fn a_failed_write_is_posted_with_its_request() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
@@ -533,7 +561,7 @@ mod tests {
                 files: crate::state::ArtifactFiles(
                     std::iter::once((too_long, String::new())).collect(),
                 ),
-                request: compile_request().wrap_some(),
+                cause: crate::state::WriteCause::Request(compile_request()),
             }),
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),

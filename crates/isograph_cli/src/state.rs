@@ -41,6 +41,20 @@ pub struct ArtifactFolder(pub std::path::PathBuf);
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
+/// What asks for a write. The paths are those that can have changed in the
+/// artifact folder since the last write. They are relative to the folder, and
+/// the empty path stands for everything in it.
+#[derive(Debug)]
+pub enum WriteCause {
+    /// A save or an edit of the config.
+    Compile(std::collections::BTreeSet<PathBuf>),
+    /// Waits for the files. Any path can have changed.
+    Request(crate::event::AfterCompute),
+    /// Only the folder changed.
+    #[cfg_attr(not(test), expect(dead_code))]
+    FolderChange(std::collections::BTreeSet<PathBuf>),
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("the config directory is not UTF-8")]
 pub(crate) struct ConfigDirectoryNotUtf8;

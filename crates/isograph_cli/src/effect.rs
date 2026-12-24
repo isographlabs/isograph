@@ -48,9 +48,7 @@ pub enum IsographEffect {
 pub struct WriteArtifactsEffect {
     pub folder: crate::state::ArtifactFolder,
     pub files: crate::state::ArtifactFiles,
-    /// The compile request that waits for the files. Such a write compares them
-    /// with the folder, and not with what the last write left there.
-    pub request: Option<crate::event::AfterCompute>,
+    pub cause: crate::state::WriteCause,
 }
 
 #[derive(Debug)]

@@ -1,56 +1,93 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
-use crate::state::{ArtifactFiles, ArtifactFolder};
+use crate::state::{ArtifactFiles, ArtifactFolder, WriteCause};
 
 /// Writes only the files that differ from what is on disk.
 #[derive(Debug, Default)]
 pub(crate) struct ArtifactWriter {
-    /// What the last write left on disk. `None` if there was no write yet, or
-    /// if the last one failed.
-    on_disk: Option<(ArtifactFolder, ArtifactFiles)>,
+    /// The folder of the last write, and what that write left there. The files
+    /// are `None` if it failed, because the folder can then hold anything.
+    on_disk: Option<(ArtifactFolder, Option<ArtifactFiles>)>,
+    retry: Retry,
 }
 
 impl ArtifactWriter {
-    /// The next write reads the folder.
-    pub(crate) fn forget(&mut self) {
-        self.on_disk = None;
-    }
-
-    /// Makes the folder hold exactly `files`.
+    /// Makes the folder hold exactly `files`. Deletes the folder first if the
+    /// last write failed, or if what can have changed is not what it left there.
     pub(crate) fn write(
         &mut self,
         folder: ArtifactFolder,
         files: ArtifactFiles,
+        cause: &WriteCause,
     ) -> Result<(), WriteArtifactsError> {
-        let on_disk = match self.on_disk.take() {
-            Some((known, on_disk)) if known == folder => on_disk,
+        if self
+            .retry
+            .gave_up(folder.reference(), files.reference(), cause)
+        {
+            return delete_folder(folder.reference()).map_err(WriteArtifactsError::Remove);
+        }
+        let whole_folder = BTreeSet::from([PathBuf::new()]);
+        let changed = match cause {
+            WriteCause::Compile(changed) | WriteCause::FolderChange(changed) => changed,
+            WriteCause::Request(_) => whole_folder.reference(),
+        };
+        let on_disk = match self.on_disk.replace((folder.clone(), None)) {
+            Some((known, on_disk)) if known == folder => {
+                match on_disk
+                    .filter(|on_disk| holds(folder.reference(), on_disk.reference(), changed))
+                {
+                    Some(on_disk) => on_disk,
+                    None => {
+                        tracing::info!("deleting the artifact folder and writing every file");
+                        delete_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?;
+                        ArtifactFiles::default()
+                    }
+                }
+            }
             Some(_) | None => {
                 read_artifact_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?
             }
         };
-        self.on_disk = Retry::write(folder, files, on_disk)?.wrap_some();
+        let (folder, files) = self.retry.write(folder, files, on_disk)?;
+        self.on_disk = (folder, files.wrap_some()).wrap_some();
         ().wrap_ok()
     }
 }
 
-/// Repeats a failed write. Each failure deletes the folder, so the folder is
-/// complete or missing.
-struct Retry;
+/// Repeats a failed write. Each failure deletes the folder, so the folder
+/// never holds only a part of the files.
+#[derive(Debug, Default)]
+struct Retry {
+    /// What the last write gave up on.
+    failed: Option<(ArtifactFolder, ArtifactFiles)>,
+}
 
 impl Retry {
     const ATTEMPTS: usize = 2;
 
+    /// Whether only a change of the folder asks for the write that failed last.
+    /// The failed write changed the folder too, so repeating it would never end.
+    fn gave_up(&self, folder: &ArtifactFolder, files: &ArtifactFiles, cause: &WriteCause) -> bool {
+        matches!(cause, WriteCause::FolderChange(_))
+            && self
+                .failed
+                .as_ref()
+                .is_some_and(|(failed, unwritten)| failed == folder && unwritten == files)
+    }
+
     /// Returns what is on disk, or the error of the last attempt.
     fn write(
+        &mut self,
         folder: ArtifactFolder,
         files: ArtifactFiles,
         mut on_disk: ArtifactFiles,
     ) -> Result<(ArtifactFolder, ArtifactFiles), WriteArtifactsError> {
+        self.failed = None;
         let mut attempt = 1;
         loop {
             let Err(error) =
@@ -65,12 +102,32 @@ impl Retry {
                     |error| tracing::error!(%error, "could not delete the artifact folder"),
                 );
             if attempt == Self::ATTEMPTS || deleted.is_err() {
+                self.failed = (folder, files).wrap_some();
                 return error.wrap_err();
             }
             on_disk = ArtifactFiles::default();
             attempt += 1;
         }
     }
+}
+
+/// Whether everything that can have changed is on disk as `on_disk` lists it.
+fn holds(folder: &ArtifactFolder, on_disk: &ArtifactFiles, changed: &BTreeSet<PathBuf>) -> bool {
+    let is_changed = |path: &Path| path.ancestors().any(|above| changed.contains(above));
+    let mut files = BTreeMap::new();
+    changed
+        .iter()
+        .filter(|path| !path.parent().is_some_and(is_changed))
+        .try_for_each(|path| {
+            // Joining the empty path adds a `/`, which would follow a link.
+            let path = folder.0.join(path).components().collect::<PathBuf>();
+            read_path(folder.0.reference(), path.reference(), &mut files)
+        })
+        .is_ok()
+        && files.iter().eq(on_disk
+            .0
+            .iter()
+            .filter(|(path, _)| is_changed(Path::new(path.as_str()))))
 }
 
 /// Deletes the folder if it holds anything that the daemon cannot have written,
@@ -89,16 +146,29 @@ fn read_artifact_folder(folder: &ArtifactFolder) -> Result<ArtifactFiles, PathEr
     ArtifactFiles::default().wrap_ok()
 }
 
-/// Does not follow links.
+/// Leaves an empty folder if only its content can be deleted, for example
+/// because its parent is read-only. Does not follow links.
 fn delete_folder(folder: &ArtifactFolder) -> Result<(), PathError> {
     match std::fs::remove_dir_all(folder.0.reference()) {
-        Err(source) if source.kind() != io::ErrorKind::NotFound => PathError {
-            path: folder.0.clone(),
-            source,
+        Err(source)
+            if source.kind() != io::ErrorKind::NotFound
+                && !is_empty_folder(folder.0.reference()) =>
+        {
+            PathError {
+                path: folder.0.clone(),
+                source,
+            }
+            .wrap_err()
         }
-        .wrap_err(),
         Ok(()) | Err(_) => ().wrap_ok(),
     }
+}
+
+/// Does not follow links.
+fn is_empty_folder(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|metadata| metadata.is_dir())
+        && std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -250,14 +320,15 @@ fn remove_empty_ancestors(folder: &Path, file: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
     use std::time::SystemTime;
 
     use isograph_compiler::ArtifactPath;
     use prelude::Postfix;
 
-    use super::ArtifactWriter;
-    use crate::state::{ArtifactFiles, ArtifactFolder};
+    use super::{ArtifactWriter, WriteArtifactsError};
+    use crate::state::{ArtifactFiles, ArtifactFolder, WriteCause};
 
     fn read_artifact_folder(folder: &ArtifactFolder) -> ArtifactFiles {
         super::read_artifact_folder(folder).expect("a test can delete the folder")
@@ -293,6 +364,98 @@ mod tests {
             .expect("the file exists")
     }
 
+    fn save() -> WriteCause {
+        WriteCause::Compile(BTreeSet::new())
+    }
+
+    fn folder_change(path: &str) -> WriteCause {
+        WriteCause::FolderChange(BTreeSet::from([PathBuf::from(path)]))
+    }
+
+    /// Writes two files, lets `change` change the folder and return what the
+    /// writer is told, and expects that both files are written again.
+    fn assert_rewritten(change: impl FnOnce(&Path) -> WriteCause) {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let written = files([("Root/a.ts", "a"), ("iso.ts", "iso")]);
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(folder.clone(), written.clone(), save().reference())
+            .expect("the test folder is writable");
+        let before = modified(folder.reference(), "iso.ts");
+        let changed = change(folder.0.reference());
+        writer
+            .write(folder.clone(), written.clone(), changed.reference())
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder.reference()), written);
+        assert_ne!(modified(folder.reference(), "iso.ts"), before);
+    }
+
+    #[test]
+    fn an_edited_file_makes_the_writer_write_every_file() {
+        assert_rewritten(|folder| {
+            write(folder, "Root/a.ts", "edited");
+            folder_change("Root/a.ts")
+        });
+    }
+
+    #[test]
+    fn a_deleted_file_makes_the_writer_write_every_file() {
+        assert_rewritten(|folder| {
+            std::fs::remove_file(folder.join("Root/a.ts")).expect("the write created it");
+            folder_change("Root/a.ts")
+        });
+    }
+
+    #[test]
+    fn an_unknown_file_makes_the_writer_write_every_file() {
+        assert_rewritten(|folder| {
+            write(folder, "Root/unknown.ts", "unknown");
+            folder_change("Root/unknown.ts")
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_makes_the_writer_write_every_file() {
+        let outside = tempfile::tempdir().expect("a test can create a temp directory");
+        assert_rewritten(|folder| {
+            std::os::unix::fs::symlink(outside.path(), folder.join("link"))
+                .expect("the test owns the folder");
+            folder_change("link")
+        });
+    }
+
+    #[test]
+    fn an_unreported_change_makes_the_writer_write_every_file() {
+        assert_rewritten(|folder| {
+            write(folder, "Root/a.ts", "edited");
+            WriteCause::Compile(BTreeSet::from([PathBuf::new()]))
+        });
+    }
+
+    /// The watcher reports what the writer wrote.
+    #[test]
+    fn the_changes_of_the_writer_cause_no_other_write() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let written = files([("Root/fields/a.ts", "a")]);
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(folder.clone(), written.clone(), save().reference())
+            .expect("the test folder is writable");
+        let before = modified(folder.reference(), "Root/fields/a.ts");
+        let changed = ["Root", "Root/fields", "Root/fields/a.ts", ".tmpDeleted"];
+        writer
+            .write(
+                folder.clone(),
+                written,
+                WriteCause::FolderChange(changed.map(PathBuf::from).to()).reference(),
+            )
+            .expect("the test folder is writable");
+        assert_eq!(modified(folder.reference(), "Root/fields/a.ts"), before);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_folder_that_cannot_be_deleted_is_corrected_by_the_next_write() {
@@ -301,20 +464,48 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
+        let locked = folder.0.join("locked");
+        let written = files([("iso.ts", "iso")]);
+        let mut writer = ArtifactWriter::default();
+        std::fs::create_dir_all(locked.join("empty")).expect("the test owns the folder");
+        set_permissions(locked.reference(), Permissions::from_mode(0o555))
+            .expect("the test owns the folder");
+        writer
+            .write(folder.clone(), written.clone(), save().reference())
+            .expect_err("a folder in the folder is read-only");
+        set_permissions(locked.reference(), Permissions::from_mode(0o755))
+            .expect("the test owns the folder");
+        writer
+            .write(folder.clone(), written.clone(), save().reference())
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder.reference()), written);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_changed_folder_in_a_read_only_parent_is_written_again() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
         let parent = dir.path().join("src");
         let written = files([("iso.ts", "iso")]);
         let mut writer = ArtifactWriter::default();
-        std::fs::create_dir_all(folder.0.join("empty")).expect("the test owns the folder");
+        writer
+            .write(folder.clone(), written.clone(), save().reference())
+            .expect("the test folder is writable");
+        write(folder.0.reference(), "unknown.ts", "unknown");
         set_permissions(parent.reference(), Permissions::from_mode(0o555))
             .expect("the test owns the folder");
-        writer
-            .write(folder.clone(), written.clone())
-            .expect_err("the parent of the folder is read-only");
+        let result = writer.write(
+            folder.clone(),
+            written.clone(),
+            folder_change("unknown.ts").reference(),
+        );
         set_permissions(parent.reference(), Permissions::from_mode(0o755))
             .expect("the test owns the folder");
-        writer
-            .write(folder.clone(), written.clone())
-            .expect("the test folder is writable");
+        result.expect("the folder itself is writable");
         assert_eq!(read_artifact_folder(folder.reference()), written);
     }
 
@@ -325,7 +516,11 @@ mod tests {
         write(folder.0.reference(), "iso.ts", "iso");
         let before = modified(folder.reference(), "iso.ts");
         ArtifactWriter::default()
-            .write(folder.clone(), files([("iso.ts", "iso")]))
+            .write(
+                folder.clone(),
+                files([("iso.ts", "iso")]),
+                save().reference(),
+            )
             .expect("the test folder is writable");
         assert_eq!(modified(folder.reference(), "iso.ts"), before);
     }
@@ -343,7 +538,7 @@ mod tests {
             .expect("the test owns the folder");
         let next = files([("iso.ts", "new")]);
         ArtifactWriter::default()
-            .write(folder.clone(), next.clone())
+            .write(folder.clone(), next.clone(), save().reference())
             .expect("the folder is written again");
         assert_eq!(read_artifact_folder(folder.reference()), next);
     }
@@ -357,9 +552,61 @@ mod tests {
             .write(
                 folder.clone(),
                 files([("a.ts", ""), (too_long.as_str(), "")]),
+                save().reference(),
             )
             .expect_err("the file name is too long");
         assert!(!folder.0.exists());
+    }
+
+    /// Repeats a write that failed, after somebody has written a file.
+    fn assert_deleted_after_a_failure(cause: &WriteCause) -> Result<(), WriteArtifactsError> {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let unwritable = files([("a".repeat(300).as_str(), "")]);
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(folder.clone(), unwritable.clone(), save().reference())
+            .expect_err("the file name is too long");
+        write(folder.0.reference(), "iso.ts", "wrong");
+        let result = writer.write(folder.clone(), unwritable, cause);
+        assert!(!folder.0.exists());
+        result
+    }
+
+    #[test]
+    fn a_change_of_the_folder_does_not_repeat_a_failed_write() {
+        assert_deleted_after_a_failure(folder_change("").reference())
+            .expect("the writer only deletes the folder");
+    }
+
+    #[test]
+    fn a_compile_with_changed_artifacts_repeats_a_failed_write() {
+        let changed = BTreeSet::from([PathBuf::from("iso.ts")]);
+        assert_deleted_after_a_failure(WriteCause::Compile(changed).reference())
+            .expect_err("the file name is still too long");
+    }
+
+    #[test]
+    fn the_write_after_a_failed_one_deletes_unknown_files() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(
+                folder.clone(),
+                files([("a".repeat(300).as_str(), "")]),
+                save().reference(),
+            )
+            .expect_err("the file name is too long");
+        write(folder.0.reference(), "iso.ts", "iso");
+        let before = modified(folder.reference(), "iso.ts");
+        write(folder.0.reference(), "unknown.ts", "unknown");
+        let next = files([("iso.ts", "iso")]);
+        writer
+            .write(folder.clone(), next.clone(), save().reference())
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder.reference()), next);
+        assert_ne!(modified(folder.reference(), "iso.ts"), before);
     }
 
     #[test]
@@ -393,7 +640,7 @@ mod tests {
         write(dir.path(), "src/beside.ts", "beside");
         let next = files([("Pet/C/loadable.ts", "c"), ("iso.ts", "new iso")]);
         ArtifactWriter::default()
-            .write(folder.clone(), next.clone())
+            .write(folder.clone(), next.clone(), save().reference())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), next);
         assert!(!folder.0.join("Old").exists());
@@ -406,11 +653,19 @@ mod tests {
         let folder = folder_in(dir.path());
         let mut writer = ArtifactWriter::default();
         writer
-            .write(folder.clone(), files([("iso.ts", "iso")]))
+            .write(
+                folder.clone(),
+                files([("iso.ts", "iso")]),
+                save().reference(),
+            )
             .expect("the test folder is writable");
         let before = modified(folder.reference(), "iso.ts");
         writer
-            .write(folder.clone(), files([("iso.ts", "iso")]))
+            .write(
+                folder.clone(),
+                files([("iso.ts", "iso")]),
+                save().reference(),
+            )
             .expect("the test folder is writable");
         assert_eq!(modified(folder.reference(), "iso.ts"), before);
     }
@@ -423,7 +678,7 @@ mod tests {
         let mut writer = ArtifactWriter::default();
         for folder in [one, two.clone()] {
             writer
-                .write(folder, files([("iso.ts", "iso")]))
+                .write(folder, files([("iso.ts", "iso")]), save().reference())
                 .expect("the test folder is writable");
         }
         assert!(two.0.join("iso.ts").exists());
@@ -435,14 +690,26 @@ mod tests {
         let folder = folder_in(dir.path());
         let mut writer = ArtifactWriter::default();
         writer
-            .write(folder.clone(), files([("iso.ts", "iso")]))
+            .write(
+                folder.clone(),
+                files([("iso.ts", "iso")]),
+                save().reference(),
+            )
             .expect("the test folder is writable");
         writer
-            .write(folder.clone(), files([("a".repeat(300).as_str(), "")]))
+            .write(
+                folder.clone(),
+                files([("a".repeat(300).as_str(), "")]),
+                save().reference(),
+            )
             .expect_err("the file name is too long");
         assert!(!folder.0.join("iso.ts").exists());
         writer
-            .write(folder.clone(), files([("iso.ts", "iso")]))
+            .write(
+                folder.clone(),
+                files([("iso.ts", "iso")]),
+                save().reference(),
+            )
             .expect("the test folder is writable");
         assert!(folder.0.join("iso.ts").exists());
     }
@@ -453,11 +720,19 @@ mod tests {
         let folder = folder_in(dir.path());
         let mut writer = ArtifactWriter::default();
         writer
-            .write(folder.clone(), files([("Gone/A/loadable.ts", "a")]))
+            .write(
+                folder.clone(),
+                files([("Gone/A/loadable.ts", "a")]),
+                save().reference(),
+            )
             .expect("the test folder is writable");
         std::fs::remove_dir_all(folder.0.reference()).expect("the first write created the folder");
         writer
-            .write(folder.clone(), files([("iso.ts", "iso")]))
+            .write(
+                folder.clone(),
+                files([("iso.ts", "iso")]),
+                save().reference(),
+            )
             .expect("the artifact to remove is already gone");
         assert!(folder.0.join("iso.ts").exists());
     }
@@ -468,7 +743,11 @@ mod tests {
         let folder = folder_in(dir.path());
         let too_long = format!("Query/{}/x.ts", "a".repeat(300));
         ArtifactWriter::default()
-            .write(folder.clone(), files([(too_long.as_str(), "")]))
+            .write(
+                folder.clone(),
+                files([(too_long.as_str(), "")]),
+                save().reference(),
+            )
             .expect_err("the folder name is too long");
         assert!(!folder.0.join("Query").exists());
     }
