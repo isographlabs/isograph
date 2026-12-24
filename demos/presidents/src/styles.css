@@ -806,6 +806,7 @@ button {
 .timeline-facts {
   align-content: center;
   display: grid;
+  justify-items: start;
   min-height: 10.625rem;
   margin: 0;
   padding: 1.25rem 1.75rem;
@@ -817,6 +818,11 @@ button {
     inset 0 0 0 1px rgb(0 0 0 / 0.6),
     0 0.5rem 1rem rgb(0 0 0 / 0.5);
   color: var(--ink);
+}
+
+.timeline-facts dl,
+.timeline-facts p {
+  margin: 0;
 }
 
 .timeline-facts dt {
@@ -838,8 +844,7 @@ button {
 }
 
 .timeline-facts .step {
-  display: block;
-  margin-top: 0.4rem;
+  margin-top: 0.6rem;
 }
 
 .next-page {

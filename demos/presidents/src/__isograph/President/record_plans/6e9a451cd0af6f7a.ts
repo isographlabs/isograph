@@ -2,21 +2,20 @@ import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, returnData } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import {
-  birthplace as President__birthplace__resolver,
-  funFact as President__funFact__resolver,
+  facts as President__facts__resolver,
   isFavorite as President__isFavorite__resolver,
   name as President__name__resolver,
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
 } from '../../../data-layer/fields';
-import President__record_plan__8498e0db37537d18 from './8498e0db37537d18';
+import President__record_plan__630c58d73be1b2cf from './630c58d73be1b2cf';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'Loadable',
-      plan: President__record_plan__8498e0db37537d18,
+      plan: President__record_plan__630c58d73be1b2cf,
       captured: [],
     },
     {
@@ -85,13 +84,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: President__birthplace__resolver,
-      args: [],
-      data: null,
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__funFact__resolver,
+      field: President__facts__resolver,
       args: [],
       data: null,
     },
@@ -109,15 +102,11 @@ export default (): NestedPlan => (recordPlan ??= {
     ]),
     readFields([
       {
-        alias: 'birthplace' as SelectionName,
+        alias: 'facts' as SelectionName,
         valueIndex: 7,
       },
       {
-        alias: 'funFact' as SelectionName,
-        valueIndex: 8,
-      },
-      {
-        alias: 'loadFunFact' as SelectionName,
+        alias: 'loadFacts' as SelectionName,
         valueIndex: 0,
       },
     ]),

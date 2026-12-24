@@ -535,6 +535,20 @@ export function fetchBirthplace(id: PresidentId) {
   });
 }
 
+export function fetchFacts(id: PresidentId) {
+  const url = `/facts?${new URLSearchParams({ id })}`;
+  return request(url, () => {
+    // One request in ten fails so that the demo shows "Try again".
+    if (Math.random() < 0.1) throw new Error('The facts request failed.');
+    const birthplace = birthplaces.get(id);
+    const funFact = funFacts.get(id);
+    if (birthplace == null || funFact == null) {
+      throw new Error(`No facts for ${id}.`);
+    }
+    return { birthplace, funFact };
+  });
+}
+
 const birthplaces: ReadonlyMap<string, string> = new Map([
   ['George Washington', 'Westmoreland County, Virginia'],
   ['John Adams', 'Braintree, Massachusetts'],

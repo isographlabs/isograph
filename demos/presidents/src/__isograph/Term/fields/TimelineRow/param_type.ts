@@ -1,6 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { President__birthplace__output_type } from '../../../President/fields/birthplace/output_type';
-import type { President__funFact__output_type } from '../../../President/fields/funFact/output_type';
+import type { President__facts__output_type } from '../../../President/fields/facts/output_type';
 import type { Term__Card__output_type } from '../../../Term/fields/Card/output_type';
 import type { Term__number__read } from '../../../Term/fields/number/output_type';
 import type { Term__president__read } from '../../../Term/fields/president/output_type';
@@ -12,10 +11,9 @@ export type Term__TimelineRow__param = {
     readonly number: ReturnType<typeof Term__number__read<TermNumber>>;
     readonly president: ReturnType<
       typeof Term__president__read<{
-        readonly birthplace: President__birthplace__output_type;
-        readonly funFact: President__funFact__output_type;
-        readonly loadFunFact: () => ItemCleanupPair<
-          President__funFact__output_type
+        readonly facts: President__facts__output_type;
+        readonly loadFacts: () => ItemCleanupPair<
+          President__facts__output_type
         >;
       }>
     >;

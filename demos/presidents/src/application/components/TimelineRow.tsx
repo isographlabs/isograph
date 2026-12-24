@@ -1,4 +1,3 @@
-import type { PromiseWrapper } from '@isograph/runtime';
 import {
   UNASSIGNED_STATE,
   useUpdatableDisposableClearableState,
@@ -17,61 +16,54 @@ export const TimelineRow = iso(`
     Card
     number
     president {
-      birthplace
-      funFact
-      loadFunFact: loadable funFact
+      facts
+      loadFacts: loadable facts
     }
   }
 `)(({ data }) => {
   log('constructing', `Term(${data.number}).TimelineRow`);
-  const { birthplace, funFact, loadFunFact } = data.president;
+  const { facts, loadFacts } = data.president;
   return function TimelineRowComponent({ onSelect }: SelectProps) {
     const { state, setState } =
-      useUpdatableDisposableClearableState<PromiseWrapper<string>>();
+      useUpdatableDisposableClearableState<typeof facts>();
     return (
       <div className="timeline-row">
         <data.Card onSelect={onSelect} />
-        <dl className="timeline-facts">
-          <dt>Born in</dt>
-          <dd>
-            <Suspense fallback={loading}>
-              <ReadPromiseWrapper wrapper={birthplace}>
-                {(place) => place}
+        <div className="timeline-facts">
+          <ErrorBoundary
+            fallback={(reset) => (
+              <>
+                <p>The facts did not load.</p>
+                <button
+                  type="button"
+                  className="step"
+                  onClick={() => {
+                    setState(loadFacts());
+                    reset();
+                  }}
+                >
+                  Try again
+                </button>
+              </>
+            )}
+          >
+            <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
+              <ReadPromiseWrapper
+                wrapper={state === UNASSIGNED_STATE ? facts : state}
+              >
+                {({ birthplace, funFact }) => (
+                  <dl>
+                    <dt>Born in</dt>
+                    <dd>{birthplace}</dd>
+                    <dt>Fun fact</dt>
+                    <dd>{funFact}</dd>
+                  </dl>
+                )}
               </ReadPromiseWrapper>
             </Suspense>
-          </dd>
-          <dt>Fun fact</dt>
-          <dd>
-            <ErrorBoundary
-              fallback={(reset) => (
-                <>
-                  The fun fact did not load.
-                  <button
-                    type="button"
-                    className="step"
-                    onClick={() => {
-                      setState(loadFunFact());
-                      reset();
-                    }}
-                  >
-                    Try again
-                  </button>
-                </>
-              )}
-            >
-              <Suspense fallback={loading}>
-                <ReadPromiseWrapper
-                  wrapper={state === UNASSIGNED_STATE ? funFact : state}
-                >
-                  {(fact) => fact}
-                </ReadPromiseWrapper>
-              </Suspense>
-            </ErrorBoundary>
-          </dd>
-        </dl>
+          </ErrorBoundary>
+        </div>
       </div>
     );
   };
 });
-
-const loading = <span className="fun-fact-pending">Loading…</span>;

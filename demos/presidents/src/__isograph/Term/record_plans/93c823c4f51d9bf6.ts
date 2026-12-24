@@ -7,7 +7,7 @@ import {
   president as Term__president__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
 } from '../../../data-layer/fields';
-import President__record_plan__dc28a77e9ecd03ed from '../../President/record_plans/dc28a77e9ecd03ed';
+import President__record_plan__6e9a451cd0af6f7a from '../../President/record_plans/6e9a451cd0af6f7a';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -26,7 +26,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       selectedWithoutSelectionSet: false,
-      nested: President__record_plan__dc28a77e9ecd03ed,
+      nested: President__record_plan__6e9a451cd0af6f7a,
     },
     {
       kind: 'ConstructField',

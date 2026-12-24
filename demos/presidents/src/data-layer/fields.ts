@@ -27,6 +27,7 @@ import {
   fetchBirthplace,
   fetchConnection,
   fetchDisposable,
+  fetchFacts,
   fetchFunFact,
   fetchPresidents,
 } from './fakeEndpoint';
@@ -186,6 +187,22 @@ export const birthplace = iso(`
   const subject = `President(${self.name}).birthplace`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchBirthplace(self.id);
+  return [
+    wrapper,
+    function cleanup() {
+      log('destroying', subject);
+      cancel();
+    },
+  ];
+});
+
+export const facts = iso(`
+  field President.facts @disposable
+  "One request returns the birthplace and the fun fact."
+`)(({ self }) => {
+  const subject = `President(${self.name}).facts`;
+  log('constructing', subject);
+  const [wrapper, cancel] = fetchFacts(self.id);
   return [
     wrapper,
     function cleanup() {
