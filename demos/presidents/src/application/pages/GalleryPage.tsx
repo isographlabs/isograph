@@ -67,7 +67,7 @@ export const GalleryPage = iso(`
               fallback={
                 <>
                   <PendingFrame>Loading…</PendingFrame>
-                  <BlankNameplate />
+                  <div className="hero-text" />
                 </>
               }
             >
@@ -76,15 +76,17 @@ export const GalleryPage = iso(`
                   term == null ? (
                     <>
                       <EmptyFrame>No such president.</EmptyFrame>
-                      <BlankNameplate />
+                      <div className="hero-text" />
                     </>
                   ) : (
                     <>
                       <Frame>
                         <term.president.ZoomablePortrait />
                       </Frame>
-                      <term.Nameplate />
-                      <term.president.RevealFunFact />
+                      <div className="hero-text">
+                        <term.Nameplate />
+                        <term.president.RevealFunFact />
+                      </div>
                     </>
                   )
                 }
@@ -121,10 +123,6 @@ export const GalleryPage = iso(`
     );
   };
 });
-
-function BlankNameplate() {
-  return <figcaption className="nameplate nameplate-blank" />;
-}
 
 function CardPlaceholder({ children }: { readonly children: ReactNode }) {
   return (
