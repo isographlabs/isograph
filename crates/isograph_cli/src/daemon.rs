@@ -346,6 +346,10 @@ pub(crate) fn perform(
             }
             ControlFlow::Continue(())
         }
+        IsographEffect::ForgetArtifacts => {
+            writer.forget();
+            ControlFlow::Continue(())
+        }
         IsographEffect::ReadProject(request) => {
             let _ = disk_tx.send(DiskRequest::Compile(request));
             ControlFlow::Continue(())

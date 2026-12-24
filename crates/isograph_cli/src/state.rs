@@ -495,7 +495,9 @@ fn handle_config_changed<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     state.db.set(change.config);
     apply_disk_scan(&mut state.db, change.scan);
-    schedule_diagnostics_and_compile(state)
+    std::iter::once(IsographEffect::ForgetArtifacts)
+        .chain(schedule_diagnostics_and_compile(state))
+        .collect()
 }
 
 fn handle_project_read<TProfile: CompilationProfile>(
@@ -4427,6 +4429,14 @@ mod tests {
                 ),
                 some("field **Root.x**")
             );
+        }
+
+        #[test]
+        fn an_edit_of_the_config_forgets_the_artifacts() {
+            assert!(matches!(
+                handle(&mut state(), invalid()).first(),
+                Some(IsographEffect::ForgetArtifacts)
+            ));
         }
 
         #[test]
