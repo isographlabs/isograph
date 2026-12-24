@@ -1,4 +1,5 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
+import { disposable, opaque, wholeRecord } from '@isograph/runtime';
 import { Stepper as Root__Stepper__resolver } from '../../../application/components/Stepper';
 import { GalleryPage as Root__GalleryPage__resolver } from '../../../application/pages/GalleryPage';
 import {
@@ -11,8 +12,7 @@ import Option__record_plan__b254cc3cd9deb2de from '../../Option/record_plans/b25
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
-    kind: 'ConstructDisposableField',
-    field: Root__neighbor__resolver,
+    field: disposable(Root__neighbor__resolver),
     args: [
       {
         kind: 'Variable',
@@ -42,8 +42,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__143bea67869a1fc6,
   },
   {
-    kind: 'ConstructDisposableField',
-    field: Root__neighbor__resolver,
+    field: disposable(Root__neighbor__resolver),
     args: [
       {
         kind: 'Variable',
@@ -73,8 +72,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__143bea67869a1fc6,
   },
   {
-    kind: 'ConstructOpaqueField',
-    field: Root__Stepper__resolver,
+    field: opaque(Root__Stepper__resolver),
     args: [
       {
         kind: 'Variable',
@@ -91,10 +89,10 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 3,
       },
     ],
+    nested: wholeRecord,
   },
   {
-    kind: 'ConstructDisposableField',
-    field: Root__term__resolver,
+    field: disposable(Root__term__resolver),
     args: [
       {
         kind: 'Variable',
@@ -105,8 +103,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__b254cc3cd9deb2de,
   },
   {
-    kind: 'ConstructOpaqueField',
-    field: Root__GalleryPage__resolver,
+    field: opaque(Root__GalleryPage__resolver),
     args: [
       {
         kind: 'Variable',
@@ -131,5 +128,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 5,
       },
     ],
+    nested: wholeRecord,
   },
 ]);

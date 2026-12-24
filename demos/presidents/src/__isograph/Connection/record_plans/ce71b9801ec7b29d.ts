@@ -11,14 +11,12 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: Connection__edges__resolver,
       args: [],
       data: null,
       nested: Edge__record_plan__b445c90308ef6372,
     },
     {
-      kind: 'ConstructField',
       field: Connection__pageInfo__resolver,
       args: [],
       data: null,

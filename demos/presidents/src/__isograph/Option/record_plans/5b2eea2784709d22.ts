@@ -6,7 +6,6 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: selectVariant('Option.Some'),
       args: [],
       data: null,

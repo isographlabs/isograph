@@ -6,7 +6,6 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: String__uppercase__resolver,
       args: [],
       data: null,

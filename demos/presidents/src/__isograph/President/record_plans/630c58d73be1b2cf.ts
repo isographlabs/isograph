@@ -1,15 +1,15 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { disposableOpaque, readFields, wholeRecord } from '@isograph/runtime';
 import { facts as President__facts__resolver } from '../../../data-layer/fields';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__facts__resolver,
+      field: disposableOpaque(President__facts__resolver),
       args: [],
       data: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

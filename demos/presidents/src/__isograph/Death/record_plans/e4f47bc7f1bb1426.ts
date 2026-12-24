@@ -11,21 +11,18 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: Death__date__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: Death__reason__resolver,
       args: [],
       data: null,
       nested: DeathReason__record_plan__8f914dadc91f6b37,
     },
     {
-      kind: 'ConstructField',
       field: Death__successorName__resolver,
       args: [],
       data: null,

@@ -6,24 +6,16 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
  */
 export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
-type ExecutionPlanStep =
-  | ConstructFieldStep
-  | ConstructDisposableFieldStep
-  | ConstructOpaqueFieldStep
-  | ConstructDisposableOpaqueFieldStep;
-
 /**
- * Calls the function of a field declared with `to` and without `@disposable`.
- * The function returns a `ConstructedField`.
+ * Calls `field`, which returns a `ConstructedField`.
  *
- * `nested` returns the plan of the records that the field points to. The step
- * calls `mergedSelectionSet` once, with a `constructRecord` that runs that
- * plan's `steps` on one record. The step then calls `readerSelectionSet` once
- * for each entry of that plan's `selectionSets` and appends each result in
- * order.
+ * `nested` returns the plan of the records that the `ConstructedField` points
+ * to. The step calls `mergedSelectionSet` once, with a `constructRecord` that
+ * runs that plan's `steps` on one record. The step then calls
+ * `readerSelectionSet` once for each entry of that plan's `selectionSets` and
+ * appends each result in order.
  */
-type ConstructFieldStep = {
-  readonly kind: 'ConstructField';
+type ExecutionPlanStep = {
   readonly field: FieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -31,44 +23,10 @@ type ConstructFieldStep = {
 };
 
 /**
- * A `ConstructField` step for a field declared with `@disposable`. The field's
- * function returns the `ConstructedField` in a pair with a cleanup.
- */
-type ConstructDisposableFieldStep = {
-  readonly kind: 'ConstructDisposableField';
-  readonly field: DisposableFieldFn<never, never>;
-  readonly args: Args;
-  readonly data: SelectionSet | null;
-  readonly nested: () => NestedPlan;
-};
-
-/**
- * Calls the function of a field declared without `to` and without
- * `@disposable`, and appends the value that the function returns.
- */
-type ConstructOpaqueFieldStep = {
-  readonly kind: 'ConstructOpaqueField';
-  readonly field: OpaqueFieldFn<never>;
-  readonly args: Args;
-  readonly data: SelectionSet | null;
-};
-
-/**
- * A `ConstructOpaqueField` step for a field declared with `@disposable`. The
- * field's function returns the value in a pair with a cleanup.
- */
-type ConstructDisposableOpaqueFieldStep = {
-  readonly kind: 'ConstructDisposableOpaqueField';
-  readonly field: DisposableOpaqueFieldFn<never>;
-  readonly args: Args;
-  readonly data: SelectionSet | null;
-};
-
-/**
- * `steps` runs on each record that a field declared with `to` points to.
- * `selectionSets` has one entry for each distinct reader of the field. The
- * entry of a reader with a selection set reads the values of `steps`. The entry
- * of a reader without one is `readRecord`, which comes first.
+ * `steps` runs on each record that the `ConstructedField` of a step points to.
+ * `selectionSets` has one entry for each distinct reader of the step. The entry
+ * of a reader with a selection set reads the values of `steps`. The entry of a
+ * reader without one is `readRecord`, which comes first.
  *
  * A step holds a function that returns the `NestedPlan`, so that a step of a
  * `NestedPlan` can hold that same `NestedPlan`.
@@ -198,19 +156,72 @@ export function selectVariant(kind: `${string}.${string}`) {
     self.kind === kind ? applyDirectly(self.value) : inactiveVariant;
 }
 
+/**
+ * The function of the step of a field declared without `to`. `field` returns
+ * the value of the step.
+ */
+export const opaque =
+  <TInput>(field: (input: TInput) => unknown) =>
+  (input: TInput) =>
+    applyDirectly(field(input));
+
+/**
+ * The function of the step of a field declared with `to` and `@disposable`.
+ * `field` returns the `ConstructedField` in a pair with a cleanup, which runs
+ * after the cleanup of what was constructed on the field's records.
+ */
+export const disposable =
+  <TInput>(
+    field: (input: TInput) => ItemCleanupPair<ConstructedField<unknown>>,
+  ) =>
+  (input: TInput): ConstructedField<unknown> => {
+    const [constructedField, cleanup] = field(input);
+    return {
+      mergedSelectionSet: (constructRecord) => {
+        const [constructed, dispose] =
+          constructedField.mergedSelectionSet(constructRecord);
+        return [
+          constructed,
+          () => {
+            dispose();
+            cleanup();
+          },
+        ];
+      },
+      readerSelectionSet: (constructed, read) =>
+        constructedField.readerSelectionSet(constructed, read),
+    };
+  };
+
+/**
+ * The function of the step of a field declared without `to` and with
+ * `@disposable`. `field` returns the value of the step in a pair with a
+ * cleanup.
+ */
+export const disposableOpaque = <TInput>(
+  field: (input: TInput) => ItemCleanupPair<unknown>,
+) =>
+  disposable((input: TInput) => {
+    const [value, cleanup] = field(input);
+    return [applyDirectly(value), cleanup];
+  });
+
 /** The function of the step whose value is the object of a selection set. */
-export const returnData = <D>({ data }: { readonly data: D }): D => data;
+export const returnData = opaque(
+  ({ data }: { readonly data: unknown }) => data,
+);
 
 /**
  * The function of the step of a `fn` in a selection set. The value of the step
  * is a function that runs `plan` on the record of the step. The variables of
  * `plan` are the arguments of the step, then the arguments of the call.
  */
-export function loadable(plan: () => NestedPlan) {
-  return ({ self, parameters }: Omit<FieldInput, 'data'>) =>
-    (...rest: ReadonlyArray<unknown>): ItemCleanupPair<unknown> =>
-      executeLoadable(plan().steps, [...parameters, ...rest], self);
-}
+export const loadable = (plan: () => NestedPlan) =>
+  opaque(
+    ({ self, parameters }: Omit<FieldInput, 'data'>) =>
+      (...rest: ReadonlyArray<unknown>) =>
+        executeLoadable(plan().steps, [...parameters, ...rest], self),
+  );
 
 type MatchArm = {
   readonly kind: `${string}.${string}`;
@@ -230,26 +241,14 @@ export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
   };
 }
 
-// A step stores its field as one of these types with `never` as the input type,
-// because every field's function is assignable to that type. The executor calls
-// the field through the same type with `FieldInput` as the input type. For a
-// field declared with `to`, `TConstructed` is `never` on the step and `unknown`
-// at the call, where the executor passes the result of `mergedSelectionSet` to
-// `readerSelectionSet`.
-
+// A step stores its field with `never` as the input type, because every field's
+// function is assignable to that type. The executor calls the field through the
+// same type with `FieldInput` as the input type. `TConstructed` is `never` on
+// the step and `unknown` at the call, where the executor passes the result of
+// `mergedSelectionSet` to `readerSelectionSet`.
 type FieldFn<TInput, TConstructed> = (
   input: TInput,
 ) => ConstructedField<unknown, TConstructed>;
-
-type DisposableFieldFn<TInput, TConstructed> = (
-  input: TInput,
-) => ItemCleanupPair<ConstructedField<unknown, TConstructed>>;
-
-type OpaqueFieldFn<TInput> = (input: TInput) => unknown;
-
-type DisposableOpaqueFieldFn<TInput> = (
-  input: TInput,
-) => ItemCleanupPair<unknown>;
 
 /**
  * The caller must run the returned cleanup exactly once. A field or reader
@@ -277,43 +276,18 @@ function runPlan(
   const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
-    const input: FieldInput = {
+    const constructedField = (step.field as FieldFn<FieldInput, unknown>)({
       data: step.data == null ? null : selectionData(step.data, values),
       parameters: substitute(step.args, variables),
       self: record,
-    };
-    switch (step.kind) {
-      case 'ConstructField': {
-        const constructedField = (step.field as FieldFn<FieldInput, unknown>)(
-          input,
-        );
-        cleanups.push(
-          pushSelectionSetResults(values, constructedField, step, variables),
-        );
-        break;
-      }
-      case 'ConstructDisposableField': {
-        const [constructedField, cleanup] = (
-          step.field as DisposableFieldFn<FieldInput, unknown>
-        )(input);
-        cleanups.push(cleanup);
-        cleanups.push(
-          pushSelectionSetResults(values, constructedField, step, variables),
-        );
-        break;
-      }
-      case 'ConstructOpaqueField': {
-        values.push((step.field as OpaqueFieldFn<FieldInput>)(input));
-        break;
-      }
-      case 'ConstructDisposableOpaqueField': {
-        const [value, cleanup] = (
-          step.field as DisposableOpaqueFieldFn<FieldInput>
-        )(input);
-        cleanups.push(cleanup);
-        values.push(value);
-        break;
-      }
+    });
+    const { steps, selectionSets } = step.nested();
+    const [constructed, dispose] = constructedField.mergedSelectionSet(
+      (nestedRecord) => runPlan(steps, variables, nestedRecord),
+    );
+    cleanups.push(dispose);
+    for (const read of selectionSets) {
+      values.push(constructedField.readerSelectionSet(constructed, read));
     }
   }
   return [
@@ -322,27 +296,6 @@ function runPlan(
       disposeInReverse(cleanups);
     },
   ];
-}
-
-/**
- * Appends the value of each distinct reader of the field to `mutableValues`.
- * `mergedSelectionSet` constructs the selected fields on each record that the
- * field points to. Returns the cleanup of what it constructed.
- */
-function pushSelectionSetResults(
-  mutableValues: Array<unknown>,
-  constructedField: ConstructedField<unknown, unknown>,
-  step: ConstructFieldStep | ConstructDisposableFieldStep,
-  variables: Variables,
-): CleanupFn {
-  const { steps, selectionSets } = step.nested();
-  const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(steps, variables, record),
-  );
-  for (const read of selectionSets) {
-    mutableValues.push(constructedField.readerSelectionSet(constructed, read));
-  }
-  return dispose;
 }
 
 /** The reader of a selection without a selection set. */

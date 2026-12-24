@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
+import { opaque, readFields, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../../application/components/Card';
 import {
   number as Term__number__resolver,
@@ -12,29 +12,25 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: Term__number__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: Term__president__resolver,
       args: [],
       data: null,
       nested: President__record_plan__7f4b94d3fa18626e,
     },
     {
-      kind: 'ConstructField',
       field: Term__yearsInOffice__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: opaque(Term__Card__resolver),
       args: [],
       data: [
         {
@@ -50,6 +46,7 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 2,
         },
       ],
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

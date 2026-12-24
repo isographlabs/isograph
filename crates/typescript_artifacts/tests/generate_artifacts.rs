@@ -332,17 +332,17 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
 }
 
 #[test]
-fn target_and_disposability_decide_the_step_kind() {
+fn target_and_disposability_decide_the_function_of_a_step() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = without_whitespace(text_at(
         artifacts.as_slice(),
         in_loadable("fn() => Page", "execution_plan.ts").as_str(),
     ));
     for step in [
-        "kind:'ConstructOpaqueField',field:Root__a__resolver,",
-        "kind:'ConstructDisposableOpaqueField',field:Root__b__resolver,",
-        "kind:'ConstructField',field:Root__c__resolver,",
-        "kind:'ConstructDisposableField',field:Root__d__resolver,",
+        "{field:opaque(Root__a__resolver),",
+        "{field:disposableOpaque(Root__b__resolver),",
+        "{field:Root__c__resolver,",
+        "{field:disposable(Root__d__resolver),",
     ] {
         assert!(plan.contains(step), "{step}\n{plan}");
     }
@@ -511,7 +511,7 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
         in_loadable(literal, "execution_plan.ts").as_str(),
     ));
     let step = format!(
-        "{{kind:'ConstructOpaqueField',field:loadable(Root__record_plan__{hash}),args:[{{kind:'Variable',index:0,}},],data:null,}}"
+        "{{field:loadable(Root__record_plan__{hash}),args:[{{kind:'Variable',index:0,}},],data:null,nested:wholeRecord,}}"
     );
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(text_at(artifacts.as_slice(), record_plan));
@@ -722,7 +722,7 @@ fn a_named_import_whose_imported_name_is_its_local_name_has_no_as() {
 }
 
 #[test]
-fn kind_is_the_first_property_of_a_step() {
+fn the_step_of_a_field_without_a_target_wraps_its_function() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -735,7 +735,8 @@ fn kind_is_the_first_property_of_a_step() {
         in_loadable("fn() => a", "execution_plan.ts").as_str(),
     );
     assert!(
-        without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
+        without_whitespace(plan)
+            .contains("[{field:opaque(Root__a__resolver),args:[],data:null,nested:wholeRecord,},]"),
         "{plan}"
     );
 }
@@ -1398,7 +1399,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     ));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0,},],}"
+            "{field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0,},],nested:wholeRecord,}"
         ),
         "{text}"
     );

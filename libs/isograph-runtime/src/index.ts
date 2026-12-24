@@ -1,10 +1,13 @@
 export {
   applyDirectly,
   type ConstructedField,
+  disposable,
+  disposableOpaque,
   executeLoadable,
   type ExecutionPlan,
   loadable,
   type NestedPlan,
+  opaque,
   readFields,
   readMatch,
   readRecord,

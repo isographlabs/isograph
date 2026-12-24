@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
+import { disposable, opaque, readFields, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../../application/components/Card';
 import { Lineage as Term__Lineage__resolver } from '../../../application/components/Lineage';
 import {
@@ -15,29 +15,25 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: Term__number__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: Term__president__resolver,
       args: [],
       data: null,
       nested: President__record_plan__7f4b94d3fa18626e,
     },
     {
-      kind: 'ConstructField',
       field: Term__yearsInOffice__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: opaque(Term__Card__resolver),
       args: [],
       data: [
         {
@@ -53,10 +49,10 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 2,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructDisposableField',
-      field: Term__predecessor__resolver,
+      field: disposable(Term__predecessor__resolver),
       args: [],
       data: [
         {
@@ -67,8 +63,7 @@ export default (): NestedPlan => (recordPlan ??= {
       nested: Option__record_plan__5b2eea2784709d22,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: Term__Lineage__resolver,
+      field: opaque(Term__Lineage__resolver),
       args: [],
       data: [
         {
@@ -80,6 +75,7 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 4,
         },
       ],
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

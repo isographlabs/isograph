@@ -9,14 +9,12 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: PageInfo__endCursor__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: PageInfo__hasNextPage__resolver,
       args: [],
       data: null,

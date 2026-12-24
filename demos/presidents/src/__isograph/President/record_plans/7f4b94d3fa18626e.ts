@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, returnData, wholeRecord } from '@isograph/runtime';
+import { opaque, readFields, returnData, wholeRecord } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import {
   isFavorite as President__isFavorite__resolver,
@@ -12,34 +12,30 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
-      field: President__isFavorite__resolver,
+      field: opaque(President__isFavorite__resolver),
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: President__name__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: President__portraitCredit__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: President__portraitUrl__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
       field: returnData,
       args: [],
       data: [
@@ -52,10 +48,10 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 3,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__Portrait__resolver,
+      field: opaque(President__Portrait__resolver),
       args: [],
       data: [
         {
@@ -71,6 +67,7 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 4,
         },
       ],
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

@@ -1,6 +1,8 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import {
+  disposableOpaque,
   loadable,
+  opaque,
   readFields,
   returnData,
   wholeRecord,
@@ -27,14 +29,13 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
-      field: President__isFavorite__resolver,
+      field: opaque(President__isFavorite__resolver),
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__NameplateControls__resolver,
+      field: opaque(President__NameplateControls__resolver),
       args: [],
       data: [
         {
@@ -42,30 +43,28 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 0,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: President__name__resolver,
       args: [],
       data: null,
       nested: Name__record_plan__78c500c0227a6713,
     },
     {
-      kind: 'ConstructField',
       field: President__portraitCredit__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
       field: loadable(President__record_plan__ea0584c2dd65aed3),
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__RevealFunFact__resolver,
+      field: opaque(President__RevealFunFact__resolver),
       args: [],
       data: [
         {
@@ -73,10 +72,10 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 5,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__TabTitle__resolver,
+      field: disposableOpaque(President__TabTitle__resolver),
       args: [],
       data: [
         {
@@ -84,16 +83,15 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 2,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
       field: President__portraitUrl__resolver,
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
       field: returnData,
       args: [],
       data: [
@@ -106,10 +104,10 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 8,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__Portrait__resolver,
+      field: opaque(President__Portrait__resolver),
       args: [],
       data: [
         {
@@ -125,16 +123,16 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 9,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__zoom__resolver,
+      field: opaque(President__zoom__resolver),
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__ZoomControls__resolver,
+      field: opaque(President__ZoomControls__resolver),
       args: [],
       data: [
         {
@@ -142,10 +140,10 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 11,
         },
       ],
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__ZoomablePortrait__resolver,
+      field: opaque(President__ZoomablePortrait__resolver),
       args: [],
       data: [
         {
@@ -161,6 +159,7 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 11,
         },
       ],
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

@@ -7,14 +7,12 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: selectVariant('DeathReason.Assassination'),
       args: [],
       data: null,
       nested: Assassination__record_plan__8a20ecf688a5da68,
     },
     {
-      kind: 'ConstructField',
       field: selectVariant('DeathReason.Medical'),
       args: [],
       data: null,

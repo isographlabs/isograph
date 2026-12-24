@@ -1,5 +1,10 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, returnData } from '@isograph/runtime';
+import {
+  disposableOpaque,
+  readFields,
+  returnData,
+  wholeRecord,
+} from '@isograph/runtime';
 import {
   birthplace as President__birthplace__resolver,
   funFact as President__funFact__resolver,
@@ -9,19 +14,18 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__birthplace__resolver,
+      field: disposableOpaque(President__birthplace__resolver),
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__funFact__resolver,
+      field: disposableOpaque(President__funFact__resolver),
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
       field: returnData,
       args: [],
       data: [
@@ -34,6 +38,7 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 1,
         },
       ],
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

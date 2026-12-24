@@ -6,7 +6,6 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
       field: Medical__reason__resolver,
       args: [],
       data: null,

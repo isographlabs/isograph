@@ -1,4 +1,5 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
+import { disposable, opaque, wholeRecord } from '@isograph/runtime';
 import { LineagePage as Root__LineagePage__resolver } from '../../../application/pages/LineagePage';
 import { term as Root__term__resolver } from '../../../data-layer/fields';
 import Option__record_plan__c2c652a2770b4f71 from '../../Option/record_plans/c2c652a2770b4f71';
@@ -6,8 +7,7 @@ import Option__record_plan__c2c652a2770b4f71 from '../../Option/record_plans/c2c
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
-    kind: 'ConstructDisposableField',
-    field: Root__term__resolver,
+    field: disposable(Root__term__resolver),
     args: [
       {
         kind: 'Variable',
@@ -18,8 +18,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__c2c652a2770b4f71,
   },
   {
-    kind: 'ConstructOpaqueField',
-    field: Root__LineagePage__resolver,
+    field: opaque(Root__LineagePage__resolver),
     args: [
       {
         kind: 'Variable',
@@ -32,5 +31,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 0,
       },
     ],
+    nested: wholeRecord,
   },
 ]);

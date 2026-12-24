@@ -1,4 +1,5 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
+import { disposable, opaque, wholeRecord } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../../application/pages/MountRushmorePage';
 import { term as Root__term__resolver } from '../../../data-layer/fields';
 import Option__record_plan__b5215b85a494aa70 from '../../Option/record_plans/b5215b85a494aa70';
@@ -6,8 +7,7 @@ import Option__record_plan__b5215b85a494aa70 from '../../Option/record_plans/b52
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
-    kind: 'ConstructDisposableField',
-    field: Root__term__resolver,
+    field: disposable(Root__term__resolver),
     args: [
       {
         kind: 'Literal',
@@ -18,8 +18,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {
-    kind: 'ConstructDisposableField',
-    field: Root__term__resolver,
+    field: disposable(Root__term__resolver),
     args: [
       {
         kind: 'Literal',
@@ -30,8 +29,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {
-    kind: 'ConstructDisposableField',
-    field: Root__term__resolver,
+    field: disposable(Root__term__resolver),
     args: [
       {
         kind: 'Literal',
@@ -42,8 +40,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {
-    kind: 'ConstructDisposableField',
-    field: Root__term__resolver,
+    field: disposable(Root__term__resolver),
     args: [
       {
         kind: 'Literal',
@@ -54,8 +51,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     nested: Option__record_plan__b5215b85a494aa70,
   },
   {
-    kind: 'ConstructOpaqueField',
-    field: Root__MountRushmorePage__resolver,
+    field: opaque(Root__MountRushmorePage__resolver),
     args: [],
     data: [
       {
@@ -75,5 +71,6 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 3,
       },
     ],
+    nested: wholeRecord,
   },
 ]);

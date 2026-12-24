@@ -2,9 +2,13 @@ import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
   applyDirectly,
+  type ConstructedField,
+  disposable as disposableField,
+  disposableOpaque as disposableOpaqueField,
   executeLoadable,
   getPromiseState,
   loadable,
+  opaque as opaqueField,
   readFields,
   readMatch,
   readRecord,
@@ -51,11 +55,11 @@ function deferred<T>(): {
 }
 
 /** A field declared without `to`. */
-const opaque =
-  (name: string, value: (input: Input) => unknown) => (input: Input) => {
+const opaque = (name: string, value: (input: Input) => unknown) =>
+  opaqueField((input: Input) => {
     log.push(`construct ${name}`);
     return value(input);
-  };
+  });
 
 /** A record whose name the log can show. */
 type Named = { readonly name: string };
@@ -64,19 +68,18 @@ type Named = { readonly name: string };
  * A field declared without `to`. Its line in the log names the record that it
  * is constructed on.
  */
-const opaqueOn =
-  (name: string, value: (input: Input) => unknown) => (input: Input) => {
+const opaqueOn = (name: string, value: (input: Input) => unknown) =>
+  opaqueField((input: Input) => {
     log.push(`construct ${name} on ${(input.self as Named).name}`);
     return value(input);
-  };
+  });
 
 /** A field declared without `to` and with `@disposable`. */
-const disposableOpaque =
-  (name: string, value: (input: Input) => unknown) =>
-  (input: Input): ItemCleanupPair<unknown> => {
+const disposableOpaque = (name: string, value: (input: Input) => unknown) =>
+  disposableOpaqueField((input: Input) => {
     log.push(`construct ${name}`);
     return [value(input), () => log.push(`dispose ${name}`)];
-  };
+  });
 
 /** A field declared with `to` that points to `record(input)`. */
 const direct =
@@ -197,16 +200,15 @@ const listOfPromised =
     };
   };
 
-/**
- * `field` with `@disposable`: the pair of what `field` returns and a cleanup
- * that writes to the log.
- */
-const disposable =
-  <TInput, TField>(name: string, field: (input: TInput) => TField) =>
-  (input: TInput): ItemCleanupPair<TField> => [
+/** `field` with `@disposable`. Its cleanup writes to the log. */
+const disposable = <TInput>(
+  name: string,
+  field: (input: TInput) => ConstructedField<unknown>,
+) =>
+  disposableField((input: TInput) => [
     field(input),
     () => log.push(`dispose ${name}`),
-  ];
+  ]);
 
 const count = (line: string): number =>
   log.filter((entry) => entry === line).length;
@@ -219,22 +221,22 @@ describe('executeLoadable', () => {
   describe('one record', () => {
     const threeSteps = (): ExecutionPlan => [
       {
-        kind: 'ConstructOpaqueField',
         field: opaque('a', () => 'a'),
         args: [],
         data: null,
+        nested: wholeRecord,
       },
       {
-        kind: 'ConstructOpaqueField',
         field: opaque('b', () => 'b'),
         args: [],
         data: null,
+        nested: wholeRecord,
       },
       {
-        kind: 'ConstructOpaqueField',
         field: opaque('c', () => 'c'),
         args: [],
         data: null,
+        nested: wholeRecord,
       },
     ];
 
@@ -251,22 +253,22 @@ describe('executeLoadable', () => {
     test('a field receives the object built from its braces', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('a', () => 1),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('b', () => 2),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('c', ({ data }) => data),
           args: [],
           data: [select('first', 0), select('second', 1)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -276,28 +278,28 @@ describe('executeLoadable', () => {
     test('the step of a selection set returns an object of earlier values', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('name', () => 'Grace'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: returnData,
           args: [],
           data: [select('fullName', 0)],
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: returnData,
           args: [],
           data: [],
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('details', 1), select('empty', 2)],
+          nested: wholeRecord,
         },
       ];
       expect(executeLoadable(plan, [], null)[0]).toStrictEqual({
@@ -310,10 +312,10 @@ describe('executeLoadable', () => {
     test('a field without braces receives null as data', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('a', ({ data }) => data),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -324,10 +326,10 @@ describe('executeLoadable', () => {
       const record = { id: 'record' };
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('a', ({ self }) => self),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], record);
@@ -337,7 +339,6 @@ describe('executeLoadable', () => {
     test('a field receives variables in argument order', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('a', ({ parameters }) => parameters),
           args: [
             { kind: 'Variable', index: 1 },
@@ -351,6 +352,7 @@ describe('executeLoadable', () => {
             { kind: 'List', value: [{ kind: 'Variable', index: 1 }] },
           ],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, ['a', 'b'], null);
@@ -360,10 +362,10 @@ describe('executeLoadable', () => {
     test('a field of a step without arguments receives empty parameters', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('a', ({ parameters }) => parameters),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -391,7 +393,6 @@ describe('executeLoadable', () => {
     test('an active unit variant returns an empty object for its null payload', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: selectVariant('Option.None'),
           args: [],
           data: null,
@@ -407,17 +408,16 @@ describe('executeLoadable', () => {
 
     const some: ExecutionPlan = [
       {
-        kind: 'ConstructField',
         field: selectVariant('Option.Some'),
         args: [],
         data: null,
         nested: () => ({
           steps: [
             {
-              kind: 'ConstructDisposableOpaqueField',
               field: disposableOpaque('child', ({ self }) => self),
               args: [],
               data: null,
+              nested: wholeRecord,
             },
           ],
           selectionSets: [
@@ -427,10 +427,10 @@ describe('executeLoadable', () => {
         }),
       },
       {
-        kind: 'ConstructOpaqueField',
-        field: ({ data }: Input) => data,
+        field: opaqueField(({ data }: Input) => data),
         args: [],
         data: [select('first', 0), select('second', 1)],
+        nested: wholeRecord,
       },
     ];
 
@@ -468,14 +468,12 @@ describe('executeLoadable', () => {
     });
     const optionSteps = (some: () => NestedPlan): ExecutionPlan => [
       {
-        kind: 'ConstructField',
         field: selectVariant('Option.None'),
         args: [],
         data: null,
         nested: empty,
       },
       {
-        kind: 'ConstructField',
         field: selectVariant('Option.Some'),
         args: [],
         data: null,
@@ -486,7 +484,6 @@ describe('executeLoadable', () => {
     test('match and when Some share one child for each active record', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: list('options', [
             { kind: 'Option.Some', value: 0 },
             { kind: 'Option.None', value: null },
@@ -497,10 +494,10 @@ describe('executeLoadable', () => {
             steps: optionSteps(() => ({
               steps: [
                 {
-                  kind: 'ConstructDisposableOpaqueField',
                   field: disposableOpaque('child', ({ self }) => self),
                   args: [],
                   data: null,
+                  nested: wholeRecord,
                 },
               ],
               selectionSets: [readFields([select('child', 0)])],
@@ -509,10 +506,10 @@ describe('executeLoadable', () => {
           }),
         },
         {
-          kind: 'ConstructOpaqueField',
-          field: ({ data }: Input) => data,
+          field: opaqueField(({ data }: Input) => data),
           args: [],
           data: [select('matched', 0), select('optional', 1)],
+          nested: wholeRecord,
         },
       ];
       const [value, dispose] = executeLoadable(plan, [], null);
@@ -534,7 +531,6 @@ describe('executeLoadable', () => {
     test('a nested match preserves an empty selection on a payload', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: ({ self }: Input) => applyDirectly(self),
           args: [],
           data: null,
@@ -572,20 +568,19 @@ describe('executeLoadable', () => {
     let nameSelf: unknown = null;
     const userWithName = (): ExecutionPlan => [
       {
-        kind: 'ConstructField',
         field: direct('user', () => userRecord),
         args: [],
         data: null,
         nested: () => ({
           steps: [
             {
-              kind: 'ConstructOpaqueField',
               field: opaque('name', ({ self }) => {
                 nameSelf = self;
                 return self;
               }),
               args: [],
               data: null,
+              nested: wholeRecord,
             },
           ],
           selectionSets: [readFields([select('name', 0)])],
@@ -597,10 +592,10 @@ describe('executeLoadable', () => {
       const plan: ExecutionPlan = [
         ...userWithName(),
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('reader', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -612,10 +607,10 @@ describe('executeLoadable', () => {
       const plan: ExecutionPlan = [
         ...userWithName(),
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('after', () => 'after'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
       ];
       executeLoadable(plan, [], null);
@@ -629,23 +624,22 @@ describe('executeLoadable', () => {
     const record = { id: 'record' };
     const twoSelectionSets = (): ExecutionPlan => [
       {
-        kind: 'ConstructField',
         field: direct('user', () => record),
         args: [],
         data: null,
         nested: () => ({
           steps: [
             {
-              kind: 'ConstructOpaqueField',
               field: opaque('a', () => 'a'),
               args: [],
               data: null,
+              nested: wholeRecord,
             },
             {
-              kind: 'ConstructOpaqueField',
               field: opaque('b', () => 'b'),
               args: [],
               data: null,
+              nested: wholeRecord,
             },
           ],
           selectionSets: [
@@ -656,10 +650,10 @@ describe('executeLoadable', () => {
         }),
       },
       {
-        kind: 'ConstructOpaqueField',
         field: opaque('reader', ({ data }) => data),
         args: [],
         data: [select('bare', 0), select('first', 1), select('second', 2)],
+        nested: wholeRecord,
       },
     ];
 
@@ -682,26 +676,24 @@ describe('executeLoadable', () => {
     test('a field under a field', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructField',
                 field: direct('name', () => 'name record'),
                 args: [],
                 data: null,
                 nested: () => ({
                   steps: [
                     {
-                      kind: 'ConstructOpaqueField',
                       field: opaque('upper', ({ self }) =>
                         (self as string).toUpperCase(),
                       ),
                       args: [],
                       data: null,
+                      nested: wholeRecord,
                     },
                   ],
                   selectionSets: [readFields([select('upper', 0)])],
@@ -712,10 +704,10 @@ describe('executeLoadable', () => {
           }),
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('reader', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -731,17 +723,16 @@ describe('executeLoadable', () => {
     test('a nested field receives a loadable variable its parent does not use', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: () => applyDirectly('user'),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
-                field: ({ parameters }: Input) => parameters[0],
+                field: opaqueField(({ parameters }: Input) => parameters[0]),
                 args: [{ kind: 'Variable', index: 0 }],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('language', 0)])],
@@ -756,32 +747,31 @@ describe('executeLoadable', () => {
       let friendData: unknown = null;
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('outer', () => 'outer value'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructField',
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('id', () => 'inner id'),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('friend', ({ data }) => {
                   friendData = data;
                   return data;
                 }),
                 args: [],
                 data: [select('id', 0)],
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('friend', 1)])],
@@ -798,34 +788,32 @@ describe('executeLoadable', () => {
       const recordWithName = (): NestedPlan => ({
         steps: [
           {
-            kind: 'ConstructOpaqueField',
             field: opaque('name', ({ self }) => self),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('name', 0)])],
       });
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: direct('first', () => first),
           args: [],
           data: null,
           nested: recordWithName,
         },
         {
-          kind: 'ConstructField',
           field: direct('second', () => second),
           args: [],
           data: null,
           nested: recordWithName,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('reader', ({ data }) => data),
           args: [],
           data: [select('first', 0), select('second', 1)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -850,17 +838,17 @@ describe('executeLoadable', () => {
         steps: [
           // value 0: `foo` under `bestFriend` and `foo` in the braces of `Card`
           {
-            kind: 'ConstructOpaqueField',
             field: foo,
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           // value 1
           {
-            kind: 'ConstructOpaqueField',
             field: opaque('Card', ({ data }) => data),
             args: [],
             data: [select('foo', 0)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('Card', 1), select('foo', 0)])],
@@ -870,14 +858,13 @@ describe('executeLoadable', () => {
         steps: [
           // value 0
           {
-            kind: 'ConstructOpaqueField',
             field: foo,
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           // value 1: the braces { Card foo } under `bestFriend`
           {
-            kind: 'ConstructField',
             field: direct('bestFriend', () => mia),
             args: [],
             data: null,
@@ -891,7 +878,6 @@ describe('executeLoadable', () => {
       const plan: ExecutionPlan = [
         // value 0: the braces { foo bestFriend { Card foo } } under `user`
         {
-          kind: 'ConstructField',
           field: direct('user', () => sam),
           args: [],
           data: null,
@@ -899,10 +885,10 @@ describe('executeLoadable', () => {
         },
         // value 1
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -919,17 +905,16 @@ describe('executeLoadable', () => {
     test('a record plan with no steps and one empty selection set gives the reader an empty object', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
           nested: () => ({ steps: [], selectionSets: [readFields([])] }),
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('reader', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -944,7 +929,6 @@ describe('executeLoadable', () => {
       const user = deferred<typeof record>();
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: promised('user', user.promise),
           args: [],
           data: null,
@@ -961,7 +945,6 @@ describe('executeLoadable', () => {
       const plan: ExecutionPlan = [
         // value 0: the braces { name } under `user`
         {
-          kind: 'ConstructField',
           field: promised('user', user.promise),
           args: [],
           data: null,
@@ -969,13 +952,13 @@ describe('executeLoadable', () => {
             steps: [
               // value 0
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque(
                   'name',
                   ({ self }) => (self as { name: string }).name,
                 ),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('name', 0)])],
@@ -983,10 +966,10 @@ describe('executeLoadable', () => {
         },
         // value 1
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
       ];
 
@@ -1010,23 +993,22 @@ describe('executeLoadable', () => {
       const user = deferred<string>();
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: promised('user', user.promise),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('a', ({ self }) => `a of ${String(self)}`),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('b', ({ self }) => `b of ${String(self)}`),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [
@@ -1036,16 +1018,16 @@ describe('executeLoadable', () => {
           }),
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('first', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('second', ({ data }) => data),
           args: [],
           data: [select('user', 1), select('first', 2)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -1070,24 +1052,22 @@ describe('executeLoadable', () => {
       const bestFriend = deferred<string>();
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: promised('user', user.promise),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructField',
                 field: promised('bestFriend', bestFriend.promise),
                 args: [],
                 data: null,
                 nested: () => ({
                   steps: [
                     {
-                      kind: 'ConstructOpaqueField',
                       field: opaque('name', ({ self }) => self),
                       args: [],
                       data: null,
+                      nested: wholeRecord,
                     },
                   ],
                   selectionSets: [readFields([select('name', 0)])],
@@ -1098,10 +1078,10 @@ describe('executeLoadable', () => {
           }),
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('reader', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -1136,44 +1116,42 @@ describe('executeLoadable', () => {
       const second = deferred<string>();
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: promised('first', first.promise),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('under first', ({ self }) => self),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('value', 0)])],
           }),
         },
         {
-          kind: 'ConstructField',
           field: promised('second', second.promise),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('under second', ({ self }) => self),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('value', 0)])],
           }),
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('reader', ({ data }) => data),
           args: [],
           data: [select('first', 0), select('second', 1)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -1200,27 +1178,26 @@ describe('executeLoadable', () => {
       const user = deferred<string | null>();
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: nullable('user', user.promise),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('name', ({ self }) => self),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('reader', ({ data }) => data),
           args: [],
           data: [select('user', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -1238,17 +1215,16 @@ describe('executeLoadable', () => {
       name: (input: Input) => unknown,
     ): ExecutionPlan => [
       {
-        kind: 'ConstructField',
         field: list('friends', records),
         args: [],
         data: null,
         nested: () => ({
           steps: [
             {
-              kind: 'ConstructOpaqueField',
               field: opaque('name', name),
               args: [],
               data: null,
+              nested: wholeRecord,
             },
           ],
           selectionSets: [readFields([select('name', 0)])],
@@ -1263,7 +1239,6 @@ describe('executeLoadable', () => {
     test('a reader without braces gets a list of the records themselves', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: list('friends', [r1, r2]),
           args: [],
           data: null,
@@ -1326,17 +1301,16 @@ describe('executeLoadable', () => {
       const second = deferred<string>();
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: listOfPromised('friends', [first.promise, second.promise]),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
                 field: opaque('name', ({ self }) => self),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('name', 0)])],
@@ -1385,14 +1359,13 @@ describe('executeLoadable', () => {
         steps: [
           // value 0
           {
-            kind: 'ConstructOpaqueField',
             field: opaque('name', ({ self }) => (self as R).name),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           // value 1: the braces { Card } under `friend`
           {
-            kind: 'ConstructField',
             field: directOrNull('friend', ({ self }) => friend(self as R)),
             args: [],
             data: null,
@@ -1400,10 +1373,10 @@ describe('executeLoadable', () => {
           },
           // value 2
           {
-            kind: 'ConstructOpaqueField',
             field: opaqueOn('Card', ({ data }) => data),
             args: [],
             data: [select('name', 0), select('friend', 1)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('Card', 2)])],
@@ -1411,7 +1384,6 @@ describe('executeLoadable', () => {
       return [
         // value 0: the braces { Card } under `me`
         {
-          kind: 'ConstructField',
           field: direct('me', () => me),
           args: [],
           data: null,
@@ -1419,10 +1391,10 @@ describe('executeLoadable', () => {
         },
         // value 1
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('me', 0)],
+          nested: wholeRecord,
         },
       ];
     };
@@ -1470,13 +1442,12 @@ describe('executeLoadable', () => {
       const folderWithTree = (): NestedPlan => ({
         steps: [
           {
-            kind: 'ConstructOpaqueField',
             field: opaque('name', ({ self }) => (self as Folder).name),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           {
-            kind: 'ConstructField',
             field: ({ self }: Input) =>
               list('children', (self as Folder).children)(),
             args: [],
@@ -1484,27 +1455,26 @@ describe('executeLoadable', () => {
             nested: folderWithTree,
           },
           {
-            kind: 'ConstructOpaqueField',
             field: opaqueOn('Tree', ({ data }) => data),
             args: [],
             data: [select('name', 0), select('children', 1)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('Tree', 2)])],
       });
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: direct('root', () => root),
           args: [],
           data: null,
           nested: folderWithTree,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('root', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -1551,13 +1521,12 @@ describe('executeLoadable', () => {
       const recordWithCard = (): NestedPlan => ({
         steps: [
           {
-            kind: 'ConstructOpaqueField',
             field: opaque('name', ({ self }) => (self as Later).name),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           {
-            kind: 'ConstructField',
             field: ({ self }: Input) =>
               nullable('friend', (self as Later).friend)(),
             args: [],
@@ -1565,27 +1534,26 @@ describe('executeLoadable', () => {
             nested: recordWithCard,
           },
           {
-            kind: 'ConstructOpaqueField',
             field: opaqueOn('Card', ({ data }) => data),
             args: [],
             data: [select('name', 0), select('friend', 1)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('Card', 2)])],
       });
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: direct('me', () => laterAlice),
           args: [],
           data: null,
           nested: recordWithCard,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('me', 0)],
+          nested: wholeRecord,
         },
       ];
 
@@ -1629,13 +1597,12 @@ describe('executeLoadable', () => {
       const recordWithA = (): NestedPlan => ({
         steps: [
           {
-            kind: 'ConstructOpaqueField',
             field: opaque('name', ({ self }) => (self as Person).name),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           {
-            kind: 'ConstructField',
             field: directOrNull(
               'friend',
               ({ self }) => (self as Person).friend,
@@ -1645,10 +1612,10 @@ describe('executeLoadable', () => {
             nested: recordWithB,
           },
           {
-            kind: 'ConstructOpaqueField',
             field: opaqueOn('A', ({ data }) => data),
             args: [],
             data: [select('name', 0), select('friend', 1)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('A', 2)])],
@@ -1656,13 +1623,12 @@ describe('executeLoadable', () => {
       const recordWithB = (): NestedPlan => ({
         steps: [
           {
-            kind: 'ConstructOpaqueField',
             field: opaque('name', ({ self }) => (self as Person).name),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           {
-            kind: 'ConstructField',
             field: directOrNull(
               'friend',
               ({ self }) => (self as Person).friend,
@@ -1672,27 +1638,26 @@ describe('executeLoadable', () => {
             nested: recordWithA,
           },
           {
-            kind: 'ConstructOpaqueField',
             field: opaqueOn('B', ({ data }) => data),
             args: [],
             data: [select('name', 0), select('friend', 1)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('B', 2)])],
       });
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: direct('me', () => alice),
           args: [],
           data: null,
           nested: recordWithA,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('me', 0)],
+          nested: wholeRecord,
         },
       ];
       const [value] = executeLoadable(plan, [], null);
@@ -1721,18 +1686,19 @@ describe('executeLoadable', () => {
        * `field` with `@disposable`. The line that its cleanup writes to the
        * log names the record.
        */
-      const disposableOn =
-        <TField>(name: string, field: (input: Input) => TField) =>
-        (input: Input): ItemCleanupPair<TField> => [
+      const disposableOn = (
+        name: string,
+        field: (input: Input) => ConstructedField<unknown>,
+      ) =>
+        disposableField((input: Input) => [
           field(input),
           () => log.push(`dispose ${name} on ${(input.self as Named).name}`),
-        ];
+        ]);
       // `Page { me { Card } }` with `Card { friend { Card } }`, where
       // `friend` and `Card` are declared `@disposable`
       const recordWithCard = (): NestedPlan => ({
         steps: [
           {
-            kind: 'ConstructDisposableField',
             field: disposableOn(
               'friend',
               directOrNull('friend', ({ self }) => (self as Person).friend),
@@ -1742,20 +1708,19 @@ describe('executeLoadable', () => {
             nested: recordWithCard,
           },
           {
-            kind: 'ConstructDisposableOpaqueField',
             field: disposableOn(
               'Card',
               opaqueOn('Card', ({ data }) => data),
             ),
             args: [],
             data: [select('friend', 0)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('Card', 1)])],
       });
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: direct('me', () => alice),
           args: [],
           data: null,
@@ -1824,16 +1789,16 @@ describe('executeLoadable', () => {
 
     /** The plan of a `fn` in front of `field`. */
     const planOf = (
-      field: (input: Input) => ItemCleanupPair<unknown>,
+      field: (input: Input) => ConstructedField<unknown>,
       args: ReadonlyArray<number>,
     ): (() => NestedPlan) => {
       const plan: NestedPlan = {
         steps: [
           {
-            kind: 'ConstructDisposableOpaqueField',
             field,
             args: args.map((index) => ({ kind: 'Variable', index })),
             data: null,
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('value', 0)])],
@@ -1844,17 +1809,15 @@ describe('executeLoadable', () => {
     test('each call constructs the field on the record that the function was read from, and its cleanup is separate from the cleanup of the page', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructDisposableField',
-          field: () => [
+          field: disposableField(() => [
             applyDirectly('user record'),
             () => log.push('dispose user'),
-          ],
+          ]),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
                 field: loadable(
                   planOf(
                     disposableOpaque('foo', ({ self }) => ({ self })),
@@ -1863,6 +1826,7 @@ describe('executeLoadable', () => {
                 ),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [
@@ -1872,10 +1836,10 @@ describe('executeLoadable', () => {
           }),
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('Page', ({ data }) => data),
           args: [],
           data: [select('one', 0), select('two', 1)],
+          nested: wholeRecord,
         },
       ];
       const [value, disposePage] = executeLoadable(plan, [], null);
@@ -1905,7 +1869,6 @@ describe('executeLoadable', () => {
     test('the variables of the plan are the arguments of the step and then those of the call, and the field does not receive an extra argument', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: loadable(
             planOf(
               disposableOpaque('termsAfter', ({ parameters }) => parameters),
@@ -1914,6 +1877,7 @@ describe('executeLoadable', () => {
           ),
           args: [{ kind: 'Variable', index: 1 }],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [firstPage] = executeLoadable(plan, ['other', 20], null);
@@ -1928,7 +1892,6 @@ describe('executeLoadable', () => {
       const user: NestedPlan = {
         steps: [
           {
-            kind: 'ConstructDisposableField',
             field: disposable('user', () => {
               requests++;
               return promised('user', Promise.resolve(`record ${requests}`))();
@@ -1938,10 +1901,10 @@ describe('executeLoadable', () => {
             nested: () => ({
               steps: [
                 {
-                  kind: 'ConstructDisposableOpaqueField',
                   field: disposableOpaque('name', ({ self }) => self),
                   args: [],
                   data: null,
+                  nested: wholeRecord,
                 },
               ],
               selectionSets: [readFields([select('name', 0)])],
@@ -1953,10 +1916,10 @@ describe('executeLoadable', () => {
       const [later] = executeLoadable(
         [
           {
-            kind: 'ConstructOpaqueField',
             field: loadable(() => user),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
         ],
         [],
@@ -1981,19 +1944,19 @@ describe('executeLoadable', () => {
       const results: NestedPlan = {
         steps: [
           {
-            kind: 'ConstructOpaqueField',
             field: loadable(() => results),
             args: [],
             data: null,
+            nested: wholeRecord,
           },
           {
-            kind: 'ConstructOpaqueField',
-            field: ({ data, parameters }: Input) => ({
+            field: opaqueField(({ data, parameters }: Input) => ({
               page: parameters[0],
               nextPage: data!['nextPage'],
-            }),
+            })),
             args: [{ kind: 'Variable', index: 0 }],
             data: [select('nextPage', 0)],
+            nested: wholeRecord,
           },
         ],
         selectionSets: [readFields([select('value', 1)])],
@@ -2014,22 +1977,22 @@ describe('executeLoadable', () => {
     test('cleanups run in reverse order of construction', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructDisposableOpaqueField',
           field: disposableOpaque('a', () => 'a'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructDisposableOpaqueField',
           field: disposableOpaque('b', () => 'b'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructDisposableOpaqueField',
           field: disposableOpaque('c', () => 'c'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [, cleanup] = executeLoadable(plan, [], null);
@@ -2040,22 +2003,22 @@ describe('executeLoadable', () => {
     test('a plan without a disposable field has a cleanup that does nothing', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('a', () => 'a'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('b', () => 'b'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
         {
-          kind: 'ConstructOpaqueField',
           field: opaque('c', () => 'c'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [, cleanup] = executeLoadable(plan, [], null);
@@ -2067,7 +2030,6 @@ describe('executeLoadable', () => {
     test('what is constructed under a field is disposed before the field', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructDisposableField',
           field: disposable(
             'user',
             direct('user', () => 'user record'),
@@ -2077,20 +2039,20 @@ describe('executeLoadable', () => {
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructDisposableOpaqueField',
                 field: disposableOpaque('name', ({ self }) => self),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
         },
         {
-          kind: 'ConstructDisposableOpaqueField',
           field: disposableOpaque('after', () => 'after'),
           args: [],
           data: null,
+          nested: wholeRecord,
         },
       ];
       const [, cleanup] = executeLoadable(plan, [], null);
@@ -2113,7 +2075,6 @@ describe('executeLoadable', () => {
       (_, nested) => {
         const plan: ExecutionPlan = [
           {
-            kind: 'ConstructField',
             field: () => ({
               ...applyDirectly('user record'),
               mergedSelectionSet: <C>(
@@ -2139,17 +2100,16 @@ describe('executeLoadable', () => {
     test('every record of a list is disposed', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructField',
           field: list('friends', [{ id: '1' }, { id: '2' }]),
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructDisposableOpaqueField',
                 field: disposableOpaque('name', ({ self }) => self),
                 args: [],
                 data: null,
+                nested: wholeRecord,
               },
             ],
             selectionSets: [readFields([select('name', 0)])],
@@ -2163,17 +2123,16 @@ describe('executeLoadable', () => {
 
     const userWithDisposableName = (user: Promise<string>): ExecutionPlan => [
       {
-        kind: 'ConstructField',
         field: promised('user', user),
         args: [],
         data: null,
         nested: () => ({
           steps: [
             {
-              kind: 'ConstructDisposableOpaqueField',
               field: disposableOpaque('name', ({ self }) => self),
               args: [],
               data: null,
+              nested: wholeRecord,
             },
           ],
           selectionSets: [readFields([select('name', 0)])],
@@ -2249,7 +2208,6 @@ describe('executeLoadable', () => {
     const stringWithUppercase = (): NestedPlan => ({
       steps: [
         {
-          kind: 'ConstructField',
           field: direct('uppercase', ({ self }) =>
             (self as string).toUpperCase(),
           ),
@@ -2263,7 +2221,6 @@ describe('executeLoadable', () => {
     const nameWithAsString = (): NestedPlan => ({
       steps: [
         {
-          kind: 'ConstructField',
           field: direct('asString', ({ self }) => self),
           args: [],
           data: null,
@@ -2275,7 +2232,6 @@ describe('executeLoadable', () => {
     const presidentWithName = (): NestedPlan => ({
       steps: [
         {
-          kind: 'ConstructField',
           field: nameField,
           args: [],
           data: null,
@@ -2287,7 +2243,6 @@ describe('executeLoadable', () => {
     const presidentOfHeaderAndHomePage = (): NestedPlan => ({
       steps: [
         {
-          kind: 'ConstructField',
           field: direct(
             'yearsInOffice',
             ({ self }) => (self as PresidentRecord).yearsInOffice,
@@ -2297,14 +2252,12 @@ describe('executeLoadable', () => {
           nested: wholeRecord,
         },
         {
-          kind: 'ConstructField',
           field: nameField,
           args: [],
           data: null,
           nested: nameWithAsString,
         },
         {
-          kind: 'ConstructField',
           field: direct(
             'number',
             ({ self }) => (self as PresidentRecord).number,
@@ -2314,7 +2267,6 @@ describe('executeLoadable', () => {
           nested: wholeRecord,
         },
         {
-          kind: 'ConstructDisposableField',
           field: disposable(
             'predecessor',
             promised('predecessor', predecessor.promise),
@@ -2324,7 +2276,6 @@ describe('executeLoadable', () => {
           nested: presidentWithName,
         },
         {
-          kind: 'ConstructDisposableField',
           field: disposable(
             'othersOnMountRushmore',
             listOfPromised('othersOnMountRushmore', [
@@ -2348,7 +2299,6 @@ describe('executeLoadable', () => {
     });
     const plan: ExecutionPlan = [
       {
-        kind: 'ConstructDisposableField',
         field: disposable(
           'featuredPresident',
           promised('featuredPresident', featuredPresident.promise),
@@ -2358,16 +2308,16 @@ describe('executeLoadable', () => {
         nested: presidentOfHeaderAndHomePage,
       },
       {
-        kind: 'ConstructDisposableOpaqueField',
         field: disposableOpaque('Header', ({ data }) => data),
         args: [],
         data: [select('featuredPresident', 0)],
+        nested: wholeRecord,
       },
       {
-        kind: 'ConstructOpaqueField',
         field: opaque('HomePage', ({ data }) => data),
         args: [],
         data: [select('Header', 2), select('featuredPresident', 1)],
+        nested: wholeRecord,
       },
     ];
 
