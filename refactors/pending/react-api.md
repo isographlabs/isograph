@@ -159,7 +159,7 @@ TypeScript rejects a missing argument, an extra argument, an argument of the wro
   });
 ```
 
-`useImperativeReference` executes the entrypoint when the application calls `load`. `load` takes the parameters of the entrypoint. The hook takes every function that returns an `ItemCleanupPair`, so it also takes the function that a `loadable` in a selection gives ([loadable.md](language/loadable.md)). The demo's new field `President.LineageButton` is the example (section "The demo" has the file). It selects `lineage: loadable Lineage`, whose function already holds the president's record.
+`useImperativeReference` executes the entrypoint when the application calls `load`. `load` takes the parameters of the entrypoint. The hook takes every function that returns an `ItemCleanupPair`, so it also takes the function that a `loadable` in a selection gives ([loadable.md](../past/language/loadable.md)). The demo's new field `President.LineageButton` is the example (section "The demo" has the file). It selects `lineage: loadable Lineage`, whose function already holds the president's record.
 
 ```tsx
 // from demos/presidents/src/application/components/LineageButton.tsx
@@ -1005,7 +1005,7 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 - `useResult` (`:151`): (c). It reads a fragment from the store and subscribes. The concepts are fragment and store.
 - `FragmentReader` (`:148`), `FragmentRenderer`, `IsExactlyIntrinsicAttributes` (`:144-147`): (c). They take a fragment reference. The application renders the value itself.
 - `useReadAndSubscribe`, `useSubscribeToMultiple` (`:152-155`), `useRerenderOnChange` (`:157`): (c). They subscribe to records of the store.
-- `LoadableFieldReader`, `LoadableFieldRenderer` (`:149-150`), `useClientSideDefer` (`:161`), `useImperativeLoadableField`, `UseImperativeLoadableFieldReturn` (`:178-181`): (c). The concept is the [`loadable` keyword](language/loadable.md).
+- `LoadableFieldReader`, `LoadableFieldRenderer` (`:149-150`), `useClientSideDefer` (`:161`), `useImperativeLoadableField`, `UseImperativeLoadableFieldReturn` (`:178-181`): (c). The concept is the [`loadable` keyword](../past/language/loadable.md).
 - `useImperativeExposedMutationField`, `UseImperativeExposedMutationFieldReturn` (`:162-165`): (c). The concepts are the `loadable` keyword and the refetch query.
 - `useSkipLimitPagination`, `UseSkipLimitPaginationArgs`, `UseSkipLimitReturnValue` (`:166-170`), `useConnectionSpecPagination`, `Connection`, `PageInfo`, `UseConnectionSpecPaginationArgs`, `UsePaginationReturnValue` (`:171-177`): (c). The concept is pagination over a connection, built on the `loadable` keyword.
 - `RenderAfterCommit__DO_NOT_USE` (`:158`): (c). It is a debugging aid for a Next.js server that hangs on an indefinite suspense. It involves no i2 concept, and nothing in i2 reads it.
@@ -1032,7 +1032,7 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 - `Subscriptions`, `Subscription`, `FragmentSubscription`, `AnyChangesToRecordSubscription`, `AnyRecordSubscription` (`:43-48`): (c). The concept is the store.
 - `EagerReaderArtifact`, `ComponentReaderArtifact`, `ReaderAst`, `ReaderAstNode`, `ReaderLinkedField`, `ReaderNonLoadableResolverField`, `ReaderScalarField`, `TopLevelReaderArtifact`, `ResolverFirstParameter`, `ReaderLinkField` (`:53-67`): (c). They describe how a fragment is read from the store. i2's counterpart of a reader is the execution plan, which `@isograph/runtime` owns.
 - `RefetchReaderArtifact` (`:55`), `RefetchQueryNormalizationArtifact`, `RefetchQueryNormalizationArtifactWrapper` (`:82-83`), `ReaderWithRefetchQueries` (`:91`): (c). The concept is the refetch query.
-- `LoadableField`, `ReaderImperativelyLoadedField`, `ReaderLoadableField` (`:62`, `:65-66`), `IsographEntrypointLoader` (`:92`), `NormalizationAstLoader` (`:74`): (c). The concept is the [`loadable` keyword](language/loadable.md).
+- `LoadableField`, `ReaderImperativelyLoadedField`, `ReaderLoadableField` (`:62`, `:65-66`), `IsographEntrypointLoader` (`:92`), `NormalizationAstLoader` (`:74`): (c). The concept is the [`loadable` keyword](../past/language/loadable.md).
 - `StartUpdate` (`:68`): (c). The concept is an update of the store, which includes the optimistic update.
 - `NormalizationAst`, `NormalizationAstNode`, `NormalizationAstNodes`, `NormalizationLinkedField`, `NormalizationScalarField`, `NormalizationInlineFragment` (`:71-76`, `:90`): (c). The concept is the normalized record.
 - `readButDoNotEvaluate`, `WithEncounteredRecords`, `ReadDataResult` (`:95-98`): (c). The concept is the store.
@@ -1392,7 +1392,7 @@ This is it after the change.
       </main>
 ```
 
-This part depends on step 3 of [loadable.md](language/loadable.md). Whether the demo gets this field is open question 16.
+This part depends on step 3 of [loadable.md](../past/language/loadable.md). Whether the demo gets this field is open question 16.
 
 The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler and asserts that it writes some of the generated files (`crates/isograph_cli/src/compile.rs:784-861`). Its list of source files gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it. Its list of written files does not change (question 6 for the owner).
 

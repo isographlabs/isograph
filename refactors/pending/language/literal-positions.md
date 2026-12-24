@@ -1625,7 +1625,7 @@ Step 3 of [config-source.md](../config-source.md), which is being built, changes
 Whichever of these lands second makes the change:
 
 - [anonymous-fields.md](anonymous-fields.md): after step 2, `loadable_sites` reads `literals_declaring(db, client, DeclaredName::Loadable)`, because `source_iso_literal_items` is deleted. After step 4, `loadable_sites`, `loadable_site` and `loadable_errors` have a `LiteralId` where they have a `LiteralSite`.
-- [loadable.md](loadable.md): the "before" of `loadable_errors` has the parameter `site: LiteralSite`, which step 4 removes.
+- [loadable.md](../../past/language/loadable.md): the "before" of `loadable_errors` has the parameter `site: LiteralSite`, which step 4 removes.
 
 ## Properties that change
 

@@ -1,6 +1,6 @@
 # Any selection in every position
 
-This doc is for later. After [loadable.md](loadable.md), `loadable` is an item of a selection set. Three other places hold a selection and accept only one kind of it: the arm of a `match`, the payload after `as V` and the operand of `match`. This doc lets every selection stand in all of them, and it lets a `loadable` in a field declare type parameters.
+This doc is for later. After [loadable.md](../../past/language/loadable.md), `loadable` is an item of a selection set. Three other places hold a selection and accept only one kind of it: the arm of a `match`, the payload after `as V` and the operand of `match`. This doc lets every selection stand in all of them, and it lets a `loadable` in a field declare type parameters.
 
 ```text
 item: match currentItem {
@@ -17,7 +17,7 @@ loadable<U>(key: U) get<U>(key)
 - `match` without an operand matches the current record.
 - `get` is a function with a type parameter: `<U>(key: U) => ItemCleanupPair<...>`.
 
-[loadable-selection-sets.md](loadable-selection-sets.md) and loadable.md land first. Nothing in them needs this doc.
+[loadable-selection-sets.md](../../past/language/loadable-selection-sets.md) and loadable.md land first. Nothing in them needs this doc.
 
 ## The grammar and the value rule
 

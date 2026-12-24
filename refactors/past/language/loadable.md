@@ -28,7 +28,7 @@ The steps, in the order in which we build them:
 5. A set can be loaded: `details: loadable { foo bar }`.
 6. Hover on `loadable` shows the type of the function.
 
-The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and the code names below are those that they leave. Steps 1, 2 and 3 land before [loadable-selection-sets.md](loadable-selection-sets.md). Step 4 follows its step 1, and step 5 follows its step 2.
+The steps of [anonymous-fields.md](../../pending/language/anonymous-fields.md) and [literal-positions.md](../../pending/language/literal-positions.md) land first, and the code names below are those that they leave. Steps 1, 2 and 3 land before [loadable-selection-sets.md](loadable-selection-sets.md). Step 4 follows its step 1, and step 5 follows its step 2.
 
 ## Step 1: the compiler accepts `loadable` and skips it
 
@@ -291,7 +291,7 @@ The runtime gets the step `{ kind: 'Loadable' }`.
 - `data.firstPage(after)` in the example of step 1 uses the `pageSize` that this page received.
 - A field can select itself, because the selection runs later: `field Root.Results(after: Cursor) { nextPage: loadable(next: Cursor) Results(next) }`. Its function needs a return type annotation, as the [mental model](../../../docs-website/docs/design-docs/mental-model.md#selectionset) describes.
 
-The function holds the record that `data` was read from, and the field is constructed on that record. Fetching the record again is the subject of [canonical-fetch.md](canonical-fetch.md).
+The function holds the record that `data` was read from, and the field is constructed on that record. Fetching the record again is the subject of [canonical-fetch.md](../../pending/language/canonical-fetch.md).
 
 This step has two PRs: the files with the runtime, and the [fun fact in the demo](#the-fun-fact-in-the-presidents-demo).
 
@@ -480,7 +480,7 @@ field Root.Page {
 
 The two boxes are needed because an item can now contain another one. For the same reason, `SelectionItemParent::Loadable` holds a `PathLink`. The code for a `loadable` now calls the functions over one item of step 2 of loadable-selection-sets.md. The plan ends in the existing `returnData` step, which builds the object.
 
-The parser reads any item after `loadable`, so `loadable as Some { name }` and `loadable loadable foo` work from this step on. [loadable-positions.md](loadable-positions.md) describes the second one, and the places where `loadable` cannot stand yet.
+The parser reads any item after `loadable`, so `loadable as Some { name }` and `loadable loadable foo` work from this step on. [loadable-positions.md](../../pending/language/loadable-positions.md) describes the second one, and the places where `loadable` cannot stand yet.
 
 In the text that step 3 adds to the mental model, "in front of a selected field" becomes "in front of a selected field or a set".
 

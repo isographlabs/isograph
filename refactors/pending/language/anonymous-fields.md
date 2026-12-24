@@ -1024,4 +1024,4 @@ Each step is one PR. Each builds and passes its tests without the next one. The 
 7. Hover on `loadable` shows the parameters and the type of the function (change 4, `MARKDOWN_LANGUAGE` and `loadable_function_type`). It depends on step 5.
 8. Hover on `loadable` shows the generated file (change 4, `loadable_path` and `artifact_uri`). It depends on step 7.
 
-[loadable-selection-sets.md](loadable-selection-sets.md) builds on this doc.
+[loadable-selection-sets.md](../../past/language/loadable-selection-sets.md) builds on this doc.

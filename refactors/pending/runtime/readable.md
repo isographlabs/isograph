@@ -326,4 +326,4 @@ Each step is one small PR. No step depends on [implicit-root.md](../../past/lang
 11. `readable` works in front of every selection, and a missing `readable` is an error. It depends on steps 7, 8 and 10.
 12. `readable` stands in front of the set of a field, and the demo's `Portrait` uses it. It depends on step 11.
 13. A field with `to` can have `@cell`, and the runtime exports `mapCell`. The demo gets a term that is fetched again. It depends on step 11.
-14. `readable` works inside `loadable`. It depends on step 11 and on step 5 of [loadable.md](../language/loadable.md).
+14. `readable` works inside `loadable`. It depends on step 11 and on step 5 of [loadable.md](../../past/language/loadable.md).
