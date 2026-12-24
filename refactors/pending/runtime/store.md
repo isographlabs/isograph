@@ -60,6 +60,8 @@ The Presidents demo gets a setting for the store next to the checkbox of its fet
 6. The Pico store.
 7. A request that depends on a field that can change.
 
+The stores are built one after another. Step 5 starts when the whole demo works with the no-op store, and step 6 when it works with the get-or-create store. Nothing in steps 1 to 5 is designed for Pico at the expense of the first two stores.
+
 Steps 1 to 4 do not depend on an open question.
 
 ## Open questions
