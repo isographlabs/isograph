@@ -169,7 +169,7 @@ If a `loadable` could be an argument, the last line would go away, but every pag
 
 ```text
 field Root.useAllTerms(pageSize: Number) to Term {
-  firstPage: allTerms(pageSize, Option<Cursor>.None) {
+  firstPage: allTerms(pageSize, Option.None) {
     edges { node { ... } }
     pageInfo { hasNextPage, endCursor }
   }

@@ -9,7 +9,7 @@ export const AllTermsPage = iso(`
   field Root.AllTermsPage(pageSize: Number)
   "Cleveland appears twice, as the 22nd and the 24th president."
   {
-    firstPage: allTerms(pageSize, Option<Cursor>.None) {
+    firstPage: allTerms(pageSize, Option.None) {
       edges {
         node {
           number
