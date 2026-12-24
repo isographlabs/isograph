@@ -73,6 +73,17 @@ fn in_loadable(text: &str, file: &str) -> String {
     format!("loadables/{}/{file}", &hash[..16])
 }
 
+/// The text of the record plan that the file of the loadable `text` imports.
+fn plan_of_loadable<'a>(artifacts: &'a [(ArtifactPath, String)], text: &str) -> &'a str {
+    let loadable = text_at(artifacts, in_loadable(text, "loadable.ts").as_str());
+    let hash = loadable
+        .split("Root/record_plans/")
+        .nth(1)
+        .and_then(|rest| rest.split('\'').next())
+        .expect("a loadable imports its record plan");
+    text_at(artifacts, format!("Root/record_plans/{hash}.ts").as_str())
+}
+
 /// Assertions compare text without whitespace so that they do not depend on
 /// where the formatter breaks lines.
 fn without_whitespace(text: &str) -> String {
@@ -233,10 +244,7 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
             .contains("asItemCleanupPair<ReturnType<typeofRoot__user__read<User>>>;"),
         "{loadable}"
     );
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => user", "execution_plan.ts").as_str(),
-    );
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => user");
     assert!(plan.contains("nested: wholeRecord"), "{plan}");
 
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
@@ -334,10 +342,7 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
 #[test]
 fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let plan = without_whitespace(text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Page", "execution_plan.ts").as_str(),
-    ));
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     for step in [
         "kind:'ConstructOpaqueField',field:Root__a__resolver,",
         "kind:'ConstructDisposableOpaqueField',field:Root__b__resolver,",
@@ -406,12 +411,8 @@ fn an_entity_that_no_to_clause_names_is_not_imported_in_iso_ts() {
 #[test]
 fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Page", "execution_plan.ts").as_str(),
-    );
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Page");
     assert!(plan.contains("nested: wholeRecord"), "{plan}");
-    assert_eq!(record_plan_paths(artifacts.as_slice()), Vec::<&str>::new());
 
     let artifacts = generated(&[(
         HOME_PAGE,
@@ -429,10 +430,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
         ("fn() => Page", "selectionSets:[readRecord,readFields("),
         ("fn() => Nested", "selectionSets:[readFields("),
     ] {
-        let plan = text_at(
-            artifacts.as_slice(),
-            in_loadable(loadable, "execution_plan.ts").as_str(),
-        );
+        let plan = plan_of_loadable(artifacts.as_slice(), loadable);
         let hash = plan
             .split("User/record_plans/")
             .nth(1)
@@ -450,11 +448,13 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     }
 }
 
-fn record_plan_paths(artifacts: &[(ArtifactPath, String)]) -> Vec<&str> {
+/// The paths of the record plans of `entity`.
+fn record_plan_paths<'a>(artifacts: &'a [(ArtifactPath, String)], entity: &str) -> Vec<&'a str> {
+    let folder = format!("{entity}/record_plans/");
     artifacts
         .iter()
         .map(|(path, _)| path.as_str())
-        .filter(|path| path.contains("/record_plans/"))
+        .filter(|path| path.starts_with(folder.as_str()))
         .collect()
 }
 
@@ -472,14 +472,11 @@ fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file()
             iso(`fn() => B`);
         ",
     )]);
-    let record_plans = record_plan_paths(artifacts.as_slice());
+    let record_plans = record_plan_paths(artifacts.as_slice(), "User");
     assert_eq!(record_plans.len(), 1, "{record_plans:?}");
     let import = format!("from '../../{}'", record_plans[0].trim_end_matches(".ts"));
-    for loadable in [
-        in_loadable("fn() => A", "execution_plan.ts").as_str(),
-        in_loadable("fn() => B", "execution_plan.ts").as_str(),
-    ] {
-        let plan = text_at(artifacts.as_slice(), loadable);
+    for loadable in ["fn() => A", "fn() => B"] {
+        let plan = plan_of_loadable(artifacts.as_slice(), loadable);
         assert!(plan.contains(import.as_str()), "{import}\n{plan}");
     }
 }
@@ -499,22 +496,20 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     "
     );
     let artifacts = generated(&[(HOME_PAGE, page.as_str())]);
-    let record_plans = record_plan_paths(artifacts.as_slice());
-    let [record_plan] = record_plans.as_slice() else {
-        panic!("{record_plans:?}");
-    };
-    let hash = record_plan
-        .trim_start_matches("Root/record_plans/")
-        .trim_end_matches(".ts");
-    let plan = without_whitespace(text_at(
-        artifacts.as_slice(),
-        in_loadable(literal, "execution_plan.ts").as_str(),
-    ));
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), literal));
+    let hash = plan
+        .split("field:loadable(Root__record_plan__")
+        .nth(1)
+        .and_then(|rest| rest.split(')').next())
+        .expect("the plan has a step for the `fn`");
     let step = format!(
         "{{kind:'ConstructOpaqueField',field:loadable(Root__record_plan__{hash}),args:[{{kind:'Variable',index:0,}},],data:null,}}"
     );
     assert!(plan.contains(step.as_str()), "{plan}");
-    let record_plan = without_whitespace(text_at(artifacts.as_slice(), record_plan));
+    let record_plan = without_whitespace(text_at(
+        artifacts.as_slice(),
+        format!("Root/record_plans/{hash}.ts").as_str(),
+    ));
     assert!(
         record_plan.contains("args:[{kind:'Variable',index:1,},{kind:'Variable',index:0,},]"),
         "{record_plan}"
@@ -532,14 +527,15 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         iso(`fn() => page`);
     ",
     )]);
-    let records = record_plan_paths(artifacts.as_slice());
+    let records = record_plan_paths(artifacts.as_slice(), "Mode");
     let plan = without_whitespace(text_at(artifacts.as_slice(), records[0]));
     assert!(
         plan.contains("import{readFields,selectVariant}from'@isograph/runtime'"),
         "{plan}"
     );
     assert!(plan.contains("field:selectVariant('Mode.Off')"), "{plan}");
-    let reader = without_whitespace(text_at(artifacts.as_slice(), records[1]));
+    let records = record_plan_paths(artifacts.as_slice(), "$any");
+    let reader = without_whitespace(text_at(artifacts.as_slice(), records[0]));
     assert!(reader.contains("readFields([])"), "{reader}");
     let params = without_whitespace(text_at(
         artifacts.as_slice(),
@@ -613,10 +609,10 @@ fn plans_importing_distinct_nested_targets_have_different_paths() {
             iso(`fn() => b`);
         ",
     )]);
-    let paths = record_plan_paths(artifacts.as_slice());
-    let mut parents = paths.iter().filter(|path| path.starts_with("String/"));
-    let first = parents.next().expect("the first page selects start");
-    let second = parents.next().expect("the second page selects start");
+    let paths = record_plan_paths(artifacts.as_slice(), "String");
+    let [first, second] = paths.as_slice() else {
+        panic!("{paths:?}");
+    };
     assert_ne!(first, second);
 }
 
@@ -633,7 +629,7 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
             iso(`fn() => Page`);
         ",
     )]);
-    let record_plans = record_plan_paths(artifacts.as_slice());
+    let record_plans = record_plan_paths(artifacts.as_slice(), "User");
     assert_eq!(record_plans.len(), 1, "{record_plans:?}");
     let import = format!(
         "from './{}'",
@@ -649,18 +645,22 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
 }
 
 #[test]
-fn a_program_without_a_nested_selection_set_has_no_record_plan_file() {
+fn a_selection_without_a_selection_set_has_no_record_plan_file() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    assert_eq!(record_plan_paths(artifacts.as_slice()), Vec::<&str>::new());
+    assert_eq!(
+        artifacts
+            .iter()
+            .filter(|(path, _)| path.as_str().contains("/record_plans/"))
+            .count(),
+        1,
+        "only the loadable has a record plan"
+    );
 }
 
 #[test]
 fn a_plan_has_no_comments() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Page", "execution_plan.ts").as_str(),
-    );
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Page");
     assert!(!plan.contains("//"), "{plan}");
 }
 
@@ -669,17 +669,16 @@ fn a_plan_without_a_selection_does_not_import_selection_name() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Only = iso(`field Root.Only`)(() => null);
-            iso(`fn() => Only`);
+            export const lookup = iso(`field Root.lookup to Option<String>`)(fetch);
+            export const page = iso(`field Root.page { match lookup { Some => {}, None => {} } }`)(read);
+            iso(`fn() => page`);
         ",
     )]);
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Only", "execution_plan.ts").as_str(),
-    );
+    let record_plans = record_plan_paths(artifacts.as_slice(), "Option");
+    let plan = text_at(artifacts.as_slice(), record_plans[0]);
     assert!(!plan.contains("SelectionName"), "{plan}");
     assert!(
-        plan.contains("import type { ExecutionPlan } from '@isograph/runtime';"),
+        plan.contains("import type { NestedPlan } from '@isograph/runtime';"),
         "{plan}"
     );
 }
@@ -695,10 +694,7 @@ fn specifiers_keep_byte_order_by_local_name() {
             iso(`fn() => Page`);
         ",
     )]);
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Page", "execution_plan.ts").as_str(),
-    );
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Page");
     assert!(
         position(plan, "bestFriendId as Root__bestFriendId__resolver")
             < position(plan, "bestFriend as Root__bestFriend__resolver"),
@@ -730,10 +726,7 @@ fn kind_is_the_first_property_of_a_step() {
             iso(`fn() => a`);
         ",
     )]);
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => a", "execution_plan.ts").as_str(),
-    );
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => a");
     assert!(
         without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
         "{plan}"
@@ -803,10 +796,10 @@ fn a_loadable_passes_an_empty_list_of_variables() {
         artifacts.as_slice(),
         in_loadable("fn() => a", "loadable.ts").as_str(),
     );
-    assert!(
-        without_whitespace(loadable).contains("()=>executeLoadable(executionPlan(),[],null)"),
-        "{loadable}"
-    );
+    let loadable = without_whitespace(loadable);
+    for expected in ["exportdefault()=>executeLoadable(", "().steps,[],null,)"] {
+        assert!(loadable.contains(expected), "{loadable}");
+    }
 }
 
 const ARGUMENTS: &str = "
@@ -853,10 +846,7 @@ fn plan_of_page(parameters: &str, page: &str, loadable: &str) -> String {
         "
     );
     let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
-    without_whitespace(text_at(
-        artifacts.as_slice(),
-        in_loadable(loadable, "execution_plan.ts").as_str(),
-    ))
+    without_whitespace(plan_of_loadable(artifacts.as_slice(), loadable))
 }
 
 #[test]
@@ -907,12 +897,13 @@ fn a_parameter_of_a_loadable_does_not_shadow_an_import() {
         artifacts.as_slice(),
         in_loadable(literal, "loadable.ts").as_str(),
     );
-    assert!(
-        without_whitespace(loadable).contains(
-            "(...parameters:readonly[executeLoadable:Int])=>executeLoadable(executionPlan(),parameters,null)"
-        ),
-        "{loadable}"
-    );
+    let loadable = without_whitespace(loadable);
+    for expected in [
+        "(...parameters:readonly[executeLoadable:Int])=>executeLoadable(Root__record_plan__",
+        "().steps,parameters,null,)",
+    ] {
+        assert!(loadable.contains(expected), "{loadable}");
+    }
 }
 
 #[test]
@@ -963,10 +954,7 @@ fn a_loadable_with_a_selection_set_returns_the_object_of_the_set() {
         ),
         "{loadable}"
     );
-    let plan = text_at(
-        artifacts.as_slice(),
-        in_loadable(literal, "execution_plan.ts").as_str(),
-    );
+    let plan = plan_of_loadable(artifacts.as_slice(), literal);
     assert!(
         without_whitespace(plan).contains("nested:User__record_plan__"),
         "{plan}"
@@ -1106,7 +1094,7 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
             iso(`fn() => B`);
         ",
     )]);
-    let record_plans = record_plan_paths(artifacts.as_slice());
+    let record_plans = record_plan_paths(artifacts.as_slice(), "User");
     assert_eq!(record_plans.len(), 2, "{record_plans:?}");
 }
 
@@ -1392,10 +1380,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
         iso(`fn() => Page`);
     ";
     let artifacts = generated(&[(HOME_PAGE, page)]);
-    let text = without_whitespace(text_at(
-        artifacts.as_slice(),
-        in_loadable("fn() => Page", "execution_plan.ts").as_str(),
-    ));
+    let text = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         text.contains(
             "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0,},],}"
@@ -1491,7 +1476,7 @@ fn an_alias_of_a_field_a_selection_set_and_a_loadable_have_different_record_plan
             "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read); iso(`fn() => Page`);"
         );
         let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
-        record_plan_paths(artifacts.as_slice())
+        record_plan_paths(artifacts.as_slice(), "User")
             .into_iter()
             .map(str::to_owned)
             .collect::<Vec<_>>()

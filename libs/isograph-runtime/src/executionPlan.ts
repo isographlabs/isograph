@@ -70,6 +70,8 @@ type ConstructDisposableOpaqueFieldStep = {
  * entry of a reader with a selection set reads the values of `steps`. The entry
  * of a reader without one is `readRecord`, which comes first.
  *
+ * A `fn` runs only `steps`. Its value is the last value of `steps`.
+ *
  * A step holds a function that returns the `NestedPlan`, so that a step of a
  * `NestedPlan` can hold that same `NestedPlan`.
  */

@@ -17,7 +17,6 @@ use sha2::{Digest, Sha256};
 
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
-pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
 pub(crate) const ITEM_CLEANUP_PAIR: &str = "ItemCleanupPair";
 pub(crate) const RECORD_PLAN: &str = "recordPlan";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
@@ -41,22 +40,6 @@ impl FieldArtifact {
             FieldArtifact::ParamType => "param_type",
             FieldArtifact::ParametersType => "parameters_type",
             FieldArtifact::OutputType => "output_type",
-        }
-    }
-}
-
-/// An artifact in the folder `loadables/{hash}` of a loadable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LoadableArtifact {
-    Loadable,
-    ExecutionPlan,
-}
-
-impl LoadableArtifact {
-    fn stem(self) -> &'static str {
-        match self {
-            LoadableArtifact::Loadable => "loadable",
-            LoadableArtifact::ExecutionPlan => "execution_plan",
         }
     }
 }
@@ -372,13 +355,13 @@ pub(crate) fn artifact_module(key: SelectableKey, artifact: FieldArtifact) -> St
 }
 
 /// The path is relative to the artifact folder.
-pub(crate) fn loadable_artifact_path(key: LoadableFile, artifact: LoadableArtifact) -> String {
-    format!("{}.ts", loadable_artifact_module(key, artifact))
+pub(crate) fn loadable_artifact_path(key: LoadableFile) -> String {
+    format!("{}.ts", loadable_artifact_module(key))
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
-pub(crate) fn loadable_artifact_module(key: LoadableFile, artifact: LoadableArtifact) -> String {
-    format!("loadables/{:016x}/{}", key.0, artifact.stem())
+pub(crate) fn loadable_artifact_module(key: LoadableFile) -> String {
+    format!("loadables/{:016x}/loadable", key.0)
 }
 
 #[cfg(test)]
@@ -387,7 +370,7 @@ mod tests {
 
     use isograph_compiler::loadable_text;
 
-    use super::{LoadableArtifact, loadable_artifact_path, loadable_file};
+    use super::{loadable_artifact_path, loadable_file};
 
     #[test]
     fn the_folder_of_a_loadable_is_the_hash_of_its_text() {
@@ -397,10 +380,7 @@ mod tests {
         .expect("the fixture maps texts to folders");
         for (text, folder) in folders {
             assert_eq!(
-                loadable_artifact_path(
-                    loadable_file(loadable_text(text.as_str())),
-                    LoadableArtifact::Loadable
-                ),
+                loadable_artifact_path(loadable_file(loadable_text(text.as_str()))),
                 format!("loadables/{folder}/loadable.ts"),
                 "{text:?}"
             );

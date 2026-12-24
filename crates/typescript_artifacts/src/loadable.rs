@@ -2,19 +2,19 @@ use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderLoadable,
-    anonymous_field,
+    anonymous_field, loadable_record_plan_key,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
-use crate::identifier::Identifier;
+use crate::identifier::{Identifier, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, TupleMember, TypeParam,
-    TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
+    TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
+use crate::names::{loadable_artifact_path, loadable_file, record_plan_file};
 use crate::param_type::item_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
@@ -44,11 +44,11 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let loadable = anonymous_field(db, client, text).clone_err()?;
-    let file = loadable_file(text);
+    let key = loadable_record_plan_key(db, client, text).clone_err()?;
     let mut imports = ModuleImports::default();
     let plan = Expression::Call(
         CallExpression {
-            callee: imports.execution_plan(file)?,
+            callee: imports.record_plan(record_plan_file(db, key))?,
             args: Vec::new(),
         }
         .boxed(),
@@ -78,7 +78,7 @@ where
     let executed = Expression::Call(
         CallExpression {
             callee: imports.runtime_function(RuntimeFunctionName::ExecuteLoadable)?,
-            args: vec![plan, arguments, ROOT_VALUE],
+            args: vec![member(plan, "steps")?, arguments, ROOT_VALUE],
         }
         .boxed(),
     );
@@ -108,12 +108,20 @@ where
     .wrap_ok()
 }
 
-pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
-    ArtifactPath::try_from(loadable_artifact_path(
-        loadable_file(text),
-        LoadableArtifact::Loadable,
-    ))?
+/// `<object>.<property>`
+fn member(object: Expression, property: &str) -> Result<Expression, NotIdentifierNameError> {
+    Expression::Member(
+        MemberExpression {
+            object,
+            property: property.parse::<PropertyName>()?,
+        }
+        .boxed(),
+    )
     .wrap_ok()
+}
+
+pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
+    ArtifactPath::try_from(loadable_artifact_path(loadable_file(text)))?.wrap_ok()
 }
 
 pub fn loadable_function_type_text<TProfile: CompilationProfile>(

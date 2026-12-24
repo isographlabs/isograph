@@ -841,8 +841,8 @@ mod generation_tests {
         "Root/fields/HomeRoute/param_type.ts",
         "Root/fields/id/output_type.ts",
         "Root/fields/id/param_type.ts",
+        "Root/record_plans/c628e5ae4a574012.ts",
         "iso.ts",
-        "loadables/ec89c1d503b6a7b9/execution_plan.ts",
         "loadables/ec89c1d503b6a7b9/loadable.ts",
         "tsconfig.json",
         "types.ts",
@@ -1151,7 +1151,7 @@ mod generation_tests {
             paths(generated(&mut state).reference()),
             ARTIFACT_FILES
                 .into_iter()
-                .filter(|path| !path.starts_with("loadables/"))
+                .filter(|path| !path.starts_with("loadables/") && !path.contains("/record_plans/"))
                 .collect::<Vec<_>>()
         );
     }
@@ -1262,7 +1262,6 @@ mod generation_tests {
         let written = paths(files.reference());
         for path in [
             "iso.ts",
-            "loadables/8b0f5dd4ebeb4483/execution_plan.ts",
             "loadables/8b0f5dd4ebeb4483/loadable.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
             "loadables/8d5045f10563d686/loadable.ts",

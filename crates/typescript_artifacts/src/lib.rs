@@ -73,12 +73,7 @@ where
     let loadables = loadable_literals(db, client)
         .iter()
         .copied()
-        .flat_map(|text| {
-            [
-                execution_plan::execution_plan_artifact(db, client, text),
-                loadable::loadable_artifact(db, client, text),
-            ]
-        });
+        .map(|text| loadable::loadable_artifact(db, client, text));
     let record_plans = record_plan_keys(db, client)
         .clone_err()?
         .iter()

@@ -13,11 +13,11 @@ import {
   transpose,
   wholeRecord,
   wrapPromise,
-  type ExecutionPlan,
   type NestedPlan,
   type PromiseWrapper,
   type SelectionName,
 } from '../src/index';
+import type { ExecutionPlan } from '../src/executionPlan';
 
 let log: Array<string> = [];
 beforeEach(() => {

@@ -1,9 +1,11 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { executeLoadable } from '@isograph/runtime';
 import type { Root__MountRushmorePage__output_type } from '../../Root/fields/MountRushmorePage/output_type';
-import executionPlan from './execution_plan';
+import Root__record_plan__b03fd28619c5bb9a from '../../Root/record_plans/b03fd28619c5bb9a';
 
 export default () =>
-  executeLoadable(executionPlan(), [], null) as ItemCleanupPair<
-    Root__MountRushmorePage__output_type
-  >;
+  executeLoadable(
+    Root__record_plan__b03fd28619c5bb9a().steps,
+    [],
+    null,
+  ) as ItemCleanupPair<Root__MountRushmorePage__output_type>;

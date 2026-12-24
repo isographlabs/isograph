@@ -1,11 +1,11 @@
-use common_lang_types::{DiagnosticResult, LoadableText};
+use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan,
     ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, MatchProjection,
     NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
     RecordPlanReader, SelectableDeclarationDirectiveSet, StepFunction, VariantStep,
-    loadable_execution_plan, nested_record_plan,
+    nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -18,52 +18,8 @@ use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
     ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{
-    EXECUTION_PLAN, LoadableArtifact, RECORD_PLAN, loadable_artifact_path, loadable_file,
-    record_plan_file, record_plan_module_path, variant_tag,
-};
+use crate::names::{RECORD_PLAN, record_plan_file, record_plan_module_path, variant_tag};
 use crate::{TypeScriptLiteralContext, printed};
-
-#[memo]
-pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    text: LoadableText,
-) -> DiagnosticResult<(ArtifactPath, String)>
-where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-{
-    printed(execution_plan_module(db, client, text)?)
-}
-
-/// The module `loadables/<hash>/execution_plan.ts` default-exports a
-/// function that builds the loadable's plan on the first call and returns
-/// the same plan on every later call.
-pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    text: LoadableText,
-) -> DiagnosticResult<TypeScriptModule>
-where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-{
-    let file = loadable_file(text);
-    let plan = loadable_execution_plan(db, client, text).clone_err()?;
-    let path = ArtifactPath::try_from(loadable_artifact_path(
-        file,
-        LoadableArtifact::ExecutionPlan,
-    ))?;
-    let mut imports = ModuleImports::default();
-    let name = imports.identifier(LocalName::Generated(EXECUTION_PLAN))?;
-    let type_ = imports.runtime_type(RuntimeTypeName::ExecutionPlan)?;
-    let value = plan_expression(db, plan, &mut imports)?;
-    TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
-        items: lazy_default_export(name, type_, value),
-    }
-    .wrap_ok()
-}
 
 #[memo]
 pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(

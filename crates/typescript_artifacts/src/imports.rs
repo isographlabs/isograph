@@ -14,11 +14,10 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, EXECUTION_PLAN, FieldArtifact, ITEM_CLEANUP_PAIR, LoadableArtifact,
-    LoadableFile, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, loadable_artifact_module, loadable_import_name, output_type_name,
-    param_type_name, parameters_type_name, read_name, record_plan_alias, record_plan_module_path,
-    resolver_alias,
+    DISPOSABLE_TYPES, FieldArtifact, ITEM_CLEANUP_PAIR, LoadableFile, RESOLVER, RUNTIME,
+    RecordPlanFile, artifact_module, constructed_field_name, entity_alias,
+    loadable_artifact_module, loadable_import_name, output_type_name, param_type_name,
+    parameters_type_name, read_name, record_plan_alias, record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -72,7 +71,6 @@ pub(crate) enum ImportedName {
     Read(SelectableKey),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
-    ExecutionPlan(LoadableFile),
     Loadable(LoadableFile),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
@@ -98,7 +96,6 @@ pub(crate) enum RuntimeTypeName {
     DisposableIdentityWithInput,
     ConstructedField,
     Entity,
-    ExecutionPlan,
     IdentityWithInput,
     MatchesExactString,
     MatchesWhitespaceAndString,
@@ -146,7 +143,6 @@ impl LocalName {
             Self::Import(ImportedName::EntityType(entity)) => {
                 Identifier::try_from(entity_alias(entity))
             }
-            Self::Import(ImportedName::ExecutionPlan(_)) => EXECUTION_PLAN.parse::<Identifier>(),
             Self::Import(ImportedName::Loadable(key)) => {
                 Identifier::try_from(loadable_import_name(key))
             }
@@ -264,16 +260,6 @@ impl ModuleImports {
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         TypeScriptType::generic(self.runtime_type_identifier(name)?, args).wrap_ok()
-    }
-
-    /// The identifier of the default export of the `execution_plan.ts` of
-    /// `loadable`.
-    pub(crate) fn execution_plan(
-        &mut self,
-        loadable: LoadableFile,
-    ) -> Result<Expression, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::ExecutionPlan(loadable)))
-            .map(Expression::Identifier)
     }
 
     pub(crate) fn runtime_function(
@@ -548,9 +534,6 @@ where
     let artifact = |key: SelectableKey, artifact: FieldArtifact| {
         relative_module(importer, artifact_module(key, artifact).as_str())
     };
-    let loadable_artifact = |key: LoadableFile, artifact: LoadableArtifact| {
-        relative_module(importer, loadable_artifact_module(key, artifact).as_str())
-    };
     let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
         from,
         kind: ImportKind::Type,
@@ -612,13 +595,8 @@ where
             artifact(key, FieldArtifact::ParametersType),
             ImportSpecifier::renamed(parameters_type_name(key).as_str(), local),
         ),
-        ImportedName::ExecutionPlan(key) => ImportedBinding {
-            from: loadable_artifact(key, LoadableArtifact::ExecutionPlan),
-            kind: ImportKind::Value,
-            binding: Binding::Default(local),
-        },
         ImportedName::Loadable(key) => ImportedBinding {
-            from: loadable_artifact(key, LoadableArtifact::Loadable),
+            from: relative_module(importer, loadable_artifact_module(key).as_str()),
             kind: ImportKind::Type,
             binding: Binding::Default(local),
         },

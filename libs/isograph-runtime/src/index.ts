@@ -2,7 +2,6 @@ export {
   applyDirectly,
   type ConstructedField,
   executeLoadable,
-  type ExecutionPlan,
   loadable,
   type NestedPlan,
   readFields,

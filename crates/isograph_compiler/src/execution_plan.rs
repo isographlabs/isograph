@@ -164,21 +164,17 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// The last value of the plan is the value of the selection.
+/// The key of the plan that a loadable runs on the value of `Root`. The last
+/// value of that plan's steps is the value of the selection.
 #[memo]
-pub fn loadable_execution_plan<TProfile: CompilationProfile>(
+pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
-) -> DiagnosticResult<ExecutionPlan> {
+) -> DiagnosticResult<RecordPlanKey> {
     let declared = anonymous_field(db, client, text).clone_err()?;
     let loadable = compose_loadable(BTreeMap::new().reference(), declared);
-    let plan = loadable_plan(db, root_type().entity_name(), loadable.reference());
-    nested_record_plan(db, client, plan)
-        .clone_err()?
-        .steps
-        .clone()
-        .wrap_ok()
+    loadable_plan(db, root_type().entity_name(), loadable.reference()).wrap_ok()
 }
 
 /// The selection set with each variable replaced by its received value.
@@ -730,24 +726,20 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Returns the key of each record plan that the plan of a loadable of
-/// `client` reaches, through any number of record plans. The keys have no
-/// duplicates and are in the order in which they are first reached. The keys
-/// end only in a project without errors, where no argument grows on the way from
-/// a field back to itself.
+/// Returns the key of the plan of each loadable of `client`, and of each record
+/// plan that these plans reach, through any number of record plans. The keys
+/// have no duplicates and are in the order in which they are first reached. The
+/// keys end only in a project without errors, where no argument grows on the
+/// way from a field back to itself.
 #[memo]
 pub fn record_plan_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> DiagnosticResult<Vec<RecordPlanKey>> {
-    let mut keys = IndexSet::new();
-    loadable_literals(db, client)
+    let mut keys = loadable_literals(db, client)
         .iter()
-        .try_for_each(|text| -> DiagnosticResult<()> {
-            let plan = loadable_execution_plan(db, client, text.dereference()).clone_err()?;
-            keys.extend(plan.nested_keys().cloned());
-            ().wrap_ok()
-        })?;
+        .map(|text| loadable_record_plan_key(db, client, text.dereference()).clone())
+        .collect::<DiagnosticResult<IndexSet<_>>>()?;
     let mut planned = 0;
     while let Some(key) = keys.get_index(planned).cloned() {
         let record_plan = nested_record_plan(db, client, key).clone_err()?;
@@ -960,7 +952,7 @@ mod tests {
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
         ExecutionPlanStepTarget, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey,
         RecordPlanReader, StepFunction, ValueIndex, composed_selection_set, declared_field,
-        loadable_execution_plan, nested_record_plan, record_plan_keys,
+        loadable_record_plan_key, nested_record_plan, record_plan_keys,
     };
     use crate::field_declaration::{
         ArgumentValue, NestedFields, PlanVariable, ReaderSelectionItem, ReaderSelectionSet,
@@ -997,8 +989,10 @@ mod tests {
     }
 
     fn plan_of(db: &IsographDb<TestProfile>, literal: &str) -> Result<ExecutionPlan, String> {
-        loadable_execution_plan(db, CLIENT, loadable_text(literal))
+        loadable_record_plan_key(db, CLIENT, loadable_text(literal))
             .clone()
+            .and_then(|key| nested_record_plan(db, CLIENT, key).clone())
+            .map(|plan| plan.steps)
             .map_err(|error| error.message.to_string())
     }
 
@@ -1497,11 +1491,9 @@ mod tests {
              iso(`field Root.Page { box { value { label } } }`) iso(`fn() => Page`)",
         );
         let keys = keys_of(db.reference()).expect("the box has a value");
-        assert!(
-            keys.iter()
-                .map(|key| key.entity)
-                .eq(["Box", "String"].map(|name| name.intern().to::<EntityName>().wrap_some()))
-        );
+        assert!(keys.iter().map(|key| key.entity).eq(
+            ["Root", "Box", "String"].map(|name| name.intern().to::<EntityName>().wrap_some())
+        ));
     }
 
     #[test]
@@ -1512,9 +1504,9 @@ mod tests {
              iso(`field Root.Page { box { List } }`) iso(`fn() => Page`)",
         );
         let keys = keys_of(db.reference()).expect("the list recurses on a new box");
-        assert_eq!(keys.len(), 1);
+        assert_eq!(keys.len(), 2);
         assert_eq!(
-            keys[0].entity,
+            keys[1].entity,
             "Box".intern().to::<EntityName>().wrap_some()
         );
     }
@@ -2039,15 +2031,22 @@ mod tests {
     }
 
     #[test]
-    fn a_field_that_loads_itself_has_one_record_plan_key() {
-        for source in [
-            "iso(`field Root.Results(after: Number) { nextPage: fn(next: Number) => Results(next) }`) iso(`fn(after: Number) => Results(after)`)",
-            "iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: fn(next: Number) => Results([next], after) }`) iso(`fn(after: Number) => Results([], after)`)",
+    fn a_field_that_loads_itself_does_not_add_a_key_for_each_call() {
+        // One of the keys is that of `fn() => Page`.
+        for (count, source) in [
+            (
+                2,
+                "iso(`field Root.Results(after: Number) { nextPage: fn(next: Number) => Results(next) }`) iso(`fn(after: Number) => Results(after)`)",
+            ),
+            (
+                3,
+                "iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: fn(next: Number) => Results([next], after) }`) iso(`fn(after: Number) => Results([], after)`)",
+            ),
         ] {
             assert_eq!(
                 keys_of(page_db(format!("iso(`field Root.Page`) {source}").as_str()).reference())
                     .map(|keys| keys.len()),
-                Ok(1),
+                Ok(count),
                 "{source}"
             );
         }
@@ -2273,8 +2272,11 @@ mod tests {
 
     const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`fn() => Page`)";
 
+    /// The number of record plans of `Node`.
     fn tree_keys(fields: &str) -> Result<usize, String> {
-        keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
+        let node = "Node".intern().to::<EntityName>().wrap_some();
+        keys_of(page_db([TREE, fields].join(" ").as_str()).reference())
+            .map(|keys| keys.iter().filter(|key| key.entity == node).count())
     }
 
     #[test]
@@ -2398,23 +2400,32 @@ mod tests {
 
     #[test]
     fn a_key_that_two_loadables_reach_is_listed_once() {
-        let db = db_with_readers(
-            "iso(`field Root.Page`) iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`fn() => A`) iso(`fn() => B`)",
-        );
-        let plan = plan_of(db.reference(), "fn() => A").expect("the fixture's plan derives");
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field Root.Page { user { name } }`) iso(`field Root.B { user { name } }`) iso(`fn() => B`)",
+        )]);
+        let plan = page_plan_in(db.reference());
+        let keys = keys_of(db.reference()).expect("the fixture's plans derive");
+        assert_eq!(keys.len(), 3);
         assert_eq!(
-            keys_of(db.reference()),
+            &keys[2],
             nested_key(step(plan.reference(), key("Root", "user")))
-                .clone()
-                .wrap_vec()
-                .wrap_ok()
         );
     }
 
     #[test]
-    fn no_key_is_listed_when_no_selection_has_a_nested_selection_set() {
-        let db = page_db("iso(`field Root.Page`) iso(`fn() => Page`)");
-        assert_eq!(keys_of(db.reference()), vec![].wrap_ok());
+    fn a_selection_without_a_selection_set_adds_no_key() {
+        let db = page_db(
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field Root.Page { user }`)",
+        );
+        assert_eq!(
+            keys_of(db.reference()),
+            loadable_record_plan_key(db.reference(), CLIENT, loadable_text(PAGE))
+                .clone()
+                .expect("the loadable has no error")
+                .wrap_vec()
+                .wrap_ok()
+        );
     }
 
     #[test]
