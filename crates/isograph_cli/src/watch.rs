@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ use isograph_compiler::{CompilationProfile, DirectoryWalk, IncludeFile, ProjectG
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
-    DebounceEventResult, DebouncedEvent, Debouncer, RecommendedCache, new_debouncer,
+    DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
 };
 use prelude::Postfix;
 use tokio::sync::mpsc::UnboundedSender;
@@ -49,7 +49,7 @@ pub(crate) enum DiskRequest {
 }
 
 pub struct Watcher {
-    _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
+    _debouncer: Debouncer<RecommendedWatcher, NoCache>,
 }
 
 pub(crate) fn start_if_watching(
@@ -67,18 +67,21 @@ fn start(
     disk_tx: UnboundedSender<DiskRequest>,
     config_directory: &Path,
 ) -> Result<Watcher, WatchError> {
-    let mut debouncer =
-        new_debouncer(
-            DEBOUNCE,
-            None,
-            move |result: DebounceEventResult| match result {
-                Ok(events) => {
-                    let _ = disk_tx.send(DiskRequest::PathsChanged(events));
-                }
-                Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
-            },
-        )
-        .map_err(WatchError::Notify)?;
+    // On macOS, a cache of file IDs loses the old path of a folder that is
+    // moved shortly after its creation.
+    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, _>(
+        DEBOUNCE,
+        None,
+        move |result: DebounceEventResult| match result {
+            Ok(events) => {
+                let _ = disk_tx.send(DiskRequest::PathsChanged(events));
+            }
+            Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
+        },
+        NoCache,
+        notify::Config::default(),
+    )
+    .map_err(WatchError::Notify)?;
     debouncer
         .watch(config_directory, RecursiveMode::Recursive)
         .map_err(|source| {
@@ -247,6 +250,54 @@ pub(crate) fn categorize_and_filter_events(
     } else {
         changes.wrap_some()
     }
+}
+
+/// Returns the paths where something changed in the artifact folder. They are
+/// relative to that folder, and the empty path is the folder itself.
+pub(crate) fn changed_artifacts(
+    events: &[DebouncedEvent],
+    globs: &ProjectGlobs,
+    config_path: &Path,
+) -> BTreeSet<PathBuf> {
+    if events.iter().any(|event| event.need_rescan()) {
+        return BTreeSet::from([PathBuf::new()]);
+    }
+    let folder = globs.absolute_artifact_folder(config_directory(config_path));
+    // macOS reports the real path if a link leads to the folder.
+    let real_folder = folder
+        .parent()
+        .and_then(|parent| dunce::canonicalize(parent).ok())
+        .zip(folder.file_name())
+        .map(|(parent, name)| parent.join(name));
+    let relative = |path: &Path| {
+        std::iter::once(folder.reference())
+            .chain(real_folder.as_ref())
+            .find_map(|folder| {
+                // A folder that is moved is the only path in its event.
+                if folder.starts_with(path) {
+                    PathBuf::new().wrap_some()
+                } else {
+                    path.strip_prefix(folder).ok().map(Path::to_owned)
+                }
+            })
+    };
+    events
+        .iter()
+        .flat_map(|event| event.paths.iter().map(move |path| (event.kind, path)))
+        .filter_map(|(kind, path)| {
+            let relative = relative(path)?;
+            match kind {
+                EventKind::Access(_) | EventKind::Other => None,
+                EventKind::Modify(ModifyKind::Name(_)) => relative.wrap_some(),
+                // Windows also reports the folder of each changed file.
+                EventKind::Modify(_) if path.is_dir() => None,
+                EventKind::Any
+                | EventKind::Create(_)
+                | EventKind::Remove(_)
+                | EventKind::Modify(_) => relative.wrap_some(),
+            }
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -534,7 +585,7 @@ pub(crate) fn read_source_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
@@ -553,8 +604,8 @@ mod tests {
     use tokio::sync::mpsc::unbounded_channel;
 
     use super::{
-        DiskRequest, SourceFileEvent, categorize_and_filter_events, scan, scan_project, start,
-        warn_unreadable,
+        DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
+        scan_project, start, warn_unreadable,
     };
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
@@ -1151,6 +1202,70 @@ mod tests {
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
+        );
+    }
+
+    fn changed_artifacts_of(h: &Harness, event: Event) -> BTreeSet<PathBuf> {
+        changed_artifacts(
+            &[DebouncedEvent::new(event, Instant::now())],
+            h.globs.reference(),
+            h.config_path.reference(),
+        )
+    }
+
+    #[test]
+    fn a_change_in_the_artifact_folder_names_the_path_in_that_folder() {
+        let h = Harness::with_output(&["src/**"], Path::new("src").wrap_some());
+        let event = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
+            .add_path(h.abs("src/a.in"))
+            .add_path(h.abs("src/__isograph/Root/a.ts"));
+        assert_eq!(
+            changed_artifacts_of(h.reference(), event),
+            BTreeSet::from([PathBuf::from("Root/a.ts")])
+        );
+    }
+
+    /// macOS reports the real path.
+    #[cfg(unix)]
+    #[test]
+    fn a_change_behind_a_link_names_the_path_in_the_artifact_folder() {
+        let h = Harness::with_output(&[], Path::new("link").wrap_some());
+        std::fs::create_dir(h.abs("real")).expect("the test owns the project");
+        std::os::unix::fs::symlink("real", h.abs("link")).expect("the test owns the project");
+        let real = dunce::canonicalize(h.abs("real")).expect("the test made the folder");
+        let event = Event::new(EventKind::Any).add_path(real.join("__isograph/a.ts"));
+        assert_eq!(
+            changed_artifacts_of(h.reference(), event),
+            BTreeSet::from([PathBuf::from("a.ts")])
+        );
+    }
+
+    #[test]
+    fn a_moved_parent_of_the_artifact_folder_names_the_whole_folder() {
+        let h = Harness::with_output(&["src/**"], Path::new("src").wrap_some());
+        let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::From)))
+            .add_path(h.abs("src"));
+        assert_eq!(
+            changed_artifacts_of(h.reference(), event),
+            BTreeSet::from([PathBuf::new()])
+        );
+    }
+
+    #[test]
+    fn a_folder_that_only_contains_a_change_is_not_named() {
+        let h = Harness::new(&[]);
+        h.write("__isograph/a.ts", "a");
+        let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(h.abs(ISOGRAPH_FOLDER));
+        assert_eq!(changed_artifacts_of(h.reference(), event), BTreeSet::new());
+    }
+
+    #[test]
+    fn lost_events_name_the_whole_artifact_folder() {
+        let h = Harness::new(&[]);
+        let event = Event::new(EventKind::Other).set_flag(notify::event::Flag::Rescan);
+        assert_eq!(
+            changed_artifacts_of(h.reference(), event),
+            BTreeSet::from([PathBuf::new()])
         );
     }
 

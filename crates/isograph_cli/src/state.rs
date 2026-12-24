@@ -50,6 +50,7 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub live_sessions: LiveSessions,
     pub(crate) diagnostics_debounce: Option<freddie_timer::TimerGuard>,
     pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
+    pub(crate) changed_artifacts: Option<crate::compile::ChangedArtifacts>,
     /// `None` while a client is connected.
     pub(crate) idle_shutdown: Option<freddie_timer::TimerGuard>,
     client_ids: ClientIdSource,
@@ -77,6 +78,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             live_sessions: LiveSessions::default(),
             diagnostics_debounce: None,
             compile_debounce: None,
+            changed_artifacts: None,
             idle_shutdown: None,
             client_ids,
             compiler_client,
@@ -134,6 +136,9 @@ pub fn handle<TProfile: CompilationProfile>(
         IsographEvent::ProjectRead(read) => handle_project_read(state, read),
         IsographEvent::ArtifactsReplaced(replaced) => {
             crate::compile::finish_compile_request(state, replaced)
+        }
+        IsographEvent::ArtifactsChanged(changed) => {
+            crate::compile::arm_artifacts_debounce(state, changed)
         }
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
@@ -350,6 +355,10 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
     let payload = fired
         .trigger_if_matching(state.diagnostics_debounce.as_ref())
         .or_else(|| fired.trigger_if_matching(state.compile_debounce.as_ref()))
+        .or_else(|| {
+            let changed = state.changed_artifacts.as_ref();
+            fired.trigger_if_matching(changed.map(|changed| changed.debounce.reference()))
+        })
         .or_else(|| fired.trigger_if_matching(state.idle_shutdown.as_ref()));
     match payload {
         Some(&TimerPayload::DiagnosticsDebounce) => {
@@ -359,6 +368,12 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
         Some(&TimerPayload::CompileDebounce) => {
             state.compile_debounce = None;
             crate::compile::compile(state)
+        }
+        Some(&TimerPayload::ArtifactsDebounce) => {
+            let changed = state.changed_artifacts.take();
+            changed.map_or_else(no_effects, |changed| {
+                crate::compile::correct_artifacts(state, changed)
+            })
         }
         Some(&TimerPayload::IdleShutdown) => {
             tracing::info!("no client and no source change for the idle period: quitting");
@@ -495,7 +510,11 @@ fn handle_config_changed<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     state.db.set(change.config);
     apply_disk_scan(&mut state.db, change.scan);
-    schedule_diagnostics_and_compile(state)
+    // The watcher does not report changes in the folder of a previous config,
+    // and this config can name that folder again.
+    std::iter::once(IsographEffect::ForgetArtifacts)
+        .chain(schedule_diagnostics_and_compile(state))
+        .collect()
 }
 
 fn handle_project_read<TProfile: CompilationProfile>(
@@ -4427,6 +4446,14 @@ mod tests {
                 ),
                 some("field **Root.x**")
             );
+        }
+
+        #[test]
+        fn an_edit_of_the_config_forgets_the_artifacts() {
+            assert!(matches!(
+                handle(&mut state(), invalid()).first(),
+                Some(IsographEffect::ForgetArtifacts)
+            ));
         }
 
         #[test]

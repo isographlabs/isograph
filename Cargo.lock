@@ -2758,6 +2758,7 @@ dependencies = [
  "isograph_extract_typescript",
  "lsp-server",
  "lsp-types",
+ "notify",
  "prelude",
  "serde_json",
  "tempfile",
