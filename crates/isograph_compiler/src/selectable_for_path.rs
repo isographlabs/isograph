@@ -77,7 +77,7 @@ impl SelectionParent {
                 .wildcard_payload(db, client, arm.parent.parent.inner)
                 .ok_or_else(|| {
                     Diagnostic::new(
-                        "The wildcard requires a payload on every unmatched variant.".to_owned(),
+                        "The wildcard requires a payload on every unmatched variant.",
                         None,
                     )
                 }),

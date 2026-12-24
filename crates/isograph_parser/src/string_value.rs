@@ -31,7 +31,7 @@ pub(crate) fn intern_quoted_string<T: From<StringKey>>(
                     let start = interior.location.start as usize;
                     let span = Span::from_usize(start + range.start, start + range.end);
                     Diagnostic::new(
-                        "This escape sequence does not encode a Unicode scalar value.".to_owned(),
+                        "This escape sequence does not encode a Unicode scalar value.",
                         LiteralSpan(span),
                     )
                 };

@@ -106,9 +106,7 @@ mod tests {
                 .into_iter()
                 .map(|error| error.message)
                 .collect::<Vec<_>>(),
-            "Expected a declaration. An isograph literal cannot be empty."
-                .to_owned()
-                .wrap_vec()
+            ["Expected a declaration. An isograph literal cannot be empty."]
         );
     }
 
@@ -143,7 +141,7 @@ mod tests {
             assert_eq!(
                 errors
                     .iter()
-                    .map(|error| (error.message.clone(), error.location))
+                    .map(|error| (error.message.to_string(), error.location))
                     .collect::<Vec<_>>(),
                 (
                     "This selection needs an alias, like `details: ...`.".to_owned(),
@@ -162,7 +160,7 @@ mod tests {
         errors(db.reference())
             .expect("the file has text")
             .iter()
-            .map(|error| error.message.clone())
+            .map(|error| error.message.to_string())
             .collect::<Vec<_>>()
     }
 
@@ -199,10 +197,7 @@ mod tests {
         db.insert_disk_file(path(), "iso(`fn() => Missing`) iso(` `)".to_owned());
         let errors = errors(db.reference()).expect("the file has text");
         assert_eq!(
-            errors
-                .iter()
-                .map(|error| error.message.clone())
-                .collect::<Vec<_>>(),
+            errors.iter().map(|error| error.message).collect::<Vec<_>>(),
             [
                 "Expected a declaration. An isograph literal cannot be empty.",
                 "Field `Root.Missing` is not defined.",

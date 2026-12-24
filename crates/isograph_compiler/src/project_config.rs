@@ -32,7 +32,7 @@ impl CompilerConfig {
         let text = match file {
             ConfigFile::Json(text) => text,
             ConfigFile::Unreadable(message) => {
-                return Diagnostic::new(message.clone(), None).wrap_err();
+                return Diagnostic::new(message, None).wrap_err();
             }
         };
         let config = serde_json::from_str::<IsographProjectConfig>(text)
@@ -57,7 +57,7 @@ pub fn compiler_config<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<CompilerConfig> {
     let file = db
         .get_singleton::<ConfigFile>()
-        .ok_or_else(|| Diagnostic::new("The database has no config.".to_owned(), None))?;
+        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?;
     CompilerConfig::parse(file)
 }
 
@@ -75,7 +75,7 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
     compiler_config(db)
         .clone_err()?
         .artifact_folder
-        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.".to_owned(), None))
+        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.", None))
 }
 
 #[cfg(test)]
@@ -83,6 +83,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::{DiagnosticResult, RelativePathToArtifactFolder};
+    use intern::Lookup;
     use intern::string_key::Intern;
     use pico::Database;
     use pico_macros::memo;
@@ -102,7 +103,7 @@ mod tests {
         result
             .as_ref()
             .err()
-            .map(|diagnostic| diagnostic.message.as_str())
+            .map(|diagnostic| diagnostic.message.lookup())
     }
 
     #[test]

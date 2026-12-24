@@ -58,7 +58,7 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
             }
             let span = editable_span(db, literal, fix)?;
             let edit = (span.0, fix.title.lookup(), fix.replacement.lookup());
-            (edit, diagnostic(range, error.message.clone())).wrap_some()
+            (edit, diagnostic(range, error.message)).wrap_some()
         })
         .for_each(|(edit, problem)| {
             actions.entry(edit).or_insert_with(Vec::new).push(problem);

@@ -345,7 +345,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             });
             errors.extend(ids.skip(1).map(|directive| {
                 Diagnostic::new(
-                    "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.".to_owned(),
+                    "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.",
                     LiteralSpan(directive.location),
                 )
             }));
@@ -391,7 +391,7 @@ fn check_wrapper(
     {
         let location = items.get(1).map_or(location, |second| second.location);
         errors.push(Diagnostic::new(
-            "A payload in parentheses holds exactly one type, as in `(String)`.".to_owned(),
+            "A payload in parentheses holds exactly one type, as in `(String)`.",
             LiteralSpan(location),
         ));
     }
@@ -410,11 +410,11 @@ fn scoped_type_parameter(
 }
 
 pub(crate) fn unparsed_type() -> Diagnostic {
-    Diagnostic::new("The type did not parse.".to_owned(), None)
+    Diagnostic::new("The type did not parse.", None)
 }
 
 pub(crate) fn invalid_type() -> Diagnostic {
-    Diagnostic::new("The type has an error.".to_owned(), None)
+    Diagnostic::new("The type has an error.", None)
 }
 
 pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(

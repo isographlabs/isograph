@@ -864,7 +864,7 @@ fn reader_selection<TProfile: CompilationProfile>(
         parent,
         selection,
         &mut |error| {
-            problem.get_or_insert(error.message);
+            problem.get_or_insert_with(|| error.message.to_string());
         },
     )
     .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
@@ -1047,7 +1047,7 @@ mod tests {
             assert_eq!(
                 declaration_selection_set_of(db.reference(), key("Root", "A")),
                 Diagnostic::new(
-                    "A selection in the selection set of `Root.A` did not parse.".to_owned(),
+                    "A selection in the selection set of `Root.A` did not parse.",
                     None
                 )
                 .wrap_err(),
@@ -1064,8 +1064,7 @@ mod tests {
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
             Diagnostic::new(
-                "A selection in the declaration of `Root.A` passes arguments that have an error."
-                    .to_owned(),
+                "A selection in the declaration of `Root.A` passes arguments that have an error.",
                 None,
             )
             .wrap_err()

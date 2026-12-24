@@ -1,4 +1,5 @@
 use common_lang_types::RelativePathToSourceFile;
+use intern::string_key::StringKey;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
     name_location, parsed_iso_literal,
@@ -14,16 +15,16 @@ const DIAGNOSTIC_SOURCE: &str = "isograph";
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileDiagnostic {
     range: lsp_types::Range,
-    message: String,
+    message: StringKey,
     related_information: Vec<(&'static str, DefinitionLocation)>,
 }
 
-pub(crate) fn diagnostic(range: lsp_types::Range, message: String) -> lsp_types::Diagnostic {
+pub(crate) fn diagnostic(range: lsp_types::Range, message: StringKey) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
         range,
         severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
         source: DIAGNOSTIC_SOURCE.to_owned().wrap_some(),
-        message,
+        message: message.to_string(),
         ..Default::default()
     }
 }
@@ -68,7 +69,7 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .iter()
         .map(|error| FileDiagnostic {
             range: line_index.range(error.location),
-            message: error.message.clone(),
+            message: error.message,
             related_information: error
                 .related_information
                 .iter()
@@ -103,7 +104,7 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
                 .map(|error| FileDiagnostic {
                     range: line_index
                         .range(error.location.in_file(literal.iso_literal_start_index)),
-                    message: error.message.clone(),
+                    message: error.message,
                     related_information: Vec::new(),
                 })
         })
@@ -115,6 +116,7 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 mod tests {
     use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
+    use intern::Lookup;
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb, iso_literal_parse_errors_in_file};
     use prelude::Postfix;
@@ -165,7 +167,7 @@ mod tests {
         assert_eq!(
             diagnostics
                 .iter()
-                .map(|diagnostic| (diagnostic.message.as_str(), diagnostic.range))
+                .map(|diagnostic| (diagnostic.message.lookup(), diagnostic.range))
                 .collect::<Vec<_>>(),
             (
                 "Undeclared variable `missing` in `Root.Page`.",
@@ -202,12 +204,9 @@ mod tests {
         assert_eq!(
             diagnostics
                 .iter()
-                .map(|diagnostic| diagnostic.message.clone())
+                .map(|diagnostic| diagnostic.message)
                 .collect::<Vec<_>>(),
-            errors
-                .iter()
-                .map(|error| error.message.clone())
-                .collect::<Vec<_>>()
+            errors.iter().map(|error| error.message).collect::<Vec<_>>()
         );
         assert!(diagnostics.into_iter().all(|diagnostic| {
             let diagnostic = diagnostic.into_lsp(|_| None);
@@ -225,7 +224,7 @@ mod tests {
         assert_eq!(
             diagnostics
                 .iter()
-                .map(|diagnostic| diagnostic.message.as_str())
+                .map(|diagnostic| diagnostic.message.lookup())
                 .collect::<Vec<_>>(),
             "Unexpected ')'".wrap_vec()
         );
@@ -336,7 +335,7 @@ mod validation_tests {
             .into_iter()
             .map(|error| {
                 (
-                    error.message,
+                    error.message.to_string(),
                     contents[error.location.0.as_usize_range()].to_owned(),
                 )
             })
@@ -349,7 +348,7 @@ mod validation_tests {
             .clone()
             .expect("the test inserted the file")
             .into_iter()
-            .map(|error| (error.message, error.location.0.start as usize))
+            .map(|error| (error.message.to_string(), error.location.0.start as usize))
             .collect()
     }
 
@@ -1245,13 +1244,10 @@ mod validation_tests {
             .expect("the test inserted src/a.ts")
             .into_iter()
             .map(|diagnostic| diagnostic.message)
-            .collect::<Vec<String>>();
+            .collect::<Vec<_>>();
         assert_eq!(
             messages,
-            vec![
-                "Unexpected ')'".to_owned(),
-                "Entity `Ownr` is not defined.".to_owned(),
-            ]
+            ["Unexpected ')'", "Entity `Ownr` is not defined."]
         );
     }
 

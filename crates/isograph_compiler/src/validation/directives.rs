@@ -78,7 +78,7 @@ mod tests {
             .map(|error| {
                 (
                     text[error.location.0.as_usize_range()].to_owned(),
-                    error.message.clone(),
+                    error.message.to_string(),
                 )
             })
             .collect()
@@ -199,7 +199,7 @@ mod tests {
                 &mut |error| {
                     found.push((
                         text[error.location.0.as_usize_range()].to_owned(),
-                        error.message.clone(),
+                        error.message.to_string(),
                     ));
                 },
             );

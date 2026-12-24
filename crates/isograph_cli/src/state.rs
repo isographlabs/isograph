@@ -3921,7 +3921,7 @@ mod tests {
                         position(error.location.0.start),
                         position(error.location.0.end),
                     ),
-                    error.message.clone(),
+                    error.message.to_string(),
                 )
             })
             .collect::<Vec<_>>();

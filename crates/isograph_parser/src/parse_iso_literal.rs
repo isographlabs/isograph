@@ -275,7 +275,7 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let item = parse_chunked_iso_literal(text, tree, &mut ast_errors, &mut tokens);
     if matches!(item, Err(UnparsedIsoLiteral::Empty)) && bracket_errors.is_empty() {
         ast_errors.push(Diagnostic::new(
-            "Expected a declaration. An isograph literal cannot be empty.".to_owned(),
+            "Expected a declaration. An isograph literal cannot be empty.",
             LiteralSpan(location),
         ));
     }

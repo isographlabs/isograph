@@ -52,7 +52,7 @@ pub(crate) fn parsed_items<P>(
 pub(crate) fn error_texts(errors: &[Diagnostic<LiteralSpan>]) -> Vec<WithSpan<String>> {
     errors
         .iter()
-        .map(|error| error.message.clone().with_span(error.location.0))
+        .map(|error| error.message.to_string().with_span(error.location.0))
         .collect()
 }
 

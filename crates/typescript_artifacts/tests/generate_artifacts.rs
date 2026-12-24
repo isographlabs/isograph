@@ -56,6 +56,7 @@ fn error_message(db: &IsographDb<TestProfile>) -> String {
     TypeScriptHostLanguage::generate_artifacts(db, CLIENT)
         .expect_err("the test's project does not print")
         .message
+        .to_string()
 }
 
 fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {

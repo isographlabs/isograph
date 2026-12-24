@@ -1045,7 +1045,7 @@ mod tests {
     fn plan_of(db: &IsographDb<TestProfile>, literal: &str) -> Result<ExecutionPlan, String> {
         loadable_execution_plan(db, CLIENT, loadable_text(literal))
             .clone()
-            .map_err(|error| error.message)
+            .map_err(|error| error.message.to_string())
     }
 
     fn selection_name(name: &str) -> SelectionName {
@@ -2442,7 +2442,7 @@ mod tests {
     fn keys_of(db: &IsographDb<TestProfile>) -> Result<Vec<RecordPlanKey>, String> {
         record_plan_keys(db, CLIENT)
             .clone()
-            .map_err(|error| error.message)
+            .map_err(|error| error.message.to_string())
     }
 
     #[test]

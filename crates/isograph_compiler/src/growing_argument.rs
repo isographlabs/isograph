@@ -164,7 +164,7 @@ mod tests {
             .as_ref()
             .expect("the test writes the file")
             .iter()
-            .map(|error| (error.location, error.message.clone()))
+            .map(|error| (error.location, error.message.to_string()))
             .filter(|(_, message)| message.contains("reaches itself with a larger argument"))
             .collect()
     }

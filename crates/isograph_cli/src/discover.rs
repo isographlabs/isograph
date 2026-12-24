@@ -116,7 +116,7 @@ pub(crate) fn load_project(path: &Path) -> Result<ProjectGlobs, LoadError> {
     config_globs(config.reference()).map_err(|error| {
         LoadError::Invalid(InvalidConfig {
             path: path.to_owned(),
-            message: error.message,
+            message: error.message.to_string(),
         })
     })
 }

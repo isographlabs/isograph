@@ -92,7 +92,7 @@ pub fn standalone_declaration_error(text: &str) -> Option<Diagnostic<LiteralSpan
             "A function needs a host expression to expose its plan. Declare it in an embedded iso call."
         }
     };
-    Diagnostic::new(message.to_owned(), LiteralSpan(keyword.location)).wrap_some()
+    Diagnostic::new(message, LiteralSpan(keyword.location)).wrap_some()
 }
 
 impl<TLiteralContext> IsoLiteral<TLiteralContext> {

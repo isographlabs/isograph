@@ -532,10 +532,10 @@ pub(crate) fn literal_argument_name_errors(
         })
 }
 
-pub fn variable_name_error(name: VariableName) -> Option<String> {
+pub fn variable_name_error(name: VariableName) -> Option<&'static str> {
     matches!(name.lookup(), "true" | "false")
         .to_option()
-        .map(|()| "Naming variables `true` or `false` is not allowed.".to_owned())
+        .map(|()| "Naming variables `true` or `false` is not allowed.")
 }
 
 pub(crate) fn unit_variant_message(variant: VariantName) -> String {
@@ -571,7 +571,7 @@ fn selection_syntax_errors<TProfile: CompilationProfile>(
                 && selection.inner.reader_alias.is_none()
             {
                 report(Diagnostic::new(
-                    "This selection needs an alias, like `details: ...`.".to_owned(),
+                    "This selection needs an alias, like `details: ...`.",
                     LiteralSpan(item.location),
                 ));
             }
@@ -848,7 +848,7 @@ fn check_coverage<'a>(
         .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
         .inspect(|arm| {
             report(Diagnostic::new(
-                "The wildcard must be the last arm of the match.".to_owned(),
+                "The wildcard must be the last arm of the match.",
                 LiteralSpan(arm.item.pattern.location),
             ));
         })

@@ -132,7 +132,7 @@ fn find_directive(
         return directive.item.reference().wrap_some().wrap_ok();
     }
     if directives.0.iter().any(Result::is_err) {
-        return Diagnostic::new("A directive name did not parse.".to_owned(), None).wrap_err();
+        return Diagnostic::new("A directive name did not parse.", None).wrap_err();
     }
     None.wrap_ok()
 }
@@ -340,7 +340,7 @@ mod tests {
         );
         assert_eq!(
             set_of("missing"),
-            Diagnostic::new("Field `Root.missing` is not defined.".to_owned(), None).wrap_err()
+            Diagnostic::new("Field `Root.missing` is not defined.", None).wrap_err()
         );
     }
 
@@ -374,7 +374,7 @@ mod tests {
         }
         assert_eq!(
             set_of("@updatable @"),
-            Diagnostic::new("A directive name did not parse.".to_owned(), None).wrap_err()
+            Diagnostic::new("A directive name did not parse.", None).wrap_err()
         );
     }
 }

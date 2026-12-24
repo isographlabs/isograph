@@ -267,7 +267,7 @@ fn every_later_occurrence_of_a_record_key_is_a_duplicate() {
             .as_ref()
             .expect("the fixture supplies a source file")
             .iter()
-            .map(|error| (error.message.clone(), error.location))
+            .map(|error| (error.message.to_string(), error.location))
             .collect::<Vec<_>>(),
         [duplicate("kind: Number"), duplicate("kind: Boolean")]
     );

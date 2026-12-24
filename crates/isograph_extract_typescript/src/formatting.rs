@@ -48,7 +48,7 @@ fn catch_swc_panic<T>(path: &Path, parse: impl FnOnce() -> T) -> DiagnosticResul
     catch_unwind(AssertUnwindSafe(parse)).map_err(|_| {
         tracing::warn!(path = %path.display(), "SWC panicked while parsing");
         Diagnostic::new(
-            "The TypeScript parser panicked. The file probably has a syntax error.".to_owned(),
+            "The TypeScript parser panicked. The file probably has a syntax error.",
             None,
         )
     })
@@ -81,12 +81,8 @@ fn syntax(path: &Path) -> Syntax {
 }
 
 fn input(contents: &str) -> DiagnosticResult<StringInput<'_>> {
-    let end = u32::try_from(contents.len()).map_err(|_| {
-        Diagnostic::new(
-            "File exceeds the TypeScript parser's size limit".to_owned(),
-            None,
-        )
-    })?;
+    let end = u32::try_from(contents.len())
+        .map_err(|_| Diagnostic::new("File exceeds the TypeScript parser's size limit", None))?;
     StringInput::new(contents, BytePos(0), BytePos(end)).wrap_ok()
 }
 

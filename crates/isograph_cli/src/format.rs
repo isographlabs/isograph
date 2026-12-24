@@ -4,6 +4,7 @@ use std::path::{Component, Path};
 use std::process::ExitCode;
 
 use common_lang_types::DiagnosticResult;
+use intern::Lookup;
 use isograph_compiler::{
     CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
     standalone_declaration_error,
@@ -147,7 +148,7 @@ pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
         if kind == IsoSourceKind::Standalone
             && let Some(error) = standalone_declaration_error(text)
         {
-            diagnostic(error.location, error.message.reference());
+            diagnostic(error.location, error.message.lookup());
             return None;
         }
         let parsed = parse(text);
@@ -156,7 +157,7 @@ pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
             return parsed.wrap_some();
         }
         for error in errors {
-            diagnostic(error.location, error.message.reference());
+            diagnostic(error.location, error.message.lookup());
         }
         None
     }

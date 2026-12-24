@@ -1,10 +1,10 @@
-use intern::string_key::StringKey;
+use intern::string_key::{Intern, StringKey};
 
 use crate::{LiteralId, LiteralSpan, Location};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic<L = Option<Location>> {
-    pub message: String,
+    pub message: StringKey,
     pub location: L,
     pub code_actions: Vec<QuickFix>,
     pub related_information: Vec<RelatedInformation>,
@@ -29,9 +29,9 @@ pub struct RelatedInformation {
 }
 
 impl<L> Diagnostic<L> {
-    pub fn new(message: String, location: L) -> Self {
+    pub fn new(message: impl Intern, location: L) -> Self {
         Self {
-            message,
+            message: message.intern(),
             location,
             code_actions: Vec::new(),
             related_information: Vec::new(),

@@ -341,7 +341,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         .err()
         .map(|error| CompilerErrorReport {
             path: input.config_path.to_owned(),
-            message: error.message.clone(),
+            message: error.message.to_string(),
             location: None,
             related_information: Vec::new(),
         })
@@ -370,7 +370,7 @@ fn file_reports<TProfile: CompilationProfile>(
     errors.iter().try_for_each(|error| {
         reports.push(CompilerErrorReport {
             path: absolute.clone(),
-            message: error.message.clone(),
+            message: error.message.to_string(),
             location: ErrorLocation::new(text, line_index.reference(), error.location)
                 .ok_or(ProjectErrorsError::SpanOutsideText(path))?
                 .wrap_some(),

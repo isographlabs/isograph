@@ -820,7 +820,7 @@ mod tests {
     }
 
     fn error(message: &str) -> Diagnostic {
-        Diagnostic::new(message.to_owned(), None)
+        Diagnostic::new(message, None)
     }
 
     #[test]

@@ -111,8 +111,7 @@ impl HostLanguage for TypeScriptHostLanguage {
         let mut errors = Vec::new();
         if let IsoCall::TaggedTemplate = context.call {
             errors.push(Diagnostic::new(
-                "You must call the iso function with parentheses. \"iso`...`\" is not supported"
-                    .to_owned(),
+                "You must call the iso function with parentheses. \"iso`...`\" is not supported",
                 span,
             ));
         }
@@ -129,8 +128,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                 }
                 if let AssociatedJsFunction::Absent = context.associated_js_function {
                     errors.push(Diagnostic::new(
-                        "Isograph literals must be immediately called, and passed a function"
-                            .to_owned(),
+                        "Isograph literals must be immediately called, and passed a function",
                         span,
                     ));
                 }
@@ -895,7 +893,7 @@ iso(`fn() => HomeRoute`)";
         let (_db, _path, literal, parsed) = one_literal("iso`fn() => HomeRoute`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            Diagnostic::new(MISSING_PARENTHESES.to_owned(), literal.span()).wrap_vec()
+            Diagnostic::new(MISSING_PARENTHESES, literal.span()).wrap_vec()
         );
     }
 
@@ -921,11 +919,7 @@ iso(`fn() => HomeRoute`)";
         let (_db, _path, literal, parsed) = one_literal("iso(`field Pet.fullName { id }`)(");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            Diagnostic::new(
-                MISSING_FULL_NAME_EXPORT.to_owned(),
-                name_span(&literal, "fullName")
-            )
-            .wrap_vec()
+            Diagnostic::new(MISSING_FULL_NAME_EXPORT, name_span(&literal, "fullName")).wrap_vec()
         );
     }
 
@@ -936,11 +930,7 @@ iso(`fn() => HomeRoute`)";
         );
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            Diagnostic::new(
-                RESERVED_SELECTION_NAME.to_owned(),
-                name_span(&literal, "__proto__"),
-            )
-            .wrap_vec()
+            Diagnostic::new(RESERVED_SELECTION_NAME, name_span(&literal, "__proto__")).wrap_vec()
         );
     }
 
@@ -958,7 +948,7 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             Diagnostic::new(
-                "This isograph entity literal must be exported as a named export, for example as `export const User`".to_owned(),
+                "This isograph entity literal must be exported as a named export, for example as `export const User`",
                 name_span(&literal, "User")
             )
             .wrap_vec()
@@ -984,7 +974,7 @@ iso(`fn() => HomeRoute`)";
             one_literal("export const fullName = iso(`field Pet.fullName { id }`)");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            Diagnostic::new(MISSING_ASSOCIATED_FUNCTION.to_owned(), literal.span()).wrap_vec()
+            Diagnostic::new(MISSING_ASSOCIATED_FUNCTION, literal.span()).wrap_vec()
         );
     }
 
@@ -1012,12 +1002,9 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             vec![
-                Diagnostic::new(MISSING_PARENTHESES.to_owned(), span),
-                Diagnostic::new(
-                    MISSING_FULL_NAME_EXPORT.to_owned(),
-                    name_span(&literal, "fullName")
-                ),
-                Diagnostic::new(MISSING_ASSOCIATED_FUNCTION.to_owned(), span),
+                Diagnostic::new(MISSING_PARENTHESES, span),
+                Diagnostic::new(MISSING_FULL_NAME_EXPORT, name_span(&literal, "fullName")),
+                Diagnostic::new(MISSING_ASSOCIATED_FUNCTION, span),
             ]
         );
     }
@@ -1065,7 +1052,7 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(
             iso_literal_host_errors_in_file(&db, client(), path).clone(),
             Diagnostic::new(
-                MISSING_PARENTHESES.to_owned(),
+                MISSING_PARENTHESES,
                 literal.span().in_file(IsoLiteralStartIndex(start))
             )
             .wrap_vec()
@@ -1092,7 +1079,7 @@ iso(`fn() => HomeRoute`)";
         let (db, path, literal, parsed) = one_literal("iso`fn`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            Diagnostic::new(MISSING_PARENTHESES.to_owned(), literal.span()).wrap_vec()
+            Diagnostic::new(MISSING_PARENTHESES, literal.span()).wrap_vec()
         );
         assert!(
             !iso_literal_parse_errors_in_file(&db, client(), path)

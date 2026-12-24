@@ -33,7 +33,7 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, String)> {
         .map(|error| {
             (
                 contents[error.location.0.as_usize_range()].to_owned(),
-                error.message,
+                error.message.to_string(),
             )
         })
         .collect()

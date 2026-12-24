@@ -1080,7 +1080,7 @@ mod tests {
         let mut tokens = Vec::new();
         let mut errors = Vec::new();
         let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let error = Diagnostic::new("an error".to_owned(), LiteralSpan(span_of(text, "foo")));
+        let error = Diagnostic::new("an error", LiteralSpan(span_of(text, "foo")));
         stream.cursor().report_error(error.clone());
         assert_eq!(errors, error.wrap_vec());
         assert_eq!(tokens, vec![]);
