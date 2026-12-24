@@ -23,7 +23,7 @@ export const TimelinePage = iso(`
         endCursor
       }
     }
-    moreTerms: loadable(first: Number, after: Option<Cursor>) allTerms(
+    loadMoreTerms: loadable(first: Number, after: Option<Cursor>) allTerms(
       first
       after
     ) {
@@ -44,7 +44,7 @@ export const TimelinePage = iso(`
 
   function TermList({ onSelect }: SelectProps) {
     const { results, requestId, latest } = useConnectionSpecPagination(
-      data.moreTerms,
+      data.loadMoreTerms,
       readPromise(data.firstPage),
     );
     return (

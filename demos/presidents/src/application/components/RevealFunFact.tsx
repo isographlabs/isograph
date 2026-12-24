@@ -12,7 +12,7 @@ export const RevealFunFact = iso(`
   field President.RevealFunFact
   "Both requests start at the click."
   {
-    facts: loadable {
+    loadFacts: loadable {
       funFact
       birthplace
     }
@@ -21,8 +21,10 @@ export const RevealFunFact = iso(`
   log('constructing', `President(${self.name}).RevealFunFact`);
   return function RevealFunFactComponent() {
     const { state, setState, clearState } =
-      useUpdatableDisposableClearableState<ReturnType<typeof data.facts>[0]>();
-    const load = () => setState(data.facts());
+      useUpdatableDisposableClearableState<
+        ReturnType<typeof data.loadFacts>[0]
+      >();
+    const load = () => setState(data.loadFacts());
     return (
       <div className="fun-fact">
         {state === UNASSIGNED_STATE ? (

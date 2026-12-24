@@ -5,7 +5,7 @@ import type { President } from '../../../types';
 
 export type President__RevealFunFact__param = {
   readonly data: {
-    readonly facts: () => ItemCleanupPair<{
+    readonly loadFacts: () => ItemCleanupPair<{
       readonly birthplace: President__birthplace__output_type;
       readonly funFact: President__funFact__output_type;
     }>;

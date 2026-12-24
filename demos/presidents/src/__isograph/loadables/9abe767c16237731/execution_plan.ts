@@ -58,7 +58,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 1,
       },
       {
-        alias: 'moreTerms' as SelectionName,
+        alias: 'loadMoreTerms' as SelectionName,
         valueIndex: 0,
       },
     ],

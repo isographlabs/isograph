@@ -65,7 +65,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: [
         {
-          alias: 'facts' as SelectionName,
+          alias: 'loadFacts' as SelectionName,
           valueIndex: 0,
         },
       ],

@@ -57,7 +57,7 @@ export const RevealFunFact = iso(`
   field President.RevealFunFact
   "Both requests start at the click."
   {
-    facts: fn() => {
+    loadFacts: fn() => {
       funFact
       birthplace
     }
@@ -66,7 +66,7 @@ export const RevealFunFact = iso(`
 ```
 
 ```ts
-const [facts, cleanup] = data.facts();
+const [facts, cleanup] = data.loadFacts();
 ```
 
 ```iso
@@ -75,7 +75,7 @@ field Root.TimelinePage(pageSize: Number) {
     edges { node { number, Card } }
     pageInfo { hasNextPage, endCursor }
   }
-  moreTerms: fn(first: Number, after: Option<Cursor>) => allTerms(first, after) {
+  loadMoreTerms: fn(first: Number, after: Option<Cursor>) => allTerms(first, after) {
     edges { node { number, Card } }
     pageInfo { hasNextPage, endCursor }
   }

@@ -35,7 +35,7 @@ type Type0__Term = {
 export type Root__TimelinePage__param = {
   readonly data: {
     readonly firstPage: ReturnType<typeof Root__allTerms__read<Type0__Term>>;
-    readonly moreTerms: (
+    readonly loadMoreTerms: (
       first: number,
       after: Option<Cursor>,
     ) => ItemCleanupPair<ReturnType<typeof Root__allTerms__read<Type0__Term>>>;
