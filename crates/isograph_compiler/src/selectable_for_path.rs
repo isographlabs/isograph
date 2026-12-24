@@ -1,14 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
 use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName, root_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    ArgumentListParent, ArgumentPath, ArmPattern, MatchArmPath, MatchArms, MatchArmsPath,
-    SelectableDeclaration, SelectableNameWrapperPath, SelectionBodyParent, SelectionItemParent,
-    SelectionPath, SelectionSetParent, SelectionSetPath, TypeAnnotation, VariableDeclaration,
-    items_that_parsed, positioned_items,
+    ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath, MatchArms,
+    MatchArmsPath, ParsedIsoLiteral, SelectableDeclaration, SelectableNameWrapperPath,
+    SelectionBodyParent, SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent,
+    SelectionSetPath, TypeAnnotation, VariableDeclaration, items_that_parsed, positioned_items,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -28,6 +28,7 @@ use crate::{
 };
 
 /// An unresolved annotation still supplies an outer name for navigation.
+#[derive(Clone)]
 pub enum SelectionParent {
     Typed(IsoType),
     Written(EntityName),
@@ -64,7 +65,7 @@ impl SelectionParent {
         })
     }
 
-    pub fn arm_payload<TProfile: CompilationProfile>(
+    fn arm_payload<TProfile: CompilationProfile>(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -106,7 +107,7 @@ impl SelectionParent {
             .map(Self::Typed)
     }
 
-    pub fn variant_payload<TProfile: CompilationProfile>(
+    fn variant_payload<TProfile: CompilationProfile>(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -144,7 +145,7 @@ impl SelectionParent {
         Self::Incomplete(record.name()).wrap_some()
     }
 
-    pub fn of_declaration<TProfile: CompilationProfile>(
+    fn of_declaration<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         field: &SelectableDeclaration,
@@ -211,7 +212,7 @@ impl SelectionParent {
         self.lookup(db, client, name).map(|lookup| lookup.key())
     }
 
-    pub fn lookup<TProfile: CompilationProfile>(
+    fn lookup<TProfile: CompilationProfile>(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -231,13 +232,13 @@ impl SelectionParent {
     }
 }
 
-pub enum SelectionLookup {
+enum SelectionLookup {
     Matched((SelectableKey, BTreeMap<TypeParameterName, IsoType>)),
     Written(SelectableKey),
 }
 
 impl SelectionLookup {
-    pub fn key(&self) -> SelectableKey {
+    fn key(&self) -> SelectableKey {
         match self {
             Self::Matched((key, _)) | Self::Written(key) => key.dereference(),
         }
@@ -256,7 +257,7 @@ impl SelectionLookup {
         selection_details(db, client, scope, key, bindings, type_arguments)
     }
 
-    pub fn nested<TProfile: CompilationProfile>(
+    fn nested<TProfile: CompilationProfile>(
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -317,12 +318,7 @@ pub fn item_context_with<TProfile: CompilationProfile>(
     parent: &SelectionItemParent<'_>,
     visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<SelectionParent> {
-    match parent.enclosing_item() {
-        Ok(selection) => {
-            selection_set_context_with(db, client, selection.parent.parent.reference(), visit)
-        }
-        Err(_) => SelectionParent::root().wrap_ok(),
-    }
+    item_record(db, client, parent, &mut LiteralRecords::new(), visit)
 }
 
 /// The record that the selections of a set read.
@@ -331,42 +327,13 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     client: ClientId,
     selection_set_path: &SelectionSetPath<'_>,
 ) -> DiagnosticResult<SelectionParent> {
-    selection_set_context_with(db, client, selection_set_path, &mut |_| {})
-}
-
-fn selection_set_context_with<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    selection_set_path: &SelectionSetPath<'_>,
-    visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<SelectionParent> {
-    let record = match selection_set_path.parent.reference() {
-        SelectionSetParent::SelectableDeclaration(declaration) => {
-            SelectionParent::of_declaration(db, client, declaration.inner)
-        }
-        SelectionSetParent::VariantSelection(selection) => {
-            let parent = item_context_with(db, client, selection.parent.reference(), visit)?;
-            let name = selection.inner.name.item.0;
-            visit_variant(parent.reference(), name, visit);
-            parent.require_payload(db, client, name)?
-        }
-        SelectionSetParent::Item(parent) => return item_context_with(db, client, parent, visit),
-        SelectionSetParent::Selection(body) => {
-            return selection_body_context_with(db, client, body, visit);
-        }
-    };
-    visit(RecordStep::Record(record.reference()));
-    record.wrap_ok()
-}
-
-fn visit_variant(
-    parent: &SelectionParent,
-    name: VariantName,
-    visit: &mut impl FnMut(RecordStep<'_>),
-) {
-    if let Some(entity) = parent.entity_name() {
-        visit(RecordStep::Variant((entity, name)));
-    }
+    selection_set_record(
+        db,
+        client,
+        selection_set_path,
+        &mut LiteralRecords::new(),
+        &mut |_| {},
+    )
 }
 
 pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
@@ -387,10 +354,119 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
     body: &SelectionBodyParent<'_>,
     visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<SelectionParent> {
+    body_record(db, client, body, &mut LiteralRecords::new(), visit)
+}
+
+/// The records of the selection sets of one literal that were looked up. The
+/// key is the address of the set, which is unique while the parse is alive.
+pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<SelectionParent>>);
+
+impl LiteralRecords {
+    fn new() -> Self {
+        Self(HashMap::new())
+    }
+
+    /// The record that a selection of the literal reads.
+    pub fn item_context<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        parent: &SelectionItemParent<'_>,
+    ) -> DiagnosticResult<SelectionParent> {
+        item_record(db, client, parent, self, &mut |_| {})
+    }
+
+    /// The record that the body of a field or an arm of the literal reads.
+    pub fn body_context<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        body: &SelectionBodyParent<'_>,
+    ) -> DiagnosticResult<SelectionParent> {
+        body_record(db, client, body, self, &mut |_| {})
+    }
+}
+
+/// Visits each path of a literal with the records of the literal, which are
+/// dropped before the borrow of the parse ends.
+pub fn for_each_path_with_records(
+    parsed: &ParsedIsoLiteral,
+    mut visit: impl FnMut(WithSpan<IsographResolutionNode<'_>>, &mut LiteralRecords),
+) {
+    let mut records = LiteralRecords::new();
+    parsed.for_each_path(|path| visit(path, &mut records));
+}
+
+fn item_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &SelectionItemParent<'_>,
+    records: &mut LiteralRecords,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) -> DiagnosticResult<SelectionParent> {
+    match parent.enclosing_item() {
+        Ok(selection) => {
+            let set = selection.parent.parent.reference();
+            selection_set_record(db, client, set, records, visit)
+        }
+        Err(_) => SelectionParent::root().wrap_ok(),
+    }
+}
+
+/// Does not visit the steps to a set that `records` has.
+fn selection_set_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    set: &SelectionSetPath<'_>,
+    records: &mut LiteralRecords,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) -> DiagnosticResult<SelectionParent> {
+    let key = std::ptr::from_ref(set.inner);
+    if let Some(record) = records.0.get(key.reference()) {
+        return record.clone();
+    }
+    let record = new_selection_set_record(db, client, set, records, visit);
+    records.0.insert(key, record.clone());
+    record
+}
+
+fn new_selection_set_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    set: &SelectionSetPath<'_>,
+    records: &mut LiteralRecords,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) -> DiagnosticResult<SelectionParent> {
+    let record = match set.parent.reference() {
+        SelectionSetParent::SelectableDeclaration(declaration) => {
+            SelectionParent::of_declaration(db, client, declaration.inner)
+        }
+        SelectionSetParent::VariantSelection(selection) => {
+            let parent = item_record(db, client, selection.parent.reference(), records, visit)?;
+            let name = selection.inner.name.item.0;
+            visit_variant(parent.reference(), name, visit);
+            parent.require_payload(db, client, name)?
+        }
+        SelectionSetParent::Item(parent) => return item_record(db, client, parent, records, visit),
+        SelectionSetParent::Selection(body) => {
+            return body_record(db, client, body, records, visit);
+        }
+    };
+    visit(RecordStep::Record(record.reference()));
+    record.wrap_ok()
+}
+
+fn body_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    body: &SelectionBodyParent<'_>,
+    records: &mut LiteralRecords,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) -> DiagnosticResult<SelectionParent> {
     let record = match body {
         SelectionBodyParent::MatchArm(arm) => {
             let matched = arm.parent.parent.parent.reference();
-            let parent = selection_body_context_with(db, client, matched, visit)?;
+            let parent = body_record(db, client, matched, records, visit)?;
             if let ArmPattern::Variant(name) = arm.inner.pattern.item.reference() {
                 visit_variant(parent.reference(), name.0, visit);
             }
@@ -398,7 +474,7 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
         }
         SelectionBodyParent::Field(selection) => {
             let name = selection.inner.name.item.0.unchecked_conversion();
-            let lookup = item_context_with(db, client, selection.parent.reference(), visit)?
+            let lookup = item_record(db, client, selection.parent.reference(), records, visit)?
                 .lookup(db, client, name)?;
             visit(RecordStep::Field(lookup.key()));
             lookup.nested(db, client, selection)?
@@ -406,6 +482,16 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
     };
     visit(RecordStep::Record(record.reference()));
     record.wrap_ok()
+}
+
+fn visit_variant(
+    parent: &SelectionParent,
+    name: VariantName,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) {
+    if let Some(entity) = parent.entity_name() {
+        visit(RecordStep::Variant((entity, name)));
+    }
 }
 
 pub fn selection_hover<'db, TProfile: CompilationProfile>(

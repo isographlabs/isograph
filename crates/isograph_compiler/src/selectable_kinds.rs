@@ -1,11 +1,11 @@
-use isograph_parser::IsographResolutionNode as Node;
+use isograph_parser::{IsographResolutionNode as Node, SelectionNameWrapperParent};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::selectable_kind_of_declaration;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, ResolvedPath, SelectableKind, for_each_resolved_path,
+    ClientId, CompilationProfile, IsographDb, SelectableKind, for_each_path_with_records,
     parsed_iso_literal, selectable_kind,
 };
 
@@ -19,15 +19,19 @@ pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
 ) -> Vec<WithSpan<SelectableKind>> {
     let parsed = parsed_iso_literal(db, iso_literal_text);
     let mut kinds = Vec::new();
-    for_each_resolved_path(db, client, parsed, |path| match path.item {
-        ResolvedPath::Syntax(Node::SelectableDeclaration(field)) => kinds
+    for_each_path_with_records(parsed, |path, records| match path.item {
+        Node::SelectableDeclaration(field) => kinds
             .push(selectable_kind_of_declaration(field.inner).with_span(field.inner.name.location)),
-        ResolvedPath::Field(key) => {
-            if let Ok(kind) = selectable_kind(db, client, key) {
+        Node::SelectionNameWrapper(name) => {
+            if let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
+                && let Ok(parent) = records.item_context(db, client, selection.parent.reference())
+                && let Ok(key) = parent.key(db, client, name.inner.0.unchecked_conversion())
+                && let Ok(kind) = selectable_kind(db, client, key)
+            {
                 kinds.push(kind.dereference().with_span(path.location));
             }
         }
-        ResolvedPath::Variant(_) | ResolvedPath::Syntax(_) => {}
+        _ => {}
     });
     kinds
 }

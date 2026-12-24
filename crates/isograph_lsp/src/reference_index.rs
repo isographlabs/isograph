@@ -1,11 +1,13 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, ResolvedPath,
-    SelectableKey, WithFileSpan, for_each_resolved_path, iso_literal_starts_in_file,
-    iso_literals_in_file, parsed_iso_literal, type_parameter_for_path, variable_for_path,
+    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralRecords, LiteralSpan,
+    MemberName, SelectableKey, WithFileSpan, for_each_path_with_records,
+    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, type_parameter_for_path,
+    variable_for_path,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, ParsedIsoLiteral, VariableNameWrapperParent,
+    IsographResolutionNode as Node, ParsedIsoLiteral, SelectionNameWrapperParent,
+    VariableNameWrapperParent, VariantNameWrapperParent,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -33,8 +35,8 @@ pub(crate) fn references_in_file<TProfile: CompilationProfile>(
     for (literal, start) in literals.iter().zip(starts) {
         let start = start.dereference();
         let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
-        for_each_resolved_path(db, client, parsed, |path| {
-            if let Some(target) = schema_reference(db, client, path.item) {
+        for_each_path_with_records(parsed, |path, records| {
+            if let Some(target) = schema_reference(db, client, path.item.reference(), records) {
                 references.push(WithFileSpan {
                     item: target,
                     location: LiteralSpan(path.location).in_file(start),
@@ -48,18 +50,45 @@ pub(crate) fn references_in_file<TProfile: CompilationProfile>(
 fn schema_reference<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    path: ResolvedPath<'_>,
+    node: &Node<'_>,
+    records: &mut LiteralRecords,
 ) -> Option<ReferenceTarget> {
-    let target = match path {
-        ResolvedPath::Field(key) => return ReferenceTarget::Selectable(key).wrap_some(),
-        ResolvedPath::Variant((entity, name)) => NavigationTarget::variant(entity, name),
-        ResolvedPath::Syntax(Node::TypeParameterNameWrapper(_) | Node::VariableNameWrapper(_)) => {
-            return None;
+    match node {
+        Node::TypeParameterNameWrapper(_) | Node::VariableNameWrapper(_) => return None,
+        Node::SelectionNameWrapper(name) => {
+            let SelectionNameWrapperParent::Selection(selection) = name.parent.reference() else {
+                return None;
+            };
+            return records
+                .item_context(db, client, selection.parent.reference())
+                .ok()?
+                .key(db, client, name.inner.0.unchecked_conversion())
+                .ok()
+                .map(ReferenceTarget::Selectable);
         }
-        ResolvedPath::Syntax(node) if schema_declaration_name(node).is_some() => return None,
-        ResolvedPath::Syntax(node) => entity_or_selectable_of_node(db, client, node)?,
-    };
-    match target {
+        Node::VariantNameWrapper(name) => {
+            let entity = match name.parent.reference() {
+                VariantNameWrapperParent::Selection(variant) => records
+                    .item_context(db, client, variant.parent.reference())
+                    .ok()?
+                    .entity_name()?,
+                VariantNameWrapperParent::MatchArm(arm) => records
+                    .body_context(db, client, arm.parent.parent.parent.reference())
+                    .ok()?
+                    .entity_name()?,
+                VariantNameWrapperParent::Value(value) => value.inner.entity.item.name.item.0,
+                VariantNameWrapperParent::Declaration(_) => return None,
+            };
+            return ReferenceTarget::Member(EntityMember {
+                entity,
+                member: MemberName::Variant(name.inner.0),
+            })
+            .wrap_some();
+        }
+        node if schema_declaration_name(node).is_some() => return None,
+        _ => {}
+    }
+    match entity_or_selectable_of_node(db, client, node)? {
         NavigationTarget::Schema(target) => target.wrap_some(),
         NavigationTarget::Parameter(_) => None,
     }
