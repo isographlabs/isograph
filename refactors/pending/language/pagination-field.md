@@ -11,9 +11,9 @@ This doc answers a question. Nothing in it is approved. It replaces the rejected
 The page selects what it needs of each row, once:
 
 ```tsx
-// from demos/presidents/src/application/pages/AllTermsPage.tsx, after
-export const AllTermsPage = iso(`
-  field Root.AllTermsPage(pageSize: Number) {
+// from demos/presidents/src/application/pages/TimelinePage.tsx, after
+export const TimelinePage = iso(`
+  field Root.TimelinePage(pageSize: Number) {
     useAllTerms(pageSize) {
       number
       Card
@@ -147,7 +147,7 @@ The cost is one field for each list.
 `usePages<T>(load: LoadPage<T>, pageSize: Number) to T` receives the function as an argument. This ran too. An iso literal cannot write a function as an argument, so the page has to select both parts, connect them in TypeScript and own the cleanup:
 
 ```tsx
-field Root.AllTermsPage(pageSize: Number) @disposable {
+field Root.TimelinePage(pageSize: Number) @disposable {
   loadTerms: loadable(first: Number, after: Option<Cursor>) allTerms(first, after) {
     edges { node }
     pageInfo { hasNextPage, endCursor }

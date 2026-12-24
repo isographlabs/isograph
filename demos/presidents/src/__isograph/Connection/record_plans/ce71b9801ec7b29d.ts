@@ -4,7 +4,7 @@ import {
   edges as Connection__edges__resolver,
   pageInfo as Connection__pageInfo__resolver,
 } from '../../../data-layer/connection';
-import Edge__record_plan__5b19c4c63bf85255 from '../../Edge/record_plans/5b19c4c63bf85255';
+import Edge__record_plan__b445c90308ef6372 from '../../Edge/record_plans/b445c90308ef6372';
 import PageInfo__record_plan__cdc3b6a49de48f59 from '../../PageInfo/record_plans/cdc3b6a49de48f59';
 
 let recordPlan: NestedPlan | null = null;
@@ -16,7 +16,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       selectedWithoutSelectionSet: false,
-      nested: Edge__record_plan__5b19c4c63bf85255,
+      nested: Edge__record_plan__b445c90308ef6372,
     },
     {
       kind: 'ConstructField',

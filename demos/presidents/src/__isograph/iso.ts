@@ -32,11 +32,11 @@ import type { President__portraitUrl__param } from './President/fields/portraitU
 import type { President__zoom__param } from './President/fields/zoom/param_type';
 import type { Resignation__effectiveDate__param } from './Resignation/fields/effectiveDate/param_type';
 import type { Resignation__letterUrl__param } from './Resignation/fields/letterUrl/param_type';
-import type { Root__AllTermsPage__param } from './Root/fields/AllTermsPage/param_type';
 import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
+import type { Root__TimelinePage__param } from './Root/fields/TimelinePage/param_type';
 import type { Root__allTerms__param } from './Root/fields/allTerms/param_type';
 import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__term__param } from './Root/fields/term/param_type';
@@ -45,14 +45,15 @@ import type { String__uppercase__param } from './String/fields/uppercase/param_t
 import type { Term__Card__param } from './Term/fields/Card/param_type';
 import type { Term__Lineage__param } from './Term/fields/Lineage/param_type';
 import type { Term__Nameplate__param } from './Term/fields/Nameplate/param_type';
+import type { Term__TimelineRow__param } from './Term/fields/TimelineRow/param_type';
 import type { Term__number__param } from './Term/fields/number/param_type';
 import type { Term__predecessor__param } from './Term/fields/predecessor/param_type';
 import type { Term__president__param } from './Term/fields/president/param_type';
 import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
-import type loadable__58c807aa03deff1e from './loadables/58c807aa03deff1e/loadable';
 import type loadable__89b3dcf85b682974 from './loadables/89b3dcf85b682974/loadable';
 import type loadable__8bb7c5c71eafc064 from './loadables/8bb7c5c71eafc064/loadable';
+import type loadable__9abe767c16237731 from './loadables/9abe767c16237731/loadable';
 import type loadable__b7a77b7d96dea8f3 from './loadables/b7a77b7d96dea8f3/loadable';
 import type loadable__eba049909dfb55be from './loadables/eba049909dfb55be/loadable';
 import type {
@@ -196,9 +197,6 @@ export function iso<$3$T>(
   F extends (input: Resignation__letterUrl__param) => ConstructedField<string>,
 >(field: F) => F;
 export function iso<$3$T>(
-  literal: $3$T & MatchesWhitespaceAndString<'field Root.AllTermsPage', $3$T>,
-): IdentityWithInput<Root__AllTermsPage__param>;
-export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field Root.GalleryPage', $3$T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
 export function iso<$3$T>(
@@ -212,6 +210,9 @@ export function iso<$3$T>(
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field Root.Stepper', $3$T>,
 ): IdentityWithInput<Root__Stepper__param>;
+export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field Root.TimelinePage', $3$T>,
+): IdentityWithInput<Root__TimelinePage__param>;
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field Root.allTerms', $3$T>,
 ): <
@@ -246,6 +247,9 @@ export function iso<$3$T>(
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field Term.Nameplate', $3$T>,
 ): IdentityWithInput<Term__Nameplate__param>;
+export function iso<$3$T>(
+  literal: $3$T & MatchesWhitespaceAndString<'field Term.TimelineRow', $3$T>,
+): IdentityWithInput<Term__TimelineRow__param>;
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field Term.number', $3$T>,
 ): <F extends (input: Term__number__param) => ConstructedField<TermNumber>>(
@@ -314,10 +318,10 @@ export function iso<$3$T>(
   literal:
     & $3$T
     & MatchesExactString<
-      `loadable(pageSize: Number) AllTermsPage(pageSize)`,
+      `loadable(pageSize: Number) TimelinePage(pageSize)`,
       $3$T
     >,
-): typeof loadable__58c807aa03deff1e;
+): typeof loadable__9abe767c16237731;
 export function iso<$3$T>(
   literal:
     & $3$T

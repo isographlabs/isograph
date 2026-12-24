@@ -255,7 +255,8 @@ button {
 /* Striped paper under a picture rail. */
 .wall,
 .favorites,
-.lineage {
+.lineage,
+.timeline {
   border-top: 0.4rem solid var(--rail);
   background: repeating-linear-gradient(
     to right,
@@ -778,6 +779,40 @@ button {
   padding: 2rem 1.5rem;
   list-style: none;
   --frame-width: min(100%, 8.5rem);
+}
+
+/* The timeline: a card on the left of each row and facts on the right. */
+.timeline {
+  margin: 1rem 0 0;
+  padding: 1rem 1.5rem;
+  list-style: none;
+  --frame-width: min(100%, 8.5rem);
+}
+
+.timeline > li + li {
+  border-top: 1px solid var(--rail);
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem 0;
+}
+
+.timeline-facts {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.timeline-facts p {
+  margin: 0;
+}
+
+.timeline-facts .step {
+  border-color: currentColor;
 }
 
 .next-page {

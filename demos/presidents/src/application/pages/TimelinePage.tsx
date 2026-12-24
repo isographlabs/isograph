@@ -5,15 +5,15 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 
-export const AllTermsPage = iso(`
-  field Root.AllTermsPage(pageSize: Number)
+export const TimelinePage = iso(`
+  field Root.TimelinePage(pageSize: Number)
   "Cleveland appears twice, as the 22nd and the 24th president."
   {
     firstPage: allTerms(pageSize, Option.None) {
       edges {
         node {
           number
-          Card
+          TimelineRow
         }
       }
       pageInfo {
@@ -28,7 +28,7 @@ export const AllTermsPage = iso(`
       edges {
         node {
           number
-          Card
+          TimelineRow
         }
       }
       pageInfo {
@@ -38,7 +38,7 @@ export const AllTermsPage = iso(`
     }
   }
 `)(({ data, parameters: [pageSize] }) => {
-  log('constructing', `Root.AllTermsPage(${pageSize})`);
+  log('constructing', `Root.TimelinePage(${pageSize})`);
 
   function TermList({ onSelect }: SelectProps) {
     const { results, latest } = useConnectionSpecPagination(
@@ -48,10 +48,10 @@ export const AllTermsPage = iso(`
     const state = getPromiseState(latest);
     return (
       <>
-        <ol className="favorites">
-          {results.map(({ node: { number, Card } }) => (
+        <ol className="timeline">
+          {results.map(({ node: { number, TimelineRow } }) => (
             <li key={number}>
-              <Card onSelect={onSelect} />
+              <TimelineRow onSelect={onSelect} />
             </li>
           ))}
         </ol>
@@ -72,10 +72,10 @@ export const AllTermsPage = iso(`
     );
   }
 
-  return function AllTermsPageComponent({ onSelect }: SelectProps) {
+  return function TimelinePageComponent({ onSelect }: SelectProps) {
     return (
       <main>
-        <h2 className="headline">All terms</h2>
+        <h2 className="headline">Timeline</h2>
         <Suspense fallback={<p className="next-page">Loading…</p>}>
           <TermList onSelect={onSelect} />
         </Suspense>

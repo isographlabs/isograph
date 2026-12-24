@@ -12,8 +12,8 @@ These are sketches of the syntax. Nothing here is approved. The meaning is that 
       );
     case 'MountRushmore':
       return iso(`loadable MountRushmorePage`)();
-    case 'AllTerms':
-      return iso(`loadable(pageSize: Number) AllTermsPage(pageSize)`)(10);
+    case 'Timeline':
+      return iso(`loadable(pageSize: Number) TimelinePage(pageSize)`)(10);
 ```
 
 ```tsx
@@ -24,8 +24,8 @@ These are sketches of the syntax. Nothing here is approved. The meaning is that 
       );
     case 'MountRushmore':
       return iso(`fn() MountRushmorePage`)();
-    case 'AllTerms':
-      return iso(`fn(pageSize: Number) AllTermsPage(pageSize)`)(10);
+    case 'Timeline':
+      return iso(`fn(pageSize: Number) TimelinePage(pageSize)`)(10);
 ```
 
 With a selection set:
@@ -65,7 +65,7 @@ const [facts, cleanup] = data.facts();
 ```
 
 ```iso
-field Root.AllTermsPage(pageSize: Number) {
+field Root.TimelinePage(pageSize: Number) {
   firstPage: allTerms(pageSize, Option.None) {
     edges { node { number, Card } }
     pageInfo { hasNextPage, endCursor }

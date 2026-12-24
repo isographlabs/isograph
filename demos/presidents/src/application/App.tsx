@@ -12,7 +12,7 @@ type Route =
   | { readonly kind: 'Lineage'; readonly number: TermNumber }
   | { readonly kind: 'MountRushmore' }
   | { readonly kind: 'Favorites' }
-  | { readonly kind: 'AllTerms' };
+  | { readonly kind: 'Timeline' };
 
 const tabs: ReadonlyArray<{
   readonly kind: Route['kind'];
@@ -22,7 +22,7 @@ const tabs: ReadonlyArray<{
   { kind: 'Lineage', label: 'Lineage' },
   { kind: 'MountRushmore', label: 'Mount Rushmore' },
   { kind: 'Favorites', label: 'Favorites' },
-  { kind: 'AllTerms', label: 'All terms' },
+  { kind: 'Timeline', label: 'Timeline' },
 ];
 
 function load(route: Route) {
@@ -39,8 +39,8 @@ function load(route: Route) {
       return iso(`loadable MountRushmorePage`)();
     case 'Favorites':
       return loadFavoritesPage(favoriteIds());
-    case 'AllTerms':
-      return iso(`loadable(pageSize: Number) AllTermsPage(pageSize)`)(10);
+    case 'Timeline':
+      return iso(`loadable(pageSize: Number) TimelinePage(pageSize)`)(10);
   }
 }
 
@@ -52,9 +52,8 @@ function describe(route: Route): string {
     case 'MountRushmore':
       return 'Mount Rushmore';
     case 'Favorites':
+    case 'Timeline':
       return route.kind;
-    case 'AllTerms':
-      return 'All terms';
   }
 }
 
@@ -74,8 +73,8 @@ function pathOf(route: Route): string {
       return '#/mount-rushmore';
     case 'Favorites':
       return '#/favorites';
-    case 'AllTerms':
-      return '#/terms';
+    case 'Timeline':
+      return '#/timeline';
   }
 }
 
@@ -84,7 +83,7 @@ const kindOfSegment: ReadonlyMap<string, Route['kind']> = new Map([
   ['lineage', 'Lineage'],
   ['mount-rushmore', 'MountRushmore'],
   ['favorites', 'Favorites'],
-  ['terms', 'AllTerms'],
+  ['timeline', 'Timeline'],
 ]);
 
 function routeOf(hash: string): Route {
@@ -106,7 +105,7 @@ function routeOf(hash: string): Route {
     }
     case 'MountRushmore':
     case 'Favorites':
-    case 'AllTerms':
+    case 'Timeline':
       return number == null ? { kind } : initialRoute;
   }
 }
@@ -118,7 +117,7 @@ function numberOf(route: Route): TermNumber {
       return route.number;
     case 'MountRushmore':
     case 'Favorites':
-    case 'AllTerms':
+    case 'Timeline':
       return initialNumber;
   }
 }
@@ -127,7 +126,7 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
     case 'Favorites':
-    case 'AllTerms':
+    case 'Timeline':
       return { kind };
     case 'Gallery':
     case 'Lineage':

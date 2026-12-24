@@ -1066,6 +1066,12 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/application/components/Stepper.tsx"),
             ),
             (
+                "/tmp/proj/src/application/components/TimelineRow.tsx",
+                include_str!(
+                    "../../../demos/presidents/src/application/components/TimelineRow.tsx"
+                ),
+            ),
+            (
                 "/tmp/proj/src/application/components/TabTitle.ts",
                 include_str!("../../../demos/presidents/src/application/components/TabTitle.ts"),
             ),
@@ -1082,8 +1088,8 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/application/pages/FavoritesPage.tsx"),
             ),
             (
-                "/tmp/proj/src/application/pages/AllTermsPage.tsx",
-                include_str!("../../../demos/presidents/src/application/pages/AllTermsPage.tsx"),
+                "/tmp/proj/src/application/pages/TimelinePage.tsx",
+                include_str!("../../../demos/presidents/src/application/pages/TimelinePage.tsx"),
             ),
             (
                 "/tmp/proj/src/application/pages/LineagePage.tsx",
