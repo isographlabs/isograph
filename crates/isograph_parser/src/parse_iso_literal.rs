@@ -613,16 +613,15 @@ mod tests {
 
     use super::*;
     use crate::{
-        AliasedSelection, AstError, BracketError, BracketKind, ChunkContentItemParent,
-        DECLARATION_KEYWORD, Expectation, ExpectedFound, Found, IsographDirectiveNameWrapper,
-        IsographFieldDirectiveListParent, IsographResolutionNode, NonBracketTokenKind, OpenBracket,
-        ParseError, SelectionBody, SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet,
-        SelectionSetParent, Slot, UnparsedChunkItems, UnparsedChunkItemsParent,
-        VariableDeclaration, VariableDeclarationList, VariableNameWrapper,
-        VariableNameWrapperParent,
+        AliasedSelection, AstError, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD,
+        Expectation, Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
+        IsographResolutionNode, NonBracketTokenKind, OpenBracket, SelectionBody,
+        SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot,
+        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
+        VariableNameWrapper, VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk, match_brackets,
-        parsed_items::{as_parsed, as_selection, span_of},
+        parsed_items::{as_parsed, as_selection, description_or, error_texts, expected, span_of},
         tokenize,
     };
     use Expectation::EndOfDeclaration;
@@ -633,27 +632,19 @@ mod tests {
         expected_tokens: &[(IsographSemanticToken, &str)],
     ) -> (
         Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
-        Vec<WithSpan<AstError>>,
+        Vec<WithSpan<String>>,
     ) {
+        // This panics when a bracket or a comma of the text is an error.
+        chunked(text);
         let parsed = parse_iso_literal(text);
         assert_semantic_tokens(text, &parsed.tokens, expected_tokens);
-        let errors = parsed
-            .errors
-            .into_iter()
-            .map(|error| match error.item {
-                ParseError::Ast(ast) => ast.with_span(error.location),
-                ParseError::Bracket(_) | ParseError::Comma(_) => {
-                    panic!("for literal {text:?}")
-                }
-            })
-            .collect();
-        (parsed.item, errors)
+        (parsed.item, error_texts(parsed.errors.reference()))
     }
 
     fn parsed(
         text: &str,
         expected_tokens: &[(IsographSemanticToken, &str)],
-    ) -> (WithSpan<IsoLiteralParse>, Vec<WithSpan<AstError>>) {
+    ) -> (WithSpan<IsoLiteralParse>, Vec<WithSpan<String>>) {
         let (item, errors) = parsed_root(text, expected_tokens);
         (item.expect("the fixture's declaration parses"), errors)
     }
@@ -661,7 +652,7 @@ mod tests {
     fn unparsed_declaration(
         text: &str,
         expected_tokens: &[(IsographSemanticToken, &str)],
-    ) -> (UnparsedChunkItems, Vec<WithSpan<AstError>>) {
+    ) -> (UnparsedChunkItems, Vec<WithSpan<String>>) {
         match parsed_root(text, expected_tokens) {
             (Err(UnparsedIsoLiteral::Tokens(unparsed)), errors) => (unparsed, errors),
             (item, _) => panic!("the fixture's declaration does not parse, got {item:?}"),
@@ -690,19 +681,6 @@ mod tests {
         let parsed = parse_iso_literal(text);
         assert_semantic_tokens(text, &parsed.tokens, expected_tokens);
         parsed
-    }
-
-    fn expected(expectation: Expectation, found: Found) -> AstError {
-        AstError::expected(expectation, found)
-    }
-
-    /// The error at a place where a description can stand too.
-    fn description_or(expected: Expectation, found: Found) -> AstError {
-        AstError::Expected(ExpectedFound {
-            optional: Expectation::Description.wrap_some(),
-            expected,
-            found,
-        })
     }
 
     fn token(kind: NonBracketTokenKind) -> Expectation {
@@ -804,7 +782,7 @@ mod tests {
 
     fn assert_no_declaration(
         text: &str,
-        reason: AstError,
+        reason: String,
         reason_span: Span,
         expected_tokens: &[(IsographSemanticToken, &str)],
     ) {
@@ -872,12 +850,8 @@ mod tests {
     fn empty_literal_is_empty_with_empty_literal_error() {
         let parsed = parsed_with_errors("", &[]);
         assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
-        assert!(
-            parsed
-                .errors
-                .iter()
-                .any(|error| { error.item == ParseError::Ast(AstError::EmptyLiteral) })
-        );
+        assert!(parsed.errors.iter().any(|error| error.item.to_string()
+            == "Expected a declaration. An isograph literal cannot be empty."));
     }
 
     #[test]
@@ -890,8 +864,9 @@ mod tests {
                 "for literal {text:?}"
             );
             assert_eq!(
-                parsed.errors,
-                ParseError::Ast(AstError::EmptyLiteral)
+                error_texts(parsed.errors.reference()),
+                "Expected a declaration. An isograph literal cannot be empty."
+                    .to_owned()
                     .with_span(Span::from_usize(0, text.len()))
                     .wrap_vec(),
                 "for literal {text:?}",
@@ -977,8 +952,12 @@ mod tests {
                 (IsographSemanticToken::Brace, "{"),
             ],
         );
-        assert!(
-            matches!(parsed.errors.as_slice(), [error] if matches!(error.item, ParseError::Bracket(_)))
+        assert_eq!(
+            error_texts(parsed.errors.reference()),
+            "Unclosed '{'"
+                .to_owned()
+                .with_span(span_of(text, "{"))
+                .wrap_vec()
         );
         let parse = parsed.item.expect("the fixture has a loadable");
         assert_eq!(
@@ -1023,12 +1002,8 @@ mod tests {
         );
         let close = span_of(text, ")");
         assert_eq!(
-            parsed.errors,
-            ParseError::Bracket(BracketError::UnmatchedClose(
-                crate::CloseBracket(BracketKind::Parenthesis).with_span(close),
-            ))
-            .with_span(close)
-            .wrap_vec(),
+            error_texts(parsed.errors.reference()),
+            "Unexpected ')'".to_owned().with_span(close).wrap_vec(),
         );
     }
 
@@ -1294,9 +1269,8 @@ mod tests {
         let parsed = parse_iso_literal(text);
         let end = text.len() as u32;
         assert_eq!(
-            parsed.errors,
+            error_texts(parsed.errors.reference()),
             expected(Expectation::Selection, Found::EndOfChunk)
-                .to::<ParseError>()
                 .with_span(Span::new(end, end))
                 .wrap_vec(),
         );
@@ -1981,7 +1955,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            AstError::expected(
+            expected(
                 Expectation::Separator(BracketKind::Parenthesis),
                 Found::Token(NonBracketTokenKind::Identifier),
             )
@@ -3491,8 +3465,9 @@ mod tests {
         let text = r#"field Query.page "\uDD1E" { id }"#;
         let parsed = parse_iso_literal(text);
         assert_eq!(
-            parsed.errors,
-            ParseError::Ast(AstError::InvalidUnicodeEscape)
+            error_texts(parsed.errors.reference()),
+            "This escape sequence does not encode a Unicode scalar value."
+                .to_owned()
                 .with_span(span_of(text, r"\uDD1E"))
                 .wrap_vec()
         );
@@ -3966,8 +3941,8 @@ mod tests {
         );
         assert_eq!(
             errors
-                .iter()
-                .map(|error| (error.item.to_string(), error.location))
+                .into_iter()
+                .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             vec![
                 (
@@ -4314,8 +4289,8 @@ mod tests {
         assert!(variables_of(parse.reference()).item.0[0].item.is_err());
         assert_eq!(
             errors
-                .iter()
-                .map(|error| (error.item.to_string(), error.location))
+                .into_iter()
+                .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
                 "Expected a variable declaration, like 'id: ID', found error.".to_owned(),
@@ -4417,8 +4392,8 @@ mod tests {
         );
         assert_eq!(
             errors
-                .iter()
-                .map(|error| (error.item.to_string(), error.location))
+                .into_iter()
+                .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
                 "Expected a quoted description, a comma, a line break, or ')', found error."

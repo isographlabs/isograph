@@ -435,14 +435,14 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, DeclarationOrReference, Found, IsoLiteralItem, IsographSemanticToken,
-        NonBracketTokenKind, OpenBracket, parse_iso_literal,
-        parsed_items::{as_parsed, as_selection, parsed_items, span_of},
+        DeclarationOrReference, Found, IsoLiteralItem, IsographSemanticToken, NonBracketTokenKind,
+        OpenBracket, parse_iso_literal,
+        parsed_items::{as_parsed, as_selection, error_texts, expected, parsed_items, span_of},
     };
 
     type ParsedSelections = (
         Vec<WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>>,
-        Vec<WithSpan<AstError>>,
+        Vec<WithSpan<String>>,
     );
 
     fn parsed_selections(
@@ -546,10 +546,9 @@ mod tests {
     }
 
     fn error_messages(text: &str) -> Vec<String> {
-        parse_iso_literal(text)
-            .errors
-            .iter()
-            .map(|error| error.item.to_string())
+        error_texts(parse_iso_literal(text).errors.reference())
+            .into_iter()
+            .map(|error| error.item)
             .collect()
     }
 
@@ -680,7 +679,7 @@ mod tests {
         );
         assert_eq!(
             errors[0].item,
-            AstError::expected(Expectation::MatchArms, Found::EndOfChunk)
+            expected(Expectation::MatchArms, Found::EndOfChunk)
         );
         let selection = as_selection(items[0].item.reference());
         assert_eq!(
@@ -694,12 +693,14 @@ mod tests {
     fn a_missing_arrow_keeps_the_payload_selection() {
         let text = "field Root.page { match result { Ok { name } } }";
         let parsed = crate::parse_iso_literal(text);
-        let expected = AstError::expected(
-            Expectation::Token(NonBracketTokenKind::Arrow),
-            Found::Group(OpenBracket(BracketKind::Brace)),
+        assert_eq!(
+            error_messages(text),
+            expected(
+                Expectation::Token(NonBracketTokenKind::Arrow),
+                Found::Group(OpenBracket(BracketKind::Brace)),
+            )
+            .wrap_vec()
         );
-        assert!(matches!(parsed.errors.as_slice(), [error]
-            if error.item == crate::ParseError::Ast(expected)));
         assert!(matches!(
             crate::resolve_offset(parsed.reference(), span_of(text, "name")),
             Some(IsographResolutionNode::SelectionNameWrapper(_)),
@@ -746,7 +747,7 @@ mod tests {
         assert_eq!(errors.len(), 1);
         assert_eq!(
             errors[0].item,
-            AstError::expected(Expectation::SelectionSet, Found::EndOfChunk)
+            expected(Expectation::SelectionSet, Found::EndOfChunk)
         );
         assert_eq!(
             as_selection(items[1].item.reference()).name.item,
@@ -1083,7 +1084,7 @@ mod tests {
         assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Separator(BracketKind::Brace),
                     Found::Token(NonBracketTokenKind::Identifier),
                 )
@@ -1110,7 +1111,7 @@ mod tests {
         assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Selection,
                     Found::Token(NonBracketTokenKind::Period),
                 )

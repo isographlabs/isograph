@@ -1,16 +1,19 @@
+use std::fmt::Display;
+
 use prelude::Postfix;
-use span::{Span, WithSpan};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::assert_semantic_tokens::assert_semantic_tokens;
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
-    AliasedSelection, AstError, CommaWithoutItem, Expectation, IsographSemanticToken, Selection,
-    SelectionItem, Slot, UnparsedChunkItems, chunk_level, match_brackets, tokenize,
+    AliasedSelection, AstError, CommaWithoutItem, Expectation, ExpectedFound, Found,
+    IsographSemanticToken, Selection, SelectionItem, Slot, UnparsedChunkItems, chunk_level,
+    match_brackets, tokenize,
 };
 
 pub(crate) type ParsedItems<P> = (
     Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>>,
-    Vec<WithSpan<AstError>>,
+    Vec<WithSpan<String>>,
     Vec<CommaWithoutItem>,
 );
 
@@ -44,7 +47,29 @@ pub(crate) fn parsed_items<P>(
     let mut parent = ChunkStream::new(&[], text, &mut tokens, &mut errors);
     let items = tree.parse_each_chunk(parent.cursor(), leftover, parse_item);
     assert_semantic_tokens(text, &tokens, expected_tokens);
-    (items, errors, comma_errors)
+    (items, error_texts(errors.reference()), comma_errors)
+}
+
+/// The text and the place of each error.
+pub(crate) fn error_texts<TError: Display>(errors: &[WithSpan<TError>]) -> Vec<WithSpan<String>> {
+    errors
+        .iter()
+        .map(|error| error.item.to_string().with_span(error.location))
+        .collect()
+}
+
+pub(crate) fn expected(expectation: Expectation, found: Found) -> String {
+    AstError::expected(expectation, found).to_string()
+}
+
+/// The error at a place where a description can stand too.
+pub(crate) fn description_or(expected: Expectation, found: Found) -> String {
+    AstError::Expected(ExpectedFound {
+        optional: Expectation::Description.wrap_some(),
+        expected,
+        found,
+    })
+    .to_string()
 }
 
 /// Returns the span of `pattern` in `text`. Panics unless `pattern` occurs

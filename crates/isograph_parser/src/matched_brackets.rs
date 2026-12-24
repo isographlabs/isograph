@@ -178,7 +178,11 @@ mod tests {
     use prelude::Postfix;
 
     use super::*;
-    use crate::{ParseError, parse_iso_literal, parsed_items::span_of, tokenize};
+    use crate::{
+        parse_iso_literal,
+        parsed_items::{error_texts, span_of},
+        tokenize,
+    };
     use BracketKind::{Brace, Parenthesis};
 
     fn tree(literal: &str) -> (WithSpan<MatchedBrackets>, Vec<BracketError>) {
@@ -251,20 +255,11 @@ mod tests {
         );
     }
 
-    fn bracket_diagnostics(text: &str) -> Vec<BracketError> {
-        parse_iso_literal(text)
-            .errors
+    fn bracket_diagnostics(text: &str) -> Vec<WithSpan<String>> {
+        error_texts(parse_iso_literal(text).errors.reference())
             .into_iter()
-            .filter_map(|error| match error.item.reference() {
-                ParseError::Bracket(bracket) => {
-                    let own = match bracket {
-                        BracketError::UnmatchedOpen(open) => open.location,
-                        BracketError::UnmatchedClose(close) => close.location,
-                    };
-                    assert_eq!(own, error.location, "for literal {text:?}");
-                    bracket.clone().wrap_some()
-                }
-                ParseError::Ast(_) | ParseError::Comma(_) => None,
+            .filter(|error| {
+                error.item.starts_with("Unclosed ") || error.item.starts_with("Unexpected ")
             })
             .collect()
     }
@@ -283,12 +278,12 @@ mod tests {
         }
     }
 
-    fn unexpected(close: char, location: Span) -> BracketError {
-        BracketError::UnmatchedClose(CloseBracket(kind(close)).with_span(location))
+    fn unexpected(close: char, location: Span) -> WithSpan<String> {
+        format!("Unexpected {}", CloseBracket(kind(close))).with_span(location)
     }
 
-    fn unclosed(open: char, location: Span) -> BracketError {
-        BracketError::UnmatchedOpen(OpenBracket(kind(open)).with_span(location))
+    fn unclosed(open: char, location: Span) -> WithSpan<String> {
+        format!("Unclosed {}", OpenBracket(kind(open))).with_span(location)
     }
 
     const CLOSERS: [char; 4] = [')', '}', ']', '>'];

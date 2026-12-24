@@ -630,13 +630,15 @@ mod memo_tests {
         parsed_iso_literal,
     };
     use isograph_parser::{
-        AstError, DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParseError,
+        DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParseError,
         ParsedIsoLiteral, UnparsedIsoLiteral, parse_iso_literal,
     };
     use prelude::Postfix;
     use span::Span;
 
     use super::{AssociatedJsFunction, IsoCall, TypeScriptHostLanguage, TypeScriptLiteralContext};
+
+    const EMPTY_LITERAL: &str = "Expected a declaration. An isograph literal cannot be empty.";
 
     const MISSING_PARENTHESES: &str =
         "You must call the iso function with parentheses. \"iso`...`\" is not supported";
@@ -864,7 +866,7 @@ iso(`fn() => HomeRoute`)";
             parsed
                 .errors
                 .iter()
-                .any(|error| error.item == ParseError::Ast(AstError::EmptyLiteral))
+                .any(|error| error.item.to_string() == EMPTY_LITERAL)
         );
     }
 
@@ -1145,7 +1147,7 @@ iso(`fn() => HomeRoute`)";
             parsed
                 .errors
                 .iter()
-                .any(|error| error.item == ParseError::Ast(AstError::EmptyLiteral))
+                .any(|error| error.item.to_string() == EMPTY_LITERAL)
         );
         assert!(parsed.tokens.is_empty());
     }
@@ -1157,7 +1159,7 @@ iso(`fn() => HomeRoute`)";
             parsed
                 .errors
                 .iter()
-                .any(|error| error.item == ParseError::Ast(AstError::EmptyLiteral))
+                .any(|error| error.item.to_string() == EMPTY_LITERAL)
         );
         assert!(parsed.tokens.is_empty());
     }
@@ -1347,7 +1349,7 @@ iso(`fn() => HomeRoute`)";
         assert!(
             expected
                 .iter()
-                .any(|error| error.item == ParseError::Ast(AstError::EmptyLiteral))
+                .any(|error| error.item.to_string() == EMPTY_LITERAL)
         );
         assert_eq!(
             iso_literal_parse_errors_in_file(&db, client(), path).as_ref(),

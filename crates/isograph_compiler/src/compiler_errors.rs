@@ -72,7 +72,6 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_parser::{AstError, ParseError};
     use prelude::Postfix;
     use span::Span;
 
@@ -130,9 +129,11 @@ mod tests {
         assert_eq!(
             errors
                 .into_iter()
-                .map(|error| error.message)
+                .map(|error| error.message.to_string())
                 .collect::<Vec<_>>(),
-            CompilerError::Parse(ParseError::Ast(AstError::EmptyLiteral)).wrap_vec()
+            "Expected a declaration. An isograph literal cannot be empty."
+                .to_owned()
+                .wrap_vec()
         );
     }
 

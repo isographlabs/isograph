@@ -419,22 +419,21 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, DeclarationOrReference, Found, IsographSemanticToken, NonBracketTokenKind,
-        OpenBracket,
+        DeclarationOrReference, Found, IsographSemanticToken, NonBracketTokenKind, OpenBracket,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk,
         chunk_stream::ChunkStream,
         match_brackets,
-        parsed_items::{as_parsed, parsed_items, span_of},
+        parsed_items::{as_parsed, error_texts, expected, parsed_items, span_of},
         tokenize,
     };
 
     type ParsedValues = (
         Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
-        Vec<WithSpan<AstError>>,
+        Vec<WithSpan<String>>,
     );
 
-    type ParsedArgumentList = (Option<WithSpan<ArgumentList>>, Vec<WithSpan<AstError>>);
+    type ParsedArgumentList = (Option<WithSpan<ArgumentList>>, Vec<WithSpan<String>>);
 
     fn parsed_values(
         text: &str,
@@ -463,7 +462,7 @@ mod tests {
         let mut stream = ChunkStream::new(tree.item.0.as_slice(), text, &mut tokens, &mut errors);
         let list = consume_argument_list(stream.cursor());
         assert_semantic_tokens(text, &tokens, expected_tokens);
-        (list, errors)
+        (list, error_texts(errors.reference()))
     }
 
     fn as_argument(
@@ -529,8 +528,8 @@ mod tests {
         );
         assert_eq!(
             errors
-                .iter()
-                .map(|error| (error.item.to_string(), error.location))
+                .into_iter()
+                .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
                 "Expected a comma, a line break, or ')', found colon (':').".to_owned(),
@@ -660,7 +659,7 @@ mod tests {
         assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Separator(BracketKind::Parenthesis),
                     Found::Token(NonBracketTokenKind::Identifier),
                 )
@@ -857,7 +856,7 @@ mod tests {
         assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Separator(BracketKind::Bracket),
                     Found::Token(NonBracketTokenKind::Identifier),
                 )
@@ -910,7 +909,7 @@ mod tests {
         assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Value,
                     Found::Token(NonBracketTokenKind::ErrorNumberLiteralLeadingZero),
                 )
@@ -953,7 +952,7 @@ mod tests {
         assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Value,
                     Found::Group(OpenBracket(BracketKind::Brace)),
                 )
@@ -1007,7 +1006,8 @@ mod tests {
             assert!(items[0].item.is_err());
             assert_eq!(
                 errors,
-                AstError::InvalidUnicodeEscape
+                "This escape sequence does not encode a Unicode scalar value."
+                    .to_owned()
                     .with_span(span_of(text, invalid))
                     .wrap_vec()
             );
@@ -1021,7 +1021,7 @@ mod tests {
         assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Value,
                     Found::Token(NonBracketTokenKind::BlockStringLiteral),
                 )
@@ -1053,8 +1053,8 @@ mod tests {
         assert!(items[0].item.is_err());
         assert_eq!(
             errors
-                .iter()
-                .map(|error| (error.item.to_string(), error.location))
+                .into_iter()
+                .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
                 "Expected a value, found error.".to_owned(),
@@ -1078,7 +1078,7 @@ mod tests {
         assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
-                == AstError::expected(
+                == expected(
                     Expectation::Value,
                     Found::Group(OpenBracket(BracketKind::Parenthesis)),
                 )
@@ -1106,7 +1106,7 @@ mod tests {
             assert!(items[0].item.is_err(), "for literal {text:?}");
             assert!(
                 errors.iter().any(|error| {
-                    error.item == AstError::expected(Expectation::Value, found)
+                    error.item == expected(Expectation::Value, found)
                         && error.location == span_of(text, pattern)
                 }),
                 "for literal {text:?}, errors were {errors:?}",

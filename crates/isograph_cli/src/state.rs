@@ -3428,7 +3428,7 @@ mod tests {
     const CLEAN: &str = "export const User = iso(`entity User`)";
 
     fn empty_literal_message() -> String {
-        isograph_parser::ParseError::Ast(isograph_parser::AstError::EmptyLiteral).to_string()
+        "Expected a declaration. An isograph literal cannot be empty.".to_owned()
     }
 
     #[test]

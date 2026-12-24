@@ -615,7 +615,7 @@ mod tests {
         IsographSemanticToken, NonBracketTokenKind,
         chunk_stream::ItemCursor,
         match_brackets,
-        parsed_items::{ParsedItems, as_parsed, parsed_items, span_of},
+        parsed_items::{ParsedItems, as_parsed, expected, parsed_items, span_of},
         tokenize,
     };
     use BracketKind::Brace;
@@ -1330,10 +1330,6 @@ mod tests {
             parse_identifier,
             expected_tokens,
         )
-    }
-
-    fn expected(expectation: Expectation, found: Found) -> AstError {
-        AstError::expected(expectation, found)
     }
 
     #[test]
