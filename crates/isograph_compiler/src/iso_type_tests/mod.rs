@@ -8,7 +8,7 @@ use intern::string_key::Intern;
 use prelude::Postfix;
 
 use crate::test_profile::{CLIENT, TestProfile, db_with};
-use crate::{IsographDb, ValidationError, file_contents, iso_literal_validation_errors_in_file};
+use crate::{IsographDb, file_contents, iso_literal_validation_errors_in_file};
 
 const FIXTURE: &str = "src/fixture.ts";
 
@@ -20,8 +20,9 @@ fn db_with_fixture(fixture: &str) -> IsographDb<TestProfile> {
     db_with(&[(FIXTURE, fixture)])
 }
 
-/// Each validation error of `src/fixture.ts`, with the text at its span.
-fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, ValidationError)> {
+/// The text at the span of each validation error of `src/fixture.ts`, and the
+/// message of the error.
+fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, String)> {
     let contents = file_contents(db, CLIENT, fixture_path())
         .as_ref()
         .expect("the test writes the fixture");
@@ -32,10 +33,14 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, ValidationError)
         .map(|error| {
             (
                 contents[error.location.0.as_usize_range()].to_owned(),
-                error.message,
+                error.message.to_string(),
             )
         })
         .collect()
+}
+
+fn error(span: &str, message: &str) -> (String, String) {
+    (span.to_owned(), message.to_owned())
 }
 
 #[test]
@@ -45,12 +50,12 @@ fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
             "iso(`field Root.leaf(c: Option<Number>)`) iso(`field Root.Outer(a: {ty}) {{ leaf(a) }}`)"
         ).as_str()).reference())
     };
-    let mismatch = errors("Option<String>");
-    assert_eq!(mismatch.len(), 1);
-    assert_eq!(mismatch[0].0, "a");
     assert_eq!(
-        mismatch[0].1.to_string(),
-        "`Root.leaf` expects `Option<Number>`, but `Root.Outer` declares `a` as `Option<String>`."
+        errors("Option<String>"),
+        [error(
+            "a",
+            "`Root.leaf` expects `Option<Number>`, but `Root.Outer` declares `a` as `Option<String>`."
+        )]
     );
     assert!(errors("Option<Number>").is_empty());
 }
@@ -60,11 +65,11 @@ fn an_undeclared_variable_in_a_nested_selection_set_is_at_its_use() {
     let db = db_with_fixture(
         "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.friend(id: Number) to User`) iso(`field Root.Page { u: user { f: friend(missing) } }`)",
     );
-    let errors = fixture_errors(db.reference());
-    assert_eq!(errors.len(), 1);
-    assert_eq!(errors[0].0, "missing");
-    assert!(matches!(
-        errors[0].1,
-        ValidationError::UndeclaredVariable(_)
-    ));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "missing",
+            "Undeclared variable `missing` in `Root.Page`."
+        )]
+    );
 }

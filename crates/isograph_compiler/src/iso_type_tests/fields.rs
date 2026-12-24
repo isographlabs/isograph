@@ -1,9 +1,7 @@
-use super::{FIXTURE, db_with, db_with_fixture, fixture_errors};
+use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors};
 use crate::test_profile::CLIENT;
-use crate::{
-    DuplicateDefinitionError, ReaderSelectionItem, ValidationError, anonymous_field, loadable_text,
-};
-use iso_types::{CommonRecord, IsoType};
+use crate::{ReaderSelectionItem, anonymous_field, loadable_text};
+use iso_types::IsoType;
 use prelude::Postfix;
 
 #[test]
@@ -12,13 +10,14 @@ fn each_match_arm_checks_its_own_aliases_and_directives() {
         "iso(`field String.page { match missing { A => match { B => { x, x } }, _ => { x @bad } } }`)",
     );
     let errors = fixture_errors(db.reference());
-    assert!(
-        errors.iter().any(|(span, error)| span == "x"
-            && matches!(error, ValidationError::DuplicateResponseName(_)))
-    );
-    assert!(errors.iter().any(
-        |(span, error)| span == "@bad" && matches!(error, ValidationError::UnknownDirective(_))
-    ));
+    assert!(errors.contains(&error(
+        "x",
+        "A field with name or alias `x` has already been defined"
+    )));
+    assert!(errors.contains(&error(
+        "@bad",
+        "Selections do not accept the directive `@bad`."
+    )));
 }
 
 #[test]
@@ -31,12 +30,11 @@ fn an_unknown_directive_names_what_it_stands_on() {
     ] {
         let fields = "iso(`field String.name`) iso(`field Root.name`)";
         let db = db_with_fixture(format!("{fields} iso(`{literal}`)").as_str());
-        let errors = fixture_errors(db.reference())
-            .into_iter()
-            .map(|(text, error)| (text, error.to_string()))
-            .collect::<Vec<_>>();
         let message = format!("{target} do not accept the directive `@bad`.");
-        assert_eq!(errors, [("@bad".to_owned(), message)]);
+        assert_eq!(
+            fixture_errors(db.reference()),
+            [error("@bad", message.as_str())]
+        );
     }
 }
 
@@ -72,11 +70,7 @@ fn a_variant_requires_an_enum_parent() {
         let db = db_with_fixture(
             format!("iso(`{declaration}`) iso(`{field}.page {{ when Some {{}} }}`)").as_str(),
         );
-        let problems = fixture_errors(db.reference())
-            .into_iter()
-            .map(|(span, error)| (span, error.to_string()))
-            .collect::<Vec<_>>();
-        assert_eq!(problems, [("Some".to_owned(), message.to_owned())]);
+        assert_eq!(fixture_errors(db.reference()), [error("Some", message)]);
     }
 }
 
@@ -131,19 +125,20 @@ fn an_enum_error_says_which_field_or_payload_has_the_type() {
             )
             .as_str(),
         );
-        let problems = fixture_errors(db.reference())
-            .into_iter()
-            .map(|(span, error)| (span, error.to_string()))
-            .collect::<Vec<_>>();
-        assert_eq!(problems, [("Some".to_owned(), message.to_owned())]);
+        assert_eq!(fixture_errors(db.reference()), [error("Some", message)]);
     }
 }
 
 #[test]
 fn an_unknown_variant_is_reported_on_the_name_even_with_an_alias() {
     let db = db_with_fixture("iso(`field Option<String>.page { absent: when Empty {} }`)");
-    assert!(matches!(fixture_errors(db.reference()).as_slice(),
-        [(name, ValidationError::UnknownVariant(_))] if name == "Empty"));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "Empty",
+            "`Option<String>` declares no variant `Empty`."
+        )]
+    );
 }
 
 #[test]
@@ -158,16 +153,25 @@ fn result_ok_rejects_a_field_of_the_error_type() {
         "iso(`entity User`) iso(`entity Error`) iso(`field Error.message`) \
          iso(`field Result<User, Error>.page { when Ok { message } }`)",
     );
-    assert!(matches!(fixture_errors(db.reference()).as_slice(),
-        [(name, ValidationError::ParentMismatch(child))]
-            if name == "message" && child.record.to_string() == "User"));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "message",
+            "`message` is on `Error`, and this record's type is `User`."
+        )]
+    );
 }
 
 #[test]
 fn a_unit_variant_rejects_children_at_the_selection_set() {
     let db = db_with_fixture("iso(`field Option<String>.page { when None { name } }`)");
-    assert!(matches!(fixture_errors(db.reference()).as_slice(),
-        [(nested, ValidationError::UnitVariantSelection(_))] if nested == "{ name }"));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "{ name }",
+            "`None` has no payload. Its selection set must be empty."
+        )]
+    );
 }
 
 #[test]
@@ -175,8 +179,13 @@ fn a_variant_and_a_field_share_the_response_namespace() {
     let db = db_with_fixture(
         "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, when Some {} }`)",
     );
-    assert!(matches!(fixture_errors(db.reference()).as_slice(),
-        [(name, ValidationError::DuplicateResponseName(_))] if name == "Some"));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "Some",
+            "A field with name or alias `Some` has already been defined"
+        )]
+    );
 }
 
 #[test]
@@ -187,12 +196,24 @@ fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
             outer: when None {}
         }`)",
     );
-    assert!(matches!(fixture_errors(db.reference()).as_slice(), [
-        (outer, ValidationError::DuplicateResponseName(_)),
-        (first, ValidationError::UnknownDirective(_)),
-        (inner, ValidationError::DuplicateResponseName(_)),
-        (second, ValidationError::UnknownDirective(_)),
-    ] if outer == "outer" && first == "@first" && inner == "inner" && second == "@second"));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error(
+                "outer",
+                "A field with name or alias `outer` has already been defined"
+            ),
+            error("@first", "Selections do not accept the directive `@first`."),
+            error(
+                "inner",
+                "A field with name or alias `inner` has already been defined"
+            ),
+            error(
+                "@second",
+                "Selections do not accept the directive `@second`."
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -210,19 +231,19 @@ fn only_a_partial_overlap_reports_a_common_record() {
          iso(`field<U> Result<U, String>.value`) \
          iso(`field<U> Result<Number, U>.value`)",
     );
-    let errors = fixture_errors(db.reference());
-    let [
-        (_, ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(duplicate))),
-        (_, ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(overlap))),
-    ] = errors.as_slice()
-    else {
-        panic!("expected one duplicate and one overlap, got {errors:?}");
-    };
-    assert_eq!(duplicate.record, None);
-    assert!(matches!(
-        overlap.record.as_ref(),
-        Some(CommonRecord::Exact(record)) if record.to_string() == "Result<Number, String>"
-    ));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error(
+                "value",
+                "Field `Result<T0, String>.value` is defined more than once."
+            ),
+            error(
+                "value",
+                "Field `Result<Number, T0>.value` is defined more than once, and a record of type `Result<Number, String>` matches this declaration and the earlier one."
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -235,31 +256,34 @@ fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
          iso(`field Root.strings to Array<String>`) \
          iso(`field Root.page { strings { first { length } } }`)",
     );
-    assert!(matches!(
-        fixture_errors(db.reference()).as_slice(),
-        [(
-            _,
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(_))
-        )]
-    ));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "first",
+            "Field `Array<T0>.first` is defined more than once, and a record of type `Array<Number>` matches this declaration and the earlier one."
+        ),]
+    );
 }
 
 #[test]
 fn a_field_parameter_is_out_of_scope_in_the_parent() {
     let db = db_with_fixture("iso(`field Array<Option<T>>.use<T>(value: T)`)");
-    assert!(matches!(
-        fixture_errors(db.reference()).as_slice(),
-        [(name, ValidationError::UnknownEntity(_))] if name == "T"
-    ));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error("T", "Entity `T` is not defined.")]
+    );
 }
 
 #[test]
 fn a_field_parameter_cannot_shadow_a_parent_parameter() {
     let db = db_with_fixture("iso(`field<T> Array<T>.use<T>(value: T)`)");
-    assert!(matches!(
-        fixture_errors(db.reference()).as_slice(),
-        [(_, ValidationError::DuplicateTypeParameter(_))]
-    ));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "T",
+            "The type parameter `T` is declared more than once."
+        )]
+    );
 }
 
 #[test]
@@ -268,12 +292,13 @@ fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_ta
         "iso(`field<T> Array<T>.get<U>(key: U) to T`) \
          iso(`field Array<Number>.page { get<String>(1) { missing } }`)",
     );
-    let errors = fixture_errors(db.reference());
-    assert!(matches!(
-        errors.as_slice(),
-        [(text, ValidationError::LiteralMismatch(argument)), (_, ValidationError::UnknownSelectable(child))]
-            if text == "1" && argument.expected.to_string() == "String" && child.record.to_string() == "Number"
-    ));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("1", "A value of type `Number` does not fit `String`."),
+            error("missing", "Field `Number.missing` is not defined."),
+        ]
+    );
 }
 
 #[test]
@@ -299,11 +324,13 @@ fn loadable_type_arguments_put_the_inferred_types_first() {
 fn a_selection_does_not_infer_type_arguments_from_values() {
     let db =
         db_with_fixture("iso(`field String.use<T>(value: T)`) iso(`field String.page { use(1) }`)");
-    assert!(matches!(
-        fixture_errors(db.reference()).as_slice(),
-        [(name, ValidationError::SelectionTypeArgumentCount(error))]
-            if name == "use" && error.declared == 1 && error.passed == 0
-    ));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "use",
+            "Wrong number of type arguments: `use` takes 1, and this selection passes 0."
+        ),]
+    );
 }
 
 #[test]
@@ -311,10 +338,13 @@ fn a_duplicate_argument_reports_its_own_type_error_and_takes_a_value() {
     let db = db_with_fixture(
         "iso(`field String.use(n: Number, n: Missing)`) iso(`field String.page { use(1, 2) }`)",
     );
-    assert!(matches!(fixture_errors(db.reference()).as_slice(), [
-        (name, ValidationError::DuplicateArgumentDefinition(_)),
-        (ty, ValidationError::UnknownEntity(_)),
-    ] if name == "n" && ty == "Missing"));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("n", "`String.use` declares `n` more than once."),
+            error("Missing", "Entity `Missing` is not defined."),
+        ]
+    );
 }
 
 #[test]
@@ -322,10 +352,13 @@ fn a_field_that_is_defined_again_checks_its_selections_with_its_own_arguments() 
     let db = db_with_fixture(
         "iso(`field Root.take(n: Number)`) iso(`field Root.page(x: Number)`) iso(`field Root.page(y: Number) { a: take(y), b: take(x) }`)",
     );
-    assert!(matches!(fixture_errors(db.reference()).as_slice(), [
-        (name, ValidationError::DuplicateDefinition(_)),
-        (variable, ValidationError::UndeclaredVariable(_)),
-    ] if name == "page" && variable == "x"));
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("page", "Field `Root.page` is defined more than once."),
+            error("x", "Undeclared variable `x` in `Root.page`."),
+        ]
+    );
 }
 
 #[test]
@@ -358,7 +391,7 @@ fn a_selection_is_an_error_unless_a_field_with_a_broken_parent_can_match_the_rec
         assert_eq!(
             fixture_errors(db.reference())
                 .into_iter()
-                .map(|(_, error)| error.to_string())
+                .map(|(_, message)| message)
                 .collect::<Vec<_>>(),
             expected.into_iter().collect::<Vec<_>>(),
             "{fields}"

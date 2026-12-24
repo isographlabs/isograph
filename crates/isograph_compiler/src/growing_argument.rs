@@ -169,8 +169,7 @@ mod tests {
     use super::receivers_of_parameters;
     use crate::test_profile::{CLIENT, TestProfile, db_with, file, key, unmarked};
     use crate::{
-        ClientId, CompilationProfile, CompilerError, FileSpan, IsographDb, SelectableKey,
-        ValidationError, compiler_errors_in_file,
+        ClientId, CompilationProfile, FileSpan, IsographDb, SelectableKey, compiler_errors_in_file,
     };
 
     fn growing_arguments(db: &IsographDb<TestProfile>, path: &str) -> Vec<(FileSpan, String)> {
@@ -178,12 +177,8 @@ mod tests {
             .as_ref()
             .expect("the test writes the file")
             .iter()
-            .filter_map(|error| match error.message.reference() {
-                CompilerError::Validation(ValidationError::GrowingArgument(growing)) => {
-                    (error.location, growing.to_string()).wrap_some()
-                }
-                _ => None,
-            })
+            .map(|error| (error.location, error.message.to_string()))
+            .filter(|(_, message)| message.contains("reaches itself with a larger argument"))
             .collect()
     }
 

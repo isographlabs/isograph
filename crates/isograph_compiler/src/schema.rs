@@ -924,8 +924,8 @@ mod tests {
         .expect("the fixture includes types.iso");
         assert_eq!(errors.len(), 1);
         assert_eq!(
-            errors[0].message,
-            crate::ValidationError::Standalone(crate::StandaloneDeclarationError::Entity)
+            errors[0].message.to_string(),
+            "An opaque entity needs a host type. Declare it in an embedded iso call."
         );
         assert_eq!(&text[errors[0].location.0.as_usize_range()], "entity");
         assert_eq!(

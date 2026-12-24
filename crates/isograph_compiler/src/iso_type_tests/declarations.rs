@@ -1,23 +1,35 @@
 use common_lang_types::EntityName;
 use intern::string_key::Intern;
-use iso_types::TypeArgumentCountError;
 use prelude::Postfix;
 
-use super::{db_with_fixture, fixture_errors, fixture_path};
+use super::{db_with_fixture, error, fixture_errors, fixture_path};
 use crate::test_profile::{CLIENT, db_with};
-use crate::{
-    FileDiagnostic, FileSpan, iso_literal_parse_errors_in_file,
-    iso_literal_validation_errors_in_file,
-};
-use crate::{NameProblem, UnknownEntityError, ValidationError, entity_host_shape};
+use crate::{FileSpan, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file};
+use crate::{NameProblem, entity_host_shape};
 use span::Span;
 
 fn name(text: &str) -> EntityName {
     text.intern().to()
 }
 
-fn unknown(text: &str) -> ValidationError {
-    ValidationError::UnknownEntity(UnknownEntityError(name(text)))
+fn unknown(text: &str) -> (String, String) {
+    error(text, format!("Entity `{text}` is not defined.").as_str())
+}
+
+/// `entity` takes one type argument, and is written without one.
+fn missing_type_argument(entity: &str) -> (String, String) {
+    error(
+        entity,
+        format!("Wrong number of type arguments: `{entity}` takes 1, and this type passes 0.")
+            .as_str(),
+    )
+}
+
+fn wrong_payload_length(span: &str) -> (String, String) {
+    error(
+        span,
+        "A payload in parentheses holds exactly one type, as in `(String)`.",
+    )
 }
 
 /// The text at the span of each error of the project.
@@ -100,22 +112,21 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
 
 #[test]
 fn type_and_variant_names_must_start_with_an_uppercase_letter() {
-    use ValidationError::{EntityNameInitial, VariantNameInitial};
-
+    let invalid = |kind: &str, name: &str| {
+        let message = format!("The {kind} name `{name}` must start with an uppercase letter.");
+        error(name, message.as_str())
+    };
     let db = db_with_fixture(
         "iso(`entity person`) iso(`struct _Id(String)`) iso(`enum status { _, ready, Done }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
-        vec![
-            ("person".to_owned(), EntityNameInitial(name("person"))),
-            ("_Id".to_owned(), EntityNameInitial(name("_Id"))),
-            ("status".to_owned(), EntityNameInitial(name("status"))),
-            ("_".to_owned(), VariantNameInitial("_".intern().to())),
-            (
-                "ready".to_owned(),
-                VariantNameInitial("ready".intern().to())
-            ),
+        [
+            invalid("type", "person"),
+            invalid("type", "_Id"),
+            invalid("type", "status"),
+            invalid("variant", "_"),
+            invalid("variant", "ready"),
         ]
     );
 }
@@ -129,7 +140,7 @@ fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
         .as_ref()
         .expect("the fixture includes src/types.iso");
     assert!(matches!(errors.as_slice(), [error]
-        if error.message == ValidationError::VariantNameInitial("_".intern().to())
+        if error.message.to_string() == "The variant name `_` must start with an uppercase letter."
             && &text[error.location.0.as_usize_range()] == "_"));
 }
 
@@ -158,36 +169,18 @@ fn wrappers_of_primitives_a_declared_entity_and_an_empty_enum_compile() {
 #[test]
 fn a_bare_generic_type_has_the_wrong_argument_count() {
     let db = db_with_fixture("iso(`struct A(Array)`)");
-    let errors = fixture_errors(db.reference());
     assert_eq!(
-        errors,
-        (
-            "Array".to_owned(),
-            ValidationError::TypeArgumentCount(TypeArgumentCountError {
-                entity: name("Array"),
-                declared: 1,
-                passed: 0
-            })
-        )
-            .wrap_vec()
-    );
-    assert_eq!(
-        errors[0].1.to_string(),
-        "Wrong number of type arguments: `Array` takes 1, and this type passes 0."
+        fixture_errors(db.reference()),
+        missing_type_argument("Array").wrap_vec()
     );
 }
 
 #[test]
 fn a_wrapper_with_no_types_reports_the_empty_parentheses() {
     let db = db_with_fixture("iso(`struct Cursor()`)");
-    let errors = fixture_errors(db.reference());
     assert_eq!(
-        errors,
-        ("()".to_owned(), ValidationError::WrappedTypeCount).wrap_vec()
-    );
-    assert_eq!(
-        errors[0].1.to_string(),
-        "A payload in parentheses holds exactly one type, as in `(String)`."
+        fixture_errors(db.reference()),
+        wrong_payload_length("()").wrap_vec()
     );
 }
 
@@ -196,10 +189,7 @@ fn a_wrapper_checks_each_type_even_when_the_count_is_wrong() {
     let db = db_with_fixture("iso(`struct Pair(Number, Missing)`)");
     assert_eq!(
         fixture_errors(db.reference()),
-        vec![
-            ("Missing".to_owned(), ValidationError::WrappedTypeCount),
-            ("Missing".to_owned(), unknown("Missing")),
-        ]
+        vec![wrong_payload_length("Missing"), unknown("Missing"),]
     );
 }
 
@@ -208,7 +198,7 @@ fn an_unparsed_slot_suppresses_the_count_but_other_types_still_resolve() {
     let db = db_with_fixture("iso(`struct Pair(5, Missing)`)");
     assert_eq!(
         fixture_errors(db.reference()),
-        ("Missing".to_owned(), unknown("Missing")).wrap_vec()
+        unknown("Missing").wrap_vec()
     );
 }
 
@@ -225,10 +215,7 @@ fn a_malformed_payload_defines_an_invalid_entity_without_a_count_error() {
 #[test]
 fn a_mistake_in_a_type_leaves_the_types_that_name_it_available() {
     let db = db_with_fixture("iso(`struct A(Int)`) iso(`struct B(A)`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        ("Int".to_owned(), unknown("Int")).wrap_vec()
-    );
+    assert_eq!(fixture_errors(db.reference()), unknown("Int").wrap_vec());
     assert!(entity_host_shape(db.reference(), CLIENT, name("A")).is_err());
     assert!(entity_host_shape(db.reference(), CLIENT, name("B")).is_ok());
 }
@@ -245,7 +232,7 @@ fn an_error_in_a_cycle_is_reported_once() {
     let db = db_with_fixture("iso(`struct A(B)`) iso(`struct B(A, Number)`)");
     assert_eq!(
         fixture_errors(db.reference()),
-        ("Number".to_owned(), ValidationError::WrappedTypeCount).wrap_vec()
+        wrong_payload_length("Number").wrap_vec()
     );
 }
 
@@ -258,14 +245,9 @@ fn a_field_can_target_never() {
 #[test]
 fn a_field_on_an_array_needs_the_element_type() {
     let db = db_with_fixture("iso(`field<T> Array<T>.size`) iso(`field Array.size`)");
-    let error = ValidationError::TypeArgumentCount(TypeArgumentCountError {
-        entity: name("Array"),
-        declared: 1,
-        passed: 0,
-    });
     assert_eq!(
         fixture_errors(db.reference()),
-        ("Array".to_owned(), error).wrap_vec()
+        missing_type_argument("Array").wrap_vec()
     );
 }
 
@@ -275,16 +257,19 @@ fn every_later_occurrence_of_a_record_key_is_a_duplicate() {
     let db = db_with_fixture(text);
     let duplicate = |member: &str| {
         let start = text.find(member).expect("the fixture includes this member");
-        FileDiagnostic::new(
-            ValidationError::DuplicateRecordKey("kind".intern().to()),
+        (
+            "This record declares the key `kind` more than once.".to_owned(),
             FileSpan(Span::from_usize(start, start + "kind".len())),
         )
     };
     assert_eq!(
-        iso_literal_validation_errors_in_file(db.reference(), CLIENT, fixture_path()).as_deref(),
+        iso_literal_validation_errors_in_file(db.reference(), CLIENT, fixture_path())
+            .as_ref()
+            .expect("the fixture supplies a source file")
+            .iter()
+            .map(|error| (error.message.to_string(), error.location))
+            .collect::<Vec<_>>(),
         [duplicate("kind: Number"), duplicate("kind: Boolean")]
-            .as_slice()
-            .wrap_some()
     );
 }
 
@@ -293,7 +278,7 @@ fn a_malformed_key_leaves_later_types_available_for_validation() {
     let db = db_with_fixture("iso(`struct User { name, age: Missing }`)");
     assert_eq!(
         fixture_errors(db.reference()),
-        ("Missing".to_owned(), unknown("Missing")).wrap_vec()
+        unknown("Missing").wrap_vec()
     );
 }
 
@@ -322,10 +307,7 @@ fn a_variant_payload_needs_exactly_one_type() {
     let db = db_with_fixture("iso(`enum Shape { Pair(Number, String), Empty() }`)");
     assert_eq!(
         fixture_errors(db.reference()),
-        vec![
-            ("String".to_owned(), ValidationError::WrappedTypeCount),
-            ("()".to_owned(), ValidationError::WrappedTypeCount)
-        ]
+        vec![wrong_payload_length("String"), wrong_payload_length("()")]
     );
 }
 
@@ -341,7 +323,7 @@ fn a_failed_payload_leaves_other_variants_available_for_validation() {
     );
     assert_eq!(
         fixture_errors(db.reference()),
-        ("Missing".to_owned(), unknown("Missing")).wrap_vec()
+        unknown("Missing").wrap_vec()
     );
 }
 
@@ -362,15 +344,7 @@ fn a_bare_option_in_a_variant_needs_a_type_argument() {
     let db = db_with_fixture("iso(`enum Shape { Some(Option) }`)");
     assert_eq!(
         fixture_errors(db.reference()),
-        (
-            "Option".to_owned(),
-            ValidationError::TypeArgumentCount(TypeArgumentCountError {
-                entity: name("Option"),
-                declared: 1,
-                passed: 0,
-            })
-        )
-            .wrap_vec()
+        missing_type_argument("Option").wrap_vec()
     );
 }
 
@@ -389,7 +363,7 @@ fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
         let db = db_with_fixture(source);
         assert_eq!(
             fixture_errors(db.reference()),
-            ("Missing".to_owned(), unknown("Missing")).wrap_vec(),
+            unknown("Missing").wrap_vec(),
             "{source}"
         );
     }
@@ -412,11 +386,8 @@ fn a_key_accepts_only_one_id_without_arguments() {
         let source = format!("iso(`struct User {{ id: String {directives} }}`)");
         let db = db_with_fixture(source.as_str());
         assert_eq!(
-            fixture_errors(db.reference())
-                .into_iter()
-                .map(|(text, error)| (text, error.to_string()))
-                .collect::<Vec<_>>(),
-            (text.to_owned(), message.to_owned()).wrap_vec()
+            fixture_errors(db.reference()),
+            error(text, message).wrap_vec()
         );
     }
 }
@@ -427,14 +398,11 @@ fn a_struct_accepts_an_id_on_only_one_key() {
     let db =
         db_with_fixture("iso(`struct User { a: String @id, b: String @id(), c: String @id( ) }`)");
     assert_eq!(
-        fixture_errors(db.reference())
-            .into_iter()
-            .map(|(text, error)| (text, error.to_string()))
-            .collect::<Vec<_>>(),
+        fixture_errors(db.reference()),
         ["@id()", "@id( )"].map(|text| {
-            (
-                text.to_owned(),
-                "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.".to_owned(),
+            error(
+                text,
+                "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.",
             )
         })
     );
@@ -459,15 +427,12 @@ fn only_a_record_key_accepts_an_id() {
     ] {
         let db = db_with_fixture(source);
         assert_eq!(
-            fixture_errors(db.reference())
-                .into_iter()
-                .map(|(text, error)| (text, error.to_string()))
-                .collect::<Vec<_>>(),
-            (
-                "@id".to_owned(),
-                format!("{target} do not accept the directive `@id`.")
+            fixture_errors(db.reference()),
+            error(
+                "@id",
+                format!("{target} do not accept the directive `@id`.").as_str()
             )
-                .wrap_vec(),
+            .wrap_vec(),
             "{source}"
         );
     }

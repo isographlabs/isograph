@@ -1,21 +1,19 @@
-use super::{FIXTURE, db_with, fixture_errors};
-use crate::ValidationError;
+use super::{FIXTURE, db_with, error, fixture_errors};
 use prelude::Postfix;
 
-fn selection_errors(declarations: &str, selection: &str) -> Vec<(String, ValidationError)> {
+fn selection_errors(declarations: &str, selection: &str) -> Vec<(String, String)> {
     let source = format!("iso(`field String.page {{ {selection} }}`)");
     let db = db_with(&[("src/fields.ts", declarations), (FIXTURE, source.as_str())]);
     fixture_errors(db.reference())
 }
 
 fn assert_mismatch_in_invalid_field(declarations: &str, selection: &str) {
-    let errors = selection_errors(declarations, selection);
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [(value, ValidationError::LiteralMismatch(_))] if value == "true"
-        ),
-        "{errors:?}"
+    assert_eq!(
+        selection_errors(declarations, selection),
+        [error(
+            "true",
+            "A value of type `Boolean` does not fit `Number`."
+        )]
     );
 }
 
@@ -25,10 +23,13 @@ fn only_the_overflowing_number_argument_gets_a_diagnostic() {
         "iso(`field String.use(a: Number, b: Number)`)",
         "use(1e308, 1e309)",
     );
-    assert!(matches!(
-        errors.as_slice(),
-        [(literal, ValidationError::NotFinite(_))] if literal == "1e309"
-    ));
+    assert_eq!(
+        errors,
+        [error(
+            "1e309",
+            "This number has no finite value as a `Number`."
+        )]
+    );
 }
 
 #[test]
@@ -37,10 +38,13 @@ fn a_variant_payload_checks_each_element_of_the_expected_array() {
         "iso(`field String.use(value: Option<Array<Number>>)`)",
         "use(Option.Some([1, false]))",
     );
-    assert!(matches!(
-        errors.as_slice(),
-        [(item, ValidationError::LiteralMismatch(_))] if item == "false"
-    ));
+    assert_eq!(
+        errors,
+        [error(
+            "false",
+            "A value of type `Boolean` does not fit `Number`."
+        )]
+    );
 }
 
 #[test]
@@ -49,10 +53,13 @@ fn a_payload_free_variant_still_needs_the_expected_type_arguments() {
         "iso(`field String.use(value: Option<Number>)`)",
         "use(Option<String>.None)",
     );
-    assert!(matches!(
-        errors.as_slice(),
-        [(_, ValidationError::WrittenTypeMismatch(_))]
-    ));
+    assert_eq!(
+        errors,
+        [error(
+            "Option<String>.None",
+            "A value of type `Option<String>` does not fit `Option<Number>`."
+        )]
+    );
 }
 
 #[test]
@@ -69,9 +76,13 @@ fn a_broken_parameter_does_not_hide_the_known_parents_of_a_field() {
         "iso(`field Number.use(a: Missing)`) iso(`field Boolean.use`)",
         "use",
     );
-    assert!(matches!(errors.as_slice(),
-        [(name, ValidationError::ParentMismatch(problem))]
-            if name == "use" && problem.parents.iter().map(ToString::to_string).eq(["Number", "Boolean"])));
+    assert_eq!(
+        errors,
+        [error(
+            "use",
+            "`use` is on `Number` and `Boolean`, and this record's type is `String`."
+        )]
+    );
 }
 
 #[test]
@@ -80,16 +91,19 @@ fn a_broken_record_member_type_leaves_the_key_list_and_other_types_known() {
         "iso(`struct Range { start: Number, end: Missing }`) iso(`field String.use(value: Range)`)",
         "use(Range { start: true, extra: 1 })",
     );
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [
-                (value, ValidationError::LiteralMismatch(_)),
-                (key, ValidationError::UnknownKey(_)),
-                (_, ValidationError::MissingKey(missing))
-            ] if value == "true" && key == "extra" && missing.dereference() == "end"
-        ),
-        "{errors:?}"
+    assert_eq!(
+        errors,
+        [
+            error("true", "A value of type `Boolean` does not fit `Number`."),
+            error(
+                "extra",
+                "The constructor of this record declares no key `extra`."
+            ),
+            error(
+                "Range { start: true, extra: 1 }",
+                "This record does not write the key `end`."
+            ),
+        ]
     );
 }
 
@@ -115,15 +129,15 @@ fn only_the_first_wrapper_argument_has_a_declared_type() {
         "iso(`struct Cursor(String)`) iso(`field String.use(value: Cursor)`)",
         "use(Cursor(true, 1))",
     );
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [
-                (extra, ValidationError::ConstructorShape(_)),
-                (first, ValidationError::LiteralMismatch(_)),
-            ] if extra == "1" && first == "true"
-        ),
-        "{errors:?}"
+    assert_eq!(
+        errors,
+        [
+            error(
+                "1",
+                "`Cursor` takes one value, so it is written `Cursor(<value>)`."
+            ),
+            error("true", "A value of type `Boolean` does not fit `String`."),
+        ]
     );
 }
 
@@ -133,18 +147,18 @@ fn an_extra_variant_argument_still_checks_nested_names_and_numbers() {
         "iso(`field String.use(value: Option<Number>)`)",
         "use(Option.Some(1, [Unknown(missing), Option.Nope, 1e309]))",
     );
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [
-                (_, ValidationError::ConstructorShape(_)),
-                (entity, ValidationError::UnknownEntity(_)),
-                (variable, ValidationError::UndeclaredVariable(_)),
-                (variant, ValidationError::UnknownVariant(_)),
-                (number, ValidationError::NotFinite(_)),
-            ] if entity == "Unknown" && variable == "missing" && variant == "Nope" && number == "1e309"
-        ),
-        "{errors:?}"
+    assert_eq!(
+        errors,
+        [
+            error(
+                "[Unknown(missing), Option.Nope, 1e309]",
+                "`Option.Some` takes one value, so it is written `Option.Some(<value>)`."
+            ),
+            error("Unknown", "Entity `Unknown` is not defined."),
+            error("missing", "Undeclared variable `missing` in `String.page`."),
+            error("Nope", "`Option` declares no variant `Nope`."),
+            error("1e309", "This number has no finite value as a `Number`."),
+        ]
     );
 }
 
@@ -154,15 +168,15 @@ fn an_extra_record_argument_still_checks_its_keys() {
         "iso(`struct R { x: Number }`) iso(`field String.use(value: Option<R>)`)",
         "use(Option.Some(R { x: 1 }, R { x: 2, x: 3 }))",
     );
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [
-                (_, ValidationError::ConstructorShape(_)),
-                (key, ValidationError::DuplicateObjectKey(_)),
-            ] if key == "x"
-        ),
-        "{errors:?}"
+    assert_eq!(
+        errors,
+        [
+            error(
+                "R { x: 2, x: 3 }",
+                "`Option.Some` takes one value, so it is written `Option.Some(<value>)`."
+            ),
+            error("x", "This object has more than one entry named `x`."),
+        ]
     );
 }
 
@@ -172,15 +186,18 @@ fn an_extra_variant_argument_still_checks_whether_the_variant_needs_a_payload() 
         "iso(`field String.use(value: Option<Option<Number>>)`)",
         "use(Option.Some(Option.None, Option.Some))",
     );
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [
-                (_, ValidationError::ConstructorShape(_)),
-                (variant, ValidationError::ConstructorShape(iso_value_check::ConstructorShapeMismatch::Wrapper(_))),
-            ] if variant == "Option.Some"
-        ),
-        "{errors:?}"
+    assert_eq!(
+        errors,
+        [
+            error(
+                "Option.Some",
+                "`Option.Some` takes one value, so it is written `Option.Some(<value>)`."
+            ),
+            error(
+                "Option.Some",
+                "`Option.Some` takes one value, so it is written `Option.Some(<value>)`."
+            ),
+        ]
     );
 }
 
@@ -190,15 +207,15 @@ fn an_extra_generic_record_checks_members_with_independent_types() {
         "iso(`struct R<T> { x: Number, y: T }`) iso(`field String.use(value: Option<R<String>>)`)",
         "use(Option.Some(R { x: 1, y: \"a\" }, R { x: true, y: 1 }))",
     );
-    assert!(
-        matches!(
-            errors.as_slice(),
-            [
-                (_, ValidationError::ConstructorShape(_)),
-                (x, ValidationError::LiteralMismatch(_)),
-            ] if x == "true"
-        ),
-        "{errors:?}"
+    assert_eq!(
+        errors,
+        [
+            error(
+                "R { x: true, y: 1 }",
+                "`Option.Some` takes one value, so it is written `Option.Some(<value>)`."
+            ),
+            error("true", "A value of type `Boolean` does not fit `Number`."),
+        ]
     );
 }
 
@@ -214,10 +231,12 @@ fn a_value_whose_declared_type_is_broken_still_reports_an_undeclared_variable() 
             &format!("iso(`{declaration}`) iso(`field String.use(value: Broken)`)"),
             &format!("use({value})"),
         );
-        assert!(
-            matches!(errors.as_slice(), [(name, ValidationError::UndeclaredVariable(_))]
-                if name == "missing"),
-            "{errors:?}"
+        assert_eq!(
+            errors,
+            [error(
+                "missing",
+                "Undeclared variable `missing` in `String.page`."
+            )]
         );
     }
 }
@@ -243,8 +262,11 @@ fn a_duplicate_record_key_still_checks_the_value_at_the_second_occurrence() {
         "iso(`struct R { x: Number }`) iso(`field String.use(value: R)`)",
         "use(R { x: 1, x: false })",
     );
-    assert!(matches!(errors.as_slice(), [
-        (key, ValidationError::DuplicateObjectKey(_)),
-        (value, ValidationError::LiteralMismatch(_)),
-    ] if key == "x" && value == "false"));
+    assert_eq!(
+        errors,
+        [
+            error("x", "This object has more than one entry named `x`."),
+            error("false", "A value of type `Boolean` does not fit `Number`."),
+        ]
+    );
 }

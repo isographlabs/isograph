@@ -1,8 +1,7 @@
-use super::{db_with_fixture, fixture_errors};
-use crate::ValidationError;
+use super::{db_with_fixture, error, fixture_errors};
 use prelude::Postfix;
 
-fn errors(declarations: &str, target: &str, arms: &str) -> Vec<(String, ValidationError)> {
+fn errors(declarations: &str, target: &str, arms: &str) -> Vec<(String, String)> {
     let db = db_with_fixture(format!(
         "{declarations} iso(`field String.choice to {target}`) iso(`field String.page {{ match choice {{ {arms} }} }}`)"
     ).as_str());
@@ -13,9 +12,9 @@ fn errors(declarations: &str, target: &str, arms: &str) -> Vec<(String, Validati
 fn each_uncovered_variant_is_reported_at_the_match_body() {
     let problems = errors("iso(`enum Mode { On, Off, Auto }`)", "Mode", "On => {}");
     assert_eq!(problems.len(), 2);
-    for expected in ["Auto", "Off"] {
-        assert!(problems.iter().any(|(span, error)| span == "{ On => {} }"
-            && matches!(error, ValidationError::MissingMatchArm(name) if *name == expected)));
+    for missing in ["Auto", "Off"] {
+        let message = format!("This match needs an arm for `{missing}`.");
+        assert!(problems.contains(&error("{ On => {} }", message.as_str())));
     }
 }
 
@@ -26,40 +25,51 @@ fn duplicate_and_unknown_arms_are_reported_even_with_a_wildcard() {
         "Option<String>",
         "Some => {}, Some => {}, Other => {}, _ => {}",
     );
-    assert!(matches!(problems.as_slice(), [
-        (duplicate, ValidationError::DuplicateMatchArm(_)),
-        (unknown, ValidationError::UnknownVariant(_))
-    ] if duplicate == "Some" && unknown == "Other"));
+    assert_eq!(
+        problems,
+        [
+            error("Some", "This match already has an arm for `Some`."),
+            error("Other", "`Option<String>` declares no variant `Other`."),
+        ]
+    );
 }
 
 #[test]
 fn a_wildcard_must_come_last() {
+    let not_last = || error("_", "The wildcard must be the last arm of the match.");
     for arms in ["_ => {}, Some => {}", "_ => {}, _ => {}"] {
-        assert!(matches!(errors("", "Option<String>", arms).as_slice(),
-            [(span, ValidationError::WildcardMustBeLast)] if span == "_"));
+        assert_eq!(errors("", "Option<String>", arms), [not_last()]);
     }
-    assert!(matches!(
-        errors("", "Option<String>", "_ => {}, _ => {}, Some => {}").as_slice(),
+    assert_eq!(
+        errors("", "Option<String>", "_ => {}, _ => {}, Some => {}"),
+        [not_last(), not_last()]
+    );
+    assert_eq!(
+        errors("", "Option<String>", "_ => {}, _ => { value }"),
         [
-            (_, ValidationError::WildcardMustBeLast),
-            (_, ValidationError::WildcardMustBeLast)
+            not_last(),
+            error(
+                "{ value }",
+                "`None` has no payload. Its selection set must be empty."
+            )
         ]
-    ));
-    assert!(
-        matches!(errors("", "Option<String>", "_ => {}, _ => { value }").as_slice(),
-        [(_, ValidationError::WildcardMustBeLast), (span, ValidationError::UnitVariantSelection(_))] if span == "{ value }")
     );
 }
 
 #[test]
 fn a_unit_arm_accepts_only_an_empty_selection() {
-    for arms in [
-        "None => { value }, Some => {}",
-        "None => match {}, Some => {}",
-        "_ => { value }",
+    for (arms, selected) in [
+        ("None => { value }, Some => {}", "{ value }"),
+        ("None => match {}, Some => {}", "{}"),
+        ("_ => { value }", "{ value }"),
     ] {
-        assert!(matches!(errors("", "Option<String>", arms).as_slice(),
-            [(_, ValidationError::UnitVariantSelection(variant))] if *variant == "None"));
+        assert_eq!(
+            errors("", "Option<String>", arms),
+            [error(
+                selected,
+                "`None` has no payload. Its selection set must be empty."
+            )]
+        );
     }
 }
 
@@ -69,9 +79,16 @@ fn a_nested_match_uses_the_substituted_payload_type() {
     let target = "Option<Result<Number, String>>";
     let arms = "Some => match { Ok => { label: amount }, Err => { label: message } }, None => {}";
     assert!(errors(declarations, target, arms).is_empty());
-    assert!(
-        matches!(errors(declarations, target, "Some => match { Ok => { message }, Err => {} }, None => {}").as_slice(),
-        [(span, ValidationError::ParentMismatch(mismatch))] if span == "message" && mismatch.record.to_string() == "Number")
+    assert_eq!(
+        errors(
+            declarations,
+            target,
+            "Some => match { Ok => { message }, Err => {} }, None => {}"
+        ),
+        [error(
+            "message",
+            "`message` is on `String`, and this record's type is `Number`."
+        )]
     );
 }
 
@@ -102,19 +119,25 @@ fn a_match_on_a_type_without_variants_is_reported_on_what_it_matches() {
             "The payload of `_` is treated as a type parameter, so it has no variants to match.",
         ),
     ] {
-        let problems = errors("iso(`struct Name(String)`)", target, arms)
-            .into_iter()
-            .map(|(span, error)| (span, error.to_string()))
-            .collect::<Vec<_>>();
-        assert_eq!(problems, [(reported.to_owned(), message.to_owned())]);
+        assert_eq!(
+            errors("iso(`struct Name(String)`)", target, arms),
+            [error(reported, message)]
+        );
     }
 }
 
 #[test]
 fn a_broken_arm_skips_coverage_but_leaves_other_arms_checkable() {
-    assert!(
-        matches!(errors("iso(`field Number.amount`)", "Option<String>", "5, Some => { amount }").as_slice(),
-        [(span, ValidationError::ParentMismatch(_))] if span == "amount")
+    assert_eq!(
+        errors(
+            "iso(`field Number.amount`)",
+            "Option<String>",
+            "5, Some => { amount }"
+        ),
+        [error(
+            "amount",
+            "`amount` is on `Number`, and this record's type is `String`."
+        )]
     );
 }
 
@@ -125,14 +148,13 @@ fn a_broken_variant_name_prevents_coverage_checks_but_preserves_known_payloads()
         "Mode",
         "One => { amount }",
     );
-    assert!(
-        !problems
-            .iter()
-            .any(|(_, error)| matches!(error, ValidationError::MissingMatchArm(_)))
+    assert_eq!(
+        problems,
+        [error(
+            "amount",
+            "`amount` is on `Number`, and this record's type is `String`."
+        )]
     );
-    assert!(problems.iter().any(
-        |(span, error)| span == "amount" && matches!(error, ValidationError::ParentMismatch(_))
-    ));
 }
 
 #[test]
@@ -145,11 +167,17 @@ fn a_wildcard_requires_a_field_declared_on_every_type() {
         )
         .is_empty()
     );
-    assert!(matches!(errors(
-        "iso(`field String.describe`) iso(`field Number.describe`)",
-        "Result<String, Number>",
-        "_ => { describe }",
-    ).as_slice(), [(name, ValidationError::ParentMismatch(_))] if name == "describe"));
+    assert_eq!(
+        errors(
+            "iso(`field String.describe`) iso(`field Number.describe`)",
+            "Result<String, Number>",
+            "_ => { describe }",
+        ),
+        [error(
+            "describe",
+            "`describe` is on `String` and `Number`, and this record's type is `the wildcard payload`."
+        )]
+    );
 }
 
 #[test]
@@ -175,15 +203,17 @@ fn wildcard_payloads_do_not_shadow_declared_parameters() {
             } } \
          }`)",
     );
-    let wrong_types = fixture_errors(db.reference())
-        .into_iter()
-        .filter_map(|(span, error)| match error {
-            ValidationError::VariableTypeMismatch(mismatch) => {
-                assert_ne!(mismatch.variable_type, mismatch.expected);
-                span.wrap_some()
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(wrong_types, ["first", "second"]);
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error(
+                "first",
+                "`T0.accept` expects `the wildcard payload`, but `T0.page` declares `first` as `T`."
+            ),
+            error(
+                "second",
+                "`T0.accept` expects `the wildcard payload`, but `T0.page` declares `second` as `T1`."
+            )
+        ]
+    );
 }

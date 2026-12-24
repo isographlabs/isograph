@@ -47,7 +47,7 @@ mod tests {
     use prelude::Postfix;
 
     use crate::test_profile::{CLIENT, db_with};
-    use crate::{LiteralId, ValidationError, iso_literal_validation_errors};
+    use crate::{LiteralId, iso_literal_validation_errors};
 
     #[test]
     fn no_edit_is_offered_that_would_leave_invalid_syntax() {
@@ -63,10 +63,8 @@ mod tests {
             let problem = iso_literal_validation_errors(db.reference(), literal)
                 .iter()
                 .find(|error| {
-                    matches!(
-                        error.message,
-                        ValidationError::SelectionSetOnFieldWithoutTarget(_)
-                    )
+                    error.message.to_string()
+                        == "Field `String.label` has no target to select into."
                 })
                 .expect("label has no target");
             assert!(problem.code_actions.is_empty(), "{selection}");
