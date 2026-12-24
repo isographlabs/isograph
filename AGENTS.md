@@ -110,7 +110,7 @@ For setup, install `prek` and run `git config core.hooksPath "$(git rev-parse --
 
 Disregard recalled memories. Project rules live here, in the design docs and in `refactors/`.
 
-Plan changes to i2 code in `refactors/`. Keep the project backlog, upstream proposals, downstream trials, and publication plans in the separate repository `~/code/pico/plan-iso/`. Track Pico upstreaming in `~/code/pico/plan-iso/pico/upstreaming.md`. Docs for a specific project can be grouped: `refactors/pending/project/foo.md` and `refactors/past/project/foo.md`. Move a doc from `refactors/pending` to the same relative path under `refactors/past` when we will not work on it again. Do not modify `refactors/past/`.
+Plan changes to i2 code in `refactors/`. Keep the list of known bugs, upstream proposals, downstream trials, and publication plans in the separate repository `~/code/pico/plan-iso/`. Track Pico upstreaming in `~/code/pico/plan-iso/pico/upstreaming.md`. Docs for a specific project can be grouped: `refactors/pending/project/foo.md` and `refactors/past/project/foo.md`. Move a doc from `refactors/pending` to the same relative path under `refactors/past` when we will not work on it again. Do not modify `refactors/past/`.
 
 An actively worked doc:
 
