@@ -1,13 +1,13 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../../application/pages/MountRushmorePage';
-import { president as Root__president__resolver } from '../../../data-layer/fields';
-import Option__record_plan__7878234ea17aaad1 from '../../Option/record_plans/7878234ea17aaad1';
+import { term as Root__term__resolver } from '../../../data-layer/fields';
+import Option__record_plan__b5215b85a494aa70 from '../../Option/record_plans/b5215b85a494aa70';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
-    field: Root__president__resolver,
+    field: Root__term__resolver,
     args: [
       {
         kind: 'Literal',
@@ -16,11 +16,11 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Option__record_plan__7878234ea17aaad1,
+    nested: Option__record_plan__b5215b85a494aa70,
   },
   {
     kind: 'ConstructDisposableField',
-    field: Root__president__resolver,
+    field: Root__term__resolver,
     args: [
       {
         kind: 'Literal',
@@ -29,11 +29,11 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Option__record_plan__7878234ea17aaad1,
+    nested: Option__record_plan__b5215b85a494aa70,
   },
   {
     kind: 'ConstructDisposableField',
-    field: Root__president__resolver,
+    field: Root__term__resolver,
     args: [
       {
         kind: 'Literal',
@@ -42,11 +42,11 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Option__record_plan__7878234ea17aaad1,
+    nested: Option__record_plan__b5215b85a494aa70,
   },
   {
     kind: 'ConstructDisposableField',
-    field: Root__president__resolver,
+    field: Root__term__resolver,
     args: [
       {
         kind: 'Literal',
@@ -55,7 +55,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Option__record_plan__7878234ea17aaad1,
+    nested: Option__record_plan__b5215b85a494aa70,
   },
   {
     kind: 'ConstructOpaqueField',

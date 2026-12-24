@@ -5,28 +5,30 @@ import { ordinal } from '../ordinal';
 import { Frame } from './Frame';
 
 export const Card = iso(`
-  field President.Card
+  field Term.Card
   "Selecting the portrait opens that president’s gallery."
   {
-    Portrait
-    name
+    president {
+      Portrait
+      name
+    }
     number
     yearsInOffice
   }
 `)(({ data }) => {
-  log('constructing', `President(${data.name}).Card`);
+  log('constructing', `Term(${data.number}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
     return (
       <button
         type="button"
         className="card"
-        title={`Show ${data.name}`}
+        title={`Show ${data.president.name}`}
         onClick={() => onSelect(data.number)}
       >
         <Frame>
-          <data.Portrait width={136} />
+          <data.president.Portrait width={136} />
         </Frame>
-        <span className="card-name">{data.name}</span>
+        <span className="card-name">{data.president.name}</span>
         <span className="card-meta">
           {ordinal(data.number)} president, {data.yearsInOffice}
         </span>

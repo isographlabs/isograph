@@ -8,22 +8,22 @@ export const MountRushmorePage = iso(`
   field Root.MountRushmorePage
   "Each of the four portraits appears as soon as its request finishes."
   {
-    washington: president(PresidentNumber(1)) {
+    washington: term(TermNumber(1)) {
       when Some {
         Card
       }
     }
-    jefferson: president(PresidentNumber(3)) {
+    jefferson: term(TermNumber(3)) {
       when Some {
         Card
       }
     }
-    roosevelt: president(PresidentNumber(26)) {
+    roosevelt: term(TermNumber(26)) {
       when Some {
         Card
       }
     }
-    lincoln: president(PresidentNumber(16)) {
+    lincoln: term(TermNumber(16)) {
       when Some {
         Card
       }
@@ -49,11 +49,11 @@ export const MountRushmorePage = iso(`
                   fallback={<span className="face-pending">Loading…</span>}
                 >
                   <ReadPromiseWrapper wrapper={face}>
-                    {({ Some: president }) =>
-                      president == null ? (
+                    {({ Some: term }) =>
+                      term == null ? (
                         <span className="face-pending">No such president.</span>
                       ) : (
-                        <president.Card onSelect={onSelect} />
+                        <term.Card onSelect={onSelect} />
                       )
                     }
                   </ReadPromiseWrapper>

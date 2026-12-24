@@ -6,11 +6,9 @@ import type {
   DeathReason,
   Medical,
   Name,
-  President,
-  PresidentNumber,
+  PresidentId,
   Resignation,
   TermEnd,
-  Year,
 } from '../__isograph/types';
 import { log } from '../log';
 import washington from './portraits/01-washington.webp';
@@ -49,6 +47,20 @@ import eisenhower from './portraits/34-eisenhower.webp';
 import kennedy from './portraits/35-kennedy.webp';
 import lyndonJohnson from './portraits/36-lyndon-johnson.webp';
 import nixon from './portraits/37-nixon.webp';
+
+export type FakePresident = {
+  readonly number: number;
+  // These IDs preserve the original storage keys even if a name changes.
+  readonly id: PresidentId;
+  readonly name: string;
+  readonly term: {
+    readonly start: number;
+    readonly end: number;
+    readonly outcome: TermEnd;
+  };
+  readonly portraitUrl: string;
+  readonly portraitCredit: string;
+};
 
 const completed: TermEnd = { kind: 'TermEnd.Completed', value: null };
 
@@ -90,401 +102,378 @@ const nixonResignation: TermEnd = {
   }),
 };
 
-function president(
-  presidentNumber: number,
-  name: string,
-  start: number,
-  end: number,
-  termEnd: TermEnd,
-  portraitUrl: string,
-  portraitCredit: string,
-): President {
-  return brand<President>({
-    number: brand<PresidentNumber>(presidentNumber),
-    name: brand<Name>(name),
-    portraitUrl,
-    portraitCredit,
-    start: brand<Year>(start),
-    end: brand<Year>(end),
-    termEnd,
-  });
-}
+const groverCleveland = {
+  id: brand<PresidentId>('Grover Cleveland'),
+  name: 'Grover Cleveland',
+  portraitUrl: cleveland,
+  portraitCredit: 'Painted by Eastman Johnson in 1884',
+};
 
 /** `CREDITS.md` lists the source of each portrait. */
-const presidents: ReadonlyArray<President> = [
-  president(
-    1,
-    'George Washington',
-    1789,
-    1797,
-    completed,
-    washington,
-    'Painted by Gilbert Stuart in 1803',
-  ),
-  president(
-    2,
-    'John Adams',
-    1797,
-    1801,
-    completed,
-    adams,
-    'Painted by Gilbert Stuart, about 1800 to 1815',
-  ),
-  president(
-    3,
-    'Thomas Jefferson',
-    1801,
-    1809,
-    completed,
-    jefferson,
-    'Painted by Rembrandt Peale in 1800',
-  ),
-  president(
-    4,
-    'James Madison',
-    1809,
-    1817,
-    completed,
-    madison,
-    'Painted by John Vanderlyn in 1816',
-  ),
-  president(
-    5,
-    'James Monroe',
-    1817,
-    1825,
-    completed,
-    monroe,
-    'Painted by Samuel F. B. Morse, about 1819',
-  ),
-  president(
-    6,
-    'John Quincy Adams',
-    1825,
-    1829,
-    completed,
-    quincyAdams,
-    'Painted by George P. A. Healy in 1858',
-  ),
-  president(
-    7,
-    'Andrew Jackson',
-    1829,
-    1837,
-    completed,
-    jackson,
-    'Painted by Ralph E. W. Earl',
-  ),
-  president(
-    8,
-    'Martin Van Buren',
-    1837,
-    1841,
-    completed,
-    vanBuren,
-    'Painted by George P. A. Healy in 1858',
-  ),
-  president(
-    9,
-    'William Henry Harrison',
-    1841,
-    1841,
-    diedInOffice(
-      'April 4, 1841',
-      'John Tyler',
-      medical('His doctors diagnosed pneumonia'),
-    ),
-    harrison,
-    'Painted by Albert Gallatin Hoit in 1840',
-  ),
-  president(
-    10,
-    'John Tyler',
-    1841,
-    1845,
-    completed,
-    tyler,
-    'Painted by George P. A. Healy in 1859',
-  ),
-  president(
-    11,
-    'James K. Polk',
-    1845,
-    1849,
-    completed,
-    polk,
-    'Painted by George P. A. Healy in January and February 1846',
-  ),
-  president(
-    12,
-    'Zachary Taylor',
-    1849,
-    1850,
-    diedInOffice(
-      'July 9, 1850',
-      'Millard Fillmore',
-      medical('His doctors diagnosed acute gastroenteritis'),
-    ),
-    taylor,
-    'Painted by Joseph Henry Bush in 1848',
-  ),
-  president(
-    13,
-    'Millard Fillmore',
-    1850,
-    1853,
-    completed,
-    fillmore,
-    'Painted by George P. A. Healy in 1857',
-  ),
-  president(
-    14,
-    'Franklin Pierce',
-    1853,
-    1857,
-    completed,
-    pierce,
-    'Painted by George P. A. Healy in 1858',
-  ),
-  president(
-    15,
-    'James Buchanan',
-    1857,
-    1861,
-    completed,
-    buchanan,
-    'Painted by George P. A. Healy in 1859',
-  ),
-  president(
-    16,
-    'Abraham Lincoln',
-    1861,
-    1865,
-    diedInOffice(
-      'April 15, 1865',
-      'Andrew Johnson',
-      assassination('John Wilkes Booth'),
-    ),
-    lincoln,
-    'Painted by George P. A. Healy in 1869',
-  ),
-  president(
-    17,
-    'Andrew Johnson',
-    1865,
-    1869,
-    completed,
-    johnson,
-    'Painted by Washington Bogart Cooper, after 1866',
-  ),
-  president(
-    18,
-    'Ulysses S. Grant',
-    1869,
-    1877,
-    completed,
-    grant,
-    'Painted by Thomas Le Clear, between 1875 and 1885',
-  ),
-  president(
-    19,
-    'Rutherford B. Hayes',
-    1877,
-    1881,
-    completed,
-    hayes,
-    'Painted by Daniel Huntington in 1884',
-  ),
-  president(
-    20,
-    'James A. Garfield',
-    1881,
-    1881,
-    diedInOffice(
-      'September 19, 1881',
-      'Chester A. Arthur',
-      assassination('Charles Guiteau'),
-    ),
-    garfield,
-    'Painted by Calvin Curtis in 1881',
-  ),
-  president(
-    21,
-    'Chester A. Arthur',
-    1881,
-    1885,
-    completed,
-    arthur,
-    'Painted by Daniel Huntington in 1885',
-  ),
-  president(
-    22,
-    'Grover Cleveland',
-    1885,
-    1889,
-    completed,
-    cleveland,
-    'Painted by Eastman Johnson in 1884',
-  ),
-  president(
-    23,
-    'Benjamin Harrison',
-    1889,
-    1893,
-    completed,
-    benjaminHarrison,
-    'Painted by Eastman Johnson in 1895',
-  ),
-  president(
-    24,
-    'Grover Cleveland',
-    1893,
-    1897,
-    completed,
-    cleveland,
-    'Painted by Eastman Johnson in 1884',
-  ),
-  president(
-    25,
-    'William McKinley',
-    1897,
-    1901,
-    diedInOffice(
-      'September 14, 1901',
-      'Theodore Roosevelt',
-      assassination('Leon Czolgosz'),
-    ),
-    mckinley,
-    'Painted by Harriet Anderson Stubbs Murphy in 1902',
-  ),
-  president(
-    26,
-    'Theodore Roosevelt',
-    1901,
-    1909,
-    completed,
-    roosevelt,
-    'Painted by John Singer Sargent in 1903',
-  ),
-  president(
-    27,
-    'William Howard Taft',
-    1909,
-    1913,
-    completed,
-    taft,
-    'Painted by Anders Zorn in 1911',
-  ),
-  president(
-    28,
-    'Woodrow Wilson',
-    1913,
-    1921,
-    completed,
-    wilson,
-    'Painted by Frank Graham Cootes in 1913',
-  ),
-  president(
-    29,
-    'Warren G. Harding',
-    1921,
-    1923,
-    diedInOffice(
-      'August 2, 1923',
-      'Calvin Coolidge',
-      medical('Likely a heart attack'),
-    ),
-    harding,
-    'Painted by Edmund Hodgson Smart in June 1922',
-  ),
-  president(
-    30,
-    'Calvin Coolidge',
-    1923,
-    1929,
-    completed,
-    coolidge,
-    'Painted by Philip de László in 1926',
-  ),
-  president(
-    31,
-    'Herbert Hoover',
-    1929,
-    1933,
-    completed,
-    hoover,
-    'Painted by Edmund Charles Tarbell in 1921',
-  ),
-  president(
-    32,
-    'Franklin D. Roosevelt',
-    1933,
-    1945,
-    diedInOffice(
-      'April 12, 1945',
-      'Harry S. Truman',
-      medical('Cerebral hemorrhage'),
-    ),
-    franklinRoosevelt,
-    'Painted by Douglas Chandor in 1945',
-  ),
-  president(
-    33,
-    'Harry S. Truman',
-    1945,
-    1953,
-    completed,
-    truman,
-    'Painted by Greta Kempton in 1947',
-  ),
-  president(
-    34,
-    'Dwight D. Eisenhower',
-    1953,
-    1961,
-    completed,
-    eisenhower,
-    'Painted by Thomas Edgar Stephens in 1947',
-  ),
-  president(
-    35,
-    'John F. Kennedy',
-    1961,
-    1963,
-    diedInOffice(
-      'November 22, 1963',
-      'Lyndon B. Johnson',
-      assassination('Lee Harvey Oswald'),
-    ),
-    kennedy,
-    'Painted by Aaron Shikler in 1970',
-  ),
-  president(
-    36,
-    'Lyndon B. Johnson',
-    1963,
-    1969,
-    completed,
-    lyndonJohnson,
-    'Painted by Elizabeth Shoumatoff in 1968',
-  ),
-  president(
-    37,
-    'Richard Nixon',
-    1969,
-    1974,
-    nixonResignation,
-    nixon,
-    'Painted by James Anthony Wills in 1984',
-  ),
+const presidents: ReadonlyArray<FakePresident> = [
+  {
+    number: 1,
+    id: brand<PresidentId>('George Washington'),
+    name: 'George Washington',
+    term: { start: 1789, end: 1797, outcome: completed },
+    portraitUrl: washington,
+    portraitCredit: 'Painted by Gilbert Stuart in 1803',
+  },
+  {
+    number: 2,
+    id: brand<PresidentId>('John Adams'),
+    name: 'John Adams',
+    term: { start: 1797, end: 1801, outcome: completed },
+    portraitUrl: adams,
+    portraitCredit: 'Painted by Gilbert Stuart, about 1800 to 1815',
+  },
+  {
+    number: 3,
+    id: brand<PresidentId>('Thomas Jefferson'),
+    name: 'Thomas Jefferson',
+    term: { start: 1801, end: 1809, outcome: completed },
+    portraitUrl: jefferson,
+    portraitCredit: 'Painted by Rembrandt Peale in 1800',
+  },
+  {
+    number: 4,
+    id: brand<PresidentId>('James Madison'),
+    name: 'James Madison',
+    term: { start: 1809, end: 1817, outcome: completed },
+    portraitUrl: madison,
+    portraitCredit: 'Painted by John Vanderlyn in 1816',
+  },
+  {
+    number: 5,
+    id: brand<PresidentId>('James Monroe'),
+    name: 'James Monroe',
+    term: { start: 1817, end: 1825, outcome: completed },
+    portraitUrl: monroe,
+    portraitCredit: 'Painted by Samuel F. B. Morse, about 1819',
+  },
+  {
+    number: 6,
+    id: brand<PresidentId>('John Quincy Adams'),
+    name: 'John Quincy Adams',
+    term: { start: 1825, end: 1829, outcome: completed },
+    portraitUrl: quincyAdams,
+    portraitCredit: 'Painted by George P. A. Healy in 1858',
+  },
+  {
+    number: 7,
+    id: brand<PresidentId>('Andrew Jackson'),
+    name: 'Andrew Jackson',
+    term: { start: 1829, end: 1837, outcome: completed },
+    portraitUrl: jackson,
+    portraitCredit: 'Painted by Ralph E. W. Earl',
+  },
+  {
+    number: 8,
+    id: brand<PresidentId>('Martin Van Buren'),
+    name: 'Martin Van Buren',
+    term: { start: 1837, end: 1841, outcome: completed },
+    portraitUrl: vanBuren,
+    portraitCredit: 'Painted by George P. A. Healy in 1858',
+  },
+  {
+    number: 9,
+    id: brand<PresidentId>('William Henry Harrison'),
+    name: 'William Henry Harrison',
+    term: {
+      start: 1841,
+      end: 1841,
+      outcome: diedInOffice(
+        'April 4, 1841',
+        'John Tyler',
+        medical('His doctors diagnosed pneumonia'),
+      ),
+    },
+    portraitUrl: harrison,
+    portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
+  },
+  {
+    number: 10,
+    id: brand<PresidentId>('John Tyler'),
+    name: 'John Tyler',
+    term: { start: 1841, end: 1845, outcome: completed },
+    portraitUrl: tyler,
+    portraitCredit: 'Painted by George P. A. Healy in 1859',
+  },
+  {
+    number: 11,
+    id: brand<PresidentId>('James K. Polk'),
+    name: 'James K. Polk',
+    term: { start: 1845, end: 1849, outcome: completed },
+    portraitUrl: polk,
+    portraitCredit:
+      'Painted by George P. A. Healy in January and February 1846',
+  },
+  {
+    number: 12,
+    id: brand<PresidentId>('Zachary Taylor'),
+    name: 'Zachary Taylor',
+    term: {
+      start: 1849,
+      end: 1850,
+      outcome: diedInOffice(
+        'July 9, 1850',
+        'Millard Fillmore',
+        medical('His doctors diagnosed acute gastroenteritis'),
+      ),
+    },
+    portraitUrl: taylor,
+    portraitCredit: 'Painted by Joseph Henry Bush in 1848',
+  },
+  {
+    number: 13,
+    id: brand<PresidentId>('Millard Fillmore'),
+    name: 'Millard Fillmore',
+    term: { start: 1850, end: 1853, outcome: completed },
+    portraitUrl: fillmore,
+    portraitCredit: 'Painted by George P. A. Healy in 1857',
+  },
+  {
+    number: 14,
+    id: brand<PresidentId>('Franklin Pierce'),
+    name: 'Franklin Pierce',
+    term: { start: 1853, end: 1857, outcome: completed },
+    portraitUrl: pierce,
+    portraitCredit: 'Painted by George P. A. Healy in 1858',
+  },
+  {
+    number: 15,
+    id: brand<PresidentId>('James Buchanan'),
+    name: 'James Buchanan',
+    term: { start: 1857, end: 1861, outcome: completed },
+    portraitUrl: buchanan,
+    portraitCredit: 'Painted by George P. A. Healy in 1859',
+  },
+  {
+    number: 16,
+    id: brand<PresidentId>('Abraham Lincoln'),
+    name: 'Abraham Lincoln',
+    term: {
+      start: 1861,
+      end: 1865,
+      outcome: diedInOffice(
+        'April 15, 1865',
+        'Andrew Johnson',
+        assassination('John Wilkes Booth'),
+      ),
+    },
+    portraitUrl: lincoln,
+    portraitCredit: 'Painted by George P. A. Healy in 1869',
+  },
+  {
+    number: 17,
+    id: brand<PresidentId>('Andrew Johnson'),
+    name: 'Andrew Johnson',
+    term: { start: 1865, end: 1869, outcome: completed },
+    portraitUrl: johnson,
+    portraitCredit: 'Painted by Washington Bogart Cooper, after 1866',
+  },
+  {
+    number: 18,
+    id: brand<PresidentId>('Ulysses S. Grant'),
+    name: 'Ulysses S. Grant',
+    term: { start: 1869, end: 1877, outcome: completed },
+    portraitUrl: grant,
+    portraitCredit: 'Painted by Thomas Le Clear, between 1875 and 1885',
+  },
+  {
+    number: 19,
+    id: brand<PresidentId>('Rutherford B. Hayes'),
+    name: 'Rutherford B. Hayes',
+    term: { start: 1877, end: 1881, outcome: completed },
+    portraitUrl: hayes,
+    portraitCredit: 'Painted by Daniel Huntington in 1884',
+  },
+  {
+    number: 20,
+    id: brand<PresidentId>('James A. Garfield'),
+    name: 'James A. Garfield',
+    term: {
+      start: 1881,
+      end: 1881,
+      outcome: diedInOffice(
+        'September 19, 1881',
+        'Chester A. Arthur',
+        assassination('Charles Guiteau'),
+      ),
+    },
+    portraitUrl: garfield,
+    portraitCredit: 'Painted by Calvin Curtis in 1881',
+  },
+  {
+    number: 21,
+    id: brand<PresidentId>('Chester A. Arthur'),
+    name: 'Chester A. Arthur',
+    term: { start: 1881, end: 1885, outcome: completed },
+    portraitUrl: arthur,
+    portraitCredit: 'Painted by Daniel Huntington in 1885',
+  },
+  {
+    number: 22,
+    ...groverCleveland,
+    term: { start: 1885, end: 1889, outcome: completed },
+  },
+  {
+    number: 23,
+    id: brand<PresidentId>('Benjamin Harrison'),
+    name: 'Benjamin Harrison',
+    term: { start: 1889, end: 1893, outcome: completed },
+    portraitUrl: benjaminHarrison,
+    portraitCredit: 'Painted by Eastman Johnson in 1895',
+  },
+  {
+    number: 24,
+    ...groverCleveland,
+    term: { start: 1893, end: 1897, outcome: completed },
+  },
+  {
+    number: 25,
+    id: brand<PresidentId>('William McKinley'),
+    name: 'William McKinley',
+    term: {
+      start: 1897,
+      end: 1901,
+      outcome: diedInOffice(
+        'September 14, 1901',
+        'Theodore Roosevelt',
+        assassination('Leon Czolgosz'),
+      ),
+    },
+    portraitUrl: mckinley,
+    portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
+  },
+  {
+    number: 26,
+    id: brand<PresidentId>('Theodore Roosevelt'),
+    name: 'Theodore Roosevelt',
+    term: { start: 1901, end: 1909, outcome: completed },
+    portraitUrl: roosevelt,
+    portraitCredit: 'Painted by John Singer Sargent in 1903',
+  },
+  {
+    number: 27,
+    id: brand<PresidentId>('William Howard Taft'),
+    name: 'William Howard Taft',
+    term: { start: 1909, end: 1913, outcome: completed },
+    portraitUrl: taft,
+    portraitCredit: 'Painted by Anders Zorn in 1911',
+  },
+  {
+    number: 28,
+    id: brand<PresidentId>('Woodrow Wilson'),
+    name: 'Woodrow Wilson',
+    term: { start: 1913, end: 1921, outcome: completed },
+    portraitUrl: wilson,
+    portraitCredit: 'Painted by Frank Graham Cootes in 1913',
+  },
+  {
+    number: 29,
+    id: brand<PresidentId>('Warren G. Harding'),
+    name: 'Warren G. Harding',
+    term: {
+      start: 1921,
+      end: 1923,
+      outcome: diedInOffice(
+        'August 2, 1923',
+        'Calvin Coolidge',
+        medical('Likely a heart attack'),
+      ),
+    },
+    portraitUrl: harding,
+    portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
+  },
+  {
+    number: 30,
+    id: brand<PresidentId>('Calvin Coolidge'),
+    name: 'Calvin Coolidge',
+    term: { start: 1923, end: 1929, outcome: completed },
+    portraitUrl: coolidge,
+    portraitCredit: 'Painted by Philip de László in 1926',
+  },
+  {
+    number: 31,
+    id: brand<PresidentId>('Herbert Hoover'),
+    name: 'Herbert Hoover',
+    term: { start: 1929, end: 1933, outcome: completed },
+    portraitUrl: hoover,
+    portraitCredit: 'Painted by Edmund Charles Tarbell in 1921',
+  },
+  {
+    number: 32,
+    id: brand<PresidentId>('Franklin D. Roosevelt'),
+    name: 'Franklin D. Roosevelt',
+    term: {
+      start: 1933,
+      end: 1945,
+      outcome: diedInOffice(
+        'April 12, 1945',
+        'Harry S. Truman',
+        medical('Cerebral hemorrhage'),
+      ),
+    },
+    portraitUrl: franklinRoosevelt,
+    portraitCredit: 'Painted by Douglas Chandor in 1945',
+  },
+  {
+    number: 33,
+    id: brand<PresidentId>('Harry S. Truman'),
+    name: 'Harry S. Truman',
+    term: { start: 1945, end: 1953, outcome: completed },
+    portraitUrl: truman,
+    portraitCredit: 'Painted by Greta Kempton in 1947',
+  },
+  {
+    number: 34,
+    id: brand<PresidentId>('Dwight D. Eisenhower'),
+    name: 'Dwight D. Eisenhower',
+    term: { start: 1953, end: 1961, outcome: completed },
+    portraitUrl: eisenhower,
+    portraitCredit: 'Painted by Thomas Edgar Stephens in 1947',
+  },
+  {
+    number: 35,
+    id: brand<PresidentId>('John F. Kennedy'),
+    name: 'John F. Kennedy',
+    term: {
+      start: 1961,
+      end: 1963,
+      outcome: diedInOffice(
+        'November 22, 1963',
+        'Lyndon B. Johnson',
+        assassination('Lee Harvey Oswald'),
+      ),
+    },
+    portraitUrl: kennedy,
+    portraitCredit: 'Painted by Aaron Shikler in 1970',
+  },
+  {
+    number: 36,
+    id: brand<PresidentId>('Lyndon B. Johnson'),
+    name: 'Lyndon B. Johnson',
+    term: { start: 1963, end: 1969, outcome: completed },
+    portraitUrl: lyndonJohnson,
+    portraitCredit: 'Painted by Elizabeth Shoumatoff in 1968',
+  },
+  {
+    number: 37,
+    id: brand<PresidentId>('Richard Nixon'),
+    name: 'Richard Nixon',
+    term: { start: 1969, end: 1974, outcome: nixonResignation },
+    portraitUrl: nixon,
+    portraitCredit: 'Painted by James Anthony Wills in 1984',
+  },
 ];
 
-const presidentWithNumber = (presidentNumber: number): President | null =>
-  presidents.find((president) => president.number === presidentNumber) ?? null;
+const presidentWithNumber = (termNumber: number): FakePresident | null =>
+  presidents.find((president) => president.number === termNumber) ?? null;
 
 type Route = {
   readonly pattern: RegExp;
-  readonly answer: (parameter: number) => President | null;
+  readonly answer: (parameter: number) => FakePresident | null;
 };
 
 // A predecessor or a successor is a request for the relationship: the caller
@@ -493,15 +482,15 @@ const routes: ReadonlyArray<Route> = [
   { pattern: /^\/presidents\/(\d+)$/, answer: presidentWithNumber },
   {
     pattern: /^\/presidents\/(\d+)\/predecessor$/,
-    answer: (presidentNumber) => presidentWithNumber(presidentNumber - 1),
+    answer: (termNumber) => presidentWithNumber(termNumber - 1),
   },
   {
     pattern: /^\/presidents\/(\d+)\/successor$/,
-    answer: (presidentNumber) => presidentWithNumber(presidentNumber + 1),
+    answer: (termNumber) => presidentWithNumber(termNumber + 1),
   },
 ];
 
-function respond(url: string): President | null {
+function respond(url: string): FakePresident | null {
   for (const { pattern, answer } of routes) {
     const match = pattern.exec(url);
     if (match != null) {
@@ -517,45 +506,46 @@ export function fetchDisposable(url: string) {
   return request(url, () => respond(url));
 }
 
-export function fetchPresidents(numbers: ReadonlyArray<PresidentNumber>) {
-  return request(`/presidents?numbers=${numbers.join(',')}`, () =>
-    presidents.filter(({ number }) => numbers.includes(number)),
-  );
-}
-
-function known(
-  texts: ReadonlyMap<string, string>,
-  presidentNumber: PresidentNumber,
-) {
-  const name = presidentWithNumber(presidentNumber)?.name;
-  const text = name == null ? null : texts.get(name);
-  if (text == null)
-    throw new Error(`Nothing is known about ${presidentNumber}.`);
-  return text;
-}
-
-export function fetchFunFact(presidentNumber: PresidentNumber) {
-  return request(`/presidents/${presidentNumber}/fun-fact`, () => {
-    // One request in ten fails so that the demo shows "Try again".
-    if (Math.random() < 0.1) throw new Error('The fun fact request failed.');
-    return known(funFacts, presidentNumber);
+export function fetchPresidents(ids: ReadonlyArray<PresidentId>) {
+  const query = new URLSearchParams();
+  ids.forEach((id) => query.append('id', id));
+  return request(`/presidents?${query}`, () => {
+    const remaining = new Set(ids);
+    return presidents.filter(({ id }) => remaining.delete(id));
   });
 }
 
-export function fetchBirthplace(presidentNumber: PresidentNumber) {
-  return request(`/presidents/${presidentNumber}/birthplace`, () =>
-    known(birthplaces, presidentNumber),
-  );
+export function fetchFunFact(id: PresidentId) {
+  const url = `/fun-fact?${new URLSearchParams({ id })}`;
+  return request(url, () => {
+    // One request in ten fails so that the demo shows "Try again".
+    if (Math.random() < 0.1) throw new Error('The fun fact request failed.');
+    const funFact = funFacts.get(id);
+    if (funFact == null) throw new Error(`No fun fact for ${id}.`);
+    return funFact;
+  });
 }
 
-export function fetchFacts(presidentNumber: PresidentNumber) {
-  return request(`/presidents/${presidentNumber}/facts`, () => {
+export function fetchBirthplace(id: PresidentId) {
+  const url = `/birthplace?${new URLSearchParams({ id })}`;
+  return request(url, () => {
+    const birthplace = birthplaces.get(id);
+    if (birthplace == null) throw new Error(`No birthplace for ${id}.`);
+    return birthplace;
+  });
+}
+
+export function fetchFacts(id: PresidentId) {
+  const url = `/facts?${new URLSearchParams({ id })}`;
+  return request(url, () => {
     // One request in ten fails so that the demo shows "Try again".
     if (Math.random() < 0.1) throw new Error('The facts request failed.');
-    return {
-      birthplace: known(birthplaces, presidentNumber),
-      funFact: known(funFacts, presidentNumber),
-    };
+    const birthplace = birthplaces.get(id);
+    const funFact = funFacts.get(id);
+    if (birthplace == null || funFact == null) {
+      throw new Error(`No facts for ${id}.`);
+    }
+    return { birthplace, funFact };
   });
 }
 
@@ -676,7 +666,7 @@ const funFacts: ReadonlyMap<string, string> = new Map([
   ],
   [
     'Grover Cleveland',
-    'Grover Cleveland married in the Blue Room of the White House in 1886.',
+    'Grover Cleveland married in the Blue Room of the White House in 1886, during his first term.',
   ],
   [
     'Benjamin Harrison',
@@ -730,7 +720,7 @@ const funFacts: ReadonlyMap<string, string> = new Map([
   ['Richard Nixon', 'Richard Nixon was the first president to visit Israel.'],
 ]);
 
-type FakeEdge = { readonly cursor: string; readonly node: President };
+type FakeEdge = { readonly cursor: string; readonly node: FakePresident };
 
 export type FakeConnection = {
   readonly edges: ReadonlyArray<FakeEdge>;
@@ -742,7 +732,7 @@ export type FakeConnection = {
   };
 };
 
-const cursorOf = ({ number }: President): string => btoa(`president:${number}`);
+const cursorOf = ({ number }: FakePresident): string => btoa(`term:${number}`);
 
 /**
  * `first` and `after` are those of

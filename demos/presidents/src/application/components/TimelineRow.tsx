@@ -10,16 +10,18 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 import { ErrorBoundary } from './ErrorBoundary';
 
 export const TimelineRow = iso(`
-  field President.TimelineRow
+  field Term.TimelineRow
   "The card is on the left, and the facts are on the right."
   {
     Card
-    facts
-    loadFacts: fn() => facts
+    president {
+      facts
+      loadFacts: fn() => facts
+    }
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.name}).TimelineRow`);
-  const { facts, loadFacts } = data;
+  log('constructing', `Term(${self.number}).TimelineRow`);
+  const { facts, loadFacts } = data.president;
   return function TimelineRowComponent({ onSelect }: SelectProps) {
     const { state, setState } = useUpdatableDisposableState<typeof facts>();
     return (

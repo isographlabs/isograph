@@ -5,22 +5,22 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
-  field Root.Stepper(presidentNumber: PresidentNumber)
+  field Root.Stepper(termNumber: TermNumber)
   "The left and right arrow keys do the same thing as Previous and Next."
   {
-    previous: neighbor(presidentNumber, Neighbor.Predecessor) {
+    previous: neighbor(termNumber, Neighbor.Predecessor) {
       when Some {
         number
       }
     }
-    next: neighbor(presidentNumber, Neighbor.Successor) {
+    next: neighbor(termNumber, Neighbor.Successor) {
       when Some {
         number
       }
     }
   }
-`)(({ data, parameters: [presidentNumber] }) => {
-  log('constructing', `Root.Stepper(${presidentNumber})`);
+`)(({ data, parameters: [termNumber] }) => {
+  log('constructing', `Root.Stepper(${termNumber})`);
   return function StepperComponent({ onSelect }: SelectProps) {
     return (
       <div className="stepper">

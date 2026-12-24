@@ -7,31 +7,33 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(presidentNumber: PresidentNumber)
+  field Root.GalleryPage(termNumber: TermNumber)
   "The previous and next presidents flank the selected portrait."
   {
-    president(presidentNumber) {
+    term(termNumber) {
       when Some {
-        TabTitle
-        ZoomablePortrait
-        RevealFunFact
+        president {
+          TabTitle
+          ZoomablePortrait
+          RevealFunFact
+        }
         Nameplate
       }
     }
-    predecessor: neighbor(presidentNumber, Neighbor.Predecessor) {
+    predecessor: neighbor(termNumber, Neighbor.Predecessor) {
       when Some {
         Card
       }
     }
-    successor: neighbor(presidentNumber, Neighbor.Successor) {
+    successor: neighbor(termNumber, Neighbor.Successor) {
       when Some {
         Card
       }
     }
-    Stepper(presidentNumber)
+    Stepper(termNumber)
   }
-`)(({ data, parameters: [presidentNumber] }) => {
-  log('constructing', `Root.GalleryPage(${presidentNumber})`);
+`)(({ data, parameters: [termNumber] }) => {
+  log('constructing', `Root.GalleryPage(${termNumber})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
     return (
       <main className="gallery-page">
@@ -69,9 +71,9 @@ export const GalleryPage = iso(`
                 </>
               }
             >
-              <ReadPromiseWrapper wrapper={data.president}>
-                {({ Some: president }) =>
-                  president == null ? (
+              <ReadPromiseWrapper wrapper={data.term}>
+                {({ Some: term }) =>
+                  term == null ? (
                     <>
                       <EmptyFrame>No such president.</EmptyFrame>
                       <div className="hero-text" />
@@ -79,11 +81,11 @@ export const GalleryPage = iso(`
                   ) : (
                     <>
                       <Frame>
-                        <president.ZoomablePortrait />
+                        <term.president.ZoomablePortrait />
                       </Frame>
                       <div className="hero-text">
-                        <president.Nameplate />
-                        <president.RevealFunFact />
+                        <term.Nameplate />
+                        <term.president.RevealFunFact />
                       </div>
                     </>
                   )

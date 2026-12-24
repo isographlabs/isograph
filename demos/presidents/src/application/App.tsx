@@ -1,15 +1,15 @@
 import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { PresidentNumber } from '../__isograph/types';
+import type { TermNumber } from '../__isograph/types';
 import { log } from '../log';
-import { disposeStorage, favoriteNumbers } from '../storage';
+import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
 import { loadFavoritesPage } from './pages/FavoritesPage';
 
 type Route =
-  | { readonly kind: 'Gallery'; readonly number: PresidentNumber }
-  | { readonly kind: 'Lineage'; readonly number: PresidentNumber }
+  | { readonly kind: 'Gallery'; readonly number: TermNumber }
+  | { readonly kind: 'Lineage'; readonly number: TermNumber }
   | { readonly kind: 'MountRushmore' }
   | { readonly kind: 'Favorites' }
   | { readonly kind: 'Timeline' };
@@ -28,17 +28,17 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(
-        `fn(presidentNumber: PresidentNumber) => GalleryPage(presidentNumber)`,
-      )(route.number);
+      return iso(`fn(termNumber: TermNumber) => GalleryPage(termNumber)`)(
+        route.number,
+      );
     case 'Lineage':
-      return iso(
-        `fn(presidentNumber: PresidentNumber) => LineagePage(presidentNumber)`,
-      )(route.number);
+      return iso(`fn(termNumber: TermNumber) => LineagePage(termNumber)`)(
+        route.number,
+      );
     case 'MountRushmore':
       return iso(`fn() => MountRushmorePage`)();
     case 'Favorites':
-      return loadFavoritesPage(favoriteNumbers());
+      return loadFavoritesPage(favoriteIds());
     case 'Timeline':
       return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(10);
   }
@@ -57,7 +57,7 @@ function describe(route: Route): string {
   }
 }
 
-const initialNumber = brand<PresidentNumber>(3);
+const initialNumber = brand<TermNumber>(3);
 
 const initialRoute: Route = { kind: 'Gallery', number: initialNumber };
 
@@ -100,7 +100,7 @@ function routeOf(hash: string): Route {
       }
       const parsed = Number(number);
       return Number.isSafeInteger(parsed)
-        ? { kind, number: brand<PresidentNumber>(parsed) }
+        ? { kind, number: brand<TermNumber>(parsed) }
         : initialRoute;
     }
     case 'MountRushmore':
@@ -110,7 +110,7 @@ function routeOf(hash: string): Route {
   }
 }
 
-function numberOf(route: Route): PresidentNumber {
+function numberOf(route: Route): TermNumber {
   switch (route.kind) {
     case 'Gallery':
     case 'Lineage':
@@ -212,8 +212,8 @@ export function App() {
                 boundaries of the page's own. */}
             <Suspense fallback={null}>
               <Page
-                onSelect={(presidentNumber) =>
-                  navigate({ kind: 'Gallery', number: presidentNumber })
+                onSelect={(termNumber) =>
+                  navigate({ kind: 'Gallery', number: termNumber })
                 }
               />
             </Suspense>

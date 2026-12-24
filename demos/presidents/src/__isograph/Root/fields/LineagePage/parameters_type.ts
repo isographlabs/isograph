@@ -1,5 +1,3 @@
-import type { PresidentNumber } from '../../../types';
+import type { TermNumber } from '../../../types';
 
-export type Root__LineagePage__parameters = readonly [
-  presidentNumber: PresidentNumber,
-];
+export type Root__LineagePage__parameters = readonly [termNumber: TermNumber];

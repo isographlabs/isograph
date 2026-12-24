@@ -5,18 +5,20 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const LineagePage = iso(`
-  field Root.LineagePage(presidentNumber: PresidentNumber)
+  field Root.LineagePage(termNumber: TermNumber)
   "The list starts with the selected president and ends with Washington."
   {
-    president(presidentNumber) {
+    term(termNumber) {
       when Some {
-        TabTitle
+        president {
+          TabTitle
+        }
         Lineage
       }
     }
   }
-`)(({ data, parameters: [presidentNumber] }) => {
-  log('constructing', `Root.LineagePage(${presidentNumber})`);
+`)(({ data, parameters: [termNumber] }) => {
+  log('constructing', `Root.LineagePage(${termNumber})`);
   return function LineagePageComponent({ onSelect }: SelectProps) {
     return (
       <main className="lineage-page">
@@ -26,12 +28,12 @@ export const LineagePage = iso(`
         </p>
         <ol className="lineage">
           <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
-            <ReadPromiseWrapper wrapper={data.president}>
-              {({ Some: president }) =>
-                president == null ? (
+            <ReadPromiseWrapper wrapper={data.term}>
+              {({ Some: term }) =>
+                term == null ? (
                   <li className="blank">No such president.</li>
                 ) : (
-                  <president.Lineage onSelect={onSelect} />
+                  <term.Lineage onSelect={onSelect} />
                 )
               }
             </ReadPromiseWrapper>

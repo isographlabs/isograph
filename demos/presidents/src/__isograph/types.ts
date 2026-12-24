@@ -73,18 +73,15 @@ export type PageInfo = {
   readonly [nominal]: readonly ['PageInfo'];
 };
 export type President = {
-  readonly end: Year;
+  readonly id: PresidentId;
   readonly name: Name;
-  readonly number: PresidentNumber;
   readonly portraitCredit: string;
   readonly portraitUrl: string;
-  readonly start: Year;
-  readonly termEnd: TermEnd;
 } & {
   readonly [nominal]: readonly ['President'];
 };
-export type PresidentNumber = number & {
-  readonly [nominal]: readonly ['PresidentNumber'];
+export type PresidentId = string & {
+  readonly [nominal]: readonly ['PresidentId'];
 };
 export type Resignation = {
   readonly effectiveDate: string;
@@ -107,6 +104,15 @@ export type Result<$3$T, E> =
       (value: E) => E,
     ];
   };
+export type Term = {
+  readonly end: Year;
+  readonly number: TermNumber;
+  readonly president: President;
+  readonly start: Year;
+  readonly termEnd: TermEnd;
+} & {
+  readonly [nominal]: readonly ['Term'];
+};
 export type TermEnd = {
   readonly kind: 'TermEnd.Completed';
   readonly value: null;
@@ -116,6 +122,9 @@ export type TermEnd = {
 } | {
   readonly kind: 'TermEnd.Resigned';
   readonly value: Resignation;
+};
+export type TermNumber = number & {
+  readonly [nominal]: readonly ['TermNumber'];
 };
 export type Year = number & {
   readonly [nominal]: readonly ['Year'];

@@ -1,14 +1,14 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { TimelinePage as Root__TimelinePage__resolver } from '../../../application/pages/TimelinePage';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../../data-layer/fields';
-import Connection__record_plan__952f9c4e21c391af from '../../Connection/record_plans/952f9c4e21c391af';
-import Root__record_plan__24dc6247282adbb2 from '../../Root/record_plans/24dc6247282adbb2';
+import Connection__record_plan__ce71b9801ec7b29d from '../../Connection/record_plans/ce71b9801ec7b29d';
+import Root__record_plan__8ba09f178b7662ed from '../../Root/record_plans/8ba09f178b7662ed';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'Loadable',
-    plan: Root__record_plan__24dc6247282adbb2,
+    plan: Root__record_plan__8ba09f178b7662ed,
     captured: [],
   },
   {
@@ -41,7 +41,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: Connection__record_plan__952f9c4e21c391af,
+    nested: Connection__record_plan__ce71b9801ec7b29d,
   },
   {
     kind: 'ConstructOpaqueField',
@@ -58,7 +58,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 1,
       },
       {
-        alias: 'loadMorePresidents' as SelectionName,
+        alias: 'loadMoreTerms' as SelectionName,
         valueIndex: 0,
       },
     ],
