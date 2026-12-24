@@ -31,7 +31,7 @@ use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_de
 use crate::validation::{
     EnumSelection, ParentType, SelectableKey, TypeSource, unit_variant_message,
 };
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -306,7 +306,7 @@ fn check_parent_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &SelectableDeclaration,
     scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let annotation = declaration.parent_type.reference();
     parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
@@ -328,7 +328,7 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &SelectableDeclaration,
     scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
@@ -348,7 +348,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();

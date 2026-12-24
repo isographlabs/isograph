@@ -10,9 +10,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
 use crate::resolve_selection::{field_of_key, selected_field};
-use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, SelectableKey,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey};
 
 /// `route` holds the fields after a field on the way back to that field, which
 /// is the last one.
@@ -33,7 +31,7 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     field: SelectableKey,
     record: &IsoType,
     selection_set: &SelectionSet,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let routes = self_selection_routes(db, client, field);
     if routes.is_empty() {
@@ -181,7 +179,7 @@ mod tests {
             .as_ref()
             .expect("the test writes the file")
             .iter()
-            .map(|error| (error.location, error.message.to_string()))
+            .map(|error| (error.location, error.message.clone()))
             .filter(|(_, message)| message.contains("selects itself on the same record"))
             .collect()
     }

@@ -32,8 +32,7 @@ pub use artifacts::ArtifactPath;
 pub use common_lang_types::{
     ClientId, FileSpan, IsoLiteralStartIndex, LiteralId, LiteralSpan, QuickFix, RelatedInformation,
 };
-use compiler_errors::LiteralDiagnostic;
-pub use compiler_errors::{CompilerError, FileDiagnostic, compiler_errors_in_file, editable_span};
+pub use compiler_errors::{compiler_errors_in_file, editable_span};
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
     file_contents, source_file_paths,

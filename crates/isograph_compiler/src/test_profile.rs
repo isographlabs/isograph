@@ -63,7 +63,7 @@ impl HostLanguage for TestHostLanguage {
     fn literal_errors(
         _literal: &IsoLiteral<Self::LiteralContext>,
         _parsed: &isograph_parser::ParsedIsoLiteral,
-    ) -> Vec<Diagnostic<String, LiteralSpan>> {
+    ) -> Vec<Diagnostic<LiteralSpan>> {
         Vec::new()
     }
 

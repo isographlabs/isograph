@@ -582,7 +582,7 @@ mod tests {
         fn literal_errors(
             _literal: &isograph_compiler::IsoLiteral<Self::LiteralContext>,
             _parsed: &isograph_parser::ParsedIsoLiteral,
-        ) -> Vec<common_lang_types::Diagnostic<String, isograph_compiler::LiteralSpan>> {
+        ) -> Vec<common_lang_types::Diagnostic<isograph_compiler::LiteralSpan>> {
             Vec::new()
         }
 

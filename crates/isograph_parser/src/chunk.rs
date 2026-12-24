@@ -142,7 +142,7 @@ impl ChunkedLevel {
         &self,
         parent: &mut ItemCursor<'_>,
         leftover: Expectation,
-        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         self.parse_chunks_with_continuation(parent, leftover, parse_item, |_| false)
     }
@@ -152,7 +152,7 @@ impl ChunkedLevel {
         &self,
         parent: &mut ItemCursor<'_>,
         bracket: BracketKind,
-        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         self.parse_chunks_with_continuation(
             parent,
@@ -166,7 +166,7 @@ impl ChunkedLevel {
         &self,
         parent: &mut ItemCursor<'_>,
         leftover: Expectation,
-        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
         continues_line: impl Fn(&ChunkContentItem) -> bool,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         let mut chunks = self.0.iter().peekable();
@@ -391,7 +391,7 @@ fn record_leftover_span(
 pub(crate) fn parse_stream<P>(
     stream: &mut ChunkStream<'_>,
     leftover: Expectation,
-    parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
+    parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
     failed_extra: impl FnOnce() -> NonEmpty<WithSpan<ChunkContentItem>>,
 ) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
     match stream.cursor().spanning(parse) {
@@ -1311,9 +1311,7 @@ mod tests {
         }
     }
 
-    fn parse_identifier(
-        cursor: &mut ItemCursor<'_>,
-    ) -> Result<Span, Diagnostic<String, LiteralSpan>> {
+    fn parse_identifier(cursor: &mut ItemCursor<'_>) -> Result<Span, Diagnostic<LiteralSpan>> {
         cursor
             .require_token(
                 Identifier,

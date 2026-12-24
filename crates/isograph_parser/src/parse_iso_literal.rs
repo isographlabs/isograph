@@ -211,7 +211,7 @@ pub type SelectableNameWrapperPath<'a> =
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedIsoLiteral {
     pub item: Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
-    pub errors: Vec<Diagnostic<String, LiteralSpan>>,
+    pub errors: Vec<Diagnostic<LiteralSpan>>,
     pub tokens: Vec<RecordedToken>,
 }
 
@@ -342,7 +342,7 @@ pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographR
 pub(crate) fn parse_chunked_iso_literal(
     text: &str,
     root: WithSpan<ChunkedRoot>,
-    errors: &mut Vec<Diagnostic<String, LiteralSpan>>,
+    errors: &mut Vec<Diagnostic<LiteralSpan>>,
     tokens: &mut Vec<RecordedToken>,
 ) -> Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral> {
     let location = root.location;
@@ -370,7 +370,7 @@ pub(crate) fn parse_chunked_iso_literal(
 
 fn parse_iso_literal_item(
     cursor: &mut ItemCursor<'_>,
-) -> Result<IsoLiteralItem, Diagnostic<String, LiteralSpan>> {
+) -> Result<IsoLiteralItem, Diagnostic<LiteralSpan>> {
     cursor.consume_line_breaks();
     let keyword = cursor
         .require_token(
@@ -402,7 +402,7 @@ fn parse_iso_literal_item(
 
 fn parse_type_dot_name(
     cursor: &mut ItemCursor<'_>,
-) -> Result<(WithSpan<TypeAnnotation>, WithSpan<SelectableName>), Diagnostic<String, LiteralSpan>> {
+) -> Result<(WithSpan<TypeAnnotation>, WithSpan<SelectableName>), Diagnostic<LiteralSpan>> {
     let parent_type = parse_type_annotation(cursor)?;
     cursor
         .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
@@ -415,9 +415,7 @@ fn parse_type_dot_name(
     (parent_type, name).wrap_ok()
 }
 
-fn parse_entity(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<EntityDeclaration, Diagnostic<String, LiteralSpan>> {
+fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let (directive_set, description) = consume_directives_and_description(cursor);
     EntityDeclaration {
@@ -430,9 +428,7 @@ fn parse_entity(
     .wrap_ok()
 }
 
-fn parse_struct(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<EntityDeclaration, Diagnostic<String, LiteralSpan>> {
+fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let wrapped = consume_wrapped_type(cursor);
     let (directive_set, description) = consume_directives_and_description(cursor);
@@ -453,9 +449,7 @@ fn parse_struct(
     .wrap_ok()
 }
 
-fn parse_enum(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<EntityDeclaration, Diagnostic<String, LiteralSpan>> {
+fn parse_enum(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let (directive_set, description) = consume_directives_and_description(cursor);
     let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor, children| {
@@ -479,7 +473,7 @@ type EntityNameAndParameters = (
 
 fn parse_entity_name_and_parameters(
     cursor: &mut ItemCursor<'_>,
-) -> Result<EntityNameAndParameters, Diagnostic<String, LiteralSpan>> {
+) -> Result<EntityNameAndParameters, Diagnostic<LiteralSpan>> {
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::Type(DeclarationOrReference::Declaration),
@@ -543,7 +537,7 @@ pub(crate) fn parse_fn(
 
 fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<SelectableDeclaration, Diagnostic<String, LiteralSpan>> {
+) -> Result<SelectableDeclaration, Diagnostic<LiteralSpan>> {
     let parent_type_parameters = consume_field_type_parameter_list(cursor);
     let (parent_type, name) = parse_type_dot_name(cursor)?;
     let type_parameters = consume_field_type_parameter_list(cursor);
@@ -707,7 +701,7 @@ mod tests {
         tree: &'a WithSpan<ChunkedRoot>,
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
+        errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
     ) -> crate::chunk_stream::ChunkStream<'a> {
         crate::chunk_stream::ChunkStream::new(tree.item.0.as_slice(), text, tokens, errors)
     }

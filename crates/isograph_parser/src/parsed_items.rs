@@ -33,7 +33,7 @@ pub(crate) fn as_selection(
 pub(crate) fn parsed_items<P>(
     text: &str,
     leftover: Expectation,
-    parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
+    parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
     expected_tokens: &[(IsographSemanticToken, &str)],
 ) -> ParsedItems<P> {
     let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
@@ -49,7 +49,7 @@ pub(crate) fn parsed_items<P>(
 }
 
 /// The text and the place of each error.
-pub(crate) fn error_texts(errors: &[Diagnostic<String, LiteralSpan>]) -> Vec<WithSpan<String>> {
+pub(crate) fn error_texts(errors: &[Diagnostic<LiteralSpan>]) -> Vec<WithSpan<String>> {
     errors
         .iter()
         .map(|error| error.message.clone().with_span(error.location.0))

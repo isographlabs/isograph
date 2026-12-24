@@ -1,17 +1,12 @@
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::{
-    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan, QuickFix,
-    editable_calls, iso_literal, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
+    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, QuickFix, editable_calls,
+    iso_literal, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     iso_literal_start, iso_literal_validation_errors_in_file,
 };
-
-pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
-
-/// An error in one iso literal.
-pub(crate) type LiteralDiagnostic<E> = common_lang_types::Diagnostic<E, LiteralSpan>;
 
 // Recovered host syntax can support diagnostics without being safe to edit.
 pub fn editable_span<TProfile: CompilationProfile>(
@@ -37,18 +32,12 @@ pub fn editable_span<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum CompilerError {
-    #[error("{0}")]
-    Message(String),
-}
-
 #[memo]
 pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<FileDiagnostic<CompilerError>>> {
+) -> Option<Vec<Diagnostic<FileSpan>>> {
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
@@ -56,22 +45,22 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .iter()
         .chain(host_errors)
         .chain(validation_errors)
-        .map(|error| error.clone().map(CompilerError::Message))
+        .cloned()
         .collect::<Vec<_>>()
         .wrap_some()
 }
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::RelativePathToSourceFile;
+    use common_lang_types::{Diagnostic, RelativePathToSourceFile};
     use intern::string_key::Intern;
     use prelude::Postfix;
     use span::Span;
 
-    use super::{CompilerError, compiler_errors_in_file};
+    use super::compiler_errors_in_file;
     use crate::test_profile::{CLIENT, TestProfile};
     use crate::{
-        FileDiagnostic, FileSpan, IsographDb, iso_literal_parse_errors_in_file,
+        FileSpan, IsographDb, iso_literal_parse_errors_in_file,
         iso_literal_validation_errors_in_file,
     };
 
@@ -79,7 +68,7 @@ mod tests {
         "src/a.ts".intern().to()
     }
 
-    fn errors(db: &IsographDb<TestProfile>) -> Option<Vec<FileDiagnostic<CompilerError>>> {
+    fn errors(db: &IsographDb<TestProfile>) -> Option<Vec<Diagnostic<FileSpan>>> {
         compiler_errors_in_file(db, CLIENT, path()).clone()
     }
 
@@ -104,14 +93,7 @@ mod tests {
             .clone()
             .expect("the file has text");
         assert!(!parse_errors.is_empty());
-        assert_eq!(
-            errors(db.reference()),
-            parse_errors
-                .into_iter()
-                .map(|error| error.map(CompilerError::Message))
-                .collect::<Vec<_>>()
-                .wrap_some()
-        );
+        assert_eq!(errors(db.reference()), parse_errors.wrap_some());
     }
 
     #[test]
@@ -122,7 +104,7 @@ mod tests {
         assert_eq!(
             errors
                 .into_iter()
-                .map(|error| error.message.to_string())
+                .map(|error| error.message)
                 .collect::<Vec<_>>(),
             "Expected a declaration. An isograph literal cannot be empty."
                 .to_owned()
@@ -139,14 +121,7 @@ mod tests {
                 .clone()
                 .expect("the file has text");
         assert!(!validation_errors.is_empty());
-        assert_eq!(
-            errors(db.reference()),
-            validation_errors
-                .into_iter()
-                .map(|error| error.map(CompilerError::Message))
-                .collect::<Vec<_>>()
-                .wrap_some()
-        );
+        assert_eq!(errors(db.reference()), validation_errors.wrap_some());
     }
 
     #[test]
@@ -168,7 +143,7 @@ mod tests {
             assert_eq!(
                 errors
                     .iter()
-                    .map(|error| (error.message.to_string(), error.location))
+                    .map(|error| (error.message.clone(), error.location))
                     .collect::<Vec<_>>(),
                 (
                     "This selection needs an alias, like `details: ...`.".to_owned(),
@@ -187,7 +162,7 @@ mod tests {
         errors(db.reference())
             .expect("the file has text")
             .iter()
-            .map(|error| error.message.to_string())
+            .map(|error| error.message.clone())
             .collect::<Vec<_>>()
     }
 
@@ -226,7 +201,7 @@ mod tests {
         assert_eq!(
             errors
                 .iter()
-                .map(|error| error.message.to_string())
+                .map(|error| error.message.clone())
                 .collect::<Vec<_>>(),
             [
                 "Expected a declaration. An isograph literal cannot be empty.",

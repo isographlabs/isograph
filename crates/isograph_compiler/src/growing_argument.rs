@@ -14,8 +14,7 @@ use crate::selectable_for_path::parameter_for_argument;
 use crate::self_selection::ways_back;
 use crate::type_parameter_for_path::field_variable_for_path;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, SelectableKey,
-    parsed_iso_literal,
+    ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, parsed_iso_literal,
 };
 
 /// `route` lists the parameters that an argument passes through, in order. The
@@ -43,7 +42,7 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     parsed: &ParsedIsoLiteral,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     for_each_field_variable(parsed, |variable, value| {
         if let NonConstantValueParent::Argument(_) = value {
@@ -165,7 +164,7 @@ mod tests {
             .as_ref()
             .expect("the test writes the file")
             .iter()
-            .map(|error| (error.location, error.message.to_string()))
+            .map(|error| (error.location, error.message.clone()))
             .filter(|(_, message)| message.contains("reaches itself with a larger argument"))
             .collect()
     }

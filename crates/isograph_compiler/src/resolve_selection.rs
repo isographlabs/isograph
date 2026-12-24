@@ -17,9 +17,8 @@ use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};
 use crate::validation::{EnumSelection, NonEnumType, ParentType, expected_enum_message};
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb,
-    LiteralDiagnostic, LiteralId, LiteralSpan, SelectableKey, field_argument_definitions,
-    field_target, field_type_parameters,
+    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId,
+    LiteralSpan, SelectableKey, field_argument_definitions, field_target, field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -321,7 +320,7 @@ fn written_arguments<TProfile: CompilationProfile>(
     client: ClientId,
     scope: &Slice<TypeParameterName>,
     written: Option<&TypeArguments>,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<Vec<IsoType>> {
     let Some(list) = written else {
         return Vec::new().wrap_some();
@@ -414,7 +413,7 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     client: ClientId,
     record: &IsoType,
     name: WithSpan<SelectableName>,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
@@ -439,7 +438,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     scope: &Slice<TypeParameterName>,
     record: &IsoType,
     selection: &Selection,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<ResolvedSelection> {
     let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());

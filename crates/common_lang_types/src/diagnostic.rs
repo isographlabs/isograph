@@ -1,11 +1,10 @@
 use intern::string_key::StringKey;
-use span::WithGenericLocation;
 
 use crate::{LiteralId, LiteralSpan, Location};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Diagnostic<E = String, L = Option<Location>> {
-    pub message: E,
+pub struct Diagnostic<L = Option<Location>> {
+    pub message: String,
     pub location: L,
     pub code_actions: Vec<QuickFix>,
     pub related_information: Vec<RelatedInformation>,
@@ -29,8 +28,8 @@ pub struct RelatedInformation {
     pub span: LiteralSpan,
 }
 
-impl<E, L> Diagnostic<E, L> {
-    pub fn new(message: E, location: L) -> Self {
+impl<L> Diagnostic<L> {
+    pub fn new(message: String, location: L) -> Self {
         Self {
             message,
             location,
@@ -39,28 +38,13 @@ impl<E, L> Diagnostic<E, L> {
         }
     }
 
-    pub fn map<T>(self, map: impl FnOnce(E) -> T) -> Diagnostic<T, L> {
-        Diagnostic {
-            message: map(self.message),
-            location: self.location,
-            code_actions: self.code_actions,
-            related_information: self.related_information,
-        }
-    }
-
-    pub fn map_location<T>(self, map: impl FnOnce(L) -> T) -> Diagnostic<E, T> {
+    pub fn map_location<T>(self, map: impl FnOnce(L) -> T) -> Diagnostic<T> {
         Diagnostic {
             message: self.message,
             location: map(self.location),
             code_actions: self.code_actions,
             related_information: self.related_information,
         }
-    }
-}
-
-impl<E, L> From<WithGenericLocation<E, L>> for Diagnostic<E, L> {
-    fn from(error: WithGenericLocation<E, L>) -> Self {
-        Self::new(error.item, error.location)
     }
 }
 

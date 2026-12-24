@@ -2,12 +2,11 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use common_lang_types::{DiagnosticResult, RelativePathToSourceFile};
+use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, FileDiagnostic, FileSpan, HostLanguage,
-    IsographDb, RelatedInformation, compiler_errors_in_file, name_location, project_globs,
-    source_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, FileSpan, HostLanguage, IsographDb,
+    RelatedInformation, compiler_errors_in_file, name_location, project_globs, source_file_paths,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -352,11 +351,11 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
+fn file_reports<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-    errors: &[FileDiagnostic<TError>],
+    errors: &[Diagnostic<FileSpan>],
     reports: &mut Vec<CompilerErrorReport>,
 ) -> Result<(), ProjectErrorsError> {
     if errors.is_empty() {
@@ -371,7 +370,7 @@ fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
     errors.iter().try_for_each(|error| {
         reports.push(CompilerErrorReport {
             path: absolute.clone(),
-            message: error.message.to_string(),
+            message: error.message.clone(),
             location: ErrorLocation::new(text, line_index.reference(), error.location)
                 .ok_or(ProjectErrorsError::SpanOutsideText(path))?
                 .wrap_some(),

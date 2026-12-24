@@ -65,7 +65,7 @@ pub(crate) fn consume_variable_declaration_list(
 
 fn parse_variable_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<VariableDeclaration, Diagnostic<String, LiteralSpan>> {
+) -> Result<VariableDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_) = parse_name_colon(
         cursor,
         |cursor| {

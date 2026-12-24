@@ -103,7 +103,7 @@ impl HostLanguage for TypeScriptHostLanguage {
     fn literal_errors(
         literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<Diagnostic<String, LiteralSpan>> {
+    ) -> Vec<Diagnostic<LiteralSpan>> {
         let Some(context) = literal.context else {
             return Vec::new();
         };
@@ -624,10 +624,9 @@ mod memo_tests {
     use common_lang_types::{Diagnostic, RelativePathToSourceFile};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, CompilationProfile, FileDiagnostic, HostLanguage, IsoLiteral,
-        IsoLiteralStartIndex, IsographDb, LiteralSpan, iso_literal_host_errors_in_file,
-        iso_literal_parse_errors_in_file, iso_literal_starts_in_file, iso_literals_in_file,
-        parsed_iso_literal,
+        ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
+        IsographDb, LiteralSpan, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
+        iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
     };
     use isograph_parser::{
         DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParsedIsoLiteral,
@@ -1261,10 +1260,7 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(iso_literal_starts_in_file(&db, client(), path), &starts);
     }
 
-    fn shifted_parse_errors(
-        text: &str,
-        start: IsoLiteralStartIndex,
-    ) -> Vec<FileDiagnostic<String>> {
+    fn shifted_parse_errors(text: &str, start: IsoLiteralStartIndex) -> Vec<Diagnostic<FileSpan>> {
         parse_iso_literal(text)
             .errors
             .into_iter()

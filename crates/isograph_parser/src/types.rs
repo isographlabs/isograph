@@ -196,7 +196,7 @@ pub type VariantNameWrapperPath<'a> =
 
 fn parse_entity_name(
     cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<EntityNameWrapper>, Diagnostic<String, LiteralSpan>> {
+) -> Result<WithSpan<EntityNameWrapper>, Diagnostic<LiteralSpan>> {
     require_interned_identifier(
         cursor,
         IsographSemanticToken::Type(DeclarationOrReference::Reference),
@@ -207,13 +207,11 @@ fn parse_entity_name(
 
 pub(crate) fn parse_type_annotation(
     cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<TypeAnnotation>, Diagnostic<String, LiteralSpan>> {
+) -> Result<WithSpan<TypeAnnotation>, Diagnostic<LiteralSpan>> {
     cursor.spanning(type_annotation)
 }
 
-fn type_annotation(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<TypeAnnotation, Diagnostic<String, LiteralSpan>> {
+fn type_annotation(cursor: &mut ItemCursor<'_>) -> Result<TypeAnnotation, Diagnostic<LiteralSpan>> {
     let name = parse_entity_name(cursor)?;
     let arguments = consume_type_argument_list(cursor);
     TypeAnnotation { name, arguments }.wrap_ok()
@@ -251,7 +249,7 @@ pub(crate) fn consume_type_parameter_list(
 fn consume_type_list<T, L>(
     cursor: &mut ItemCursor<'_>,
     expected: Expectation,
-    parse: impl Fn(&mut ItemCursor<'_>) -> Result<T, Diagnostic<String, LiteralSpan>>,
+    parse: impl Fn(&mut ItemCursor<'_>) -> Result<T, Diagnostic<LiteralSpan>>,
     list: impl FnOnce(NonEmpty<WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>>) -> L,
 ) -> Option<Result<WithSpan<L>, ()>> {
     if let Some(peek) = cursor.peek()
@@ -302,7 +300,7 @@ pub(crate) fn parse_record_declaration(
 
 fn parse_record_key_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<RecordKeyDeclaration, Diagnostic<String, LiteralSpan>> {
+) -> Result<RecordKeyDeclaration, Diagnostic<LiteralSpan>> {
     let (key, type_) = parse_name_colon(
         cursor,
         |cursor| {
@@ -338,7 +336,7 @@ pub(crate) fn parse_variant_list(
 
 fn parse_variant_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<VariantDeclaration, Diagnostic<String, LiteralSpan>> {
+) -> Result<VariantDeclaration, Diagnostic<LiteralSpan>> {
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),

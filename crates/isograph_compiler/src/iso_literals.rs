@@ -13,8 +13,8 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IsoLiteral, IsoLiteralExtraction, IsoSourceKind,
 };
 use crate::{
-    ClientId, DocumentLanguage, FileDiagnostic, FileSpan, IsoLiteralStartIndex, IsographDb,
-    LiteralContextOf, LiteralId, LiteralSpan, document_language, file_contents,
+    ClientId, DocumentLanguage, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralContextOf,
+    LiteralId, LiteralSpan, document_language, file_contents,
 };
 
 #[memo]
@@ -78,7 +78,7 @@ pub fn editable_calls<TProfile: CompilationProfile>(
     }
 }
 
-pub fn standalone_declaration_error(text: &str) -> Option<Diagnostic<String, LiteralSpan>> {
+pub fn standalone_declaration_error(text: &str) -> Option<Diagnostic<LiteralSpan>> {
     let keyword = declaration_keyword(text)?;
     let message = match keyword.item {
         DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
@@ -99,7 +99,7 @@ impl<TLiteralContext> IsoLiteral<TLiteralContext> {
     pub(crate) fn declaration<'a>(
         &self,
         parsed: &'a ParsedIsoLiteral,
-    ) -> Result<Option<&'a IsoLiteralItem>, Diagnostic<String, LiteralSpan>> {
+    ) -> Result<Option<&'a IsoLiteralItem>, Diagnostic<LiteralSpan>> {
         if self.context.is_none()
             && let Some(error) = standalone_declaration_error(self.iso_literal_text.as_str())
         {
@@ -170,7 +170,7 @@ pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<FileDiagnostic<String>>> {
+) -> Option<Vec<Diagnostic<FileSpan>>> {
     let literals = iso_literals_in_file(db, client, path).as_ref()?;
     let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
     literals
@@ -195,7 +195,7 @@ pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<FileDiagnostic<String>>> {
+) -> Option<Vec<Diagnostic<FileSpan>>> {
     let literals = iso_literals_in_file(db, client, path).as_ref()?;
     let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
     literals

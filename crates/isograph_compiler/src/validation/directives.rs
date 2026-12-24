@@ -7,7 +7,7 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {
@@ -24,7 +24,7 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
     client: ClientId,
     target: DirectiveTarget,
     directives: &IsographFieldDirectiveList,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let accepted = target.accepted_directives();
     let mut seen = BTreeSet::new();
@@ -78,7 +78,7 @@ mod tests {
             .map(|error| {
                 (
                     text[error.location.0.as_usize_range()].to_owned(),
-                    error.message.to_string(),
+                    error.message.clone(),
                 )
             })
             .collect()
@@ -199,7 +199,7 @@ mod tests {
                 &mut |error| {
                     found.push((
                         text[error.location.0.as_usize_range()].to_owned(),
-                        error.message.to_string(),
+                        error.message.clone(),
                     ));
                 },
             );

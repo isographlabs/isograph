@@ -76,7 +76,7 @@ pub(crate) fn consume_directives(
 fn parse_directive_after_at(
     cursor: &mut ItemCursor<'_>,
     at: Span,
-) -> Result<WithSpan<IsographFieldDirective>, Diagnostic<String, LiteralSpan>> {
+) -> Result<WithSpan<IsographFieldDirective>, Diagnostic<LiteralSpan>> {
     let name = cursor
         .require_token(
             NonBracketTokenKind::Identifier,

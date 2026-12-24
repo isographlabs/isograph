@@ -96,7 +96,7 @@ pub(crate) struct ItemCursor<'a> {
     optional: Option<Expectation>,
     text: &'a str,
     tokens: &'a mut Vec<RecordedToken>,
-    errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
+    errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
 }
 
 pub(crate) struct CursorPeek<'c, 'a> {
@@ -137,7 +137,7 @@ impl<'a> ChunkStream<'a> {
         contents: &'a [WithSpan<ChunkContentItem>],
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
+        errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
     ) -> Self {
         Self::from_iter(
             ContentIter::Slice(contents.iter()),
@@ -156,7 +156,7 @@ impl<'a> ChunkStream<'a> {
         previous: Previous<'a>,
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
+        errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
     ) -> Self {
         ChunkStream(ItemCursor {
             previous,
@@ -301,7 +301,7 @@ impl<'a> ItemCursor<'a> {
 
     /// Reports nothing right behind an unclosed bracket, which holds everything
     /// after it.
-    pub(crate) fn report_error(&mut self, error: Diagnostic<String, LiteralSpan>) {
+    pub(crate) fn report_error(&mut self, error: Diagnostic<LiteralSpan>) {
         if let Previous::Item(item) = self.previous
             && is_unclosed(item.item.reference()).is_some()
         {
@@ -340,7 +340,7 @@ impl<'a> ItemCursor<'a> {
         )
     }
 
-    pub(crate) fn expected(&mut self, expected: Expectation) -> Diagnostic<String, LiteralSpan> {
+    pub(crate) fn expected(&mut self, expected: Expectation) -> Diagnostic<LiteralSpan> {
         match self.items.peek() {
             None => Diagnostic::new(
                 ExpectedFound::new(expected, Found::EndOfChunk).to_string(),
@@ -357,7 +357,7 @@ impl<'a> ItemCursor<'a> {
         &self,
         expected: Expectation,
         item: &WithSpan<ChunkContentItem>,
-    ) -> Diagnostic<String, LiteralSpan> {
+    ) -> Diagnostic<LiteralSpan> {
         let expected_found = ExpectedFound {
             optional: self.optional,
             expected,
@@ -384,8 +384,8 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn spanning<T>(
         &mut self,
-        parse: impl FnOnce(&mut Self) -> Result<T, Diagnostic<String, LiteralSpan>>,
-    ) -> Result<WithSpan<T>, Diagnostic<String, LiteralSpan>> {
+        parse: impl FnOnce(&mut Self) -> Result<T, Diagnostic<LiteralSpan>>,
+    ) -> Result<WithSpan<T>, Diagnostic<LiteralSpan>> {
         let start = match self.items.peek() {
             Some(peek) => peek.view().location.start,
             None => self.previous.end(),
@@ -465,11 +465,7 @@ mod tests {
         }
     }
 
-    fn expected(
-        expectation: Expectation,
-        found: Found,
-        span: Span,
-    ) -> Diagnostic<String, LiteralSpan> {
+    fn expected(expectation: Expectation, found: Found, span: Span) -> Diagnostic<LiteralSpan> {
         Diagnostic::new(
             crate::parsed_items::expected(expectation, found),
             LiteralSpan(span),
@@ -484,7 +480,7 @@ mod tests {
         tree: &'a WithSpan<crate::ChunkedRoot>,
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
+        errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
     ) -> ChunkStream<'a> {
         ChunkStream::new(tree.item.0.as_slice(), text, tokens, errors)
     }

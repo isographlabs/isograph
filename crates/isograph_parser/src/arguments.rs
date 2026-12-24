@@ -226,9 +226,9 @@ pub type VariableNameWrapperPath<'a> =
 
 pub(crate) fn parse_name_colon<L, R>(
     cursor: &mut ItemCursor<'_>,
-    parse_lhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<L, Diagnostic<String, LiteralSpan>>,
-    parse_rhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<R, Diagnostic<String, LiteralSpan>>,
-) -> Result<(L, R), Diagnostic<String, LiteralSpan>> {
+    parse_lhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<L, Diagnostic<LiteralSpan>>,
+    parse_rhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<R, Diagnostic<LiteralSpan>>,
+) -> Result<(L, R), Diagnostic<LiteralSpan>> {
     let lhs = parse_lhs(cursor)?;
     cursor
         .require_token(NonBracketTokenKind::Colon, IsographSemanticToken::Colon)
@@ -241,22 +241,18 @@ pub(crate) fn require_interned_identifier<N: From<intern::string_key::StringKey>
     cursor: &mut ItemCursor<'_>,
     name_token: IsographSemanticToken,
     missing_name: Expectation,
-) -> Result<WithSpan<N>, Diagnostic<String, LiteralSpan>> {
+) -> Result<WithSpan<N>, Diagnostic<LiteralSpan>> {
     let name = cursor
         .require_token(NonBracketTokenKind::Identifier, name_token)
         .map_err(|()| cursor.expected(missing_name))?;
     name.interned().wrap_ok()
 }
 
-fn parse_argument(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<Argument, Diagnostic<String, LiteralSpan>> {
+fn parse_argument(cursor: &mut ItemCursor<'_>) -> Result<Argument, Diagnostic<LiteralSpan>> {
     Argument(parse_non_constant_value(cursor)?).wrap_ok()
 }
 
-fn parse_object_entry(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<ObjectEntry, Diagnostic<String, LiteralSpan>> {
+fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, Diagnostic<LiteralSpan>> {
     let (name, value) = parse_name_colon(
         cursor,
         |cursor| {
@@ -287,7 +283,7 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
 
 fn parse_identifier_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<NonConstantValue, Diagnostic<String, LiteralSpan>> {
+) -> Result<NonConstantValue, Diagnostic<LiteralSpan>> {
     if cursor
         .consume_keyword("true", IsographSemanticToken::Boolean)
         .is_some()
@@ -310,14 +306,14 @@ fn parse_identifier_value(
 
 fn parse_list_literal_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<ListLiteralValue, Diagnostic<String, LiteralSpan>> {
+) -> Result<ListLiteralValue, Diagnostic<LiteralSpan>> {
     let value = parse_non_constant_value(cursor)?;
     ListLiteralValue { value }.wrap_ok()
 }
 
 fn parse_constructed_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<NonConstantValue, Diagnostic<String, LiteralSpan>> {
+) -> Result<NonConstantValue, Diagnostic<LiteralSpan>> {
     let entity = parse_type_annotation(cursor)?;
     if cursor
         .consume_token_if(NonBracketTokenKind::Period, IsographSemanticToken::Period)
@@ -368,7 +364,7 @@ fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Wrapped
 
 fn parse_non_constant_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<NonConstantValue>, Diagnostic<String, LiteralSpan>> {
+) -> Result<WithSpan<NonConstantValue>, Diagnostic<LiteralSpan>> {
     cursor.spanning(|cursor| {
         if let Some(span) = cursor.consume_token_if(
             NonBracketTokenKind::StringLiteral,

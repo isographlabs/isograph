@@ -273,9 +273,7 @@ fn consume_match_arms(cursor: &mut ItemCursor<'_>) -> Result<WithSpan<SelectionB
         .map_err(|error| cursor.report_error(error))
 }
 
-fn parse_match_arm(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<MatchArm, Diagnostic<String, LiteralSpan>> {
+fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, Diagnostic<LiteralSpan>> {
     let pattern = cursor.spanning(|cursor| {
         if cursor
             .consume_keyword("_", IsographSemanticToken::Keyword)
@@ -317,7 +315,7 @@ pub(crate) fn require_arrow(cursor: &mut ItemCursor<'_>) -> Result<(), ()> {
 
 fn parse_selection(
     cursor: &mut ItemCursor<'_>,
-) -> Result<AliasedSelection, Diagnostic<String, LiteralSpan>> {
+) -> Result<AliasedSelection, Diagnostic<LiteralSpan>> {
     let (reader_alias, expected_name) = match cursor.peek_kind_after_next() {
         Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
             let alias = require_interned_identifier(
@@ -348,7 +346,7 @@ fn parse_selection(
 pub(crate) fn parse_selection_item(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
-) -> Result<SelectionItem, Diagnostic<String, LiteralSpan>> {
+) -> Result<SelectionItem, Diagnostic<LiteralSpan>> {
     if let Some(selection_set) = consume_selection_set(cursor) {
         return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
     }
@@ -409,7 +407,7 @@ fn consume_keyword_before_name(cursor: &mut ItemCursor<'_>, word: &'static str) 
 fn parse_field(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
-) -> Result<Selection, Diagnostic<String, LiteralSpan>> {
+) -> Result<Selection, Diagnostic<LiteralSpan>> {
     let match_keyword = consume_keyword_before_name(cursor, "match");
     let name = require_interned_identifier(
         cursor,

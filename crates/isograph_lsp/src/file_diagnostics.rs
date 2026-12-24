@@ -68,7 +68,7 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .iter()
         .map(|error| FileDiagnostic {
             range: line_index.range(error.location),
-            message: error.message.to_string(),
+            message: error.message.clone(),
             related_information: error
                 .related_information
                 .iter()

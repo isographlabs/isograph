@@ -108,7 +108,7 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     fn literal_errors(
         literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<Diagnostic<String, LiteralSpan>>;
+    ) -> Vec<Diagnostic<LiteralSpan>>;
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,

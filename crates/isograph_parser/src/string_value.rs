@@ -11,7 +11,7 @@ use crate::token_kind::StringToken;
 
 pub(crate) fn intern_quoted_string<T: From<StringKey>>(
     token: TokenText<'_>,
-) -> Result<T, Diagnostic<String, LiteralSpan>> {
+) -> Result<T, Diagnostic<LiteralSpan>> {
     let interior = token.exclude_ends(1);
     let text = interior.text();
     if !text.contains('\\') {

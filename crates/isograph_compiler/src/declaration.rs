@@ -16,10 +16,7 @@ use span::{Span, WithSpan};
 use crate::directive_set::{directive_named, id_directive};
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
-use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, entity_named,
-    named_type_head,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, entity_named, named_type_head};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameProblem {
@@ -240,7 +237,7 @@ fn type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-    mut report: impl FnMut(LiteralDiagnostic<String>),
+    mut report: impl FnMut(Diagnostic<LiteralSpan>),
 ) -> IndexSet<TypeParameterName> {
     let mut parameters = IndexSet::new();
     declaration
@@ -259,7 +256,7 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
     client: ClientId,
     parameters: &mut IndexSet<TypeParameterName>,
     parameter: &WithSpan<TypeParameterNameWrapper>,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let key = parameter.item.0;
     if !parameters.insert(key) {
@@ -297,7 +294,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-) -> Vec<LiteralDiagnostic<String>> {
+) -> Vec<Diagnostic<LiteralSpan>> {
     let mut errors = Vec::new();
     let name = declaration.name;
     if let Some(message) = entity_name_error(name.item.0) {
@@ -308,7 +305,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
         return errors;
     };
     let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
-                          errors: &mut Vec<LiteralDiagnostic<String>>| {
+                          errors: &mut Vec<Diagnostic<LiteralSpan>>| {
         let _ = resolve_type_with(
             db,
             client,
@@ -385,8 +382,8 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
 fn check_wrapper(
     wrapped: &WrappedType,
     location: Span,
-    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<LiteralDiagnostic<String>>),
-    errors: &mut Vec<LiteralDiagnostic<String>>,
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<Diagnostic<LiteralSpan>>),
+    errors: &mut Vec<Diagnostic<LiteralSpan>>,
 ) {
     let slots = wrapped.0.as_slice();
     if let Ok(items) = every_item(slots)
@@ -425,7 +422,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> DiagnosticResult<IsoType> {
     let name = annotation.item.name.item.0;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
@@ -450,7 +447,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    report: &mut impl FnMut(LiteralDiagnostic<String>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> DiagnosticResult<EntityType> {
     let head = named_type_head(db, client, annotation.item.name.item.0).dereference();
     if let Err(problem) = head
