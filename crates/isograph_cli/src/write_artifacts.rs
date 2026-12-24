@@ -241,21 +241,7 @@ fn write_artifacts(
 ) -> Result<(), WriteArtifactsError> {
     // A case-only rename can refer to the same file on disk. Deleting the
     // old path after writing the new one would remove the new artifact.
-    on_disk
-        .0
-        .keys()
-        .filter(|path| !files.0.contains_key(path))
-        .try_for_each(|path| {
-            let file = file_path(folder, path.dereference());
-            refuse_links(folder, file.reference())?;
-            if let Err(source) = std::fs::remove_file(file.reference())
-                && source.kind() != io::ErrorKind::NotFound
-            {
-                return WriteArtifactsError::Remove(PathError { path: file, source }).wrap_err();
-            }
-            remove_empty_ancestors(folder.0.reference(), file.reference());
-            ().wrap_ok()
-        })?;
+    remove_unwanted(folder, on_disk, files)?;
     files
         .0
         .iter()
@@ -266,6 +252,56 @@ fn write_artifacts(
             write_artifact(file.reference(), text)
                 .inspect_err(|_| remove_empty_ancestors(folder.0.reference(), file.reference()))
         })
+}
+
+fn remove_unwanted(
+    folder: &ArtifactFolder,
+    on_disk: &ArtifactFiles,
+    files: &ArtifactFiles,
+) -> Result<(), WriteArtifactsError> {
+    let unwanted = on_disk
+        .0
+        .keys()
+        .filter(|path| !files.0.contains_key(path))
+        .collect::<Vec<_>>();
+    if unwanted.is_empty() {
+        return ().wrap_ok();
+    }
+    let kept = files
+        .0
+        .keys()
+        .filter(|path| on_disk.0.contains_key(path))
+        .map(|path| (path.as_str().to_lowercase(), path))
+        .collect::<BTreeMap<_, _>>();
+    unwanted.into_iter().try_for_each(|path| {
+        let file = file_path(folder, path.dereference());
+        // If the file system ignores case, `on_disk` can list one file under
+        // two names, and only one of them is unwanted.
+        if kept
+            .get(path.as_str().to_lowercase().as_str())
+            .is_some_and(|kept| {
+                is_same_file(
+                    file.reference(),
+                    file_path(folder, kept.dereference().dereference()).reference(),
+                )
+            })
+        {
+            return ().wrap_ok();
+        }
+        refuse_links(folder, file.reference())?;
+        if let Err(source) = std::fs::remove_file(file.reference())
+            && source.kind() != io::ErrorKind::NotFound
+        {
+            return WriteArtifactsError::Remove(PathError { path: file, source }).wrap_err();
+        }
+        remove_empty_ancestors(folder.0.reference(), file.reference());
+        ().wrap_ok()
+    })
+}
+
+fn is_same_file(a: &Path, b: &Path) -> bool {
+    a.canonicalize()
+        .is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 
 /// A change below a link would change files outside of the folder.
@@ -452,6 +488,14 @@ mod tests {
         writer
             .correct(folder, written, BTreeSet::from(["".to()]).reference())
             .expect("the correction writes nothing");
+    }
+
+    /// On a file system that ignores case, both paths name the file.
+    #[test]
+    fn a_file_that_is_reported_under_two_names_is_kept() {
+        let written = files([("Pet/iso.ts", "iso")]);
+        let on_disk = corrected(written.reference(), |_| ["Pet/iso.ts", "pet/iso.ts"]);
+        assert_eq!(on_disk, written);
     }
 
     #[cfg(unix)]
