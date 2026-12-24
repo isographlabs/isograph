@@ -14,15 +14,16 @@ use swc_ecma_ast::{
     CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, ExportNamedSpecifier,
     ExportSpecifier, Expr, ExprOrSpread, FnDecl, Function, FunctionBody, Ident, IdentName,
     ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit,
-    Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr, Null, Number,
-    ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat, SimpleAssignTarget,
-    Stmt, Str, ThrowStmt, TplElement, TsAsExpr, TsConditionalType, TsEntityName,
-    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType,
-    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType, TsPropertySignature,
-    TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
-    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
-    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
-    TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind, VarDeclarator,
+    MemberExpr, MemberProp, Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr,
+    Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat,
+    SimpleAssignTarget, Stmt, Str, ThrowStmt, TplElement, TsAsExpr, TsConditionalType,
+    TsEntityName, TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType,
+    TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType,
+    TsPropertySignature, TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType,
+    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp,
+    TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr,
+    TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
+    VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter, Node};
@@ -664,6 +665,11 @@ fn expr(expression: &Expression) -> Box<Expr> {
                 })
                 .collect(),
             type_args: None,
+        }),
+        Expression::Member(member) => Expr::Member(MemberExpr {
+            span: DUMMY_SP,
+            obj: expr(member.object.reference()),
+            prop: MemberProp::Ident(ident_name(member.property)),
         }),
         Expression::Arrow(arrow) => Expr::Arrow(ArrowExpr {
             span: DUMMY_SP,

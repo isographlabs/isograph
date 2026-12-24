@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { TermNumber } from '../__isograph/types';
+import { environment } from '../environment';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
@@ -29,18 +30,23 @@ function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
       return iso(`fn(termNumber: TermNumber) => GalleryPage(termNumber)`)(
+        environment,
         route.number,
       );
     case 'Lineage':
       return iso(`fn(termNumber: TermNumber) => LineagePage(termNumber)`)(
+        environment,
         route.number,
       );
     case 'MountRushmore':
-      return iso(`fn() => MountRushmorePage`)();
+      return iso(`fn() => MountRushmorePage`)(environment);
     case 'Favorites':
       return loadFavoritesPage(favoriteIds());
     case 'Timeline':
-      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(10);
+      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(
+        environment,
+        10,
+      );
   }
 }
 

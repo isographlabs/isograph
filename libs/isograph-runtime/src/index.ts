@@ -1,12 +1,14 @@
 export {
   applyDirectly,
   type ConstructedField,
-  executeLoadable,
+  createNoopStore,
+  type Environment,
   type ExecutionPlan,
   type NestedPlan,
   readFields,
   readMatch,
   type SelectionName,
+  type Store,
 } from './executionPlan';
 export {
   getPromiseState,

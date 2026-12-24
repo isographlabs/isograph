@@ -797,7 +797,9 @@ fn a_loadable_passes_an_empty_list_of_variables() {
         in_loadable("fn() => a", "loadable.ts").as_str(),
     );
     assert!(
-        without_whitespace(loadable).contains("()=>executeLoadable(executionPlan(),[],null)"),
+        without_whitespace(loadable).contains(
+            "(environment:Environment)=>environment.store.execute(executionPlan(),[],null)"
+        ),
         "{loadable}"
     );
 }
@@ -884,7 +886,7 @@ fn negative_zero_is_printed_as_negative_zero() {
 
 #[test]
 fn a_parameter_of_a_loadable_does_not_shadow_an_import() {
-    let literal = "fn(executeLoadable: Int) => a(executeLoadable)";
+    let literal = "fn(executionPlan: Int) => a(executionPlan)";
     let artifacts = generated(&[(
         HOME_PAGE,
         format!(
@@ -902,7 +904,7 @@ fn a_parameter_of_a_loadable_does_not_shadow_an_import() {
     );
     assert!(
         without_whitespace(loadable).contains(
-            "(...parameters:readonly[executeLoadable:Int])=>executeLoadable(executionPlan(),parameters,null)"
+            "(environment:Environment,...parameters:readonly[executionPlan:Int])=>environment.store.execute(executionPlan(),parameters,null,)"
         ),
         "{loadable}"
     );
@@ -972,9 +974,12 @@ fn the_function_of_a_loadable_has_its_type_parameters() {
     for (literal, function) in [
         (
             "fn<T, U>(items: Array<T>, key: U) => find<T, U>(items, key)",
-            "exportdefault<T,U>(...parameters:readonly[items:ReadonlyArray<T>,key:U])=>",
+            "exportdefault<T,U>(environment:Environment,...parameters:readonly[items:ReadonlyArray<T>,key:U])=>",
         ),
-        ("fn<T>() => empty<T>", "exportdefault<T>()=>"),
+        (
+            "fn<T>() => empty<T>",
+            "exportdefault<T>(environment:Environment)=>",
+        ),
     ] {
         let artifacts = generated(&[(
             HOME_PAGE,
