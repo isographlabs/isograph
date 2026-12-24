@@ -369,7 +369,7 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
         return value;
     };
     match parameter_for_argument(db, client, argument) {
-        Some((field, parameter)) => format!(
+        Some((_, field, parameter)) => format!(
             "{value}\n\nparameter of `{}.{}`: {}",
             canonical_type(field.parent_type.item.reference()),
             field.name.item.0,

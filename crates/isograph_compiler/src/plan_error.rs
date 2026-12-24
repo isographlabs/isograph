@@ -11,7 +11,8 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithGenericLocation, WithSpan};
 
-use crate::execution_plan::{GrowingArgumentError, plan_errors};
+use crate::execution_plan::plan_errors;
+use crate::growing_argument::GrowingArgumentError;
 use crate::schema::source_selectable_definitions;
 use crate::self_selection::SelfSelectionError;
 use crate::validation::{ArgumentCountError, SelectableKey};
@@ -45,6 +46,8 @@ pub enum InvalidDeclarationError {
     ArgumentCount(ArgumentCountError),
     #[error("{0}")]
     SelfSelection(SelfSelectionError),
+    #[error("{0}")]
+    GrowingArgument(Box<GrowingArgumentError>),
     #[error("{}", .0.message)]
     Lookup(Diagnostic),
 }
@@ -331,14 +334,11 @@ mod tests {
     use span::Span;
 
     use super::{
-        AddressedPlanError, InvalidDeclarationError, LiteralSpan, PlanError, SelectionAddress,
-        SelectionStep, iso_literal_start, parsed_selection, plan_errors_in_file,
-        source_selectable_definitions,
+        InvalidDeclarationError, LiteralSpan, PlanError, SelectionAddress, SelectionStep,
+        iso_literal_start, parsed_selection, source_selectable_definitions,
     };
-    use crate::test_profile::{CLIENT, TestProfile, db_with, key};
-    use crate::{
-        CompilerError, FileSpan, IsographDb, ValidationError, compiler_errors_in_file, plan_errors,
-    };
+    use crate::test_profile::{CLIENT, db_with, key};
+    use crate::{CompilerError, FileSpan, ValidationError, compiler_errors_in_file, plan_errors};
 
     fn path(relative: &str) -> RelativePathToSourceFile {
         relative.intern().to()
@@ -353,13 +353,6 @@ mod tests {
             .expect("the fixture contains the needle")
             .0;
         FileSpan(Span::from_usize(start, start + needle.len()))
-    }
-
-    fn spans_in(db: &IsographDb<TestProfile>, file: &str) -> Vec<FileSpan> {
-        plan_errors_in_file(db, CLIENT, path(file))
-            .iter()
-            .map(|error| error.location)
-            .collect()
     }
 
     const SCHEMA: &str =
@@ -417,61 +410,6 @@ mod tests {
                 span_of(contents, "name", occurrence).wrap_some(),
             );
         }
-    }
-
-    #[test]
-    fn a_growing_argument_in_an_expanded_wildcard_points_to_its_source_variable() {
-        let contents = "iso(`field<T> T.next to Option<T>`) iso(`field<T> T.walk<U>(value: U) { match next { None => {}, _ => { walk<Array<U>>([value]) } } }`)";
-        let db = db_with(&[("src/a.ts", contents)]);
-        assert_eq!(
-            spans_in(db.reference(), "src/a.ts"),
-            span_of(contents, "value", 1).wrap_vec()
-        );
-    }
-
-    #[test]
-    fn a_growing_argument_under_a_loadable_is_at_the_variable_of_the_field() {
-        for selection in [
-            "walk<Array<T>>([next, value])",
-            "root { walk<Array<T>>([next, value]) }",
-        ] {
-            let contents =
-                format!("iso(`field Root.walk<T>(value: T) {{ fn(next: T) => {selection} }}`)");
-            let db = db_with(&[
-                ("src/a.ts", contents.as_str()),
-                ("src/root.ts", "iso(`field Root.root to Root`)"),
-            ]);
-            assert_eq!(
-                spans_in(db.reference(), "src/a.ts"),
-                span_of(contents.as_str(), "value", 1).wrap_vec(),
-                "{selection}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_mistake_in_a_match_does_not_hide_a_growing_argument() {
-        let contents = "iso(`field String.next to Option<String>`) iso(`field String.opaque`) iso(`field String.walk<T>(value: T) { walk<Array<T>>([value]), match next { Some => { opaque { next } }, None => {} } }`)";
-        let db = db_with(&[("src/a.ts", contents)]);
-        let errors = compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
-            .as_ref()
-            .expect("the fixture writes src/a.ts");
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [target, self_selection, growing] if matches!(
-                    target.message,
-                    CompilerError::Validation(ValidationError::SelectionSetOnFieldWithoutTarget(_))
-                ) && matches!(
-                    self_selection.message,
-                    CompilerError::Validation(ValidationError::SelfSelection(_))
-                ) && matches!(
-                    growing.message,
-                    CompilerError::Plan(AddressedPlanError::GrowingArgument(_))
-                )
-            ),
-            "{errors:?}"
-        );
     }
 
     #[test]

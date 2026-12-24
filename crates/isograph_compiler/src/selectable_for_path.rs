@@ -375,12 +375,17 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
     (selectable, details).wrap_some()
 }
 
-/// The parameter that receives `argument`, and the declaration of its field.
+/// The field that receives `argument`, its declaration, and its parameter for
+/// `argument`.
 pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     argument: &ArgumentPath<'_>,
-) -> Option<(&'db SelectableDeclaration, &'db VariableDeclaration)> {
+) -> Option<(
+    SelectableKey,
+    &'db SelectableDeclaration,
+    &'db VariableDeclaration,
+)> {
     let list = argument.parent.parent.reference();
     let ArgumentListParent::Selection(selection) = list.parent.reference() else {
         return None;
@@ -394,7 +399,7 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     let declaration = field_literal(db, client, field)?.item;
     let parameters = declaration.variable_definitions.as_ref()?;
     let parameter = positioned_items(parameters.item.0.as_slice()).nth(index)?;
-    (declaration, parameter.item.reference()).wrap_some()
+    (field, declaration, parameter.item.reference()).wrap_some()
 }
 
 pub(crate) fn selectable_target(

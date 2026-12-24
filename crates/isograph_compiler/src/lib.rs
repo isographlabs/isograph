@@ -10,6 +10,7 @@ mod execution_plan;
 mod field_declaration;
 mod field_key;
 mod file_span;
+mod growing_argument;
 mod host_language;
 mod iso_literals;
 #[cfg(test)]
@@ -47,10 +48,10 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, GrowingArgumentError, LoadableStep, MatchProjection, NestedPlan,
-    PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, ToStep, ValueIndex,
-    VariantStep, composed_selection_set, declared_field, growing_argument_check,
-    loadable_execution_plan, nested_record_plan, plan_errors, record_plan_keys,
+    ExecutionPlanStepTarget, LoadableStep, MatchProjection, NestedPlan, PlanReader,
+    PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, ToStep, ValueIndex, VariantStep,
+    composed_selection_set, declared_field, growing_argument_check, loadable_execution_plan,
+    nested_record_plan, plan_errors, record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedFields, NestedSelectionSet,
@@ -65,6 +66,7 @@ pub use field_key::FieldOwner;
 pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
 };
+pub use growing_argument::GrowingArgumentError;
 pub use host_language::*;
 pub use iso_literals::{
     LiteralId, StandaloneDeclarationError, editable_calls, iso_literal_host_errors_in_file,

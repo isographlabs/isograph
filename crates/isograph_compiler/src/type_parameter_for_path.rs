@@ -20,14 +20,35 @@ pub fn variable_for_path<'a>(
     match path.parent.reference() {
         VariableNameWrapperParent::Declaration(variable) => variable.inner.wrap_some(),
         VariableNameWrapperParent::Usage(parent) => {
-            let name = path.inner.0;
-            let mut nearest = None;
-            declarations_around_value(parent, &mut |declaration| {
-                nearest = nearest.or_else(|| declared_variable(declaration, name));
-            });
-            nearest
+            declaration_of_used_variable(path.inner.0, parent).map(|(_, variable)| variable)
         }
     }
+}
+
+/// The parameter of the declared field that `path` uses. `None` when `path`
+/// uses a parameter of a `fn`.
+pub(crate) fn field_variable_for_path<'a>(
+    path: &VariableNameWrapperPath<'a>,
+) -> Option<&'a VariableDeclaration> {
+    let VariableNameWrapperParent::Usage(parent) = path.parent.reference() else {
+        return None;
+    };
+    match declaration_of_used_variable(path.inner.0, parent)? {
+        (SelectingDeclaration::Selectable(_), variable) => variable.wrap_some(),
+        (SelectingDeclaration::Loadable(_), _) => None,
+    }
+}
+
+fn declaration_of_used_variable<'a>(
+    name: VariableName,
+    parent: &NonConstantValueParent<'a>,
+) -> Option<(SelectingDeclaration<'a>, &'a VariableDeclaration)> {
+    let mut nearest = None;
+    declarations_around_value(parent, &mut |declaration| {
+        nearest =
+            nearest.or_else(|| (declaration, declared_variable(declaration, name)?).wrap_some());
+    });
+    nearest
 }
 
 /// A declaration whose parameters its selection can use.

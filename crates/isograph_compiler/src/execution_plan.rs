@@ -19,9 +19,10 @@ use crate::field_declaration::{
     VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
     for_each_selection, for_each_variable, loaded_alias, selectable_reader_selection_set,
 };
+use crate::growing_argument::GrowingArgumentError;
 use crate::plan_error::{
-    AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
-    SelectionAddress, WithAddress,
+    ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
+    WithAddress,
 };
 use crate::schema::{declared_field_keys, loadable_literals};
 use crate::self_selection::SelfSelectionError;
@@ -815,13 +816,9 @@ fn walk_plans<TProfile: CompilationProfile>(
     };
     let growing = growing_argument_check(db, client).as_ref();
     if let Err(error) = growing {
-        walked.errors.insert(PlanError::Addressed(
-            WithAddress::new(
-                AddressedPlanError::GrowingArgument(error.item.clone()),
-                error.location.clone(),
-            )
-            .boxed(),
-        ));
+        walked
+            .errors
+            .insert(InvalidDeclarationError::GrowingArgument(error.item.clone()).to());
     }
     loadable_literals(db, client)
         .iter()
@@ -847,29 +844,6 @@ fn walk_plans<TProfile: CompilationProfile>(
         }
     }
     walked
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error(
-    "`{field}` reaches itself with a larger argument: `{field}` selects `{selected}` with `{variable}` inside a list, a record or a payload{}.",
-    route_text(.route)
-)]
-pub struct GrowingArgumentError {
-    pub field: SelectableKey,
-    pub selected: SelectableKey,
-    pub variable: VariableName,
-    /// The fields after `selected` on the way that passes the argument back to
-    /// `variable`. The last one is `field`. The route is empty when `selected`
-    /// receives the argument as `variable`.
-    pub route: Vec<SelectableKey>,
-}
-
-fn route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
-    std::fmt::from_fn(move |formatter| {
-        route
-            .iter()
-            .try_for_each(|field| write!(formatter, ", which selects `{field}`"))
-    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

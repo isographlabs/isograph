@@ -40,6 +40,7 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
+use crate::growing_argument::{GrowingArgumentError, growing_argument_errors};
 use crate::resolve_selection::{
     enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
     wildcard_payload,
@@ -154,6 +155,8 @@ pub enum ValidationError {
     SelectionTypeArgumentCount(SelectionTypeArgumentCountError),
     #[error("{0}")]
     SelfSelection(SelfSelectionError),
+    #[error("{0}")]
+    GrowingArgument(Box<GrowingArgumentError>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -687,6 +690,11 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                 ));
             },
         );
+        growing_argument_errors(db, client, key, parsed, &mut |error| {
+            problems.push(literal_diagnostic(
+                error.map(|error| ValidationError::GrowingArgument(error.boxed())),
+            ));
+        });
     }
     problems.into_iter()
 }

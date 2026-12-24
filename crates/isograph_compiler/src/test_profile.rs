@@ -3,6 +3,7 @@ use std::path::Path;
 use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariableName};
 use intern::string_key::Intern;
 use prelude::Postfix;
+use span::Span;
 use thiserror::Error;
 
 use crate::host_language::{
@@ -10,7 +11,7 @@ use crate::host_language::{
     IsoLiteralStartIndex,
 };
 use crate::validation::SelectableKey;
-use crate::{ArtifactPath, ClientId, IsographDb, ReaderLoadable};
+use crate::{ArtifactPath, ClientId, FileSpan, IsographDb, ReaderLoadable};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -135,4 +136,26 @@ pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
         entity.intern().to::<EntityName>(),
         selectable.intern().to::<SelectableName>(),
     )
+}
+
+/// Splits `marked` into the text without `^` and the span of each text
+/// between two `^`.
+pub(crate) fn unmarked(marked: &str) -> (String, Vec<FileSpan>) {
+    let mut text = String::new();
+    let mut spans = Vec::new();
+    marked.split('^').enumerate().for_each(|(index, part)| {
+        let start = text.len();
+        text.push_str(part);
+        if index % 2 == 1 {
+            spans.push(FileSpan(Span::from_usize(start, text.len())));
+        }
+    });
+    (text, spans)
+}
+
+/// Each literal in a call of `iso`, one on each line.
+pub(crate) fn file(literals: &[&str]) -> String {
+    literals.iter().fold(String::new(), |text, literal| {
+        text + "iso(`" + literal + "`)\n"
+    })
 }

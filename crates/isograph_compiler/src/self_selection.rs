@@ -55,25 +55,16 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
 }
 
 /// Maps each field that `field` selects on its own record, and that leads back
-/// to `field` there, to the fields on a shortest way back. A way starts with
-/// the selected field and ends with `field`.
+/// to `field` there, to the fields on a shortest way back.
 #[memo]
 fn self_selection_routes<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> BTreeMap<SelectableKey, Vec<SelectableKey>> {
-    let selected_by = |field| fields_selected_on_record(db, client, field).iter().copied();
-    let next = next_on_the_way_back(field, selected_by);
-    selected_by(field)
-        .filter(|selected| next.contains_key(selected))
-        .map(|selected| {
-            let before =
-                std::iter::successors(selected.wrap_some(), |selected| next.get(selected).copied())
-                    .take_while(|selected| *selected != field);
-            (selected, before.chain(std::iter::once(field)).collect())
-        })
-        .collect()
+    ways_back(field, |field| {
+        fields_selected_on_record(db, client, field).iter().copied()
+    })
 }
 
 /// The fields that the declaration of `field` selects on the record that
@@ -129,12 +120,12 @@ fn for_each_field_on_record<TProfile: CompilationProfile>(
     });
 }
 
-/// Maps each node that `start` reaches, and that leads back to `start`, to the
-/// next node on a shortest way back. The map is empty when no way leads back.
-fn next_on_the_way_back<T: Copy + Ord, TNext: Iterator<Item = T>>(
+/// Maps each node of `next(start)` that leads back to `start` to a shortest way
+/// back, which begins with that node and ends with `start`.
+pub(crate) fn ways_back<T: Copy + Ord, TNext: Iterator<Item = T>>(
     start: T,
     next: impl Fn(T) -> TNext,
-) -> BTreeMap<T, T> {
+) -> BTreeMap<T, Vec<T>> {
     let mut reached = BTreeSet::from([start]);
     let mut leads_to = BTreeMap::<T, Vec<T>>::new();
     let mut stack = start.wrap_vec();
@@ -146,7 +137,8 @@ fn next_on_the_way_back<T: Copy + Ord, TNext: Iterator<Item = T>>(
             }
         });
     }
-    let mut way_back = BTreeMap::new();
+    // For each node that leads back, the next node on a shortest way.
+    let mut toward_start = BTreeMap::new();
     let mut queue = VecDeque::from([start]);
     while let Some(node) = queue.pop_front() {
         leads_to
@@ -154,13 +146,21 @@ fn next_on_the_way_back<T: Copy + Ord, TNext: Iterator<Item = T>>(
             .into_iter()
             .flatten()
             .for_each(|before| {
-                if let Entry::Vacant(vacant) = way_back.entry(before) {
+                if let Entry::Vacant(vacant) = toward_start.entry(before) {
                     vacant.insert(node);
                     queue.push_back(before);
                 }
             });
     }
-    way_back
+    next(start)
+        .filter(|node| toward_start.contains_key(node))
+        .map(|node| {
+            let before_start =
+                std::iter::successors(node.wrap_some(), |node| toward_start.get(node).copied())
+                    .take_while(|node| *node != start);
+            (node, before_start.chain(std::iter::once(start)).collect())
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -171,36 +171,13 @@ mod tests {
     use intern::string_key::Intern;
     use pico_macros::memo;
     use prelude::Postfix;
-    use span::Span;
 
     use super::fields_selected_on_record;
-    use crate::test_profile::{CLIENT, TestProfile, db_with, key};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, file, key, unmarked};
     use crate::{
         ClientId, CompilationProfile, CompilerError, FileSpan, IsographDb, SelectableKey,
         ValidationError, compiler_errors_in_file,
     };
-
-    /// Splits `marked` into the text without `^` and the span of each text
-    /// between two `^`.
-    fn unmarked(marked: &str) -> (String, Vec<FileSpan>) {
-        let mut text = String::new();
-        let mut spans = Vec::new();
-        marked.split('^').enumerate().for_each(|(index, part)| {
-            let start = text.len();
-            text.push_str(part);
-            if index % 2 == 1 {
-                spans.push(FileSpan(Span::from_usize(start, text.len())));
-            }
-        });
-        (text, spans)
-    }
-
-    /// Each literal in a call of `iso`, one on each line.
-    fn file(literals: &[&str]) -> String {
-        literals.iter().fold(String::new(), |text, literal| {
-            text + "iso(`" + literal + "`)\n"
-        })
-    }
 
     fn self_selections(db: &IsographDb<TestProfile>, path: &str) -> Vec<(FileSpan, String)> {
         compiler_errors_in_file(db, CLIENT, path.intern().to())
