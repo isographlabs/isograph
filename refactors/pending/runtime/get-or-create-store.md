@@ -1,135 +1,212 @@
-# A new primitive: get a constructed field, or construct it
+# The get-or-create store
 
-This is a discussion. Nothing here is decided, and nothing is built from it.
+This doc is a proposal. Nothing is built.
 
-The goal: open president 26, go forward to 27, and go back to 26. Page 26 appears at once and sends no request. Page 27 uses the card that page 26 already constructed for it. The first version never changes or deletes what it holds.
+Open president 26, go to 27 and back to 26: page 26 is there at once and sends no request. The first version keeps everything it constructs. Nothing changes and nothing is destroyed.
 
-Isograph cannot express this today. Each place that selects a field constructs it, and closing the page destroys it. The goal needs a second way to construct a field: look for the result of the same field, with the same arguments, on the same record, and call the function only when there is none.
+## The idea
 
-## What the primitive changes
+- The plan has the same steps as today. It does not know about a store.
+- The store is an argument of the call that starts a plan. No module holds a store, and no setting exists.
+- Each time the code that runs the plan is about to call a resolver, it asks the store: here is what I am about to construct, and here is a function that constructs it. The store decides whether to call that function.
+- The author can write the store. Isograph ships one, which keeps the first result.
 
-For a field that uses it, these properties of today do not hold any more:
-
-- A field is constructed once for each place that selects it. It would be constructed once for each record. Two places that show the same card share one component and everything it holds.
-- Closing a page destroys what the page constructed. Nothing would be destroyed. A `TabTitle` that sets the title of the tab when it is constructed does not set it again on the way back.
-- A call of a `fn` constructs its selection. A second call with the same arguments would return the first result, so "Refresh" and "Retry" do nothing.
-- The fields that `Card` selects are constructed in the same plan as `Card`, and other fields of that plan share them. `Card` would need a plan of its own, which runs only when there is no `Card` yet. Otherwise a hit saves nothing.
-- `mergedSelectionSet` is called once. It would be called once for each place that reads the field.
-
-It also needs to know when two records are the same. `Root` is one record. For a struct with `@id`, it is the name of the type and the ID.
-
-## It belongs to TypeScript
-
-The store is a part of the TypeScript runtime. Another host language can have a runtime without one. So:
-
-- The parser, the checks and the planner do not know the store. `@id` stays a fact about the data.
-- `typescript_artifacts` decides which steps use the primitive when it writes a plan.
-- To write a plan of its own for `Card`, it needs one new fact from the planner: the plan of a field's own selection set. That says nothing about a store.
-- A setting for the store belongs into a section of the config for TypeScript. i2 has no such section. `isograph.config.json` has `source_files` and `output_directory`, which apply to every host language. The section, and who reads it, have to be designed first.
-
-## Question 1: who says that a field uses it?
-
-### The field
-
-```iso
-field Term.Card @store {
-  president { Portrait, name }
-  number
-}
-```
-
-- The declaration shows it, and its author knows whether the field can be shared.
-- Every other field keeps the behavior of today.
-- The demo needs it on `Root.GalleryPage` and on `Term.Card`. What `GalleryPage` selects is held together with it.
-- It is a new directive, and it is an error on a record without an ID.
-- The iso language would get a directive for something that only TypeScript has. The host language would have to provide the directive, and today the compiler has one fixed list of directives.
-
-### The struct
-
-Every component and every request on a struct with `@id` uses it.
-
-- No new syntax.
-- `@id` stops being a fact about the data and becomes a change of behavior. A project could not state its IDs without it.
-- It does not answer the question for `Root`. If `Root` always uses it, then every project does.
-
-### The project
-
-A setting in the TypeScript section of the config turns it on for every component and every request.
-
-- The iso language does not change.
-- One line changes the behavior of every component, and no iso literal shows it.
-- `TabTitle` and "Retry" break without a way to exclude them.
-
-### The reader
-
-The place that selects `Card` decides.
-
-- Two readers of the same card can disagree, and then there are two cards.
-- A page has to know whether a component that somebody else wrote can be shared.
-
-I hold the first one, because the field is the only place where somebody knows whether sharing is correct. Its open problem is how a host language provides a directive.
-
-## Question 2: how does a plan say it?
-
-In every form, the plan of a project that does not use the primitive is the same as today, byte for byte. The compiler decides, so no step makes a call that does nothing.
-
-### A step of its own
+## What the author writes
 
 ```ts
-{
-  kind: 'GetOrCreate',
-  type: 'Term',
-  id: ['number'],
-  name: 'Card',
-  field: Term__Card__resolver,
-  args: [],
-  plan: Term__record_plan__5d0c1f0e8b7a9d24,
-}
+// from demos/presidents/src/store.ts, new
+import { createGetOrCreateStore } from '@isograph/runtime';
+
+export const store = createGetOrCreateStore();
 ```
-
-- The plan says what happens.
-- The code that runs plans gets one more case. The other steps do not reach it. A project that does not use it still ships that code, which is a few hundred bytes.
-
-### A function in the place of the author's function
 
 ```ts
-{
-  kind: 'ConstructOpaqueField',
-  field: getOrCreate(Term__Card__resolver, { ... }),
-  args: [],
-  data: null,
+// from demos/presidents/src/application/App.tsx, before
+return iso(`fn(number: PresidentNumber) => GalleryPage(number)`)(route.number);
+
+// after
+return iso(`fn(number: PresidentNumber) => GalleryPage(number)`)(store, route.number);
+```
+
+A project without a store passes `null`. A `fn` inside a field, such as `loadFacts`, is called as today, because it already belongs to the store of its page.
+
+A store of one's own is one function:
+
+```ts
+const store = createStore((key, construct) => {
+  console.log(key);
+  return construct();
+});
+```
+
+## What the runtime gets
+
+```ts
+// from libs/isograph-runtime/src/executionPlan.ts, after
+export type Store = {
+  readonly execute: (
+    plan: ExecutionPlan,
+    variables: Variables,
+    record: unknown,
+  ) => ItemCleanupPair<unknown>;
+};
+
+export function executeLoadable(
+  store: Store | null,
+  plan: ExecutionPlan,
+  variables: Variables,
+  record: unknown,
+): ItemCleanupPair<unknown> {
+  return store == null
+    ? execute(plan, variables, record)
+    : store.execute(plan, variables, record);
 }
 ```
 
-- The code that runs plans does not change, and a bundler leaves the store out of a project that does not import it.
-- The plan says `ConstructOpaqueField`, and that is not what the step does. Everything that reads plans later, such as a tool or an optimization, would have to look inside the function.
+`execute` is the `executeLoadable` of today, unchanged. The store brings the code that asks it, so a bundler removes that code from a project without a store.
 
-### A generated runtime
+```ts
+// from libs/isograph-runtime/src/store.ts, new
+export function createStore(construct: Construct): Store;
 
-The compiler writes the code that runs plans into `__isograph`, with only the kinds of steps that the project uses.
+/** Decides whether to call `construct`, and when its cleanup runs. */
+export type Construct = <T>(
+  key: ConstructionKey,
+  construct: () => ItemCleanupPair<T>,
+) => ItemCleanupPair<T>;
 
-- An unused primitive costs nothing at all, and that also holds for the primitives of today, such as `Loadable`.
-- It is a project of its own. It changes how the runtime is published, tested and debugged.
+export type ConstructionKey = FieldKey | SelectedKey;
 
-I hold the first one. A generated runtime can remove its few hundred bytes later, without a change to the plans.
+/** One call of the resolver `field`. */
+export type FieldKey = {
+  readonly kind: 'Field';
+  readonly record: RecordKey;
+  readonly field: Function;
+  readonly parameters: ReadonlyArray<unknown>;
+};
 
-## Question 3: is it the right primitive?
+/** What `plan` constructs on the records that `field` points to. */
+export type SelectedKey = {
+  readonly kind: 'Selected';
+  readonly field: FieldKey;
+  readonly plan: (() => NestedPlan) | null;
+  readonly variables: ReadonlyArray<unknown>;
+};
 
-[store.md](store.md) describes a store whose data can change. There, a component also exists once for each record, and it is found by the same key. So the lookup and the key stay. Two parts do not:
+export type RecordKey =
+  | { readonly kind: 'Root' }
+  | {
+      readonly kind: 'Identified';
+      readonly type: string;
+      readonly id: ReadonlyArray<unknown>;
+    }
+  /** A record without `@id`, found from the field that returned it. */
+  | {
+      readonly kind: 'FromField';
+      readonly field: FieldKey;
+      readonly record: unknown;
+    }
+  /** The payload of an enum, when it has no `@id`. */
+  | {
+      readonly kind: 'Payload';
+      readonly of: RecordKey;
+      readonly variant: string;
+    };
+```
 
-- In store.md, every component and every request is shared, without a directive. If the field decides here, store.md has to keep that rule.
-- In store.md, every step of every plan carries a name and an identity. A project that does not use the store would pay for that. store.md has to follow the rule of this doc.
+The resolver itself is the name of the field. It is an exported function, so two plans that use `President.Card` hold the same function.
 
-## Enums and records without an ID
+The store is asked twice for a field with `to`: for the call of the resolver, which sends the request, and for the call of `mergedSelectionSet`, which constructs what is selected below it. If the store were asked only for the first one, closing a page before its response arrives would cancel the construction that the kept page waits for.
 
-In `as Some { Card }`, `Card` is a field of `Term`, so it is found by the number of the term. The enum around the term does not matter.
+The store that Isograph ships:
 
-A field that is declared on an enum itself can use the ID of the payload if the payload has one, and otherwise the path from its parent. The first version does not need this: a field on a record without an ID is held by the field that selects it.
+```ts
+// from libs/isograph-runtime/src/getOrCreateStore.ts, new
+/**
+ * Keeps the first result for each key and never runs a cleanup. Arrays and
+ * plain objects are compared by content, and every other value by identity.
+ */
+export function createGetOrCreateStore(): Store {
+  const root: Entry = { children: new Map(), constructed: null };
+  return createStore((key, construct) => {
+    const entry = entryOf(root, key);
+    entry.constructed ??= { item: construct()[0] };
+    return [entry.constructed.item, noCleanup];
+  });
+}
 
-## An ID that a function computes
+type Entry = {
+  readonly children: Map<unknown, Entry>;
+  constructed: { readonly item: unknown } | null;
+};
+```
 
-This is left for later. The function has to stand next to the iso literal in TypeScript, so the struct has to move there.
+`entryOf` walks from the root through the parts of the key. The snippet leaves out the casts for `T`.
 
-## What was tested
+## What the compiler writes
 
-Hand-written plans with a function in the place of the author's function ran on the runtime of today. Page 26 sent three requests, page 27 sent three, and page 26 again sent none and returned the same component. The card of 27 was constructed once. A step of its own, the compiler and the demo were not tried.
+The function of a top-level `fn` gets the parameter:
+
+```ts
+// generated by crates/typescript_artifacts/src/loadable.rs, after
+export default (
+  store: Store | null,
+  ...parameters: readonly [number: PresidentNumber]
+) =>
+  executeLoadable(store, executionPlan(), parameters, null) as ItemCleanupPair<
+    Root__GalleryPage__output_type
+  >;
+```
+
+The plan of a record whose type has `@id` states the ID. This is the only new fact, and the runtime cannot find it by itself: president 27 arrives as two objects, once as the successor of 26 and once as the page.
+
+```ts
+// generated by crates/typescript_artifacts/src/execution_plan.rs, after
+export default (): NestedPlan => (recordPlan ??= {
+  id: { type: 'President', members: ['number'] },
+  steps: [
+```
+
+Two steps are not fields and must not reach the store. Today they are written as `ConstructOpaqueField` with `returnData`, and as `ConstructField` with `selectVariant('Option.Some')`. They become the steps `SelectionSet` and `SelectVariant`. Without the first change, `fn(numbers) => { presidents(numbers) { Card } }` would return the presidents of the first call for every list of numbers, because `returnData` receives no arguments.
+
+The parser, the checks, the Babel plugin and the SWC plugin do not change.
+
+## What a project without a store pays
+
+- Time: nothing measurable. Constructing 200 rows with a component each takes 89 µs before and after. There is one `if` for each call of a top-level `fn`.
+- Size: 36 bytes gzipped in the runtime.
+- Text: `null` as the first argument of each top-level `fn`, and the line `id` in plans of types with `@id`.
+
+With a store, constructing the same 200 rows for the first time takes 0.56 ms. When they are in the store, it takes 3 µs.
+
+## What the demo does with it
+
+I ran the demo on a prototype in Chromium, when it still had a `Term` with a `President` inside. The counts below are from that version. The steps came from the compiler, and I added the lines `id` and the `store` parameter with a script.
+
+- 26, 27, back to 26: the way back sends 0 requests, constructs 0 fields, and is complete in the first frame. Without a store it sends 3 requests and constructs 41 fields.
+- Page 27 constructs 25 fields and not 41, because it uses the card that page 26 constructed. It still sends its 3 requests, because `president(27)` is another field than `neighbor(26, Successor)`.
+- Leaving a page before its responses arrive does not cancel them. The page is complete on return.
+- Loading the timeline again sends 0 requests, and favorites with other numbers are fetched and shown correctly.
+
+These things break, and all of them follow from "keep everything":
+
+- "Try again" after a failed request does nothing, because the failure is kept. Any second call of a `fn` with the same arguments returns the first result.
+- The title of the browser tab is wrong after going back. `TabTitle` sets it when it is constructed, and it is not constructed again.
+- Memory grows until the tab closes.
+
+## Decisions for you
+
+1. The store is the first argument of every top-level `fn`, and a project without one writes `null`. I recommend this. The alternative is a setting that makes the compiler leave the parameter out. It saves the word `null`, and it brings back a setting.
+2. The plan states the ID. I recommend this. Without it, going back should still work, which I did not try, but the page of 27 does not share anything with the page of 26.
+
+## The pull requests
+
+1. `SelectionSet` and `SelectVariant` are steps of their own. Behavior-preserving, useful without a store.
+2. The `store` parameter. The demo passes `null`.
+3. `createStore` and `createGetOrCreateStore`, with tests in the runtime.
+4. The plans state the ID. Needs [#1763](https://github.com/isographlabs/isograph/pull/1763).
+5. The demo uses the store.
+
+## Not tested
+
+The compiler part does not exist yet. A page on a server, which would create one store for each request, was not tried.
