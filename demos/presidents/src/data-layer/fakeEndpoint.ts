@@ -2,13 +2,22 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { brand, type PromiseWrapper, wrapPromise } from '@isograph/runtime';
 import type {
   Assassination,
+  Connection,
+  Cursor,
   Death,
   DeathReason,
+  Edge,
   Medical,
   Name,
+  Option,
+  PageInfo,
+  President,
   PresidentId,
   Resignation,
+  Term,
   TermEnd,
+  TermNumber,
+  Year,
 } from '../__isograph/types';
 import { log } from '../log';
 import washington from './portraits/01-washington.webp';
@@ -48,7 +57,7 @@ import kennedy from './portraits/35-kennedy.webp';
 import lyndonJohnson from './portraits/36-lyndon-johnson.webp';
 import nixon from './portraits/37-nixon.webp';
 
-export type FakePresident = {
+type FakePresident = {
   readonly number: number;
   // These IDs preserve the original storage keys even if a name changes.
   readonly id: PresidentId;
@@ -468,86 +477,111 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
 ];
 
-const presidentWithNumber = (termNumber: number): FakePresident | null =>
-  presidents.find((president) => president.number === termNumber) ?? null;
+const terms: ReadonlyArray<Term> = presidents.map((row) =>
+  brand<Term>({
+    number: brand<TermNumber>(row.number),
+    start: brand<Year>(row.term.start),
+    end: brand<Year>(row.term.end),
+    termEnd: row.term.outcome,
+    president: brand<President>({
+      id: row.id,
+      name: brand<Name>(row.name),
+      portraitUrl: row.portraitUrl,
+      portraitCredit: row.portraitCredit,
+    }),
+  }),
+);
+
+function option<T>(value: T | null | undefined): Option<T> {
+  return brand<Option<T>>(
+    value == null
+      ? { kind: 'Option.None', value: null }
+      : { kind: 'Option.Some', value },
+  );
+}
+
+const termWithNumber = (termNumber: number): Option<Term> =>
+  option(terms.find((term) => term.number === termNumber));
+
+/** The first term of each president. */
+function termsOf(ids: ReadonlyArray<string>): ReadonlyArray<Term> {
+  const remaining = new Set(ids);
+  return terms.filter(({ president }) => remaining.delete(president.id));
+}
+
+function textAbout(texts: ReadonlyMap<string, string>, id: string | null) {
+  const text = id == null ? null : texts.get(id);
+  if (text == null) throw new Error(`Nothing is known about ${id}.`);
+  return text;
+}
+
+/** One request in ten fails so that the demo shows “Try again”. */
+function failSometimes() {
+  if (Math.random() < 0.1) throw new Error('The request failed.');
+}
 
 type Route = {
   readonly pattern: RegExp;
-  readonly answer: (parameter: number) => FakePresident | null;
+  readonly answer: (query: URLSearchParams, termNumber: number) => unknown;
 };
 
 // A predecessor or a successor is a request for the relationship: the caller
-// does not compute the other president's number.
+// does not compute the number of the other term.
 const routes: ReadonlyArray<Route> = [
-  { pattern: /^\/presidents\/(\d+)$/, answer: presidentWithNumber },
   {
-    pattern: /^\/presidents\/(\d+)\/predecessor$/,
-    answer: (termNumber) => presidentWithNumber(termNumber - 1),
+    pattern: /^\/terms\/(\d+)$/,
+    answer: (_, termNumber) => termWithNumber(termNumber),
   },
   {
-    pattern: /^\/presidents\/(\d+)\/successor$/,
-    answer: (termNumber) => presidentWithNumber(termNumber + 1),
+    pattern: /^\/terms\/(\d+)\/predecessor$/,
+    answer: (_, termNumber) => termWithNumber(termNumber - 1),
+  },
+  {
+    pattern: /^\/terms\/(\d+)\/successor$/,
+    answer: (_, termNumber) => termWithNumber(termNumber + 1),
+  },
+  {
+    pattern: /^\/terms$/,
+    answer: (query) =>
+      query.has('first')
+        ? connection(Number(query.get('first')), query.get('after'))
+        : termsOf(query.getAll('id')),
+  },
+  {
+    pattern: /^\/fun-fact$/,
+    answer: (query) => {
+      failSometimes();
+      return textAbout(funFacts, query.get('id'));
+    },
+  },
+  {
+    pattern: /^\/birthplace$/,
+    answer: (query) => textAbout(birthplaces, query.get('id')),
+  },
+  {
+    pattern: /^\/facts$/,
+    answer: (query) => {
+      failSometimes();
+      return {
+        birthplace: textAbout(birthplaces, query.get('id')),
+        funFact: textAbout(funFacts, query.get('id')),
+      };
+    },
   },
 ];
 
-function respond(url: string): FakePresident | null {
+function respond(url: string): unknown {
+  const [path = '', query] = url.split('?');
   for (const { pattern, answer } of routes) {
-    const match = pattern.exec(url);
+    const match = pattern.exec(path);
     if (match != null) {
-      return answer(Number(match[1]));
+      return answer(new URLSearchParams(query), Number(match[1]));
     }
   }
   throw new Error(`fetchDisposable: no fake response for ${url}`);
 }
 
 const randomDelayMs = (): number => Math.random() * 1300;
-
-export function fetchDisposable(url: string) {
-  return request(url, () => respond(url));
-}
-
-export function fetchPresidents(ids: ReadonlyArray<PresidentId>) {
-  const query = new URLSearchParams();
-  ids.forEach((id) => query.append('id', id));
-  return request(`/presidents?${query}`, () => {
-    const remaining = new Set(ids);
-    return presidents.filter(({ id }) => remaining.delete(id));
-  });
-}
-
-export function fetchFunFact(id: PresidentId) {
-  const url = `/fun-fact?${new URLSearchParams({ id })}`;
-  return request(url, () => {
-    // One request in ten fails so that the demo shows "Try again".
-    if (Math.random() < 0.1) throw new Error('The fun fact request failed.');
-    const funFact = funFacts.get(id);
-    if (funFact == null) throw new Error(`No fun fact for ${id}.`);
-    return funFact;
-  });
-}
-
-export function fetchBirthplace(id: PresidentId) {
-  const url = `/birthplace?${new URLSearchParams({ id })}`;
-  return request(url, () => {
-    const birthplace = birthplaces.get(id);
-    if (birthplace == null) throw new Error(`No birthplace for ${id}.`);
-    return birthplace;
-  });
-}
-
-export function fetchFacts(id: PresidentId) {
-  const url = `/facts?${new URLSearchParams({ id })}`;
-  return request(url, () => {
-    // One request in ten fails so that the demo shows "Try again".
-    if (Math.random() < 0.1) throw new Error('The facts request failed.');
-    const birthplace = birthplaces.get(id);
-    const funFact = funFacts.get(id);
-    if (birthplace == null || funFact == null) {
-      throw new Error(`No facts for ${id}.`);
-    }
-    return { birthplace, funFact };
-  });
-}
 
 const birthplaces: ReadonlyMap<string, string> = new Map([
   ['George Washington', 'Westmoreland County, Virginia'],
@@ -720,55 +754,37 @@ const funFacts: ReadonlyMap<string, string> = new Map([
   ['Richard Nixon', 'Richard Nixon was the first president to visit Israel.'],
 ]);
 
-type FakeEdge = { readonly cursor: string; readonly node: FakePresident };
-
-export type FakeConnection = {
-  readonly edges: ReadonlyArray<FakeEdge>;
-  readonly pageInfo: {
-    readonly hasNextPage: boolean;
-    readonly hasPreviousPage: boolean;
-    readonly startCursor: string | null;
-    readonly endCursor: string | null;
-  };
-};
-
-const cursorOf = ({ number }: FakePresident): string => btoa(`term:${number}`);
+const cursorOf = ({ number }: Term): Cursor =>
+  brand<Cursor>(btoa(`term:${number}`));
 
 /**
  * `first` and `after` are those of
  * https://relay.dev/graphql/connections.htm.
  */
-export function fetchConnection(first: number, after: string | null) {
-  const query = new URLSearchParams({
-    ...(after == null ? {} : { after }),
-    first: String(first),
-  });
-  return request(`/presidents?${query}`, (): FakeConnection => {
-    // One later page in ten fails so that the demo shows Retry.
-    if (after != null && Math.random() < 0.1) {
-      throw new Error('The page request failed.');
-    }
-    const start =
-      presidents.findIndex((president) => cursorOf(president) === after) + 1;
-    const edges = presidents
-      .slice(start, start + first)
-      .map((node) => ({ cursor: cursorOf(node), node }));
-    return {
-      edges,
-      pageInfo: {
-        hasNextPage: start + first < presidents.length,
-        hasPreviousPage: start > 0,
-        startCursor: edges.at(0)?.cursor ?? null,
-        endCursor: edges.at(-1)?.cursor ?? null,
-      },
-    };
+function connection(first: number, after: string | null): Connection<Term> {
+  // Only a later page can fail, so that the demo shows Retry below a list.
+  if (after != null) failSometimes();
+  const start = terms.findIndex((term) => cursorOf(term) === after) + 1;
+  const edges = terms
+    .slice(start, start + first)
+    .map((node) => brand<Edge<Term>>({ cursor: cursorOf(node), node }));
+  return brand<Connection<Term>>({
+    edges,
+    pageInfo: brand<PageInfo>({
+      hasNextPage: start + first < terms.length,
+      hasPreviousPage: start > 0,
+      startCursor: option(edges.at(0)?.cursor),
+      endCursor: option(edges.at(-1)?.cursor),
+    }),
   });
 }
 
-/** The wrapper of a cancelled request never settles. */
-function request<T>(
+/**
+ * The caller states the type of the response, as with `fetch`. The wrapper of a
+ * cancelled request never settles.
+ */
+export function fetchDisposable<T>(
   url: string,
-  respond: () => T,
 ): ItemCleanupPair<PromiseWrapper<T>> {
   log('request-start', url);
   let ended = false;
@@ -777,7 +793,7 @@ function request<T>(
     timer = setTimeout(() => {
       ended = true;
       try {
-        const body = respond();
+        const body = respond(url) as T;
         log('request-end', url);
         resolve(body);
       } catch (error) {

@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { fetchConnection } from '../src/data-layer/fakeEndpoint';
+import type { Connection, Term } from '../src/__isograph/types';
+import { fetchDisposable } from '../src/data-layer/fakeEndpoint';
 
 test('a page starts after the end cursor of the previous one', async ({
   onTestFinished,
@@ -11,7 +12,9 @@ test('a page starts after the end cursor of the previous one', async ({
     vi.restoreAllMocks();
   });
   const fetchPage = async (first: number, after: string | null) => {
-    const [page] = fetchConnection(first, after);
+    const [page] = fetchDisposable<Connection<Term>>(
+      `/terms?first=${first}${after == null ? '' : `&after=${after}`}`,
+    );
     vi.runAllTimers();
     const { edges, pageInfo } = await page.promise;
     return { numbers: edges.map(({ node }) => node.number), pageInfo };
@@ -24,7 +27,7 @@ test('a page starts after the end cursor of the previous one', async ({
     hasPreviousPage: false,
   });
 
-  const last = await fetchPage(35, first.pageInfo.endCursor);
+  const last = await fetchPage(35, first.pageInfo.endCursor.value);
   expect(last.numbers.at(0)).toBe(3);
   expect(last.numbers.at(-1)).toBe(37);
   expect(last.pageInfo).toMatchObject({

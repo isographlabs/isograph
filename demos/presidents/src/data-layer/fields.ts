@@ -1,36 +1,9 @@
-import type { ItemCleanupPair } from '@isograph/disposable-types';
-import {
-  applyDirectly,
-  brand,
-  createCell,
-  mapPromiseWrapper,
-  type PromiseWrapper,
-} from '@isograph/runtime';
+import { applyDirectly, createCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type {
-  Connection,
-  Cursor,
-  Edge,
-  Name,
-  Option,
-  PageInfo,
-  President,
-  Term,
-  TermNumber,
-  Year,
-} from '../__isograph/types';
+import type { Connection, Option, Term } from '../__isograph/types';
 import { log } from '../log';
 import { favorite } from '../storage';
-import {
-  type FakeConnection,
-  type FakePresident,
-  fetchBirthplace,
-  fetchConnection,
-  fetchDisposable,
-  fetchFacts,
-  fetchFunFact,
-  fetchPresidents,
-} from './fakeEndpoint';
+import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord, promisedRecords } from './promisedRecord';
 
 export const isFavorite = iso(`
@@ -170,7 +143,9 @@ export const funFact = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).funFact`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchFunFact(self.id);
+  const [wrapper, cancel] = fetchDisposable<string>(
+    `/fun-fact?${new URLSearchParams({ id: self.id })}`,
+  );
   return [
     wrapper,
     function cleanup() {
@@ -186,7 +161,9 @@ export const birthplace = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).birthplace`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchBirthplace(self.id);
+  const [wrapper, cancel] = fetchDisposable<string>(
+    `/birthplace?${new URLSearchParams({ id: self.id })}`,
+  );
   return [
     wrapper,
     function cleanup() {
@@ -196,13 +173,17 @@ export const birthplace = iso(`
   ];
 });
 
+type Facts = { readonly birthplace: string; readonly funFact: string };
+
 export const facts = iso(`
   field President.facts @disposable
   "One request returns the birthplace and the fun fact."
 `)(({ self }) => {
   const subject = `President(${self.name}).facts`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchFacts(self.id);
+  const [wrapper, cancel] = fetchDisposable<Facts>(
+    `/facts?${new URLSearchParams({ id: self.id })}`,
+  );
   return [
     wrapper,
     function cleanup() {
@@ -229,74 +210,18 @@ export const uppercase = iso(`
   return applyDirectly(uppercased);
 });
 
-function termFromResponse(body: FakePresident): Term {
-  return brand<Term>({
-    number: brand<TermNumber>(body.number),
-    start: brand<Year>(body.term.start),
-    end: brand<Year>(body.term.end),
-    termEnd: body.term.outcome,
-    president: brand<President>({
-      id: body.id,
-      name: brand<Name>(body.name),
-      portraitUrl: body.portraitUrl,
-      portraitCredit: body.portraitCredit,
-    }),
-  });
-}
-
-function cursorFromResponse(cursor: string | null): Option<Cursor> {
-  return brand<Option<Cursor>>(
-    cursor == null
-      ? { kind: 'Option.None', value: null }
-      : { kind: 'Option.Some', value: brand<Cursor>(cursor) },
-  );
-}
-
-function connectionFromResponse(body: FakeConnection): Connection<Term> {
-  return brand<Connection<Term>>({
-    edges: body.edges.map(({ cursor, node }) =>
-      brand<Edge<Term>>({
-        cursor: brand<Cursor>(cursor),
-        node: termFromResponse(node),
-      }),
-    ),
-    pageInfo: brand<PageInfo>({
-      hasNextPage: body.pageInfo.hasNextPage,
-      hasPreviousPage: body.pageInfo.hasPreviousPage,
-      startCursor: cursorFromResponse(body.pageInfo.startCursor),
-      endCursor: cursorFromResponse(body.pageInfo.endCursor),
-    }),
-  });
-}
-
-function fetchPresident(
-  url: string,
-): ItemCleanupPair<PromiseWrapper<Option<Term>>> {
-  const [wrapper, cancel] = fetchDisposable(url);
-  return [
-    mapPromiseWrapper(wrapper, (body) =>
-      body == null
-        ? brand<Option<Term>>({ kind: 'Option.None', value: null })
-        : brand<Option<Term>>({
-            kind: 'Option.Some',
-            value: termFromResponse(body),
-          }),
-    ),
-    cancel,
-  ];
-}
-
 export const terms = iso(`
   field Root.terms(ids: Array<PresidentId>) to Term @disposable
   "One request returns each president’s first term in presidential order."
 `)(({ parameters: [ids] }) => {
   const subject = `Root.terms([${ids.join(', ')}])`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchPresidents(ids);
+  const query = new URLSearchParams(ids.map((id) => ['id', id]));
+  const [wrapper, cancel] = fetchDisposable<ReadonlyArray<Term>>(
+    `/terms?${query}`,
+  );
   return [
-    promisedRecords(
-      mapPromiseWrapper(wrapper, (rows) => rows.map(termFromResponse)),
-    ),
+    promisedRecords(wrapper),
     function cleanup() {
       log('destroying', subject);
       cancel();
@@ -313,9 +238,15 @@ export const presidentsConnection = iso(`
 `)(({ parameters: [first, after] }) => {
   const subject = `Root.presidentsConnection(${first}, ${after.value})`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchConnection(first, after.value);
+  const query = new URLSearchParams({
+    ...(after.value == null ? {} : { after: after.value }),
+    first: String(first),
+  });
+  const [wrapper, cancel] = fetchDisposable<Connection<Term>>(
+    `/terms?${query}`,
+  );
   return [
-    promisedRecord(mapPromiseWrapper(wrapper, connectionFromResponse)),
+    promisedRecord(wrapper),
     function cleanup() {
       log('destroying', subject);
       cancel();
@@ -329,7 +260,9 @@ export const term = iso(`
 `)(({ parameters: [termNumber] }) => {
   const subject = `Root.term(${termNumber})`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchPresident(`/presidents/${termNumber}`);
+  const [wrapper, cancel] = fetchDisposable<Option<Term>>(
+    `/terms/${termNumber}`,
+  );
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -352,7 +285,9 @@ export const neighbor = iso(`
   log('constructing', subject);
   const path =
     side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
-  const [wrapper, cancel] = fetchPresident(`/presidents/${termNumber}/${path}`);
+  const [wrapper, cancel] = fetchDisposable<Option<Term>>(
+    `/terms/${termNumber}/${path}`,
+  );
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -371,8 +306,8 @@ export const predecessor = iso(`
 `)(({ data }) => {
   const subject = `Term(${data.number}).predecessor`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchPresident(
-    `/presidents/${data.number}/predecessor`,
+  const [wrapper, cancel] = fetchDisposable<Option<Term>>(
+    `/terms/${data.number}/predecessor`,
   );
   return [
     promisedRecord(wrapper),
