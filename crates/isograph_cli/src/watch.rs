@@ -10,7 +10,7 @@ use isograph_compiler::{CompilationProfile, DirectoryWalk, IncludeFile, ProjectG
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
-    DebounceEventResult, DebouncedEvent, Debouncer, RecommendedCache, new_debouncer,
+    DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
 };
 use prelude::Postfix;
 use tokio::sync::mpsc::UnboundedSender;
@@ -49,7 +49,7 @@ pub(crate) enum DiskRequest {
 }
 
 pub struct Watcher {
-    _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
+    _debouncer: Debouncer<RecommendedWatcher, NoCache>,
 }
 
 pub(crate) fn start_if_watching(
@@ -67,18 +67,21 @@ fn start(
     disk_tx: UnboundedSender<DiskRequest>,
     config_directory: &Path,
 ) -> Result<Watcher, WatchError> {
-    let mut debouncer =
-        new_debouncer(
-            DEBOUNCE,
-            None,
-            move |result: DebounceEventResult| match result {
-                Ok(events) => {
-                    let _ = disk_tx.send(DiskRequest::PathsChanged(events));
-                }
-                Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
-            },
-        )
-        .map_err(WatchError::Notify)?;
+    // On macOS, a cache of file IDs loses the old path of a folder that is
+    // moved shortly after its creation.
+    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, _>(
+        DEBOUNCE,
+        None,
+        move |result: DebounceEventResult| match result {
+            Ok(events) => {
+                let _ = disk_tx.send(DiskRequest::PathsChanged(events));
+            }
+            Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
+        },
+        NoCache,
+        notify::Config::default(),
+    )
+    .map_err(WatchError::Notify)?;
     debouncer
         .watch(config_directory, RecursiveMode::Recursive)
         .map_err(|source| {
@@ -549,7 +552,7 @@ mod tests {
     };
     use notify_debouncer_full::DebouncedEvent;
     use prelude::Postfix;
-    use tokio::sync::mpsc::unbounded_channel;
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::{
         DiskRequest, SourceFileEvent, categorize_and_filter_events, scan, scan_project, start,
@@ -1243,14 +1246,11 @@ mod tests {
         );
     }
 
-    #[test]
-    fn notify_interns_a_file_written_after_start() {
-        let mut h = Harness::new(&["src/**/*.in"]);
-        std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
-        let (disk_tx, mut disk_rx) = unbounded_channel();
-        let _watcher = start(disk_tx, h.config_directory.reference()).expect("the watcher starts");
-        h.write("src/a.in", "a");
-        while contents(h.state.reference(), "src/a.in").is_none() {
+    /// Writes the file, and ingests what the watcher reports until it reports
+    /// that file.
+    fn write_and_ingest(h: &mut Harness, disk_rx: &mut UnboundedReceiver<DiskRequest>, file: &str) {
+        h.write(file, "a");
+        while contents(h.state.reference(), file).is_none() {
             let DiskRequest::PathsChanged(events) = disk_rx
                 .blocking_recv()
                 .expect("the watcher holds the sender while it runs")
@@ -1264,9 +1264,30 @@ mod tests {
             );
             h.ingest(changes.unwrap_or_default());
         }
+    }
+
+    #[test]
+    fn notify_interns_a_file_written_after_start() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
+        let (disk_tx, mut disk_rx) = unbounded_channel();
+        let _watcher = start(disk_tx, h.config_directory.reference()).expect("the watcher starts");
+        write_and_ingest(&mut h, &mut disk_rx, "src/a.in");
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
         );
+    }
+
+    /// macOS reports the creation of the folder again together with the move.
+    #[test]
+    fn a_new_folder_that_is_moved_is_gone_from_its_old_path() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        let (disk_tx, mut disk_rx) = unbounded_channel();
+        let _watcher = start(disk_tx, h.config_directory.reference()).expect("the watcher starts");
+        write_and_ingest(&mut h, &mut disk_rx, "src/old/a.in");
+        std::fs::rename(h.abs("src/old"), h.abs("src/new")).expect("the folder exists");
+        write_and_ingest(&mut h, &mut disk_rx, "src/later.in");
+        assert_eq!(contents(h.state.reference(), "src/old/a.in"), None);
     }
 }
