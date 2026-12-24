@@ -959,7 +959,7 @@ mod tests {
         ReaderVariant,
     };
     use crate::schema::loadable_text;
-    use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key};
+    use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key, source_path};
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -981,9 +981,9 @@ mod tests {
     /// The database has `files` and a file with the literal [`PAGE`].
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file("src/loadable.ts".intern().to(), format!("iso(`{PAGE}`)"));
+        db.insert_disk_file(source_path("src/loadable.ts"), format!("iso(`{PAGE}`)"));
         for (path, contents) in files {
-            db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
+            db.insert_disk_file(source_path(path), contents.dereference().to_owned());
         }
         db
     }
@@ -2341,7 +2341,7 @@ mod tests {
         let plan = page_plan_in(db.reference());
         let user = step(plan.reference(), key("Root", "user"));
         db.insert_disk_file(
-            "src/user.ts".intern().to(),
+            source_path("src/user.ts"),
             "iso(`field User.name`)".to_owned(),
         );
         assert_eq!(

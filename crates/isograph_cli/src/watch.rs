@@ -564,7 +564,6 @@ mod tests {
     use std::time::Instant;
 
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
-    use intern::string_key::Intern;
     use isograph_compiler::{
         CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, ProjectGlobs,
     };
@@ -584,6 +583,7 @@ mod tests {
     use crate::discover::{ConfigPath, absolute_path_for_test, config_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
+    use crate::test_profile::source_path;
 
     struct InHost;
 
@@ -650,7 +650,7 @@ mod tests {
     }
 
     fn interned(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn contents(state: &IsographState<InHostProfile>, path: &str) -> Option<String> {

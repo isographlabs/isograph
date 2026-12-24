@@ -57,12 +57,11 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use intern::string_key::Intern;
     use isograph_parser::{IsoLiteralItem, parse_iso_literal};
     use prelude::Postfix;
 
     use crate::check_value::{Callee, check_arguments};
-    use crate::test_profile::{CLIENT, db_with, key};
+    use crate::test_profile::{CLIENT, db_with, key, source_path};
     use crate::{LiteralId, field_argument_definitions, iso_literal_validation_errors};
 
     fn errors_of_field(directives: &str) -> Vec<(String, String)> {
@@ -70,7 +69,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", format!("iso(`{text}`)").as_str())]);
         let literal = LiteralId {
             client: CLIENT,
-            path: "src/a.ts".intern().to(),
+            path: source_path("src/a.ts"),
             index: 0,
         };
         iso_literal_validation_errors(db.reference(), literal)

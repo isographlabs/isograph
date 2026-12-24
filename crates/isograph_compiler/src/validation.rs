@@ -889,13 +889,12 @@ fn check_coverage<'a>(
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use intern::string_key::Intern;
     use pico::Database;
     use pico_macros::memo;
     use prelude::Postfix;
 
     use super::{iso_literal_validation_errors, iso_literal_validation_errors_in_file};
-    use crate::test_profile::{CLIENT, db_with};
+    use crate::test_profile::{CLIENT, db_with, source_path};
     use crate::{CompilationProfile, ConfigFile, IsographDb, LiteralId};
 
     static ERROR_READS: AtomicUsize = AtomicUsize::new(0);
@@ -913,7 +912,7 @@ mod tests {
     fn a_reader_of_the_errors_of_a_literal_does_not_run_after_the_literal_moves() {
         let literal = LiteralId {
             client: CLIENT,
-            path: "src/a.ts".intern().to(),
+            path: source_path("src/a.ts"),
             index: 0,
         };
         let mut db = db_with(&[("src/a.ts", "iso(`field Missing.a`)")]);
@@ -929,7 +928,7 @@ mod tests {
         let mut db = db_with(&[(path, "iso(`entity User`)")]);
         db.set(ConfigFile::Json(r#"{"source_files":[]}"#.to_owned()));
         assert_eq!(
-            iso_literal_validation_errors_in_file(db.reference(), CLIENT, path.intern().to()),
+            iso_literal_validation_errors_in_file(db.reference(), CLIENT, source_path(path)),
             &Vec::new().wrap_some()
         );
     }

@@ -459,7 +459,6 @@ mod tests {
     use std::path::Path;
 
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use isograph_compiler::ClientId;
     use prelude::Postfix;
 
@@ -474,7 +473,7 @@ mod tests {
         LiveSession, Presence,
     };
     use crate::state::{IsographState, handle};
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -538,7 +537,7 @@ mod tests {
     }
 
     fn path(relative: &str) -> RelativePathToSourceFile {
-        relative.intern().to()
+        source_path(relative)
     }
 
     #[test]
@@ -876,7 +875,6 @@ mod generation_tests {
 
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use freddie_timer::TimerEffect;
-    use intern::string_key::Intern;
     use isograph_compiler::{ArtifactFolder, ArtifactPath, CompilationProfile};
     use lsp_server::Message;
     use prelude::Postfix;
@@ -889,7 +887,7 @@ mod generation_tests {
         LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, IsographState, WriteCause, handle};
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
@@ -1174,7 +1172,7 @@ mod generation_tests {
             ),
             scan: DiskScanEvent {
                 complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
-                files: ("src/Home.ts".intern().to(), text.to_owned().wrap_some()).wrap_vec(),
+                files: (source_path("src/Home.ts"), text.to_owned().wrap_some()).wrap_vec(),
             },
         }
         .wrap_ok();

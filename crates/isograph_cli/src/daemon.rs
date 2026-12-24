@@ -395,10 +395,9 @@ mod tests {
     use crate::effect::IsographEffect;
     use crate::event::{AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions};
     use crate::state::IsographState;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
     use crate::timer::TimerPayload;
     use crate::watch::DiskRequest;
-    use intern::string_key::Intern;
     use isograph_compiler::ClientId;
     use prelude::Postfix;
     use tokio::sync::mpsc::unbounded_channel;
@@ -514,7 +513,7 @@ mod tests {
         };
         assert_eq!(
             scan.files,
-            [("new.iso".intern().to(), String::new().wrap_some())]
+            [(source_path("new.iso"), String::new().wrap_some())]
         );
     }
 

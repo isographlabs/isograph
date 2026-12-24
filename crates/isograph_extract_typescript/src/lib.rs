@@ -619,7 +619,12 @@ export const HomeRoute = iso(`
 
 #[cfg(test)]
 mod memo_tests {
-    use common_lang_types::{Diagnostic, RelativePathToSourceFile};
+    use std::path::PathBuf;
+
+    use common_lang_types::{
+        AbsolutePath, CurrentWorkingDirectory, Diagnostic, RelativePathToSourceFile,
+        relative_path_from_absolute_and_working_directory,
+    };
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
@@ -663,7 +668,14 @@ mod memo_tests {
     }
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        let directory =
+            AbsolutePath::try_from(PathBuf::from("/tmp/proj")).expect("the test path is absolute");
+        let path =
+            AbsolutePath::try_from(directory.as_path().join(s)).expect("the test path is absolute");
+        let directory = CurrentWorkingDirectory::try_from(directory.reference())
+            .expect("the test path is UTF-8");
+        relative_path_from_absolute_and_working_directory(directory, path.reference())
+            .expect("the test path is UTF-8")
     }
 
     fn intern_file(

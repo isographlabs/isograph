@@ -4,16 +4,15 @@ mod matches;
 mod values;
 
 use common_lang_types::RelativePathToSourceFile;
-use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::test_profile::{CLIENT, TestProfile, db_with};
+use crate::test_profile::{CLIENT, TestProfile, db_with, source_path};
 use crate::{IsographDb, file_contents, iso_literal_validation_errors_in_file};
 
 const FIXTURE: &str = "src/fixture.ts";
 
 fn fixture_path() -> RelativePathToSourceFile {
-    FIXTURE.intern().to()
+    source_path(FIXTURE)
 }
 
 fn db_with_fixture(fixture: &str) -> IsographDb<TestProfile> {

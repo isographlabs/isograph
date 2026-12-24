@@ -9,7 +9,7 @@ use isograph_config::ISOGRAPH_FOLDER;
 use pico::{Key, Singleton, Source};
 use prelude::Postfix;
 
-use crate::{Diagnostic, RelativePathToSourceFile};
+use crate::Diagnostic;
 
 /// An absolute path without `.` and `..`. A folder in it can be a link.
 #[derive(
@@ -148,7 +148,15 @@ pub struct RelativePathToArtifactFolder(StringKey);
 impl RelativePathToArtifactFolder {
     /// The `__isograph` folder in `output_directory`.
     pub fn in_output_directory(output_directory: &Path) -> Result<Self, InvalidRelativePathError> {
-        interned_relative_path(output_directory.join(ISOGRAPH_FOLDER).as_path()).map(Self)
+        if output_directory
+            .components()
+            .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+        {
+            return InvalidRelativePathError::NotRelative.wrap_err();
+        }
+        interned(output_directory.join(ISOGRAPH_FOLDER).as_path())
+            .map(RelativePathToArtifactFolder)
+            .ok_or(InvalidRelativePathError::NotUtf8)
     }
 }
 
@@ -225,6 +233,40 @@ impl ArtifactPath {
     }
 }
 
+/// The path of a source file, or of a folder that can hold source files,
+/// relative to the config directory. It has no `.`, and `..` only at the start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RelativePathToSourceFile(StringKey);
+
+impl Lookup for RelativePathToSourceFile {
+    fn lookup(self) -> &'static str {
+        self.0.lookup()
+    }
+}
+
+impl fmt::Display for RelativePathToSourceFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.lookup())
+    }
+}
+
+impl RelativePathToSourceFile {
+    /// The empty path, which names the config directory itself.
+    pub fn config_directory() -> Self {
+        RelativePathToSourceFile("".intern())
+    }
+
+    /// This path, then the path without its last segment, and so on until the
+    /// empty path. For `../x` these are `../x`, `..` and the empty path, although
+    /// the config directory is not above `../x`.
+    pub fn ancestors(self) -> impl Iterator<Item = Self> {
+        Path::new(self.lookup())
+            .ancestors()
+            .filter_map(Path::to_str)
+            .map(|path| RelativePathToSourceFile(path.intern()))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum RelativePathError {
     #[error("the path has no form relative to the working directory")]
@@ -260,16 +302,6 @@ fn strip_windows_verbatim_prefix(path: &Path) -> Option<PathBuf> {
         return PathBuf::from(unc).wrap_some();
     }
     text.strip_prefix(r"\\?\").map(PathBuf::from)
-}
-
-fn interned_relative_path(path: &Path) -> Result<StringKey, InvalidRelativePathError> {
-    if path
-        .components()
-        .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
-    {
-        return InvalidRelativePathError::NotRelative.wrap_err();
-    }
-    interned(path).ok_or(InvalidRelativePathError::NotUtf8)
 }
 
 /// `None` when the path is not UTF-8.
@@ -319,6 +351,18 @@ mod tests {
     fn cwd(path: &str) -> CurrentWorkingDirectory {
         CurrentWorkingDirectory::try_from(absolute(path).reference())
             .expect("the test path is UTF-8")
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_path_of_the_artifact_folder_is_normalized() {
+        let text = |path: &str| {
+            RelativePathToArtifactFolder::in_output_directory(Path::new(path)).map(Lookup::lookup)
+        };
+        assert_eq!(text("./src/./a"), "src/a/__isograph".wrap_ok());
+        assert_eq!(text("src/../gen"), "gen/__isograph".wrap_ok());
+        assert_eq!(text("a/../../gen"), "../gen/__isograph".wrap_ok());
+        assert_eq!(text(""), "__isograph".wrap_ok());
     }
 
     #[cfg(not(windows))]

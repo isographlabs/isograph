@@ -200,12 +200,11 @@ fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = Doc
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsoLiteralStartIndex, IsographDb};
     use prelude::Postfix;
 
     use super::{DocumentIsoLiteral, LiteralId, document_iso_literal, markdown_iso_literals};
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
 
     fn literal_id(path: RelativePathToSourceFile, index: usize) -> LiteralId {
         LiteralId {
@@ -218,14 +217,14 @@ mod tests {
     #[test]
     fn missing_disk_file_has_no_document_iso_literal() {
         let db = IsographDb::<TestProfile>::default();
-        let path = "src/a.ts".intern().to();
+        let path = source_path("src/a.ts");
         assert!(document_iso_literal(&db, literal_id(path, 0)).is_none());
     }
 
     #[test]
     fn out_of_range_literal_id_is_none() {
         let mut db = IsographDb::<TestProfile>::default();
-        let path = "src/a.ts".intern().to();
+        let path = source_path("src/a.ts");
         db.insert_disk_file(path, "iso(`fn() => HomeRoute`)".to_owned());
         assert!(document_iso_literal(&db, literal_id(path, 1)).is_none());
     }

@@ -795,7 +795,7 @@ mod tests {
         entity_definition_locations, entity_named, loadable_literals, loadable_text,
         selectable_definition_locations, selectable_kind,
     };
-    use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key};
+    use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb};
 
     const KINDS: &str = "
@@ -896,7 +896,7 @@ mod tests {
         let errors = crate::iso_literal_validation_errors_in_file(
             db.reference(),
             CLIENT,
-            "types.iso".intern().to(),
+            source_path("types.iso"),
         )
         .as_deref()
         .expect("the fixture includes types.iso");
@@ -1088,7 +1088,7 @@ mod tests {
         let name = "User".intern().to::<EntityName>();
         let mut db = db_with(&[("src/a.ts", "iso(`entity User`)")]);
         entity_exists(db.reference(), CLIENT, name);
-        db.insert_disk_file("src/a.ts".intern().to(), "\niso(`entity User`)".to_owned());
+        db.insert_disk_file(source_path("src/a.ts"), "\niso(`entity User`)".to_owned());
         entity_exists(db.reference(), CLIENT, name);
         assert_eq!(ENTITY_READS.load(Ordering::SeqCst), 1);
     }

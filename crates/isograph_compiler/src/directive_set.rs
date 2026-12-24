@@ -246,7 +246,7 @@ mod tests {
         SelectableDeclarationDirectiveSet, directive_parameters, field_directive_set,
         record_key_directive_set,
     };
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
     use crate::{ClientId, IsographDb};
 
     #[test]
@@ -318,7 +318,7 @@ mod tests {
     fn field_directive_set_reads_the_field_declaration() {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
-            "src/a.ts".intern().to(),
+            source_path("src/a.ts"),
             "iso(`entity User`) iso(`field Root.disposable to User @disposable`) iso(`field Root.plain to User`)".to_owned(),
         );
         let set_of = |selectable: &str| {
@@ -349,7 +349,7 @@ mod tests {
         let set_of = |directives: &str| {
             let mut db = IsographDb::<TestProfile>::default();
             db.insert_disk_file(
-                "src/a.ts".intern().to(),
+                source_path("src/a.ts"),
                 format!("iso(`field Root.a {directives}`)"),
             );
             field_directive_set(

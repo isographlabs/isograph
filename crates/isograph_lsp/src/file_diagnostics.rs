@@ -114,10 +114,9 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
     use common_lang_types::RelativePathToSourceFile;
     use intern::Lookup;
-    use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb, iso_literal_parse_errors_in_file};
     use prelude::Postfix;
 
@@ -128,7 +127,7 @@ mod tests {
     }
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn diagnostics_of(contents: &str) -> Vec<super::FileDiagnostic> {
@@ -288,7 +287,6 @@ mod tests {
 #[cfg(test)]
 mod validation_tests {
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, IsographDb, LiteralId, iso_literal_validation_errors_in_file,
     };
@@ -296,7 +294,7 @@ mod validation_tests {
 
     use super::lsp_diagnostics_for_file;
     use crate::hover::hover_for_position;
-    use crate::test_profile::{TestProfile, db_with};
+    use crate::test_profile::{TestProfile, db_with, source_path};
 
     const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
 
@@ -305,7 +303,7 @@ mod validation_tests {
     }
 
     fn path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     /// Returns each validation error of `src/a.ts`, whose text is `contents`,

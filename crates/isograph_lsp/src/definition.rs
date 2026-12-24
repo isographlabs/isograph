@@ -45,7 +45,6 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use isograph_compiler::{ClientId, ConfigFile, DefinitionLocation, FileSpan, IsographDb};
     use lsp_types::Position;
     use pico::Database;
@@ -53,7 +52,7 @@ mod tests {
     use span::Span;
 
     use super::definition_at_lsp_position;
-    use crate::test_profile::{TestProfile, db_with};
+    use crate::test_profile::{TestProfile, db_with, source_path};
     use crate::{ReferencesUnderCursor, hover_for_position, references_at_lsp_position};
 
     const PET: &str = "iso(`entity Pet`)";
@@ -64,7 +63,7 @@ mod tests {
     }
 
     fn path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn position_of(contents: &str, needle: &str) -> Position {

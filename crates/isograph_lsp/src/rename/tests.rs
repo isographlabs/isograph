@@ -1,19 +1,18 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
-use intern::string_key::Intern;
 use isograph_compiler::ClientId;
 use lsp_types::{Position, Range};
 use prelude::Postfix;
 
 use super::{LSPRuntimeError, prepare_rename, rename};
-use crate::test_profile::db_with;
+use crate::test_profile::{db_with, source_path};
 
 const CLIENT: ClientId = ClientId(1);
 const FIELD: &str = "src/page.ts";
 
 fn path(name: &str) -> RelativePathToSourceFile {
-    name.intern().to()
+    source_path(name)
 }
 
 fn occurrence(text: &str, name: &str, index: usize) -> Range {

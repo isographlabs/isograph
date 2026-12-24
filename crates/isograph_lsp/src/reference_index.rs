@@ -125,7 +125,7 @@ mod tests {
     use span::{Span, WithSpanPostfix};
 
     use super::{ReferenceTarget, parameter_uses, references_in_file};
-    use crate::test_profile::{TestProfile, db_with};
+    use crate::test_profile::{TestProfile, db_with, source_path};
     use isograph_compiler::LiteralSpan;
     use isograph_compiler::{ClientId, FileSpan, IsographDb, SelectableKey};
     use isograph_parser::parse_iso_literal;
@@ -134,7 +134,7 @@ mod tests {
     const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
 
     fn path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn entity(name: &str) -> ReferenceTarget {

@@ -216,12 +216,11 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use pico_macros::memo;
     use prelude::Postfix;
 
     use super::iso_literals_in_file;
-    use crate::test_profile::{CLIENT, TestProfile, db_with};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb, compiler_errors_in_file};
 
     static LITERAL_READS: AtomicUsize = AtomicUsize::new(0);
@@ -239,7 +238,7 @@ mod tests {
     }
 
     fn text_at_the_error(db: &IsographDb<TestProfile>, text: &'static str) -> &'static str {
-        let errors = compiler_errors_in_file(db, CLIENT, "src/a.ts".intern().to())
+        let errors = compiler_errors_in_file(db, CLIENT, source_path("src/a.ts"))
             .as_deref()
             .expect("the test writes the file");
         let [error] = errors else {
@@ -250,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_blank_line_moves_the_errors_and_does_not_run_a_reader_of_the_literals() {
-        let path = "src/a.ts".intern().to();
+        let path = source_path("src/a.ts");
         let [before, after] = ["iso(`field Missing.a`)", "\niso(`field Missing.a`)"];
         let mut db = db_with(&[("src/a.ts", before)]);
         literal_count(db.reference(), CLIENT, path);
@@ -263,7 +262,7 @@ mod tests {
 
     #[test]
     fn after_a_literal_is_inserted_above_the_errors_equal_those_of_a_new_database() {
-        let path = "src/a.ts".intern().to();
+        let path = source_path("src/a.ts");
         let duplicates = "iso(`field Root.a`) iso(`field Root.a { missing }`)";
         let mut db = db_with(&[("src/a.ts", duplicates)]);
         compiler_errors_in_file(db.reference(), CLIENT, path);

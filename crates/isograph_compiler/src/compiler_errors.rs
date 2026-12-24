@@ -53,19 +53,18 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use common_lang_types::{Diagnostic, RelativePathToSourceFile};
-    use intern::string_key::Intern;
     use prelude::Postfix;
     use span::Span;
 
     use super::compiler_errors_in_file;
-    use crate::test_profile::{CLIENT, TestProfile};
+    use crate::test_profile::{CLIENT, TestProfile, source_path};
     use crate::{
         FileSpan, IsographDb, iso_literal_parse_errors_in_file,
         iso_literal_validation_errors_in_file,
     };
 
     fn path() -> RelativePathToSourceFile {
-        "src/a.ts".intern().to()
+        source_path("src/a.ts")
     }
 
     fn errors(db: &IsographDb<TestProfile>) -> Option<Vec<Diagnostic<FileSpan>>> {

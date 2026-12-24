@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::marker::PhantomData;
+use std::path::Path;
 
 use common_lang_types::{ClientId, CurrentWorkingDirectory, RelativePathToSourceFile};
+use intern::Lookup;
 use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
@@ -270,7 +272,8 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
     }
 
     pub fn remove_disk_files_from_path(&mut self, path: RelativePathToSourceFile) {
-        let in_folder = |key: &RelativePathToSourceFile| key.as_ref().starts_with(path.as_ref());
+        let in_folder =
+            |key: &RelativePathToSourceFile| Path::new(key.lookup()).starts_with(path.lookup());
         if !self.get_disk_file_map().untracked().0.keys().any(in_folder) {
             return;
         }
@@ -293,17 +296,16 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use pico::Database;
     use pico_macros::memo;
     use prelude::Postfix;
 
     use super::{ClientId, EditorBufferKey, IsographDb, file_contents, source_file_paths};
     use crate::ConfigFile;
-    use crate::test_profile::{TestProfile, config_directory};
+    use crate::test_profile::{TestProfile, config_directory, source_path};
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn disk_file_paths(db: &IsographDb<TestProfile>) -> HashSet<RelativePathToSourceFile> {
@@ -379,24 +381,6 @@ mod tests {
         );
         state.remove_disk_file(path);
         assert!(read(state.reference(), ClientId(1), path).is_none());
-    }
-
-    #[test]
-    fn unnormalized_relative_paths_are_two_entries() {
-        let mut state = IsographDb::<TestProfile>::default();
-        let a = intern_path("src/a.ts");
-        let b = intern_path("src/./a.ts");
-        state.insert_disk_file(a, "a".to_owned());
-        state.insert_disk_file(b, "b".to_owned());
-        assert_eq!(
-            read(state.reference(), ClientId(1), a),
-            "a".to_owned().wrap_some()
-        );
-        assert_eq!(
-            read(state.reference(), ClientId(1), b),
-            "b".to_owned().wrap_some()
-        );
-        assert_eq!(disk_file_paths(state.reference()), HashSet::from([a, b]));
     }
 
     #[test]
@@ -867,8 +851,8 @@ mod tests {
         db.set(ConfigFile::Json(
             r#"{"source_files":["src/**"],"output_directory":"../proj/src"}"#.to_owned(),
         ));
-        let on_disk = intern_path("src/__isograph/iso.ts");
-        let in_editor = intern_path("src/__isograph/types.ts");
+        let on_disk = source_path("src/__isograph/iso.ts");
+        let in_editor = source_path("src/__isograph/types.ts");
         db.insert_disk_file(on_disk, String::new());
         db.set_editor_buffer(ClientId(1), in_editor, String::new());
         assert_eq!(

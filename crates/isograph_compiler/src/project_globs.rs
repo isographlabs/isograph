@@ -5,6 +5,7 @@ use common_lang_types::{
     RelativePathToArtifactFolder, RelativePathToSourceFile,
 };
 use globset::{Glob, GlobMatcher};
+use intern::Lookup;
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 
@@ -12,7 +13,7 @@ use crate::{CompilationProfile, CompilerConfig, HostLanguage, IncludeFile, IsoSo
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
-    pub source_files: Globs,
+    source_files: Globs,
     /// `None` when the config has no `output_directory`.
     artifact_folder: Option<RelativePathToArtifactFolder>,
 }
@@ -94,7 +95,7 @@ impl ProjectGlobs {
     ) -> IncludeFile {
         self.should_include::<TProfile>(
             config_directory.join(path).reference(),
-            path.as_ref(),
+            Path::new(path.lookup()),
             config_directory,
         )
     }

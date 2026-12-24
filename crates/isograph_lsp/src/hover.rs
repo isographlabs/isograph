@@ -615,9 +615,8 @@ pub(crate) fn iso_literal_at_file_offset<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb, LiteralId, LiteralSpan};
     use lsp_types::Position;
     use prelude::Postfix;
@@ -630,7 +629,7 @@ mod tests {
     }
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn db_with(contents: &str) -> (IsographDb<TestProfile>, RelativePathToSourceFile) {

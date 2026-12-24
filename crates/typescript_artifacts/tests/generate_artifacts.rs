@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
-use common_lang_types::{AbsolutePath, CurrentWorkingDirectory};
-use intern::string_key::Intern;
+use common_lang_types::{
+    AbsolutePath, CurrentWorkingDirectory, relative_path_from_absolute_and_working_directory,
+};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, ConfigFile, HostLanguage, IsographDb,
 };
@@ -34,11 +35,15 @@ fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
     let directory =
         AbsolutePath::try_from(PathBuf::from("/project")).expect("the test path is absolute");
-    db.set(
-        CurrentWorkingDirectory::try_from(directory.reference()).expect("the test path is UTF-8"),
-    );
+    let directory =
+        CurrentWorkingDirectory::try_from(directory.reference()).expect("the test path is UTF-8");
+    db.set(directory);
     for (path, contents) in files {
-        db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
+        let path = AbsolutePath::try_from(directory.as_path().join(path))
+            .expect("the test path is absolute");
+        let path = relative_path_from_absolute_and_working_directory(directory, path.reference())
+            .expect("the test path is UTF-8");
+        db.insert_disk_file(path, contents.dereference().to_owned());
     }
     db
 }

@@ -1,8 +1,3 @@
-use std::path::Path;
-
-use intern::Lookup;
-use intern::string_key::Intern;
-use prelude::Postfix;
 use string_key_newtype::{string_key_newtype, string_key_one_way_conversion};
 
 pub use iso_types::{
@@ -31,22 +26,3 @@ string_key_newtype!(SelectionName);
 
 // The text of a top-level `fn` literal, with LF line ends.
 string_key_newtype!(LoadableText);
-
-string_key_newtype!(RelativePathToSourceFile);
-
-impl RelativePathToSourceFile {
-    /// The empty path, which names the config directory itself.
-    pub fn config_directory() -> Self {
-        "".intern().to()
-    }
-
-    /// This path, then the path without its last segment, and so on until the
-    /// empty path. For `../x` these are `../x`, `..` and the empty path, although
-    /// the config directory is not above `../x`.
-    pub fn ancestors(self) -> impl Iterator<Item = Self> {
-        Path::new(self.lookup())
-            .ancestors()
-            .filter_map(Path::to_str)
-            .map(|path| path.intern().to())
-    }
-}

@@ -93,13 +93,13 @@ mod tests {
     use prelude::Postfix;
 
     use super::{DeclaredName, declared_names_in_file, literals_declaring};
-    use crate::test_profile::{CLIENT, TestProfile, db_with};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb, LiteralId};
 
     fn literal(path: &str, index: usize) -> LiteralId {
         LiteralId {
             client: CLIENT,
-            path: path.intern().to(),
+            path: source_path(path),
             index,
         }
     }
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn a_reader_of_the_names_of_a_file_does_not_run_after_a_literal_moves() {
-        let path = "src/a.ts".intern().to();
+        let path = source_path("src/a.ts");
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
         name_count(db.reference(), CLIENT, path);
         db.insert_disk_file(path, "\niso(`field Root.a`)".to_owned());
@@ -148,7 +148,7 @@ mod tests {
         let name = "a".intern().to();
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
         literal_count(db.reference(), CLIENT, name);
-        db.insert_disk_file("src/b.ts".intern().to(), "iso(`field Root.b`)".to_owned());
+        db.insert_disk_file(source_path("src/b.ts"), "iso(`field Root.b`)".to_owned());
         literal_count(db.reference(), CLIENT, name);
         assert_eq!(LITERAL_READS.load(Ordering::SeqCst), 1);
     }

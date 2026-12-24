@@ -504,9 +504,8 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use crate::discover::absolute_path_for_test;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
-    use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb};
     use prelude::Postfix;
 
@@ -520,7 +519,7 @@ pub(crate) mod tests {
 
     fn db_with(contents: String) -> IsographDb<TestProfile> {
         let mut db = config_db();
-        db.insert_disk_file("src/Pet.ts".intern().to(), contents);
+        db.insert_disk_file(source_path("src/Pet.ts"), contents);
         db
     }
 
@@ -529,7 +528,7 @@ pub(crate) mod tests {
     }
 
     fn path() -> RelativePathToSourceFile {
-        "src/Pet.ts".intern().to()
+        source_path("src/Pet.ts")
     }
 
     fn source_with_blank_spaces(spaces: usize) -> String {
@@ -794,7 +793,7 @@ pub(crate) mod tests {
     }
 
     fn uri_of(db: &IsographDb<TestProfile>, path: &str) -> String {
-        uri_for_path(db, path.intern().to())
+        uri_for_path(db, source_path(path))
             .expect("the config directory is interned")
             .as_str()
             .to_owned()
@@ -817,7 +816,7 @@ pub(crate) mod tests {
         assert_eq!(uri, "file:///tmp/proj/src/a.ts");
         assert_eq!(
             relative_of(db.reference(), uri.as_str()),
-            "src/a.ts".intern().to::<RelativePathToSourceFile>()
+            source_path("src/a.ts")
         );
     }
 
@@ -828,7 +827,7 @@ pub(crate) mod tests {
         assert_eq!(uri, "file:///tmp/proj/src/a%20b/%C3%A9.ts");
         assert_eq!(
             relative_of(db.reference(), uri.as_str()),
-            "src/a b/é.ts".intern().to::<RelativePathToSourceFile>()
+            source_path("src/a b/é.ts")
         );
     }
 
@@ -839,7 +838,7 @@ pub(crate) mod tests {
         assert_eq!(uri, "file:///tmp/other/a.ts");
         assert_eq!(
             relative_of(db.reference(), uri.as_str()),
-            "../other/a.ts".intern().to::<RelativePathToSourceFile>()
+            source_path("../other/a.ts")
         );
     }
 
@@ -856,7 +855,7 @@ pub(crate) mod tests {
     fn uri_for_path_without_a_working_directory_is_missing_working_directory() {
         let db = IsographDb::<TestProfile>::default();
         assert_eq!(
-            uri_for_path(db.reference(), "src/a.ts".intern().to()),
+            uri_for_path(db.reference(), source_path("src/a.ts")),
             PathUriError::MissingWorkingDirectory.wrap_err()
         );
     }
@@ -899,7 +898,7 @@ pub(crate) mod tests {
     fn owner_definition() -> isograph_compiler::DefinitionLocation {
         let start = PET.find("owner").expect("the fixture names owner") as u32;
         isograph_compiler::DefinitionLocation {
-            path: "src/Pet.ts".intern().to(),
+            path: source_path("src/Pet.ts"),
             span: isograph_compiler::FileSpan(span::Span::new(start, start + "owner".len() as u32)),
         }
     }
@@ -920,7 +919,7 @@ pub(crate) mod tests {
     #[test]
     fn a_definition_maps_to_the_defining_files_uri_and_range() {
         let mut db = config_db();
-        db.insert_disk_file("src/Pet.ts".intern().to(), PET.to_owned());
+        db.insert_disk_file(source_path("src/Pet.ts"), PET.to_owned());
         assert_eq!(
             definition_lsp_location(db.reference(), client(), owner_definition()),
             lsp_types::Location {
@@ -936,7 +935,7 @@ pub(crate) mod tests {
     #[test]
     fn a_definition_range_comes_from_the_clients_buffer_of_the_defining_file() {
         let mut db = config_db();
-        let path = "src/Pet.ts".intern().to::<RelativePathToSourceFile>();
+        let path = source_path("src/Pet.ts");
         db.insert_disk_file(path, PET.to_owned());
         db.set_editor_buffer(client(), path, format!("\n{PET}"));
         let range_for = |client: ClientId| {

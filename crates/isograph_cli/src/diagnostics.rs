@@ -197,13 +197,13 @@ mod tests {
     use std::collections::BTreeMap;
 
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use prelude::Postfix;
 
     use super::{PublishedDiagnostics, changed_diagnostics};
+    use crate::test_profile::source_path;
 
     fn path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn diagnostic(message: &str) -> lsp_types::Diagnostic {

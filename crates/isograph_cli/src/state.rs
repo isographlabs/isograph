@@ -589,12 +589,11 @@ mod tests {
     use std::path::Path;
 
     use intern::Lookup;
-    use intern::string_key::Intern;
     use lsp_types::notification::Notification;
     use lsp_types::request::Request;
     use prelude::Postfix;
 
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
 
     use super::{IsographState, handle};
     use crate::diagnostics::PublishedDiagnostics;
@@ -611,7 +610,7 @@ mod tests {
     use std::collections::{HashMap, HashSet};
 
     fn interned(s: &str) -> common_lang_types::RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     fn empty() -> IsographState<TestProfile> {

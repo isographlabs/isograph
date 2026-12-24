@@ -74,7 +74,7 @@ fn format_project<TProfile: CompilationProfile>(
                 Err(error) => return report(error.to_string()),
             };
             if !matches!(
-                relative.as_ref().components().next(),
+                Path::new(relative.lookup()).components().next(),
                 Some(Component::Normal(_))
             ) {
                 return report(format!(

@@ -212,14 +212,13 @@ fn line_breaks(text: &str) -> Vec<LineBreak> {
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use isograph_compiler::{ClientId, FileOffset, FileSpan, IsographDb};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
 
     use super::{LineBreak, LineIndex, iso_literal_line_index, line_breaks};
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
 
     fn at(line: u32, character: u32) -> Position {
         Position { line, character }
@@ -381,7 +380,7 @@ mod tests {
     }
 
     fn path() -> RelativePathToSourceFile {
-        "src/a.ts".intern().to()
+        source_path("src/a.ts")
     }
 
     fn index_through(contents: &str, interior: &str) -> LineIndex {

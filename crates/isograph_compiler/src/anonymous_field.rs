@@ -43,12 +43,11 @@ mod tests {
 
     use common_lang_types::LoadableText;
     use intern::Lookup;
-    use intern::string_key::Intern;
     use prelude::Postfix;
 
     use super::anonymous_field;
     use crate::schema::loadable_text;
-    use crate::test_profile::{CLIENT, db_with};
+    use crate::test_profile::{CLIENT, db_with, source_path};
 
     /// No other test has a literal with this text.
     const COUNTED: &str = "fn() => counted";
@@ -89,7 +88,7 @@ mod tests {
                 "\niso(`fn() => counted`)",
             ),
         ] {
-            db.insert_disk_file(path.intern().to(), source.to_owned());
+            db.insert_disk_file(source_path(path), source.to_owned());
             assert!(anonymous_field(db.reference(), CLIENT, text).is_ok());
             assert_eq!(RUNS.load(Ordering::SeqCst), 1, "{change}");
         }

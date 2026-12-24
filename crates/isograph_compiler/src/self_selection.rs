@@ -163,19 +163,17 @@ pub(crate) fn ways_back<T: Copy + Ord, TNext: Iterator<Item = T>>(
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use pico_macros::memo;
     use prelude::Postfix;
 
     use super::fields_selected_on_record;
-    use crate::test_profile::{CLIENT, TestProfile, db_with, file, key, unmarked};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, file, key, source_path, unmarked};
     use crate::{
         ClientId, CompilationProfile, FileSpan, IsographDb, SelectableKey, compiler_errors_in_file,
     };
 
     fn self_selections(db: &IsographDb<TestProfile>, path: &str) -> Vec<(FileSpan, String)> {
-        compiler_errors_in_file(db, CLIENT, path.intern().to())
+        compiler_errors_in_file(db, CLIENT, source_path(path))
             .as_ref()
             .expect("the test writes the file")
             .iter()
@@ -245,7 +243,7 @@ mod tests {
             let contents = file(literals);
             let db = db_with(&[("src/a.ts", contents.as_str())]);
             assert_eq!(
-                compiler_errors_in_file(db.reference(), CLIENT, "src/a.ts".intern().to()),
+                compiler_errors_in_file(db.reference(), CLIENT, source_path("src/a.ts")),
                 &Vec::new().wrap_some(),
                 "{contents}"
             );
@@ -280,7 +278,7 @@ mod tests {
             let db = db_with(&[("src/a.ts", contents.as_str())]);
             assert_eq!(spans(db.reference(), "src/a.ts"), expected, "{contents}");
             assert!(
-                compiler_errors_in_file(db.reference(), CLIENT, "src/a.ts".intern().to())
+                compiler_errors_in_file(db.reference(), CLIENT, source_path("src/a.ts"))
                     .as_ref()
                     .is_some_and(|errors| errors.len() > expected.len()),
                 "{contents}"
@@ -310,7 +308,7 @@ mod tests {
             (c.1[0], "`Root.c` selects itself on the same record: `Root.c` selects `Root.a`, which selects `Root.b`, which selects `Root.c`.".to_owned()).wrap_vec(),
         ];
         assert_eq!(errors(db.reference()), cyclic);
-        let path = "src/c.ts".intern().to::<RelativePathToSourceFile>();
+        let path = source_path("src/c.ts");
         db.insert_disk_file(path, file(&["field Root.c"]));
         assert_eq!(errors(db.reference()), [vec![], vec![], vec![]]);
         db.insert_disk_file(path, c.0);
@@ -346,7 +344,7 @@ mod tests {
             ("iso(`field Root.a { b(1), c, fn() => a }`)", 1),
             ("iso(`field Root.a { b(1) }`)", 2),
         ] {
-            db.insert_disk_file("src/a.ts".intern().to(), contents.to_owned());
+            db.insert_disk_file(source_path("src/a.ts"), contents.to_owned());
             selected_count(db.reference(), CLIENT, field);
             assert_eq!(SELECTED_READS.load(Ordering::SeqCst), reads, "{contents}");
         }

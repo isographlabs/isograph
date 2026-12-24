@@ -43,10 +43,9 @@ pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use intern::string_key::Intern;
     use prelude::Postfix;
 
-    use crate::test_profile::{CLIENT, db_with};
+    use crate::test_profile::{CLIENT, db_with, source_path};
     use crate::{LiteralId, iso_literal_validation_errors};
 
     #[test]
@@ -57,7 +56,7 @@ mod tests {
             let db = db_with(&[("src/page.ts", page.as_str())]);
             let literal = LiteralId {
                 client: CLIENT,
-                path: "src/page.ts".intern().to(),
+                path: source_path("src/page.ts"),
                 index: 1,
             };
             let problem = iso_literal_validation_errors(db.reference(), literal)
@@ -77,7 +76,7 @@ mod tests {
         ]);
         let literal = LiteralId {
             client: CLIENT,
-            path: "src/page.ts".intern().to(),
+            path: source_path("src/page.ts"),
             index: 0,
         };
         let errors = iso_literal_validation_errors(db.reference(), literal).as_slice();

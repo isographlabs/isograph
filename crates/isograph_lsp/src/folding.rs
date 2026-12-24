@@ -73,13 +73,12 @@ fn folding_range(
 
 #[cfg(test)]
 mod tests {
-    use intern::string_key::Intern;
     use isograph_compiler::ClientId;
     use lsp_types::FoldingRangeClientCapabilities;
     use prelude::Postfix;
 
     use super::folding_ranges;
-    use crate::test_profile::db_with;
+    use crate::test_profile::{db_with, source_path};
 
     #[test]
     fn line_only_folding_keeps_the_outer_range_and_leaves_its_closing_line_visible() {
@@ -92,7 +91,7 @@ mod tests {
         let ranges = folding_ranges(
             db.reference(),
             ClientId(1),
-            path.intern().to(),
+            source_path(path),
             capabilities.reference().wrap_some(),
         )
         .expect("the fixture provides the source file");
@@ -107,13 +106,8 @@ mod tests {
         let path = "src/page.ts";
         let db = db_with(&[(path, "iso(`field Root.Page { pet {\n  name\n}\n}`)")]);
         let ranges = |capabilities| {
-            folding_ranges(
-                db.reference(),
-                ClientId(1),
-                path.intern().to(),
-                capabilities,
-            )
-            .expect("the fixture provides the source file")
+            folding_ranges(db.reference(), ClientId(1), source_path(path), capabilities)
+                .expect("the fixture provides the source file")
         };
         let unrestricted = ranges(None);
         assert_eq!(unrestricted.len(), 2);

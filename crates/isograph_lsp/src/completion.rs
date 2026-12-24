@@ -405,13 +405,12 @@ fn completion_item(
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb};
     use lsp_types::Position;
     use prelude::Postfix;
 
     use super::completion_at_lsp_position;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, source_path};
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet \"Who owns it.\"`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 
@@ -420,7 +419,7 @@ mod tests {
     }
 
     fn path(s: &str) -> RelativePathToSourceFile {
-        s.intern().to()
+        source_path(s)
     }
 
     /// Returns the completion items at the `|` in the one-line `marked`. The

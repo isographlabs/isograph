@@ -920,7 +920,7 @@ mod tests {
         ArgumentDefinition, ArgumentValue, ReaderSelection, ReaderSelectionItem,
         ReaderSelectionSet, field_argument_definitions, selectable_reader_selection_set,
     };
-    use crate::test_profile::{DEMO, TestProfile, key};
+    use crate::test_profile::{DEMO, TestProfile, key, source_path};
     use crate::validation::SelectableKey;
     use crate::{ClientId, IsographDb};
 
@@ -929,7 +929,7 @@ mod tests {
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
         for (path, contents) in files {
-            db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
+            db.insert_disk_file(source_path(path), contents.dereference().to_owned());
         }
         db
     }

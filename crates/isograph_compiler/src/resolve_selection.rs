@@ -482,7 +482,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::fields_named;
-    use crate::test_profile::{CLIENT, db_with};
+    use crate::test_profile::{CLIENT, db_with, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb};
 
     static FIELD_READS: AtomicUsize = AtomicUsize::new(0);
@@ -502,7 +502,7 @@ mod tests {
         let name = "a".intern().to::<SelectableName>();
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
         field_count(db.reference(), CLIENT, name);
-        db.insert_disk_file("src/a.ts".intern().to(), "\niso(`field Root.a`)".to_owned());
+        db.insert_disk_file(source_path("src/a.ts"), "\niso(`field Root.a`)".to_owned());
         field_count(db.reference(), CLIENT, name);
         assert_eq!(FIELD_READS.load(Ordering::SeqCst), 1);
     }

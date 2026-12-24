@@ -3,7 +3,7 @@ use intern::string_key::Intern;
 use prelude::Postfix;
 
 use super::{db_with_fixture, error, fixture_errors, fixture_path};
-use crate::test_profile::{CLIENT, db_with};
+use crate::test_profile::{CLIENT, db_with, source_path};
 use crate::{FileSpan, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file};
 use crate::{NameProblem, entity_host_shape};
 use span::Span;
@@ -133,7 +133,7 @@ fn type_and_variant_names_must_start_with_an_uppercase_letter() {
 
 #[test]
 fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
-    let path = "src/types.iso".intern().to();
+    let path = source_path("src/types.iso");
     let text = "enum Status { Broken extra, _ }";
     let db = db_with(&[("src/types.iso", text)]);
     let errors = iso_literal_validation_errors_in_file(db.reference(), CLIENT, path)

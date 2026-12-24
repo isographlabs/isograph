@@ -149,18 +149,17 @@ fn receiver<TProfile: CompilationProfile>(
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use intern::string_key::Intern;
     use pico_macros::memo;
     use prelude::Postfix;
 
     use super::receivers_of_parameters;
-    use crate::test_profile::{CLIENT, TestProfile, db_with, file, key, unmarked};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, file, key, source_path, unmarked};
     use crate::{
         ClientId, CompilationProfile, FileSpan, IsographDb, SelectableKey, compiler_errors_in_file,
     };
 
     fn growing_arguments(db: &IsographDb<TestProfile>, path: &str) -> Vec<(FileSpan, String)> {
-        compiler_errors_in_file(db, CLIENT, path.intern().to())
+        compiler_errors_in_file(db, CLIENT, source_path(path))
             .as_ref()
             .expect("the test writes the file")
             .iter()
@@ -306,7 +305,7 @@ mod tests {
             ("\niso(`field Root.a(v: Number) { c, x: { b(v) } }`)", 1),
             ("iso(`field Root.a(v: Number) { b(1) }`)", 2),
         ] {
-            db.insert_disk_file("src/a.ts".intern().to(), contents.to_owned());
+            db.insert_disk_file(source_path("src/a.ts"), contents.to_owned());
             receiver_count(db.reference(), CLIENT, field);
             assert_eq!(RECEIVER_READS.load(Ordering::SeqCst), reads, "{contents}");
         }
