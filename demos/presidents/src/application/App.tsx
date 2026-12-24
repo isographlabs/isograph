@@ -28,19 +28,19 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`loadable(termNumber: TermNumber) GalleryPage(termNumber)`)(
+      return iso(`fn(termNumber: TermNumber) => GalleryPage(termNumber)`)(
         route.number,
       );
     case 'Lineage':
-      return iso(`loadable(termNumber: TermNumber) LineagePage(termNumber)`)(
+      return iso(`fn(termNumber: TermNumber) => LineagePage(termNumber)`)(
         route.number,
       );
     case 'MountRushmore':
-      return iso(`loadable MountRushmorePage`)();
+      return iso(`fn() => MountRushmorePage`)();
     case 'Favorites':
       return loadFavoritesPage(favoriteIds());
     case 'Timeline':
-      return iso(`loadable(pageSize: Number) TimelinePage(pageSize)`)(10);
+      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(10);
   }
 }
 
@@ -152,7 +152,7 @@ export function App() {
   useEffect(() => disposeStorage, []);
 
   // When the next route replaces this one, the cleanup destroys every field
-  // that this route's loadable constructed and cancels each request still
+  // that this route's function constructed and cancels each request still
   // in flight.
   useEffect(() => cleanup, [cleanup]);
 

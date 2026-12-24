@@ -7,7 +7,7 @@ import type { Component, SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 const loadFavorites = iso(`
-  loadable(ids: Array<PresidentId>) {
+  fn(ids: Array<PresidentId>) => {
     terms(ids) {
       number
       Card

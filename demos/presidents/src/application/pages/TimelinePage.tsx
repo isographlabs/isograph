@@ -23,7 +23,7 @@ export const TimelinePage = iso(`
         endCursor
       }
     }
-    loadMoreTerms: loadable(first: Number, after: Option<Cursor>) allTerms(
+    loadMoreTerms: fn(first: Number, after: Option<Cursor>) => allTerms(
       first
       after
     ) {

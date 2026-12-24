@@ -16,7 +16,7 @@ export const TimelineRow = iso(`
     Card
     president {
       facts
-      loadFacts: loadable facts
+      loadFacts: fn() => facts
     }
   }
 `)(({ data, self }) => {

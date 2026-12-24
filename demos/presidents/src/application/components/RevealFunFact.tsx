@@ -12,7 +12,7 @@ export const RevealFunFact = iso(`
   field President.RevealFunFact
   "Both requests start at the click."
   {
-    loadFacts: loadable {
+    loadFacts: fn() => {
       funFact
       birthplace
     }

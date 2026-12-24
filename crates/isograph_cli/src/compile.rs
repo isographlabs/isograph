@@ -1245,14 +1245,14 @@ mod generation_tests {
         let written = paths(files.reference());
         for path in [
             "iso.ts",
-            "loadables/eba049909dfb55be/execution_plan.ts",
-            "loadables/eba049909dfb55be/loadable.ts",
+            "loadables/8b0f5dd4ebeb4483/execution_plan.ts",
+            "loadables/8b0f5dd4ebeb4483/loadable.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
-            "loadables/8bb7c5c71eafc064/loadable.ts",
+            "loadables/8d5045f10563d686/loadable.ts",
             "Root/fields/term/parameters_type.ts",
             "Root/fields/neighbor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",
-            "loadables/b7a77b7d96dea8f3/loadable.ts",
+            "loadables/69e1e2a1a39aa6e7/loadable.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }
