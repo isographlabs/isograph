@@ -68,7 +68,7 @@ A function constructs a field's value. The function produces the value by any me
 
 Every selectable carries what the compiler needs in order to write a selection of that selectable into an execution plan. For a selectable that an iso literal declares, that is the function attached to the literal and the selection set that the function reads. A selectable that is provided carries the same kind of information, supplied by whatever provides it. The core writes the plan from that information.
 
-There is no network protocol. Nothing in the model sends a request, merges the selections under a loadable into one request, prints query text, or decides that an entity or a loadable can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is an implementation detail of certain fields. The function of such a field sends a request when its step constructs the field, and the cleanup that the function returns cancels or releases it. Its step is a step like any other: the plan has no step kind for a query, and the runtime does not know that a request was sent. A GraphQL plugin provides the selectables of a GraphQL schema and the functions that construct them. GraphQL is not a layer and not a boundary between layers.
+There is no network protocol. Nothing in the model sends a request, merges the selections of a `fn` literal into one request, prints query text, or decides that an entity or a `fn` literal can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is an implementation detail of certain fields. The function of such a field sends a request when its step constructs the field, and the cleanup that the function returns cancels or releases it. Its step is a step like any other: the plan has no step kind for a query, and the runtime does not know that a request was sent. A GraphQL plugin provides the selectables of a GraphQL schema and the functions that construct them. GraphQL is not a layer and not a boundary between layers.
 
 A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function, is the complete case that the compiler supports first. It is not a special case next to a fetched one.
 
@@ -100,7 +100,7 @@ This section records a direction. Nothing in it beyond the first subsection is i
 
 ### The default: a field fetches for itself
 
-Executing `loadable HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
+Executing `fn() => HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
 
 1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
 2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
@@ -115,10 +115,10 @@ A reader without a selection set, such as `field Root.Header { currentUser }`, a
 
 A hoisted request starts in a step that runs before the steps of the fields whose data it fetches. Those fields read the value of the hoisted step instead of sending requests of their own.
 
-GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the step of `currentUser`. That step sends one query for the GraphQL-backed fields under the loadable and writes the response into a store or passes it down. `currentUser` reads its user from there, and its value is not necessarily a `PromiseWrapper`. The rest of the execution above is unchanged.
+GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the step of `currentUser`. That step sends one query for the GraphQL-backed fields under the `fn` literal and writes the response into a store or passes it down. `currentUser` reads its user from there, and its value is not necessarily a `PromiseWrapper`. The rest of the execution above is unchanged.
 
 - Hoisting does not depend on GraphQL. A REST layer could hoist several requests into one call to a batch endpoint.
-- Hoisting is per field. Under one loadable, `currentUser` can be hoisted while `otherField` still fetches for itself.
+- Hoisting is per field. Under one `fn` literal, `currentUser` can be hoisted while `otherField` still fetches for itself.
 - The core still has no network protocol. The hoisted step is the step of a provided selectable, and how that step receives what the compiler computes from the selections under it, such as query text, is the last open item of "Not designed yet" above.
 
 ### Subscriptions and refetching
@@ -202,7 +202,7 @@ struct AnonymousEntity {
 
 The Rust types of the iso types in this document are those of `refactors/past/language/iso-types.md`: `NamedEntity`, `Shape`, `Payload` and `IsoType` in "Declarations" and "Types". A declaration as written is a node of the parser, `isograph_parser`: `EntityDeclaration` with its `EntityBody`, `SelectableDeclaration`, `TypeAnnotation` for a written type, `VariableDeclaration` for a parameter, and `NonConstantValue` for a value. A `TypeAnnotation` is what the literal writes, and an `IsoType` is the resolved type. An `EntityBody` is what a declaration writes, and a `Shape` is that body with each written type resolved. An entity declared with the keyword `entity` is an opaque entity, and its shape is `Shape::Opaque`.
 
-A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>` and `Root`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. The value checker assigns text to `String`, numbers to `Number`, booleans to `Boolean` and lists to `Array<T>` for the expected element type `T`. An application starts at `Root`: each `loadable` literal loads a field of `Root`. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` is `null`.
+A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>` and `Root`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. The value checker assigns text to `String`, numbers to `Number`, booleans to `Boolean` and lists to `Array<T>` for the expected element type `T`. An application starts at `Root`: each `fn` literal loads a field of `Root`. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` is `null`.
 
 A named entity may take type parameters. A type is a named entity applied to type arguments, such as `Option<Cursor>` or `Array<Number>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
 
@@ -368,7 +368,7 @@ struct Directive {
 
 A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. An optional quoted description follows the type and appears on hover at the parameter, at the uses of the variable, at the name of the field and at each argument that a selection passes for the parameter. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes every argument that the selectable defines, in the order of the parameters.
 
-An argument is a value. The first argument of a selection is passed to the first parameter of the selectable, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration or `loadable`. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
+An argument is a value. The first argument of a selection is passed to the first parameter of the selectable, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration or `fn`. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
 
 `user(id)` passes the variable `id` to the first parameter of `Root.user`. `paint(Size.Compact)` passes a variant of `enum Size`.
 
@@ -378,7 +378,7 @@ Each enum variant has a qualified `kind` and a `value`. The field receives `{ ki
 
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
 
-A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, `struct`, `enum` or `loadable` declaration or on a selection.
+A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, `struct`, `enum` or `fn` declaration or on a selection.
 
 ## Selection
 
@@ -429,13 +429,13 @@ A selectable declaration may have a selection set on its parent type. A selectio
 
 A selection can also be a selection set on the current record, under an alias: `details: { name }`. The alias is required, because there is no name to use in its place. Its selections belong to the current record, so a field selected inside and outside the braces with equal arguments is constructed once, and the rule about a field's own value applies inside the braces. The braces are a namespace of aliases of their own.
 
-The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the type after `to` of `User.friend`, with the type parameters replaced, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record. A selection under `loadable` does not count as part of a chain, because it runs later, when the component calls the function.
+The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the type after `to` of `User.friend`, with the type parameters replaced, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record. A selection after `fn() =>` does not count as part of a chain, because it runs later, when the component calls the function.
 
 In TypeScript, the function of a field that selects itself needs a return type annotation when the type of one of its return expressions depends on the field's own value. TypeScript infers the output type of a field from its function, so without the annotation `tsc` reports TS7024 on the function. When several fields select each other, an annotation on one of the functions is enough.
 
-## Loadable
+## `fn`
 
-A loadable is an anonymous field on `Root`: declared parameters and a selection. It has no name and no function of its own. Its value is the value of its selection.
+A literal that starts with `fn` is an anonymous field on `Root`: declared parameters and a selection. The parentheses are required when there are no parameters. It has no name and no function of its own. Its value is the value of its selection.
 
 ```rust
 struct Loadable {
@@ -446,40 +446,42 @@ struct Loadable {
 ```
 
 ```iso
-loadable HomePage
+fn() => HomePage
 ```
 
 ```iso
-loadable(id: UserId) UserPage(id)
+fn(id: UserId) => UserPage(id)
 ```
 
 ```iso
-loadable(id: UserId) printId<User>(id)
+fn(id: UserId) => printId<User>(id)
 ```
 
 ```iso
-loadable(id: UserId) { user(id) { name }, settings }
+fn(id: UserId) => { user(id) { name }, settings }
 ```
 
 The value of the last one is an object with `user` and `settings`.
 
-A `loadable` can declare type parameters, as in `loadable<T>(record: T) at<T>(record) { describe }`. The caller of the function supplies them.
+A `fn` can declare type parameters, as in `fn<T>(record: T) => at<T>(record) { describe }`. The caller of the function supplies them.
 
-A loadable gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written, and every parameter is used.
+A `fn` literal gives the application a function with one argument for each parameter. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Every argument of the selection is written, and every parameter is used.
 
 A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument.
 
-A loadable is not a selectable, because no selection can name it.
+A `fn` literal is not a selectable, because no selection can name it.
 
-`loadable` also stands inside a field, in front of a selected field or a set:
+`fn` also stands inside a field, in front of a selected field or a set:
 
 ```text
 field Root.Page {
-  loadable(id: UserId) user(id)
+  fn(id: UserId) => user(id)
 }
 ```
 
-The value of the selection is a function. Each call constructs the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function captures the variables of the field that the selection uses.
+The value of the selection is a function. Each call constructs the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function captures the variables of the field that the selection uses. It can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
+
+In a selection, `fn` is the keyword only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise it is the name of a field.
 
 ## Example
 
@@ -512,7 +514,7 @@ field Root.HomePage {
 ```
 
 ```iso
-loadable HomePage
+fn() => HomePage
 ```
 
 Named entities: `User`, and the built-in `Root`.
@@ -532,7 +534,7 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Root.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Root.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
 
-Loadable: no parameters, and the selection `HomePage` of `Root.HomePage`.
+`fn` literal: no parameters, and the selection `HomePage` of `Root.HomePage`.
 
 ## Example with a GraphQL plugin
 
@@ -574,7 +576,7 @@ field Root.HomePage(id: ID) {
 ```
 
 ```iso
-loadable(id: ID) HomePage(id)
+fn(id: ID) => HomePage(id)
 ```
 
 Named entities the plugin provides: `Query`, `User`, `ID`. `String` and `Root` are built-in entities of the iso types.
@@ -596,4 +598,4 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Root.HomePage`: `query { user(id) { Avatar, friends { name } } }`. `query` is a selection of `Root.query` with a nested set on `Query`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's parameter `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
 
-Loadable: the parameter `id: ID`, and the selection `HomePage(id)` of `Root.HomePage`, whose argument is the variable `id`.
+`fn` literal: the parameter `id: ID`, and the selection `HomePage(id)` of `Root.HomePage`, whose argument is the variable `id`.
