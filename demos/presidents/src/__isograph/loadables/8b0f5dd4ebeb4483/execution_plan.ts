@@ -12,6 +12,7 @@ let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.neighbor',
     field: Root__neighbor__resolver,
     args: [
       {
@@ -44,6 +45,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.neighbor',
     field: Root__neighbor__resolver,
     args: [
       {
@@ -76,6 +78,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructOpaqueField',
+    name: 'Root.Stepper',
     field: Root__Stepper__resolver,
     args: [
       {
@@ -96,6 +99,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.term',
     field: Root__term__resolver,
     args: [
       {
@@ -109,6 +113,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructOpaqueField',
+    name: 'Root.GalleryPage',
     field: Root__GalleryPage__resolver,
     args: [
       {

@@ -7,6 +7,7 @@ let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.term',
     field: Root__term__resolver,
     args: [
       {
@@ -20,6 +21,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.term',
     field: Root__term__resolver,
     args: [
       {
@@ -33,6 +35,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.term',
     field: Root__term__resolver,
     args: [
       {
@@ -46,6 +49,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.term',
     field: Root__term__resolver,
     args: [
       {
@@ -59,6 +63,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructOpaqueField',
+    name: 'Root.MountRushmorePage',
     field: Root__MountRushmorePage__resolver,
     args: [],
     data: [

@@ -338,10 +338,10 @@ fn target_and_disposability_decide_the_step_kind() {
         in_loadable("fn() => Page", "execution_plan.ts").as_str(),
     ));
     for step in [
-        "kind:'ConstructOpaqueField',field:Root__a__resolver,",
-        "kind:'ConstructDisposableOpaqueField',field:Root__b__resolver,",
-        "kind:'ConstructField',field:Root__c__resolver,",
-        "kind:'ConstructDisposableField',field:Root__d__resolver,",
+        "kind:'ConstructOpaqueField',name:'Root.a',field:Root__a__resolver,",
+        "kind:'ConstructDisposableOpaqueField',name:'Root.b',field:Root__b__resolver,",
+        "kind:'ConstructField',name:'Root.c',field:Root__c__resolver,",
+        "kind:'ConstructDisposableField',name:'Root.d',field:Root__d__resolver,",
     ] {
         assert!(plan.contains(step), "{step}\n{plan}");
     }
@@ -931,6 +931,22 @@ fn field_paths_distinguish_repeated_parameters_from_concrete_arguments() {
             "{path}"
         );
     }
+}
+
+#[test]
+fn the_name_of_a_field_contains_the_type_arguments_of_its_parent() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const text = iso(`field Root.text to Option<String>`)(f);
+            export const label = iso(`field Option<String>.label`)(f);
+            export const other = iso(`field Option<Number>.label`)(f);
+            iso(`fn() => text { label }`);
+        ",
+    )]);
+    let records = record_plan_paths(artifacts.as_slice());
+    let plan = without_whitespace(text_at(artifacts.as_slice(), records[0]));
+    assert!(plan.contains("name:'Option<String>.label',"), "{plan}");
 }
 
 #[test]

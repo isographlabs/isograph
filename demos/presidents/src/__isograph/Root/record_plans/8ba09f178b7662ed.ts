@@ -8,6 +8,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
+      name: 'Root.presidentsConnection',
       field: Root__presidentsConnection__resolver,
       args: [
         {

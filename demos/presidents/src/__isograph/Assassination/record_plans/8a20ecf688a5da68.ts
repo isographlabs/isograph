@@ -7,6 +7,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
+      name: 'Assassination.assassin',
       field: Assassination__assassin__resolver,
       args: [],
       data: null,

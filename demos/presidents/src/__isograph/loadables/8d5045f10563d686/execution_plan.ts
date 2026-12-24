@@ -7,6 +7,7 @@ let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.term',
     field: Root__term__resolver,
     args: [
       {
@@ -20,6 +21,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructOpaqueField',
+    name: 'Root.LineagePage',
     field: Root__LineagePage__resolver,
     args: [
       {

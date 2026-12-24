@@ -6,6 +6,7 @@ let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.terms',
     field: Root__terms__resolver,
     args: [
       {

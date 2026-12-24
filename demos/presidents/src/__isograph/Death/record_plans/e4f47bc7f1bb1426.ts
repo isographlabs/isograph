@@ -12,6 +12,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
+      name: 'Death.date',
       field: Death__date__resolver,
       args: [],
       data: null,
@@ -20,6 +21,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
+      name: 'Death.reason',
       field: Death__reason__resolver,
       args: [],
       data: null,
@@ -28,6 +30,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
+      name: 'Death.successorName',
       field: Death__successorName__resolver,
       args: [],
       data: null,

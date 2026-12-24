@@ -12,7 +12,11 @@ type ExecutionPlanStep =
   | SelectVariantStep
   | LoadableStep;
 
-/** Calls the function of a field. */
+/**
+ * Calls the function of a field. `name` holds the type and the name of the
+ * field, such as `Root.A`. Two fields never have the same `name`, but they can
+ * share one function.
+ */
 type FieldStep =
   | ConstructFieldStep
   | ConstructDisposableFieldStep
@@ -33,6 +37,7 @@ type FieldStep =
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
+  readonly name: string;
   readonly field: FieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -46,6 +51,7 @@ type ConstructFieldStep = {
  */
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
+  readonly name: string;
   readonly field: DisposableFieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -59,6 +65,7 @@ type ConstructDisposableFieldStep = {
  */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
+  readonly name: string;
   readonly field: OpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -70,6 +77,7 @@ type ConstructOpaqueFieldStep = {
  */
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
+  readonly name: string;
   readonly field: DisposableOpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;

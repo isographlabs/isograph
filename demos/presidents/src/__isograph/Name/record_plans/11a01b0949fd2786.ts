@@ -8,6 +8,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
+      name: 'Name.asString',
       field: Name__asString__resolver,
       args: [],
       data: null,

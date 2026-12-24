@@ -12,6 +12,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
+      name: 'Connection<T0>.edges',
       field: Connection__edges__resolver,
       args: [],
       data: null,
@@ -20,6 +21,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
+      name: 'Connection<T0>.pageInfo',
       field: Connection__pageInfo__resolver,
       args: [],
       data: null,

@@ -10,12 +10,14 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
+      name: 'President.birthplace',
       field: President__birthplace__resolver,
       args: [],
       data: null,
     },
     {
       kind: 'ConstructDisposableOpaqueField',
+      name: 'President.funFact',
       field: President__funFact__resolver,
       args: [],
       data: null,

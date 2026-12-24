@@ -8,6 +8,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
+      name: 'Edge<T0>.node',
       field: Edge__node__resolver,
       args: [],
       data: null,

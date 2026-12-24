@@ -13,6 +13,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
+    name: 'Root.presidentsConnection',
     field: Root__presidentsConnection__resolver,
     args: [
       {
@@ -45,6 +46,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructOpaqueField',
+    name: 'Root.TimelinePage',
     field: Root__TimelinePage__resolver,
     args: [
       {

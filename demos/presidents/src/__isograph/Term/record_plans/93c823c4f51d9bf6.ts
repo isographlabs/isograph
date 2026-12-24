@@ -14,6 +14,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
+      name: 'Term.number',
       field: Term__number__resolver,
       args: [],
       data: null,
@@ -22,6 +23,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
+      name: 'Term.president',
       field: Term__president__resolver,
       args: [],
       data: null,
@@ -30,6 +32,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
+      name: 'Term.yearsInOffice',
       field: Term__yearsInOffice__resolver,
       args: [],
       data: null,
@@ -38,6 +41,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      name: 'Term.Card',
       field: Term__Card__resolver,
       args: [],
       data: [
@@ -57,6 +61,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      name: 'Term.TimelineRow',
       field: Term__TimelineRow__resolver,
       args: [],
       data: [

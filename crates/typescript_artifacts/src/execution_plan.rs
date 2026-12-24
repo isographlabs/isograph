@@ -232,6 +232,7 @@ fn step_expression<TProfile: CompilationProfile>(
     };
     let common = [
         property("kind", Expression::String(kind.to_owned()))?,
+        property("name", Expression::String(step.field.to_string()))?,
         property("field", field)?,
         property("args", Expression::Array(args))?,
         property("data", data)?,
