@@ -108,7 +108,7 @@ pub(crate) enum RuntimeTypeName {
 impl LocalName {
     fn preferred(self) -> Result<Identifier, IdentifierError> {
         match self {
-            Self::Generated(name) => Identifier::try_from(name),
+            Self::Generated(name) => name.parse::<Identifier>(),
             Self::LocalType((index, None)) => Identifier::try_from(format!("Type{index}")),
             Self::LocalType((index, Some(subject))) => {
                 Identifier::try_from(format!("Type{index}__{}", subject.as_str()))
@@ -132,18 +132,18 @@ impl LocalName {
             }
             Self::ConstructedField(key) => Identifier::try_from(constructed_field_name(key)),
             Self::Import(ImportedName::RuntimeType(name)) => {
-                Identifier::try_from(name.to::<&str>())
+                name.to::<&str>().parse::<Identifier>()
             }
             Self::Import(ImportedName::RuntimeFunction(name)) => {
-                Identifier::try_from(name.to::<&str>())
+                name.to::<&str>().parse::<Identifier>()
             }
-            Self::Import(ImportedName::ItemCleanupPair) => Identifier::try_from(ITEM_CLEANUP_PAIR),
+            Self::Import(ImportedName::ItemCleanupPair) => ITEM_CLEANUP_PAIR.parse::<Identifier>(),
             Self::Import(ImportedName::Resolver(key)) => Identifier::try_from(resolver_alias(key)),
-            Self::Import(ImportedName::ResolverType(_)) => Identifier::try_from(RESOLVER),
+            Self::Import(ImportedName::ResolverType(_)) => RESOLVER.parse::<Identifier>(),
             Self::Import(ImportedName::EntityType(entity)) => {
                 Identifier::try_from(entity_alias(entity))
             }
-            Self::Import(ImportedName::ExecutionPlan(_)) => Identifier::try_from(EXECUTION_PLAN),
+            Self::Import(ImportedName::ExecutionPlan(_)) => EXECUTION_PLAN.parse::<Identifier>(),
             Self::Import(ImportedName::Loadable(key)) => {
                 Identifier::try_from(loadable_import_name(key))
             }

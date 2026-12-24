@@ -276,7 +276,9 @@ fn parameter_alias(parameters: &[Parameter]) -> String {
     )
     .expect("the fixture uses valid names");
     printed(TypeScriptItem::ExportedTypeAlias(TypeAlias {
-        name: Identifier::try_from("Params").expect("Params is an identifier"),
+        name: "Params"
+            .parse::<Identifier>()
+            .expect("Params is an identifier"),
         type_params: Vec::new(),
         aliased,
     }))

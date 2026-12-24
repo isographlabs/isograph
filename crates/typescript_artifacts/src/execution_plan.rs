@@ -343,7 +343,7 @@ fn argument_entry(key: &str, value: Expression) -> Expression {
 
 fn property(name: &str, value: Expression) -> Result<ObjectProperty, NotIdentifierNameError> {
     ObjectProperty {
-        name: PropertyName::try_from(name)?,
+        name: name.parse::<PropertyName>()?,
         value,
     }
     .wrap_ok()

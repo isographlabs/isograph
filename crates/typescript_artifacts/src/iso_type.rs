@@ -110,7 +110,7 @@ pub(crate) fn iso_type_alias(
                 Payload::Wrapper(ty) => match wrapper_form(ty) {
                     WrapperForm::BrandedPrimitive => typescript_type(ty, owner, imports)?,
                     WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
-                        MemberKey::Named(PropertyName::try_from("value")?),
+                        MemberKey::Named("value".parse::<PropertyName>()?),
                         typescript_type(ty, owner, imports)?,
                     )])),
                 },
@@ -137,7 +137,7 @@ pub(crate) fn iso_type_alias(
     } else {
         TypeScriptItem::RenamedTypeAlias(RenamedTypeAlias {
             alias,
-            exported: PropertyName::try_from(name.lookup())?,
+            exported: name.lookup().parse::<PropertyName>()?,
         })
     }
     .wrap_ok()
@@ -149,10 +149,10 @@ fn tagged_value(
 ) -> Result<TypeScriptType, NotIdentifierNameError> {
     TypeScriptType::Object(BTreeMap::from([
         (
-            MemberKey::Named(PropertyName::try_from("kind")?),
+            MemberKey::Named("kind".parse::<PropertyName>()?),
             TypeScriptType::StringLiteral(tag),
         ),
-        (MemberKey::Named(PropertyName::try_from("value")?), value),
+        (MemberKey::Named("value".parse::<PropertyName>()?), value),
     ]))
     .wrap_ok()
 }
@@ -165,7 +165,7 @@ fn record(
     fields
         .iter()
         .map(|(key, ty)| {
-            let key = MemberKey::Named(PropertyName::try_from(key.lookup())?);
+            let key = MemberKey::Named(key.lookup().parse::<PropertyName>()?);
             (key, typescript_type(ty, owner, imports)?).wrap_ok()
         })
         .collect::<Result<_, _>>()

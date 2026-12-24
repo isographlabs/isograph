@@ -13,7 +13,8 @@ use crate::module::{
 };
 
 fn id(name: &str) -> Identifier {
-    Identifier::try_from(name).expect("the fixture uses legal identifiers")
+    name.parse::<Identifier>()
+        .expect("the fixture uses legal identifiers")
 }
 
 fn named(name: &str) -> TypeScriptType {
@@ -174,8 +175,12 @@ fn a_deep_type_used_once_splits_without_losing_any_layers() {
 
 #[test]
 fn the_artifact_formatter_preserves_75_nested_selection_sets() {
-    let next = MemberKey::Named(PropertyName::try_from("next").expect("next is a legal key"));
-    let label = MemberKey::Named(PropertyName::try_from("label").expect("label is a legal key"));
+    let next = MemberKey::Named("next".parse::<PropertyName>().expect("next is a legal key"));
+    let label = MemberKey::Named(
+        "label"
+            .parse::<PropertyName>()
+            .expect("label is a legal key"),
+    );
     let leaf = TypeScriptType::Object(BTreeMap::from([(
         label,
         TypeScriptType::Keyword(TypeScriptKeyword::String),

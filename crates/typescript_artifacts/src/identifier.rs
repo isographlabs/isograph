@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use common_lang_types::Diagnostic;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
@@ -55,10 +57,10 @@ impl TryFrom<String> for Identifier {
     }
 }
 
-impl TryFrom<&str> for Identifier {
-    type Error = IdentifierError;
+impl FromStr for Identifier {
+    type Err = IdentifierError;
 
-    fn try_from(name: &str) -> Result<Self, Self::Error> {
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
         Identifier::try_from(name.to_owned())
     }
 }
@@ -76,17 +78,17 @@ impl TryFrom<String> for PropertyName {
     }
 }
 
-impl TryFrom<&str> for PropertyName {
-    type Error = NotIdentifierNameError;
+impl FromStr for PropertyName {
+    type Err = NotIdentifierNameError;
 
-    fn try_from(name: &str) -> Result<Self, Self::Error> {
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
         PropertyName::try_from(name.to_owned())
     }
 }
 
 impl Identifier {
     pub(crate) fn escape_reserved(name: &str) -> Result<Self, NotIdentifierNameError> {
-        match Self::try_from(name) {
+        match name.parse::<Self>() {
             Ok(identifier) => identifier.wrap_ok(),
             Err(IdentifierError::ReservedWord(_)) => Self(format!("${name}").intern()).wrap_ok(),
             Err(IdentifierError::NotIdentifierName(error)) => error.wrap_err(),
@@ -127,7 +129,7 @@ mod tests {
     #[test]
     fn a_reserved_word_is_not_an_identifier() {
         assert_eq!(
-            Identifier::try_from("class"),
+            "class".parse::<Identifier>(),
             IdentifierError::ReservedWord(ReservedWordError::Reserved("class".to_owned()))
                 .wrap_err()
         );
@@ -136,7 +138,7 @@ mod tests {
     #[test]
     fn a_reserved_word_of_strict_mode_code_is_not_an_identifier() {
         assert_eq!(
-            Identifier::try_from("let"),
+            "let".parse::<Identifier>(),
             IdentifierError::ReservedWord(ReservedWordError::ReservedInModule("let".to_owned()))
                 .wrap_err()
         );
@@ -145,7 +147,7 @@ mod tests {
     #[test]
     fn await_is_not_an_identifier_in_a_module() {
         assert_eq!(
-            Identifier::try_from("await"),
+            "await".parse::<Identifier>(),
             IdentifierError::ReservedWord(ReservedWordError::ReservedInModule("await".to_owned()))
                 .wrap_err()
         );
@@ -154,7 +156,7 @@ mod tests {
     #[test]
     fn eval_is_not_an_identifier() {
         assert_eq!(
-            Identifier::try_from("eval"),
+            "eval".parse::<Identifier>(),
             IdentifierError::ReservedWord(ReservedWordError::StrictModeBinding("eval".to_owned()))
                 .wrap_err()
         );
@@ -163,7 +165,7 @@ mod tests {
     #[test]
     fn a_name_that_starts_with_a_digit_is_not_an_identifier() {
         assert_eq!(
-            Identifier::try_from("1a"),
+            "1a".parse::<Identifier>(),
             IdentifierError::NotIdentifierName(NotIdentifierNameError("1a".to_owned())).wrap_err()
         );
     }
@@ -171,7 +173,9 @@ mod tests {
     #[test]
     fn a_name_that_is_not_reserved_is_an_identifier() {
         assert_eq!(
-            Identifier::try_from("width").map(|identifier| identifier.as_str().to_owned()),
+            "width"
+                .parse::<Identifier>()
+                .map(|identifier| identifier.as_str().to_owned()),
             "width".to_owned().wrap_ok()
         );
     }
@@ -179,7 +183,9 @@ mod tests {
     #[test]
     fn a_reserved_word_is_a_property_name() {
         assert_eq!(
-            PropertyName::try_from("class").map(|name| name.as_str().to_owned()),
+            "class"
+                .parse::<PropertyName>()
+                .map(|name| name.as_str().to_owned()),
             "class".to_owned().wrap_ok()
         );
     }

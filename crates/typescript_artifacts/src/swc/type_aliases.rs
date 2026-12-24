@@ -92,7 +92,7 @@ fn alias_name(
         },
         (None, _) => None,
     };
-    let suffix = suffix.map(PropertyName::try_from).transpose()?;
+    let suffix = suffix.map(str::parse::<PropertyName>).transpose()?;
     let name = names.identifier(LocalName::LocalType((index, suffix)))?;
     if let Some(entity) = referenced.entity {
         entities.insert(name.as_str(), entity);

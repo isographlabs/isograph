@@ -87,7 +87,7 @@ fn constructed_functions(
         type_: returned,
     };
     let method = |name: &str, args| {
-        TypeScriptType::typeof_query(constructed, PropertyName::try_from(name)?.wrap_vec(), args)
+        TypeScriptType::typeof_query(constructed, name.parse::<PropertyName>()?.wrap_vec(), args)
             .wrap_ok::<IdentifierError>()
     };
     let checked = checked_constructed_field(imports)?;
@@ -177,12 +177,12 @@ fn checked_constructed_field(
             TypeScriptType::typeof_query(constructed_field, Vec::new(), Vec::new()),
             TypeScriptType::typeof_query(
                 constructed_field,
-                PropertyName::try_from("mergedSelectionSet")?.wrap_vec(),
+                "mergedSelectionSet".parse::<PropertyName>()?.wrap_vec(),
                 on_record.clone().wrap_vec(),
             ),
             TypeScriptType::typeof_query(
                 constructed_field,
-                PropertyName::try_from("readerSelectionSet")?.wrap_vec(),
+                "readerSelectionSet".parse::<PropertyName>()?.wrap_vec(),
                 vec![
                     on_record,
                     TypeScriptType::Keyword(TypeScriptKeyword::Unknown),

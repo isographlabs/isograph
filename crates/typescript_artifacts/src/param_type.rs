@@ -154,7 +154,7 @@ fn property(
     name: &str,
     type_: TypeScriptType,
 ) -> Result<(MemberKey, TypeScriptType), NotIdentifierNameError> {
-    (MemberKey::Named(PropertyName::try_from(name)?), type_).wrap_ok()
+    (MemberKey::Named(name.parse::<PropertyName>()?), type_).wrap_ok()
 }
 
 fn nested_type<TProfile: CompilationProfile>(
