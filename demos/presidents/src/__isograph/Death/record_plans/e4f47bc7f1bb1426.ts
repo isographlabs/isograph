@@ -1,10 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
-import {
-  date as Death__date__resolver,
-  reason as Death__reason__resolver,
-  successorName as Death__successorName__resolver,
-} from '../../../data-layer/fields';
+import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import DeathReason__record_plan__8f914dadc91f6b37 from '../../DeathReason/record_plans/8f914dadc91f6b37';
 
 let recordPlan: NestedPlan | null = null;
@@ -12,21 +7,21 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Death__date__resolver,
+      field: selectMember('date'),
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
-      field: Death__reason__resolver,
+      field: selectMember('reason'),
       args: [],
       data: null,
       nested: DeathReason__record_plan__8f914dadc91f6b37,
     },
     {
       kind: 'ConstructField',
-      field: Death__successorName__resolver,
+      field: selectMember('successorName'),
       args: [],
       data: null,
       nested: wholeRecord,

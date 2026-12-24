@@ -1,9 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
-import {
-  edges as Connection__edges__resolver,
-  pageInfo as Connection__pageInfo__resolver,
-} from '../../../data-layer/connection';
+import { readFields, selectListMember, selectMember } from '@isograph/runtime';
 import Edge__record_plan__b445c90308ef6372 from '../../Edge/record_plans/b445c90308ef6372';
 import PageInfo__record_plan__cdc3b6a49de48f59 from '../../PageInfo/record_plans/cdc3b6a49de48f59';
 
@@ -12,14 +8,14 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Connection__edges__resolver,
+      field: selectListMember('edges'),
       args: [],
       data: null,
       nested: Edge__record_plan__b445c90308ef6372,
     },
     {
       kind: 'ConstructField',
-      field: Connection__pageInfo__resolver,
+      field: selectMember('pageInfo'),
       args: [],
       data: null,
       nested: PageInfo__record_plan__cdc3b6a49de48f59,

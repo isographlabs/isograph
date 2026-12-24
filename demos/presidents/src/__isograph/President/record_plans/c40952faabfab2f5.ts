@@ -3,6 +3,7 @@ import {
   loadable,
   readFields,
   returnData,
+  selectMember,
   wholeRecord,
 } from '@isograph/runtime';
 import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls';
@@ -15,9 +16,6 @@ import {
 } from '../../../application/components/ZoomablePortrait';
 import {
   isFavorite as President__isFavorite__resolver,
-  name as President__name__resolver,
-  portraitCredit as President__portraitCredit__resolver,
-  portraitUrl as President__portraitUrl__resolver,
   zoom as President__zoom__resolver,
 } from '../../../data-layer/fields';
 import Name__record_plan__78c500c0227a6713 from '../../Name/record_plans/78c500c0227a6713';
@@ -45,14 +43,14 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
-      field: President__name__resolver,
+      field: selectMember('name'),
       args: [],
       data: null,
       nested: Name__record_plan__78c500c0227a6713,
     },
     {
       kind: 'ConstructField',
-      field: President__portraitCredit__resolver,
+      field: selectMember('portraitCredit'),
       args: [],
       data: null,
       nested: wholeRecord,
@@ -87,7 +85,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
-      field: President__portraitUrl__resolver,
+      field: selectMember('portraitUrl'),
       args: [],
       data: null,
       nested: wholeRecord,

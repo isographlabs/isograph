@@ -1,12 +1,7 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
+import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import { Nameplate as Term__Nameplate__resolver } from '../../../application/components/Nameplate';
-import {
-  number as Term__number__resolver,
-  president as Term__president__resolver,
-  termEnd as Term__termEnd__resolver,
-  yearsInOffice as Term__yearsInOffice__resolver,
-} from '../../../data-layer/fields';
+import { yearsInOffice as Term__yearsInOffice__resolver } from '../../../data-layer/fields';
 import President__record_plan__c40952faabfab2f5 from '../../President/record_plans/c40952faabfab2f5';
 import TermEnd__record_plan__49b4339715547ba2 from '../../TermEnd/record_plans/49b4339715547ba2';
 
@@ -15,21 +10,21 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Term__number__resolver,
+      field: selectMember('number'),
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
-      field: Term__president__resolver,
+      field: selectMember('president'),
       args: [],
       data: null,
       nested: President__record_plan__c40952faabfab2f5,
     },
     {
       kind: 'ConstructField',
-      field: Term__termEnd__resolver,
+      field: selectMember('termEnd'),
       args: [],
       data: null,
       nested: TermEnd__record_plan__49b4339715547ba2,

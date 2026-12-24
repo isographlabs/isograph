@@ -1,6 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
-import { node as Edge__node__resolver } from '../../../data-layer/connection';
+import { readFields, selectMember } from '@isograph/runtime';
 import Term__record_plan__93c823c4f51d9bf6 from '../../Term/record_plans/93c823c4f51d9bf6';
 
 let recordPlan: NestedPlan | null = null;
@@ -8,7 +7,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Edge__node__resolver,
+      field: selectMember('node'),
       args: [],
       data: null,
       nested: Term__record_plan__93c823c4f51d9bf6,

@@ -25,30 +25,6 @@ export const zoom = iso(`
   return createCell<(typeof zoomLevels)[number]>(1);
 });
 
-export const number = iso(`
-  field Term.number to TermNumber
-  "Washington is 1. The two Cleveland presidencies are 22 and 24."
-`)(({ self }) => {
-  log('constructing', `Term(${self.number}).number`);
-  return applyDirectly(self.number);
-});
-
-export const name = iso(`
-  field President.name to Name
-  "The gallery and browser tab use the same name."
-`)(({ self }) => {
-  log('constructing', `President(${self.name}).name`);
-  return applyDirectly(self.name);
-});
-
-export const president = iso(`
-  field Term.president to President
-  "Cleveland held office as the 22nd and 24th president."
-`)(({ self }) => {
-  log('constructing', `Term(${self.number}).president`);
-  return applyDirectly(self.president);
-});
-
 export const yearsInOffice = iso(`
   field Term.yearsInOffice to String
   "Washington’s term reads 1789–1797. Garfield’s reads 1881."
@@ -56,86 +32,6 @@ export const yearsInOffice = iso(`
   log('constructing', `Term(${start}, ${end}).yearsInOffice`);
   const years = start === end ? String(start) : `${start}–${end}`;
   return applyDirectly(years);
-});
-
-export const termEnd = iso(`
-  field Term.termEnd to TermEnd
-  "Winning reelection continues the same term in this collection."
-`)(({ self }) => {
-  log('constructing', `Term(${self.number}).termEnd`);
-  return applyDirectly(self.termEnd);
-});
-
-export const date = iso(`
-  field Death.date to String
-  "Garfield died on September 19, 1881. Arthur took office the next day."
-`)(({ self }) => {
-  log('constructing', `Death(${self.date}).date`);
-  return applyDirectly(self.date);
-});
-
-export const successorName = iso(`
-  field Death.successorName to Name
-  "The vice president who took office."
-`)(({ self }) => {
-  log('constructing', `Death(${self.date}).successorName`);
-  return applyDirectly(self.successorName);
-});
-
-export const reason = iso(`
-  field Death.reason to DeathReason
-  "Garfield died from a gunshot wound more than two months after the shooting."
-`)(({ self }) => {
-  log('constructing', `Death(${self.date}).reason`);
-  return applyDirectly(self.reason);
-});
-
-export const assassin = iso(`
-  field Assassination.assassin to Name
-  "The person who shot the president."
-`)(({ self }) => {
-  log('constructing', `Assassination(${self.assassin}).assassin`);
-  return applyDirectly(self.assassin);
-});
-
-export const medicalReason = iso(`
-  field Medical.reason to String
-  "Harding’s cause of death appears as “Likely a heart attack”."
-`)(({ self }) => {
-  log('constructing', `Medical(${self.reason}).reason`);
-  return applyDirectly(self.reason);
-});
-
-export const effectiveDate = iso(`
-  field Resignation.effectiveDate to String
-  "The resignation took effect the day after Nixon announced it."
-`)(({ self }) => {
-  log('constructing', `Resignation(${self.effectiveDate}).effectiveDate`);
-  return applyDirectly(self.effectiveDate);
-});
-
-export const letterUrl = iso(`
-  field Resignation.letterUrl to String
-  "The National Archives hosts a scan of the signed letter."
-`)(({ self }) => {
-  log('constructing', `Resignation(${self.effectiveDate}).letterUrl`);
-  return applyDirectly(self.letterUrl);
-});
-
-export const portraitUrl = iso(`
-  field President.portraitUrl to String
-  "The URL points to the WebP portrait bundled with the demo."
-`)(({ self }) => {
-  log('constructing', `President(${self.name}).portraitUrl`);
-  return applyDirectly(self.portraitUrl);
-});
-
-export const portraitCredit = iso(`
-  field President.portraitCredit to String
-  "The credit gives the artist and, when known, the date of the portrait."
-`)(({ self }) => {
-  log('constructing', `President(${self.name}).portraitCredit`);
-  return applyDirectly(self.portraitCredit);
 });
 
 export const funFact = iso(`

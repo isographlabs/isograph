@@ -1316,10 +1316,6 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/data-layer/connection.iso"),
             ),
             (
-                "/tmp/proj/src/data-layer/connection.ts",
-                include_str!("../../../demos/presidents/src/data-layer/connection.ts"),
-            ),
-            (
                 "/tmp/proj/src/data-layer/fields.ts",
                 include_str!("../../../demos/presidents/src/data-layer/fields.ts"),
             ),
