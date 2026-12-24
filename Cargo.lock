@@ -1142,7 +1142,6 @@ name = "iso_value_check"
 version = "0.5.3"
 dependencies = [
  "common_lang_types",
- "derive_more",
  "intern",
  "iso_types",
  "isograph_parser",

@@ -4,7 +4,9 @@ use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantNam
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
-use iso_value_check::{ConstructorShape, MemberNames, TypeResolutionError};
+use iso_value_check::{
+    ConstructorShape, MemberNames, TypeResolutionError, unknown_variant_message,
+};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use nonempty::NonEmpty;
 use pico_macros::memo;
@@ -99,10 +101,9 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection, report)?
         && !names.contains_key(variant.reference())
     {
-        report(ValidationError::UnknownVariant(crate::QualifiedVariant {
-            entity: crate::WrittenValueType::Applied(record.clone()),
-            variant,
-        }));
+        report(ValidationError::Message(unknown_variant_message(
+            record, variant,
+        )));
         return None;
     }
     let entity = record.name();

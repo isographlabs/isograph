@@ -4,18 +4,12 @@ mod extra_arguments;
 mod opaque_selection;
 
 pub(crate) use directives::check_directives;
-pub use directives::{MissingDirectiveArgument, TooManyDirectiveArguments, VariableInDirective};
 pub(crate) use expected_enum::ParentType;
 pub use expected_enum::{EnumSelection, ExpectedEnumError, NonEnumType, TypeSource};
-pub use extra_arguments::TooManyFieldArguments;
 pub(crate) use extra_arguments::extra_argument_removal;
 pub use opaque_selection::SelectionSetOnFieldWithoutTargetError;
 use opaque_selection::selection_set_removal;
 
-pub use iso_value_check::{
-    Constructor, ConstructorShapeMismatch, LiteralMismatch, NameMismatch, QualifiedVariant,
-    WrittenTypeMismatch, WrittenValueType,
-};
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
@@ -64,15 +58,7 @@ pub enum ValidationError {
     #[error("{0}")]
     Standalone(crate::StandaloneDeclarationError),
     #[error("{0}")]
-    LiteralMismatch(LiteralMismatch),
-    #[error("{0}")]
-    NotFinite(crate::NotFinite),
-    #[error("{0}")]
-    NameMismatch(NameMismatch),
-    #[error("{0}")]
-    WrittenTypeMismatch(WrittenTypeMismatch),
-    #[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
-    UnknownVariant(QualifiedVariant),
+    Message(String),
     #[error("{0}")]
     ExpectedEnum(ExpectedEnumError),
     #[error("This match needs an arm for `{0}`.")]
@@ -83,18 +69,6 @@ pub enum ValidationError {
     WildcardMustBeLast,
     #[error("`{0}` has no payload. Its selection set must be empty.")]
     UnitVariantSelection(common_lang_types::VariantName),
-    #[error("{0}")]
-    ConstructorShape(ConstructorShapeMismatch),
-    #[error("This record does not write the key `{0}`.")]
-    MissingKey(ValueKeyName),
-    #[error("The constructor of this record declares no key `{0}`.")]
-    UnknownKey(ValueKeyName),
-    #[error("This object has more than one entry named `{0}`.")]
-    DuplicateObjectKey(ValueKeyName),
-    #[error("{0}")]
-    UndeclaredVariable(UndeclaredVariableError),
-    #[error("{0}")]
-    VariableTypeMismatch(VariableTypeMismatch),
     #[error("{0}")]
     TypeArgumentCount(iso_types::TypeArgumentCountError),
     #[error("The type parameter `{0}` takes no type arguments.")]
@@ -124,8 +98,6 @@ pub enum ValidationError {
     #[error("{0}")]
     SelectionSetOnFieldWithoutTarget(SelectionSetOnFieldWithoutTargetError),
     #[error("{0}")]
-    MissingFieldArgument(MissingFieldArgument),
-    #[error("{0}")]
     DuplicateResponseName(DuplicateResponseName),
     #[error("This selection needs an alias, like `details: ...`.")]
     MissingAlias,
@@ -134,8 +106,6 @@ pub enum ValidationError {
     #[error("Naming variables `true` or `false` is not allowed.")]
     LiteralArgumentName,
     #[error("{0}")]
-    TooManyFieldArguments(TooManyFieldArguments),
-    #[error("{0}")]
     UnknownDirective(UnknownDirective),
     #[error("The directive `@{0}` is written more than once.")]
     DuplicateDirective(IsographDirectiveName),
@@ -143,12 +113,6 @@ pub enum ValidationError {
         "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key."
     )]
     SecondId,
-    #[error("{0}")]
-    TooManyDirectiveArguments(TooManyDirectiveArguments),
-    #[error("{0}")]
-    MissingDirectiveArgument(MissingDirectiveArgument),
-    #[error("{0}")]
-    VariableInDirective(VariableInDirective),
     #[error("The type parameter `{0}` is declared after `field` and is not in the parent.")]
     ParentTypeParameterNotInParent(TypeParameterName),
     #[error(
@@ -191,35 +155,9 @@ pub enum DirectiveTarget {
     Selection,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "`{selected}` expects `{expected}`, but `{owner}` declares `{variable}` as `{variable_type}`."
-)]
-pub struct VariableTypeMismatch {
-    pub owner: SelectionOwner,
-    pub variable: VariableName,
-    pub variable_type: IsoType,
-    pub selected: SelectableKey,
-    pub expected: IsoType,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Undeclared variable `{variable}` in `{owner}`.")]
-pub struct UndeclaredVariableError {
-    pub owner: SelectionOwner,
-    pub variable: VariableName,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A field with name or alias `{0}` has already been defined")]
 pub struct DuplicateResponseName(pub SelectionName);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Missing argument `{variable}` for `{field}`.")]
-pub struct MissingFieldArgument {
-    pub field: SelectableKey,
-    pub variable: VariableName,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{owner}` declares `{variable}` more than once.")]

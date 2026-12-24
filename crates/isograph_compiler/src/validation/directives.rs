@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
+use common_lang_types::Diagnostic;
 use isograph_parser::IsographFieldDirectiveList;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 
@@ -8,28 +8,6 @@ use super::{DirectiveTarget, UnknownDirective, ValidationError};
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Too many arguments for `@{directive}`. Expected {declared}, got {passed}.")]
-pub struct TooManyDirectiveArguments {
-    pub directive: IsographDirectiveName,
-    pub declared: usize,
-    pub passed: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Missing argument `{parameter}` for `@{directive}`.")]
-pub struct MissingDirectiveArgument {
-    pub directive: IsographDirectiveName,
-    pub parameter: VariableName,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`@{directive}` does not accept the variable `{variable}`. A directive has no variables.")]
-pub struct VariableInDirective {
-    pub directive: IsographDirectiveName,
-    pub variable: VariableName,
-}
 
 impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {

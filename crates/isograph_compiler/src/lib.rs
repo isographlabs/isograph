@@ -71,7 +71,6 @@ pub use iso_literals::{
 };
 use iso_literals::{iso_literal, iso_literal_start};
 pub use iso_types::{IsoType, ParentKeyKind};
-pub use iso_value_check::NotFinite;
 pub use project_config::{
     CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,
 };
@@ -102,12 +101,8 @@ pub use selectable_kinds::selectable_kinds_in_literal;
 pub use self_selection::SelfSelectionError;
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
-    Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
-    DuplicateResponseName, EnumSelection, ExpectedEnumError, LiteralMismatch,
-    MissingDirectiveArgument, MissingFieldArgument, NameMismatch, NonEnumType, QualifiedVariant,
-    SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyDirectiveArguments,
-    TooManyFieldArguments, TypeSource, UndeclaredVariableError, UnknownEntityError,
-    UnknownSelectableError, ValidationError, VariableInDirective, VariableTypeMismatch,
-    WrittenTypeMismatch, WrittenValueType, iso_literal_validation_errors,
-    iso_literal_validation_errors_in_file, variable_name_error,
+    DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName, EnumSelection,
+    ExpectedEnumError, NonEnumType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+    TypeSource, UnknownEntityError, UnknownSelectableError, ValidationError,
+    iso_literal_validation_errors, iso_literal_validation_errors_in_file, variable_name_error,
 };

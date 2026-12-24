@@ -2,21 +2,19 @@ use intern::Lookup;
 use isograph_parser::NumberValue;
 use prelude::Postfix;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("This number has no finite value as a `Number`.")]
-pub struct NotFinite;
-
-pub(crate) fn finite_number(number: NumberValue) -> Result<(), NotFinite> {
+pub(crate) fn finite_number(number: NumberValue) -> Result<(), String> {
     if number.0.lookup().parse::<f64>().is_ok_and(f64::is_finite) {
         ().wrap_ok()
     } else {
-        NotFinite.wrap_err()
+        "This number has no finite value as a `Number`."
+            .to_owned()
+            .wrap_err()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{NotFinite, finite_number};
+    use super::finite_number;
     use intern::string_key::Intern;
     use isograph_parser::NumberValue;
     use prelude::Postfix;
@@ -28,7 +26,11 @@ mod tests {
         assert_eq!(
             [integer.as_str(), decimal.as_str(), "1e309"]
                 .map(|literal| finite_number(NumberValue(literal.intern().to()))),
-            [NotFinite.wrap_err(); 3]
+            std::array::from_fn(|_| {
+                "This number has no finite value as a `Number`."
+                    .to_owned()
+                    .wrap_err()
+            })
         );
     }
 }

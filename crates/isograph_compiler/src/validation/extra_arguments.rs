@@ -6,14 +6,6 @@ use span::Span;
 use super::{complete, removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Too many arguments for `{field}`. Expected {declared}, got {passed}.")]
-pub struct TooManyFieldArguments {
-    pub field: SelectableKey,
-    pub declared: usize,
-    pub passed: usize,
-}
-
 /// The edit that removes the arguments of `selection` after the first
 /// `declared`.
 pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(

@@ -15,16 +15,13 @@ use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
     WrappedValue, every_item, items_that_parsed,
 };
-pub use number::NotFinite;
 use number::finite_number;
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-pub use value_error::{
-    Constructor, ConstructorShapeMismatch, LiteralMismatch, NameMismatch, QualifiedVariant,
-    ValueError, WrittenTypeMismatch, WrittenValueType,
-};
+use std::fmt::Display;
+pub use value_error::{ValueError, WrittenValueType};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConstructorShape {
@@ -166,10 +163,9 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         }
         emit(
             report,
-            ValueError::LiteralMismatch(LiteralMismatch {
-                found,
-                expected: expected.clone(),
-            })
+            ValueError::Message(format!(
+                "A value of type `{found}` does not fit `{expected}`."
+            ))
             .with_span(value.location),
         );
         None
@@ -215,7 +211,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             if let Err(error) = finite_number(number.dereference()) {
                 emit(
                     report,
-                    ValueError::NotFinite(error).with_span(value.location),
+                    ValueError::Message(error).with_span(value.location),
                 );
                 return None;
             }
@@ -259,7 +255,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                         .as_ref()
                         .and_then(|ty| payload_type(named, ty, arguments));
                     let payload = check_wrapped(
-                        Constructor::Entity(written),
+                        written,
                         wrapped,
                         payload.location,
                         applied.as_deref(),
@@ -300,20 +296,19 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     .wrap_some();
                 }
                 (ConstructorShape::Wrapper(_), ConstructorPayload::Record(_)) => {
-                    ConstructorShapeMismatch::Wrapper(Constructor::Entity(written))
+                    takes_one_value_message(written)
                 }
-                (ConstructorShape::Record(_), ConstructorPayload::Wrapped(_)) => {
-                    ConstructorShapeMismatch::Record(written)
-                }
-                (ConstructorShape::Enum(_), _) => ConstructorShapeMismatch::Enum(written),
-                (ConstructorShape::Opaque, _) if name == "Array".intern().to::<EntityName>() => {
-                    ConstructorShapeMismatch::List(written)
-                }
-                (ConstructorShape::Opaque, _) => ConstructorShapeMismatch::Opaque(written),
+                (ConstructorShape::Record(_), ConstructorPayload::Wrapped(_)) => format!(
+                    "`{written}` is a record, so its value is written `{written} {{ <key>: <value> }}`."
+                ),
+                (ConstructorShape::Enum(_), _) => format!(
+                    "`{written}` is an enum, so its value is one of its variants, `{written}.<Variant>`."
+                ),
+                (ConstructorShape::Opaque, _) => opaque_message(name, written.reference()),
             };
             emit(
                 report,
-                ValueError::ConstructorShape(mismatch).with_span(value.location),
+                ValueError::Message(mismatch).with_span(value.location),
             );
             visit_children(report);
             return None;
@@ -351,10 +346,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 let applied = member_type(MemberName::Variant(member))
                     .and_then(|ty| payload_type(named, ty, arguments));
                 check_wrapped(
-                    Constructor::Variant(QualifiedVariant {
-                        entity: written,
-                        variant: member,
-                    }),
+                    format_args!("{written}.{member}"),
                     wrapped.item.reference(),
                     wrapped.location,
                     applied.as_deref(),
@@ -442,19 +434,15 @@ fn check_entity<'ty, TReport>(
         _ => {
             emit(
                 report,
-                match found.clone() {
-                    WrittenValueType::Name(found) => ValueError::NameMismatch(NameMismatch {
-                        found,
-                        expected: expected.clone(),
-                    })
+                match found {
+                    WrittenValueType::Name(found) => ValueError::Message(format!(
+                        "A value of `{found}` does not fit `{expected}`."
+                    ))
                     .with_span(name),
-                    WrittenValueType::Applied(found) => {
-                        ValueError::WrittenTypeMismatch(WrittenTypeMismatch {
-                            found,
-                            expected: expected.clone(),
-                        })
-                        .with_span(location)
-                    }
+                    WrittenValueType::Applied(found) => ValueError::Message(format!(
+                        "A value of type `{found}` does not fit `{expected}`."
+                    ))
+                    .with_span(location),
                 },
             );
             return None;
@@ -476,22 +464,14 @@ fn check_variant<TReport>(
     } = variant;
     let member = variant.variant.as_ref().ok()?;
     let name = variant.entity.item.name.item.0;
-    let qualified = || QualifiedVariant {
-        entity: written.clone(),
-        variant: member.item.0,
-    };
+    let variant_name = member.item.0;
     let declared = match shape {
         ConstructorShape::Enum(variants) => variants.get(member.item.0.reference()).ok()?,
         ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => None,
         ConstructorShape::Opaque => {
-            let error = if name == "Array".intern().to::<EntityName>() {
-                ConstructorShapeMismatch::List(written.clone())
-            } else {
-                ConstructorShapeMismatch::Opaque(written.clone())
-            };
             emit(
                 report,
-                ValueError::ConstructorShape(error).with_span(location),
+                ValueError::Message(opaque_message(name, written)).with_span(location),
             );
             return None;
         }
@@ -499,7 +479,8 @@ fn check_variant<TReport>(
     let Some(declared) = declared else {
         emit(
             report,
-            ValueError::UnknownVariant(qualified()).with_span(member.location),
+            ValueError::Message(unknown_variant_message(written, variant_name))
+                .with_span(member.location),
         );
         return None;
     };
@@ -508,17 +489,19 @@ fn check_variant<TReport>(
         (None, Some(_)) => {
             emit(
                 report,
-                ValueError::ConstructorShape(ConstructorShapeMismatch::Unit(qualified()))
-                    .with_span(location),
+                ValueError::Message(format!(
+                    "`{written}.{variant_name}` takes no payload, so its value is written `{written}.{variant_name}`."
+                ))
+                .with_span(location),
             );
             None
         }
         (Some(_), None) => {
             emit(
                 report,
-                ValueError::ConstructorShape(ConstructorShapeMismatch::Wrapper(
-                    Constructor::Variant(qualified()),
-                ))
+                ValueError::Message(takes_one_value_message(format_args!(
+                    "{written}.{variant_name}"
+                )))
                 .with_span(location),
             );
             None
@@ -526,8 +509,24 @@ fn check_variant<TReport>(
     }
 }
 
+fn takes_one_value_message(constructor: impl Display) -> String {
+    format!("`{constructor}` takes one value, so it is written `{constructor}(<value>)`.")
+}
+
+pub fn unknown_variant_message(entity: impl Display, variant: VariantName) -> String {
+    format!("`{entity}` declares no variant `{variant}`.")
+}
+
+fn opaque_message(name: EntityName, written: &WrittenValueType) -> String {
+    if name == "Array".intern().to::<EntityName>() {
+        format!("`{written}` is a list, so its value is written `[<items>]`.")
+    } else {
+        format!("`{written}` is an opaque entity, so it has no constructed value.")
+    }
+}
+
 fn check_wrapped<TReport>(
-    name: Constructor,
+    constructor: impl Display,
     wrapped: &WrappedValue,
     location: Span,
     expected: Option<&IsoType>,
@@ -546,8 +545,7 @@ fn check_wrapped<TReport>(
         let location = items.get(1).map_or(location, |second| second.location);
         emit(
             report,
-            ValueError::ConstructorShape(ConstructorShapeMismatch::Wrapper(name))
-                .with_span(location),
+            ValueError::Message(takes_one_value_message(constructor)).with_span(location),
         );
     }
     let (first, extra) = slots.split_first()?;
@@ -583,14 +581,23 @@ fn check_record<TReport>(
             let unique = insert_into_set_if_unique(&mut seen, key).inspect_err(|_| {
                 emit(
                     report,
-                    ValueError::DuplicateObjectKey(key).with_span(name.location),
+                    ValueError::Message(format!(
+                        "This object has more than one entry named `{key}`."
+                    ))
+                    .with_span(name.location),
                 );
             });
             let known = match keys.get(key.reference()) {
                 Ok(Some(())) => key.wrap_some(),
                 Ok(None) => {
                     if unique.is_ok() {
-                        emit(report, ValueError::UnknownKey(key).with_span(name.location));
+                        emit(
+                            report,
+                            ValueError::Message(format!(
+                                "The constructor of this record declares no key `{key}`."
+                            ))
+                            .with_span(name.location),
+                        );
                     }
                     None
                 }
@@ -613,7 +620,8 @@ fn check_record<TReport>(
         .for_each(|key| {
             emit(
                 report,
-                ValueError::MissingKey(key.dereference()).with_span(location),
+                ValueError::Message(format!("This record does not write the key `{key}`."))
+                    .with_span(location),
             );
             entries = None;
         });
