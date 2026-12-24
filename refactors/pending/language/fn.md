@@ -51,33 +51,38 @@ field Root.TimelinePage(pageSize: Number) {
 
 Any selection that stands after `loadable` today stands after the `=>`: a field, a set, `as Some { ... }`, `match user(id) { ... }` and another `fn`.
 
-A literal at the root can declare type parameters, as in `fn<T>(item: T) => keep<T>(item)`. In a selection set the parser reads them too, and the compiler reports "A function in a selection set cannot declare type parameters." at the list. The compiler has no scope for them there.
+A function can declare type parameters, at the root and in a selection:
+
+```iso
+fn<T>(item: T) => keep<T>(item)
+
+field<T> Array<T>.Lookup {
+  get: fn<U>(key: U) => get<U>(key)
+}
+```
+
+In `Lookup`, `get` has the type `<U>(key: U) => ItemCleanupPair<...>`. The types inside a function can name its type parameters, those of each function around it and those of the field.
 
 ## When `fn` is the keyword
 
-A literal at the root starts with a keyword, so `fn` is always the keyword there. In a selection, `fn` is the keyword if parentheses and then `=>` follow it. Type parameters can stand before the parentheses. Otherwise `fn` is the name of a field.
+A literal at the root starts with a keyword, so `fn` is always the keyword there. In a selection, `fn` is the keyword if and only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise `fn` is the name of a field.
 
 ```text
 fn() => avatar                the keyword
 fn(id: UserId) => user(id)    the keyword
 fn<T>(id: T) => user<T>(id)   the keyword
+fn() => fn                    the keyword before the field fn
+fn => avatar                  the keyword, and an error for the parentheses
 fn                            the field fn
 fn(id)                        the field fn with an argument
+fn(id: UserId)                the field fn with a wrong argument
 fn { a }                      the field fn with a set
 fn: avatar                    the alias fn
-fn() => fn                    the keyword before the field fn
 ```
 
-Two texts are errors in both readings, and the parser takes the keyword, because that reading keeps the answers of the editor:
+`fn => avatar` reports "Expected the parameters of the function, like '()' or '(id: Number)', found arrow ('=>')." Hover, go-to-definition and completion work on `avatar`. `fn(id: UserId)` in a selection has the error that every field has for `id: UserId` in its arguments.
 
-```text
-fn => avatar       the parentheses are missing
-fn(id: UserId)     the => is missing
-```
-
-`fn => avatar` reports "Expected the parameters of the function, like '()' or '(id: Number)', found arrow ('=>')." Hover, go-to-definition and completion work on `avatar`. No argument has the form `id: UserId`, so the types of the parameters have their hover while the user types, as after `loadable` today.
-
-A function reports its first missing part and reads the parts after it. `fn` at the root has one error, for the parentheses, `fn()` has one, for the `=>`, and `fn() =>` has one, for the selection.
+A function reports its first missing part and reads the parts after it. `fn` at the root has one error, for the parentheses, `fn()` and `fn(id: UserId)` have one, for the `=>`, and `fn() =>` has one, for the selection.
 
 An arm of a `match` starts with a pattern, which is the name of a variant or `_`, so `fn => { name }` in an arm is the pattern for a variant named `fn`. A type can have the name `fn` in every place where a type stands.
 
@@ -201,43 +206,24 @@ pub(crate) fn require_arrow(cursor: &mut ItemCursor<'_>) -> Result<(), ()> {
 }
 ```
 
-`consume_fn_keyword` replaces `consume_loadable_keyword` and `name_or_braces`. `name_and_colon` and `token_of_kind` stay as they are.
+`consume_fn_keyword` replaces `consume_loadable_keyword`, `name_or_braces` and `name_and_colon`.
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, after
-/// Consumes nothing when the next word is the name of a field.
-///
-/// `fn => foo` and `fn(id: FooId)` are errors as a function and as a field, and
-/// are read as functions.
+/// Consumes nothing when no `=>` follows, because `fn` is then the name of a
+/// field.
 fn consume_fn_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>> {
-    let mut following = cursor
-        .peek_kinds_after_next()
-        .skip_while(|item| chunks_in(item, BracketKind::Angle).is_some());
-    let next = following.next()?;
-    match chunks_in(next, BracketKind::Parenthesis) {
-        None => token_of_kind(next, NonBracketTokenKind::Arrow)?,
-        Some(parameters) => following
-            .next()
-            .and_then(|item| token_of_kind(item, NonBracketTokenKind::Arrow))
-            .or_else(|| {
-                parameters
-                    .iter()
-                    .find_map(|chunk| name_and_colon(chunk.item.reference()))
-            })?,
-    }
+    let mut following = cursor.peek_kinds_after_next().peekable();
+    following.next_if(|item| is_group(item, BracketKind::Angle));
+    following.next_if(|item| is_group(item, BracketKind::Parenthesis));
+    token_of_kind(following.next()?, NonBracketTokenKind::Arrow)?;
     cursor
         .consume_keyword("fn", IsographSemanticToken::Keyword)
         .map(|location| LoadableKeyword.with_span(location))
 }
 
-/// The chunks of `item` when it is a group in brackets of `kind`.
-fn chunks_in(item: &ChunkContentItem, kind: BracketKind) -> Option<&[WithSpan<Chunk>]> {
-    match item {
-        ChunkContentItem::Group(group) if group.opening.item.0 == kind => {
-            group.children.item.0.as_slice().wrap_some()
-        }
-        _ => None,
-    }
+fn is_group(item: &ChunkContentItem, kind: BracketKind) -> bool {
+    matches!(item, ChunkContentItem::Group(group) if group.opening.item.0 == kind)
 }
 ```
 
@@ -263,15 +249,126 @@ fn(
 ) => Avatar(size)
 ```
 
-## Errors
+## Type parameters of a function in a selection
+
+The parser stores the type parameters of every function in `LoadableDeclaration::type_parameters`, and `ReaderLoadable` has the fields `type_parameters` and `parameter_types`. The form in a plan has an empty list and `()` there, so two functions that differ only in their types share a plan. No type changes, and generated plans do not change.
+
+`Scope::type_parameters` holds the names that a type can use. Today only the root of a literal fills it. `validate_loadable` and `reader_loadable` add the type parameters of their function to the scope that they receive, and use the longer one for the parameters and the selection. The root passes an empty scope, so `loadable_errors` and `anonymous_field` no longer collect type parameters.
 
 ```rust
-// from crates/isograph_compiler/src/validation.rs, after, in enum ValidationError
-    #[error("A function in a selection set cannot declare type parameters.")]
-    TypeParametersInSelectionSet,
+// from crates/isograph_compiler/src/validation.rs, after, at the start of validate_loadable
+    let mut type_parameters = scope
+        .type_parameters
+        .iter()
+        .copied()
+        .collect::<IndexSet<_>>();
+    parameters(loadable.type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, &mut type_parameters, parameter, &mut |error| {
+            report(error, None);
+        });
+    });
+    let scope = Scope {
+        type_parameters: type_parameters.as_slice(),
+        ..scope
+    };
 ```
 
-`unused_parameter_errors` reports it for a `LoadableDeclaration` whose parent is `LoadableDeclarationParent::Selection`, at the location of the list. It reports `UnusedLoadableTypeParameter` for the other parent, as today.
+A type parameter that is already in scope is an error at the second declaration: "The type parameter `T` is declared more than once." Two functions side by side can both declare `U`. A type parameter that no type uses is an error: "The type parameter `U` is not used." Both errors exist today for a function at the root.
+
+Go-to-definition, references, hover and rename ask which declaration a type names. The answer is the nearest one: the functions around the type from the inside out, and then the field.
+
+```rust
+// from crates/isograph_compiler/src/type_parameter_for_path.rs, after
+/// The type parameters that a type in a selection at `parent` can name.
+pub(crate) fn type_parameters_in_scope(
+    parent: &SelectionItemParent<'_>,
+) -> IndexSet<TypeParameterName> {
+    let mut names = IndexSet::new();
+    declarations_around_item(parent, &mut |declaration| {
+        names.extend(declaration.type_parameters());
+    });
+    names
+}
+```
+
+`declarations_around_item` replaces `field_of_item`. It passes each function around the item and then the field to a callback, instead of returning the field and passing the functions. `variable_for_path` and `type_parameter_for_path` take the first declaration that has the name.
+
+`item_context` and `selection_context` return the record that a selection reads together with the declaration that the selection is in. The declaration is used only for its type parameters, and one declaration is not enough when functions nest. They return only the record, and the two functions that need the type parameters receive the path of the selection.
+
+```rust
+// from crates/isograph_compiler/src/selectable_for_path.rs, before
+pub fn item_context<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &SelectionItemParent<'a>,
+) -> DiagnosticResult<(SelectingDeclaration<'a>, SelectionParent)>
+
+pub fn nested<TProfile: CompilationProfile>(
+    self,
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: SelectingDeclaration<'_>,
+    selection: &Selection,
+) -> DiagnosticResult<SelectionParent>
+
+pub fn selection_hover<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    context: (SelectingDeclaration<'_>, SelectionParent),
+    selection: &Selection,
+) -> Option<(&'db Selectable, Option<SelectionDetails>)>
+```
+
+```rust
+// from crates/isograph_compiler/src/selectable_for_path.rs, after
+pub fn item_context<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &SelectionItemParent<'_>,
+) -> DiagnosticResult<SelectionParent>
+
+pub fn nested<TProfile: CompilationProfile>(
+    self,
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection: &SelectionPath<'_>,
+) -> DiagnosticResult<SelectionParent>
+
+pub fn selection_hover<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    selection: &SelectionPath<'_>,
+) -> Option<(&'db Selectable, Option<SelectionDetails>)>
+```
+
+`selection_context` becomes the body of `entity_for_selection_set_path`, which discarded the declaration. The hover on an alias needs the path of the field that the alias names, which can be inside a function:
+
+```rust
+// from crates/isograph_parser/src/selections.rs, after, in impl SelectionItem
+    /// The path of `selected_field`, for an item at `parent`.
+    pub fn selected_field_path<'a>(
+        &'a self,
+        parent: SelectionItemParent<'a>,
+    ) -> Option<SelectionPath<'a>> {
+        match self {
+            Self::Field(field) => field.path(parent).wrap_some(),
+            Self::Loadable(loadable) => {
+                let path = loadable.path::<LoadableDeclarationParent<'_>>(
+                    LoadableDeclarationParent::Selection(parent),
+                );
+                let selection = loadable.selection.as_ref().ok()?;
+                selection
+                    .item
+                    .selected_field_path(SelectionItemParent::Loadable(path.to()))
+            }
+            Self::Variant(_) | Self::SelectionSet(_) => None,
+        }
+    }
+```
+
+Rename refuses a name that conflicts in the scope of the parameter. The scope of a type parameter is that of a variable of the same function, so renaming one of two functions' `U` changes that function only.
+
+## Errors
 
 These texts change:
 
@@ -363,12 +460,14 @@ The names in Rust and TypeScript, such as `LoadableDeclaration`, `ReaderLoadable
 
 ## Steps
 
-Each step is one PR and passes its tests without the next one. The parser reads both keywords from step 1 to step 6.
+Each step is one PR and passes its tests without the next one. The parser reads both keywords from step 1 to step 8.
 
-1. The parser reads `fn`. `parse_fn`, `consume_fn_keyword`, `require_arrow` and `DeclarationKeyword::Fn` are new. The compiler reports type parameters in a selection set.
-2. Errors, hover and completion use `fn`.
-3. The SWC plugin and the Babel plugin recognise `fn`.
-4. The presidents demo uses `fn`.
-5. The design docs and the page about the demo use `fn`.
-6. The tests and fixtures use `fn`. This step is mechanical.
-7. `loadable` is removed: `parse_loadable`, `consume_loadable_keyword`, `selection_starts`, `DeclarationKeyword::Loadable` and the word in both plugins. `variable_definitions` becomes a `Result`.
+1. The parser reads `fn`. `parse_fn`, `consume_fn_keyword`, `require_arrow` and `DeclarationKeyword::Fn` are new. In a selection, `consume_fn_keyword` does not skip type parameters yet, so `fn<U>(key: U) => foo` is a field with errors.
+2. The type parameters in scope come from the path of a selection, and `item_context` returns only the record. Behavior-preserving refactor.
+3. A function in a selection declares type parameters.
+4. Errors, hover and completion use `fn`.
+5. The SWC plugin and the Babel plugin recognise `fn`.
+6. The presidents demo uses `fn`.
+7. The design docs and the page about the demo use `fn`.
+8. The tests and fixtures use `fn`. This step is mechanical.
+9. `loadable` is removed: `parse_loadable`, `consume_loadable_keyword`, `selection_starts`, `DeclarationKeyword::Loadable` and the word in both plugins. `variable_definitions` becomes a `Result`.

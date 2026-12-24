@@ -1,6 +1,6 @@
 # Any selection in every position
 
-This doc is for later. After [loadable.md](../../past/language/loadable.md), `loadable` is an item of a selection set. Three other places hold a selection and accept only one kind of it: the arm of a `match`, the payload after `as V` and the operand of `match`. This doc lets every selection stand in all of them, and it lets a `loadable` in a field declare type parameters.
+This doc is for later. After [loadable.md](../../past/language/loadable.md), `loadable` is an item of a selection set. Three other places hold a selection and accept only one kind of it: the arm of a `match`, the payload after `as V` and the operand of `match`. This doc lets every selection stand in all of them. [fn.md](fn.md) replaces the keyword and lets a function in a field declare type parameters.
 
 ```text
 item: match currentItem {
@@ -9,13 +9,11 @@ item: match currentItem {
 }
 nameOrNull: as Some name
 result: match { Some => { name } None => {} }
-loadable<U>(key: U) get<U>(key)
 ```
 
 - The arm `Ready` has a function as its value.
 - `as Some name` is the name, or null.
 - `match` without an operand matches the current record.
-- `get` is a function with a type parameter: `<U>(key: U) => ItemCleanupPair<...>`.
 
 [loadable-selection-sets.md](../../past/language/loadable-selection-sets.md) and loadable.md land first. Nothing in them needs this doc.
 
@@ -113,8 +111,6 @@ const [requests, cleanup] = createRequests(loadPage, {
 ## Errors
 
 - `match loadable foo { Some => { name } None => {} }`: "This selection is not an enum, so it has no variants to match." This is the error for every operand of `match` whose value is not a record. It points at the operand.
-- `loadable<T>` inside a field that declares `T`: "The type parameter `T` is declared more than once." A type parameter of the field is in scope and is not declared again.
-- `loadable<T> foo`: "The type parameter `T` is not used."
 
 ## Change 1: `match` is a selection
 
@@ -999,50 +995,13 @@ In the resolved form, `match foo { ... }` stays the field `foo` with a nested `M
 - `field_of_item`, `type_parameter_for_path` and `item_context` walk outward through `SelectionItemParent::Variant`, `MatchOperand` and `MatchArm`.
 - A selection can stand directly in an arm, where it has no alias. `SelectionAddress` therefore loses its field `alias`, and `parents` becomes `steps: Vec<SelectionStep>`, which ends at the selection itself. An alias or an arm takes one step, and `as`, `match` and `loadable` lead to the selection inside them without one. `parsed_selection` in `plan_error.rs` follows the same steps.
 
-## Change 4: a `loadable` in a field declares type parameters
-
-Type parameters stand after the keyword, as at the top level. The type parameters of the enclosing field are in scope. In a field on `Array<T>`, `loadable<U>(key: U) get<U>(key)` has the type `<U>(key: U) => ItemCleanupPair<...>`, and a captured variable can have the type `T`. Plans hold no types, so neither changes a plan.
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderLoadable<
-    TVariable,
-    TTypeArguments = Vec<IsoType>,
-    TSignature = LoadableSignature,
-> {
-    pub signature: TSignature,
-    /// The variables that the function's parameters bind, in order.
-    pub parameters: Vec<TVariable>,
-    /// The variables of the enclosing scope that `selection` uses, each once,
-    /// in the order of first use.
-    pub captured: Vec<TVariable>,
-    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments, TSignature>>,
-}
-
-/// The types that a `loadable` writes.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct LoadableSignature {
-    pub type_parameters: Vec<TypeParameterName>,
-    /// One type for each parameter, in order.
-    pub parameter_types: Vec<IsoType>,
-}
-```
-
-Two loadables that differ only in the types that they write have one plan, so the form in a plan has `()` as its signature. `ReaderSelectionItem`, `ReaderSelection`, `ReaderVariant`, `ReaderSelectionSet`, `ReaderMatch` and `NestedSelectionSet` gain the parameter `TSignature`.
-
-- `validate_loadable` and `reader_loadable` check each type parameter with `check_type_parameter`, which starts with the ones in scope, and pass the longer list on in the `Scope`.
-- `type_parameter_for_path` looks in each `loadable` around the type first, then in the field.
-- `unused_parameter_errors` reports a type parameter that no type in the literal resolves to.
-- `loadable_function_type` prints the list.
-
 ## Tests
 
 - Parser: each row of the table of `match` operands and of "Fields with the name of a keyword", and `match foo` without arms. `loadable` in an arm, after `as V`, as the operand of `match` and after `loadable`.
-- Validation: a set, a field with a set, a field without `to`, `as V foo`, `loadable foo` and `match foo { ... }` as the operand of `match` have the same error, and hover works inside each in the language server fixture. The errors for type parameters.
+- Validation: a set, a field with a set, a field without `to`, `as V foo`, `loadable foo` and `match foo { ... }` as the operand of `match` have the same error, and hover works inside each in the language server fixture.
 - Plan: a record plan with a set, a nested set and a `match` has the expected steps and positions, and equal sets under one field share a step.
 - Runtime: `matchedArm` with an arm whose value is null, a unit arm and a selected arm.
-- Generator: the type of an arm that is a field, of an arm that is a `loadable`, of `as Some name`, of `result: match { ... }`, of `loadable loadable foo` and of a generic `loadable` in a generic field.
+- Generator: the type of an arm that is a field, of an arm that is a `loadable`, of `as Some name`, of `result: match { ... }` and of `loadable loadable foo`.
 
 ## What stays special
 
@@ -1066,4 +1025,3 @@ Each step is one PR. Each builds and passes its tests without the next one.
 4. Every selection has its value in a step, and a record plan names positions instead of holding readers (change 2). It changes generated record plans and nothing that a user sees. It depends on step 3.
 5. Any selection can stand after `=>` and after `as V` (change 3). The user can write `Some => name`, `Ready => loadable Card` and `as Some name`. `SelectionAddress` holds steps. It depends on step 4.
 6. Any selection can stand after `match`, and `match` without an operand can stand in every position (change 3). The user can write `result: match { ... }`. `consume_selection_keyword` decides between a keyword and a field, and `NonEnum::Selection` reports an operand without a record. It depends on step 5.
-7. A `loadable` in a field declares type parameters (change 4). It depends on step 3 of loadable-selection-sets.md and on loadable.md.
