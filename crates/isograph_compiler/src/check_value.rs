@@ -40,7 +40,8 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     iso_value_check::check_arguments(
         scope.variables,
         declared,
-        selection,
+        selection.name.location,
+        selection.arguments.as_ref(),
         report,
         &|written, report| {
             let (named, found) = resolve_constructor(db, client, written, scope, report)?;

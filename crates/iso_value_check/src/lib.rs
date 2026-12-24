@@ -12,7 +12,7 @@ use iso_types::{
     VariableName, VariantName,
 };
 use isograph_parser::{
-    ConstructorPayload, NonConstantValue, ObjectLiteral, Selection, ValueType, VariantValue,
+    ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
     WrappedValue, every_item, items_that_parsed,
 };
 pub use number::NotFinite;
@@ -68,11 +68,12 @@ impl<K: Ord, V> MemberNames<K, V> {
 }
 
 /// `declared` is `None` when the parameters are not known. Each value is then
-/// checked without an expected type.
+/// checked without an expected type. A missing argument is an error at `name`.
 pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     variables: Option<&[ArgumentDefinition]>,
     declared: Option<&[ArgumentDefinition]>,
-    selection: &Selection,
+    name: Span,
+    arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut TReport,
     resolve: &impl Fn(
         &WithSpan<ValueType>,
@@ -80,10 +81,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType, M)>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
-    let passed = selection
-        .arguments
-        .as_ref()
-        .map_or_else(Default::default, |list| list.item.0.as_slice());
+    let passed = arguments.map_or_else(Default::default, |list| list.item.0.as_slice());
     let Some(declared) = declared else {
         items_that_parsed(passed).for_each(|argument| {
             check_value(
@@ -105,8 +103,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             .for_each(|definition| {
                 emit(
                     report,
-                    ValueError::MissingFieldArgument(definition.name)
-                        .with_span(selection.name.location),
+                    ValueError::MissingFieldArgument(definition.name).with_span(name),
                 );
             });
         arguments.iter().skip(declared.len()).for_each(|argument| {
