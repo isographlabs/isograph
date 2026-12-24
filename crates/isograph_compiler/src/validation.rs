@@ -561,7 +561,7 @@ pub(crate) fn directive_set_error<'a, T: Deserialize<'a>>(
     let list = directives?;
     match directive_set::<T>(list.item.reference()) {
         Ok(_)
-        | Err(DirectiveSetError::UnparsedDirective | DirectiveSetError::UnparsedArgument(_)) => {
+        | Err(DirectiveSetError::UnparsedDirective(_) | DirectiveSetError::UnparsedArgument(_)) => {
             None
         }
         Err(DirectiveSetError::UnknownDirective(directive)) => {

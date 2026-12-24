@@ -82,13 +82,17 @@ impl From<RecordKeyDirectives> for RecordKeyDirectiveSet {
 pub struct EmptyDirectiveSet {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("A directive name did not parse.")]
+pub struct UnparsedDirectiveError;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("An argument of the directive `@{0}` did not parse.")]
 pub struct UnparsedDirectiveArgumentError(pub IsographDirectiveName);
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
 pub enum DirectiveSetError {
-    #[error("A directive name did not parse.")]
-    UnparsedDirective,
+    #[error("{0}")]
+    UnparsedDirective(UnparsedDirectiveError),
     #[error("{0}")]
     UnparsedArgument(UnparsedDirectiveArgumentError),
     #[from(skip)]
@@ -111,30 +115,11 @@ impl Error for DirectiveSetError {
 pub fn directive_set<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
 ) -> Result<T, DirectiveSetError> {
-    from_directives(directives.0.iter())
-}
-
-#[memo]
-pub fn field_directive_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: crate::SelectableKey,
-) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
-    let literal =
-        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let directives = literal.item.directive_set.as_ref();
-    from_directives(directives.into_iter().flat_map(|list| list.item.0.iter()))
-        .map_err(|error| Diagnostic::new(error.to_string(), None))
-}
-
-fn from_directives<'de, T: Deserialize<'de>>(
-    directives: impl Iterator<Item = &'de Result<WithSpan<IsographFieldDirective>, ()>>,
-) -> Result<T, DirectiveSetError> {
     let directives = directives
+        .0
+        .iter()
         .map(|directive| {
-            let directive = directive
-                .as_ref()
-                .map_err(|()| DirectiveSetError::UnparsedDirective)?;
+            let directive = directive.as_ref().map_err(|()| UnparsedDirectiveError)?;
             let name = directive.item.name.item.0;
             let arguments = directive
                 .item
@@ -149,6 +134,45 @@ fn from_directives<'de, T: Deserialize<'de>>(
         })
         .collect::<Result<Vec<_>, _>>()?;
     T::deserialize(MapDeserializer::new(directives.into_iter()))
+}
+
+#[memo]
+pub fn field_directive_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: crate::SelectableKey,
+) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let Some(list) = literal.item.directive_set.as_ref() else {
+        return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
+    };
+    let disposable = find_directive(list.item.reference(), "disposable".intern().to())
+        .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+    match disposable {
+        Some(_) => SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default()),
+        None => SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+    }
+    .wrap_ok()
+}
+
+/// `Err` when no directive has the name and a directive did not parse.
+fn find_directive(
+    directives: &IsographFieldDirectiveList,
+    name: IsographDirectiveName,
+) -> Result<Option<&IsographFieldDirective>, UnparsedDirectiveError> {
+    let found = directives
+        .0
+        .iter()
+        .flatten()
+        .find(|directive| directive.item.name.item.0 == name);
+    if let Some(directive) = found {
+        return directive.item.reference().wrap_some().wrap_ok();
+    }
+    if directives.0.iter().any(Result::is_err) {
+        return UnparsedDirectiveError.wrap_err();
+    }
+    None.wrap_ok()
 }
 
 struct DirectiveDeserializer<'de>(Vec<&'de WithSpan<Argument>>);
@@ -368,7 +392,7 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             "src/a.ts".intern().to(),
-            "iso(`entity User`) iso(`field Root.disposable to User @disposable`) iso(`field Root.plain to User`) iso(`field Root.updatable to User @updatable`)".to_owned(),
+            "iso(`entity User`) iso(`field Root.disposable to User @disposable`) iso(`field Root.plain to User`)".to_owned(),
         );
         let set_of = |selectable: &str| {
             field_directive_set(
@@ -388,48 +412,42 @@ mod tests {
             SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok()
         );
         assert_eq!(
-            set_of("updatable"),
-            Diagnostic::new(
-                "The directive `@updatable` is not accepted.".to_owned(),
-                None
-            )
-            .wrap_err()
-        );
-        assert_eq!(
             set_of("missing"),
             Diagnostic::new("Field `Root.missing` is not defined.".to_owned(), None).wrap_err()
         );
     }
 
     #[test]
-    fn a_directive_argument_that_did_not_parse_is_an_error_that_names_the_directive() {
-        let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(
-            "src/a.ts".intern().to(),
-            "iso(`field Root.only @disposable(: 2)`) iso(`field Root.second @disposable(1, : 2)`) iso(`field Root.unknown @updatable(: 2)`) iso(`field Root.empty @disposable()`)".to_owned(),
-        );
-        let set_of = |selectable: &str| {
+    fn a_mistake_in_a_directive_does_not_hide_which_directives_a_field_has() {
+        let set_of = |directives: &str| {
+            let mut db = IsographDb::<TestProfile>::default();
+            db.insert_disk_file(
+                "src/a.ts".intern().to(),
+                format!("iso(`field Root.a {directives}`)"),
+            );
             field_directive_set(
                 db.reference(),
                 ClientId(1),
-                crate::test_profile::key("Root", selectable),
+                crate::test_profile::key("Root", "a"),
             )
             .clone()
         };
-        let unparsed = |directive: &str| {
-            Diagnostic::new(
-                format!("An argument of the directive `@{directive}` did not parse."),
-                None,
-            )
-            .wrap_err()
-        };
-        assert_eq!(set_of("only"), unparsed("disposable"));
-        assert_eq!(set_of("second"), unparsed("disposable"));
-        assert_eq!(set_of("unknown"), unparsed("updatable"));
+        let disposable =
+            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default());
+        let none = SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {});
+        for (directives, expected) in [
+            ("@disposable(1)", disposable),
+            ("@disposable(: 2)", disposable),
+            ("@disposable @disposable", disposable),
+            ("@updatable @disposable", disposable),
+            ("@ @disposable", disposable),
+            ("@updatable(: 2)", none),
+        ] {
+            assert_eq!(set_of(directives), expected.wrap_ok(), "{directives}");
+        }
         assert_eq!(
-            set_of("empty"),
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
-                .wrap_ok()
+            set_of("@updatable @"),
+            Diagnostic::new("A directive name did not parse.".to_owned(), None).wrap_err()
         );
     }
 }
