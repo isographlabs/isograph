@@ -3,6 +3,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use common_lang_types::AbsolutePath;
 use lsp_types::notification::Notification;
 use lsp_types::request::Request;
 use prelude::Postfix;
@@ -67,13 +68,13 @@ fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
         IsographErrorsRequest::METHOD
     };
     let (mut reader, reports) = request_reports(args.id.reference(), method)?;
-    print_reports(reports.as_slice(), cwd.as_path())?;
+    print_reports(reports.as_slice(), cwd.reference())?;
     if args.watch {
         drop(reports);
         loop {
             let reports = read_errors_changed(&mut reader)?;
             writeln!(io::stdout())?;
-            print_reports(reports.as_slice(), cwd.as_path())?;
+            print_reports(reports.as_slice(), cwd.reference())?;
         }
     }
     reports_exit_code(reports.as_slice()).wrap_ok()
@@ -82,13 +83,13 @@ fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
 fn compile_inner(id: &ConfigFlag) -> Result<ExitCode, ErrorsCommandError> {
     let cwd = current_dir()?;
     let (_, reports) = request_reports(id, CompileRequest::METHOD)?;
-    print_reports(reports.as_slice(), cwd.as_path())?;
+    print_reports(reports.as_slice(), cwd.reference())?;
     reports_exit_code(reports.as_slice()).wrap_ok()
 }
 
-fn current_dir() -> Result<PathBuf, ErrorsCommandError> {
+fn current_dir() -> Result<AbsolutePath, ErrorsCommandError> {
     std::env::current_dir()
-        .and_then(dunce::canonicalize)
+        .and_then(|directory| AbsolutePath::canonicalize(directory.as_path()))
         .map_err(ErrorsCommandError::CurrentDir)
 }
 
@@ -138,17 +139,17 @@ fn reports_exit_code(reports: &[CompilerErrorReport]) -> ExitCode {
     }
 }
 
-fn print_reports(reports: &[CompilerErrorReport], cwd: &Path) -> io::Result<()> {
+fn print_reports(reports: &[CompilerErrorReport], cwd: &AbsolutePath) -> io::Result<()> {
     write_reports(&mut anstream::stdout().lock(), reports, cwd)
 }
 
 fn write_reports(
     out: &mut impl Write,
     reports: &[CompilerErrorReport],
-    cwd: &Path,
+    cwd: &AbsolutePath,
 ) -> io::Result<()> {
     reports.iter().try_for_each(|report| {
-        let path = displayed_path(cwd, report.path.as_path());
+        let path = displayed_path(cwd, report.path.reference());
         match report.location.reference() {
             Some(location) => {
                 write_location(out, path.as_path(), location, report.message.as_str())?;
@@ -164,7 +165,7 @@ fn write_reports(
         report.related_information.iter().try_for_each(|related| {
             write_location(
                 out,
-                displayed_path(cwd, related.path.as_path()).as_path(),
+                displayed_path(cwd, related.path.reference()).as_path(),
                 related.location.reference(),
                 related.message.as_str(),
             )?;
@@ -177,9 +178,9 @@ fn write_reports(
     }
 }
 
-fn displayed_path(cwd: &Path, path: &Path) -> PathBuf {
-    crate::watch::relative_path(cwd, path)
-        .map_or_else(|| path.to_owned(), |relative| relative.as_ref().to_owned())
+fn displayed_path(cwd: &AbsolutePath, path: &AbsolutePath) -> PathBuf {
+    path.relative_to(cwd)
+        .unwrap_or_else(|_| path.as_path().to_owned())
 }
 
 fn write_location(
@@ -231,8 +232,6 @@ fn print_excerpt(out: &mut impl Write, excerpt: &Excerpt) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use anstream::StripStream;
     use isograph_compiler::FileSpan;
     use isograph_lsp::LineIndex;
@@ -241,6 +240,7 @@ mod tests {
 
     use super::{CompilerErrorReport, ErrorLocation, Excerpt, print_excerpt, write_reports};
     use crate::compile::RelatedReport;
+    use crate::discover::absolute_path_for_test;
 
     #[test]
     fn an_empty_span_after_a_tab_prints_a_tab_and_one_caret() {
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn an_error_without_a_location_prints_its_path_and_message() {
         let report = CompilerErrorReport {
-            path: Path::new("/project/isograph.config.json").to_owned(),
+            path: absolute_path_for_test("/project/isograph.config.json"),
             message: "The config is not valid".to_owned(),
             location: None,
             related_information: Vec::new(),
@@ -265,7 +265,7 @@ mod tests {
         write_reports(
             &mut out,
             report.wrap_vec().as_slice(),
-            Path::new("/project"),
+            absolute_path_for_test("/project").reference(),
         )
         .expect("writing to a Vec succeeds");
         assert_eq!(
@@ -280,11 +280,11 @@ mod tests {
         let line_index = LineIndex::new(text);
         let span = FileSpan(Span::new(11, 15));
         let report = CompilerErrorReport {
-            path: Path::new("/project/b.ts").to_owned(),
+            path: absolute_path_for_test("/project/b.ts"),
             message: "Defined more than once.".to_owned(),
             location: None,
             related_information: RelatedReport {
-                path: Path::new("/project/a.ts").to_owned(),
+                path: absolute_path_for_test("/project/a.ts"),
                 message: "The earlier declaration.".to_owned(),
                 location: ErrorLocation {
                     range: line_index.range(span),
@@ -298,7 +298,7 @@ mod tests {
         write_reports(
             &mut out,
             report.wrap_vec().as_slice(),
-            Path::new("/project"),
+            absolute_path_for_test("/project").reference(),
         )
         .expect("writing to a Vec succeeds");
         assert_eq!(

@@ -11,7 +11,6 @@ buildid = "1.1.0"
 clap = { workspace = true }
 crossbeam = { workspace = true }
 derive_more = { workspace = true }
-dunce = { workspace = true }
 nonempty = { workspace = true, features = ["serialize"] }
 notify = { workspace = true }
 notify-debouncer-full = { workspace = true }
@@ -39,6 +38,7 @@ url = { workspace = true }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation"] }
 
 [dev-dependencies]
+dunce = { workspace = true }
 isograph_config = { path = "../isograph_config" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 span = { path = "../span" }

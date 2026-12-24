@@ -12,7 +12,10 @@ use prelude::Postfix;
 use crate::{Diagnostic, RelativePathToSourceFile};
 
 /// An absolute path without `.` and `..`. A folder in it can be a link.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(try_from = "PathBuf")]
 pub struct AbsolutePath(PathBuf);
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -222,7 +225,27 @@ impl ArtifactPath {
     }
 }
 
-pub(crate) fn without_windows_verbatim_prefix(path: &Path) -> Cow<'_, Path> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum RelativePathError {
+    #[error("the path has no form relative to the working directory")]
+    NotDiffable,
+    #[error("the relative path is not UTF-8")]
+    NotUtf8,
+}
+
+pub fn relative_path_from_absolute_and_working_directory(
+    current_working_directory: CurrentWorkingDirectory,
+    absolute_path: &AbsolutePath,
+) -> Result<RelativePathToSourceFile, RelativePathError> {
+    let relative = absolute_path
+        .relative_to(AbsolutePath::from(current_working_directory).reference())
+        .map_err(|NotDiffableError| RelativePathError::NotDiffable)?;
+    interned(relative.as_path())
+        .map(RelativePathToSourceFile)
+        .ok_or(RelativePathError::NotUtf8)
+}
+
+fn without_windows_verbatim_prefix(path: &Path) -> Cow<'_, Path> {
     match strip_windows_verbatim_prefix(path) {
         Some(stripped) => Cow::Owned(stripped),
         None => Cow::Borrowed(path),
@@ -278,12 +301,98 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
+    use intern::Lookup;
     use prelude::Postfix;
 
-    use super::{ArtifactPath, InvalidRelativePathError, RelativePathToArtifactFolder};
+    use super::{
+        AbsolutePath, ArtifactPath, CurrentWorkingDirectory, InvalidRelativePathError,
+        RelativePathToArtifactFolder, relative_path_from_absolute_and_working_directory,
+    };
     use crate::Diagnostic;
+
+    fn absolute(path: &str) -> AbsolutePath {
+        AbsolutePath::try_from(PathBuf::from(path)).expect("the test path is absolute")
+    }
+
+    fn cwd(path: &str) -> CurrentWorkingDirectory {
+        CurrentWorkingDirectory::try_from(absolute(path).reference())
+            .expect("the test path is UTF-8")
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_file_under_the_working_directory_is_the_relative_remainder() {
+        let relative = relative_path_from_absolute_and_working_directory(
+            cwd("/tmp/proj"),
+            absolute("/tmp/proj/src/a.ts").reference(),
+        )
+        .expect("the test path is under the working directory");
+        assert_eq!(relative.lookup(), "src/a.ts");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_verbatim_working_directory_and_a_disk_path_share_the_relative_remainder() {
+        let relative = relative_path_from_absolute_and_working_directory(
+            cwd(r"\\?\C:\proj"),
+            absolute(r"C:\proj\src\Home.ts").reference(),
+        )
+        .expect("the test path is under the working directory");
+        assert_eq!(relative.lookup(), r"src\Home.ts");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_disk_working_directory_and_a_verbatim_path_share_the_relative_remainder() {
+        let relative = relative_path_from_absolute_and_working_directory(
+            cwd(r"C:\proj"),
+            absolute(r"\\?\C:\proj\src\Home.ts").reference(),
+        )
+        .expect("the test path is under the working directory");
+        assert_eq!(relative.lookup(), r"src\Home.ts");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_verbatim_unc_working_directory_and_a_unc_path_share_the_relative_remainder() {
+        let relative = relative_path_from_absolute_and_working_directory(
+            cwd(r"\\?\UNC\server\share"),
+            absolute(r"\\server\share\src\Home.ts").reference(),
+        )
+        .expect("the test path is under the working directory");
+        assert_eq!(relative.lookup(), r"src\Home.ts");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_path_on_another_drive_is_not_diffable() {
+        assert_eq!(
+            relative_path_from_absolute_and_working_directory(
+                cwd(r"C:\proj"),
+                absolute(r"D:\a.ts").reference(),
+            ),
+            super::RelativePathError::NotDiffable.wrap_err()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_with_a_non_utf8_component_is_not_utf8() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+        let path = PathBuf::from(OsStr::from_bytes(b"/tmp/proj/\xFF.ts"));
+        assert_eq!(
+            relative_path_from_absolute_and_working_directory(
+                cwd("/tmp/proj"),
+                AbsolutePath::try_from(path)
+                    .expect("the test path is absolute")
+                    .reference(),
+            ),
+            super::RelativePathError::NotUtf8.wrap_err()
+        );
+    }
 
     #[test]
     fn an_output_directory_with_a_root_or_a_drive_is_an_error() {

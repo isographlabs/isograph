@@ -33,11 +33,12 @@ pub(crate) fn postpone_idle_shutdown<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use prelude::Postfix;
 
     use super::arm_idle_shutdown;
+    use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
@@ -104,7 +105,7 @@ mod tests {
         let mut state = state();
         let fired = only_timer(arm_idle_shutdown(&mut state).wrap_vec());
         let changed = DiskChanged::File(DiskFileChanged {
-            path: PathBuf::from("/tmp/proj/src/a.ts"),
+            path: absolute_path_for_test("/tmp/proj/src/a.ts"),
             presence: Presence::Present(String::new()),
         });
         handle(&mut state, InternalEvent::DiskChanged(changed).to());

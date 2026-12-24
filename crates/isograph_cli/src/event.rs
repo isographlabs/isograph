@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::ClientId;
@@ -203,17 +202,31 @@ pub enum DiskChanged {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct DiskFileChanged {
-    pub path: PathBuf,
+    pub path: AbsolutePath,
     pub presence: Presence,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct FolderRemoved {
-    pub path: PathBuf,
+    pub path: AbsolutePath,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum Presence {
     Present(String),
     Absent,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DiskFileChanged;
+
+    #[test]
+    fn a_disk_file_changed_with_a_relative_path_is_a_parse_error() {
+        let error = serde_json::from_value::<DiskFileChanged>(
+            serde_json::json!({ "path": "src/a.ts", "presence": "Absent" }),
+        )
+        .expect_err("the path is relative");
+        assert_eq!(error.to_string(), "src/a.ts is not an absolute path");
+    }
 }

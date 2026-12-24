@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePathToSourceFile};
@@ -31,7 +30,7 @@ pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompilerErrorReport {
     /// The path of a source file is the config directory joined with it.
-    pub path: PathBuf,
+    pub path: AbsolutePath,
     pub message: String,
     /// `None` for an error of the config, which has no position.
     pub location: Option<ErrorLocation>,
@@ -58,7 +57,7 @@ impl ErrorLocation {
 /// Another place that explains the error.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RelatedReport {
-    pub path: PathBuf,
+    pub path: AbsolutePath,
     pub message: String,
     pub location: ErrorLocation,
 }
@@ -396,7 +395,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         .as_ref()
         .err()
         .map(|error| CompilerErrorReport {
-            path: input.config_path.path().as_path().to_owned(),
+            path: input.config_path.path().clone(),
             message: error.message.to_string(),
             location: None,
             related_information: Vec::new(),
@@ -425,7 +424,7 @@ fn file_reports<TProfile: CompilationProfile>(
         .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
     errors.iter().try_for_each(|error| {
         reports.push(CompilerErrorReport {
-            path: absolute.as_path().to_owned(),
+            path: absolute.clone(),
             message: error.message.to_string(),
             location: ErrorLocation::new(text, line_index.reference(), error.location)
                 .ok_or(ProjectErrorsError::SpanOutsideText(path))?
@@ -448,10 +447,7 @@ fn related_report<TProfile: CompilationProfile>(
     let text = isograph_compiler::file_contents(db, related.literal.client, path).as_deref()?;
     let line_index = LineIndex::new(text);
     RelatedReport {
-        path: crate::adapter::absolute_path(db, path)
-            .ok()?
-            .as_path()
-            .to_owned(),
+        path: crate::adapter::absolute_path(db, path).ok()?,
         message: related.message.to_owned(),
         location: ErrorLocation::new(text, line_index.reference(), span)?,
     }
@@ -460,7 +456,7 @@ fn related_report<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
@@ -471,6 +467,7 @@ mod tests {
         CompileInput, CompilerErrorReport, ErrorLocation, ProjectErrorsError, compile,
         errors_response, project_errors, watch_errors,
     };
+    use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
@@ -496,7 +493,7 @@ mod tests {
         handle(
             state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from(path),
+                path: absolute_path_for_test(path),
                 presence: Presence::Present(contents.to_owned()),
             }))
             .to(),
@@ -558,7 +555,7 @@ mod tests {
         assert!(
             reports
                 .iter()
-                .all(|report| report.path == Path::new("/tmp/proj/src/a.ts"))
+                .all(|report| report.path.as_path() == Path::new("/tmp/proj/src/a.ts"))
         );
         assert_eq!(
             reports
@@ -707,14 +704,14 @@ mod tests {
         let mut positions = errors(state.reference())
             .into_iter()
             .map(|report| (report.path.clone(), range(report.reference()).start.line))
-            .collect::<Vec<(PathBuf, u32)>>();
+            .collect::<Vec<_>>();
         positions.dedup();
         assert_eq!(
             positions,
             [
-                (PathBuf::from("/tmp/proj/src/a.ts"), 0),
-                (PathBuf::from("/tmp/proj/src/a.ts"), 2),
-                (PathBuf::from("/tmp/proj/src/b.ts"), 0),
+                (absolute_path_for_test("/tmp/proj/src/a.ts"), 0),
+                (absolute_path_for_test("/tmp/proj/src/a.ts"), 2),
+                (absolute_path_for_test("/tmp/proj/src/b.ts"), 0),
             ]
         );
     }
@@ -729,7 +726,7 @@ mod tests {
         assert_eq!(
             errors(state.reference()),
             CompilerErrorReport {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 location: ErrorLocation {
                     range: lsp_types::Range::new(
                         lsp_types::Position::new(0, start),
@@ -769,8 +766,8 @@ mod tests {
         let [related] = report.related_information.as_slice() else {
             panic!("the error has one related location");
         };
-        assert_eq!(report.path, Path::new("/tmp/proj/src/b.ts"));
-        assert_eq!(related.path, Path::new("/tmp/proj/src/a.ts"));
+        assert_eq!(report.path.as_path(), Path::new("/tmp/proj/src/b.ts"));
+        assert_eq!(related.path.as_path(), Path::new("/tmp/proj/src/a.ts"));
         assert_eq!(related.location.range.start.line, 1);
         assert_eq!(
             related.location.excerpt.spanned_lines.head.highlight,
@@ -787,7 +784,7 @@ mod tests {
         assert_eq!(
             errors(state.reference()),
             CompilerErrorReport {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 location: ErrorLocation {
                     range: lsp_types::Range::new(
                         lsp_types::Position::new(0, start),
@@ -824,7 +821,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Absent,
             }))
             .to(),
@@ -841,7 +838,7 @@ mod tests {
         assert!(
             reports
                 .iter()
-                .all(|report| report.path == Path::new("/tmp/other/a.ts"))
+                .all(|report| report.path.as_path() == Path::new("/tmp/other/a.ts"))
         );
     }
 
@@ -875,7 +872,7 @@ mod tests {
 #[cfg(test)]
 mod generation_tests {
     use std::collections::BTreeSet;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use freddie_timer::TimerEffect;
@@ -884,6 +881,7 @@ mod generation_tests {
     use lsp_server::Message;
     use prelude::Postfix;
 
+    use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::effect::{IsographEffect, WriteArtifactsEffect};
     use crate::event::{
         ArtifactsChangedEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
@@ -911,7 +909,7 @@ mod generation_tests {
     ];
 
     fn folder() -> ArtifactFolder {
-        crate::discover::artifact_folder_for_test(Path::new("/tmp/proj"), "src")
+        artifact_folder_for_test(Path::new("/tmp/proj"), "src")
     }
 
     fn state() -> IsographState<TestProfile> {
@@ -930,7 +928,7 @@ mod generation_tests {
         handle(
             state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from(path),
+                path: absolute_path_for_test(path),
                 presence,
             }))
             .to(),
@@ -992,7 +990,7 @@ mod generation_tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/Home.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
                 presence: Presence::Present(HOME_ROUTE.to_owned()),
             }))
             .to(),
@@ -1093,7 +1091,7 @@ mod generation_tests {
             Path::new("../generated").wrap_some(),
         );
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let folder = crate::discover::artifact_folder_for_test(directory, "../generated");
+        let folder = artifact_folder_for_test(directory, "../generated");
         assert_eq!(
             written(fire(&mut state)).cause,
             WriteCause::Compile(BTreeSet::from([folder.as_absolute_path().clone()]))

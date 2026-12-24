@@ -31,7 +31,7 @@ struct IsographDb<TProfile: CompilationProfile> {
 }
 ```
 
-`IsographDb` is the database. `handle` writes sources into it. Memos read from it. Tests construct the same type, intern a `RelativePathToSourceFile`, `insert_disk_file`, and call memos. `handle` converts an event `PathBuf` first, then the same insert.
+`IsographDb` is the database. `handle` writes sources into it. Memos read from it. Tests construct the same type, intern a `RelativePathToSourceFile`, `insert_disk_file`, and call memos. `handle` converts the `AbsolutePath` of an event first, then the same insert.
 
 Memos take `&IsographDb<TProfile>`. `set` and `remove` take `&mut` and panic if a memo is on the stack. Derived data is a return value. A `&mut Entity` that you write selectables into cannot sit behind a memo. isograph had to delete `server_object_entity_mut` before those reads could be memos.
 
@@ -41,9 +41,9 @@ A source is an input fact. Disk contents and open editor buffers are sources. Th
 
 The inner model does not know about the filesystem. A `DiskFile` is a row in the database, not a path the compiler opens. The watcher, `isograph send`, and the editor adapter observe the OS and intern facts. Memos read those facts. They do not open a path. Only `source_from_artifact_folder` and `source_file_paths` read where the config file is.
 
-`PathBuf` is an OS path. It belongs on events and in the outer process. A `PathBuf` on a source key, a tracked map, or a memo argument is a leak of the filesystem into the inner model.
+`PathBuf` and `AbsolutePath` are OS paths. They belong on events and in the outer process. One of them on a source key, a tracked map, or a memo argument is a leak of the filesystem into the inner model.
 
-The identity of a source file is `RelativePathToSourceFile`: `string_key_newtype!`, an interned UTF-8 string, `Copy`. The string is the path relative to the directory that contains the config file. `"src/a.ts"` and `"src/./a.ts"` are two keys. Construction from a relative string is `"src/a.ts".intern().to()`. `handle` is the ingest seam: it converts `DiskFileChanged.path` or `FolderRemoved.path` (`PathBuf`, absolute) with `relative_path_from_absolute_and_working_directory` against the interned config directory, then `set`s or removes `DiskFile`s. Compiler tests intern `"src/a.ts"` and call `insert_disk_file`. They never construct a `PathBuf`.
+The identity of a source file is `RelativePathToSourceFile`: `string_key_newtype!`, an interned UTF-8 string, `Copy`. The string is the path relative to the directory that contains the config file. `"src/a.ts"` and `"src/./a.ts"` are two keys. Construction from a relative string is `"src/a.ts".intern().to()`. `handle` is the ingest seam: it converts `DiskFileChanged.path` or `FolderRemoved.path` (`AbsolutePath`) with `relative_path_from_absolute_and_working_directory` against the interned config directory, then `set`s or removes `DiskFile`s. Compiler tests intern `"src/a.ts"` and call `insert_disk_file`. They never construct a `PathBuf`.
 
 ```rust
 string_key_newtype!(RelativePathToSourceFile);
@@ -83,7 +83,7 @@ A path is not a proof. Looking up by path can miss and return `None`. `#[derive(
 
 A path may have a `DiskFile`, one `EditorBuffer` per client that has it open, both, or neither. A read of file text through `file_contents(db, client, path)` reads client `c`'s `EditorBuffer` if present, otherwise `DiskFile`. The compiler is another client, `IsographState.compiler_client`.
 
-A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading or checking it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert an event `PathBuf`. Two memos read it. `source_from_artifact_folder` in `typescript_artifacts` computes the import of a source file. If the artifact folder is outside of the config directory, that import contains the name of the config directory. `source_file_paths` compares each path with the artifact folder. The other memos receive `RelativePathToSourceFile` as an argument.
+A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading or checking it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert the `AbsolutePath` of an event. Two memos read it. `source_from_artifact_folder` in `typescript_artifacts` computes the import of a source file. If the artifact folder is outside of the config directory, that import contains the name of the config directory. `source_file_paths` compares each path with the artifact folder. The other memos receive `RelativePathToSourceFile` as an argument.
 
 ## Memo
 
@@ -649,7 +649,7 @@ export const Avatar = iso(`
 });
 ```
 
-`handle` receives `DiskChanged` with those contents and an absolute `PathBuf`. It converts that path to `RelativePathToSourceFile` against the interned config directory, `set`s a `DiskFile` keyed by that interned path, and inserts the `SourceId` into `disk_file_map`. Extract and hover take the interned path. They never see the `PathBuf`.
+`handle` receives `DiskChanged` with those contents and an `AbsolutePath`. It converts that path to `RelativePathToSourceFile` against the interned config directory, `set`s a `DiskFile` keyed by that interned path, and inserts the `SourceId` into `disk_file_map`. Extract and hover take the interned path. They never receive the `AbsolutePath`.
 
 `extract_iso_literals(db, client, path)` reads `file_contents(db, client, path)` (that `DiskFile`, for a client with no buffer), runs the host regex, and stores a one-element vec. `iso_literal_text` is the interior of `field User.Avatar`. `iso_literal_start_index` is the byte offset of that interior in the file.
 

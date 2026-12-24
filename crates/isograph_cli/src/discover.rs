@@ -139,8 +139,8 @@ pub struct InvalidConfig {
 }
 
 #[cfg(test)]
-pub(crate) fn absolute_path_for_test(path: &Path) -> AbsolutePath {
-    AbsolutePath::try_from(path.to_owned()).expect("the test path is absolute")
+pub(crate) fn absolute_path_for_test(path: impl AsRef<Path>) -> AbsolutePath {
+    AbsolutePath::try_from(path.as_ref().to_owned()).expect("the test path is absolute")
 }
 
 #[cfg(test)]

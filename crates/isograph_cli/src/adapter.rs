@@ -424,14 +424,17 @@ pub(crate) fn relative_from_uri<TProfile: CompilationProfile>(
         .get_singleton::<CurrentWorkingDirectory>()
         .ok_or(UriPathError::MissingWorkingDirectory)?
         .dereference();
-    relative_path_from_absolute_and_working_directory(cwd, absolute.as_path())
+    relative_path_from_absolute_and_working_directory(cwd, absolute.reference())
         .map_err(UriPathError::Relative)
 }
 
 fn lsp_error(error: UriPathError) -> LSPRuntimeError {
     match error {
-        UriPathError::InvalidUrl(_) | UriPathError::NotAFileUri => LSPRuntimeError::ExpectedError,
-        UriPathError::MissingWorkingDirectory | UriPathError::Relative(_) => {
+        UriPathError::InvalidUrl(_)
+        | UriPathError::NotAFileUri
+        | UriPathError::Relative(RelativePathError::NotDiffable) => LSPRuntimeError::ExpectedError,
+        UriPathError::MissingWorkingDirectory
+        | UriPathError::Relative(RelativePathError::NotUtf8) => {
             LSPRuntimeError::UnexpectedError(error.to_string())
         }
     }
@@ -498,8 +501,9 @@ fn format_iso_literals<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
+    use crate::discover::absolute_path_for_test;
     use crate::test_profile::TestProfile;
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use intern::string_key::Intern;
@@ -869,9 +873,7 @@ pub(crate) mod tests {
     fn file_path_of_a_file_uri_is_its_path() {
         assert_eq!(
             file_path_of("file:///tmp/proj/src/a.ts"),
-            AbsolutePath::try_from(PathBuf::from("/tmp/proj/src/a.ts"))
-                .expect("the test path is absolute")
-                .wrap_ok()
+            absolute_path_for_test("/tmp/proj/src/a.ts").wrap_ok()
         );
     }
 

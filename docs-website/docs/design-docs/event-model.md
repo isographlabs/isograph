@@ -147,13 +147,13 @@ enum DiskChanged {
 
 #[derive(serde::Deserialize, serde::Serialize)]
 struct DiskFileChanged {
-    path: PathBuf,
+    path: AbsolutePath,
     presence: Presence,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
 struct FolderRemoved {
-    path: PathBuf,
+    path: AbsolutePath,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -163,7 +163,7 @@ enum Presence {
 }
 ```
 
-`DiskFileChanged.path` and `FolderRemoved.path` are absolute and canonical. A relative path is resolved by the source that constructed the event, never by `handle`.
+`DiskFileChanged.path` and `FolderRemoved.path` are absolute and canonical. A frame with a relative path is not a valid `InternalEvent`, because `AbsolutePath` rejects the path when it is deserialized. A relative path is resolved by the source that constructed the event, never by `handle`.
 
 `File` `Present` is create or modify or the destination of a move of a file. `File` `Absent` is delete or the source of a move of a file. `FolderRemoved` is delete or the source of a move of a directory: notify does not deliver one `Remove` per child. There is no `Moved` variant. A rename the watcher sees becomes `FolderRemoved` then file `Present`s, or file `Absent` then file `Present`. pico sources are keyed by path; a rename is remove old plus intern new. A directory is not a `DiskFile`.
 

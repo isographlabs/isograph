@@ -220,7 +220,7 @@ pub(crate) fn categorize_and_filter_events(
                 continue;
             }
             let Ok(relative) =
-                relative_path_from_absolute_and_working_directory(directory, path.as_path())
+                relative_path_from_absolute_and_working_directory(directory, path.reference())
             else {
                 continue;
             };
@@ -456,7 +456,7 @@ fn rescan<TProfile: CompilationProfile>(
                     scan.complete_subtrees.remove(relative.reference());
                 } else if let Ok(file) = relative_path_from_absolute_and_working_directory(
                     config_directory,
-                    error.path.as_path(),
+                    error.path.reference(),
                 ) {
                     scan.files.push((file, None));
                 }
@@ -506,14 +506,6 @@ pub(crate) fn warn_unreadable(error: UnreadableFileError) {
     );
 }
 
-/// Returns `path` relative to `folder`. On Windows a canonical path has a
-/// `\\?\` prefix if it is long, so one of the two can have it without the other.
-pub(crate) fn relative_path(folder: &Path, path: &Path) -> Option<RelativePathToSourceFile> {
-    let folder = AbsolutePath::try_from(folder.to_owned()).ok()?;
-    let folder = CurrentWorkingDirectory::try_from(folder.reference()).ok()?;
-    relative_path_from_absolute_and_working_directory(folder, path).ok()
-}
-
 pub(crate) struct SourceFile {
     /// Every link is resolved.
     pub path: AbsolutePath,
@@ -546,7 +538,7 @@ pub(crate) fn read_source_file<TProfile: CompilationProfile>(
         };
     }
     let Ok(relative) =
-        relative_path_from_absolute_and_working_directory(config_directory, path.as_path())
+        relative_path_from_absolute_and_working_directory(config_directory, path.reference())
     else {
         return None.wrap_ok();
     };

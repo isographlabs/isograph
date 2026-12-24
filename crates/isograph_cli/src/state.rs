@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
-use std::path::Path;
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
@@ -90,9 +89,9 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
 
     #[cfg(test)]
     pub(crate) fn for_test(
-        directory: &Path,
+        directory: &std::path::Path,
         source_files: &[&str],
-        output_directory: Option<&Path>,
+        output_directory: Option<&std::path::Path>,
     ) -> Self {
         let mut state = Self::new(crate::discover::config_path_for_test(directory));
         state.db.set(crate::discover::config_for_test(
@@ -416,22 +415,22 @@ fn on_isograph_event_notification<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("{}: {error}", .path.display())]
+#[error("{}: {error}", .path.as_path().display())]
 struct DiskChangedPathError {
-    path: std::path::PathBuf,
+    path: AbsolutePath,
     error: RelativePathError,
 }
 
 fn relative_path_to_source_file(
     state: &IsographDb<impl CompilationProfile>,
-    absolute: &Path,
+    absolute: &AbsolutePath,
 ) -> Result<RelativePathToSourceFile, DiskChangedPathError> {
     let cwd = *state
         .get_singleton::<CurrentWorkingDirectory>()
         .expect("CurrentWorkingDirectory is interned from the config path before DiskChanged");
     relative_path_from_absolute_and_working_directory(cwd, absolute).map_err(|error| {
         DiskChangedPathError {
-            path: absolute.to_owned(),
+            path: absolute.clone(),
             error,
         }
     })
@@ -587,7 +586,7 @@ mod tests {
     mod code_actions;
     mod lsp_fixtures;
 
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use intern::Lookup;
     use intern::string_key::Intern;
@@ -599,6 +598,7 @@ mod tests {
 
     use super::{IsographState, handle};
     use crate::diagnostics::PublishedDiagnostics;
+    use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, FolderRemoved,
@@ -667,7 +667,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("export const a = 1;\n".to_owned()),
             }))
             .to(),
@@ -685,7 +685,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/other/a.ts"),
+                path: absolute_path_for_test("/tmp/other/a.ts"),
                 presence: Presence::Present("outside".to_owned()),
             }))
             .to(),
@@ -703,7 +703,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("export const a = 1;\n".to_owned()),
             }))
             .to(),
@@ -711,7 +711,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Absent,
             }))
             .to(),
@@ -1095,7 +1095,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("export const a = 1;\n".to_owned()),
             }))
             .to(),
@@ -1108,7 +1108,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("a".to_owned()),
             }))
             .to(),
@@ -1116,7 +1116,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/b.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/b.ts"),
                 presence: Presence::Present("b".to_owned()),
             }))
             .to(),
@@ -1124,7 +1124,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src2/c.ts"),
+                path: absolute_path_for_test("/tmp/proj/src2/c.ts"),
                 presence: Presence::Present("c".to_owned()),
             }))
             .to(),
@@ -1132,7 +1132,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::FolderRemoved(FolderRemoved {
-                path: PathBuf::from("/tmp/proj/src"),
+                path: absolute_path_for_test("/tmp/proj/src"),
             }))
             .to(),
         );
@@ -1151,7 +1151,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("a".to_owned()),
             }))
             .to(),
@@ -1159,7 +1159,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src2/c.ts"),
+                path: absolute_path_for_test("/tmp/proj/src2/c.ts"),
                 presence: Presence::Present("c".to_owned()),
             }))
             .to(),
@@ -1167,7 +1167,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::FolderRemoved(FolderRemoved {
-                path: PathBuf::from("/tmp/proj"),
+                path: absolute_path_for_test("/tmp/proj"),
             }))
             .to(),
         );
@@ -1182,7 +1182,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("a".to_owned()),
             }))
             .to(),
@@ -1190,7 +1190,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::FolderRemoved(FolderRemoved {
-                path: PathBuf::from("/tmp/proj/never"),
+                path: absolute_path_for_test("/tmp/proj/never"),
             }))
             .to(),
         );
@@ -1215,21 +1215,6 @@ mod tests {
         response
     }
 
-    #[test]
-    fn disk_changed_of_a_relative_path_returns_no_effects_and_interns_nothing() {
-        let mut state = with_config();
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("src/a.ts"),
-                presence: Presence::Present("a".to_owned()),
-            }))
-            .to(),
-        );
-        assert!(effects.is_empty());
-        assert!(state.db.get_disk_file_map().untracked().0.is_empty());
-    }
-
     #[cfg(unix)]
     #[test]
     fn disk_changed_of_a_non_utf8_path_returns_no_effects_and_interns_nothing() {
@@ -1239,7 +1224,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from(OsStr::from_bytes(b"/tmp/proj/\xFF.ts")),
+                path: absolute_path_for_test(OsStr::from_bytes(b"/tmp/proj/\xFF.ts")),
                 presence: Presence::Present("a".to_owned()),
             }))
             .to(),
@@ -1524,7 +1509,7 @@ mod tests {
 
     fn disk_file_changed(path: &str, presence: Presence) -> IsographEvent {
         InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-            path: PathBuf::from(path),
+            path: absolute_path_for_test(path),
             presence,
         }))
         .to()
@@ -1640,7 +1625,7 @@ mod tests {
         handle(
             state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from(path),
+                path: absolute_path_for_test(path),
                 presence: Presence::Present(text.to_owned()),
             }))
             .to(),
@@ -2876,7 +2861,7 @@ mod tests {
         handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("a".to_owned()),
             }))
             .to(),
@@ -2884,7 +2869,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src"),
+                path: absolute_path_for_test("/tmp/proj/src"),
                 presence: Presence::Absent,
             }))
             .to(),
@@ -2953,7 +2938,7 @@ mod tests {
                 client,
                 serde_json::to_value(InternalEvent::DiskChanged(DiskChanged::File(
                     DiskFileChanged {
-                        path: PathBuf::from("/tmp/proj/src/a.ts"),
+                        path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                         presence: Presence::Present("export const a = 1;\n".to_owned()),
                     },
                 )))
@@ -3046,7 +3031,7 @@ mod tests {
                 ClientId(1),
                 serde_json::to_value(InternalEvent::DiskChanged(DiskChanged::File(
                     DiskFileChanged {
-                        path: PathBuf::from("/tmp/proj/src/a.ts"),
+                        path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                         presence: Presence::Present("export const a = 1;\n".to_owned()),
                     },
                 )))
@@ -3722,7 +3707,7 @@ mod tests {
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/y.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/y.ts"),
                 presence: Presence::Present(BROKEN.to_owned()),
             }))
             .to(),
@@ -3735,7 +3720,7 @@ mod tests {
 
     fn present(path: &str, contents: &str) -> IsographEvent {
         InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-            path: PathBuf::from(path),
+            path: absolute_path_for_test(path),
             presence: Presence::Present(contents.to_owned()),
         }))
         .to()
@@ -3783,7 +3768,7 @@ mod tests {
         let absent = disk_changed_timers(handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/x.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/x.ts"),
                 presence: Presence::Absent,
             }))
             .to(),
@@ -3801,7 +3786,7 @@ mod tests {
         let folder_removed = disk_changed_timers(handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::FolderRemoved(FolderRemoved {
-                path: PathBuf::from("/tmp/proj/src"),
+                path: absolute_path_for_test("/tmp/proj/src"),
             }))
             .to(),
         ));
@@ -3815,14 +3800,17 @@ mod tests {
         ));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_disk_changed_whose_path_is_rejected_does_not_arm_either_debounce() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
         let mut state = with_config();
         let (_, _rx) = diagnostics_client(&mut state);
         let effects = handle(
             &mut state,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("src/x.ts"),
+                path: absolute_path_for_test(OsStr::from_bytes(b"/tmp/proj/src/\xFF.ts")),
                 presence: Presence::Present(CLEAN.to_owned()),
             }))
             .to(),
@@ -4415,7 +4403,7 @@ mod tests {
             assert_eq!(
                 project_errors(state.compile_input().reference()),
                 CompilerErrorReport {
-                    path: PathBuf::from("/tmp/proj/isograph.config.json"),
+                    path: absolute_path_for_test("/tmp/proj/isograph.config.json"),
                     message:
                         "The config is not valid: missing field `source_files` at line 1 column 2"
                             .to_owned(),

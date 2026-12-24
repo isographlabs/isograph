@@ -395,7 +395,6 @@ fn forward_messages(
 mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::net::{Ipv4Addr, TcpStream};
-    use std::path::PathBuf;
 
     use lsp_server::{ErrorCode, Message, Request, RequestId};
     use lsp_types::notification::{Exit, Initialized, Notification};
@@ -408,6 +407,7 @@ mod tests {
 
     use super::{IsographEventNotification, accept_loop};
     use crate::daemon::{run_effect_loop, run_event_loop};
+    use crate::discover::absolute_path_for_test;
     use crate::event::{
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
         IsographEvent, Presence,
@@ -610,7 +610,7 @@ mod tests {
             port,
             event_rx,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/x.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/x.ts"),
                 presence: Presence::Present("iso(`field Root.x{id}`)".to_owned()),
             })),
         )
@@ -710,7 +710,7 @@ mod tests {
         notify(
             connect(port),
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("export const a = 1;\n".to_owned()),
             })),
         )
@@ -724,7 +724,7 @@ mod tests {
         assert_eq!(
             present,
             DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("export const a = 1;\n".to_owned()),
             })
         );
@@ -732,7 +732,7 @@ mod tests {
         notify(
             connect(port),
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Absent,
             })),
         )
@@ -746,7 +746,7 @@ mod tests {
         assert_eq!(
             absent,
             DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
                 presence: Presence::Absent,
             })
         );
@@ -1070,7 +1070,7 @@ mod tests {
             port,
             &mut event_rx,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/Home.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
                 presence: Presence::Present(
                     "export const Home = iso(`fn() => HomeRoute`)".to_owned(),
                 ),
@@ -1247,7 +1247,7 @@ mod tests {
             port,
             &mut event_rx,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: PathBuf::from("/tmp/proj/src/x.ts"),
+                path: absolute_path_for_test("/tmp/proj/src/x.ts"),
                 presence: Presence::Present(
                     "iso(`field Root.x{id}`); iso(`not a declaration`)".to_owned(),
                 ),
@@ -1356,7 +1356,7 @@ mod tests {
                 method: IsographEventNotification::METHOD.to_owned(),
                 params: serde_json::to_value(InternalEvent::DiskChanged(DiskChanged::File(
                     DiskFileChanged {
-                        path: PathBuf::from("/tmp/proj/src/Home.ts"),
+                        path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
                         presence: Presence::Present(
                             "export const Home = iso(`fn() => HomeRoute`)".to_owned(),
                         ),
