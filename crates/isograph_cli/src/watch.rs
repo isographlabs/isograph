@@ -254,7 +254,6 @@ pub(crate) fn categorize_and_filter_events(
 
 /// Returns the paths where something changed in the artifact folder. They are
 /// relative to that folder, and the empty path is the folder itself.
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn changed_artifacts(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,

@@ -1,7 +1,7 @@
 //! These tests run the built `isograph` binary with `HOME` set to a temporary
 //! directory, so each daemon's lock and log are private to one test.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -1825,6 +1825,105 @@ fn compile_includes_edits_that_the_watcher_has_not_reported() {
     assert!(!types.contains("OtherId"), "{types}");
     assert!(!daemon.0.path().join("__isograph/stale.ts").exists());
     read_project_file(daemon.reference(), "__isograph/iso.ts");
+}
+
+struct ProjectChanges {
+    _watcher: notify::RecommendedWatcher,
+    changes: std::sync::mpsc::Receiver<notify::Result<notify::Event>>,
+}
+
+impl ProjectChanges {
+    fn new(daemon: &Daemon) -> Self {
+        use notify::Watcher;
+
+        let (sender, changes) = std::sync::mpsc::channel();
+        let mut watcher = notify::recommended_watcher(sender).expect("a test can create a watcher");
+        watcher
+            .watch(daemon.0.path(), notify::RecursiveMode::Recursive)
+            .expect("the project exists");
+        Self {
+            _watcher: watcher,
+            changes,
+        }
+    }
+
+    /// Checks the condition again after each change in the project.
+    fn wait_until(&self, condition: impl Fn() -> bool) {
+        while !condition() {
+            self.changes
+                .recv_timeout(DEADLINE)
+                .expect("the project changes until the condition holds")
+                .expect("the watcher reports the change");
+        }
+    }
+}
+
+fn generated_files(daemon: &Daemon) -> BTreeMap<PathBuf, String> {
+    fn read(folder: &Path, files: &mut BTreeMap<PathBuf, String>) {
+        std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .for_each(|entry| match std::fs::read_to_string(entry.path()) {
+                Ok(text) => {
+                    files.insert(entry.path(), text);
+                }
+                Err(_) => read(entry.path().reference(), files),
+            });
+    }
+    let mut files = BTreeMap::new();
+    read(daemon.0.path().join("__isograph").reference(), &mut files);
+    files
+}
+
+/// Writes to a generated file, and returns when the daemon has corrected it.
+fn edit_and_wait(daemon: &Daemon, file: &str) {
+    let generated = generated_files(daemon);
+    let project = ProjectChanges::new(daemon);
+    write_project_file(daemon, file, "edited");
+    project.wait_until(|| generated_files(daemon) == generated);
+}
+
+#[test]
+fn a_changed_generated_folder_is_corrected_without_a_save() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    // The watcher can miss the deletion of a file that is newer than this.
+    edit_and_wait(daemon.reference(), "__isograph/iso.ts");
+    let generated = generated_files(daemon.reference());
+    let project = ProjectChanges::new(daemon.reference());
+    write_project_file(daemon.reference(), "__isograph/New/unknown.ts", "added");
+    std::fs::remove_file(daemon.0.path().join("__isograph/types.ts"))
+        .expect("compile wrote types.ts");
+    project.wait_until(|| generated_files(daemon.reference()) == generated);
+}
+
+#[test]
+fn a_deleted_generated_folder_comes_back_without_a_save() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    // The watcher can miss the deletion of a folder that is newer than this.
+    edit_and_wait(daemon.reference(), "__isograph/iso.ts");
+    let generated = generated_files(daemon.reference());
+    let project = ProjectChanges::new(daemon.reference());
+    std::fs::remove_dir_all(daemon.0.path().join("__isograph")).expect("compile wrote the folder");
+    project.wait_until(|| generated_files(daemon.reference()) == generated);
+}
+
+#[test]
+fn a_corrected_file_is_not_written_again() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    let modified = || {
+        std::fs::metadata(daemon.0.path().join("__isograph/iso.ts"))
+            .and_then(|metadata| metadata.modified())
+            .expect("the file exists")
+    };
+    edit_and_wait(daemon.reference(), "__isograph/iso.ts");
+    let corrected = modified();
+    // The daemon handles the change of `iso.ts` before this one.
+    edit_and_wait(daemon.reference(), "__isograph/types.ts");
+    assert_eq!(modified(), corrected);
 }
 
 #[test]

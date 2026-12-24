@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -17,7 +18,7 @@ use crate::adapter::MissingWorkingDirectory;
 use crate::effect::{
     IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteCause, no_effects,
 };
-use crate::event::{AfterCompute, ArtifactsReplacedEvent};
+use crate::event::{AfterCompute, ArtifactsChangedEvent, ArtifactsReplacedEvent};
 use crate::excerpt::Excerpt;
 use crate::lsp_request_dispatch::{
     ResponseBody, request_params, response_value, runtime_error_body,
@@ -183,7 +184,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
         Ok(reports) => {
             tracing::info!(errors = reports.len(), "compiled");
             let write = if reports.is_empty() {
-                generate_artifacts(state)
+                generate_artifacts(state, WriteCause::Compile)
             } else {
                 None
             };
@@ -193,6 +194,48 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
                 .collect()
         }
     }
+}
+
+/// The paths wait until the artifact folder is quiet. A file that is written
+/// while somebody deletes the folder can be deleted without an event.
+#[derive(Debug)]
+pub(crate) struct ChangedArtifacts {
+    paths: BTreeSet<PathBuf>,
+    pub(crate) debounce: freddie_timer::TimerGuard,
+}
+
+pub(crate) fn arm_artifacts_debounce<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    changed: ArtifactsChangedEvent,
+) -> Vec<IsographEffect> {
+    let (debounce, effect) =
+        freddie_timer::timer_effect_and_guard(COMPILE_DEBOUNCE, TimerPayload::ArtifactsDebounce);
+    let earlier = state.changed_artifacts.take();
+    state.changed_artifacts = ChangedArtifacts {
+        paths: earlier
+            .into_iter()
+            .flat_map(|earlier| earlier.paths)
+            .chain(changed.0)
+            .collect(),
+        debounce,
+    }
+    .wrap_some();
+    IsographEffect::Timer(effect).wrap_vec()
+}
+
+/// Output of an earlier state must not replace files that, for example, a
+/// `git checkout` brought in, so a project with errors writes nothing.
+pub(crate) fn correct_artifacts<TProfile: CompilationProfile>(
+    state: &IsographState<TProfile>,
+    changed: ChangedArtifacts,
+) -> Vec<IsographEffect> {
+    let write = match project_errors(state.compile_input().reference()) {
+        Ok(reports) if reports.is_empty() => {
+            generate_artifacts(state, WriteCause::ArtifactsChanged(changed.paths))
+        }
+        Ok(_) | Err(_) => None,
+    };
+    write.unwrap_or(IsographEffect::ForgetArtifacts).wrap_vec()
 }
 
 fn notify_subscribers<'a, TProfile: CompilationProfile>(
@@ -292,6 +335,7 @@ fn failed_body(error: impl std::fmt::Display) -> ResponseBody {
 
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
+    cause: WriteCause,
 ) -> Option<IsographEffect> {
     let folder = state.artifact_folder()?;
     let files = generated_files(state.compile_input().reference())
@@ -300,7 +344,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
         folder,
         files,
-        cause: WriteCause::Compile,
+        cause,
     })
     .wrap_some()
 }
@@ -820,6 +864,7 @@ mod generation_tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
+    use freddie_timer::TimerEffect;
     use intern::string_key::Intern;
     use isograph_compiler::{ArtifactPath, CompilationProfile};
     use lsp_server::Message;
@@ -827,12 +872,13 @@ mod generation_tests {
 
     use crate::effect::{IsographEffect, WriteCause};
     use crate::event::{
-        ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent, ConfigChangedEvent,
-        DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent, LiveSession, LspEvent,
-        LspRequest, Presence, ProjectReadEvent,
+        ArtifactsChangedEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
+        ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
+        LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, handle};
     use crate::test_profile::TestProfile;
+    use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
     const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`fn() => HomeRoute`)\n";
@@ -966,6 +1012,49 @@ mod generation_tests {
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Broken.ts", "");
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
+    }
+
+    fn change_artifact(
+        state: &mut IsographState<TestProfile>,
+        path: &str,
+    ) -> TimerEffect<TimerPayload> {
+        let changed = ArtifactsChangedEvent(BTreeSet::from([path.to()]));
+        let [IsographEffect::Timer(timer)] =
+            <[IsographEffect; 1]>::try_from(handle(state, changed.to()))
+                .expect("a changed artifact returns one effect")
+        else {
+            panic!("a changed artifact arms a timer");
+        };
+        timer
+    }
+
+    #[test]
+    fn artifacts_are_corrected_once_when_no_more_of_them_change() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        let first = change_artifact(&mut state, "iso.ts");
+        let second = change_artifact(&mut state, "types.ts");
+        assert!(handle(&mut state, first.event.to()).is_empty());
+        let effects = handle(&mut state, second.event.to());
+        let [IsographEffect::WriteArtifacts(write)] = effects.as_slice() else {
+            panic!("expected WriteArtifacts, got {effects:?}");
+        };
+        assert_eq!(paths(write.files.reference()), ARTIFACT_FILES);
+        let WriteCause::ArtifactsChanged(changed) = write.cause.reference() else {
+            panic!("the write corrects the changed artifacts");
+        };
+        assert_eq!(*changed, BTreeSet::from(["iso.ts".to(), "types.ts".to()]));
+    }
+
+    #[test]
+    fn a_changed_artifact_of_a_project_with_errors_is_not_corrected() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Broken.ts", BROKEN);
+        let timer = change_artifact(&mut state, "iso.ts");
+        assert!(matches!(
+            handle(&mut state, timer.event.to()).as_slice(),
+            [IsographEffect::ForgetArtifacts]
+        ));
     }
 
     #[test]

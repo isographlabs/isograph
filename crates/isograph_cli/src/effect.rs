@@ -56,6 +56,8 @@ pub struct WriteArtifactsEffect {
 #[derive(Debug)]
 pub enum WriteCause {
     Compile,
+    /// Somebody changed these paths, which are relative to the folder.
+    ArtifactsChanged(std::collections::BTreeSet<std::path::PathBuf>),
     /// The compile request that waits for the files.
     Request(crate::event::AfterCompute),
 }

@@ -50,7 +50,6 @@ impl ArtifactWriter {
     /// Makes the folder hold exactly `files` after somebody changed the paths
     /// in `changed`. They are relative to the folder, and the empty path is the
     /// folder itself. Does nothing if the last write failed.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn correct(
         &mut self,
         folder: ArtifactFolder,
