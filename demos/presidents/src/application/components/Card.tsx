@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -16,21 +17,22 @@ export const Card = iso(`
     yearsInOffice
   }
 `)(({ data }) => {
-  log('constructing', `Term(${data.number}).Card`);
+  log('constructing', `Term(${data.getUnsafe().number}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
+    const { president, number, yearsInOffice } = useCell(data);
     return (
       <button
         type="button"
         className="card"
-        title={`Show ${data.president.name}`}
-        onClick={() => onSelect(data.number)}
+        title={`Show ${president.name}`}
+        onClick={() => onSelect(number)}
       >
         <Frame>
-          <data.president.Portrait width={136} />
+          <president.Portrait width={136} />
         </Frame>
-        <span className="card-name">{data.president.name}</span>
+        <span className="card-name">{president.name}</span>
         <span className="card-meta">
-          {ordinal(data.number)} president, {data.yearsInOffice}
+          {ordinal(number)} president, {yearsInOffice}
         </span>
       </button>
     );

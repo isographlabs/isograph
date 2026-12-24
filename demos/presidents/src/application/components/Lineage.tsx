@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -22,13 +23,14 @@ export const Lineage = iso(`
 `)(({ data, self }): Component<SelectProps> => {
   log('constructing', `Term(${self.number}).Lineage`);
   return function LineageComponent({ onSelect }) {
+    const selected = useCell(data);
     return (
       <>
         <li className="lineage-link">
-          <data.Card onSelect={onSelect} />
+          <selected.Card onSelect={onSelect} />
         </li>
         <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
-          <ReadPromiseWrapper wrapper={data.predecessor}>
+          <ReadPromiseWrapper wrapper={selected.predecessor}>
             {({ Some: predecessor }) =>
               predecessor == null ? (
                 <li className="lineage-end">

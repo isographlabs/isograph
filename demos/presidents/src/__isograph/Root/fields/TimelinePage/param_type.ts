@@ -1,4 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { ReadonlyCell } from '@isograph/runtime';
 import type { Connection__edges__read } from '../../../Connection/fields/edges/output_type';
 import type { Connection__pageInfo__read } from '../../../Connection/fields/pageInfo/output_type';
 import type { Edge__node__read } from '../../../Edge/fields/node/output_type';
@@ -33,7 +34,7 @@ type Type0__Term = {
   >;
 };
 export type Root__TimelinePage__param = {
-  readonly data: {
+  readonly data: ReadonlyCell<{
     readonly firstPage: ReturnType<
       typeof Root__presidentsConnection__read<Type0__Term>
     >;
@@ -43,7 +44,7 @@ export type Root__TimelinePage__param = {
     ) => ItemCleanupPair<
       ReturnType<typeof Root__presidentsConnection__read<Type0__Term>>
     >;
-  };
+  }>;
   readonly parameters: Root__TimelinePage__parameters;
   readonly self: null;
 };

@@ -1,4 +1,4 @@
-import { useConnectionSpecPagination } from '@isograph/react';
+import { useCell, useConnectionSpecPagination } from '@isograph/react';
 import { getPromiseState, readPromise } from '@isograph/runtime';
 import { Suspense, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
@@ -43,9 +43,10 @@ export const TimelinePage = iso(`
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
   function TermList({ onSelect }: SelectProps) {
+    const { loadMoreTerms, firstPage } = useCell(data);
     const { results, requestId, latest } = useConnectionSpecPagination(
-      data.loadMoreTerms,
-      readPromise(data.firstPage),
+      loadMoreTerms,
+      readPromise(firstPage),
     );
     return (
       <>

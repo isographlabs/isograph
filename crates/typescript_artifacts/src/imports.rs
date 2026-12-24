@@ -100,6 +100,7 @@ pub(crate) enum RuntimeTypeName {
     NestedPlan,
     #[strum(serialize = "nominal")]
     Nominal,
+    ReadonlyCell,
     SelectionName,
 }
 

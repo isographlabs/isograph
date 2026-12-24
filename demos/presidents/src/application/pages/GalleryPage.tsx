@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import { type ReactNode, Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -35,6 +36,7 @@ export const GalleryPage = iso(`
 `)(({ data, parameters: [termNumber] }) => {
   log('constructing', `Root.GalleryPage(${termNumber})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
+    const selected = useCell(data);
     return (
       <main className="gallery-page">
         <div className="wall">
@@ -47,7 +49,7 @@ export const GalleryPage = iso(`
                 </CardPlaceholder>
               }
             >
-              <ReadPromiseWrapper wrapper={data.predecessor}>
+              <ReadPromiseWrapper wrapper={selected.predecessor}>
                 {({ Some: predecessor }) =>
                   predecessor == null ? (
                     <CardPlaceholder>
@@ -71,7 +73,7 @@ export const GalleryPage = iso(`
                 </>
               }
             >
-              <ReadPromiseWrapper wrapper={data.term}>
+              <ReadPromiseWrapper wrapper={selected.term}>
                 {({ Some: term }) =>
                   term == null ? (
                     <>
@@ -102,7 +104,7 @@ export const GalleryPage = iso(`
                 </CardPlaceholder>
               }
             >
-              <ReadPromiseWrapper wrapper={data.successor}>
+              <ReadPromiseWrapper wrapper={selected.successor}>
                 {({ Some: successor }) =>
                   successor == null ? (
                     <CardPlaceholder>
@@ -118,7 +120,7 @@ export const GalleryPage = iso(`
             </Suspense>
           </section>
         </div>
-        <data.Stepper onSelect={onSelect} />
+        <selected.Stepper onSelect={onSelect} />
       </main>
     );
   };

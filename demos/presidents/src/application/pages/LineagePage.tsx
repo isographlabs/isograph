@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -20,6 +21,7 @@ export const LineagePage = iso(`
 `)(({ data, parameters: [termNumber] }) => {
   log('constructing', `Root.LineagePage(${termNumber})`);
   return function LineagePageComponent({ onSelect }: SelectProps) {
+    const selected = useCell(data);
     return (
       <main className="lineage-page">
         <h2 className="headline">Predecessors</h2>
@@ -28,7 +30,7 @@ export const LineagePage = iso(`
         </p>
         <ol className="lineage">
           <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
-            <ReadPromiseWrapper wrapper={data.term}>
+            <ReadPromiseWrapper wrapper={selected.term}>
               {({ Some: term }) =>
                 term == null ? (
                   <li className="blank">No such president.</li>

@@ -1,3 +1,4 @@
+import type { ReadonlyCell } from '@isograph/runtime';
 import type { Assassination__assassin__read } from '../../../Assassination/fields/assassin/output_type';
 import type { Death__date__read } from '../../../Death/fields/date/output_type';
 import type { Death__reason__read } from '../../../Death/fields/reason/output_type';
@@ -85,7 +86,7 @@ type Type0__TermNumber = {
   readonly yearsInOffice: ReturnType<typeof Term__yearsInOffice__read<string>>;
 };
 export type Term__Nameplate__param = {
-  readonly data: Type0__TermNumber;
+  readonly data: ReadonlyCell<Type0__TermNumber>;
   readonly parameters: readonly [];
   readonly self: Term;
 };

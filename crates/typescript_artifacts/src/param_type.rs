@@ -12,7 +12,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ImportedName, LocalName, ModuleImports, TypeOwner};
+use crate::imports::{ImportedName, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::loadable::loadable_function_type;
 use crate::module::{
     MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -51,7 +51,10 @@ where
     let owner = TypeOwner::Field(field);
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, owner, data, &mut imports)?,
+        Some(data) => {
+            let object = object_type(db, client, owner, data, &mut imports)?;
+            imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, object.wrap_vec())?
+        }
     };
     let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
     let parent = field_parent(db, client, field).clone_err()?;
