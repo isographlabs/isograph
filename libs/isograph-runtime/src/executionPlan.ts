@@ -10,6 +10,7 @@ export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 type ExecutionPlanStep =
   | FieldStep
   | SelectionSetStep
+  | MemberStep
   | SelectVariantStep
   | LoadableStep;
 
@@ -76,6 +77,39 @@ type ConstructDisposableOpaqueFieldStep = {
   readonly data: SelectionSet | null;
 };
 
+/** Reads the member `name` of the record, which is a struct. */
+type MemberStep =
+  | SelectMemberStep
+  | SelectNestedMemberStep
+  | SelectNestedListMemberStep;
+
+/** Appends the value of the member. */
+type SelectMemberStep = {
+  readonly kind: 'SelectMember';
+  readonly name: string;
+};
+
+/**
+ * Runs the `steps` of `nested` on the value of the member. Appends one value
+ * for each entry of the `selectionSets` of `nested`.
+ */
+type SelectNestedMemberStep = {
+  readonly kind: 'SelectNestedMember';
+  readonly name: string;
+  readonly nested: () => NestedPlan;
+};
+
+/**
+ * A `SelectNestedMember` step for a member that is a list. The `steps` of
+ * `nested` run on each item. Each value is the list of what an entry of
+ * `selectionSets` reads for each item, in the order of the items.
+ */
+type SelectNestedListMemberStep = {
+  readonly kind: 'SelectNestedListMember';
+  readonly name: string;
+  readonly nested: () => NestedPlan;
+};
+
 /** Appends the object of a selection set. */
 type SelectionSetStep = {
   readonly kind: 'SelectionSet';
@@ -106,9 +140,9 @@ type LoadableStep = {
 };
 
 /**
- * `steps` runs on each record that a field declared with `to` points to.
- * `selectionSets` has one entry for each distinct selection set that readers
- * wrote under the field, and each entry reads the values of `steps`.
+ * `steps` runs on each record that a field declared with `to`, a member or a
+ * variant leads to. `selectionSets` has one entry for each distinct selection
+ * set that readers wrote under it, and each entry reads the values of `steps`.
  *
  * A step holds a function that returns the `NestedPlan`, so that a step of a
  * `NestedPlan` can hold that same `NestedPlan`.
@@ -220,6 +254,8 @@ export const applyDirectly = <R>(
 const noCleanup: CleanupFn = () => {};
 
 type EnumValue = { readonly kind: string; readonly value: unknown };
+
+type StructValue = { readonly [member: string]: unknown };
 
 type MatchArm = {
   readonly kind: `${string}.${string}`;
@@ -346,16 +382,41 @@ function runPlan(
         values.push(selectionData(step.data, values));
         break;
       }
+      case 'SelectMember': {
+        values.push((record as StructValue)[step.name]);
+        break;
+      }
+      case 'SelectNestedMember': {
+        const member = (record as StructValue)[step.name];
+        cleanups.push(
+          pushNestedResults(values, step.nested(), variables, member),
+        );
+        break;
+      }
+      case 'SelectNestedListMember': {
+        const { steps, selectionSets } = step.nested();
+        const items = (record as StructValue)[
+          step.name
+        ] as ReadonlyArray<unknown>;
+        const constructed = items.map((item) =>
+          runPlan(steps, variables, item),
+        );
+        cleanups.push(...constructed.map(([, cleanup]) => cleanup));
+        values.push(
+          ...selectionSets.map((read) =>
+            constructed.map(([itemValues]) => read(itemValues)),
+          ),
+        );
+        break;
+      }
       case 'SelectVariant': {
         const { kind, value } = record as EnumValue;
-        const { steps, selectionSets } = step.nested();
+        const nested = step.nested();
         if (kind !== step.variant) {
-          values.push(...selectionSets.map(() => null));
+          values.push(...nested.selectionSets.map(() => null));
           break;
         }
-        const [payloadValues, cleanup] = runPlan(steps, variables, value);
-        cleanups.push(cleanup);
-        values.push(...selectionSets.map((read) => read(payloadValues)));
+        cleanups.push(pushNestedResults(values, nested, variables, value));
         break;
       }
       case 'Loadable': {
@@ -370,6 +431,21 @@ function runPlan(
       disposeInReverse(cleanups);
     },
   ];
+}
+
+/**
+ * Runs the `steps` of `nested` on `record`. Appends what each entry of its
+ * `selectionSets` reads to `mutableValues`. Returns the cleanup of the steps.
+ */
+function pushNestedResults(
+  mutableValues: Array<unknown>,
+  { steps, selectionSets }: NestedPlan,
+  variables: Variables,
+  record: unknown,
+): CleanupFn {
+  const [values, cleanup] = runPlan(steps, variables, record);
+  mutableValues.push(...selectionSets.map((read) => read(values)));
+  return cleanup;
 }
 
 function fieldInput(

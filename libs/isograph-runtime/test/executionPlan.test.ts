@@ -398,6 +398,73 @@ describe('createNoopStore', () => {
     });
   });
 
+  describe('members of a struct', () => {
+    test('a member without a selection set is the value in the record', () => {
+      const president = { name: 'Grace' };
+      const [value] = execute(
+        [{ kind: 'SelectMember', name: 'president' }],
+        [],
+        { president },
+      );
+      expect(value).toBe(president);
+    });
+
+    /** It has two readers of one child that is constructed on the record. */
+    const nested = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructDisposableOpaqueField',
+          field: disposableOpaque('child', ({ self }) => self),
+          args: [],
+          data: null,
+        },
+      ],
+      selectionSets: [
+        readFields([select('a', 0)]),
+        readFields([select('b', 0)]),
+      ],
+    });
+    const readBoth: ExecutionPlan[number] = {
+      kind: 'SelectionSet',
+      data: [select('first', 0), select('second', 1)],
+    };
+
+    test('the selection sets of a member share one child on its value', () => {
+      const plan: ExecutionPlan = [
+        { kind: 'SelectNestedMember', name: 'member', nested },
+        readBoth,
+      ];
+      const [value, dispose] = execute(plan, [], { member: 0 });
+      expect(value).toEqual({ first: { a: 0 }, second: { b: 0 } });
+      dispose();
+      expect(log).toEqual(['construct child', 'dispose child']);
+    });
+
+    test('the selection sets of a list share one child on each item', () => {
+      const plan: ExecutionPlan = [
+        { kind: 'SelectNestedListMember', name: 'member', nested },
+        readBoth,
+      ];
+      const [value, dispose] = execute(plan, [], { member: [2, 1] });
+      expect(value).toEqual({
+        first: [{ a: 2 }, { a: 1 }],
+        second: [{ b: 2 }, { b: 1 }],
+      });
+      expect(log).toEqual(['construct child', 'construct child']);
+      dispose();
+      expect(count('dispose child')).toBe(2);
+    });
+
+    test('the selection sets of an empty list are empty lists', () => {
+      const plan: ExecutionPlan = [
+        { kind: 'SelectNestedListMember', name: 'member', nested },
+        readBoth,
+      ];
+      const [value] = execute(plan, [], { member: [] });
+      expect(value).toEqual({ first: [], second: [] });
+    });
+  });
+
   describe('variant selections', () => {
     test('an active unit variant returns an empty object for its null payload', () => {
       const plan: ExecutionPlan = [
