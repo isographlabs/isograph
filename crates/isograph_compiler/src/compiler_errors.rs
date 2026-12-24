@@ -4,8 +4,8 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::{
-    ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb, LiteralId, LiteralSpan,
-    QuickFix, ValidationError, editable_calls, iso_literal, iso_literal_host_errors_in_file,
+    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan, QuickFix,
+    ValidationError, editable_calls, iso_literal, iso_literal_host_errors_in_file,
     iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
 };
 
@@ -39,24 +39,21 @@ pub fn editable_span<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum CompilerError<THostError: std::fmt::Display> {
+pub enum CompilerError {
     #[error("{0}")]
     Parse(ParseError),
     #[error("{0}")]
-    Host(THostError),
+    Message(String),
     #[error("{0}")]
     Validation(ValidationError),
 }
-
-pub type ProfileCompilerError<TProfile> =
-    CompilerError<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::Error>;
 
 #[memo]
 pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<FileDiagnostic<ProfileCompilerError<TProfile>>>> {
+) -> Option<Vec<FileDiagnostic<CompilerError>>> {
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
@@ -66,7 +63,7 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .chain(
             host_errors
                 .iter()
-                .map(|error| error.clone().map(CompilerError::Host).to()),
+                .map(|error| error.clone().map(CompilerError::Message)),
         )
         .chain(
             validation_errors
@@ -85,7 +82,7 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
+    use super::{CompilerError, compiler_errors_in_file};
     use crate::test_profile::{CLIENT, TestProfile};
     use crate::{
         FileDiagnostic, FileSpan, IsographDb, iso_literal_parse_errors_in_file,
@@ -96,9 +93,7 @@ mod tests {
         "src/a.ts".intern().to()
     }
 
-    fn errors(
-        db: &IsographDb<TestProfile>,
-    ) -> Option<Vec<FileDiagnostic<ProfileCompilerError<TestProfile>>>> {
+    fn errors(db: &IsographDb<TestProfile>) -> Option<Vec<FileDiagnostic<CompilerError>>> {
         compiler_errors_in_file(db, CLIENT, path()).clone()
     }
 

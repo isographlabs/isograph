@@ -2,8 +2,6 @@ use common_lang_types::{FileSpan, IsoLiteralStartIndex, LiteralSpan};
 use prelude::Postfix;
 use span::{Span, WithGenericLocation};
 
-pub type WithLiteralSpan<T> = WithGenericLocation<T, LiteralSpan>;
-
 pub type WithFileSpan<T> = WithGenericLocation<T, FileSpan>;
 
 /// A byte offset from the start of an iso literal's text.

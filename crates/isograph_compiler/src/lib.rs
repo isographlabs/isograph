@@ -34,9 +34,7 @@ pub use common_lang_types::{
     ClientId, FileSpan, IsoLiteralStartIndex, LiteralId, LiteralSpan, QuickFix, RelatedInformation,
 };
 use compiler_errors::LiteralDiagnostic;
-pub use compiler_errors::{
-    CompilerError, FileDiagnostic, ProfileCompilerError, compiler_errors_in_file, editable_span,
-};
+pub use compiler_errors::{CompilerError, FileDiagnostic, compiler_errors_in_file, editable_span};
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
     file_contents, source_file_paths,
@@ -63,7 +61,7 @@ pub use field_declaration::{
     selected_target, target_detail_of_declaration,
 };
 pub use field_key::FieldOwner;
-pub use file_span::{FileOffset, LiteralOffset, WithFileSpan, WithLiteralSpan};
+pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
 pub use growing_argument::GrowingArgumentError;
 pub use host_language::*;
 pub use iso_literals::{

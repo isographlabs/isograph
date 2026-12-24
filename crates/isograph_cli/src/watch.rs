@@ -549,7 +549,6 @@ mod tests {
     };
     use notify_debouncer_full::DebouncedEvent;
     use prelude::Postfix;
-    use thiserror::Error;
     use tokio::sync::mpsc::unbounded_channel;
 
     use super::{
@@ -559,14 +558,9 @@ mod tests {
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
 
-    #[derive(Clone, Debug, PartialEq, Eq, Error)]
-    #[error("in host")]
-    struct InHostError;
-
     struct InHost;
 
     impl HostLanguage for InHost {
-        type Error = InHostError;
         type LiteralContext = ();
 
         const MARKDOWN_LANGUAGE: &'static str = "in";
@@ -588,7 +582,7 @@ mod tests {
         fn literal_errors(
             _literal: &isograph_compiler::IsoLiteral<Self::LiteralContext>,
             _parsed: &isograph_parser::ParsedIsoLiteral,
-        ) -> Vec<isograph_compiler::WithLiteralSpan<Self::Error>> {
+        ) -> Vec<common_lang_types::Diagnostic<String, isograph_compiler::LiteralSpan>> {
             Vec::new()
         }
 

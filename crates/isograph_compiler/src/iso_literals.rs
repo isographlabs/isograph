@@ -14,8 +14,8 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IsoLiteral, IsoLiteralExtraction, IsoSourceKind,
 };
 use crate::{
-    ClientId, DocumentLanguage, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralContextOf,
-    LiteralId, LiteralSpan, WithFileSpan, document_language, file_contents,
+    ClientId, DocumentLanguage, FileDiagnostic, FileSpan, IsoLiteralStartIndex, IsographDb,
+    LiteralContextOf, LiteralId, LiteralSpan, WithFileSpan, document_language, file_contents,
 };
 
 #[memo]
@@ -202,7 +202,7 @@ pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithFileSpan<<TProfile::HostLanguage as HostLanguage>::Error>>> {
+) -> Option<Vec<FileDiagnostic<String>>> {
     let literals = iso_literals_in_file(db, client, path).as_ref()?;
     let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
     literals

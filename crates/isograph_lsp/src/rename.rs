@@ -648,7 +648,7 @@ fn check_response_names<TProfile: CompilationProfile>(
                 return ().wrap_ok();
             }
             if let Some(error) = TProfile::HostLanguage::selection_name_error(name) {
-                return LSPRuntimeError::RequestFailed(error.to_string()).wrap_err();
+                return LSPRuntimeError::RequestFailed(error).wrap_err();
             }
             let set = slot.parent.inner;
             if items_that_parsed(set.0.reference())

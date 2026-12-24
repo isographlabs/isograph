@@ -1,25 +1,23 @@
 use std::path::Path;
 
-use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariableName};
+use common_lang_types::{
+    Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectableName, VariableName,
+};
 use intern::string_key::Intern;
 use prelude::Postfix;
 use span::Span;
-use thiserror::Error;
 
 use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction,
 };
 use crate::validation::SelectableKey;
-use crate::{ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, ReaderLoadable};
-
-#[derive(Clone, Debug, PartialEq, Eq, Error)]
-#[error("test host")]
-pub(crate) struct TestHostError;
+use crate::{
+    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
+};
 
 pub(crate) struct TestHostLanguage;
 
 impl HostLanguage for TestHostLanguage {
-    type Error = TestHostError;
     type LiteralContext = ();
 
     const MARKDOWN_LANGUAGE: &'static str = "test";
@@ -65,7 +63,7 @@ impl HostLanguage for TestHostLanguage {
     fn literal_errors(
         _literal: &IsoLiteral<Self::LiteralContext>,
         _parsed: &isograph_parser::ParsedIsoLiteral,
-    ) -> Vec<crate::WithLiteralSpan<Self::Error>> {
+    ) -> Vec<Diagnostic<String, LiteralSpan>> {
         Vec::new()
     }
 

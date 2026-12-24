@@ -2,50 +2,24 @@ mod formatting;
 
 use std::path::Path;
 
-use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use formatting::IsoImports;
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile, IsoLiteral,
     IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
-    WithLiteralSpan,
 };
 use isograph_parser::{
-    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node,
-    ParsedIsoLiteral, SelectableNameWrapper,
+    IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
 };
 use prelude::Postfix;
-use thiserror::Error;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
 
-#[derive(Clone, Debug, PartialEq, Eq, Error)]
-pub enum TypeScriptHostError {
-    #[error("You must call the iso function with parentheses. \"iso`...`\" is not supported")]
-    MissingParentheses,
-    #[error(
-        "This isograph field literal must be exported as a named export, for example as `export const {suggested_name}`"
-    )]
-    MissingExport {
-        suggested_name: SelectableNameWrapper,
-    },
-    #[error(
-        "This isograph entity literal must be exported as a named export, for example as `export const {suggested_name}`"
-    )]
-    MissingEntityExport { suggested_name: EntityNameWrapper },
-    #[error("Isograph literals must be immediately called, and passed a function")]
-    MissingAssociatedFunction,
-    #[error(
-        "TypeScript selections cannot use `__proto__` as an output name. Use a different alias."
-    )]
-    ReservedSelectionName,
-}
-
 impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
-    type Error = TypeScriptHostError;
 
     const MARKDOWN_LANGUAGE: &'static str = "ts";
 
@@ -119,44 +93,44 @@ impl HostLanguage for TypeScriptHostLanguage {
         }
     }
 
-    fn selection_name_error(name: &str) -> Option<Self::Error> {
-        (name == "__proto__")
-            .to_option()
-            .map(|()| TypeScriptHostError::ReservedSelectionName)
+    fn selection_name_error(name: &str) -> Option<String> {
+        (name == "__proto__").to_option().map(|()| {
+            "TypeScript selections cannot use `__proto__` as an output name. Use a different alias."
+                .to_owned()
+        })
     }
 
     fn literal_errors(
         literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<WithLiteralSpan<TypeScriptHostError>> {
+    ) -> Vec<Diagnostic<String, LiteralSpan>> {
         let Some(context) = literal.context else {
             return Vec::new();
         };
         let span = literal.span();
-        let missing_parentheses = match context.call {
-            IsoCall::TaggedTemplate => {
-                WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, span).wrap_some()
-            }
-            IsoCall::FunctionCall => None,
-        };
-        let at = |error, name| WithLiteralSpan::new(error, LiteralSpan(name));
-        let unless_exported = |error, name| match context.const_export_name {
-            None => at(error, name).wrap_some(),
-            Some(_) => None,
-        };
         let mut errors = Vec::new();
-        errors.extend(missing_parentheses);
+        if let IsoCall::TaggedTemplate = context.call {
+            errors.push(Diagnostic::new(
+                "You must call the iso function with parentheses. \"iso`...`\" is not supported"
+                    .to_owned(),
+                span,
+            ));
+        }
         match parsed.item.as_ref().map(item_of) {
             Ok(IsoLiteralItem::Selectable(selectable)) => {
-                errors.extend(unless_exported(
-                    TypeScriptHostError::MissingExport {
-                        suggested_name: selectable.name.item,
-                    },
-                    selectable.name.location,
-                ));
+                if context.const_export_name.is_none() {
+                    errors.push(Diagnostic::new(
+                        format!(
+                            "This isograph field literal must be exported as a named export, for example as `export const {}`",
+                            selectable.name.item
+                        ),
+                        LiteralSpan(selectable.name.location),
+                    ));
+                }
                 if let AssociatedJsFunction::Absent = context.associated_js_function {
-                    errors.push(WithLiteralSpan::new(
-                        TypeScriptHostError::MissingAssociatedFunction,
+                    errors.push(Diagnostic::new(
+                        "Isograph literals must be immediately called, and passed a function"
+                            .to_owned(),
                         span,
                     ));
                 }
@@ -168,18 +142,19 @@ impl HostLanguage for TypeScriptHostLanguage {
                         if let Some(name) = selection.inner.response_name()
                             && let Some(error) = Self::selection_name_error(name.item.0.lookup())
                         {
-                            errors.push(at(error, name.location));
+                            errors.push(Diagnostic::new(error, LiteralSpan(name.location)));
                         }
                     });
                 }
             }
             Ok(IsoLiteralItem::Entity(entity)) => {
-                if entity.body.is_none() {
-                    errors.extend(unless_exported(
-                        TypeScriptHostError::MissingEntityExport {
-                            suggested_name: entity.name.item,
-                        },
-                        entity.name.location,
+                if entity.body.is_none() && context.const_export_name.is_none() {
+                    errors.push(Diagnostic::new(
+                        format!(
+                            "This isograph entity literal must be exported as a named export, for example as `export const {}`",
+                            entity.name.item
+                        ),
+                        LiteralSpan(entity.name.location),
                     ));
                 }
             }
@@ -207,12 +182,10 @@ mod tests {
 
     use intern::string_key::Intern;
     use isograph_compiler::{FileSpan, HostLanguage, IsoLiteralExtraction, IsoLiteralStartIndex};
+    use isograph_parser::parse_iso_literal;
     use prelude::Postfix;
 
-    use super::{
-        AssociatedJsFunction, IsoCall, TypeScriptHostError, TypeScriptHostLanguage,
-        TypeScriptLiteralContext,
-    };
+    use super::{AssociatedJsFunction, IsoCall, TypeScriptHostLanguage, TypeScriptLiteralContext};
 
     fn extract(source: &str) -> Vec<IsoLiteralExtraction<TypeScriptHostLanguage>> {
         TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source)
@@ -637,8 +610,10 @@ export const HomeRoute = iso(`
 
     #[test]
     fn missing_parentheses_displays() {
+        let literal = &extract("iso`fn() => HomeRoute`")[0].literal;
+        let parsed = parse_iso_literal(literal.iso_literal_text.as_str());
         assert_eq!(
-            TypeScriptHostError::MissingParentheses.to_string(),
+            TypeScriptHostLanguage::literal_errors(literal, &parsed)[0].message,
             "You must call the iso function with parentheses. \"iso`...`\" is not supported"
         );
     }
@@ -646,25 +621,30 @@ export const HomeRoute = iso(`
 
 #[cfg(test)]
 mod memo_tests {
-    use common_lang_types::RelativePathToSourceFile;
+    use common_lang_types::{Diagnostic, RelativePathToSourceFile};
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, CompilationProfile, HostLanguage, IsoLiteral, IsoLiteralStartIndex, IsographDb,
-        LiteralSpan, WithFileSpan, WithLiteralSpan, iso_literal_host_errors_in_file,
+        LiteralSpan, WithFileSpan, iso_literal_host_errors_in_file,
         iso_literal_parse_errors_in_file, iso_literal_starts_in_file, iso_literals_in_file,
         parsed_iso_literal,
     };
     use isograph_parser::{
-        AstError, DeclarationOrReference, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken,
-        ParseError, ParsedIsoLiteral, SelectableNameWrapper, UnparsedIsoLiteral, parse_iso_literal,
+        AstError, DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParseError,
+        ParsedIsoLiteral, UnparsedIsoLiteral, parse_iso_literal,
     };
     use prelude::Postfix;
     use span::Span;
 
-    use super::{
-        AssociatedJsFunction, IsoCall, TypeScriptHostError, TypeScriptHostLanguage,
-        TypeScriptLiteralContext,
-    };
+    use super::{AssociatedJsFunction, IsoCall, TypeScriptHostLanguage, TypeScriptLiteralContext};
+
+    const MISSING_PARENTHESES: &str =
+        "You must call the iso function with parentheses. \"iso`...`\" is not supported";
+    const MISSING_FULL_NAME_EXPORT: &str = "This isograph field literal must be exported as a named export, for example as `export const fullName`";
+    const MISSING_ASSOCIATED_FUNCTION: &str =
+        "Isograph literals must be immediately called, and passed a function";
+    const RESERVED_SELECTION_NAME: &str =
+        "TypeScript selections cannot use `__proto__` as an output name. Use a different alias.";
 
     struct TestProfile;
 
@@ -914,8 +894,7 @@ iso(`fn() => HomeRoute`)";
         let (_db, _path, literal, parsed) = one_literal("iso`fn() => HomeRoute`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, literal.span())
-                .wrap_vec()
+            Diagnostic::new(MISSING_PARENTHESES.to_owned(), literal.span()).wrap_vec()
         );
     }
 
@@ -941,10 +920,8 @@ iso(`fn() => HomeRoute`)";
         let (_db, _path, literal, parsed) = one_literal("iso(`field Pet.fullName { id }`)(");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            WithLiteralSpan::new(
-                TypeScriptHostError::MissingExport {
-                    suggested_name: SelectableNameWrapper("fullName".intern().to()),
-                },
+            Diagnostic::new(
+                MISSING_FULL_NAME_EXPORT.to_owned(),
                 name_span(&literal, "fullName")
             )
             .wrap_vec()
@@ -958,8 +935,8 @@ iso(`fn() => HomeRoute`)";
         );
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            WithLiteralSpan::new(
-                TypeScriptHostError::ReservedSelectionName,
+            Diagnostic::new(
+                RESERVED_SELECTION_NAME.to_owned(),
                 name_span(&literal, "__proto__"),
             )
             .wrap_vec()
@@ -979,10 +956,8 @@ iso(`fn() => HomeRoute`)";
             one_literal("iso(`entity User`)<{ readonly id: string }>()");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            WithLiteralSpan::new(
-                TypeScriptHostError::MissingEntityExport {
-                    suggested_name: EntityNameWrapper("User".intern().to()),
-                },
+            Diagnostic::new(
+                "This isograph entity literal must be exported as a named export, for example as `export const User`".to_owned(),
                 name_span(&literal, "User")
             )
             .wrap_vec()
@@ -1008,11 +983,7 @@ iso(`fn() => HomeRoute`)";
             one_literal("export const fullName = iso(`field Pet.fullName { id }`)");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            WithLiteralSpan::new(
-                TypeScriptHostError::MissingAssociatedFunction,
-                literal.span()
-            )
-            .wrap_vec()
+            Diagnostic::new(MISSING_ASSOCIATED_FUNCTION.to_owned(), literal.span()).wrap_vec()
         );
     }
 
@@ -1022,7 +993,7 @@ iso(`fn() => HomeRoute`)";
         let (_, _, literal, parsed) = one_literal(source);
         let errors = TypeScriptHostLanguage::literal_errors(&literal, &parsed);
         assert!(matches!(errors.as_slice(), [error]
-            if error.item == TypeScriptHostError::ReservedSelectionName
+            if error.message == RESERVED_SELECTION_NAME
                 && &literal.iso_literal_text[error.location.0.as_usize_range()] == "__proto__"));
     }
 
@@ -1040,14 +1011,12 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             vec![
-                WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, span),
-                WithLiteralSpan::new(
-                    TypeScriptHostError::MissingExport {
-                        suggested_name: SelectableNameWrapper("fullName".intern().to()),
-                    },
+                Diagnostic::new(MISSING_PARENTHESES.to_owned(), span),
+                Diagnostic::new(
+                    MISSING_FULL_NAME_EXPORT.to_owned(),
                     name_span(&literal, "fullName")
                 ),
-                WithLiteralSpan::new(TypeScriptHostError::MissingAssociatedFunction, span),
+                Diagnostic::new(MISSING_ASSOCIATED_FUNCTION.to_owned(), span),
             ]
         );
     }
@@ -1094,8 +1063,8 @@ iso(`fn() => HomeRoute`)";
             .expect("the fixture contains the literal text");
         assert_eq!(
             iso_literal_host_errors_in_file(&db, client(), path).clone(),
-            WithFileSpan::new(
-                TypeScriptHostError::MissingParentheses,
+            Diagnostic::new(
+                MISSING_PARENTHESES.to_owned(),
                 literal.span().in_file(IsoLiteralStartIndex(start))
             )
             .wrap_vec()
@@ -1122,8 +1091,7 @@ iso(`fn() => HomeRoute`)";
         let (db, path, literal, parsed) = one_literal("iso`fn`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            WithLiteralSpan::new(TypeScriptHostError::MissingParentheses, literal.span())
-                .wrap_vec()
+            Diagnostic::new(MISSING_PARENTHESES.to_owned(), literal.span()).wrap_vec()
         );
         assert!(
             !iso_literal_parse_errors_in_file(&db, client(), path)

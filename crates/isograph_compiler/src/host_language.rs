@@ -1,12 +1,11 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
-    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
-    ReaderLoadable, WithLiteralSpan,
+    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,7 +83,6 @@ pub enum IncludeFile {
 }
 
 pub trait HostLanguage: Send + Sync + Sized + 'static {
-    type Error: std::fmt::Display + std::error::Error + Clone + PartialEq + Eq + 'static;
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
 
     /// The name of the host language in a Markdown code block.
@@ -103,14 +101,14 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 
-    fn selection_name_error(_name: &str) -> Option<Self::Error> {
+    fn selection_name_error(_name: &str) -> Option<String> {
         None
     }
 
     fn literal_errors(
         literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<WithLiteralSpan<Self::Error>>;
+    ) -> Vec<Diagnostic<String, LiteralSpan>>;
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,

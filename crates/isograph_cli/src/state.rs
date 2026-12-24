@@ -3597,8 +3597,7 @@ mod tests {
                 .iter()
                 .map(|diagnostic| diagnostic.message.as_str())
                 .collect::<Vec<_>>(),
-            isograph_extract_typescript::TypeScriptHostError::MissingParentheses
-                .to_string()
+            "You must call the iso function with parentheses. \"iso`...`\" is not supported"
                 .wrap_vec()
         );
     }
