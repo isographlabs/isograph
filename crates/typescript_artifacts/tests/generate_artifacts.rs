@@ -529,10 +529,9 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
     let records = record_plan_paths(artifacts.as_slice());
     let plan = without_whitespace(text_at(artifacts.as_slice(), records[0]));
     assert!(
-        plan.contains("import{readFields,selectVariant}from'@isograph/runtime'"),
+        plan.contains("{kind:'SelectVariant',variant:'Mode.Off',nested:"),
         "{plan}"
     );
-    assert!(plan.contains("field:selectVariant('Mode.Off')"), "{plan}");
     let reader = without_whitespace(text_at(artifacts.as_slice(), records[1]));
     assert!(reader.contains("readFields([])"), "{reader}");
     let params = without_whitespace(text_at(
@@ -1393,7 +1392,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     ));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0,},],}"
+            "{kind:'SelectionSet',data:[{alias:'title'asSelectionName,valueIndex:0,},],}"
         ),
         "{text}"
     );

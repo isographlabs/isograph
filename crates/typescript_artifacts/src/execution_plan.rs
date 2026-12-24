@@ -162,34 +162,24 @@ fn variant_step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     let tag = variant_tag(variant.entity, variant.variant);
-    let field = Expression::Call(
-        CallExpression {
-            callee: imports.runtime_function(RuntimeFunctionName::SelectVariant)?,
-            args: Expression::String(tag).wrap_vec(),
-        }
-        .boxed(),
-    );
     let nested = imports.record_plan(record_plan_file(db, variant.nested.reference()))?;
-    step_object(
-        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
-        field,
-        Vec::new(),
-        Expression::Null,
-        to_properties(BooleanLiteral::False, nested)?.wrap_some(),
-    )
+    Expression::Object(vec![
+        property("kind", Expression::String("SelectVariant".to_owned()))?,
+        property("variant", Expression::String(tag))?,
+        property("nested", nested)?,
+    ])
+    .wrap_ok()
 }
 
 fn selection_set_step_expression(
     selection_set: &PlanSelectionSet,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    step_object(
-        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
-        imports.runtime_function(RuntimeFunctionName::ReturnData)?,
-        Vec::new(),
-        selection_set_expression(selection_set, imports)?,
-        None,
-    )
+    Expression::Object(vec![
+        property("kind", Expression::String("SelectionSet".to_owned()))?,
+        property("data", selection_set_expression(selection_set, imports)?)?,
+    ])
+    .wrap_ok()
 }
 
 fn loadable_step_expression<TProfile: CompilationProfile>(
@@ -232,17 +222,7 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::Opaque => None,
         ExecutionPlanStepTarget::To(to) => field_target_properties(db, to, imports)?.wrap_some(),
     };
-    step_object(step.directive_set, field, args, data, to)
-}
-
-fn step_object(
-    directive_set: SelectableDeclarationDirectiveSet,
-    field: Expression,
-    args: Vec<Expression>,
-    data: Expression,
-    to: Option<[ObjectProperty; 2]>,
-) -> Result<Expression, IdentifierError> {
-    let kind = match (to.as_ref(), directive_set) {
+    let kind = match (to.as_ref(), step.directive_set) {
         (None, SelectableDeclarationDirectiveSet::None(_)) => "ConstructOpaqueField",
         (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
             "ConstructDisposableOpaqueField"
@@ -406,13 +386,6 @@ fn field_target_properties<TProfile: CompilationProfile>(
         None => Expression::Null,
         Some(key) => imports.record_plan(record_plan_file(db, key))?,
     };
-    to_properties(selected_without_selection_set, nested)
-}
-
-fn to_properties(
-    selected_without_selection_set: BooleanLiteral,
-    nested: Expression,
-) -> Result<[ObjectProperty; 2], IdentifierError> {
     [
         property(
             "selectedWithoutSelectionSet",
