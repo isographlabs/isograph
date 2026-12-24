@@ -5,10 +5,9 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::{
-    AddressedPlanError, ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb,
-    LiteralId, LiteralSpan, ValidationError, editable_calls, iso_literal,
-    iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, iso_literal_start,
-    iso_literal_validation_errors_in_file, plan_errors_in_file,
+    ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb, LiteralId, LiteralSpan,
+    ValidationError, editable_calls, iso_literal, iso_literal_host_errors_in_file,
+    iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
 };
 
 pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
@@ -59,8 +58,6 @@ pub enum CompilerError<THostError: std::fmt::Display> {
     Host(THostError),
     #[error("{0}")]
     Validation(ValidationError),
-    #[error("{0}")]
-    Plan(AddressedPlanError),
 }
 
 pub type ProfileCompilerError<TProfile> =
@@ -75,7 +72,6 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
-    let plan_errors = plan_errors_in_file(db, client, path);
     parse_errors
         .iter()
         .map(|error| error.clone().map(CompilerError::Parse).to())
@@ -88,11 +84,6 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
             validation_errors
                 .iter()
                 .map(|error| error.clone().map(CompilerError::Validation)),
-        )
-        .chain(
-            plan_errors
-                .iter()
-                .map(|error| error.clone().map(CompilerError::Plan).to()),
         )
         .collect::<Vec<_>>()
         .wrap_some()

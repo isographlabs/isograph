@@ -11,7 +11,7 @@ use crate::field_declaration::field_literal;
 use crate::resolve_selection::{field_of_key, selected_field};
 use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
     "`{field}` selects itself on the same record: `{field}`{}.",
     route_text(.route)

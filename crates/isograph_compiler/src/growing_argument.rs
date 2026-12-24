@@ -15,7 +15,7 @@ use crate::self_selection::ways_back;
 use crate::type_parameter_for_path::field_variable_for_path;
 use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, parsed_iso_literal};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
     "`{field}` reaches itself with a larger argument: `{field}` selects `{selected}` with `{variable}` inside a list, a record or a payload{}.",
     route_text(.route)
@@ -250,6 +250,10 @@ mod tests {
                 "field Root.a(all: Array<Number>, v: Number) { root { a([v], v) } }",
             ],
             &["field Root.a(v: Array<Number>) { fn(next: Number) => a([next]) }"],
+            &[
+                "field Root.a(v: Array<Number>, n: Number) { fn(next: Number) => b(next, n) }",
+                "field Root.b(v: Number, n: Number) { a([v], n) }",
+            ],
         ] {
             let contents = file(literals);
             let db = db_with(&[("src/a.ts", contents.as_str())]);

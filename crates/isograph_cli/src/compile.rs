@@ -387,7 +387,6 @@ mod tests {
     const BROKEN: &str = "iso(`fn`)";
     const CLEAN: &str = "export const HomeRoute = iso(`field Root.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const x = iso(`field Root.x { nope }`)(() => null)";
-    const UNDECLARED_VARIABLE: &str = "export const id = iso(`field Root.id(id: String)`)(() => null) export const Page = iso(`field Root.Page { id(missing) }`)(() => null) iso(`fn() => Page`)";
 
     fn state_with(source_files: &[&str]) -> IsographState<TestProfile> {
         IsographState::for_test(Path::new("/tmp/proj"), source_files, None)
@@ -652,39 +651,6 @@ mod tests {
                 }
                 .wrap_some(),
                 message: "Field `Root.nope` is not defined.".to_owned(),
-            }
-            .wrap_vec()
-        );
-    }
-
-    #[test]
-    fn project_errors_include_a_plan_error_with_its_absolute_path_and_range() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/a.ts", UNDECLARED_VARIABLE);
-        let start = UNDECLARED_VARIABLE
-            .find("missing")
-            .expect("the fixture passes missing") as u32;
-        assert_eq!(
-            errors(state.reference()),
-            CompilerErrorReport {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
-                location: ErrorLocation {
-                    range: lsp_types::Range::new(
-                        lsp_types::Position::new(0, start),
-                        lsp_types::Position::new(0, start + 7)
-                    ),
-                    excerpt: crate::excerpt::Excerpt {
-                        lines_before: vec![],
-                        spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
-                            before: UNDECLARED_VARIABLE[..start as usize].to_owned(),
-                            highlight: "missing".to_owned(),
-                            after: UNDECLARED_VARIABLE[start as usize + 7..].to_owned(),
-                        }),
-                        lines_after: vec![],
-                    },
-                }
-                .wrap_some(),
-                message: "Undeclared variable `missing` in `Root.Page`.".to_owned(),
             }
             .wrap_vec()
         );
@@ -1101,19 +1067,6 @@ mod generation_tests {
             &mut state,
             "/tmp/proj/src/Home.ts",
             HOME_ROUTE.replace("{ id }", "{ nope }").as_str(),
-        );
-        assert!(fire(&mut state).is_empty());
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
-    }
-
-    #[test]
-    fn a_plan_error_writes_nothing_until_it_is_fixed() {
-        let mut state = state();
-        present(
-            &mut state,
-            "/tmp/proj/src/Home.ts",
-            HOME_ROUTE.replace("{ id }", "{ id(missing) }").as_str(),
         );
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);

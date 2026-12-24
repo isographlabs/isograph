@@ -15,7 +15,6 @@ mod host_language;
 mod iso_literals;
 #[cfg(test)]
 mod iso_type_tests;
-mod plan_error;
 mod project_config;
 mod project_globs;
 mod resolve_selection;
@@ -50,8 +49,8 @@ pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, LoadableStep, MatchProjection, NestedPlan, PlanReader,
     PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, ToStep, ValueIndex, VariantStep,
-    composed_selection_set, declared_field, growing_argument_check, loadable_execution_plan,
-    nested_record_plan, plan_errors, record_plan_keys,
+    composed_selection_set, declared_field, loadable_execution_plan, nested_record_plan,
+    record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedFields, NestedSelectionSet,
@@ -76,10 +75,6 @@ pub use iso_literals::{
 use iso_literals::{iso_literal, iso_literal_start};
 pub use iso_types::{IsoType, ParentKeyKind};
 pub use iso_value_check::NotFinite;
-pub use plan_error::{
-    AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
-    SelectionAddress, SelectionStep, ValueStep, WithAddress, plan_errors_in_file,
-};
 pub use project_config::{
     CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,
 };
