@@ -17,3 +17,11 @@ export type ReadonlyCell<T> = {
 export type Cell<T> = ReadonlyCell<T> & {
   readonly set: (next: T) => void;
 };
+
+/** The value of the returned cell never changes. */
+export function createConstantCell<T>(value: T): ReadonlyCell<T> {
+  return {
+    subscribe: () => [value, () => {}],
+    getUnsafe: () => value,
+  };
+}

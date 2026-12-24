@@ -1,4 +1,5 @@
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
+import { createConstantCell, type ReadonlyCell } from './cell';
 
 /**
  * Steps that run in order on one record. Each step appends its results to one
@@ -108,6 +109,9 @@ type Selection = {
   readonly valueIndex: number;
 };
 
+/** The object of a selection set. */
+type SelectionData = { readonly [alias: SelectionName]: unknown };
+
 /** A variable index refers to the loadable's variables array. */
 type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: number }
@@ -124,7 +128,11 @@ type ArgumentValue =
 type Variables = ReadonlyArray<unknown>;
 
 type FieldInput = {
-  readonly data: { readonly [alias: SelectionName]: unknown } | null;
+  /**
+   * The object of the selection set that the field's declaration reads, in a
+   * cell. The objects of nested selection sets are not in cells.
+   */
+  readonly data: ReadonlyCell<SelectionData> | null;
   readonly parameters: ReadonlyArray<unknown>;
   readonly self: unknown;
 };
@@ -201,7 +209,11 @@ export function selectVariant(kind: `${string}.${string}`) {
 }
 
 /** The function of the step whose value is the object of a selection set. */
-export const returnData = <D>({ data }: { readonly data: D }): D => data;
+export const returnData = <D>({
+  data,
+}: {
+  readonly data: ReadonlyCell<D>;
+}): D => data.getUnsafe();
 
 /**
  * The function of the step of a `fn` in a selection set. The value of the step
@@ -299,7 +311,10 @@ function runPlan(
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
     const input: FieldInput = {
-      data: step.data == null ? null : selectionData(step.data, values),
+      data:
+        step.data == null
+          ? null
+          : createConstantCell(selectionData(step.data, values)),
       parameters: substitute(step.args, variables),
       self: record,
     };
@@ -381,7 +396,7 @@ export function readFields(selectionSet: SelectionSet): Reader {
 function selectionData(
   selectionSet: SelectionSet,
   values: ReadonlyArray<unknown>,
-): { readonly [alias: SelectionName]: unknown } {
+): SelectionData {
   const data: { [alias: SelectionName]: unknown } = {};
   for (const { alias, valueIndex } of selectionSet) {
     data[alias] = values[valueIndex];

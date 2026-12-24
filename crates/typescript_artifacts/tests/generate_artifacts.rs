@@ -396,7 +396,8 @@ fn the_output_type_of_a_disposable_field_is_the_first_element_of_what_its_functi
 }
 
 #[test]
-fn data_is_null_without_a_selection_set_and_an_empty_record_with_an_empty_selection_set() {
+fn data_is_null_without_a_selection_set_and_a_cell_of_an_empty_record_with_an_empty_selection_set()
+{
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -410,7 +411,7 @@ fn data_is_null_without_a_selection_set_and_an_empty_record_with_an_empty_select
     );
     assert!(
         text_at(artifacts.as_slice(), "Root/fields/b/param_type.ts")
-            .contains("readonly data: Record<PropertyKey, never>;")
+            .contains("readonly data: ReadonlyCell<Record<PropertyKey, never>>;")
     );
 }
 
@@ -762,14 +763,14 @@ fn the_members_of_an_object_type_are_in_byte_order_of_their_names() {
     let param_type = text_at(artifacts.as_slice(), "Root/fields/Page/param_type.ts");
     assert!(
         without_whitespace(param_type).contains(
-            "readonlydata:{readonlyB:Root__B__output_type;readonlya:Root__a__output_type;};"
+            "readonlydata:ReadonlyCell<{readonlyB:Root__B__output_type;readonlya:Root__a__output_type;}>;"
         ),
         "{param_type}"
     );
 }
 
 #[test]
-fn a_selection_set_with_one_selection_is_an_object_type_with_one_member() {
+fn a_selection_set_with_one_selection_is_a_cell_of_an_object_type_with_one_member() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -779,7 +780,8 @@ fn a_selection_set_with_one_selection_is_an_object_type_with_one_member() {
     )]);
     let param_type = text_at(artifacts.as_slice(), "Root/fields/Page/param_type.ts");
     assert!(
-        without_whitespace(param_type).contains("readonlydata:{readonlya:Root__a__output_type;};"),
+        without_whitespace(param_type)
+            .contains("readonlydata:ReadonlyCell<{readonlya:Root__a__output_type;}>;"),
         "{param_type}"
     );
 }

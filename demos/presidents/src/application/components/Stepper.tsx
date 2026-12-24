@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import { Suspense, useEffect } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -22,10 +23,11 @@ export const Stepper = iso(`
 `)(({ data, parameters: [termNumber] }) => {
   log('constructing', `Root.Stepper(${termNumber})`);
   return function StepperComponent({ onSelect }: SelectProps) {
+    const selected = useCell(data);
     return (
       <div className="stepper">
         <Suspense fallback={<StepButton direction="previous" step={null} />}>
-          <ReadPromiseWrapper wrapper={data.previous}>
+          <ReadPromiseWrapper wrapper={selected.previous}>
             {({ Some: previous }) => (
               <StepButton
                 direction="previous"
@@ -36,7 +38,7 @@ export const Stepper = iso(`
         </Suspense>
         <span className="stepper-hint">or the ← and → keys</span>
         <Suspense fallback={<StepButton direction="next" step={null} />}>
-          <ReadPromiseWrapper wrapper={data.next}>
+          <ReadPromiseWrapper wrapper={selected.next}>
             {({ Some: next }) => (
               <StepButton
                 direction="next"

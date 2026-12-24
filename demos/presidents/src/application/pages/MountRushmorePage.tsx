@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -31,8 +32,9 @@ export const MountRushmorePage = iso(`
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
-  const faces = [data.washington, data.jefferson, data.roosevelt, data.lincoln];
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
+    const { washington, jefferson, roosevelt, lincoln } = useCell(data);
+    const faces = [washington, jefferson, roosevelt, lincoln];
     return (
       <main className="mountain-page">
         <h2 className="headline">Mount Rushmore</h2>

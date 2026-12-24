@@ -14,11 +14,16 @@ export const TabTitle = iso(`
 `)(({ data, self }) => {
   const subject = `President(${self.name}).TabTitle`;
   log('constructing', subject);
-  document.title = `${data.name} · ${almanackTitle}`;
+  const showName = ({ name }: { readonly name: string }) => {
+    document.title = `${name} · ${almanackTitle}`;
+  };
+  const [selected, unsubscribe] = data.subscribe(showName);
+  showName(selected);
   return [
     null,
     function cleanup() {
       log('destroying', subject);
+      unsubscribe();
       document.title = almanackTitle;
     },
   ];

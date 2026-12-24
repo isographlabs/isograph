@@ -104,7 +104,7 @@ Executing `fn() => HomePage` for `field Root.HomePage { currentUser { name } oth
 
 1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
 2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
-3. Tick 0: the runtime calls `readerSelectionSet` for the selection set of `HomePage`. With the demo's data layer it returns a `PromiseWrapper<{ name } | null>`. The runtime then calls the function of `HomePage` with `{ currentUser, otherField }`. `HomePage` returns a component that reads `currentUser` inside a Suspense boundary.
+3. Tick 0: the runtime calls `readerSelectionSet` for the selection set of `HomePage`. With the demo's data layer it returns a `PromiseWrapper<{ name } | null>`. The runtime then calls the function of `HomePage` with a cell that holds `{ currentUser, otherField }`. `HomePage` returns a component that reads `currentUser` inside a Suspense boundary.
 4. When the response arrives, `currentUser` calls `constructRecord(user)`, which constructs `name` during that call, and the wrapper resolves.
 
 The runtime never waits. A field whose record exists already calls `constructRecord` during step 2, and its reader gets `{ name }` without a wrapper. The plan is the same in both cases.
@@ -126,7 +126,7 @@ GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the s
 The plan already holds what upstream calls the normalization AST: for each step under a field declared with `to`, its record plan is keyed by the entity and the merged selection sets read on its records, with every argument substituted (`RecordPlanKey`). A compile-time pass over the plan therefore needs no separate structure. What is missing is a way for a plugin to receive part of the plan and emit something from it. One hook serves three GraphQL features:
 
 - A hoisted query receives the record plans under its step and emits query text and what the runtime needs to write the response into a store.
-- A subscription receives the same record plans and emits a subscription document and the same write instructions for each payload. A subscription answers more than once, and a reader is constructed once and closes over its `data`, so a later payload reaches readers only through values they read during render: [cells](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/runtime/store.md) that the store writes. The step unsubscribes in its cleanup.
+- A subscription receives the same record plans and emits a subscription document and the same write instructions for each payload. A subscription answers more than once, and a reader is constructed once, so a later payload reaches readers only through values they read during render: [cells](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/runtime/store.md) that the store writes. The `data` of a reader is such a cell. The step unsubscribes in its cleanup.
 - A refetch field, upstream's `__refetch` (`../isograph/docs-website/docs/refetching.md`), refetches every field selected on its record in the merged plan, including fields that other readers selected. It needs the record plan that contains it, not the record plans under it, so the hook gives a provided field the record plan it is in as well as the ones under it.
 
 Without GraphQL, refetching needs no hook. The field declared with `to` that leads to a record holds `constructRecord`, which constructs that record's whole merged record plan, and `self` is arbitrary, so that field can put a refetch function on the record it constructs:
@@ -387,7 +387,14 @@ Each enum variant has a qualified `kind` and a `value`. The field receives `{ ki
 
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
 
-A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The compiler defines the parameters of each directive, and validation checks the arguments like the arguments of a selection. `@disposable` and `@id` have no parameters. The arguments are constants for now: a variable in a directive is an error. Directives may accept variables later. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, `@id` or nothing on a key of a record, and nothing on an `entity`, `struct`, `enum` or `fn` declaration or on a selection.
+`data` is a `ReadonlyCell` that holds the object of the declaration's selection set. It is `null` when the declaration has no selection set.
+
+- `data.subscribe(onChange)` returns the current object in a pair with a cleanup. `onChange` receives each later object. In React, a component calls `useCell(data)`, which returns the current object and renders the component again when the object changes.
+- `data.getUnsafe()` returns the current object, and the caller does not learn of a later one. A function calls it when it needs a value to construct the field.
+
+A declaration's selection set has one cell. The object of a nested selection set is a plain object inside it, and what a call of a `fn` returns is not in a cell. For now, the object in the cell never changes. A store can later deliver a changed object without a second call of the function.
+
+A directive takes arguments in the same way as a selection. `@name(true)` passes `true` to the first parameter of the directive. The compiler defines the parameters of each directive, and validation checks the arguments like the arguments of a selection. `@disposable` and `@id` have no parameters. The arguments are constants for now: a variable in a directive is an error. Directives may accept variables later. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, `@id` or nothing on a key of a record, and nothing on an `entity`, `struct`, `enum` or `fn` declaration or on a selection.
 
 ## Selection
 

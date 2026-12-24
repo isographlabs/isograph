@@ -303,10 +303,11 @@ export const predecessor = iso(`
     number
   }
 `)(({ data }) => {
-  const subject = `Term(${data.number}).predecessor`;
+  const termNumber = data.getUnsafe().number;
+  const subject = `Term(${termNumber}).predecessor`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchWithCache<Option<Term>>(
-    `/terms/${data.number}/predecessor`,
+    `/terms/${termNumber}/predecessor`,
   );
   return [
     promisedRecord(wrapper),

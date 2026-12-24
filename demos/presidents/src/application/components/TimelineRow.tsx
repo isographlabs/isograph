@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import {
   UNASSIGNED_STATE,
   useUpdatableDisposableState,
@@ -21,12 +22,13 @@ export const TimelineRow = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `Term(${self.number}).TimelineRow`);
-  const { facts, loadFacts } = data.president;
   return function TimelineRowComponent({ onSelect }: SelectProps) {
+    const { Card, president } = useCell(data);
+    const { facts, loadFacts } = president;
     const { state, setState } = useUpdatableDisposableState<typeof facts>();
     return (
       <div className="timeline-row">
-        <data.Card onSelect={onSelect} />
+        <Card onSelect={onSelect} />
         <div className="timeline-facts">
           <ErrorBoundary
             fallback={(reset) => (

@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import {
   UNASSIGNED_STATE,
   useUpdatableDisposableClearableState,
@@ -20,11 +21,10 @@ export const RevealFunFact = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self.name}).RevealFunFact`);
   return function RevealFunFactComponent() {
+    const { loadFacts } = useCell(data);
     const { state, setState, clearState } =
-      useUpdatableDisposableClearableState<
-        ReturnType<typeof data.loadFacts>[0]
-      >();
-    const load = () => setState(data.loadFacts());
+      useUpdatableDisposableClearableState<ReturnType<typeof loadFacts>[0]>();
+    const load = () => setState(loadFacts());
     return (
       <div className="fun-fact">
         {state === UNASSIGNED_STATE ? (
