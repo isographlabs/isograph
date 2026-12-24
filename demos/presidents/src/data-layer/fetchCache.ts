@@ -1,6 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { createCell, type PromiseWrapper } from '@isograph/runtime';
+import type { PromiseWrapper } from '@isograph/runtime';
 import { log } from '../log';
+import { createCell } from './cell';
 import { fetchDisposable } from './fakeEndpoint';
 
 type CachedRequest = {
@@ -26,7 +27,7 @@ export function setFetchCacheEnabled(enabled: boolean): void {
 export function fetchWithCache<T>(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<T>> {
-  if (!fetchCacheEnabled.get()) {
+  if (!fetchCacheEnabled.getUnsafe()) {
     return fetchDisposable<T>(url);
   }
   const cached = requests.get(url);

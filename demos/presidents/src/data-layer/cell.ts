@@ -1,0 +1,18 @@
+import type { Cell } from '@isograph/runtime';
+
+export function createCell<T>(initial: T): Cell<T> {
+  let current = initial;
+  const listeners = new Set<(value: T) => void>();
+
+  return {
+    getUnsafe: () => current,
+    set(next) {
+      current = next;
+      listeners.forEach((onChange) => onChange(next));
+    },
+    subscribe(onChange) {
+      listeners.add(onChange);
+      return [current, () => listeners.delete(onChange)];
+    },
+  };
+}

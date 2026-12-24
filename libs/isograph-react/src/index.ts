@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import type { Cell } from '@isograph/runtime';
+import type { ReadonlyCell } from '@isograph/runtime';
+import { useCallback, useSyncExternalStore } from 'react';
 
 export { type Requests, useOneRequestInFlight } from './useOneRequestInFlight';
 export {
@@ -8,6 +8,18 @@ export {
 } from './useConnectionSpecPagination';
 export { useSkipLimitPagination } from './useSkipLimitPagination';
 
-export function useCell<T>(cell: Cell<T>): T {
-  return useSyncExternalStore(cell.subscribe, cell.get);
+export function useCell<T>(cell: ReadonlyCell<T>): T {
+  // React subscribes again when it receives another function.
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const [, cleanup] = cell.subscribe(onChange);
+      return cleanup;
+    },
+    [cell],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => cell.getUnsafe(),
+    () => cell.getUnsafe(),
+  );
 }

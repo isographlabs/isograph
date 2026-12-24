@@ -1,26 +1,19 @@
-export type Cell<T> = {
-  readonly get: () => T;
-  readonly set: (next: T) => void;
-  readonly subscribe: (notify: () => void) => () => void;
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+
+/** A value that can change. */
+export type ReadonlyCell<T> = {
+  /**
+   * Returns the current value in a pair with a cleanup that ends the
+   * subscription. `onChange` receives each later value.
+   */
+  readonly subscribe: (onChange: (value: T) => void) => ItemCleanupPair<T>;
+  /**
+   * Returns the current value. The caller does not learn that the value
+   * changed later.
+   */
+  readonly getUnsafe: () => T;
 };
 
-export function createCell<T>(initial: T): Cell<T> {
-  let current = initial;
-  const listeners = new Set<() => void>();
-
-  return {
-    get: () => current,
-    set(next) {
-      if (Object.is(current, next)) return;
-      current = next;
-      [...listeners].forEach((notify) => notify());
-    },
-    subscribe(notify) {
-      const listener = () => {
-        if (listeners.has(listener)) notify();
-      };
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-}
+export type Cell<T> = ReadonlyCell<T> & {
+  readonly set: (next: T) => void;
+};

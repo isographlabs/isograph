@@ -1,8 +1,9 @@
-import { applyDirectly, createCell } from '@isograph/runtime';
+import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Connection, Option, Term } from '../__isograph/types';
 import { log } from '../log';
 import { favorite } from '../storage';
+import { createCell } from './cell';
 import { fetchWithCache } from './fetchCache';
 import { promisedRecord, promisedRecords } from './promisedRecord';
 
