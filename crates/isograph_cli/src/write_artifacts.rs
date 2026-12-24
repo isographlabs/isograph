@@ -33,9 +33,43 @@ impl ArtifactWriter {
                 read_artifact_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?
             }
         };
-        write_artifacts(folder.reference(), on_disk.reference(), files.reference())?;
-        self.on_disk = (folder, files).wrap_some();
+        self.on_disk = Retry::write(folder, files, on_disk)?.wrap_some();
         ().wrap_ok()
+    }
+}
+
+/// Repeats a failed write. Each failure deletes the folder, so the folder is
+/// complete or missing.
+struct Retry;
+
+impl Retry {
+    const ATTEMPTS: usize = 2;
+
+    /// Returns what is on disk, or the error of the last attempt.
+    fn write(
+        folder: ArtifactFolder,
+        files: ArtifactFiles,
+        mut on_disk: ArtifactFiles,
+    ) -> Result<(ArtifactFolder, ArtifactFiles), WriteArtifactsError> {
+        let mut attempt = 1;
+        loop {
+            let Err(error) =
+                write_artifacts(folder.reference(), on_disk.reference(), files.reference())
+            else {
+                return (folder, files).wrap_ok();
+            };
+            tracing::warn!(%error, attempt, "deleting the artifact folder after a failed write");
+            let deleted = delete_folder(folder.reference())
+                .map_err(WriteArtifactsError::Remove)
+                .inspect_err(
+                    |error| tracing::error!(%error, "could not delete the artifact folder"),
+                );
+            if attempt == Self::ATTEMPTS || deleted.is_err() {
+                return error.wrap_err();
+            }
+            on_disk = ArtifactFiles::default();
+            attempt += 1;
+        }
     }
 }
 
@@ -274,6 +308,38 @@ mod tests {
             .write(folder.clone(), written.clone())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), written);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_file_does_not_block_a_write() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(folder.0.reference(), "iso.ts", "old");
+        set_permissions(folder.0.join("iso.ts"), Permissions::from_mode(0o444))
+            .expect("the test owns the folder");
+        let next = files([("iso.ts", "new")]);
+        ArtifactWriter::default()
+            .write(folder.clone(), next.clone())
+            .expect("the folder is written again");
+        assert_eq!(read_artifact_folder(folder.reference()), next);
+    }
+
+    #[test]
+    fn a_write_that_always_fails_deletes_the_folder() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let too_long = "b".repeat(300);
+        ArtifactWriter::default()
+            .write(
+                folder.clone(),
+                files([("a.ts", ""), (too_long.as_str(), "")]),
+            )
+            .expect_err("the file name is too long");
+        assert!(!folder.0.exists());
     }
 
     #[test]
