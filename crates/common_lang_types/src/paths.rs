@@ -1,10 +1,87 @@
-use std::fmt;
 use std::path::{Component, Path, PathBuf};
+use std::{fmt, io};
 
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use isograph_config::ISOGRAPH_FOLDER;
+use pico::{Key, Singleton, Source};
 use prelude::Postfix;
+
+/// An absolute path without `.` and `..`. A folder in it can be a link.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AbsolutePath(PathBuf);
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{} is not an absolute path", .0.display())]
+pub struct NotAbsoluteError(pub PathBuf);
+
+impl TryFrom<PathBuf> for AbsolutePath {
+    type Error = NotAbsoluteError;
+
+    /// Resolves `.` and `..` from the text of the path, without the disk.
+    fn try_from(path: PathBuf) -> Result<Self, Self::Error> {
+        if path.is_absolute() {
+            AbsolutePath(normalize_lexically(path.as_path())).wrap_ok()
+        } else {
+            NotAbsoluteError(path).wrap_err()
+        }
+    }
+}
+
+impl AbsolutePath {
+    /// Resolves every link of `path`. A relative `path` starts at the current
+    /// directory of the process. On Windows the result is `C:\...` and not
+    /// `\\?\C:\...`, unless only the second form can name the file.
+    pub fn canonicalize(path: &Path) -> io::Result<Self> {
+        dunce::canonicalize(path).map(Self)
+    }
+
+    pub fn as_path(&self) -> &Path {
+        self.0.as_path()
+    }
+
+    pub fn parent(&self) -> Option<Self> {
+        self.0.parent().map(|parent| Self(parent.to_owned()))
+    }
+}
+
+/// The absolute path of the folder that holds the config file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CurrentWorkingDirectory(StringKey);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the config directory is not UTF-8")]
+pub struct ConfigDirectoryNotUtf8;
+
+impl TryFrom<&AbsolutePath> for CurrentWorkingDirectory {
+    type Error = ConfigDirectoryNotUtf8;
+
+    fn try_from(path: &AbsolutePath) -> Result<Self, Self::Error> {
+        let text = path.as_path().to_str().ok_or(ConfigDirectoryNotUtf8)?;
+        CurrentWorkingDirectory(text.intern()).wrap_ok()
+    }
+}
+
+impl CurrentWorkingDirectory {
+    pub fn as_path(self) -> &'static Path {
+        Path::new(self.0.lookup())
+    }
+}
+
+impl Singleton for CurrentWorkingDirectory {
+    fn get_singleton_key() -> Key {
+        use ::std::hash::{DefaultHasher, Hash, Hasher};
+        let mut s = DefaultHasher::new();
+        ::core::any::TypeId::of::<CurrentWorkingDirectory>().hash(&mut s);
+        s.finish().to()
+    }
+}
+
+impl Source for CurrentWorkingDirectory {
+    fn get_key(&self) -> Key {
+        CurrentWorkingDirectory::get_singleton_key()
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum InvalidRelativePathError {

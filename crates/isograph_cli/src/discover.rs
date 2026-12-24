@@ -7,7 +7,9 @@ use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{
+    AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, DiagnosticResult,
+};
 use freddie_cli::Instance;
 use isograph_compiler::{CompilerConfig, ConfigFile, ProjectGlobs};
 use prelude::Postfix;
@@ -19,6 +21,50 @@ pub const CONFIG_FILE_NAMES: &[&str] = &[
     "isograph.config.js",
     "isograph.config.ts",
 ];
+
+/// The path of a config file and the folder that holds it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ConfigPath {
+    path: AbsolutePath,
+    directory: CurrentWorkingDirectory,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ConfigPathError {
+    #[error("the path names no file")]
+    NoFileName,
+    #[error("{0}")]
+    DirectoryNotUtf8(#[from] ConfigDirectoryNotUtf8),
+}
+
+impl TryFrom<AbsolutePath> for ConfigPath {
+    type Error = ConfigPathError;
+
+    fn try_from(path: AbsolutePath) -> Result<Self, Self::Error> {
+        let directory = path.parent().ok_or(ConfigPathError::NoFileName)?;
+        ConfigPath {
+            directory: CurrentWorkingDirectory::try_from(directory.reference())?,
+            path,
+        }
+        .wrap_ok()
+    }
+}
+
+impl ConfigPath {
+    pub fn path(&self) -> &AbsolutePath {
+        self.path.reference()
+    }
+
+    pub fn directory(&self) -> CurrentWorkingDirectory {
+        self.directory
+    }
+}
+
+#[derive(Debug)]
+pub struct InvalidConfigPath {
+    pub path: AbsolutePath,
+    pub error: ConfigPathError,
+}
 
 #[derive(Debug)]
 pub struct ConfigNotReadable {
@@ -42,6 +88,8 @@ pub enum DiscoverError {
     ConfigNotReadable(ConfigNotReadable),
     #[error("no isograph.config.json, isograph.config.js, or isograph.config.ts at or above {}; create one, or pass one using the --config flag", .0.start.display())]
     NotFound(ConfigNotFound),
+    #[error("the config cannot be at {}: {}", .0.path.as_path().display(), .0.error)]
+    InvalidPath(InvalidConfigPath),
     #[error("could not read the current directory: {}", .0.source)]
     NoCurrentDir(NoCurrentDir),
     #[error(transparent)]
@@ -54,7 +102,7 @@ pub enum DiscoverError {
 /// nearest isograph config at or above the current directory. The path is
 /// canonical so that two paths to one file select the same daemon. On Windows
 /// it is `C:\...` and not `\\?\C:\...`, which Node cannot run a script from.
-pub fn config_path(flag: Option<&Path>) -> Result<PathBuf, DiscoverError> {
+pub fn config_path(flag: Option<&Path>) -> Result<ConfigPath, DiscoverError> {
     let named = match flag {
         Some(path) => path.to_owned(),
         None => {
@@ -64,12 +112,14 @@ pub fn config_path(flag: Option<&Path>) -> Result<PathBuf, DiscoverError> {
                 .ok_or(DiscoverError::NotFound(ConfigNotFound { start }))?
         }
     };
-    dunce::canonicalize(named.reference()).map_err(|source| {
+    let path = AbsolutePath::canonicalize(named.as_path()).map_err(|source| {
         DiscoverError::ConfigNotReadable(ConfigNotReadable {
             path: named,
             source,
         })
-    })
+    })?;
+    ConfigPath::try_from(path.clone())
+        .map_err(|error| DiscoverError::InvalidPath(InvalidConfigPath { path, error }))
 }
 
 fn nearest_config(start: &Path) -> Option<PathBuf> {
@@ -85,6 +135,13 @@ fn nearest_config(start: &Path) -> Option<PathBuf> {
 pub struct InvalidConfig {
     pub path: PathBuf,
     pub message: String,
+}
+
+#[cfg(test)]
+pub(crate) fn config_path_for_test(directory: &Path) -> ConfigPath {
+    AbsolutePath::try_from(directory.join("isograph.config.json"))
+        .map(|path| ConfigPath::try_from(path).expect("the directory is UTF-8"))
+        .expect("the directory is absolute")
 }
 
 #[cfg(test)]
@@ -111,11 +168,11 @@ pub(crate) fn globs_for_test(
 }
 
 /// Returns the globs of the config, which must be valid.
-pub(crate) fn load_project(path: &Path) -> Result<ProjectGlobs, LoadError> {
-    let config = ConfigFile::Json(config_json(path)?);
+pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, LoadError> {
+    let config = ConfigFile::Json(config_json(config_path)?);
     config_globs(config.reference()).map_err(|error| {
         LoadError::Invalid(InvalidConfig {
-            path: path.to_owned(),
+            path: config_path.path().as_path().to_owned(),
             message: error.message.to_string(),
         })
     })
@@ -126,8 +183,8 @@ pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs
 }
 
 /// Reads the config file, or runs it if it is a script.
-pub(crate) fn read_config(path: &Path) -> ConfigFile {
-    config_json(path).map_or_else(
+pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
+    config_json(config).map_or_else(
         |error| ConfigFile::Unreadable(error.to_string()),
         ConfigFile::Json,
     )
@@ -225,19 +282,21 @@ pub(crate) fn read_port(path: &Path) -> Result<PortFile, PortError> {
     }
 }
 
-pub fn instance_for_config_path(flag: Option<&Path>) -> Result<(PathBuf, Instance), DiscoverError> {
+pub fn instance_for_config_path(
+    flag: Option<&Path>,
+) -> Result<(ConfigPath, Instance), DiscoverError> {
     let config_path = config_path(flag)?;
     let instance = Instance::named(
         "isograph",
         slug(config_path.reference()),
-        config_path.display().to_string(),
+        config_path.path().as_path().display().to_string(),
     )?;
     (config_path, instance).wrap_ok()
 }
 
-fn slug(config: &Path) -> String {
+fn slug(config: &ConfigPath) -> String {
     let mut hasher = DefaultHasher::new();
-    config.hash(&mut hasher);
+    config.path().hash(&mut hasher);
     format!("isograph-{:016x}", hasher.finish())
 }
 
@@ -397,7 +456,8 @@ const DENO_EXPORT_TO_JSON: &str = include_str!("deno_export_to_json.js");
 
 /// Returns the config file as JSON text. A `.js` or `.ts` config is evaluated
 /// with a JavaScript runtime.
-pub fn config_json(path: &Path) -> Result<String, LoadError> {
+pub fn config_json(config: &ConfigPath) -> Result<String, LoadError> {
+    let path = config.path().as_path();
     match syntax(path) {
         Some(ConfigSyntax::Json) => std::fs::read_to_string(path).map_err(|source| {
             LoadError::Unreadable(ConfigNotReadable {
@@ -411,7 +471,7 @@ pub fn config_json(path: &Path) -> Result<String, LoadError> {
                     path: path.to_owned(),
                 })
             })?;
-            run_js(executor.reference(), path)
+            run_js(executor.reference(), config)
         }
         None => LoadError::UnknownSyntax(UnknownSyntax {
             path: path.to_owned(),
@@ -420,11 +480,10 @@ pub fn config_json(path: &Path) -> Result<String, LoadError> {
     }
 }
 
-fn run_js(executor: &Executor, path: &Path) -> Result<String, LoadError> {
+fn run_js(executor: &Executor, config: &ConfigPath) -> Result<String, LoadError> {
+    let path = config.path().as_path();
     let mut command = Command::new(executor.program.reference());
-    if let Some(directory) = path.parent() {
-        command.current_dir(directory);
-    }
+    command.current_dir(config.directory().as_path());
     command.args(executor.prefix.reference());
     match executor.eval {
         EvalKind::DashE => {
@@ -463,15 +522,21 @@ mod tests {
     use std::num::NonZeroU16;
     use std::path::Path;
 
+    use common_lang_types::AbsolutePath;
     use prelude::Postfix;
 
     use super::{
-        DiscoverError, LoadError, config_json, config_path, load_project, nearest_config, slug,
-        tsx_cli,
+        ConfigPath, DiscoverError, LoadError, config_json, config_path, config_path_for_test,
+        load_project, nearest_config, slug, tsx_cli,
     };
 
     fn temp() -> tempfile::TempDir {
         tempfile::tempdir().expect("a test can create a temp directory")
+    }
+
+    fn config_at(path: &Path) -> ConfigPath {
+        let path = AbsolutePath::try_from(path.to_owned()).expect("the test path is absolute");
+        ConfigPath::try_from(path).expect("the test directory is UTF-8")
     }
 
     fn write_file(path: &Path, contents: &str) {
@@ -608,21 +673,21 @@ mod tests {
 
     #[test]
     fn slug_is_stable_for_one_path() {
-        let path = Path::new("/a/b/isograph.config.json");
-        assert_eq!(slug(path), slug(path));
+        let config = config_path_for_test(Path::new("/a/b"));
+        assert_eq!(slug(config.reference()), slug(config.reference()));
     }
 
     #[test]
     fn slug_differs_for_two_paths() {
         assert_ne!(
-            slug(Path::new("/a/isograph.config.json")),
-            slug(Path::new("/b/isograph.config.json"))
+            slug(config_path_for_test(Path::new("/a")).reference()),
+            slug(config_path_for_test(Path::new("/b")).reference())
         );
     }
 
     #[test]
     fn slug_is_a_filename() {
-        let slug = slug(Path::new("/a/b/isograph.config.json"));
+        let slug = slug(config_path_for_test(Path::new("/a/b")).reference());
         assert!(!slug.contains('/'));
         let hex = slug
             .strip_prefix("isograph-")
@@ -638,8 +703,22 @@ mod tests {
         write_file(config.reference(), "{}\n");
         let got = config_path(config.as_path().wrap_some()).expect("the fixture file exists");
         let canonical = dunce::canonicalize(config.reference()).expect("the fixture file exists");
-        assert_eq!(got, canonical);
-        assert!(got.is_absolute());
+        assert_eq!(got.path().as_path(), canonical);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_non_utf8_config_directory_is_a_startup_error() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let path = Path::new(OsStr::from_bytes(b"/tmp/\xFF")).join("isograph.config.json");
+        assert_eq!(
+            AbsolutePath::try_from(path).map(ConfigPath::try_from),
+            super::ConfigPathError::DirectoryNotUtf8(common_lang_types::ConfigDirectoryNotUtf8)
+                .wrap_err()
+                .wrap_ok()
+        );
     }
 
     #[test]
@@ -670,7 +749,8 @@ mod tests {
         let path = dir.path().join("isograph.config.json");
         write_file(path.reference(), "{}\n");
         assert_eq!(
-            config_json(path.reference()).expect("the fixture is readable json"),
+            config_json(config_at(path.reference()).reference())
+                .expect("the fixture is readable json"),
             "{}\n"
         );
     }
@@ -684,7 +764,7 @@ mod tests {
             "{\"type\":\"module\"}\n",
         );
         write_file(path.reference(), "export default {};\n");
-        match config_json(path.reference()) {
+        match config_json(config_at(path.reference()).reference()) {
             Ok(json) => assert_eq!(json.trim(), "{}"),
             Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json or no runtime, got {e}"),
@@ -708,7 +788,7 @@ mod tests {
             prefix: Vec::new(),
             eval: super::EvalKind::DashE,
         };
-        let json = super::run_js(node.reference(), path.reference())
+        let json = super::run_js(node.reference(), config_at(path.reference()).reference())
             .expect("Node can read the config and its sibling file");
         assert_eq!(json, r#""src/*.ts""#);
     }
@@ -729,7 +809,7 @@ mod tests {
             prefix: Vec::new(),
             eval: super::EvalKind::DashE,
         };
-        let json = super::run_js(node.reference(), path.reference())
+        let json = super::run_js(node.reference(), config_at(path.reference()).reference())
             .expect("Node exits before the timer fires");
         assert_eq!(json, "{}");
     }
@@ -739,7 +819,7 @@ mod tests {
         let dir = temp();
         let path = dir.path().join("isograph.config.js");
         write_file(path.reference(), "module.exports = {};\n");
-        match config_json(path.reference()) {
+        match config_json(config_at(path.reference()).reference()) {
             Ok(json) => assert_eq!(json.trim(), "{}"),
             Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json or no runtime, got {e}"),
@@ -755,7 +835,7 @@ mod tests {
             "{\"type\":\"module\"}\n",
         );
         write_file(path.reference(), "export default {};\n");
-        match config_json(path.reference()) {
+        match config_json(config_at(path.reference()).reference()) {
             Ok(json) => assert_eq!(json.trim(), "{}"),
             Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json, no runtime, or executor failure, got {e}"),
@@ -771,7 +851,7 @@ mod tests {
             "{\"type\":\"module\"}\n",
         );
         write_file(path.reference(), "throw new Error('nope');\n");
-        match config_json(path.reference()) {
+        match config_json(config_at(path.reference()).reference()) {
             Err(LoadError::JsFailed(failed)) if failed.stderr.contains("nope") => {
                 assert_eq!(failed.path, path);
             }
@@ -785,7 +865,8 @@ mod tests {
         let dir = temp();
         let path = dir.path().join("isograph.config.txt");
         write_file(path.reference(), "{}\n");
-        let err = config_json(path.reference()).expect_err("txt is not a config syntax");
+        let err = config_json(config_at(path.reference()).reference())
+            .expect_err("txt is not a config syntax");
         let LoadError::UnknownSyntax(inner) = err else {
             panic!("expected UnknownSyntax, got {err}");
         };
@@ -797,7 +878,8 @@ mod tests {
         let dir = temp();
         let path = dir.path().join("isograph.config");
         write_file(path.reference(), "{}\n");
-        let err = config_json(path.reference()).expect_err("no extension is not a config syntax");
+        let err = config_json(config_at(path.reference()).reference())
+            .expect_err("no extension is not a config syntax");
         let LoadError::UnknownSyntax(inner) = err else {
             panic!("expected UnknownSyntax, got {err}");
         };
@@ -827,7 +909,8 @@ mod tests {
         let dir = temp();
         let path = dir.path().join("isograph.config.json");
         write_file(path.reference(), "{");
-        let err = load_project(path.reference()).expect_err("truncated json is not a config");
+        let err = load_project(config_at(path.reference()).reference())
+            .expect_err("truncated json is not a config");
         let LoadError::Invalid(inner) = err else {
             panic!("expected Invalid, got {err}");
         };
@@ -850,8 +933,8 @@ mod tests {
         let (got, _) =
             super::instance_for_config_path(path.as_path().wrap_some()).expect("the file exists");
         let canonical = dunce::canonicalize(path.reference()).expect("the fixture file exists");
-        assert_eq!(got, canonical);
-        assert!(load_project(path.reference()).is_err());
+        assert_eq!(got.path().as_path(), canonical);
+        assert!(load_project(got.reference()).is_err());
     }
 
     fn read_port_of(text: &str) -> Result<super::PortFile, super::PortError> {

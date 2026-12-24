@@ -1,10 +1,9 @@
 use std::net::{Ipv4Addr, TcpStream};
-use std::path::PathBuf;
 
 use prelude::Postfix;
 
 use crate::ConfigFlag;
-use crate::discover::{self, PortFile};
+use crate::discover::{self, ConfigPath, PortFile};
 
 /// The identifier that the linker wrote into an executable, in hexadecimal.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -34,10 +33,10 @@ impl BuildId {
      Run `isograph restart --config {}`.",
     .daemon.as_ref().map_or("no build id", |id| id.0.as_str()),
     .command.as_ref().map_or("no build id", |id| id.0.as_str()),
-    .config.display()
+    .config.path().as_path().display()
 )]
 pub(crate) struct DifferentBuild {
-    config: PathBuf,
+    config: ConfigPath,
     daemon: Option<BuildId>,
     command: Option<BuildId>,
 }

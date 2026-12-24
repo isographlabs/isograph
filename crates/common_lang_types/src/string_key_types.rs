@@ -1,7 +1,4 @@
-use pico::{Key, Singleton, Source};
 use string_key_newtype::{string_key_newtype, string_key_one_way_conversion};
-
-use prelude::Postfix;
 
 pub use iso_types::{
     DescriptionValue, EntityName, NumberLiteralText, SelectableName, StringLiteralValue,
@@ -29,22 +26,5 @@ string_key_newtype!(SelectionName);
 
 // The text of a top-level `fn` literal, with LF line ends.
 string_key_newtype!(LoadableText);
-
-string_key_newtype!(CurrentWorkingDirectory);
-
-impl Singleton for CurrentWorkingDirectory {
-    fn get_singleton_key() -> Key {
-        use ::std::hash::{DefaultHasher, Hash, Hasher};
-        let mut s = DefaultHasher::new();
-        ::core::any::TypeId::of::<CurrentWorkingDirectory>().hash(&mut s);
-        s.finish().to()
-    }
-}
-
-impl Source for CurrentWorkingDirectory {
-    fn get_key(&self) -> Key {
-        CurrentWorkingDirectory::get_singleton_key()
-    }
-}
 
 string_key_newtype!(RelativePathToSourceFile);

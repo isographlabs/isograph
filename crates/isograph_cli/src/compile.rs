@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
@@ -15,6 +15,7 @@ use lsp_types::notification::Notification;
 use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
+use crate::discover::ConfigPath;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects};
 use crate::event::{AfterCompute, ArtifactsReplacedEvent};
 use crate::excerpt::Excerpt;
@@ -147,7 +148,7 @@ fn notify_subscriber(
 pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
     pub db: &'a IsographDb<TProfile>,
     pub client: ClientId,
-    pub config_path: &'a Path,
+    pub config_path: &'a ConfigPath,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -382,7 +383,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         .as_ref()
         .err()
         .map(|error| CompilerErrorReport {
-            path: input.config_path.to_owned(),
+            path: input.config_path.path().as_path().to_owned(),
             message: error.message.to_string(),
             location: None,
             related_information: Vec::new(),

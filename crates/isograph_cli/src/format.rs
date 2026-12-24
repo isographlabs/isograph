@@ -33,8 +33,6 @@ pub(crate) struct FormatArgs {
 enum FormatError {
     #[error("{0}")]
     Discover(#[from] DiscoverError),
-    #[error("the config path has no parent directory")]
-    NoConfigDirectory,
 }
 
 #[expect(clippy::print_stderr)]
@@ -56,11 +54,10 @@ fn format_project<TProfile: CompilationProfile>(
 ) -> Result<(), FormatError> {
     let config_path = discover::config_path(args.id.config.as_deref())?;
     let globs = discover::load_project(config_path.reference()).map_err(DiscoverError::Load)?;
-    let directory = config_path.parent().ok_or(FormatError::NoConfigDirectory)?;
+    let directory = config_path.directory();
     watch::visit_source_paths(
         config_path.reference(),
-        directory,
-        directory,
+        directory.as_path(),
         globs.reference(),
         watch::Symlinks::Skip,
         |file| {

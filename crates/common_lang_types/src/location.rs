@@ -1,4 +1,4 @@
-use intern::string_key::{Intern, Lookup};
+use intern::string_key::Intern;
 use prelude::Postfix;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -58,10 +58,9 @@ pub fn relative_path_from_absolute_and_working_directory(
     current_working_directory: CurrentWorkingDirectory,
     absolute_path: &Path,
 ) -> Result<RelativePathToSourceFile, RelativePathError> {
-    let cwd = PathBuf::from(current_working_directory.lookup());
     let relative = pathdiff::diff_paths(
         without_windows_verbatim_prefix(absolute_path),
-        without_windows_verbatim_prefix(cwd.as_path()),
+        without_windows_verbatim_prefix(current_working_directory.as_path()),
     )
     .ok_or(RelativePathError::NotDiffable)?;
     relative
@@ -91,15 +90,16 @@ fn strip_windows_verbatim_prefix(path: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use intern::string_key::{Intern, Lookup};
+    use intern::string_key::Lookup;
     use prelude::Postfix;
     use std::path::PathBuf;
 
     use super::{RelativePathError, relative_path_from_absolute_and_working_directory};
-    use crate::CurrentWorkingDirectory;
+    use crate::{AbsolutePath, CurrentWorkingDirectory};
 
     fn cwd(s: &str) -> CurrentWorkingDirectory {
-        s.intern().to()
+        let path = AbsolutePath::try_from(PathBuf::from(s)).expect("the test path is absolute");
+        CurrentWorkingDirectory::try_from(path.reference()).expect("the test path is UTF-8")
     }
 
     #[cfg(not(windows))]

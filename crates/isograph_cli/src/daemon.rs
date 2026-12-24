@@ -8,6 +8,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
+use crate::discover::ConfigPath;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
 use crate::event::{
     ArtifactsChangedEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent,
@@ -18,7 +19,7 @@ use crate::watch::{DiskRequest, ReadProjectError};
 use crate::write_artifacts::ArtifactWriter;
 
 pub fn run<TProfile: CompilationProfile>(
-    config_path: PathBuf,
+    config_path: ConfigPath,
     port_path: PathBuf,
     filesystem: Filesystem,
 ) {
@@ -59,7 +60,7 @@ fn unwind_panics_on_this_thread() {
 }
 
 async fn serve<TProfile: CompilationProfile>(
-    config_path: PathBuf,
+    config_path: ConfigPath,
     port_path: PathBuf,
     filesystem: Filesystem,
 ) {
@@ -89,17 +90,7 @@ async fn serve<TProfile: CompilationProfile>(
         tracing::error!("the bound lsp socket has port 0");
         return;
     };
-    let config_directory = config_path
-        .parent()
-        .expect("a config file path has a parent directory")
-        .to_owned();
-    let mut state = match IsographState::<TProfile>::new(config_path.clone()) {
-        Ok(state) => state,
-        Err(error) => {
-            tracing::error!(%error, "could not create the state");
-            return;
-        }
-    };
+    let mut state = IsographState::<TProfile>::new(config_path.clone());
 
     let port_file = crate::discover::PortFile {
         port: nonzero_port,
@@ -110,20 +101,18 @@ async fn serve<TProfile: CompilationProfile>(
         tracing::error!(error = %e, "could not write the port file");
         return;
     }
-    tracing::info!(config = %config_path.display(), port, "isograph daemon up");
+    tracing::info!(config = %config_path.path().as_path().display(), port, "isograph daemon up");
 
-    let _watcher = match crate::watch::start_if_watching(
-        filesystem,
-        disk_tx.clone(),
-        config_directory.reference(),
-    ) {
-        Ok(watcher) => watcher,
-        Err(e) => {
-            tracing::error!(error = %e, "could not start the watcher");
-            let _ = std::fs::remove_file(port_path.reference());
-            return;
-        }
-    };
+    let _watcher =
+        match crate::watch::start_if_watching(filesystem, disk_tx.clone(), config_path.directory())
+        {
+            Ok(watcher) => watcher,
+            Err(e) => {
+                tracing::error!(error = %e, "could not start the watcher");
+                let _ = std::fs::remove_file(port_path.reference());
+                return;
+            }
+        };
     // The watcher runs before this read, so a later edit is an event.
     let (change, globs) = crate::watch::read_project::<TProfile>(
         filesystem,
@@ -190,7 +179,7 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
     filesystem: Filesystem,
     mut disk_rx: UnboundedReceiver<DiskRequest>,
     event_tx: UnboundedSender<IsographEvent>,
-    config_path: PathBuf,
+    config_path: ConfigPath,
     mut globs: Option<ProjectGlobs>,
 ) {
     while let Some(request) = disk_rx.recv().await {
@@ -402,6 +391,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{perform, run_effect_loop, run_event_loop};
+    use crate::discover::config_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions};
     use crate::state::IsographState;
@@ -435,7 +425,7 @@ mod tests {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
         let port_path = project.path().join("isograph.port");
         super::serve::<TestProfile>(
-            project.path().join("missing/isograph.config.json"),
+            config_path_for_test(project.path().join("missing").reference()),
             port_path.clone(),
             crate::Filesystem::Watch,
         )
@@ -446,9 +436,12 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_daemon_that_no_client_contacts_stops_after_the_idle_period() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
-        let config_path = project.path().join("isograph.config.json");
-        std::fs::write(config_path.reference(), r#"{"source_files":["src/**"]}"#)
-            .expect("the test owns the project");
+        let config_path = config_path_for_test(project.path());
+        std::fs::write(
+            config_path.path().as_path(),
+            r#"{"source_files":["src/**"]}"#,
+        )
+        .expect("the test owns the project");
         let started = tokio::time::Instant::now();
         tokio::time::timeout(
             crate::idle_shutdown::IDLE_SHUTDOWN * 2,
@@ -485,7 +478,6 @@ mod tests {
     async fn a_compile_request_updates_the_globs_of_later_file_events() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
         let directory = dunce::canonicalize(project.path()).expect("the test made the directory");
-        let config_path = directory.join("isograph.config.json");
         let write = |file: &str, text: &str| {
             std::fs::write(directory.join(file), text).expect("the test owns the project");
         };
@@ -509,7 +501,7 @@ mod tests {
             crate::Filesystem::Watch,
             disk_rx,
             event_tx,
-            config_path,
+            config_path_for_test(directory.reference()),
             crate::discover::globs_for_test(&["old.iso"], None).wrap_some(),
         )
         .await;
@@ -543,7 +535,7 @@ mod tests {
             crate::Filesystem::Watch,
             disk_rx,
             event_tx,
-            project.join("isograph.config.json"),
+            config_path_for_test(project),
             crate::discover::globs_for_test(&["**"], None).wrap_some(),
         )
         .await;
@@ -576,7 +568,7 @@ mod tests {
             crate::Filesystem::Watch,
             disk_rx,
             event_tx,
-            project.join("isograph.config.json"),
+            config_path_for_test(project),
             crate::discover::globs_for_test(&["**"], None).wrap_some(),
         )
         .await;

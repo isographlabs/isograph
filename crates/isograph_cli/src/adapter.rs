@@ -382,7 +382,7 @@ pub(crate) fn absolute_path<TProfile: CompilationProfile>(
         .get_singleton::<CurrentWorkingDirectory>()
         .ok_or(MissingWorkingDirectory)?
         .dereference();
-    normalize_lexically(Path::new(cwd.lookup()).join(path.lookup()).as_path()).wrap_ok()
+    normalize_lexically(cwd.as_path().join(path.lookup()).as_path()).wrap_ok()
 }
 
 pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
@@ -516,6 +516,8 @@ fn format_iso_literals<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::path::Path;
+
     use crate::test_profile::TestProfile;
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
@@ -801,11 +803,7 @@ pub(crate) mod tests {
 
     fn config_db() -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
-        db.set(
-            "/tmp/proj"
-                .intern()
-                .to::<common_lang_types::CurrentWorkingDirectory>(),
-        );
+        db.set(crate::discover::config_path_for_test(Path::new("/tmp/proj")).directory());
         db
     }
 

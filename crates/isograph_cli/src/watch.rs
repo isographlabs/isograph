@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common_lang_types::{
-    DiagnosticResult, RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DiagnosticResult, RelativePathToSourceFile,
+    relative_path_from_absolute_and_working_directory,
 };
-use intern::string_key::Intern;
 use isograph_compiler::{CompilationProfile, DirectoryWalk, IncludeFile, ProjectGlobs};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
@@ -17,6 +17,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, info, warn};
 
 use crate::Filesystem;
+use crate::discover::ConfigPath;
 use crate::event::{AfterCompute, ConfigChangedEvent, DiskScanEvent};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
@@ -55,7 +56,7 @@ pub struct Watcher {
 pub(crate) fn start_if_watching(
     filesystem: Filesystem,
     disk_tx: UnboundedSender<DiskRequest>,
-    config_directory: &Path,
+    config_directory: CurrentWorkingDirectory,
 ) -> Result<Option<Watcher>, WatchError> {
     match filesystem {
         Filesystem::Injected => None.wrap_ok(),
@@ -65,7 +66,7 @@ pub(crate) fn start_if_watching(
 
 fn start(
     disk_tx: UnboundedSender<DiskRequest>,
-    config_directory: &Path,
+    config_directory: CurrentWorkingDirectory,
 ) -> Result<Watcher, WatchError> {
     // On macOS, a cache of file IDs loses the old path of a folder that is
     // moved shortly after its creation.
@@ -83,10 +84,10 @@ fn start(
     )
     .map_err(WatchError::Notify)?;
     debouncer
-        .watch(config_directory, RecursiveMode::Recursive)
+        .watch(config_directory.as_path(), RecursiveMode::Recursive)
         .map_err(|source| {
             WatchError::Watch(WatchRoot {
-                path: config_directory.to_owned(),
+                path: config_directory.as_path().to_owned(),
                 source,
             })
         })?;
@@ -97,11 +98,14 @@ fn start(
 }
 
 /// Loading the config can cause access events, which are not edits.
-pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &Path) -> bool {
+pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &ConfigPath) -> bool {
     events.iter().any(|event| {
         event.need_rescan()
             || (!matches!(event.kind, EventKind::Access(_))
-                && event.paths.iter().any(|path| path == config_path))
+                && event
+                    .paths
+                    .iter()
+                    .any(|path| path == config_path.path().as_path()))
     })
 }
 
@@ -109,7 +113,7 @@ pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &Path) -> bool
 /// `Filesystem::Injected`, it reads only the config.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     filesystem: Filesystem,
-    config_path: &Path,
+    config_path: &ConfigPath,
     on_unreadable: impl FnMut(UnreadableFileError),
 ) -> (ConfigChangedEvent, DiagnosticResult<ProjectGlobs>) {
     let config = crate::discover::read_config(config_path);
@@ -135,7 +139,7 @@ pub(crate) enum ReadProjectError {
 /// failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     filesystem: Filesystem,
-    config_path: &Path,
+    config_path: &ConfigPath,
 ) -> Result<(ConfigChangedEvent, DiagnosticResult<ProjectGlobs>), ReadProjectError> {
     let mut first_error = None;
     let project = read_project::<TProfile>(filesystem, config_path, |error| {
@@ -149,7 +153,7 @@ pub(crate) fn try_read_project<TProfile: CompilationProfile>(
 
 /// Reads every source file of the project.
 fn scan_project<TProfile: CompilationProfile>(
-    config_path: &Path,
+    config_path: &ConfigPath,
     globs: &ProjectGlobs,
     on_unreadable: impl FnMut(UnreadableFileError),
 ) -> DiskScanEvent {
@@ -163,21 +167,14 @@ fn scan_project<TProfile: CompilationProfile>(
     scan
 }
 
-fn config_directory(config_path: &Path) -> &Path {
-    config_path
-        .parent()
-        .expect("a config file path has a parent directory")
-}
-
 /// Reads what changed at the paths of `changes`, which are relative to the
 /// config directory.
 pub(crate) fn scan<TProfile: CompilationProfile>(
-    config_path: &Path,
+    config_path: &ConfigPath,
     globs: &ProjectGlobs,
     changes: BTreeMap<PathBuf, SourceFileEvent>,
     mut on_unreadable: impl FnMut(UnreadableFileError),
 ) -> DiskScanEvent {
-    let config_directory = config_directory(config_path);
     let mut scan = DiskScanEvent::default();
     for (path, action) in changes {
         // Path ordering puts each directory before its children.
@@ -190,7 +187,6 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
         }
         rescan::<TProfile>(
             &mut scan,
-            config_directory,
             config_path,
             globs,
             path.reference(),
@@ -204,9 +200,9 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
 pub(crate) fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
-    config_path: &Path,
+    config_path: &ConfigPath,
 ) -> Option<BTreeMap<PathBuf, SourceFileEvent>> {
-    let directory = config_path.parent()?;
+    let directory = config_path.directory().as_path();
     if events.iter().any(|event| event.need_rescan()) {
         return BTreeMap::from([(PathBuf::new(), SourceFileEvent::Rescan)]).wrap_some();
     }
@@ -216,7 +212,7 @@ pub(crate) fn categorize_and_filter_events(
             let Ok(relative) = path.strip_prefix(directory) else {
                 continue;
             };
-            if path == config_path
+            if path == config_path.path().as_path()
                 || path.to_str().is_none()
                 || globs.is_in_artifact_folder(path, directory)
             {
@@ -257,9 +253,9 @@ pub(crate) fn categorize_and_filter_events(
 pub(crate) fn changed_artifacts(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
-    config_path: &Path,
+    config_path: &ConfigPath,
 ) -> BTreeSet<PathBuf> {
-    let folder = globs.absolute_artifact_folder(config_directory(config_path));
+    let folder = globs.absolute_artifact_folder(config_path.directory().as_path());
     let relative = |path: &Path| {
         // A folder that is moved is the only path in its event.
         if folder.starts_with(path) {
@@ -295,25 +291,25 @@ pub(crate) enum Symlinks {
     Skip,
 }
 
-/// Visits the source paths in `folder`, which is `config_directory` or a folder
-/// in it.
+/// Visits the source paths in `folder`, which is the config directory or a
+/// folder in it.
 pub(crate) fn visit_source_paths(
-    config_path: &Path,
-    config_directory: &Path,
+    config_path: &ConfigPath,
     folder: &Path,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
     mut visit: impl FnMut(Result<PathBuf, ReadFileError>),
 ) {
+    let config_directory = config_path.directory();
     visit_files(folder, config_directory, globs, symlinks, &mut |result| {
         let path = match result {
             Ok(entry) => entry.path(),
             Err(error) => return visit(error.wrap_err()),
         };
-        if path != config_path
-            && !globs.is_in_artifact_folder(path.reference(), config_directory)
+        if path != config_path.path().as_path()
+            && !globs.is_in_artifact_folder(path.reference(), config_directory.as_path())
             && path
-                .strip_prefix(config_directory)
+                .strip_prefix(config_directory.as_path())
                 .is_ok_and(|relative| globs.source_files.contains(relative))
         {
             visit(path.wrap_ok());
@@ -330,13 +326,13 @@ struct WalkedDirectory<'a> {
 
 fn visit_files(
     dir: &Path,
-    config_directory: &Path,
+    config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
     visit: &mut dyn FnMut(Result<std::fs::DirEntry, ReadFileError>),
 ) {
     if matches!(
-        globs.directory_walk(dir, config_directory),
+        globs.directory_walk(dir, config_directory.as_path()),
         DirectoryWalk::Skip
     ) {
         return;
@@ -361,7 +357,7 @@ fn visit_files(
 fn visit_directory(
     dir: &Path,
     walked: &WalkedDirectory<'_>,
-    config_directory: &Path,
+    config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
     visit: &mut dyn FnMut(Result<std::fs::DirEntry, ReadFileError>),
@@ -385,7 +381,7 @@ fn visit_directory(
             return visit(entry.wrap_ok());
         }
         if matches!(
-            globs.directory_walk(path.reference(), config_directory),
+            globs.directory_walk(path.reference(), config_directory.as_path()),
             DirectoryWalk::Skip
         ) {
             return;
@@ -421,20 +417,20 @@ fn visit_directory(
 
 fn rescan<TProfile: CompilationProfile>(
     scan: &mut DiskScanEvent,
-    config_directory: &Path,
-    config_path: &Path,
+    config_path: &ConfigPath,
     globs: &ProjectGlobs,
     relative: &Path,
     action: SourceFileEvent,
     on_unreadable: &mut impl FnMut(UnreadableFileError),
 ) {
-    let path = config_directory.join(relative);
+    let config_directory = config_path.directory();
+    let path = config_directory.as_path().join(relative);
     if matches!(action, SourceFileEvent::Rescan) {
         scan.complete_subtrees.insert(relative.to_owned());
     }
     let mut read = |entry: Result<PathBuf, ReadFileError>| {
         let file = entry.and_then(|file| {
-            if file == config_path {
+            if file == config_path.path().as_path() {
                 return None.wrap_ok();
             }
             read_source_file::<TProfile>(config_directory, globs, file.reference())
@@ -453,7 +449,10 @@ fn rescan<TProfile: CompilationProfile>(
             Err(ReadFileError::Unreadable(error)) => {
                 if !error.path.is_file() {
                     scan.complete_subtrees.remove(relative);
-                } else if let Some(file) = relative_path(config_directory, error.path.reference()) {
+                } else if let Ok(file) = relative_path_from_absolute_and_working_directory(
+                    config_directory,
+                    error.path.reference(),
+                ) {
                     scan.files.push((file, None));
                 }
                 on_unreadable(error);
@@ -461,14 +460,7 @@ fn rescan<TProfile: CompilationProfile>(
         }
     };
     if matches!(action, SourceFileEvent::Rescan) && path.is_dir() {
-        visit_source_paths(
-            config_path,
-            config_directory,
-            path.reference(),
-            globs,
-            Symlinks::Follow,
-            read,
-        );
+        visit_source_paths(config_path, path.reference(), globs, Symlinks::Follow, read);
     } else {
         read(path.wrap_ok());
     }
@@ -512,7 +504,9 @@ pub(crate) fn warn_unreadable(error: UnreadableFileError) {
 /// Returns `path` relative to `folder`. On Windows a canonical path has a
 /// `\\?\` prefix if it is long, so one of the two can have it without the other.
 pub(crate) fn relative_path(folder: &Path, path: &Path) -> Option<RelativePathToSourceFile> {
-    relative_path_from_absolute_and_working_directory(folder.to_str()?.intern().to(), path).ok()
+    let folder = AbsolutePath::try_from(folder.to_owned()).ok()?;
+    let folder = CurrentWorkingDirectory::try_from(folder.reference()).ok()?;
+    relative_path_from_absolute_and_working_directory(folder, path).ok()
 }
 
 pub(crate) struct SourceFile {
@@ -524,7 +518,7 @@ pub(crate) struct SourceFile {
 
 /// Returns `None` when `path` is not a source file.
 pub(crate) fn read_source_file<TProfile: CompilationProfile>(
-    config_directory: &Path,
+    config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
     path: &Path,
 ) -> Result<Option<SourceFile>, ReadFileError> {
@@ -535,25 +529,29 @@ pub(crate) fn read_source_file<TProfile: CompilationProfile>(
         return None.wrap_ok();
     }
     if path.to_str().is_none() {
-        // `relative_path` returns only UTF-8 paths.
-        let included = path.strip_prefix(config_directory).is_ok_and(|relative| {
-            matches!(
-                globs.should_include_source_file::<TProfile>(relative),
-                IncludeFile::Include
-            )
-        });
+        // A key in the database is UTF-8.
+        let included = path
+            .strip_prefix(config_directory.as_path())
+            .is_ok_and(|relative| {
+                matches!(
+                    globs.should_include_source_file::<TProfile>(relative),
+                    IncludeFile::Include
+                )
+            });
         if !included {
             return None.wrap_ok();
         }
         let error = std::io::Error::new(std::io::ErrorKind::InvalidData, "the path is not UTF-8");
         return read_file_error(path.reference(), error).wrap_err();
     }
-    let Some(relative) = relative_path(config_directory, path.reference()) else {
+    let Ok(relative) =
+        relative_path_from_absolute_and_working_directory(config_directory, path.reference())
+    else {
         return None.wrap_ok();
     };
     if globs.is_in_artifact_folder(
-        config_directory.join(relative).reference(),
-        config_directory,
+        config_directory.as_path().join(relative).reference(),
+        config_directory.as_path(),
     ) {
         return None.wrap_ok();
     }
@@ -595,6 +593,7 @@ mod tests {
         DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
         scan_project, start, warn_unreadable,
     };
+    use crate::discover::{ConfigPath, config_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
 
@@ -677,8 +676,7 @@ mod tests {
 
     struct Harness {
         _dir: tempfile::TempDir,
-        config_path: PathBuf,
-        config_directory: PathBuf,
+        config_path: ConfigPath,
         state: IsographState<InHostProfile>,
         globs: ProjectGlobs,
     }
@@ -692,13 +690,10 @@ mod tests {
             let dir = tempfile::tempdir().expect("a test can create a temp directory");
             let config_path = dir.path().join("isograph.config.json");
             std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
-            let config_path = dunce::canonicalize(config_path).expect("the config exists");
-            let config_directory = config_path
-                .parent()
-                .expect("a config file path has a parent directory")
-                .to_owned();
+            let config_path = crate::discover::config_path(config_path.as_path().wrap_some())
+                .expect("the config exists");
             let state = IsographState::<InHostProfile>::for_test(
-                config_directory.reference(),
+                config_path.directory().as_path(),
                 source_files,
                 output_directory,
             );
@@ -706,14 +701,13 @@ mod tests {
             Self {
                 _dir: dir,
                 config_path,
-                config_directory,
                 state,
                 globs,
             }
         }
 
         fn abs(&self, relative: &str) -> PathBuf {
-            self.config_directory.join(relative)
+            self.config_path.directory().as_path().join(relative)
         }
 
         fn write(&self, relative: &str, contents: &str) {
@@ -770,8 +764,8 @@ mod tests {
     fn folder_src_under_the_config_directory_is_a_source_folder() {
         let globs = crate::discover::globs_for_test(&["src/**/*.in"], None);
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
-        let config_path = dir.path().join("isograph.config.json");
-        std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
+        let config_path = config_path_for_test(dir.path());
+        std::fs::write(config_path.path().as_path(), "{}\n").expect("a test can write a config");
         let src = dir.path().join("src");
         std::fs::create_dir_all(src.reference()).expect("a test can create src");
         let event = Event::new(EventKind::Any).add_path(src);
@@ -810,7 +804,8 @@ mod tests {
     #[test]
     fn create_of_the_config_path_is_not_a_disk_changed() {
         let mut h = Harness::new(&["**/*.in"]);
-        h.ingest_event(Event::new(EventKind::Any).add_path(h.config_path.clone()));
+        let config = h.config_path.path().as_path().to_owned();
+        h.ingest_event(Event::new(EventKind::Any).add_path(config));
         assert!(h.state.db.get_disk_file_map().untracked().0.is_empty());
     }
 
@@ -1347,7 +1342,7 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
         let (disk_tx, mut disk_rx) = unbounded_channel();
-        let _watcher = start(disk_tx, h.config_directory.reference()).expect("the watcher starts");
+        let _watcher = start(disk_tx, h.config_path.directory()).expect("the watcher starts");
         write_and_ingest(&mut h, &mut disk_rx, "src/a.in");
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
@@ -1360,7 +1355,7 @@ mod tests {
     fn a_new_folder_that_is_moved_is_gone_from_its_old_path() {
         let mut h = Harness::new(&["src/**/*.in"]);
         let (disk_tx, mut disk_rx) = unbounded_channel();
-        let _watcher = start(disk_tx, h.config_directory.reference()).expect("the watcher starts");
+        let _watcher = start(disk_tx, h.config_path.directory()).expect("the watcher starts");
         write_and_ingest(&mut h, &mut disk_rx, "src/old/a.in");
         std::fs::rename(h.abs("src/old"), h.abs("src/new")).expect("the folder exists");
         write_and_ingest(&mut h, &mut disk_rx, "src/later.in");

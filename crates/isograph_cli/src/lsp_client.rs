@@ -41,7 +41,7 @@ pub(crate) fn connect(
     let status = Command::new(executable)
         .arg("start")
         .arg("--config")
-        .arg(config)
+        .arg(config.path().as_path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit())

@@ -7,11 +7,11 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
-use intern::string_key::Intern;
 use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, compiler_config};
 use pico::Database;
 use prelude::Postfix;
 
+use crate::discover::ConfigPath;
 use crate::effect::{IsographEffect, no_effects};
 use crate::event::{
     ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
@@ -54,10 +54,6 @@ pub enum WriteCause {
     FolderChange(std::collections::BTreeSet<PathBuf>),
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("the config directory is not UTF-8")]
-pub(crate) struct ConfigDirectoryNotUtf8;
-
 pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
@@ -72,20 +68,13 @@ pub struct IsographState<TProfile: CompilationProfile> {
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
-    config_path: PathBuf,
+    config_path: ConfigPath,
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
-    pub(crate) fn new(config_path: PathBuf) -> Result<Self, ConfigDirectoryNotUtf8> {
-        let cwd = config_path
-            .parent()
-            .expect("a config file path has a parent directory")
-            .to_str()
-            .ok_or(ConfigDirectoryNotUtf8)?
-            .intern()
-            .to::<CurrentWorkingDirectory>();
+    pub(crate) fn new(config_path: ConfigPath) -> Self {
         let mut db = IsographDb::default();
-        db.set(cwd);
+        db.set(config_path.directory());
         let mut client_ids = ClientIdSource::default();
         let compiler_client = client_ids.mint();
         Self {
@@ -100,7 +89,6 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             compiler_client,
             config_path,
         }
-        .wrap_ok()
     }
 
     #[cfg(test)]
@@ -109,8 +97,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         source_files: &[&str],
         output_directory: Option<&Path>,
     ) -> Self {
-        let mut state = Self::new(directory.join("isograph.config.json"))
-            .expect("the fixture's directory is UTF-8");
+        let mut state = Self::new(crate::discover::config_path_for_test(directory));
         state.db.set(crate::discover::config_for_test(
             source_files,
             output_directory,
@@ -137,7 +124,7 @@ pub(crate) fn artifact_folder<TProfile: CompilationProfile>(
 ) -> Option<ArtifactFolder> {
     let folder = compiler_config(db).as_ref().ok()?.artifact_folder?;
     let directory = db.get_singleton::<CurrentWorkingDirectory>()?;
-    ArtifactFolder(Path::new(directory.lookup()).join(folder.lookup())).wrap_some()
+    ArtifactFolder(directory.as_path().join(folder.lookup())).wrap_some()
 }
 
 pub fn handle<TProfile: CompilationProfile>(
@@ -645,17 +632,6 @@ mod tests {
     ) -> Option<&str> {
         isograph_compiler::file_contents(state.db.reference(), state.compiler_client, path)
             .as_deref()
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_non_utf8_config_directory_is_a_startup_error() {
-        use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
-
-        let directory = Path::new(OsStr::from_bytes(b"/tmp/\xFF"));
-        let config_path = directory.join("isograph.config.json");
-        assert!(IsographState::<TestProfile>::new(config_path).is_err());
     }
 
     #[test]
