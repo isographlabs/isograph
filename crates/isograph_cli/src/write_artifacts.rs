@@ -123,15 +123,15 @@ fn holds(
     on_disk: &ArtifactFiles,
     changed: &BTreeSet<AbsolutePath>,
 ) -> bool {
-    let changed = changed
+    let changed_paths = changed
         .iter()
         .map(AbsolutePath::as_path)
         .collect::<BTreeSet<_>>();
-    let is_changed = |path: &Path| path.ancestors().any(|above| changed.contains(above));
+    let is_changed = |path: &Path| path.ancestors().any(|above| changed_paths.contains(above));
     let mut files = BTreeMap::new();
     changed
         .iter()
-        .filter(|path| !path.parent().is_some_and(is_changed))
+        .filter(|path| !path.as_path().parent().is_some_and(is_changed))
         .try_for_each(|path| read_path(folder, path, &mut files))
         .is_ok()
         && files.iter().eq(on_disk
@@ -149,7 +149,7 @@ fn holds(
 fn read_artifact_folder(deletable: &DeletableFolder) -> Result<ArtifactFiles, PathError> {
     let folder = deletable.folder();
     let mut files = BTreeMap::new();
-    let Err(error) = read_path(folder, folder.as_path(), &mut files) else {
+    let Err(error) = read_path(folder, folder.as_absolute_path(), &mut files) else {
         return ArtifactFiles(files).wrap_ok();
     };
     tracing::warn!(%error, "deleting the artifact folder");
@@ -191,30 +191,30 @@ enum ReadArtifactsError {
 /// Adds the files at and below `path` to `files`. A missing path has no files.
 fn read_path(
     folder: &ArtifactFolder,
-    path: &Path,
+    path: &AbsolutePath,
     files: &mut BTreeMap<ArtifactPath, String>,
 ) -> Result<(), ReadArtifactsError> {
     let read_error = |source| {
         ReadArtifactsError::Read(PathError {
-            path: path.to_owned(),
+            path: path.as_path().to_owned(),
             source,
         })
     };
-    let not_an_artifact = || ReadArtifactsError::NotAnArtifact(path.to_owned());
-    let metadata = match path.symlink_metadata() {
+    let not_an_artifact = || ReadArtifactsError::NotAnArtifact(path.as_path().to_owned());
+    let metadata = match path.as_path().symlink_metadata() {
         Err(source) if source.kind() == io::ErrorKind::NotFound => return ().wrap_ok(),
         metadata => metadata.map_err(read_error)?,
     };
     if metadata.is_dir() {
         let count = files.len();
-        std::fs::read_dir(path)
+        std::fs::read_dir(path.as_path())
             .map_err(read_error)?
             .try_for_each(|entry| {
                 let entry = entry.map_err(read_error)?;
-                read_path(folder, entry.path().reference(), files)
+                read_path(folder, path.entry(entry.reference()).reference(), files)
             })?;
         // A write or a delete leaves no empty folder.
-        return if files.len() == count && path != folder.as_path() {
+        return if files.len() == count && path != folder.as_absolute_path() {
             not_an_artifact().wrap_err()
         } else {
             ().wrap_ok()
@@ -223,8 +223,8 @@ fn read_path(
     if !metadata.is_file() {
         return not_an_artifact().wrap_err();
     }
-    let artifact = artifact_path(folder, path).ok_or_else(not_an_artifact)?;
-    let bytes = std::fs::read(path).map_err(read_error)?;
+    let artifact = artifact_path(folder, path.as_path()).ok_or_else(not_an_artifact)?;
+    let bytes = std::fs::read(path.as_path()).map_err(read_error)?;
     files.insert(
         artifact,
         String::from_utf8_lossy(bytes.as_slice()).into_owned(),
@@ -308,7 +308,7 @@ fn write_artifact(file: &AbsolutePath, text: &str) -> Result<(), WriteArtifactsE
             })
         })?;
     }
-    crate::write_file::stage_file(file.as_path(), text)
+    crate::write_file::stage_file(file, text)
         .and_then(|temp| temp.persist(file.as_path()).map_err(io::Error::from))
         .map_err(|source| {
             WriteArtifactsError::Write(PathError {

@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::fs::DirEntry;
 use std::path::{Component, Path, PathBuf};
 use std::{fmt, io};
 
@@ -47,6 +48,11 @@ impl AbsolutePath {
         self.0.parent().map(|parent| Self(parent.to_owned()))
     }
 
+    /// The path of an entry of this folder.
+    pub fn entry(&self, entry: &DirEntry) -> Self {
+        AbsolutePath(self.0.join(entry.file_name()))
+    }
+
     /// Fails if the two paths are on different Windows drives.
     pub fn relative_to(&self, folder: &AbsolutePath) -> Result<PathBuf, NotDiffableError> {
         pathdiff::diff_paths(
@@ -77,6 +83,12 @@ impl TryFrom<&AbsolutePath> for CurrentWorkingDirectory {
     fn try_from(path: &AbsolutePath) -> Result<Self, Self::Error> {
         let text = path.as_path().to_str().ok_or(ConfigDirectoryNotUtf8)?;
         CurrentWorkingDirectory(text.intern()).wrap_ok()
+    }
+}
+
+impl From<CurrentWorkingDirectory> for AbsolutePath {
+    fn from(directory: CurrentWorkingDirectory) -> Self {
+        AbsolutePath(PathBuf::from(directory.0.lookup()))
     }
 }
 

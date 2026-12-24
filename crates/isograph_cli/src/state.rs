@@ -479,9 +479,8 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
             .filter(|path| {
                 !files.contains_key(path)
                     && path
-                        .as_ref()
                         .ancestors()
-                        .any(|ancestor| roots.contains(ancestor))
+                        .any(|ancestor| roots.contains(ancestor.reference()))
             })
             .collect::<Vec<_>>()
     };
@@ -4371,7 +4370,7 @@ mod tests {
     mod config_changed {
         use std::collections::BTreeSet;
 
-        use common_lang_types::AbsolutePath;
+        use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
         use isograph_compiler::ConfigFile;
 
         use super::*;
@@ -4520,7 +4519,7 @@ mod tests {
             disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`fn`)");
             handle(&mut state, invalid());
             let scan = DiskScanEvent {
-                complete_subtrees: BTreeSet::from([PathBuf::new()]),
+                complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
                 files: (interned("lib/x.ts"), CLEAN.to_owned().wrap_some()).wrap_vec(),
             };
             handle(&mut state, valid(&["lib/**"], "one", scan));

@@ -877,7 +877,7 @@ mod generation_tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
-    use common_lang_types::AbsolutePath;
+    use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use freddie_timer::TimerEffect;
     use intern::string_key::Intern;
     use isograph_compiler::{ArtifactFolder, ArtifactPath, CompilationProfile};
@@ -1175,7 +1175,7 @@ mod generation_tests {
                 Path::new(output_directory).wrap_some(),
             ),
             scan: DiskScanEvent {
-                complete_subtrees: BTreeSet::from([PathBuf::new()]),
+                complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
                 files: ("src/Home.ts".intern().to(), text.to_owned().wrap_some()).wrap_vec(),
             },
         }

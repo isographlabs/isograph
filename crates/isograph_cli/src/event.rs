@@ -190,7 +190,7 @@ pub struct ConfigChangedEvent {
 pub struct DiskScanEvent {
     /// Relative to the config directory. Only a complete walk proves that
     /// unlisted files disappeared.
-    pub complete_subtrees: BTreeSet<PathBuf>,
+    pub complete_subtrees: BTreeSet<RelativePathToSourceFile>,
     /// A file we could list but not read has no new text.
     pub files: Vec<(RelativePathToSourceFile, Option<String>)>,
 }

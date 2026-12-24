@@ -1,11 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
-    RelativePathToArtifactFolder,
+    AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
+    RelativePathToArtifactFolder, RelativePathToSourceFile,
 };
 use globset::{Glob, GlobMatcher};
-use intern::Lookup;
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 
@@ -27,12 +26,6 @@ impl ProjectGlobs {
         .wrap_ok()
     }
 
-    /// This is `<output_directory>/__isograph`, or `__isograph` when the config
-    /// has no `output_directory`. It is relative to the config's directory.
-    fn artifact_folder(&self) -> &'static str {
-        self.artifact_folder.map_or(ISOGRAPH_FOLDER, Lookup::lookup)
-    }
-
     /// `None` when the config has no `output_directory`.
     pub fn absolute_artifact_folder(
         &self,
@@ -42,26 +35,80 @@ impl ProjectGlobs {
             .map(|folder| config_directory.join_artifact_folder(folder))
     }
 
-    pub fn is_in_artifact_folder(&self, path: &Path, config_directory: &Path) -> bool {
-        path.starts_with(config_directory.join(self.artifact_folder()))
+    pub fn is_in_artifact_folder(
+        &self,
+        path: &AbsolutePath,
+        config_directory: CurrentWorkingDirectory,
+    ) -> bool {
+        match self.absolute_artifact_folder(config_directory) {
+            Some(folder) => path.as_path().starts_with(folder.as_path()),
+            None => path
+                .as_path()
+                .starts_with(config_directory.as_path().join(ISOGRAPH_FOLDER)),
+        }
     }
 
-    /// `directory` is absolute.
-    pub fn directory_walk(&self, directory: &Path, config_directory: &Path) -> DirectoryWalk {
+    pub fn directory_walk(
+        &self,
+        directory: &AbsolutePath,
+        config_directory: CurrentWorkingDirectory,
+    ) -> DirectoryWalk {
         if self.is_in_artifact_folder(directory, config_directory) {
             return DirectoryWalk::Skip;
         }
-        let Ok(relative) = directory.strip_prefix(config_directory) else {
+        let Ok(relative) = directory.as_path().strip_prefix(config_directory.as_path()) else {
             return DirectoryWalk::Enter;
         };
         self.source_files.directory_walk(relative)
     }
 
+    /// Whether a pattern of the config includes the path. A path outside the
+    /// config directory is not included.
+    pub fn matches_source_files(
+        &self,
+        path: &AbsolutePath,
+        config_directory: CurrentWorkingDirectory,
+    ) -> bool {
+        path.as_path()
+            .strip_prefix(config_directory.as_path())
+            .is_ok_and(|relative| self.source_files.contains(relative))
+    }
+
+    /// The same check as `should_include_source_file` for a path that is
+    /// possibly not UTF-8.
+    pub fn should_include_file<TProfile: CompilationProfile>(
+        &self,
+        file: &AbsolutePath,
+        config_directory: CurrentWorkingDirectory,
+    ) -> IncludeFile {
+        match file.as_path().strip_prefix(config_directory.as_path()) {
+            Ok(relative) => self.should_include::<TProfile>(file, relative, config_directory),
+            Err(_) => IncludeFile::Skip,
+        }
+    }
+
     pub fn should_include_source_file<TProfile: CompilationProfile>(
         &self,
-        relative: &Path,
+        path: RelativePathToSourceFile,
+        config_directory: CurrentWorkingDirectory,
     ) -> IncludeFile {
-        if relative.starts_with(self.artifact_folder()) || !self.source_files.contains(relative) {
+        self.should_include::<TProfile>(
+            config_directory.join(path).reference(),
+            path.as_ref(),
+            config_directory,
+        )
+    }
+
+    /// The globs match `relative`, which is the same path as `file`.
+    fn should_include<TProfile: CompilationProfile>(
+        &self,
+        file: &AbsolutePath,
+        relative: &Path,
+        config_directory: CurrentWorkingDirectory,
+    ) -> IncludeFile {
+        if self.is_in_artifact_folder(file, config_directory)
+            || !self.source_files.contains(relative)
+        {
             return IncludeFile::Skip;
         }
         match IsoSourceKind::of_path(relative) {

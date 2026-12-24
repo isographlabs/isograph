@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Component, Path};
 use std::process::ExitCode;
 
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{AbsolutePath, DiagnosticResult};
 use intern::Lookup;
 use isograph_compiler::{
     CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
@@ -57,7 +57,7 @@ fn format_project<TProfile: CompilationProfile>(
     let directory = config_path.directory();
     watch::visit_source_paths(
         config_path.reference(),
-        directory.as_path(),
+        AbsolutePath::from(directory).reference(),
         globs.reference(),
         watch::Symlinks::Skip,
         |file| {
@@ -77,20 +77,27 @@ fn format_project<TProfile: CompilationProfile>(
                 relative.as_ref().components().next(),
                 Some(Component::Normal(_))
             ) {
-                return report(format!("{} is outside the project", path.display()));
+                return report(format!(
+                    "{} is outside the project",
+                    path.as_path().display()
+                ));
             }
             let Ok(Some(formatted)) =
-                format_file::<TProfile>(path.reference(), contents.as_str(), report)
-                    .inspect_err(|error| report(format!("{}: {}", path.display(), error.message)))
+                format_file::<TProfile>(path.as_path(), contents.as_str(), report).inspect_err(
+                    |error| report(format!("{}: {}", path.as_path().display(), error.message)),
+                )
             else {
                 return;
             };
             if args.check {
-                report(format!("{} needs formatting", path.display()));
+                report(format!("{} needs formatting", path.as_path().display()));
             } else if let Err(error) =
                 write_file(path.reference(), contents.as_str(), formatted.as_str())
             {
-                report(format!("could not format {}: {error}", path.display()));
+                report(format!(
+                    "could not format {}: {error}",
+                    path.as_path().display()
+                ));
             }
         },
     );
@@ -266,12 +273,12 @@ fn leading_indent(line: &str) -> &str {
     &line[..end]
 }
 
-fn write_file(path: &Path, original: &str, formatted: &str) -> io::Result<()> {
+fn write_file(path: &AbsolutePath, original: &str, formatted: &str) -> io::Result<()> {
     let temp = crate::write_file::stage_file(path, formatted)?;
-    if std::fs::read_to_string(path)? != original {
+    if std::fs::read_to_string(path.as_path())? != original {
         return io::Error::other("the file changed during formatting").wrap_err();
     }
-    temp.persist(path)?;
+    temp.persist(path.as_path())?;
     ().wrap_ok()
 }
 

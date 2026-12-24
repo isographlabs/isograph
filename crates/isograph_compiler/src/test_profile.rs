@@ -1,9 +1,11 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectableName, VariableName,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
+    SelectableName, VariableName,
 };
 use intern::string_key::Intern;
+use pico::Database;
 use prelude::Postfix;
 use span::Span;
 
@@ -120,8 +122,15 @@ pub(crate) const DEMO_LOADABLE: &str = "iso(`fn() => HomePage`)";
 
 pub(crate) const CLIENT: ClientId = ClientId(1);
 
+pub(crate) fn config_directory() -> CurrentWorkingDirectory {
+    let directory =
+        AbsolutePath::try_from(PathBuf::from("/tmp/proj")).expect("the test path is absolute");
+    CurrentWorkingDirectory::try_from(directory.reference()).expect("the test path is UTF-8")
+}
+
 pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
+    db.set(config_directory());
     for (path, contents) in files {
         db.insert_disk_file(path.intern().to(), contents.dereference().to_owned());
     }

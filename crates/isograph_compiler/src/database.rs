@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
-use common_lang_types::{ClientId, RelativePathToSourceFile};
+use common_lang_types::{ClientId, CurrentWorkingDirectory, RelativePathToSourceFile};
 use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
@@ -113,18 +113,24 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
 ) -> BTreeSet<RelativePathToSourceFile> {
     let disk_files = db.get_disk_file_map();
     let on_disk = disk_files.tracked().0.keys().copied();
-    match project_globs(db) {
-        Ok(globs) => on_disk
+    match (
+        project_globs(db),
+        db.get_singleton::<CurrentWorkingDirectory>(),
+    ) {
+        (Ok(globs), Some(config_directory)) => on_disk
             .chain(db.all_editor_buffer_paths_of_client(client))
             .filter(|path| {
                 matches!(
-                    globs.should_include_source_file::<TProfile>(path.as_ref()),
+                    globs.should_include_source_file::<TProfile>(
+                        path.dereference(),
+                        config_directory.dereference()
+                    ),
                     IncludeFile::Include
                 )
             })
             .collect(),
         // The files on disk were read with the last valid config.
-        Err(_) => on_disk.collect(),
+        (Err(_), _) | (_, None) => on_disk.collect(),
     }
 }
 
@@ -294,7 +300,7 @@ mod tests {
 
     use super::{ClientId, EditorBufferKey, IsographDb, file_contents, source_file_paths};
     use crate::ConfigFile;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, config_directory};
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
         s.intern().to()
@@ -833,6 +839,7 @@ mod tests {
 
     fn db_with_source_files_in_src() -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
+        db.set(config_directory());
         db.set(source_files(r#"["src/**"]"#));
         db
     }
@@ -851,6 +858,22 @@ mod tests {
         assert_eq!(
             source_file_paths(db.reference(), ClientId(1)),
             BTreeSet::from([source]).reference()
+        );
+    }
+
+    #[test]
+    fn a_generated_file_is_not_a_source_file_if_the_output_directory_names_the_config_directory() {
+        let mut db = db_with_source_files_in_src();
+        db.set(ConfigFile::Json(
+            r#"{"source_files":["src/**"],"output_directory":"../proj/src"}"#.to_owned(),
+        ));
+        let on_disk = intern_path("src/__isograph/iso.ts");
+        let in_editor = intern_path("src/__isograph/types.ts");
+        db.insert_disk_file(on_disk, String::new());
+        db.set_editor_buffer(ClientId(1), in_editor, String::new());
+        assert_eq!(
+            source_file_paths(db.reference(), ClientId(1)),
+            BTreeSet::new().reference()
         );
     }
 
@@ -932,6 +955,7 @@ mod tests {
     #[test]
     fn new_globs_change_the_source_files_without_a_new_scan() {
         let mut db = IsographDb::<TestProfile>::default();
+        db.set(config_directory());
         let a = intern_path("src/a.ts");
         let b = intern_path("src/b.ts");
         db.insert_disk_file(a, String::new());

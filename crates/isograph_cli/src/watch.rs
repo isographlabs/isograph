@@ -157,22 +157,23 @@ fn scan_project<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     on_unreadable: impl FnMut(UnreadableFileError),
 ) -> DiskScanEvent {
-    let scan = scan::<TProfile>(
-        config_path,
-        globs,
-        BTreeMap::from([(PathBuf::new(), SourceFileEvent::Rescan)]),
-        on_unreadable,
-    );
+    let scan = scan::<TProfile>(config_path, globs, whole_project(), on_unreadable);
     info!(n = scan.files.len(), "scan finished");
     scan
 }
 
-/// Reads what changed at the paths of `changes`, which are relative to the
-/// config directory.
+fn whole_project() -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
+    BTreeMap::from([(
+        RelativePathToSourceFile::config_directory(),
+        SourceFileEvent::Rescan,
+    )])
+}
+
+/// Reads what changed at the paths of `changes`.
 pub(crate) fn scan<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
-    changes: BTreeMap<PathBuf, SourceFileEvent>,
+    changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>,
     mut on_unreadable: impl FnMut(UnreadableFileError),
 ) -> DiskScanEvent {
     let mut scan = DiskScanEvent::default();
@@ -181,7 +182,7 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
         if path
             .ancestors()
             .skip(1)
-            .any(|parent| scan.complete_subtrees.contains(parent))
+            .any(|parent| scan.complete_subtrees.contains(parent.reference()))
         {
             continue;
         }
@@ -189,7 +190,7 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
             &mut scan,
             config_path,
             globs,
-            path.reference(),
+            path,
             action,
             &mut on_unreadable,
         );
@@ -201,23 +202,28 @@ pub(crate) fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &ConfigPath,
-) -> Option<BTreeMap<PathBuf, SourceFileEvent>> {
-    let directory = config_path.directory().as_path();
+) -> Option<BTreeMap<RelativePathToSourceFile, SourceFileEvent>> {
+    let directory = config_path.directory();
     if events.iter().any(|event| event.need_rescan()) {
-        return BTreeMap::from([(PathBuf::new(), SourceFileEvent::Rescan)]).wrap_some();
+        return whole_project().wrap_some();
     }
     let mut changes = BTreeMap::new();
     for event in events {
         for path in &event.paths {
-            let Ok(relative) = path.strip_prefix(directory) else {
+            let Ok(path) = AbsolutePath::try_from(path.clone()) else {
                 continue;
             };
-            if path == config_path.path().as_path()
-                || path.to_str().is_none()
-                || globs.is_in_artifact_folder(path, directory)
+            if path == *config_path.path()
+                || !path.as_path().starts_with(directory.as_path())
+                || globs.is_in_artifact_folder(path.reference(), directory)
             {
                 continue;
             }
+            let Ok(relative) =
+                relative_path_from_absolute_and_working_directory(directory, path.as_path())
+            else {
+                continue;
+            };
             match event.kind {
                 EventKind::Access(_)
                 | EventKind::Other
@@ -228,15 +234,13 @@ pub(crate) fn categorize_and_filter_events(
                 | EventKind::Create(_)
                 | EventKind::Remove(_)
                 | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => {
-                    changes.insert(relative.to_owned(), SourceFileEvent::Rescan);
+                    changes.insert(relative, SourceFileEvent::Rescan);
                 }
                 EventKind::Modify(ModifyKind::Data(_)) => {
-                    if !globs.source_files.contains(relative) {
+                    if !globs.matches_source_files(path.reference(), directory) {
                         continue;
                     }
-                    changes
-                        .entry(relative.to_owned())
-                        .or_insert(SourceFileEvent::ReadFile);
+                    changes.entry(relative).or_insert(SourceFileEvent::ReadFile);
                 }
             }
         }
@@ -297,22 +301,20 @@ pub(crate) enum Symlinks {
 /// folder in it.
 pub(crate) fn visit_source_paths(
     config_path: &ConfigPath,
-    folder: &Path,
+    folder: &AbsolutePath,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
-    mut visit: impl FnMut(Result<PathBuf, ReadFileError>),
+    mut visit: impl FnMut(Result<AbsolutePath, ReadFileError>),
 ) {
     let config_directory = config_path.directory();
     visit_files(folder, config_directory, globs, symlinks, &mut |result| {
         let path = match result {
-            Ok(entry) => entry.path(),
+            Ok(path) => path,
             Err(error) => return visit(error.wrap_err()),
         };
-        if path != config_path.path().as_path()
-            && !globs.is_in_artifact_folder(path.reference(), config_directory.as_path())
-            && path
-                .strip_prefix(config_directory.as_path())
-                .is_ok_and(|relative| globs.source_files.contains(relative))
+        if path != *config_path.path()
+            && !globs.is_in_artifact_folder(path.reference(), config_directory)
+            && globs.matches_source_files(path.reference(), config_directory)
         {
             visit(path.wrap_ok());
         }
@@ -327,19 +329,19 @@ struct WalkedDirectory<'a> {
 }
 
 fn visit_files(
-    dir: &Path,
+    dir: &AbsolutePath,
     config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
-    visit: &mut dyn FnMut(Result<std::fs::DirEntry, ReadFileError>),
+    visit: &mut dyn FnMut(Result<AbsolutePath, ReadFileError>),
 ) {
     if matches!(
-        globs.directory_walk(dir, config_directory.as_path()),
+        globs.directory_walk(dir, config_directory),
         DirectoryWalk::Skip
     ) {
         return;
     }
-    let walked = match dir.canonicalize() {
+    let walked = match dir.as_path().canonicalize() {
         Ok(canonical) => WalkedDirectory {
             canonical,
             parent: None,
@@ -357,14 +359,14 @@ fn visit_files(
 }
 
 fn visit_directory(
-    dir: &Path,
+    dir: &AbsolutePath,
     walked: &WalkedDirectory<'_>,
     config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
     symlinks: Symlinks,
-    visit: &mut dyn FnMut(Result<std::fs::DirEntry, ReadFileError>),
+    visit: &mut dyn FnMut(Result<AbsolutePath, ReadFileError>),
 ) {
-    let entries = match std::fs::read_dir(dir) {
+    let entries = match std::fs::read_dir(dir.as_path()) {
         Ok(entries) => entries,
         Err(error) => return visit(read_file_error(dir, error).wrap_err()),
     };
@@ -373,23 +375,24 @@ fn visit_directory(
             Ok(entry) => entry,
             Err(error) => return visit(read_file_error(dir, error).wrap_err()),
         };
-        let path = entry.path();
-        if matches!(symlinks, Symlinks::Skip) && path.is_symlink() {
+        let path = dir.entry(entry.reference());
+        if matches!(symlinks, Symlinks::Skip) && path.as_path().is_symlink() {
             return;
         }
         // `is_dir` fails in a folder that can be listed but not searched.
-        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir()) || path.is_dir();
+        let is_folder =
+            entry.file_type().is_ok_and(|kind| kind.is_dir()) || path.as_path().is_dir();
         if !is_folder {
-            return visit(entry.wrap_ok());
+            return visit(path.wrap_ok());
         }
         if matches!(
-            globs.directory_walk(path.reference(), config_directory.as_path()),
+            globs.directory_walk(path.reference(), config_directory),
             DirectoryWalk::Skip
         ) {
             return;
         }
-        let canonical = if path.is_symlink() {
-            match path.canonicalize() {
+        let canonical = if path.as_path().is_symlink() {
+            match path.as_path().canonicalize() {
                 Ok(target) => target,
                 Err(error) => return visit(read_file_error(path.reference(), error).wrap_err()),
             }
@@ -421,39 +424,39 @@ fn rescan<TProfile: CompilationProfile>(
     scan: &mut DiskScanEvent,
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
-    relative: &Path,
+    relative: RelativePathToSourceFile,
     action: SourceFileEvent,
     on_unreadable: &mut impl FnMut(UnreadableFileError),
 ) {
     let config_directory = config_path.directory();
-    let path = config_directory.as_path().join(relative);
+    let path = config_directory.join(relative);
     if matches!(action, SourceFileEvent::Rescan) {
-        scan.complete_subtrees.insert(relative.to_owned());
+        scan.complete_subtrees.insert(relative);
     }
-    let mut read = |entry: Result<PathBuf, ReadFileError>| {
+    let mut read = |entry: Result<AbsolutePath, ReadFileError>| {
         let file = entry.and_then(|file| {
-            if file == config_path.path().as_path() {
+            if file == *config_path.path() {
                 return None.wrap_ok();
             }
             read_source_file::<TProfile>(config_directory, globs, file.reference())
         });
         match file {
             Ok(Some(file)) => {
-                debug!(path = %file.path.display(), bytes = file.text.len(), "disk present");
+                debug!(path = %file.path.as_path().display(), bytes = file.text.len(), "disk present");
                 scan.files.push((file.relative, file.text.wrap_some()));
             }
             Ok(None) => {}
             Err(ReadFileError::NotFound(_)) => {
                 if matches!(action, SourceFileEvent::ReadFile) {
-                    scan.complete_subtrees.insert(relative.to_owned());
+                    scan.complete_subtrees.insert(relative);
                 }
             }
             Err(ReadFileError::Unreadable(error)) => {
-                if !error.path.is_file() {
-                    scan.complete_subtrees.remove(relative);
+                if !error.path.as_path().is_file() {
+                    scan.complete_subtrees.remove(relative.reference());
                 } else if let Ok(file) = relative_path_from_absolute_and_working_directory(
                     config_directory,
-                    error.path.reference(),
+                    error.path.as_path(),
                 ) {
                     scan.files.push((file, None));
                 }
@@ -461,7 +464,7 @@ fn rescan<TProfile: CompilationProfile>(
             }
         }
     };
-    if matches!(action, SourceFileEvent::Rescan) && path.is_dir() {
+    if matches!(action, SourceFileEvent::Rescan) && path.as_path().is_dir() {
         visit_source_paths(config_path, path.reference(), globs, Symlinks::Follow, read);
     } else {
         read(path.wrap_ok());
@@ -470,8 +473,8 @@ fn rescan<TProfile: CompilationProfile>(
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ReadFileError {
-    #[error("{} does not exist", .0.display())]
-    NotFound(PathBuf),
+    #[error("{} does not exist", .0.as_path().display())]
+    NotFound(AbsolutePath),
     #[error("{0}")]
     Unreadable(UnreadableFileError),
 }
@@ -479,17 +482,17 @@ pub(crate) enum ReadFileError {
 /// An I/O error other than `NotFound`, after which it is unknown whether a file
 /// exists at the path.
 #[derive(Debug, thiserror::Error)]
-#[error("could not read {}: {error}", .path.display())]
+#[error("could not read {}: {error}", .path.as_path().display())]
 pub(crate) struct UnreadableFileError {
-    path: PathBuf,
+    path: AbsolutePath,
     error: std::io::Error,
 }
 
-fn read_file_error(path: &Path, error: std::io::Error) -> ReadFileError {
+fn read_file_error(path: &AbsolutePath, error: std::io::Error) -> ReadFileError {
     match error.kind() {
-        std::io::ErrorKind::NotFound => ReadFileError::NotFound(path.to_owned()),
+        std::io::ErrorKind::NotFound => ReadFileError::NotFound(path.clone()),
         _ => ReadFileError::Unreadable(UnreadableFileError {
-            path: path.to_owned(),
+            path: path.clone(),
             error,
         }),
     }
@@ -498,7 +501,7 @@ fn read_file_error(path: &Path, error: std::io::Error) -> ReadFileError {
 pub(crate) fn warn_unreadable(error: UnreadableFileError) {
     warn!(
         error = %error.error,
-        path = %error.path.display(),
+        path = %error.path.as_path().display(),
         "could not read; keeping the last text read"
     );
 }
@@ -512,8 +515,8 @@ pub(crate) fn relative_path(folder: &Path, path: &Path) -> Option<RelativePathTo
 }
 
 pub(crate) struct SourceFile {
-    /// Absolute, with every link resolved.
-    pub path: PathBuf,
+    /// Every link is resolved.
+    pub path: AbsolutePath,
     pub relative: RelativePathToSourceFile,
     pub text: String,
 }
@@ -522,46 +525,36 @@ pub(crate) struct SourceFile {
 pub(crate) fn read_source_file<TProfile: CompilationProfile>(
     config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
-    path: &Path,
+    path: &AbsolutePath,
 ) -> Result<Option<SourceFile>, ReadFileError> {
-    let path = dunce::canonicalize(path).map_err(|error| read_file_error(path, error))?;
-    let metadata = std::fs::metadata(path.reference())
+    let path =
+        AbsolutePath::canonicalize(path.as_path()).map_err(|error| read_file_error(path, error))?;
+    let metadata = std::fs::metadata(path.as_path())
         .map_err(|error| read_file_error(path.reference(), error))?;
     if !metadata.is_file() {
         return None.wrap_ok();
     }
-    if path.to_str().is_none() {
+    if path.as_path().to_str().is_none() {
         // A key in the database is UTF-8.
-        let included = path
-            .strip_prefix(config_directory.as_path())
-            .is_ok_and(|relative| {
-                matches!(
-                    globs.should_include_source_file::<TProfile>(relative),
-                    IncludeFile::Include
-                )
-            });
-        if !included {
-            return None.wrap_ok();
-        }
-        let error = std::io::Error::new(std::io::ErrorKind::InvalidData, "the path is not UTF-8");
-        return read_file_error(path.reference(), error).wrap_err();
+        return match globs.should_include_file::<TProfile>(path.reference(), config_directory) {
+            IncludeFile::Skip => None.wrap_ok(),
+            IncludeFile::Include => {
+                let error =
+                    std::io::Error::new(std::io::ErrorKind::InvalidData, "the path is not UTF-8");
+                read_file_error(path.reference(), error).wrap_err()
+            }
+        };
     }
     let Ok(relative) =
-        relative_path_from_absolute_and_working_directory(config_directory, path.reference())
+        relative_path_from_absolute_and_working_directory(config_directory, path.as_path())
     else {
         return None.wrap_ok();
     };
-    if globs.is_in_artifact_folder(
-        config_directory.as_path().join(relative).reference(),
-        config_directory.as_path(),
-    ) {
-        return None.wrap_ok();
-    }
-    match globs.should_include_source_file::<TProfile>(relative.as_ref()) {
+    match globs.should_include_source_file::<TProfile>(relative, config_directory) {
         IncludeFile::Skip => return None.wrap_ok(),
         IncludeFile::Include => {}
     }
-    let text = std::fs::read_to_string(path.reference())
+    let text = std::fs::read_to_string(path.as_path())
         .map_err(|error| read_file_error(path.reference(), error))?;
     SourceFile {
         path,
@@ -578,7 +571,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use common_lang_types::AbsolutePath;
+    use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use intern::string_key::Intern;
     use isograph_compiler::{
         CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, ProjectGlobs,
@@ -664,7 +657,7 @@ mod tests {
         type HostLanguage = InHost;
     }
 
-    fn interned(s: &str) -> common_lang_types::RelativePathToSourceFile {
+    fn interned(s: &str) -> RelativePathToSourceFile {
         s.intern().to()
     }
 
@@ -740,12 +733,15 @@ mod tests {
             self.ingest(changes.unwrap_or_default());
         }
 
-        fn ingest(&mut self, changes: BTreeMap<PathBuf, SourceFileEvent>) {
+        fn ingest(&mut self, changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>) {
             let scan = self.scan(changes);
             handle(&mut self.state, scan.to());
         }
 
-        fn scan(&self, changes: BTreeMap<PathBuf, SourceFileEvent>) -> DiskScanEvent {
+        fn scan(
+            &self,
+            changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>,
+        ) -> DiskScanEvent {
             scan::<InHostProfile>(
                 self.config_path.reference(),
                 self.globs.reference(),
@@ -779,7 +775,7 @@ mod tests {
         )
         .expect("src is inside the project");
         assert!(matches!(
-            changes.get(Path::new("src")),
+            changes.get(interned("src").reference()),
             Some(SourceFileEvent::Rescan)
         ));
     }
@@ -790,11 +786,11 @@ mod tests {
         h.write("src/a.in", "a");
         h.write("src/b.rs", "b");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/b.rs"),
+            interned("src/b.rs"),
             SourceFileEvent::ReadFile,
         )]));
         assert_eq!(
@@ -817,10 +813,7 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         h.write("src/b.rs", "b");
-        h.ingest(BTreeMap::from([(
-            PathBuf::from("src"),
-            SourceFileEvent::Rescan,
-        )]));
+        h.ingest(BTreeMap::from([(interned("src"), SourceFileEvent::Rescan)]));
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
@@ -834,7 +827,7 @@ mod tests {
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         let removed = Event::new(EventKind::Remove(RemoveKind::File)).add_path(a.clone());
@@ -865,7 +858,7 @@ mod tests {
         h.write("src/a.in", "a");
         let src = h.abs("src");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         let removed = Event::new(EventKind::Remove(RemoveKind::Folder)).add_path(src.clone());
@@ -971,7 +964,7 @@ mod tests {
         let from = h.abs("src/a.in");
         let to = h.abs("src/b.in");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         h.rename(from, to);
@@ -988,7 +981,7 @@ mod tests {
         h.write("src/a.in", "a");
         let from = h.abs("src/a.in");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         assert!(contents(h.state.reference(), "src/a.in").is_some());
@@ -1004,7 +997,7 @@ mod tests {
         let from = h.abs("src");
         let to = h.abs("dst");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         h.rename(from, to);
@@ -1028,11 +1021,11 @@ mod tests {
         h.write(&format!("{ISOGRAPH_FOLDER}/a.in"), "skip");
         h.write("src/__isograph/b.in", "keep");
         h.ingest(BTreeMap::from([(
-            PathBuf::from(format!("{ISOGRAPH_FOLDER}/a.in")),
+            interned(format!("{ISOGRAPH_FOLDER}/a.in").as_str()),
             SourceFileEvent::ReadFile,
         )]));
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/__isograph/b.in"),
+            interned("src/__isograph/b.in"),
             SourceFileEvent::ReadFile,
         )]));
         assert!(contents(h.state.reference(), &format!("{ISOGRAPH_FOLDER}/a.in")).is_none());
@@ -1048,11 +1041,11 @@ mod tests {
         h.write("src/__isograph/a.in", "skip");
         h.write(&format!("{ISOGRAPH_FOLDER}/b.in"), "keep");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/__isograph/a.in"),
+            interned("src/__isograph/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         h.ingest(BTreeMap::from([(
-            PathBuf::from(format!("{ISOGRAPH_FOLDER}/b.in")),
+            interned(format!("{ISOGRAPH_FOLDER}/b.in").as_str()),
             SourceFileEvent::ReadFile,
         )]));
         assert!(contents(h.state.reference(), "src/__isograph/a.in").is_none());
@@ -1147,12 +1140,12 @@ mod tests {
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         std::fs::write(a.reference(), [0xff, 0xfe]).expect("a test can write a file");
         h.ingest(BTreeMap::from([(
-            PathBuf::from("src/a.in"),
+            interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
         assert_eq!(
