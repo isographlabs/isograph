@@ -6,8 +6,9 @@ use common_lang_types::{
     CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
-use intern::Lookup;
-use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, compiler_config};
+use isograph_compiler::{
+    ArtifactFolder, ArtifactPath, ClientId, CompilationProfile, DiskFile, compiler_config,
+};
 use pico::Database;
 use prelude::Postfix;
 
@@ -32,10 +33,6 @@ impl ClientIdSource {
         client
     }
 }
-
-/// The absolute path of `<output_directory>/__isograph`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ArtifactFolder(pub std::path::PathBuf);
 
 /// The files of the artifact folder and their text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -123,8 +120,9 @@ pub(crate) fn artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> Option<ArtifactFolder> {
     let folder = compiler_config(db).as_ref().ok()?.artifact_folder?;
-    let directory = db.get_singleton::<CurrentWorkingDirectory>()?;
-    ArtifactFolder(directory.as_path().join(folder.lookup())).wrap_some()
+    db.get_singleton::<CurrentWorkingDirectory>()?
+        .join_artifact_folder(folder)
+        .wrap_some()
 }
 
 pub fn handle<TProfile: CompilationProfile>(

@@ -145,6 +145,20 @@ pub(crate) fn config_path_for_test(directory: &Path) -> ConfigPath {
 }
 
 #[cfg(test)]
+pub(crate) fn artifact_folder_for_test(
+    directory: &Path,
+    output_directory: &str,
+) -> isograph_compiler::ArtifactFolder {
+    let folder = common_lang_types::RelativePathToArtifactFolder::in_output_directory(Path::new(
+        output_directory,
+    ))
+    .expect("the test folder is relative");
+    config_path_for_test(directory)
+        .directory()
+        .join_artifact_folder(folder)
+}
+
+#[cfg(test)]
 pub(crate) fn config_for_test(
     source_files: &[&str],
     output_directory: Option<&Path>,

@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use isograph_compiler::ArtifactPath;
+use common_lang_types::AbsolutePath;
+use isograph_compiler::{ArtifactFolder, ArtifactPath};
 use prelude::Postfix;
 
-use crate::state::{ArtifactFiles, ArtifactFolder, WriteCause};
+use crate::state::{ArtifactFiles, WriteCause};
 
 /// Writes only the files that differ from what is on disk.
 #[derive(Debug, Default)]
@@ -120,8 +121,12 @@ fn holds(folder: &ArtifactFolder, on_disk: &ArtifactFiles, changed: &BTreeSet<Pa
         .filter(|path| !path.parent().is_some_and(is_changed))
         .try_for_each(|path| {
             // Joining the empty path adds a `/`, which would follow a link.
-            let path = folder.0.join(path).components().collect::<PathBuf>();
-            read_path(folder.0.reference(), path.reference(), &mut files)
+            let path = folder
+                .as_path()
+                .join(path)
+                .components()
+                .collect::<PathBuf>();
+            read_path(folder, path.reference(), &mut files)
         })
         .is_ok()
         && files.iter().eq(on_disk
@@ -138,7 +143,7 @@ fn holds(folder: &ArtifactFolder, on_disk: &ArtifactFiles, changed: &BTreeSet<Pa
 /// Fails if it cannot delete the folder.
 fn read_artifact_folder(folder: &ArtifactFolder) -> Result<ArtifactFiles, PathError> {
     let mut files = BTreeMap::new();
-    let Err(error) = read_path(folder.0.reference(), folder.0.reference(), &mut files) else {
+    let Err(error) = read_path(folder, folder.as_path(), &mut files) else {
         return ArtifactFiles(files).wrap_ok();
     };
     tracing::warn!(%error, "deleting the artifact folder");
@@ -149,13 +154,12 @@ fn read_artifact_folder(folder: &ArtifactFolder) -> Result<ArtifactFiles, PathEr
 /// Leaves an empty folder if only its content can be deleted, for example
 /// because its parent is read-only. Does not follow links.
 fn delete_folder(folder: &ArtifactFolder) -> Result<(), PathError> {
-    match std::fs::remove_dir_all(folder.0.reference()) {
+    match std::fs::remove_dir_all(folder.as_path()) {
         Err(source)
-            if source.kind() != io::ErrorKind::NotFound
-                && !is_empty_folder(folder.0.reference()) =>
+            if source.kind() != io::ErrorKind::NotFound && !is_empty_folder(folder.as_path()) =>
         {
             PathError {
-                path: folder.0.clone(),
+                path: folder.as_path().to_owned(),
                 source,
             }
             .wrap_err()
@@ -181,7 +185,7 @@ enum ReadArtifactsError {
 
 /// Adds the files at and below `path` to `files`. A missing path has no files.
 fn read_path(
-    folder: &Path,
+    folder: &ArtifactFolder,
     path: &Path,
     files: &mut BTreeMap<ArtifactPath, String>,
 ) -> Result<(), ReadArtifactsError> {
@@ -205,7 +209,7 @@ fn read_path(
                 read_path(folder, entry.path().reference(), files)
             })?;
         // A write or a delete leaves no empty folder.
-        return if files.len() == count && path != folder {
+        return if files.len() == count && path != folder.as_path() {
             not_an_artifact().wrap_err()
         } else {
             ().wrap_ok()
@@ -223,9 +227,9 @@ fn read_path(
     ().wrap_ok()
 }
 
-fn artifact_path(folder: &Path, file: &Path) -> Option<ArtifactPath> {
+fn artifact_path(folder: &ArtifactFolder, file: &Path) -> Option<ArtifactPath> {
     let names = file
-        .strip_prefix(folder)
+        .strip_prefix(folder.as_path())
         .ok()?
         .iter()
         .map(|name| name.to_str())
@@ -263,13 +267,17 @@ fn write_artifacts(
         .keys()
         .filter(|path| !files.0.contains_key(path))
         .try_for_each(|path| {
-            let file = file_path(folder, path.dereference());
-            if let Err(source) = std::fs::remove_file(file.reference())
+            let file = folder.join(path.dereference());
+            if let Err(source) = std::fs::remove_file(file.as_path())
                 && source.kind() != io::ErrorKind::NotFound
             {
-                return WriteArtifactsError::Remove(PathError { path: file, source }).wrap_err();
+                return WriteArtifactsError::Remove(PathError {
+                    path: file.as_path().to_owned(),
+                    source,
+                })
+                .wrap_err();
             }
-            remove_empty_ancestors(folder.0.reference(), file.reference());
+            remove_empty_ancestors(folder, file.reference());
             ().wrap_ok()
         })?;
     files
@@ -277,14 +285,14 @@ fn write_artifacts(
         .iter()
         .filter(|(path, text)| on_disk.0.get(path) != text.dereference().wrap_some())
         .try_for_each(|(path, text)| {
-            let file = file_path(folder, path.dereference());
+            let file = folder.join(path.dereference());
             write_artifact(file.reference(), text)
-                .inspect_err(|_| remove_empty_ancestors(folder.0.reference(), file.reference()))
+                .inspect_err(|_| remove_empty_ancestors(folder, file.reference()))
         })
 }
 
-fn write_artifact(file: &Path, text: &str) -> Result<(), WriteArtifactsError> {
-    if let Some(parent) = file.parent() {
+fn write_artifact(file: &AbsolutePath, text: &str) -> Result<(), WriteArtifactsError> {
+    if let Some(parent) = file.as_path().parent() {
         std::fs::create_dir_all(parent).map_err(|source| {
             WriteArtifactsError::CreateFolder(PathError {
                 path: parent.to_owned(),
@@ -292,25 +300,21 @@ fn write_artifact(file: &Path, text: &str) -> Result<(), WriteArtifactsError> {
             })
         })?;
     }
-    crate::write_file::stage_file(file, text)
-        .and_then(|temp| temp.persist(file).map_err(io::Error::from))
+    crate::write_file::stage_file(file.as_path(), text)
+        .and_then(|temp| temp.persist(file.as_path()).map_err(io::Error::from))
         .map_err(|source| {
             WriteArtifactsError::Write(PathError {
-                path: file.to_owned(),
+                path: file.as_path().to_owned(),
                 source,
             })
         })
 }
 
-fn file_path(folder: &ArtifactFolder, path: ArtifactPath) -> PathBuf {
-    path.as_str()
-        .split('/')
-        .fold(folder.0.clone(), |joined, segment| joined.join(segment))
-}
-
 /// Removes each empty folder between `file` and `folder`, innermost first.
-fn remove_empty_ancestors(folder: &Path, file: &Path) {
-    file.ancestors()
+fn remove_empty_ancestors(folder: &ArtifactFolder, file: &AbsolutePath) {
+    let folder = folder.as_path();
+    file.as_path()
+        .ancestors()
         .skip(1)
         .take_while(|ancestor| *ancestor != folder && ancestor.starts_with(folder))
         .for_each(|ancestor| {
@@ -324,11 +328,12 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::SystemTime;
 
-    use isograph_compiler::ArtifactPath;
+    use isograph_compiler::{ArtifactFolder, ArtifactPath};
     use prelude::Postfix;
 
     use super::{ArtifactWriter, WriteArtifactsError};
-    use crate::state::{ArtifactFiles, ArtifactFolder, WriteCause};
+    use crate::discover::artifact_folder_for_test;
+    use crate::state::{ArtifactFiles, WriteCause};
 
     fn read_artifact_folder(folder: &ArtifactFolder) -> ArtifactFiles {
         super::read_artifact_folder(folder).expect("a test can delete the folder")
@@ -355,11 +360,11 @@ mod tests {
     }
 
     fn folder_in(root: &Path) -> ArtifactFolder {
-        ArtifactFolder(root.join("src/__isograph"))
+        artifact_folder_for_test(root, "src")
     }
 
     fn modified(folder: &ArtifactFolder, file: &str) -> SystemTime {
-        std::fs::metadata(folder.0.join(file))
+        std::fs::metadata(folder.as_path().join(file))
             .and_then(|metadata| metadata.modified())
             .expect("the file exists")
     }
@@ -383,7 +388,7 @@ mod tests {
             .write(folder.clone(), written.clone(), save().reference())
             .expect("the test folder is writable");
         let before = modified(folder.reference(), "iso.ts");
-        let changed = change(folder.0.reference());
+        let changed = change(folder.as_path());
         writer
             .write(folder.clone(), written.clone(), changed.reference())
             .expect("the test folder is writable");
@@ -464,7 +469,7 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
-        let locked = folder.0.join("locked");
+        let locked = folder.as_path().join("locked");
         let written = files([("iso.ts", "iso")]);
         let mut writer = ArtifactWriter::default();
         std::fs::create_dir_all(locked.join("empty")).expect("the test owns the folder");
@@ -495,7 +500,7 @@ mod tests {
         writer
             .write(folder.clone(), written.clone(), save().reference())
             .expect("the test folder is writable");
-        write(folder.0.reference(), "unknown.ts", "unknown");
+        write(folder.as_path(), "unknown.ts", "unknown");
         set_permissions(parent.reference(), Permissions::from_mode(0o555))
             .expect("the test owns the folder");
         let result = writer.write(
@@ -513,7 +518,7 @@ mod tests {
     fn a_new_writer_leaves_identical_files_untouched() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
-        write(folder.0.reference(), "iso.ts", "iso");
+        write(folder.as_path(), "iso.ts", "iso");
         let before = modified(folder.reference(), "iso.ts");
         ArtifactWriter::default()
             .write(
@@ -533,9 +538,12 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
-        write(folder.0.reference(), "iso.ts", "old");
-        set_permissions(folder.0.join("iso.ts"), Permissions::from_mode(0o444))
-            .expect("the test owns the folder");
+        write(folder.as_path(), "iso.ts", "old");
+        set_permissions(
+            folder.as_path().join("iso.ts"),
+            Permissions::from_mode(0o444),
+        )
+        .expect("the test owns the folder");
         let next = files([("iso.ts", "new")]);
         ArtifactWriter::default()
             .write(folder.clone(), next.clone(), save().reference())
@@ -555,7 +563,7 @@ mod tests {
                 save().reference(),
             )
             .expect_err("the file name is too long");
-        assert!(!folder.0.exists());
+        assert!(!folder.as_path().exists());
     }
 
     /// Repeats a write that failed, after somebody has written a file.
@@ -567,9 +575,9 @@ mod tests {
         writer
             .write(folder.clone(), unwritable.clone(), save().reference())
             .expect_err("the file name is too long");
-        write(folder.0.reference(), "iso.ts", "wrong");
+        write(folder.as_path(), "iso.ts", "wrong");
         let result = writer.write(folder.clone(), unwritable, cause);
-        assert!(!folder.0.exists());
+        assert!(!folder.as_path().exists());
         result
     }
 
@@ -598,9 +606,9 @@ mod tests {
                 save().reference(),
             )
             .expect_err("the file name is too long");
-        write(folder.0.reference(), "iso.ts", "iso");
+        write(folder.as_path(), "iso.ts", "iso");
         let before = modified(folder.reference(), "iso.ts");
-        write(folder.0.reference(), "unknown.ts", "unknown");
+        write(folder.as_path(), "unknown.ts", "unknown");
         let next = files([("iso.ts", "iso")]);
         writer
             .write(folder.clone(), next.clone(), save().reference())
@@ -643,7 +651,7 @@ mod tests {
             .write(folder.clone(), next.clone(), save().reference())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), next);
-        assert!(!folder.0.join("Old").exists());
+        assert!(!folder.as_path().join("Old").exists());
         assert!(dir.path().join("src/beside.ts").exists());
     }
 
@@ -673,15 +681,15 @@ mod tests {
     #[test]
     fn a_new_folder_gets_every_file() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
-        let one = ArtifactFolder(dir.path().join("one"));
-        let two = ArtifactFolder(dir.path().join("two"));
+        let one = artifact_folder_for_test(dir.path(), "one");
+        let two = artifact_folder_for_test(dir.path(), "two");
         let mut writer = ArtifactWriter::default();
         for folder in [one, two.clone()] {
             writer
                 .write(folder, files([("iso.ts", "iso")]), save().reference())
                 .expect("the test folder is writable");
         }
-        assert!(two.0.join("iso.ts").exists());
+        assert!(two.as_path().join("iso.ts").exists());
     }
 
     #[test]
@@ -703,7 +711,7 @@ mod tests {
                 save().reference(),
             )
             .expect_err("the file name is too long");
-        assert!(!folder.0.join("iso.ts").exists());
+        assert!(!folder.as_path().join("iso.ts").exists());
         writer
             .write(
                 folder.clone(),
@@ -711,7 +719,7 @@ mod tests {
                 save().reference(),
             )
             .expect("the test folder is writable");
-        assert!(folder.0.join("iso.ts").exists());
+        assert!(folder.as_path().join("iso.ts").exists());
     }
 
     #[test]
@@ -726,7 +734,7 @@ mod tests {
                 save().reference(),
             )
             .expect("the test folder is writable");
-        std::fs::remove_dir_all(folder.0.reference()).expect("the first write created the folder");
+        std::fs::remove_dir_all(folder.as_path()).expect("the first write created the folder");
         writer
             .write(
                 folder.clone(),
@@ -734,7 +742,7 @@ mod tests {
                 save().reference(),
             )
             .expect("the artifact to remove is already gone");
-        assert!(folder.0.join("iso.ts").exists());
+        assert!(folder.as_path().join("iso.ts").exists());
     }
 
     #[test]
@@ -749,7 +757,7 @@ mod tests {
                 save().reference(),
             )
             .expect_err("the folder name is too long");
-        assert!(!folder.0.join("Query").exists());
+        assert!(!folder.as_path().join("Query").exists());
     }
 
     #[cfg(unix)]
@@ -759,10 +767,10 @@ mod tests {
         let folder = folder_in(dir.path());
         write(dir.path(), "src/__isograph/iso.ts", "iso");
         write(dir.path(), "src/important/notes.ts", "notes");
-        std::os::unix::fs::symlink("../important", folder.0.join("link"))
+        std::os::unix::fs::symlink("../important", folder.as_path().join("link"))
             .expect("the test owns the folder");
         assert_eq!(read_artifact_folder(&folder), files([]));
-        assert!(!folder.0.exists());
+        assert!(!folder.as_path().exists());
         assert!(dir.path().join("src/important/notes.ts").exists());
     }
 
@@ -772,10 +780,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         write(dir.path(), "src/important/notes.ts", "notes");
-        std::os::unix::fs::symlink("important", folder.0.as_path())
+        std::os::unix::fs::symlink("important", folder.as_path())
             .expect("the test owns the folder");
         assert_eq!(read_artifact_folder(&folder), files([]));
-        assert!(!folder.0.is_symlink());
+        assert!(!folder.as_path().is_symlink());
         assert!(dir.path().join("src/important/notes.ts").exists());
     }
 
@@ -784,9 +792,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         write(dir.path(), "src/__isograph/tsconfig.json", "{}");
-        std::fs::create_dir(folder.0.join("iso.ts")).expect("the test owns the folder");
+        std::fs::create_dir(folder.as_path().join("iso.ts")).expect("the test owns the folder");
         assert_eq!(read_artifact_folder(&folder), files([]));
-        assert!(!folder.0.exists());
+        assert!(!folder.as_path().exists());
     }
 
     #[cfg(unix)]
@@ -798,9 +806,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         write(dir.path(), "src/__isograph/iso.ts", "iso");
-        set_permissions(folder.0.join("iso.ts"), Permissions::from_mode(0o000))
-            .expect("the test owns the folder");
+        set_permissions(
+            folder.as_path().join("iso.ts"),
+            Permissions::from_mode(0o000),
+        )
+        .expect("the test owns the folder");
         assert_eq!(read_artifact_folder(&folder), files([]));
-        assert!(!folder.0.exists());
+        assert!(!folder.as_path().exists());
     }
 }

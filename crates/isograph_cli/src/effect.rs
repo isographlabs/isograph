@@ -46,7 +46,7 @@ pub enum IsographEffect {
 /// Makes the folder hold exactly `files`.
 #[derive(Debug)]
 pub struct WriteArtifactsEffect {
-    pub folder: crate::state::ArtifactFolder,
+    pub folder: isograph_compiler::ArtifactFolder,
     pub files: crate::state::ArtifactFiles,
     pub cause: crate::state::WriteCause,
 }

@@ -6,8 +6,9 @@ use std::time::Duration;
 use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, FileSpan, HostLanguage, IsographDb,
-    RelatedInformation, compiler_errors_in_file, name_location, project_globs, source_file_paths,
+    ArtifactFolder, ClientId, CompilationProfile, DefinitionLocation, FileSpan, HostLanguage,
+    IsographDb, RelatedInformation, compiler_errors_in_file, name_location, project_globs,
+    source_file_paths,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -22,7 +23,7 @@ use crate::excerpt::Excerpt;
 use crate::lsp_request_dispatch::{
     ResponseBody, request_params, response_value, runtime_error_body,
 };
-use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, WriteCause, send_lsp_response};
+use crate::state::{ArtifactFiles, IsographState, WriteCause, send_lsp_response};
 use crate::timer::TimerPayload;
 
 pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -412,7 +413,7 @@ fn file_reports<TProfile: CompilationProfile>(
         .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
     errors.iter().try_for_each(|error| {
         reports.push(CompilerErrorReport {
-            path: absolute.clone(),
+            path: absolute.as_path().to_owned(),
             message: error.message.to_string(),
             location: ErrorLocation::new(text, line_index.reference(), error.location)
                 .ok_or(ProjectErrorsError::SpanOutsideText(path))?
@@ -435,7 +436,10 @@ fn related_report<TProfile: CompilationProfile>(
     let text = isograph_compiler::file_contents(db, related.literal.client, path).as_deref()?;
     let line_index = LineIndex::new(text);
     RelatedReport {
-        path: crate::adapter::absolute_path(db, path).ok()?,
+        path: crate::adapter::absolute_path(db, path)
+            .ok()?
+            .as_path()
+            .to_owned(),
         message: related.message.to_owned(),
         location: ErrorLocation::new(text, line_index.reference(), span)?,
     }
@@ -863,7 +867,7 @@ mod generation_tests {
 
     use freddie_timer::TimerEffect;
     use intern::string_key::Intern;
-    use isograph_compiler::{ArtifactPath, CompilationProfile};
+    use isograph_compiler::{ArtifactFolder, ArtifactPath, CompilationProfile};
     use lsp_server::Message;
     use prelude::Postfix;
 
@@ -873,7 +877,7 @@ mod generation_tests {
         ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
         LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
-    use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, WriteCause, handle};
+    use crate::state::{ArtifactFiles, IsographState, WriteCause, handle};
     use crate::test_profile::TestProfile;
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
@@ -894,7 +898,7 @@ mod generation_tests {
     ];
 
     fn folder() -> ArtifactFolder {
-        ArtifactFolder(PathBuf::from("/tmp/proj/src/__isograph"))
+        crate::discover::artifact_folder_for_test(Path::new("/tmp/proj"), "src")
     }
 
     fn state() -> IsographState<TestProfile> {

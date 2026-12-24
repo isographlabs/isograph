@@ -324,7 +324,7 @@ pub(crate) fn perform(
                 cause,
             } = write;
             tracing::debug!(
-                folder = %folder.0.display(),
+                folder = %folder.as_path().display(),
                 files = files.0.len(),
                 "writing artifacts"
             );
@@ -391,7 +391,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{perform, run_effect_loop, run_event_loop};
-    use crate::discover::config_path_for_test;
+    use crate::discover::{artifact_folder_for_test, config_path_for_test};
     use crate::effect::IsographEffect;
     use crate::event::{AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions};
     use crate::state::IsographState;
@@ -587,7 +587,7 @@ mod tests {
         use crate::state::WriteCause;
 
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
-        let folder = crate::state::ArtifactFolder(project.path().join("__isograph"));
+        let folder = crate::discover::artifact_folder_for_test(project.path(), ".");
         let path = isograph_compiler::ArtifactPath::try_from("iso.ts".to_owned())
             .expect("the path has one segment");
         let files =
@@ -597,7 +597,7 @@ mod tests {
         writer
             .write(folder.clone(), files.clone(), first.reference())
             .expect("the test folder is writable");
-        std::fs::write(folder.0.join("iso.ts"), "edited").expect("the write created it");
+        std::fs::write(folder.as_path().join("iso.ts"), "edited").expect("the write created it");
         writer
             .write(
                 folder.clone(),
@@ -606,7 +606,7 @@ mod tests {
             )
             .expect("the test folder is writable");
         assert_eq!(
-            std::fs::read_to_string(folder.0.join("iso.ts")).expect("the write created it"),
+            std::fs::read_to_string(folder.as_path().join("iso.ts")).expect("the write created it"),
             "iso"
         );
     }
@@ -620,7 +620,7 @@ mod tests {
         let _ = perform(
             &crate::effect::SideEffectToken::mint(),
             IsographEffect::WriteArtifacts(crate::effect::WriteArtifactsEffect {
-                folder: crate::state::ArtifactFolder(project.path().join("__isograph")),
+                folder: artifact_folder_for_test(project.path(), "."),
                 files: crate::state::ArtifactFiles(
                     std::iter::once((too_long, String::new())).collect(),
                 ),

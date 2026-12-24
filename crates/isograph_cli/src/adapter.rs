@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 use common_lang_types::{
-    CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
+    AbsolutePath, CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
@@ -16,7 +16,7 @@ use prelude::Postfix;
 use tracing::warn;
 
 use crate::effect::{IsographEffect, no_effects};
-use crate::state::{ArtifactFolder, IsographState, artifact_folder};
+use crate::state::{IsographState, artifact_folder};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum UriPathError {
@@ -373,16 +373,13 @@ pub(crate) enum PathUriError {
 #[error("CurrentWorkingDirectory is not interned")]
 pub(crate) struct MissingWorkingDirectory;
 
-/// Joins `path` onto the config directory and resolves `.` and `..` lexically.
 pub(crate) fn absolute_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: RelativePathToSourceFile,
-) -> Result<PathBuf, MissingWorkingDirectory> {
-    let cwd = db
-        .get_singleton::<CurrentWorkingDirectory>()
-        .ok_or(MissingWorkingDirectory)?
-        .dereference();
-    normalize_lexically(cwd.as_path().join(path.lookup()).as_path()).wrap_ok()
+) -> Result<AbsolutePath, MissingWorkingDirectory> {
+    db.get_singleton::<CurrentWorkingDirectory>()
+        .ok_or(MissingWorkingDirectory)
+        .map(|directory| directory.join(path))
 }
 
 pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
@@ -391,7 +388,7 @@ pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
 ) -> Result<lsp_types::Uri, PathUriError> {
     let absolute = absolute_path(db, path)
         .map_err(|MissingWorkingDirectory| PathUriError::MissingWorkingDirectory)?;
-    file_uri(absolute.as_path())
+    file_uri(absolute.reference())
 }
 
 /// `None` when the config is not valid or has no `output_directory`, or when
@@ -400,36 +397,21 @@ fn artifact_uri<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: ArtifactPath,
 ) -> Option<lsp_types::Uri> {
-    let ArtifactFolder(folder) = artifact_folder(db)?;
-    file_uri(normalize_lexically(folder.join(path.as_str()).as_path()).as_path()).ok()
+    file_uri(artifact_folder(db)?.join(path).reference()).ok()
 }
 
-fn file_uri(absolute: &Path) -> Result<lsp_types::Uri, PathUriError> {
-    let url = url::Url::from_file_path(absolute).map_err(|()| PathUriError::NotAbsolute)?;
+fn file_uri(absolute: &AbsolutePath) -> Result<lsp_types::Uri, PathUriError> {
+    let url =
+        url::Url::from_file_path(absolute.as_path()).map_err(|()| PathUriError::NotAbsolute)?;
     url.as_str()
         .parse::<lsp_types::Uri>()
         .map_err(PathUriError::InvalidUri)
 }
 
-fn normalize_lexically(path: &Path) -> PathBuf {
-    path.components()
-        .fold(PathBuf::new(), |mut normalized, component| {
-            match component {
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    normalized.pop();
-                }
-                Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
-                    normalized.push(component);
-                }
-            }
-            normalized
-        })
-}
-
-fn file_path(uri: &lsp_types::Uri) -> Result<PathBuf, UriPathError> {
+fn file_path(uri: &lsp_types::Uri) -> Result<AbsolutePath, UriPathError> {
     url::Url::parse(uri.as_str())?
         .to_file_path()
+        .and_then(|path| AbsolutePath::try_from(path).map_err(drop))
         .map_err(|()| UriPathError::NotAFileUri)
 }
 
@@ -516,10 +498,10 @@ fn format_iso_literals<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use crate::test_profile::TestProfile;
-    use common_lang_types::RelativePathToSourceFile;
+    use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb};
     use prelude::Postfix;
@@ -875,7 +857,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn file_path_of(uri: &str) -> Result<std::path::PathBuf, UriPathError> {
+    fn file_path_of(uri: &str) -> Result<AbsolutePath, UriPathError> {
         file_path(
             uri.parse::<lsp_types::Uri>()
                 .expect("the test passes a URI reference")
@@ -887,7 +869,9 @@ pub(crate) mod tests {
     fn file_path_of_a_file_uri_is_its_path() {
         assert_eq!(
             file_path_of("file:///tmp/proj/src/a.ts"),
-            std::path::PathBuf::from("/tmp/proj/src/a.ts").wrap_ok()
+            AbsolutePath::try_from(PathBuf::from("/tmp/proj/src/a.ts"))
+                .expect("the test path is absolute")
+                .wrap_ok()
         );
     }
 

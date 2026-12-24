@@ -7,6 +7,8 @@ use isograph_config::ISOGRAPH_FOLDER;
 use pico::{Key, Singleton, Source};
 use prelude::Postfix;
 
+use crate::{Diagnostic, RelativePathToSourceFile};
+
 /// An absolute path without `.` and `..`. A folder in it can be a link.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AbsolutePath(PathBuf);
@@ -66,6 +68,19 @@ impl CurrentWorkingDirectory {
     pub fn as_path(self) -> &'static Path {
         Path::new(self.0.lookup())
     }
+
+    pub fn join(self, path: RelativePathToSourceFile) -> AbsolutePath {
+        self.join_text(path.0)
+    }
+
+    pub fn join_artifact_folder(self, folder: RelativePathToArtifactFolder) -> ArtifactFolder {
+        ArtifactFolder(self.join_text(folder.0))
+    }
+
+    fn join_text(self, relative: StringKey) -> AbsolutePath {
+        let joined = self.as_path().join(relative.lookup());
+        AbsolutePath(normalize_lexically(joined.as_path()))
+    }
 }
 
 impl Singleton for CurrentWorkingDirectory {
@@ -115,6 +130,56 @@ impl fmt::Display for RelativePathToArtifactFolder {
     }
 }
 
+/// The absolute path of `<output_directory>/__isograph`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtifactFolder(AbsolutePath);
+
+impl ArtifactFolder {
+    pub fn as_path(&self) -> &Path {
+        self.0.as_path()
+    }
+
+    pub fn join(&self, path: ArtifactPath) -> AbsolutePath {
+        AbsolutePath(
+            path.as_str()
+                .split('/')
+                .fold(self.as_path().to_owned(), |joined, segment| {
+                    joined.join(segment)
+                }),
+        )
+    }
+}
+
+/// A path inside the `__isograph` folder, `/`-separated, with no empty, `.` or
+/// `..` segment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ArtifactPath(StringKey);
+
+impl TryFrom<String> for ArtifactPath {
+    type Error = Diagnostic;
+
+    fn try_from(path: String) -> Result<Self, Self::Error> {
+        if path
+            .split('/')
+            .any(|segment| matches!(segment, "" | "." | ".."))
+        {
+            Diagnostic::new(
+                format!("The artifact path `{path}` has an empty, `.` or `..` segment."),
+                None,
+            )
+            .wrap_err()
+        } else {
+            ArtifactPath(path.intern()).wrap_ok()
+        }
+    }
+}
+
+impl ArtifactPath {
+    pub fn as_str(&self) -> &'static str {
+        self.0.lookup()
+    }
+}
+
 fn interned_relative_path(path: &Path) -> Result<StringKey, InvalidRelativePathError> {
     if path
         .components()
@@ -158,7 +223,8 @@ mod tests {
 
     use prelude::Postfix;
 
-    use super::{InvalidRelativePathError, RelativePathToArtifactFolder};
+    use super::{ArtifactPath, InvalidRelativePathError, RelativePathToArtifactFolder};
+    use crate::Diagnostic;
 
     #[test]
     fn an_output_directory_with_a_root_or_a_drive_is_an_error() {
@@ -174,5 +240,24 @@ mod tests {
                 "{directory}"
             );
         }
+    }
+
+    #[test]
+    fn an_artifact_path_has_no_empty_current_or_parent_segment() {
+        for path in ["", "/a.ts", "a//b.ts", "a/", "./a.ts", "a/../b.ts", ".."] {
+            assert_eq!(
+                ArtifactPath::try_from(path.to_owned()),
+                Diagnostic::new(
+                    format!("The artifact path `{path}` has an empty, `.` or `..` segment."),
+                    None,
+                )
+                .wrap_err()
+            );
+        }
+        assert_eq!(
+            ArtifactPath::try_from("Root/loadables/A/loadable.ts".to_owned())
+                .map(|path| path.as_str().to_owned()),
+            "Root/loadables/A/loadable.ts".to_owned().wrap_ok()
+        );
     }
 }
