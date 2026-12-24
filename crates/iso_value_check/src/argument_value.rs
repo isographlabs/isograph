@@ -1,4 +1,4 @@
-use common_lang_types::Diagnostic;
+use common_lang_types::DiagnosticResult;
 use iso_types::{
     EntityName, IsoType, NumberLiteralText, StringLiteralValue, ValueKeyName, VariableName,
     VariantName,
@@ -45,19 +45,5 @@ pub struct VariantArgumentValue<TVariable> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: Result<IsoType, TypeResolutionError>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum TypeResolutionError {
-    #[error("The type did not parse.")]
-    Unparsed,
-    #[error("The type has an error.")]
-    Invalid,
-}
-
-impl From<TypeResolutionError> for Diagnostic {
-    fn from(error: TypeResolutionError) -> Self {
-        Diagnostic::new(error.to_string(), None)
-    }
+    pub type_: DiagnosticResult<IsoType>,
 }

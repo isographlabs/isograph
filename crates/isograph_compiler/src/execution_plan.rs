@@ -20,7 +20,7 @@ use crate::field_declaration::{
     selectable_reader_selection_set,
 };
 use crate::schema::loadable_literals;
-use crate::validation::{ArgumentCountError, SelectableKey};
+use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
 };
@@ -195,12 +195,15 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<ReaderSelectionSet<PlanVariable, ()>>> {
     let names = field_argument_names(db, client, field).clone_err()?;
     if names.len() != arguments.len() {
-        let error = ArgumentCountError {
-            field,
-            declared: names.len(),
-            passed: arguments.len(),
-        };
-        return Diagnostic::new(error.to_string(), None).wrap_err();
+        return Diagnostic::new(
+            format!(
+                "Wrong number of arguments for `{field}`. Expected {}, got {}.",
+                names.len(),
+                arguments.len()
+            ),
+            None,
+        )
+        .wrap_err();
     }
     selectable_reader_selection_set(db, client, field)
         .clone_err()?

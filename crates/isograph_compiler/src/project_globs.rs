@@ -1,24 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use common_lang_types::Diagnostic;
+use common_lang_types::{Diagnostic, DiagnosticResult};
 use globset::{Glob, GlobMatcher};
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 
 use crate::{CompilationProfile, CompilerConfig, HostLanguage, IncludeFile, IsoSourceKind};
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("invalid source_files glob {glob}: {source}")]
-pub struct InvalidGlob {
-    pub glob: String,
-    pub source: globset::Error,
-}
-
-impl From<InvalidGlob> for Diagnostic {
-    fn from(error: InvalidGlob) -> Self {
-        Diagnostic::new(error.to_string(), None)
-    }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
@@ -29,7 +16,7 @@ pub struct ProjectGlobs {
 }
 
 impl ProjectGlobs {
-    pub fn new(config: &CompilerConfig) -> Result<Self, InvalidGlob> {
+    pub fn new(config: &CompilerConfig) -> DiagnosticResult<Self> {
         ProjectGlobs {
             source_files: Globs::parse(config.source_files.as_slice())?,
             artifact_folder: config
@@ -108,7 +95,7 @@ enum ExcludeGlob {
 }
 
 impl Globs {
-    fn parse(globs: &[String]) -> Result<Self, InvalidGlob> {
+    fn parse(globs: &[String]) -> DiagnosticResult<Self> {
         let patterns = globs
             .iter()
             .map(|raw| {
@@ -116,9 +103,8 @@ impl Globs {
                     Some(rest) => (ExcludeGlob::Exclude, rest),
                     None => (ExcludeGlob::Include, raw.as_str()),
                 };
-                let glob = Glob::new(glob_str).map_err(|source| InvalidGlob {
-                    glob: raw.clone(),
-                    source,
+                let glob = Glob::new(glob_str).map_err(|error| {
+                    Diagnostic::new(format!("invalid source_files glob {raw}: {error}"), None)
                 })?;
                 GlobPattern {
                     exclude,
@@ -128,7 +114,7 @@ impl Globs {
                 }
                 .wrap_ok()
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<DiagnosticResult<Vec<_>>>()?;
         Globs { patterns }.wrap_ok()
     }
 

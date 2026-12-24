@@ -65,7 +65,7 @@ pub fn compiler_config<TProfile: CompilationProfile>(
 pub fn project_globs<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> DiagnosticResult<ProjectGlobs> {
-    ProjectGlobs::new(compiler_config(db).clone_err()?)?.wrap_ok()
+    ProjectGlobs::new(compiler_config(db).clone_err()?)
 }
 
 #[memo]

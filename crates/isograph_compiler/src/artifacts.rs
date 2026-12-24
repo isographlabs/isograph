@@ -8,28 +8,22 @@ use prelude::Postfix;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ArtifactPath(StringKey);
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("The artifact path `{0}` has an empty, `.` or `..` segment.")]
-pub struct InvalidArtifactPathError(pub String);
-
 impl TryFrom<String> for ArtifactPath {
-    type Error = InvalidArtifactPathError;
+    type Error = Diagnostic;
 
     fn try_from(path: String) -> Result<Self, Self::Error> {
         if path
             .split('/')
             .any(|segment| matches!(segment, "" | "." | ".."))
         {
-            InvalidArtifactPathError(path).wrap_err()
+            Diagnostic::new(
+                format!("The artifact path `{path}` has an empty, `.` or `..` segment."),
+                None,
+            )
+            .wrap_err()
         } else {
             ArtifactPath(path.intern()).wrap_ok()
         }
-    }
-}
-
-impl From<InvalidArtifactPathError> for Diagnostic {
-    fn from(error: InvalidArtifactPathError) -> Self {
-        Diagnostic::new(error.to_string(), None)
     }
 }
 
@@ -41,16 +35,21 @@ impl ArtifactPath {
 
 #[cfg(test)]
 mod tests {
+    use common_lang_types::Diagnostic;
     use prelude::Postfix;
 
-    use super::{ArtifactPath, InvalidArtifactPathError};
+    use super::ArtifactPath;
 
     #[test]
     fn an_artifact_path_has_no_empty_current_or_parent_segment() {
         for path in ["", "/a.ts", "a//b.ts", "a/", "./a.ts", "a/../b.ts", ".."] {
             assert_eq!(
                 ArtifactPath::try_from(path.to_owned()),
-                InvalidArtifactPathError(path.to_owned()).wrap_err()
+                Diagnostic::new(
+                    format!("The artifact path `{path}` has an empty, `.` or `..` segment."),
+                    None,
+                )
+                .wrap_err()
             );
         }
         assert_eq!(

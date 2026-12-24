@@ -64,18 +64,6 @@ pub(crate) enum RecordKeyDirectiveSet {
     None,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("A directive name did not parse.")]
-pub(crate) struct UnparsedDirectiveError;
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
-pub(crate) enum DirectiveSetError {
-    #[error("{0}")]
-    UnparsedDirective(UnparsedDirectiveError),
-    #[error("{0}")]
-    Deserialization(DeserializationError),
-}
-
 #[memo]
 pub fn field_directive_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -87,8 +75,7 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     let Some(list) = literal.item.directive_set.as_ref() else {
         return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
     };
-    let disposable = directive_parameters(list.item.reference(), disposable_directive().name)
-        .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+    let disposable = directive_parameters(list.item.reference(), disposable_directive().name)?;
     match disposable {
         Some(disposable) => {
             SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet { disposable })
@@ -101,7 +88,7 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
 #[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn record_key_directive_set(
     key: &RecordKeyDeclaration,
-) -> Result<RecordKeyDirectiveSet, DirectiveSetError> {
+) -> DiagnosticResult<RecordKeyDirectiveSet> {
     let Some(list) = key.directive_set.as_ref() else {
         return RecordKeyDirectiveSet::None.wrap_ok();
     };
@@ -118,11 +105,11 @@ pub(crate) fn record_key_directive_set(
 fn directive_parameters<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
     name: IsographDirectiveName,
-) -> Result<Option<T>, DirectiveSetError> {
+) -> DiagnosticResult<Option<T>> {
     find_directive(directives, name)?
         .map(|directive| T::deserialize(DirectiveDeserializer(directive)))
         .transpose()
-        .map_err(DirectiveSetError::from)
+        .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 
 pub(crate) fn directive_named(
@@ -140,12 +127,12 @@ pub(crate) fn directive_named(
 fn find_directive(
     directives: &IsographFieldDirectiveList,
     name: IsographDirectiveName,
-) -> Result<Option<&IsographFieldDirective>, UnparsedDirectiveError> {
+) -> DiagnosticResult<Option<&IsographFieldDirective>> {
     if let Some(directive) = directive_named(directives, name) {
         return directive.item.reference().wrap_some().wrap_ok();
     }
     if directives.0.iter().any(Result::is_err) {
-        return UnparsedDirectiveError.wrap_err();
+        return Diagnostic::new("A directive name did not parse.".to_owned(), None).wrap_err();
     }
     None.wrap_ok()
 }

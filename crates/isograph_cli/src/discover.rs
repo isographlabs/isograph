@@ -122,8 +122,7 @@ pub(crate) fn load_project(path: &Path) -> Result<ProjectGlobs, LoadError> {
 }
 
 pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
-    CompilerConfig::parse(config)
-        .and_then(|config| ProjectGlobs::new(config.reference())?.wrap_ok())
+    CompilerConfig::parse(config).and_then(|config| ProjectGlobs::new(config.reference()))
 }
 
 /// Reads the config file, or runs it if it is a script.

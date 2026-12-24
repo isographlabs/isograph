@@ -13,6 +13,7 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::WithSpan;
 
+use crate::declaration::{invalid_type, unparsed_type};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_parameters, parent_parameters,
 };
@@ -23,8 +24,7 @@ use crate::resolve_selection::{
 use crate::type_parameter_for_path::type_parameters_in_scope;
 use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, TypeResolutionError, named_type_head,
-    selectable_named,
+    ClientId, CompilationProfile, IsographDb, Selectable, named_type_head, selectable_named,
 };
 
 /// An unresolved annotation still supplies an outer name for navigation.
@@ -283,7 +283,7 @@ impl SelectionLookup {
                 .unchecked_conversion::<TypeParameterName>()
                 .reference(),
         ) {
-            return TypeResolutionError::Invalid.to::<Diagnostic>().wrap_err();
+            return invalid_type().wrap_err();
         }
         if annotation.item.arguments.is_some() {
             return SelectionParent::Incomplete(target).wrap_ok();
@@ -550,7 +550,7 @@ pub(crate) fn selectable_target(
         .as_ref()
         .ok_or_else(|| Diagnostic::new(no_target_message(key), None))?
         .as_ref()
-        .map_err(|()| TypeResolutionError::Unparsed.to())
+        .map_err(|()| unparsed_type())
 }
 
 pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(

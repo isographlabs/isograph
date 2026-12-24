@@ -21,7 +21,7 @@ pub(crate) struct Scope<'a> {
 
 /// The declaration that a selection is part of, as an error names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::Display)]
-pub enum SelectionOwner {
+pub(crate) enum SelectionOwner {
     #[strum(to_string = "{0}")]
     Field(SelectableKey),
     #[strum(to_string = "fn")]

@@ -1,7 +1,7 @@
 use crate::type_parameter_for_path::{SelectingDeclaration, parameters};
 pub use iso_value_check::{
-    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, TypeResolutionError,
-    VariantArgumentValue, WrapperArgumentValue,
+    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, VariantArgumentValue,
+    WrapperArgumentValue,
 };
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,14 +23,13 @@ use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
-use crate::declaration::{check_type_parameter, resolve_type_with};
+use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type};
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
 use crate::validation::{
-    EnumSelection, ParentType, SelectableKey, TypeSource, UnparsedSelectionError,
-    unit_variant_message,
+    EnumSelection, ParentType, SelectableKey, TypeSource, unit_variant_message,
 };
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan};
 
@@ -244,9 +243,7 @@ pub fn field_target<TProfile: CompilationProfile>(
     let Some(target) = literal.item.target_type.as_ref() else {
         return None.wrap_ok();
     };
-    let annotation = target
-        .as_ref()
-        .map_err(|()| TypeResolutionError::Unparsed)?;
+    let annotation = target.as_ref().map_err(|()| unparsed_type())?;
     record_type(
         db,
         client,
@@ -254,7 +251,6 @@ pub fn field_target<TProfile: CompilationProfile>(
         annotation,
     )
     .map(Some)
-    .map_err(Diagnostic::from)
 }
 
 /// The type after `to` of `field`, with the type parameters of `field` replaced
@@ -397,7 +393,7 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<(Vec<ArgumentDefinition>, Vec<ArgumentDefinition>)> {
     let enclosing = scope
         .variables
-        .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None))?;
+        .ok_or_else(|| unchecked_arguments(scope.owner))?;
     let parameters = declaration
         .variable_definitions
         .as_ref()
@@ -495,9 +491,19 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     reader_selection_set(db, client, scope, parent, selection_set.item.reference()).map(Some)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("A selection in the declaration of `{0}` passes arguments that have an error.")]
-pub(crate) struct UncheckedArgumentsError(pub SelectionOwner);
+fn unchecked_arguments(owner: SelectionOwner) -> Diagnostic {
+    Diagnostic::new(
+        format!("A selection in the declaration of `{owner}` passes arguments that have an error."),
+        None,
+    )
+}
+
+pub(crate) fn unparsed_selection(owner: SelectionOwner) -> Diagnostic {
+    Diagnostic::new(
+        format!("A selection in the selection set of `{owner}` did not parse."),
+        None,
+    )
+}
 
 fn reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -513,9 +519,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
             let selection = slot
                 .item
                 .as_ref()
-                .map_err(|_| {
-                    Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None)
-                })?
+                .map_err(|_| unparsed_selection(scope.owner))?
                 .item
                 .item
                 .reference();
@@ -527,9 +531,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
             }
             let alias = selection
                 .response_name()
-                .ok_or_else(|| {
-                    Diagnostic::new(UnresolvedSelectionError(scope.owner).to_string(), None)
-                })?
+                .ok_or_else(|| unresolved_selection(scope.owner, None))?
                 .item
                 .0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
@@ -558,9 +560,10 @@ fn reader_item<TProfile: CompilationProfile>(
             reader_selection(db, client, scope, parent.type_, field).map(ReaderSelectionItem::Field)
         }
         SelectionItem::Variant(variant) => {
-            let nested = variant.selection_set.as_ref().map_err(|()| {
-                Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None)
-            })?;
+            let nested = variant
+                .selection_set
+                .as_ref()
+                .map_err(|()| unparsed_selection(scope.owner))?;
             let name = variant.name.item.0;
             let mut problem = None;
             let (entity, payload) = resolve_variant(db, client, parent, name, &mut |message| {
@@ -601,12 +604,10 @@ fn reader_item<TProfile: CompilationProfile>(
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("A selection in the declaration of `{0}` could not be resolved.")]
-pub(crate) struct UnresolvedSelectionError(pub SelectionOwner);
-
 fn unresolved_selection(owner: SelectionOwner, problem: Option<String>) -> Diagnostic {
-    let message = problem.unwrap_or_else(|| UnresolvedSelectionError(owner).to_string());
+    let message = problem.unwrap_or_else(|| {
+        format!("A selection in the declaration of `{owner}` could not be resolved.")
+    });
     Diagnostic::new(message, None)
 }
 
@@ -665,7 +666,7 @@ fn reader_body<TProfile: CompilationProfile>(
         if every_item(before_wildcard).is_ok() {
             items_that_parsed(from_wildcard).next().ok_or_else(invalid)
         } else {
-            Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None).wrap_err()
+            unparsed_selection(scope.owner).wrap_err()
         }
     };
     let arms = variants
@@ -708,11 +709,11 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     loadable: &LoadableDeclaration,
 ) -> DiagnosticResult<ReaderLoadable<VariableName>> {
-    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None);
+    let unchecked = || unchecked_arguments(scope.owner);
     let selection = loadable
         .selection
         .as_ref()
-        .map_err(|()| Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None))?;
+        .map_err(|()| unparsed_selection(scope.owner))?;
     let own_type_parameters = SelectingDeclaration::Loadable(loadable).type_parameters();
     let type_parameters = scope
         .type_parameters
@@ -854,7 +855,7 @@ fn reader_selection<TProfile: CompilationProfile>(
     parent: &IsoType,
     selection: &Selection,
 ) -> DiagnosticResult<ReaderSelection<VariableName>> {
-    let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None);
+    let unchecked = || unchecked_arguments(scope.owner);
     let mut problem = None;
     let resolved = resolve_selection(
         db,

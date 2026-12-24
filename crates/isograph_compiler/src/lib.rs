@@ -28,8 +28,7 @@ mod type_parameter_for_path;
 mod validation;
 
 pub use anonymous_field::anonymous_field;
-pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
-pub use check_value::SelectionOwner;
+pub use artifacts::ArtifactPath;
 pub use common_lang_types::{
     ClientId, FileSpan, IsoLiteralStartIndex, LiteralId, LiteralSpan, QuickFix, RelatedInformation,
 };
@@ -54,8 +53,8 @@ pub use execution_plan::{
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedFields, NestedSelectionSet,
     ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
-    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, TypeResolutionError,
-    VariantArgumentValue, WrapperArgumentValue, field_argument_definitions, field_argument_names,
+    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
+    WrapperArgumentValue, field_argument_definitions, field_argument_names,
     field_declaration_diagnostic, field_header, field_literal_context, field_parent, field_target,
     field_type_parameters, field_value_parameters, selectable_reader_selection_set,
     selected_target, target_detail_of_declaration,

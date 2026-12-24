@@ -1,4 +1,4 @@
-use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use indexmap::set::Slice;
 use intern::Lookup;
 use iso_types::root_type;
@@ -7,8 +7,8 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::check_value::{Scope, SelectionOwner};
-use crate::field_declaration::{ReaderLoadable, reader_loadable};
-use crate::validation::{ParentType, UnparsedSelectionError};
+use crate::field_declaration::{ReaderLoadable, reader_loadable, unparsed_selection};
+use crate::validation::ParentType;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// The `fn` of a top-level literal. `Err` when a parameter or the
@@ -23,9 +23,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     tests::count_run(text);
     let owner = SelectionOwner::Loadable;
     let parsed = parse_iso_literal(text.lookup());
-    let loadable = parsed
-        .loadable()
-        .ok_or_else(|| Diagnostic::new(UnparsedSelectionError(owner).to_string(), None))?;
+    let loadable = parsed.loadable().ok_or_else(|| unparsed_selection(owner))?;
     let scope = Scope {
         owner,
         type_parameters: Slice::new(),

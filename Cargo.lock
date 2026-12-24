@@ -1148,7 +1148,6 @@ dependencies = [
  "prelude",
  "span",
  "strum",
- "thiserror 1.0.69",
 ]
 
 [[package]]

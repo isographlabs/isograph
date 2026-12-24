@@ -67,18 +67,6 @@ pub enum DirectiveTarget {
     Selection,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("Wrong number of arguments for `{field}`. Expected {declared}, got {passed}.")]
-pub struct ArgumentCountError {
-    pub field: SelectableKey,
-    pub declared: usize,
-    pub passed: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("A selection in the selection set of `{0}` did not parse.")]
-pub struct UnparsedSelectionError(pub SelectionOwner);
-
 pub use crate::field_key::SelectableKey;
 
 #[memo]

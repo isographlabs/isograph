@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{Diagnostic, EntityName, VariantName};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
 use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in};
-use iso_value_check::{ConstructorShape, MemberNames, TypeResolutionError};
+use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, Slot, TypeAnnotation, TypeArgumentList,
     TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, every_item, items_that_parsed,
@@ -412,19 +412,25 @@ fn scoped_type_parameter(
         .find(|key| key == parameter.reference())
 }
 
+pub(crate) fn unparsed_type() -> Diagnostic {
+    Diagnostic::new("The type did not parse.".to_owned(), None)
+}
+
+pub(crate) fn invalid_type() -> Diagnostic {
+    Diagnostic::new("The type has an error.".to_owned(), None)
+}
+
 pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(LiteralDiagnostic<String>),
-) -> Result<IsoType, TypeResolutionError> {
+) -> DiagnosticResult<IsoType> {
     let name = annotation.item.name.item.0;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
         if let Some(arguments) = annotation.item.arguments.as_ref() {
-            let arguments = arguments
-                .as_ref()
-                .map_err(|_| TypeResolutionError::Unparsed)?;
+            let arguments = arguments.as_ref().map_err(|_| unparsed_type())?;
             report(Diagnostic::new(
                 format!("The type parameter `{parameter}` takes no type arguments."),
                 LiteralSpan(annotation.location),
@@ -432,7 +438,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
             let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
                 resolve_type_with(db, client, type_parameters, argument, report)
             });
-            return TypeResolutionError::Invalid.wrap_err();
+            return invalid_type().wrap_err();
         }
         return IsoType::Parameter(parameter).wrap_ok();
     }
@@ -445,7 +451,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(LiteralDiagnostic<String>),
-) -> Result<EntityType, TypeResolutionError> {
+) -> DiagnosticResult<EntityType> {
     let head = named_type_head(db, client, annotation.item.name.item.0).dereference();
     if let Err(problem) = head
         && let Some(message) = problem.message()
@@ -457,30 +463,30 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     }
     let arguments = match annotation.item.arguments.as_ref() {
         None => Vec::new().wrap_ok(),
-        Some(Err(())) => TypeResolutionError::Unparsed.wrap_err(),
+        Some(Err(())) => unparsed_type().wrap_err(),
         Some(Ok(arguments)) => resolve_type_arguments(arguments.item.as_ref(), |argument| {
             resolve_type_with(db, client, type_parameters, argument, report)
         }),
     };
-    head.map_err(|_| TypeResolutionError::Invalid)?
+    head.map_err(|_| invalid_type())?
         .apply(arguments?)
         .map_err(|error| {
             report(Diagnostic::new(
                 error.to_string(),
                 LiteralSpan(annotation.location),
             ));
-            TypeResolutionError::Invalid
+            invalid_type()
         })
 }
 
 /// `resolve` is called for each argument that parsed.
 pub(crate) fn resolve_type_arguments(
     arguments: &TypeArgumentList,
-    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Result<IsoType, TypeResolutionError>,
-) -> Result<Vec<IsoType>, TypeResolutionError> {
+    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> DiagnosticResult<IsoType>,
+) -> DiagnosticResult<Vec<IsoType>> {
     let types = items_that_parsed(arguments.0.reference())
         .map(resolve)
         .collect::<Vec<_>>();
-    every_item(arguments.0.reference()).map_err(|_| TypeResolutionError::Unparsed)?;
+    every_item(arguments.0.reference()).map_err(|_| unparsed_type())?;
     types.into_iter().collect()
 }

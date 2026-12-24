@@ -12,7 +12,6 @@ isograph_parser = { path = "../isograph_parser" }
 prelude = { path = "../prelude" }
 span = { path = "../span" }
 strum = { workspace = true }
-thiserror = { workspace = true }
 
 [lints]
 workspace = true

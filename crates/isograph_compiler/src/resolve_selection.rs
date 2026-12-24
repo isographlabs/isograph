@@ -4,13 +4,11 @@ use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantNam
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
-use iso_value_check::{
-    ConstructorShape, MemberNames, TypeResolutionError, unknown_variant_message,
-};
+use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use nonempty::NonEmpty;
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
@@ -262,7 +260,7 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-) -> Result<IsoType, TypeResolutionError> {
+) -> DiagnosticResult<IsoType> {
     resolve_type_with(db, client, type_parameters, annotation, &mut |_| {})
 }
 
@@ -458,11 +456,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
                 .iter()
                 .map(|definition| ArgumentDefinition {
                     name: definition.name,
-                    type_: definition
-                        .type_
-                        .as_ref()
-                        .map(substitute)
-                        .map_err(Postfix::dereference),
+                    type_: definition.type_.clone_err().map(substitute),
                 })
                 .collect()
         });
