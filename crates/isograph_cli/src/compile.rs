@@ -5,9 +5,11 @@ use std::time::Duration;
 use common_lang_types::{DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, FileDiagnostic, HostLanguage, IsographDb,
-    compiler_errors_in_file, project_globs, source_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, FileDiagnostic, FileSpan, HostLanguage,
+    IsographDb, RelatedInformation, compiler_errors_in_file, name_location, project_globs,
+    source_file_paths,
 };
+use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use lsp_types::notification::Notification;
 use prelude::Postfix;
@@ -31,6 +33,7 @@ pub struct CompilerErrorReport {
     pub message: String,
     /// `None` for an error of the config, which has no position.
     pub location: Option<ErrorLocation>,
+    pub related_information: Vec<RelatedReport>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -38,6 +41,24 @@ pub struct ErrorLocation {
     /// Lines are 0-based, and columns count UTF-16 code units, as in LSP.
     pub range: lsp_types::Range,
     pub excerpt: Excerpt,
+}
+
+impl ErrorLocation {
+    fn new(text: &str, line_index: &LineIndex, span: FileSpan) -> Option<Self> {
+        Self {
+            range: line_index.range(span),
+            excerpt: Excerpt::new(text, line_index, span)?,
+        }
+        .wrap_some()
+    }
+}
+
+/// Another place that explains the error.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RelatedReport {
+    pub path: PathBuf,
+    pub message: String,
+    pub location: ErrorLocation,
 }
 
 pub(crate) enum IsographErrorsRequest {}
@@ -323,6 +344,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
             path: input.config_path.to_owned(),
             message: error.message.clone(),
             location: None,
+            related_information: Vec::new(),
         })
         .into_iter()
         .chain(reports)
@@ -343,23 +365,39 @@ fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
     let text = isograph_compiler::file_contents(db, client, path)
         .as_deref()
         .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
-    let line_index = isograph_lsp::LineIndex::new(text);
+    let line_index = LineIndex::new(text);
     let absolute = crate::adapter::absolute_path(db, path)
         .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
     errors.iter().try_for_each(|error| {
-        let excerpt = Excerpt::new(text, line_index.reference(), error.location)
-            .ok_or(ProjectErrorsError::SpanOutsideText(path))?;
         reports.push(CompilerErrorReport {
             path: absolute.clone(),
             message: error.message.to_string(),
-            location: ErrorLocation {
-                range: line_index.range(error.location),
-                excerpt,
-            }
-            .wrap_some(),
+            location: ErrorLocation::new(text, line_index.reference(), error.location)
+                .ok_or(ProjectErrorsError::SpanOutsideText(path))?
+                .wrap_some(),
+            related_information: error
+                .related_information
+                .iter()
+                .filter_map(|related| related_report(db, related))
+                .collect(),
         });
         ().wrap_ok()
     })
+}
+
+fn related_report<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    related: &RelatedInformation,
+) -> Option<RelatedReport> {
+    let DefinitionLocation { path, span } = name_location(db, related.literal, related.span.0)?;
+    let text = isograph_compiler::file_contents(db, related.literal.client, path).as_deref()?;
+    let line_index = LineIndex::new(text);
+    RelatedReport {
+        path: crate::adapter::absolute_path(db, path).ok()?,
+        message: related.message.to_owned(),
+        location: ErrorLocation::new(text, line_index.reference(), span)?,
+    }
+    .wrap_some()
 }
 
 #[cfg(test)]
@@ -651,8 +689,34 @@ mod tests {
                 }
                 .wrap_some(),
                 message: "Field `Root.nope` is not defined.".to_owned(),
+                related_information: Vec::new(),
             }
             .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn the_error_of_a_duplicate_field_has_the_location_of_the_earlier_declaration() {
+        let mut state = state();
+        present(
+            &mut state,
+            "/tmp/proj/src/a.ts",
+            format!("\n{CLEAN}").as_str(),
+        );
+        present(&mut state, "/tmp/proj/src/b.ts", CLEAN);
+        let reports = errors(state.reference());
+        let [report] = reports.as_slice() else {
+            panic!("only the later declaration has an error");
+        };
+        let [related] = report.related_information.as_slice() else {
+            panic!("the error has one related location");
+        };
+        assert_eq!(report.path, Path::new("/tmp/proj/src/b.ts"));
+        assert_eq!(related.path, Path::new("/tmp/proj/src/a.ts"));
+        assert_eq!(related.location.range.start.line, 1);
+        assert_eq!(
+            related.location.excerpt.spanned_lines.head.highlight,
+            "HomeRoute"
         );
     }
 
@@ -682,6 +746,7 @@ mod tests {
                     },
                 }
                 .wrap_some(),
+                related_information: Vec::new(),
                 message: "This isograph field literal must be exported as a named export, for example as `export const HomeRoute`".to_owned(),
             }
             .wrap_vec()

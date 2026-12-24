@@ -1,7 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    RelatedInformation, compiler_errors_in_file, iso_literal_starts_in_file, parsed_iso_literal,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan,
+    compiler_errors_in_file, name_location, parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -72,27 +72,17 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
             related_information: error
                 .related_information
                 .iter()
-                .filter_map(|related| (related.message, related_location(db, related)?).wrap_some())
+                .filter_map(|related| {
+                    (
+                        related.message,
+                        name_location(db, related.literal, related.span.0)?,
+                    )
+                        .wrap_some()
+                })
                 .collect(),
         })
         .collect::<Vec<_>>()
         .wrap_some()
-}
-
-fn related_location<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    related: &RelatedInformation,
-) -> Option<DefinitionLocation> {
-    let LiteralId {
-        client,
-        path,
-        index,
-    } = related.literal;
-    let start = iso_literal_starts_in_file(db, client, path)
-        .as_ref()?
-        .get(index)?
-        .dereference();
-    DefinitionLocation::of_name(path, start, related.span.0).wrap_some()
 }
 
 /// Returns the parse errors of the iso literals of a Markdown document.

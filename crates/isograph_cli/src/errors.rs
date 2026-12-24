@@ -148,30 +148,54 @@ fn write_reports(
     cwd: &Path,
 ) -> io::Result<()> {
     reports.iter().try_for_each(|report| {
-        let path = crate::watch::relative_path(cwd, report.path.as_path()).map_or_else(
-            || report.path.clone(),
-            |relative| relative.as_ref().to_owned(),
-        );
-        let path = path.display();
+        let path = displayed_path(cwd, report.path.as_path());
         match report.location.reference() {
-            Some(ErrorLocation { range, excerpt }) => {
-                writeln!(
-                    out,
-                    "{LOCATION}{path}:{}:{}{LOCATION:#}: {}",
-                    range.start.line + 1,
-                    range.start.character + 1,
-                    report.message
-                )?;
-                print_excerpt(out, excerpt)?;
+            Some(location) => {
+                write_location(out, path.as_path(), location, report.message.as_str())?;
             }
-            None => writeln!(out, "{LOCATION}{path}{LOCATION:#}: {}", report.message)?,
+            None => writeln!(
+                out,
+                "{LOCATION}{}{LOCATION:#}: {}",
+                path.display(),
+                report.message
+            )?,
         }
-        writeln!(out)
+        writeln!(out)?;
+        report.related_information.iter().try_for_each(|related| {
+            write_location(
+                out,
+                displayed_path(cwd, related.path.as_path()).as_path(),
+                related.location.reference(),
+                related.message.as_str(),
+            )?;
+            writeln!(out)
+        })
     })?;
     match reports.len() {
         1 => writeln!(out, "1 error"),
         n => writeln!(out, "{n} errors"),
     }
+}
+
+fn displayed_path(cwd: &Path, path: &Path) -> PathBuf {
+    crate::watch::relative_path(cwd, path)
+        .map_or_else(|| path.to_owned(), |relative| relative.as_ref().to_owned())
+}
+
+fn write_location(
+    out: &mut impl Write,
+    path: &Path,
+    ErrorLocation { range, excerpt }: &ErrorLocation,
+    message: &str,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "{LOCATION}{}:{}:{}{LOCATION:#}: {message}",
+        path.display(),
+        range.start.line + 1,
+        range.start.character + 1,
+    )?;
+    print_excerpt(out, excerpt)
 }
 
 const LOCATION: anstyle::Style = anstyle::AnsiColor::BrightBlue.on_default();
@@ -215,7 +239,8 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::{CompilerErrorReport, Excerpt, print_excerpt, write_reports};
+    use super::{CompilerErrorReport, ErrorLocation, Excerpt, print_excerpt, write_reports};
+    use crate::compile::RelatedReport;
 
     #[test]
     fn an_empty_span_after_a_tab_prints_a_tab_and_one_caret() {
@@ -234,6 +259,7 @@ mod tests {
             path: Path::new("/project/isograph.config.json").to_owned(),
             message: "The config is not valid".to_owned(),
             location: None,
+            related_information: Vec::new(),
         };
         let mut out = StripStream::new(Vec::new());
         write_reports(
@@ -245,6 +271,47 @@ mod tests {
         assert_eq!(
             out.into_inner(),
             b"isograph.config.json: The config is not valid\n\n1 error\n"
+        );
+    }
+
+    #[test]
+    fn a_related_location_is_printed_with_carets_below_its_error() {
+        let text = "field User.name";
+        let line_index = LineIndex::new(text);
+        let span = FileSpan(Span::new(11, 15));
+        let report = CompilerErrorReport {
+            path: Path::new("/project/b.ts").to_owned(),
+            message: "Defined more than once.".to_owned(),
+            location: None,
+            related_information: RelatedReport {
+                path: Path::new("/project/a.ts").to_owned(),
+                message: "The earlier declaration.".to_owned(),
+                location: ErrorLocation {
+                    range: line_index.range(span),
+                    excerpt: Excerpt::new(text, line_index.reference(), span)
+                        .expect("the span covers name"),
+                },
+            }
+            .wrap_vec(),
+        };
+        let mut out = StripStream::new(Vec::new());
+        write_reports(
+            &mut out,
+            report.wrap_vec().as_slice(),
+            Path::new("/project"),
+        )
+        .expect("writing to a Vec succeeds");
+        assert_eq!(
+            String::from_utf8(out.into_inner()).expect("the output is UTF-8"),
+            "\
+b.ts: Defined more than once.
+
+a.ts:1:12: The earlier declaration.
+field User.name
+           ^^^^
+
+1 error
+"
         );
     }
 }

@@ -87,8 +87,8 @@ pub use schema::{
     declared_field_keys, embedded_entity_names, entity_definition_locations,
     entity_literal_context, entity_named, entity_names, key_signature,
     key_signature_of_declaration, loadable_literals, loadable_text, member_definitions,
-    named_type_head, selectable_definition_locations, selectable_kind, selectable_named,
-    selectables_for_entity, selectables_for_record, variant_signature,
+    name_location, named_type_head, selectable_definition_locations, selectable_kind,
+    selectable_named, selectables_for_entity, selectables_for_record, variant_signature,
     variant_signature_of_declaration, variants_for_entity,
 };
 use schema::{MemberType, member_type};

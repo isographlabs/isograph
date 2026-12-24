@@ -90,7 +90,7 @@ impl DefinitionLocation {
     }
 }
 
-fn name_location<TProfile: CompilationProfile>(
+pub fn name_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     name: Span,

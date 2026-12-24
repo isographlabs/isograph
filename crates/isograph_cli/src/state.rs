@@ -4403,6 +4403,7 @@ mod tests {
                         "The config is not valid: missing field `source_files` at line 1 column 2"
                             .to_owned(),
                     location: None,
+                    related_information: Vec::new(),
                 }
                 .wrap_vec()
                 .wrap_ok()
