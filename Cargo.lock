@@ -1202,6 +1202,7 @@ dependencies = [
  "pico",
  "pico_macros",
  "prelude",
+ "serde",
  "serde_json",
  "span",
  "strum",
