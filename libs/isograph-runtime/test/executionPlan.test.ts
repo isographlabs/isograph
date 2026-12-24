@@ -2,7 +2,7 @@ import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
   applyDirectly,
-  executeLoadable,
+  createNoopStore,
   getPromiseState,
   readFields,
   readMatch,
@@ -13,6 +13,8 @@ import {
   type PromiseWrapper,
   type SelectionName,
 } from '../src/index';
+
+const { execute } = createNoopStore();
 
 let log: Array<string> = [];
 beforeEach(() => {
@@ -210,7 +212,7 @@ const count = (line: string): number =>
 const constructionsOf = (name: string): ReadonlyArray<string> =>
   log.filter((entry) => entry.startsWith(`construct ${name} on `));
 
-describe('executeLoadable', () => {
+describe('createNoopStore', () => {
   describe('one record', () => {
     const threeSteps = (): ExecutionPlan => [
       {
@@ -234,12 +236,12 @@ describe('executeLoadable', () => {
     ];
 
     test('steps run in plan order', () => {
-      executeLoadable(threeSteps(), [], null);
+      execute(threeSteps(), [], null);
       expect(log).toEqual(['construct a', 'construct b', 'construct c']);
     });
 
     test("the loadable's value is the last step's value", () => {
-      const [value] = executeLoadable(threeSteps(), [], null);
+      const [value] = execute(threeSteps(), [], null);
       expect(value).toBe('c');
     });
 
@@ -264,7 +266,7 @@ describe('executeLoadable', () => {
           data: [select('first', 0), select('second', 1)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(value).toEqual({ first: 1, second: 2 });
     });
 
@@ -291,7 +293,7 @@ describe('executeLoadable', () => {
           data: [select('details', 1), select('empty', 2)],
         },
       ];
-      expect(executeLoadable(plan, [], null)[0]).toStrictEqual({
+      expect(execute(plan, [], null)[0]).toStrictEqual({
         details: { fullName: 'Grace' },
         empty: {},
       });
@@ -307,7 +309,7 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(value).toBeNull();
     });
 
@@ -321,7 +323,7 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      const [value] = executeLoadable(plan, [], record);
+      const [value] = execute(plan, [], record);
       expect(value).toBe(record);
     });
 
@@ -344,7 +346,7 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      const [value] = executeLoadable(plan, ['a', 'b'], null);
+      const [value] = execute(plan, ['a', 'b'], null);
       expect(value).toEqual(['b', 'a', 3, 'text', { key: 'a' }, ['b']]);
     });
 
@@ -357,14 +359,14 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(value).toEqual([]);
     });
 
     test('the same plan runs twice independently', () => {
       const plan = threeSteps();
-      const [, firstCleanup] = executeLoadable(plan, [], null);
-      const [, secondCleanup] = executeLoadable(plan, [], null);
+      const [, firstCleanup] = execute(plan, [], null);
+      const [, secondCleanup] = execute(plan, [], null);
       expect(log).toEqual([
         'construct a',
         'construct b',
@@ -387,7 +389,7 @@ describe('executeLoadable', () => {
           nested: () => ({ steps: [], selectionSets: [readFields([])] }),
         },
       ];
-      const [value] = executeLoadable(plan, [], {
+      const [value] = execute(plan, [], {
         kind: 'Option.None',
         value: null,
       });
@@ -422,7 +424,7 @@ describe('executeLoadable', () => {
     ];
 
     test('the same tag on another enum leaves both readers null and skips the child', () => {
-      const [value, dispose] = executeLoadable(some, [], {
+      const [value, dispose] = execute(some, [], {
         kind: 'Other.Some',
         value: 1,
       });
@@ -432,7 +434,7 @@ describe('executeLoadable', () => {
     });
 
     test('both readers share one child constructed on the payload and disposed once', () => {
-      const [value, dispose] = executeLoadable(some, [], {
+      const [value, dispose] = execute(some, [], {
         kind: 'Option.Some',
         value: 0,
       });
@@ -499,7 +501,7 @@ describe('executeLoadable', () => {
           data: [select('matched', 0), select('optional', 1)],
         },
       ];
-      const [value, dispose] = executeLoadable(plan, [], null);
+      const [value, dispose] = execute(plan, [], null);
       expect(value).toStrictEqual({
         matched: [
           { kind: 'Option.Some', value: { child: 0 } },
@@ -532,7 +534,7 @@ describe('executeLoadable', () => {
           }),
         },
       ];
-      const [value] = executeLoadable(plan, [], {
+      const [value] = execute(plan, [], {
         kind: 'Option.Some',
         value: { kind: 'Option.Some', value: 42 },
       });
@@ -589,7 +591,7 @@ describe('executeLoadable', () => {
           data: [select('user', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(value).toEqual({ user: { name: userRecord } });
       expect(nameSelf).toBe(userRecord);
     });
@@ -604,7 +606,7 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      executeLoadable(plan, [], null);
+      execute(plan, [], null);
       expect(log).toEqual([
         'construct user',
         'construct name',
@@ -650,7 +652,7 @@ describe('executeLoadable', () => {
     ];
 
     test('positions: without braces first, then one per selection set', () => {
-      const [value] = executeLoadable(twoSelectionSets(), [], null);
+      const [value] = execute(twoSelectionSets(), [], null);
       expect(value).toEqual({
         bare: record,
         first: { a: 'a' },
@@ -659,7 +661,7 @@ describe('executeLoadable', () => {
     });
 
     test('two readers of one field share one construction', () => {
-      executeLoadable(twoSelectionSets(), [], null);
+      execute(twoSelectionSets(), [], null);
       expect(count('construct user')).toBe(1);
       expect(count('construct a')).toBe(1);
       expect(count('construct b')).toBe(1);
@@ -706,7 +708,7 @@ describe('executeLoadable', () => {
           data: [select('user', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(value).toEqual({ user: { name: { upper: 'NAME RECORD' } } });
       expect(log).toEqual([
         'construct user',
@@ -737,7 +739,7 @@ describe('executeLoadable', () => {
           }),
         },
       ];
-      const [value] = executeLoadable(plan, ['en'], null);
+      const [value] = execute(plan, ['en'], null);
       expect(value).toEqual({ language: 'en' });
     });
 
@@ -778,7 +780,7 @@ describe('executeLoadable', () => {
           }),
         },
       ];
-      executeLoadable(plan, [], null);
+      execute(plan, [], null);
       expect(friendData).toEqual({ id: 'inner id' });
     });
 
@@ -820,7 +822,7 @@ describe('executeLoadable', () => {
           data: [select('first', 0), select('second', 1)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const reader = value as {
         readonly first: { readonly name: unknown };
         readonly second: { readonly name: unknown };
@@ -899,7 +901,7 @@ describe('executeLoadable', () => {
           data: [select('user', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(count('construct foo on Sam')).toBe(1);
       expect(count('construct foo on Mia')).toBe(1);
       expect(value).toEqual({
@@ -927,7 +929,7 @@ describe('executeLoadable', () => {
           data: [select('user', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(value).toEqual({ user: {} });
       expect(log).toEqual(['construct user', 'construct reader']);
     });
@@ -947,7 +949,7 @@ describe('executeLoadable', () => {
           nested: null,
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       user.resolve(record);
       expect(await (value as PromiseWrapper<unknown>).promise).toBe(record);
     });
@@ -987,7 +989,7 @@ describe('executeLoadable', () => {
         },
       ];
 
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const page = value as {
         readonly user: PromiseWrapper<{ readonly name: string }>;
       };
@@ -1046,7 +1048,7 @@ describe('executeLoadable', () => {
           data: [select('user', 1), select('first', 2)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const second = value as {
         readonly user: PromiseWrapper<unknown>;
         readonly first: { readonly user: PromiseWrapper<unknown> };
@@ -1104,7 +1106,7 @@ describe('executeLoadable', () => {
           data: [select('user', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const reader = value as {
         readonly user: PromiseWrapper<{
           readonly bestFriend: PromiseWrapper<unknown>;
@@ -1178,7 +1180,7 @@ describe('executeLoadable', () => {
           data: [select('first', 0), select('second', 1)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const reader = value as {
         readonly first: PromiseWrapper<unknown>;
         readonly second: PromiseWrapper<unknown>;
@@ -1226,7 +1228,7 @@ describe('executeLoadable', () => {
           data: [select('user', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const reader = value as { readonly user: PromiseWrapper<unknown> };
 
       user.resolve(null);
@@ -1275,7 +1277,7 @@ describe('executeLoadable', () => {
           nested: null,
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const friends = value as ReadonlyArray<unknown>;
       expect(friends).toHaveLength(2);
       expect(friends[0]).toBe(r1);
@@ -1283,7 +1285,7 @@ describe('executeLoadable', () => {
     });
 
     test('the steps under a list run once per record, in list order', () => {
-      const [value] = executeLoadable(
+      const [value] = execute(
         friendsPlan([r1, r2, r3], ({ self }) => self),
         [],
         null,
@@ -1304,7 +1306,7 @@ describe('executeLoadable', () => {
     });
 
     test('equal records are constructed separately', () => {
-      const [value] = executeLoadable(
+      const [value] = execute(
         friendsPlan([r1, r1], ({ self }) => self),
         [],
         null,
@@ -1317,7 +1319,7 @@ describe('executeLoadable', () => {
     });
 
     test('an empty list constructs nothing', () => {
-      const [value] = executeLoadable(
+      const [value] = execute(
         friendsPlan([], ({ self }) => self),
         [],
         null,
@@ -1349,7 +1351,7 @@ describe('executeLoadable', () => {
           }),
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const [firstWrapper, secondWrapper] = value as ReadonlyArray<
         PromiseWrapper<unknown>
       >;
@@ -1436,7 +1438,7 @@ describe('executeLoadable', () => {
     };
 
     test('a field that selects itself under a field with `to` is constructed once on each record of a chain, deepest first', () => {
-      const [value] = executeLoadable(
+      const [value] = execute(
         cardPlan(alice, ({ friend }) => friend),
         [],
         null,
@@ -1517,7 +1519,7 @@ describe('executeLoadable', () => {
           data: [select('root', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(constructionsOf('Tree')).toEqual([
         'construct Tree on notes',
         'construct Tree on photos',
@@ -1605,7 +1607,7 @@ describe('executeLoadable', () => {
         readonly name: string;
         readonly friend: PromiseWrapper<{ readonly Card: CardValue } | null>;
       };
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       const cardOfAlice = (
         value as { readonly me: { readonly Card: CardValue } }
       ).me.Card;
@@ -1710,7 +1712,7 @@ describe('executeLoadable', () => {
           data: [select('me', 0)],
         },
       ];
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(constructionsOf('A')).toEqual([
         'construct A on Carol',
         'construct A on Alice',
@@ -1779,7 +1781,7 @@ describe('executeLoadable', () => {
           nested: recordWithCard,
         },
       ];
-      const [, cleanup] = executeLoadable(plan, [], null);
+      const [, cleanup] = execute(plan, [], null);
       expect(constructionsOf('Card')).toEqual([
         'construct Card on Carol',
         'construct Card on Bob',
@@ -1818,7 +1820,7 @@ describe('executeLoadable', () => {
             : { name: friend, passed: new Set([...passed, friend]) };
         },
       );
-      const [value] = executeLoadable(plan, [], null);
+      const [value] = execute(plan, [], null);
       expect(constructionsOf('Card')).toEqual([
         'construct Card on Bob',
         'construct Card on Alice',
@@ -1893,7 +1895,7 @@ describe('executeLoadable', () => {
           data: [select('one', 0), select('two', 1)],
         },
       ];
-      const [value, disposePage] = executeLoadable(plan, [], null);
+      const [value, disposePage] = execute(plan, [], null);
       const { one, two } = value as {
         readonly one: { readonly foo: Later };
         readonly two: { readonly later: Later };
@@ -1928,7 +1930,7 @@ describe('executeLoadable', () => {
           captured: [1],
         },
       ];
-      const [firstPage] = executeLoadable(plan, ['other', 20], null);
+      const [firstPage] = execute(plan, ['other', 20], null);
       expect((firstPage as Later)('cursor', 'event')[0]).toEqual([
         'cursor',
         20,
@@ -1963,7 +1965,7 @@ describe('executeLoadable', () => {
         ],
         selectionSets: [readFields([select('value', 0)])],
       };
-      const [later] = executeLoadable(
+      const [later] = execute(
         [
           {
             kind: 'Loadable',
@@ -2013,7 +2015,7 @@ describe('executeLoadable', () => {
         readonly page: number;
         readonly nextPage: (next: number) => ItemCleanupPair<Results>;
       };
-      const [value] = executeLoadable(results.steps, [1], null);
+      const [value] = execute(results.steps, [1], null);
       const [second] = (value as Results).nextPage(2);
       const [third] = second.nextPage(3);
       const [fourth] = third.nextPage(4);
@@ -2043,7 +2045,7 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      const [, cleanup] = executeLoadable(plan, [], null);
+      const [, cleanup] = execute(plan, [], null);
       cleanup();
       expect(log.slice(-3)).toEqual(['dispose c', 'dispose b', 'dispose a']);
     });
@@ -2069,7 +2071,7 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      const [, cleanup] = executeLoadable(plan, [], null);
+      const [, cleanup] = execute(plan, [], null);
       const before = [...log];
       expect(() => cleanup()).not.toThrow();
       expect(log).toEqual(before);
@@ -2105,7 +2107,7 @@ describe('executeLoadable', () => {
           data: null,
         },
       ];
-      const [, cleanup] = executeLoadable(plan, [], null);
+      const [, cleanup] = execute(plan, [], null);
       cleanup();
       expect(log.slice(-3)).toEqual([
         'dispose after',
@@ -2142,7 +2144,7 @@ describe('executeLoadable', () => {
             nested,
           },
         ];
-        const [, cleanup] = executeLoadable(plan, [], null);
+        const [, cleanup] = execute(plan, [], null);
         expect(log).toEqual(['merge']);
         cleanup();
         expect(log).toEqual(['merge', 'dispose']);
@@ -2170,7 +2172,7 @@ describe('executeLoadable', () => {
           }),
         },
       ];
-      const [, cleanup] = executeLoadable(plan, [], null);
+      const [, cleanup] = execute(plan, [], null);
       cleanup();
       expect(count('dispose name')).toBe(2);
     });
@@ -2198,7 +2200,7 @@ describe('executeLoadable', () => {
 
     test('disposal after the record arrived disposes what was constructed on it', async () => {
       const user = deferred<string>();
-      const [value, cleanup] = executeLoadable(
+      const [value, cleanup] = execute(
         userWithDisposableName(user.promise),
         [],
         null,
@@ -2211,7 +2213,7 @@ describe('executeLoadable', () => {
 
     test('disposal before the record arrives disposes its fields when it arrives', async () => {
       const user = deferred<string>();
-      const [value, cleanup] = executeLoadable(
+      const [value, cleanup] = execute(
         userWithDisposableName(user.promise),
         [],
         null,
@@ -2400,7 +2402,7 @@ describe('executeLoadable', () => {
       readonly predecessor: PromiseWrapper<unknown>;
       readonly othersOnMountRushmore: ReadonlyArray<PromiseWrapper<unknown>>;
     };
-    const [value, cleanup] = executeLoadable(plan, [], null);
+    const [value, cleanup] = execute(plan, [], null);
     const homePage = value as {
       readonly Header: {
         readonly featuredPresident: PromiseWrapper<object>;

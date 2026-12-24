@@ -1,10 +1,15 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { executeLoadable } from '@isograph/runtime';
+import type { Environment } from '@isograph/runtime';
 import type { Root__GalleryPage__output_type } from '../../Root/fields/GalleryPage/output_type';
 import type { TermNumber } from '../../types';
 import executionPlan from './execution_plan';
 
-export default (...parameters: readonly [termNumber: TermNumber]) =>
-  executeLoadable(executionPlan(), parameters, null) as ItemCleanupPair<
-    Root__GalleryPage__output_type
-  >;
+export default (
+  environment: Environment,
+  ...parameters: readonly [termNumber: TermNumber]
+) =>
+  environment.store.execute(
+    executionPlan(),
+    parameters,
+    null,
+  ) as ItemCleanupPair<Root__GalleryPage__output_type>;

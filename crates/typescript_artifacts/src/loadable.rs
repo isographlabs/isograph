@@ -8,17 +8,18 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
-use crate::identifier::Identifier;
-use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
+use crate::identifier::{Identifier, NotIdentifierNameError, PropertyName};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, TupleMember, TypeParam,
-    TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
+    TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{LoadableArtifact, loadable_artifact_path, loadable_file};
 use crate::param_type::item_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
 const PARAMETERS: &str = "parameters";
+const ENVIRONMENT: &str = "environment";
 
 #[memo]
 pub(crate) fn loadable_artifact<TProfile: CompilationProfile>(
@@ -33,8 +34,8 @@ where
 }
 
 /// The module `loadables/<hash>/loadable.ts` default-exports a function
-/// that runs the loadable's plan on the value of `Root`, with the arguments
-/// that it receives.
+/// that runs the loadable's plan on the value of `Root`, in the store of the
+/// environment and with the arguments that it receives.
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -53,6 +54,7 @@ where
         }
         .boxed(),
     );
+    let environment = environment_parameter(&mut imports)?;
     let function = literal_function_type(db, client, loadable, &mut imports)?;
     let (rest, arguments) = if function.params.is_empty() {
         (None, Expression::Array(Vec::new()))
@@ -77,7 +79,10 @@ where
     };
     let executed = Expression::Call(
         CallExpression {
-            callee: imports.runtime_function(RuntimeFunctionName::ExecuteLoadable)?,
+            callee: member(
+                member(Expression::Identifier(environment.name), "store")?,
+                "execute",
+            )?,
             args: vec![plan, arguments, ROOT_VALUE],
         }
         .boxed(),
@@ -86,7 +91,7 @@ where
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             type_params: function.type_params,
-            params: Vec::new(),
+            params: environment.wrap_vec(),
             rest,
             return_type: None,
             body: Expression::As(
@@ -108,6 +113,18 @@ where
     .wrap_ok()
 }
 
+/// `<object>.<property>`
+fn member(object: Expression, property: &str) -> Result<Expression, NotIdentifierNameError> {
+    Expression::Member(
+        MemberExpression {
+            object,
+            property: property.parse::<PropertyName>()?,
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
 pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
     ArtifactPath::try_from(loadable_artifact_path(
         loadable_file(text),
@@ -122,11 +139,28 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     loadable: &ReaderLoadable<VariableName>,
 ) -> DiagnosticResult<String> {
     let mut imports = ModuleImports::default();
+    let environment = environment_parameter(&mut imports)?;
     let function = literal_function_type(db, client, loadable, &mut imports)?;
+    let function = FunctionType {
+        params: std::iter::once(environment)
+            .chain(function.params)
+            .collect(),
+        ..function
+    };
     swc::type_text(TypeScriptType::Function(function.boxed()).reference())
 }
 
-/// The type of the function that a top-level `fn` returns.
+/// `environment: Environment`
+fn environment_parameter(imports: &mut ModuleImports) -> DiagnosticResult<TypedName> {
+    TypedName {
+        name: imports.identifier(LocalName::Generated(ENVIRONMENT))?,
+        type_: imports.runtime_type(RuntimeTypeName::Environment)?,
+    }
+    .wrap_ok()
+}
+
+/// The type of the function of a top-level `fn`, without its environment
+/// parameter.
 fn literal_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

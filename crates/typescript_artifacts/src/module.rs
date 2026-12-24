@@ -219,6 +219,8 @@ pub(crate) enum Expression {
     As(Box<AsExpression>),
     /// `<callee>(<args>)`
     Call(Box<CallExpression>),
+    /// `<object>.<property>`
+    Member(Box<MemberExpression>),
     /// `(<params>, ...<rest>): <return_type> => <body>`
     Arrow(Box<ArrowFunction>),
     /// `(<target> ??= <value>)`
@@ -247,6 +249,12 @@ pub(crate) struct AsExpression {
 pub(crate) struct CallExpression {
     pub callee: Expression,
     pub args: Vec<Expression>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MemberExpression {
+    pub object: Expression,
+    pub property: PropertyName,
 }
 
 #[derive(Clone, Debug, PartialEq)]
