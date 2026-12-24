@@ -49,6 +49,7 @@ pub enum Expectation {
     Value,
     Constructor,
     ObjectEntry,
+    FunctionParameters,
     VariableDeclaration,
     TypeAnnotation,
     TypeParameter,
@@ -79,6 +80,10 @@ impl fmt::Display for Expectation {
             Expectation::Constructor => write!(f, "'(', '{{' or '.' after the type of a value"),
             Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::Value => write!(f, "a value"),
+            Expectation::FunctionParameters => write!(
+                f,
+                "the parameters of the function, like '()' or '(id: Number)'"
+            ),
             Expectation::VariableDeclaration => {
                 write!(f, "a variable declaration, like 'id: ID'")
             }
@@ -133,6 +138,7 @@ pub(crate) const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
     Expectation::Keyword("struct"),
     Expectation::Keyword("enum"),
     Expectation::Keyword("loadable"),
+    Expectation::Keyword("fn"),
     Expectation::Keyword("field"),
 ]);
 
@@ -183,7 +189,7 @@ mod tests {
     fn expectation_unit_variants_use_their_messages() {
         assert_eq!(
             DECLARATION_KEYWORD.to_string(),
-            "the keyword `entity`, the keyword `struct`, the keyword `enum`, the keyword `loadable`, or the keyword `field`",
+            "the keyword `entity`, the keyword `struct`, the keyword `enum`, the keyword `loadable`, the keyword `fn`, or the keyword `field`",
         );
         assert_eq!(Expectation::Keyword("to").to_string(), "the keyword `to`",);
         assert_eq!(

@@ -97,7 +97,9 @@ pub fn standalone_declaration_error(text: &str) -> Option<WithSpan<StandaloneDec
         DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
         DeclarationKeyword::Entity => StandaloneDeclarationError::Entity,
         DeclarationKeyword::Field => StandaloneDeclarationError::Field,
-        DeclarationKeyword::Loadable => StandaloneDeclarationError::Loadable,
+        DeclarationKeyword::Loadable | DeclarationKeyword::Fn => {
+            StandaloneDeclarationError::Loadable
+        }
     };
     error.with_span(keyword.location).wrap_some()
 }

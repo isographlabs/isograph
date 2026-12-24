@@ -19,7 +19,8 @@ use crate::{
     VariantSelection, WrappedType, chunk, consume_directives, consume_selection_set,
     consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
     intern_block_string_value, match_brackets, parse_record_declaration, parse_selection_item,
-    parse_stream, parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
+    parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
+    require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -385,6 +386,10 @@ fn parse_iso_literal_item(
             let keyword = LoadableKeyword.with_span(keyword.location);
             IsoLiteralItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok()
         }
+        Ok(DeclarationKeyword::Fn) => {
+            let keyword = LoadableKeyword.with_span(keyword.location);
+            IsoLiteralItem::Loadable(parse_fn(cursor, keyword)).wrap_ok()
+        }
         Ok(DeclarationKeyword::Field) => {
             IsoLiteralItem::Selectable(parse_selectable_declaration(cursor)?).wrap_ok()
         }
@@ -506,6 +511,46 @@ pub(crate) fn parse_loadable(
     let selection = cursor
         .spanning(|cursor| parse_selection_item(cursor, Expectation::Selection).map(Box::new))
         .map_err(|error| cursor.report_error(error));
+    if selection.is_ok() {
+        cursor.consume_line_breaks();
+    }
+    LoadableDeclaration {
+        keyword,
+        type_parameters,
+        variable_definitions,
+        selection,
+    }
+}
+
+/// The rest of `fn(id: FooId) => foo(id)` after `keyword`.
+///
+/// Without the `=>`, a selection is read for the editor, and its absence is not
+/// a second error.
+///
+/// Consumes line breaks only after a selection, so that `fn() =>`, a line
+/// break and `foo` report one error.
+pub(crate) fn parse_fn(
+    cursor: &mut ItemCursor<'_>,
+    keyword: WithSpan<LoadableKeyword>,
+) -> LoadableDeclaration {
+    let type_parameters = consume_field_type_parameter_list(cursor);
+    let variable_definitions = consume_variable_declaration_list(cursor);
+    let arrow = if variable_definitions.is_some() {
+        require_arrow(cursor)
+    } else {
+        let missing = cursor.expected(Expectation::FunctionParameters);
+        cursor.report_error(missing);
+        cursor
+            .require_token(NonBracketTokenKind::Arrow, IsographSemanticToken::Arrow)
+            .map(|_| ())
+    };
+    let selection = cursor
+        .spanning(|cursor| parse_selection_item(cursor, Expectation::Selection).map(Box::new))
+        .map_err(|error| {
+            if arrow.is_ok() {
+                cursor.report_error(error);
+            }
+        });
     if selection.is_ok() {
         cursor.consume_line_breaks();
     }

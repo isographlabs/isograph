@@ -104,7 +104,7 @@ pub(crate) use directives::consume_directives;
 pub(crate) use matched_brackets::{BracketItem, Bracketed, MatchedBrackets, match_brackets};
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};
 pub(crate) use parse_error::DECLARATION_KEYWORD;
-pub(crate) use selections::{consume_selection_set, parse_selection_item};
+pub(crate) use selections::{consume_selection_set, parse_selection_item, require_arrow};
 pub(crate) use string_value::intern_block_string_value;
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::tokenize;

@@ -6,7 +6,7 @@ use resolve_position_macros::ResolvePosition;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
-use crate::parse_iso_literal::parse_loadable;
+use crate::parse_iso_literal::{parse_fn, parse_loadable};
 use crate::types::consume_type_argument_list;
 use crate::{
     ArgumentList, AstError, BracketKind, Chunk, ChunkContentItem, DeclarationOrReference,
@@ -262,13 +262,7 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, WithSpan<Ast
             .map(|token| ArmPattern::Variant(VariantNameWrapper(token.interned().item)))
             .map_err(|()| cursor.expected(Expectation::Variant))
     })?;
-    if cursor
-        .require_token(NonBracketTokenKind::Arrow, IsographSemanticToken::Arrow)
-        .is_err()
-    {
-        let missing = cursor.expected(Expectation::Token(NonBracketTokenKind::Arrow));
-        cursor.report_error(missing);
-    }
+    let _ = require_arrow(cursor);
     let body = if cursor
         .consume_keyword("match", IsographSemanticToken::Keyword)
         .is_some()
@@ -281,6 +275,15 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, WithSpan<Ast
             .map_err(|error| cursor.report_error(error))
     };
     MatchArm { pattern, body }.wrap_ok()
+}
+
+/// Reports a missing `=>`.
+pub(crate) fn require_arrow(cursor: &mut ItemCursor<'_>) -> Result<(), ()> {
+    cursor
+        .require_token(NonBracketTokenKind::Arrow, IsographSemanticToken::Arrow)
+        .map(|_| ())
+        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Arrow)))
+        .map_err(|error| cursor.report_error(error))
 }
 
 fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<AliasedSelection, WithSpan<AstError>> {
@@ -320,6 +323,9 @@ pub(crate) fn parse_selection_item(
     }
     if let Some(keyword) = consume_loadable_keyword(cursor) {
         return SelectionItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok();
+    }
+    if let Some(keyword) = consume_fn_keyword(cursor) {
+        return SelectionItem::Loadable(parse_fn(cursor, keyword)).wrap_ok();
     }
     if consume_keyword_before_name(cursor, "as").is_some() {
         let name = require_interned_identifier(
@@ -363,6 +369,21 @@ fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Load
     cursor
         .consume_keyword("loadable", IsographSemanticToken::Keyword)
         .map(|location| LoadableKeyword.with_span(location))
+}
+
+/// Consumes nothing when no `=>` follows, because `fn` is then the name of a
+/// field.
+fn consume_fn_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>> {
+    let mut following = cursor.peek_kinds_after_next().peekable();
+    following.next_if(|item| is_group(item, BracketKind::Parenthesis));
+    token_of_kind(following.next()?, NonBracketTokenKind::Arrow)?;
+    cursor
+        .consume_keyword("fn", IsographSemanticToken::Keyword)
+        .map(|location| LoadableKeyword.with_span(location))
+}
+
+fn is_group(item: &ChunkContentItem, kind: BracketKind) -> bool {
+    matches!(item, ChunkContentItem::Group(group) if group.opening.item.0 == kind)
 }
 
 /// `Some` when `item` is a name or a pair of braces.
@@ -529,6 +550,148 @@ mod tests {
             "{item:?}"
         );
         assert_eq!(errors, 1);
+    }
+
+    #[test]
+    fn fn_is_a_keyword_only_before_an_arrow() {
+        for text in [
+            "{ fn() => foo }",
+            "{ fn(id: FooId) => foo(id) }",
+            "{ fn() => { foo } }",
+            "{ fn() => match foo { fn => {} } }",
+            "{ fn() => fn }",
+            "{ fn: fn() => fn(id: FooId) => foo(id) }",
+        ] {
+            let (item, errors) = first_item_and_error_count(text);
+            assert!(
+                matches!(item, SelectionItem::Loadable(_)) && errors == 0,
+                "{text}: {item:?}"
+            );
+        }
+        for text in [
+            "{ fn }",
+            "{ fn() }",
+            "{ fn(id) }",
+            "{ fn<User>(id) }",
+            "{ fn { foo } }",
+            "{ fn, foo }",
+            "{ fn: foo }",
+            "{ match fn(id) { fn => {} } }",
+        ] {
+            let (item, errors) = first_item_and_error_count(text);
+            assert!(
+                matches!(item, SelectionItem::Field(_)) && errors == 0,
+                "{text}: {item:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn without_an_arrow_fn_has_the_errors_of_any_other_field() {
+        for rest in ["(id: FooId)", "(id: FooId) foo(id)", "() foo", " foo", "("] {
+            let errors = |name| parse_iso_literal(&format!("field A.b {{ {name}{rest} }}")).errors;
+            assert_ne!(errors("fn"), vec![], "{rest}");
+            assert_eq!(errors("fn"), errors("ab"), "{rest}");
+        }
+    }
+
+    fn error_messages(text: &str) -> Vec<String> {
+        parse_iso_literal(text)
+            .errors
+            .iter()
+            .map(|error| error.item.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_function_reports_its_first_missing_part_and_keeps_its_selection() {
+        const PARAMETERS: &str =
+            "Expected the parameters of the function, like '()' or '(id: Number)', found";
+        const ARROW: &str = "Expected arrow ('=>'), found";
+        const SELECTION: &str = "Expected a selection, found";
+        for (text, message, has_selection) in [
+            ("fn", PARAMETERS, false),
+            ("fn foo", PARAMETERS, true),
+            ("fn => foo", PARAMETERS, true),
+            ("fn\nfoo", PARAMETERS, false),
+            ("fn 42", PARAMETERS, false),
+            ("fn()", ARROW, false),
+            ("fn() foo", ARROW, true),
+            ("fn(id: FooId)", ARROW, false),
+            ("fn(id: FooId) foo(id)", ARROW, true),
+            ("fn() =>", SELECTION, false),
+            ("fn() =>\nfoo", SELECTION, false),
+        ] {
+            let messages = error_messages(text);
+            assert!(
+                matches!(messages.as_slice(), [found] if found.starts_with(message)),
+                "{text}: {messages:?}"
+            );
+            let parsed = parse_iso_literal(text);
+            let function = parsed.loadable().expect("the fixture is a function");
+            assert_eq!(function.selection.is_ok(), has_selection, "{text}");
+        }
+        let messages = error_messages("field A.b { fn => foo }");
+        assert!(
+            matches!(messages.as_slice(), [found] if found.starts_with(PARAMETERS)),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn each_start_of_a_function_parses_without_a_panic() {
+        for text in [
+            "fn<T>(id: Option<T>) => fn() => foo<T>(id) { a }",
+            "field A.b { x: fn<T>(id: Option<T>) => fn() => foo<T>(id) { a } }",
+        ] {
+            (0..text.len()).for_each(|end| {
+                parse_iso_literal(&text[..end]);
+            });
+        }
+    }
+
+    #[test]
+    fn both_places_of_a_function_have_the_same_node() {
+        for text in [
+            "fn() => foo",
+            "fn(id: Option<Foo>, size: Number) => foo<Bar>({ id: id }, size) @baz",
+            "fn(id: FooId, 3) => { foo(id) }",
+            "fn => foo",
+        ] {
+            let in_field = first_item_and_error_count(format!("{{ {text} }}").as_str());
+            let indent = "field A.b { ".len();
+            let parsed = parse_iso_literal(format!("{:indent$}{text}", "").as_str());
+            let function = parsed
+                .loadable()
+                .expect("the fixture is a function")
+                .clone();
+            assert_eq!(
+                in_field,
+                (SelectionItem::Loadable(function), parsed.errors.len())
+            );
+        }
+    }
+
+    #[test]
+    fn a_function_has_a_token_for_each_part() {
+        use DeclarationOrReference::{Declaration, Reference};
+        use IsographSemanticToken::{
+            Arrow, Colon, FieldName, Keyword, Parenthesis, Type, Variable,
+        };
+        let (_, errors) = parsed_selections(
+            "fn(id: T) => foo",
+            &[
+                (Keyword, "fn"),
+                (Parenthesis, "("),
+                (Variable(Declaration), "id"),
+                (Colon, ":"),
+                (Type(Reference), "T"),
+                (Parenthesis, ")"),
+                (Arrow, "=>"),
+                (FieldName(Reference), "foo"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
     }
 
     #[test]

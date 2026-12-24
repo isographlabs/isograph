@@ -342,6 +342,38 @@ mod tests {
     }
 
     #[test]
+    fn a_function_has_spaces_around_its_arrow() {
+        for (text, expected) in [
+            ("fn ( )=>map < String >", "fn() => map<String>"),
+            (
+                "fn ( n:Number )=>foo ( Option<Number> . Some ( n ) )",
+                "fn(n: Number) => foo(Option<Number>.Some(n))",
+            ),
+            (
+                "fn ( n:Number )=>foo ( n ) { bar, baz }",
+                "\n  fn(n: Number) => foo(n) {\n    bar\n    baz\n  }\n",
+            ),
+            ("fn()=>{ bar }", "\n  fn() => {\n    bar\n  }\n"),
+            ("fn()=>{}", "\n  fn() => {}\n"),
+            (
+                "fn < T >( n:T )=>foo < T >( n ) { bar }",
+                "\n  fn<T>(n: T) => foo<T>(n) {\n    bar\n  }\n",
+            ),
+            (
+                "fn(size: Number \"The width.\") => Avatar(size)",
+                "\n  fn(\n    size: Number\n    \"The width.\"\n  ) => Avatar(size)\n",
+            ),
+            (
+                "field Query.x { page:fn ( n:Number )=>foo ( n ), fn()=>fn()=>bar }",
+                "\n  field Query.x {\n    page: fn(n: Number) => foo(n)\n    fn() => fn() => bar\n  }\n",
+            ),
+        ] {
+            assert_eq!(formatted(text), expected);
+            assert_eq!(formatted(expected), expected);
+        }
+    }
+
+    #[test]
     fn entity_is_on_its_own_indented_line() {
         assert_eq!(formatted("entity Pet"), "\n  entity Pet\n");
         assert_eq!(formatted("\n\n   entity    Pet\n"), "\n  entity Pet\n");

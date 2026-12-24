@@ -12,6 +12,7 @@ pub enum DeclarationKeyword {
     Struct,
     Enum,
     Loadable,
+    Fn,
     Field,
 }
 
