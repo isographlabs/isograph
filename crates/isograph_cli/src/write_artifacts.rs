@@ -33,7 +33,17 @@ impl ArtifactWriter {
                 read_artifact_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?
             }
         };
-        write_artifacts(folder.reference(), on_disk.reference(), files.reference())?;
+        write_artifacts(folder.reference(), on_disk.reference(), files.reference()).or_else(
+            |error| {
+                tracing::warn!(%error, "deleting the artifact folder");
+                delete_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?;
+                write_artifacts(
+                    folder.reference(),
+                    ArtifactFiles::default().reference(),
+                    files.reference(),
+                )
+            },
+        )?;
         self.on_disk = (folder, files).wrap_some();
         ().wrap_ok()
     }
@@ -274,6 +284,24 @@ mod tests {
             .write(folder.clone(), written.clone())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), written);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_file_does_not_block_a_write() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(folder.0.reference(), "iso.ts", "old");
+        set_permissions(folder.0.join("iso.ts"), Permissions::from_mode(0o444))
+            .expect("the test owns the folder");
+        let next = files([("iso.ts", "new")]);
+        ArtifactWriter::default()
+            .write(folder.clone(), next.clone())
+            .expect("the folder is written again");
+        assert_eq!(read_artifact_folder(folder.reference()), next);
     }
 
     #[test]
