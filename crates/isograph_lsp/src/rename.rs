@@ -4,20 +4,20 @@ use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName,
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
-    HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, SelectableKey,
-    SelectionParent, WithFileSpan, editable_calls, entity_definition_locations,
-    entity_for_selection_set_path, entity_name_error, entity_named, field_parent,
-    iso_literals_in_file, item_context, member_definitions, overlapping_field_definitions,
-    parsed_iso_literal, selectable_named, source_file_paths, variable_name_error,
+    HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, RecordStep,
+    SelectableKey, SelectionParent, WithFileSpan, editable_calls, entity_definition_locations,
+    entity_name_error, entity_named, field_parent, iso_literals_in_file, item_context,
+    item_context_with, member_definitions, overlapping_field_definitions, parsed_iso_literal,
+    selectable_named, selection_body_context_with, source_file_paths, variable_name_error,
     variant_name_error,
 };
 use isograph_parser::{
-    ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
-    LoadableDeclarationPath, ParsedIsoLiteral, SelectionBodyParent, SelectionItemParent,
-    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, SelectionSlotPath,
-    TypeParameterListParent, TypeParameterNameWrapperPath, VariableDeclarationListParent,
-    VariableDeclarationPath, VariableNameWrapperParent, VariableNameWrapperPath,
-    VariantNameWrapperParent, identifier, items_that_parsed, resolve_offset,
+    EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
+    LoadableDeclarationPath, ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent,
+    SelectionSlotPath, TypeParameterListParent, TypeParameterNameWrapperPath,
+    VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
+    VariableNameWrapperPath, VariantNameWrapperParent, identifier, items_that_parsed,
+    resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -214,22 +214,56 @@ fn check_selection<TProfile: CompilationProfile>(
     span: FileSpan,
 ) -> LSPRuntimeResult<()> {
     let node = reference_node(db, client, path, span).ok_or(LSPRuntimeError::ExpectedError)?;
-    if let Node::VariantNameWrapper(name) = node.reference()
-        && matches!(name.parent, VariantNameWrapperParent::Value(_))
-    {
-        return ().wrap_ok();
+    let arm = match node.reference() {
+        Node::VariantNameWrapper(name) => match name.parent.reference() {
+            VariantNameWrapperParent::Value(_) => return ().wrap_ok(),
+            VariantNameWrapperParent::MatchArm(arm) => arm.wrap_some(),
+            VariantNameWrapperParent::Selection(_) | VariantNameWrapperParent::Declaration(_) => {
+                None
+            }
+        },
+        _ => None,
+    };
+    let mut checked = ().wrap_ok();
+    let mut check = |step: RecordStep<'_>| {
+        if checked.is_ok() {
+            checked = check_step(db, client, step);
+        }
+    };
+    let record = match arm {
+        Some(arm) => {
+            let matched = arm.parent.parent.parent.reference();
+            selection_body_context_with(db, client, matched, &mut check)
+        }
+        None => {
+            let item = selection_item(node.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
+            if item.enclosing_item().is_err() {
+                return check_parent(db, client, SelectionParent::root().reference());
+            }
+            item_context_with(db, client, item, &mut check)
+        }
+    };
+    checked?;
+    record.map(drop).map_err(|_| LSPRuntimeError::ExpectedError)
+}
+
+fn check_step<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    step: RecordStep<'_>,
+) -> LSPRuntimeResult<()> {
+    match step {
+        RecordStep::Record(record) => check_parent(db, client, record),
+        RecordStep::Field(key) => {
+            let definition = unique_field_definition(db, client, key).ok_or_else(|| {
+                LSPRuntimeError::RequestFailed(format!(
+                    "Cannot rename through `{key}` without a unique field definition."
+                ))
+            })?;
+            check_edit(db, client, definition.path, definition.span)
+        }
+        RecordStep::Variant((entity, name)) => check_variant(db, client, entity, name),
     }
-    if let Node::VariantNameWrapper(name) = node.reference()
-        && let VariantNameWrapperParent::MatchArm(arm) = name.parent.reference()
-    {
-        return checked_body_parent(db, client, arm.parent.parent.parent.reference()).map(drop);
-    }
-    if let Some(slot) = selection_slot(node.reference()) {
-        return checked_selection_parent(db, client, slot.parent.reference()).map(drop);
-    }
-    let parent =
-        reference_parent(db, client, node.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
-    check_parent(db, client, parent.reference())
 }
 
 fn check_parent<TProfile: CompilationProfile>(
@@ -245,84 +279,12 @@ fn check_parent<TProfile: CompilationProfile>(
     }
 }
 
-fn checked_selection_parent<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    set: &SelectionSetPath<'_>,
-) -> LSPRuntimeResult<SelectionParent> {
-    let parent = match set.parent.reference() {
-        SelectionSetParent::SelectableDeclaration(declaration) => {
-            SelectionParent::of_declaration(db, client, declaration.inner)
-        }
-        SelectionSetParent::Selection(body) => return checked_body_parent(db, client, body),
-        SelectionSetParent::Item(parent) => return checked_item_parent(db, client, parent),
-        SelectionSetParent::VariantSelection(variant) => {
-            let parent = checked_item_parent(db, client, variant.parent.reference())?;
-            let name = variant.inner.name.item.0;
-            check_variant(db, client, parent.reference(), name)?;
-            parent
-                .variant_payload(db, client, name)
-                .ok_or(LSPRuntimeError::ExpectedError)?
-        }
-    };
-    check_parent(db, client, parent.reference())?;
-    parent.wrap_ok()
-}
-
-fn checked_item_parent<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parent: &SelectionItemParent<'_>,
-) -> LSPRuntimeResult<SelectionParent> {
-    match parent.enclosing_item() {
-        Ok(selection) => checked_selection_parent(db, client, selection.parent.parent.reference()),
-        Err(_) => SelectionParent::root().wrap_ok(),
-    }
-}
-
-fn checked_body_parent<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    body: &SelectionBodyParent<'_>,
-) -> LSPRuntimeResult<SelectionParent> {
-    let parent = match body {
-        SelectionBodyParent::Field(field) => {
-            let parent = checked_item_parent(db, client, field.parent.reference())?;
-            let lookup = parent
-                .lookup(db, client, field.inner.name.item.0.unchecked_conversion())
-                .map_err(|_| LSPRuntimeError::ExpectedError)?;
-            let key = lookup.key();
-            let definition = unique_field_definition(db, client, key).ok_or_else(|| {
-                LSPRuntimeError::RequestFailed(format!(
-                    "Cannot rename through `{key}` without a unique field definition."
-                ))
-            })?;
-            check_edit(db, client, definition.path, definition.span)?;
-            lookup
-                .nested(db, client, field)
-                .map_err(|_| LSPRuntimeError::ExpectedError)?
-        }
-        SelectionBodyParent::MatchArm(arm) => {
-            let parent = checked_body_parent(db, client, arm.parent.parent.parent.reference())?;
-            if let ArmPattern::Variant(name) = arm.inner.pattern.item.reference() {
-                check_variant(db, client, parent.reference(), name.0)?;
-            }
-            parent
-                .arm_payload(db, client, arm)
-                .map_err(|_| LSPRuntimeError::ExpectedError)?
-        }
-    };
-    check_parent(db, client, parent.reference())?;
-    parent.wrap_ok()
-}
-
 fn check_variant<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: &SelectionParent,
+    entity: EntityName,
     name: VariantName,
 ) -> LSPRuntimeResult<()> {
-    let entity = parent.entity_name().ok_or(LSPRuntimeError::ExpectedError)?;
     let member = EntityMember {
         entity,
         member: MemberName::Variant(name),
@@ -622,7 +584,8 @@ fn check_schema_name<TProfile: CompilationProfile>(
                 })
                 .try_for_each(|(path, reference)| {
                     let node = reference_node(db, client, path, reference.location)?;
-                    let parent = reference_parent(db, client, node.reference())?;
+                    let parent =
+                        item_context(db, client, selection_item(node.reference())?).ok()?;
                     let selected = parent.key(db, client, key.selectable).ok()?;
                     (selected != key).to_option()
                 })
@@ -641,34 +604,29 @@ fn reference_node<TProfile: CompilationProfile>(
     resolve_offset(parsed, cursor.0)
 }
 
-fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
-    let item = match node {
+fn selection_item<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionItemParent<'db>> {
+    match node {
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
-            SelectionNameWrapperParent::Selection(field) => field.parent.reference(),
-            SelectionNameWrapperParent::AliasedSelection(_) => return None,
+            SelectionNameWrapperParent::Selection(field) => field.parent.reference().wrap_some(),
+            SelectionNameWrapperParent::AliasedSelection(_) => None,
         },
         Node::VariantNameWrapper(name) => match name.parent.reference() {
-            VariantNameWrapperParent::Selection(variant) => variant.parent.reference(),
+            VariantNameWrapperParent::Selection(variant) => variant.parent.reference().wrap_some(),
             VariantNameWrapperParent::Value(_)
             | VariantNameWrapperParent::MatchArm(_)
-            | VariantNameWrapperParent::Declaration(_) => return None,
+            | VariantNameWrapperParent::Declaration(_) => None,
         },
-        _ => return None,
-    };
-    item.enclosing_item().ok()?.parent.reference().wrap_some()
+        _ => None,
+    }
 }
 
-fn reference_parent<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    node: &Node<'_>,
-) -> Option<SelectionParent> {
-    if let Node::SelectionNameWrapper(name) = node
-        && let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
-    {
-        return item_context(db, client, selection.parent.reference()).ok();
-    }
-    entity_for_selection_set_path(db, client, selection_slot(node)?.parent.reference()).ok()
+fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
+    selection_item(node)?
+        .enclosing_item()
+        .ok()?
+        .parent
+        .reference()
+        .wrap_some()
 }
 
 fn check_response_names<TProfile: CompilationProfile>(

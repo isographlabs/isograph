@@ -96,8 +96,9 @@ pub use schema::{
 };
 use schema::{MemberType, member_type};
 pub use selectable_for_path::{
-    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, item_context,
-    parameter_for_argument, selectable_for_selectable_name_path, selection_hover,
+    RecordStep, SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path,
+    item_context, item_context_with, parameter_for_argument, selectable_for_selectable_name_path,
+    selection_body_context_with, selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use selection_walk::{ResolvedPath, for_each_resolved_path};

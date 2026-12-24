@@ -291,15 +291,35 @@ impl SelectionLookup {
     }
 }
 
+/// A step from the record of a declaration to the record of a nested
+/// selection.
+pub enum RecordStep<'a> {
+    Record(&'a SelectionParent),
+    Field(SelectableKey),
+    Variant((EntityName, VariantName)),
+}
+
 /// The record that a selection reads.
 pub fn item_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &SelectionItemParent<'_>,
 ) -> DiagnosticResult<SelectionParent> {
+    item_context_with(db, client, parent, &mut |_| {})
+}
+
+/// The record that a selection reads. Visits the steps to it, outermost first,
+/// up to the first step that has no answer. The record of a top-level `fn` is
+/// not visited.
+pub fn item_context_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &SelectionItemParent<'_>,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) -> DiagnosticResult<SelectionParent> {
     match parent.enclosing_item() {
         Ok(selection) => {
-            entity_for_selection_set_path(db, client, selection.parent.parent.reference())
+            selection_set_context_with(db, client, selection.parent.parent.reference(), visit)
         }
         Err(_) => SelectionParent::root().wrap_ok(),
     }
@@ -311,18 +331,41 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     client: ClientId,
     selection_set_path: &SelectionSetPath<'_>,
 ) -> DiagnosticResult<SelectionParent> {
-    match selection_set_path.parent.reference() {
+    selection_set_context_with(db, client, selection_set_path, &mut |_| {})
+}
+
+fn selection_set_context_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection_set_path: &SelectionSetPath<'_>,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) -> DiagnosticResult<SelectionParent> {
+    let record = match selection_set_path.parent.reference() {
         SelectionSetParent::SelectableDeclaration(declaration) => {
-            SelectionParent::of_declaration(db, client, declaration.inner).wrap_ok()
+            SelectionParent::of_declaration(db, client, declaration.inner)
         }
-        SelectionSetParent::VariantSelection(selection) => item_context(
-            db,
-            client,
-            selection.parent.reference(),
-        )?
-        .require_payload(db, client, selection.inner.name.item.0),
-        SelectionSetParent::Item(parent) => item_context(db, client, parent),
-        SelectionSetParent::Selection(body) => selection_body_context(db, client, body),
+        SelectionSetParent::VariantSelection(selection) => {
+            let parent = item_context_with(db, client, selection.parent.reference(), visit)?;
+            let name = selection.inner.name.item.0;
+            visit_variant(parent.reference(), name, visit);
+            parent.require_payload(db, client, name)?
+        }
+        SelectionSetParent::Item(parent) => return item_context_with(db, client, parent, visit),
+        SelectionSetParent::Selection(body) => {
+            return selection_body_context_with(db, client, body, visit);
+        }
+    };
+    visit(RecordStep::Record(record.reference()));
+    record.wrap_ok()
+}
+
+fn visit_variant(
+    parent: &SelectionParent,
+    name: VariantName,
+    visit: &mut impl FnMut(RecordStep<'_>),
+) {
+    if let Some(entity) = parent.entity_name() {
+        visit(RecordStep::Variant((entity, name)));
     }
 }
 
@@ -331,28 +374,38 @@ pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
     client: ClientId,
     arms: &MatchArmsPath<'_>,
 ) -> Option<EntityName> {
-    selection_body_context(db, client, arms.parent.reference())
+    selection_body_context_with(db, client, arms.parent.reference(), &mut |_| {})
         .ok()?
         .entity_name()
 }
 
-fn selection_body_context<TProfile: CompilationProfile>(
+/// The record that the body of a field or an arm reads. Visits the steps to it
+/// as [`item_context_with`] does.
+pub fn selection_body_context_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     body: &SelectionBodyParent<'_>,
+    visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<SelectionParent> {
-    match body {
+    let record = match body {
         SelectionBodyParent::MatchArm(arm) => {
-            selection_body_context(db, client, arm.parent.parent.parent.reference())?
-                .arm_payload(db, client, arm)
+            let matched = arm.parent.parent.parent.reference();
+            let parent = selection_body_context_with(db, client, matched, visit)?;
+            if let ArmPattern::Variant(name) = arm.inner.pattern.item.reference() {
+                visit_variant(parent.reference(), name.0, visit);
+            }
+            parent.arm_payload(db, client, arm)?
         }
         SelectionBodyParent::Field(selection) => {
             let name = selection.inner.name.item.0.unchecked_conversion();
-            item_context(db, client, selection.parent.reference())?
-                .lookup(db, client, name)?
-                .nested(db, client, selection)
+            let lookup = item_context_with(db, client, selection.parent.reference(), visit)?
+                .lookup(db, client, name)?;
+            visit(RecordStep::Field(lookup.key()));
+            lookup.nested(db, client, selection)?
         }
-    }
+    };
+    visit(RecordStep::Record(record.reference()));
+    record.wrap_ok()
 }
 
 pub fn selection_hover<'db, TProfile: CompilationProfile>(

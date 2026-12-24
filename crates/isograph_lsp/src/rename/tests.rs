@@ -542,6 +542,26 @@ fn a_field_on_a_generic_parent_requires_verified_type_arguments() {
 }
 
 #[test]
+fn a_conflicting_root_does_not_block_a_rename_in_a_set_of_a_function() {
+    let text = "iso(`field<T> T.every to String`); iso(`fn() => { every }`)";
+    let db = db_with(&[("src/root.iso", "struct Root(String)"), (FIELD, text)]);
+    assert_eq!(
+        rename(
+            db.reference(),
+            CLIENT,
+            path(FIELD),
+            occurrence(text, "every", 0).start,
+            "fresh"
+        ),
+        BTreeMap::from([(
+            path(FIELD),
+            vec![occurrence(text, "every", 1), occurrence(text, "every", 0)]
+        )])
+        .wrap_ok()
+    );
+}
+
+#[test]
 fn an_unrelated_unverified_literal_does_not_block_a_schema_rename() {
     let text = "struct Box(Number)";
     let db = db_with(&[
