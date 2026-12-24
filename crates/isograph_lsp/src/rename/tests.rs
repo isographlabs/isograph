@@ -57,6 +57,27 @@ fn a_parameter_rename_stays_inside_its_literal() {
 }
 
 #[test]
+fn a_type_parameter_rename_stays_inside_its_function() {
+    let text = "iso(`field Root.page<T>(arg: T) { a: fn<U>(key: U) => get<U>(key), b: fn<U>(key: U) => get<U>(key) }`)";
+    let db = db_with(&[(FIELD, text)]);
+    let at = |index| occurrence(text, "U", index);
+    let rename_to =
+        |range: Range, name| rename(db.reference(), CLIENT, path(FIELD), range.start, name);
+    let mut edits = rename_to(at(4), "Item").expect("the second function declares `U` once");
+    let ranges = edits
+        .get_mut(path(FIELD).reference())
+        .expect("the edits are in this file");
+    ranges.sort_by_key(|range| range.start);
+    assert_eq!(ranges.as_slice(), [at(3), at(4), at(5)]);
+    for (range, name) in [(at(0), "T"), (occurrence(text, "T", 0), "U")] {
+        assert!(matches!(
+            rename_to(range, name),
+            Err(LSPRuntimeError::RequestFailed(_))
+        ));
+    }
+}
+
+#[test]
 fn a_standalone_type_parameter_has_an_editable_declaration_and_use() {
     let text = "struct Box<T>(T)";
     let model = path("src/box.iso");

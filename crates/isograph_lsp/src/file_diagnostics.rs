@@ -976,6 +976,51 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_function_in_a_field_declares_type_parameters() {
+        let errors = |selection: &str| {
+            errors_in(
+                format!("iso(`field<T> Box<T>.page(value: T) {{ load: {selection} }}`)").as_str(),
+                &[(
+                    "src/box.ts",
+                    "iso(`struct Box<T> { value: T }`) iso(`field<T> Box<T>.both<U>(a: T, b: U)`)",
+                )],
+            )
+        };
+        for selection in [
+            "fn<U>(key: U) => both<U>(value, key)",
+            "fn<U>(key: U) => fn() => { both<U>(value, key) }",
+            "fn() => fn<U>(key: U) => both<U>(value, key)",
+            "fn<U>(key: U) => both<U>(value, key), other: fn<U>(key: U) => both<U>(value, key)",
+        ] {
+            assert_eq!(errors(selection), vec![], "{selection}");
+        }
+        let name = |name: &str| name.intern().to();
+        for (selection, error, text) in [
+            (
+                "fn<T>(key: T) => both<T>(value, key)",
+                ValidationError::DuplicateTypeParameter(name("T")),
+                "T",
+            ),
+            (
+                "fn<U>(key: U) => fn<U>(other: U) => { a: both<U>(value, key), b: both<U>(value, other) }",
+                ValidationError::DuplicateTypeParameter(name("U")),
+                "U",
+            ),
+            (
+                "fn<U>() => both<T>(value, value)",
+                ValidationError::UnusedLoadableTypeParameter(name("U")),
+                "U",
+            ),
+        ] {
+            assert!(
+                errors(selection).contains(&(error, text.to_owned())),
+                "{selection}: {:?}",
+                errors(selection)
+            );
+        }
+    }
+
+    #[test]
     fn a_record_struct_declaration_resolves_its_keys() {
         assert_eq!(
             errors_in("iso(`struct Range { from: Number }`)", &[]),

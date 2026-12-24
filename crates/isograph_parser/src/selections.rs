@@ -401,6 +401,7 @@ fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Load
 /// field.
 fn consume_fn_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>> {
     let mut following = cursor.peek_kinds_after_next().peekable();
+    following.next_if(|item| is_group(item, BracketKind::Angle));
     following.next_if(|item| is_group(item, BracketKind::Parenthesis));
     token_of_kind(following.next()?, NonBracketTokenKind::Arrow)?;
     cursor
@@ -583,6 +584,7 @@ mod tests {
         for text in [
             "{ fn() => foo }",
             "{ fn(id: FooId) => foo(id) }",
+            "{ fn<T>(id: T) => foo<T>(id) }",
             "{ fn() => { foo } }",
             "{ fn() => match foo { fn => {} } }",
             "{ fn() => fn }",
@@ -680,7 +682,7 @@ mod tests {
     fn both_places_of_a_function_have_the_same_node() {
         for text in [
             "fn() => foo",
-            "fn(id: Option<Foo>, size: Number) => foo<Bar>({ id: id }, size) @baz",
+            "fn<T>(id: Option<T>, size: Number) => foo<Bar>({ id: id }, size) @baz",
             "fn(id: FooId, 3) => { foo(id) }",
             "fn => foo",
         ] {

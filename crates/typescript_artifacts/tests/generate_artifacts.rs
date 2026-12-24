@@ -1453,6 +1453,15 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
         export const Pair = iso(`
             field<T> Box<T>.Pair(left: T) { loadable(right: T) both<T>(left, right) }
         `)(read);
+        export const Generic = iso(`
+            field<T> Box<T>.Generic(left: T) {
+                fn<U>(right: U) => fn() => both<U>(left, right)
+            }
+        `)(read);
+        export const find = iso(`field User.find<K>(key: K) to Option<K>`)(read);
+        export const Plain = iso(`
+            field User.Plain { fn<U>(key: U) => find<U>(key) }
+        `)(read);
     ";
     let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
     for (path, expected) in [
@@ -1463,6 +1472,14 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
         (
             "Box/fields/Pair/param_type.ts",
             "readonlyboth:(right:T)=>ItemCleanupPair<Box__both__output_type<T,T>>;",
+        ),
+        (
+            "Box/fields/Generic/param_type.ts",
+            "readonlyboth:<U>(right:U,)=>ItemCleanupPair<()=>ItemCleanupPair<Box__both__output_type<T,U>>>;",
+        ),
+        (
+            "User/fields/Plain/param_type.ts",
+            "readonlyfind:<U>(key:U,)=>ItemCleanupPair<ReturnType<typeofUser__find__read<U,Option<U>>>>;",
         ),
     ] {
         let text = without_whitespace(text_at(artifacts.as_slice(), path));

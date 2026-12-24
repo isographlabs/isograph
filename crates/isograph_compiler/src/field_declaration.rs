@@ -717,6 +717,17 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         .selection
         .as_ref()
         .map_err(|()| Diagnostic::new(UnparsedSelectionError(scope.owner).to_string(), None))?;
+    let own_type_parameters = SelectingDeclaration::Loadable(loadable).type_parameters();
+    let type_parameters = scope
+        .type_parameters
+        .iter()
+        .chain(own_type_parameters.iter())
+        .copied()
+        .collect::<IndexSet<_>>();
+    let scope = Scope {
+        type_parameters: type_parameters.as_slice(),
+        ..scope
+    };
     let (definitions, variables) = loadable_variables(db, client, scope, loadable)?;
     let parameters = definitions
         .iter()
@@ -753,10 +764,7 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         },
     );
     ReaderLoadable {
-        type_parameters: SelectingDeclaration::Loadable(loadable)
-            .type_parameters()
-            .into_iter()
-            .collect(),
+        type_parameters: own_type_parameters.into_iter().collect(),
         parameters,
         parameter_types,
         captured: captured.into_iter().collect(),

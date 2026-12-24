@@ -463,6 +463,33 @@ mod tests {
     }
 
     #[test]
+    fn a_type_parameter_of_a_function_resolves_inside_the_function() {
+        let field = "iso(`field Root.get<K>(key: K) to Option<K>`)";
+        let usage = "iso(`field Root.page { load: fn<U>(key: U) => fn() => get<U>(key) }`)";
+        let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
+        for needle in ["U) =>", "U>(key)"] {
+            let at = position_of(usage, needle);
+            assert_eq!(
+                definition(db.reference(), "src/x.ts", at),
+                located("src/x.ts", usage, "U").wrap_vec(),
+                "{needle}"
+            );
+            assert_eq!(
+                hover_text(db.reference(), "src/x.ts", at).as_deref(),
+                "type parameter **U**".wrap_some(),
+                "{needle}"
+            );
+        }
+        for needle in ["get", "load"] {
+            assert_eq!(
+                hover_text(db.reference(), "src/x.ts", position_of(usage, needle)).as_deref(),
+                "`field Root.get<K>(key: K) to Option<U>`\n\n`K` is `U`".wrap_some(),
+                "{needle}"
+            );
+        }
+    }
+
+    #[test]
     fn an_invalid_application_does_not_navigate_to_a_bare_field() {
         let usage = "iso(`field Root<Number>.page { name }`)";
         let db = db_with(&[("src/a.ts", "iso(`field Root.name`)"), ("src/x.ts", usage)]);

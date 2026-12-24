@@ -341,29 +341,14 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)>
 ```
 
-`selection_context` becomes the body of `entity_for_selection_set_path`, which discarded the declaration. The hover on an alias needs the path of the field that the alias names, which can be inside a function:
+`selection_context` becomes the body of `entity_for_selection_set_path`, which discarded the declaration. The hover on an alias needs the path of the field that the alias names, which can be inside a function. `selected_field_path` builds that path from the path of the aliased selection.
 
 ```rust
-// from crates/isograph_parser/src/selections.rs, after, in impl SelectionItem
-    /// The path of `selected_field`, for an item at `parent`.
-    pub fn selected_field_path<'a>(
-        &'a self,
-        parent: SelectionItemParent<'a>,
-    ) -> Option<SelectionPath<'a>> {
-        match self {
-            Self::Field(field) => field.path(parent).wrap_some(),
-            Self::Loadable(loadable) => {
-                let path = loadable.path::<LoadableDeclarationParent<'_>>(
-                    LoadableDeclarationParent::Selection(parent),
-                );
-                let selection = loadable.selection.as_ref().ok()?;
-                selection
-                    .item
-                    .selected_field_path(SelectionItemParent::Loadable(path.to()))
-            }
-            Self::Variant(_) | Self::SelectionSet(_) => None,
-        }
-    }
+// from crates/isograph_parser/src/selections.rs, after
+/// The path of the `selected_field` of the item.
+pub fn selected_field_path<'a>(
+    selection: &'a AliasedSelectionPath<'a>,
+) -> Option<SelectionPath<'a>>
 ```
 
 Rename refuses a name that conflicts in the scope of the parameter. The scope of a type parameter is that of a variable of the same function, so renaming one of two functions' `U` changes that function only.

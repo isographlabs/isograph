@@ -15,9 +15,9 @@ use isograph_parser::{
     ArmPattern, EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
     LoadableDeclarationPath, ParsedIsoLiteral, SelectionBodyParent, SelectionItemParent,
     SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, SelectionSlotPath,
-    VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
-    VariableNameWrapperPath, VariantNameWrapperParent, identifier, items_that_parsed,
-    resolve_offset,
+    TypeParameterListParent, TypeParameterNameWrapperPath, VariableDeclarationListParent,
+    VariableDeclarationPath, VariableNameWrapperParent, VariableNameWrapperPath,
+    VariantNameWrapperParent, identifier, items_that_parsed, resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -386,16 +386,27 @@ fn rename_target<TProfile: CompilationProfile>(
             let parsed = parsed_iso_literal_by_id(db, literal)?;
             let declaration = resolve_offset(parsed, parameter.0)?;
             let count = match declaration.reference() {
-                Node::TypeParameterNameWrapper(path) => type_parameter_count(parsed, path.inner.0),
+                Node::TypeParameterNameWrapper(path) => {
+                    let parameter = ParameterScope::of_type_parameter(path);
+                    count_paths(parsed, |node| {
+                        matches!(node.item.reference(), Node::TypeParameterNameWrapper(candidate)
+                            if candidate.inner == path.inner
+                                && parameter.overlaps(ParameterScope::of_type_parameter(candidate).reference()))
+                    })
+                }
                 Node::VariableNameWrapper(VariableNameWrapperPath {
                     parent: VariableNameWrapperParent::Declaration(parameter),
                     inner: name,
-                }) => count_paths(parsed, |node| {
-                    matches!(node.item.reference(), Node::VariableNameWrapper(candidate)
-                        if matches!(candidate.parent, VariableNameWrapperParent::Declaration(_))
-                            && candidate.inner == name.dereference()
-                            && share_scope(parameter, candidate, node.location).is_some())
-                }),
+                }) => {
+                    let parameter = ParameterScope::of_variable(parameter);
+                    count_paths(parsed, |node| {
+                        matches!(node.item.reference(), Node::VariableNameWrapper(VariableNameWrapperPath {
+                            parent: VariableNameWrapperParent::Declaration(candidate),
+                            inner,
+                        }) if inner == name
+                            && parameter.overlaps(ParameterScope::of_variable(candidate).reference()))
+                    })
+                }
                 _ => return None,
             };
             (count == 1).to_option()?;
@@ -442,43 +453,58 @@ fn count_paths(parsed: &ParsedIsoLiteral, matches: impl Fn(WithSpan<Node<'_>>) -
     count
 }
 
-/// `Some` when `other` is in the scope of `parameter`, or declares a parameter
-/// whose scope contains `parameter`.
-fn share_scope(
-    parameter: &VariableDeclarationPath<'_>,
-    other: &VariableNameWrapperPath<'_>,
-    location: Span,
-) -> Option<()> {
-    let contains = |scope: Option<Span>, name| scope.is_none_or(|scope| scope.contains(name));
-    let is_around = match other.parent.reference() {
-        VariableNameWrapperParent::Declaration(other) => {
-            contains(parameter_scope(other), parameter.inner.name.location)
+/// The name of a parameter and the part of the literal that can use it.
+struct ParameterScope {
+    name: Span,
+    /// `None` for the whole literal.
+    scope: Option<Span>,
+}
+
+impl ParameterScope {
+    fn of_variable(parameter: &VariableDeclarationPath<'_>) -> Self {
+        let scope = match parameter.parent.parent.parent.reference() {
+            VariableDeclarationListParent::Loadable(loadable) => loadable_scope(loadable),
+            VariableDeclarationListParent::SelectableDeclaration(_) => None,
+        };
+        Self {
+            name: parameter.inner.name.location,
+            scope,
         }
-        VariableNameWrapperParent::Usage(_) => false,
-    };
-    (is_around || contains(parameter_scope(parameter), location)).to_option()
+    }
+
+    fn of_type_parameter(parameter: &TypeParameterNameWrapperPath<'_>) -> Self {
+        let scope = match parameter.parent.parent.parent.reference() {
+            TypeParameterListParent::Loadable(loadable) => loadable_scope(loadable),
+            TypeParameterListParent::EntityDeclaration(_)
+            | TypeParameterListParent::SelectableDeclaration(_) => None,
+        };
+        Self {
+            name: parameter.parent.inner.item.location,
+            scope,
+        }
+    }
+
+    fn contains(&self, location: Span) -> bool {
+        self.scope.is_none_or(|scope| scope.contains(location))
+    }
+
+    /// Whether one of the two parameters is declared in the scope of the other.
+    fn overlaps(&self, other: &Self) -> bool {
+        self.contains(other.name) || other.contains(self.name)
+    }
 }
 
 /// `None` for the whole literal.
-fn parameter_scope(parameter: &VariableDeclarationPath<'_>) -> Option<Span> {
-    match parameter.parent.parent.parent.reference() {
-        VariableDeclarationListParent::Loadable(LoadableDeclarationPath {
-            parent: LoadableDeclarationParent::Selection(parent),
-            ..
-        }) => match parent {
-            SelectionItemParent::AliasedSelection(selection) => {
-                selection.inner.item.location.wrap_some()
-            }
-            SelectionItemParent::Loadable(outer) => {
-                let selection = outer.inner.selection.as_ref().ok()?;
-                selection.location.wrap_some()
-            }
-        },
-        VariableDeclarationListParent::SelectableDeclaration(_)
-        | VariableDeclarationListParent::Loadable(LoadableDeclarationPath {
-            parent: LoadableDeclarationParent::Literal(_),
-            ..
-        }) => None,
+fn loadable_scope(loadable: &LoadableDeclarationPath<'_>) -> Option<Span> {
+    match loadable.parent.reference() {
+        LoadableDeclarationParent::Literal(_) => None,
+        LoadableDeclarationParent::Selection(SelectionItemParent::AliasedSelection(selection)) => {
+            selection.inner.item.location.wrap_some()
+        }
+        LoadableDeclarationParent::Selection(SelectionItemParent::Loadable(outer)) => {
+            let selection = outer.inner.selection.as_ref().ok()?;
+            selection.location.wrap_some()
+        }
     }
 }
 
@@ -497,16 +523,20 @@ fn check_parameter<TProfile: CompilationProfile>(
     name: StringKey,
 ) -> Option<()> {
     match resolve_offset(parsed, parameter.0)?.reference() {
-        Node::TypeParameterNameWrapper(_) => {
+        Node::TypeParameterNameWrapper(parameter) => {
             let entity = name.to::<EntityName>();
             entity_named(db, client, entity).is_err().to_option()?;
-            (count_paths(parsed, |node| match node.item {
-                Node::TypeParameterNameWrapper(parameter) => {
-                    parameter.inner.0 == name.to::<TypeParameterName>()
+            let parameter = ParameterScope::of_type_parameter(parameter);
+            (count_paths(parsed, |node| match node.item.reference() {
+                Node::TypeParameterNameWrapper(candidate) => {
+                    candidate.inner.0 == name.to::<TypeParameterName>()
+                        && parameter
+                            .overlaps(ParameterScope::of_type_parameter(candidate).reference())
                 }
                 Node::EntityNameWrapper(reference) => {
                     matches!(reference.parent, EntityNameWrapperParent::TypeAnnotation(_))
                         && reference.inner.0 == entity
+                        && parameter.contains(node.location)
                 }
                 _ => false,
             }) == 0)
@@ -518,10 +548,18 @@ fn check_parameter<TProfile: CompilationProfile>(
         }) => {
             let variable = name.to();
             variable_name_error(variable).is_none().to_option()?;
+            let parameter = ParameterScope::of_variable(parameter);
             (count_paths(parsed, |node| {
-                matches!(node.item.reference(), Node::VariableNameWrapper(candidate)
-                    if candidate.inner.0 == variable
-                        && share_scope(parameter, candidate, node.location).is_some())
+                let Node::VariableNameWrapper(candidate) = node.item.reference() else {
+                    return false;
+                };
+                candidate.inner.0 == variable
+                    && match candidate.parent.reference() {
+                        VariableNameWrapperParent::Declaration(candidate) => {
+                            parameter.overlaps(ParameterScope::of_variable(candidate).reference())
+                        }
+                        VariableNameWrapperParent::Usage(_) => parameter.contains(node.location),
+                    }
             }) == 0)
                 .to_option()
         }

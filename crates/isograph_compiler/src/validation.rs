@@ -18,6 +18,7 @@ use common_lang_types::{
     SelectableName, SelectionName, ValueKeyName, VariableName, VariantName,
 };
 use indexmap::IndexSet;
+use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use iso_types::{IsoType, TypeParameterName, built_in, root_type};
@@ -394,18 +395,12 @@ fn loadable_errors<TProfile: CompilationProfile>(
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = LiteralDiagnostic<ValidationError>> + use<TProfile> {
     let mut problems = Vec::new();
-    let mut type_parameters = IndexSet::new();
-    parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
-        check_type_parameter(db, client, &mut type_parameters, parameter, &mut |error| {
-            problems.push(literal_diagnostic(error));
-        });
-    });
     validate_loadable(
         db,
         client,
         Scope {
             owner: SelectionOwner::Loadable,
-            type_parameters: type_parameters.as_slice(),
+            type_parameters: Slice::new(),
             variables: [].as_slice().wrap_some(),
         },
         ParentType {
@@ -446,6 +441,20 @@ fn validate_loadable<TProfile: CompilationProfile>(
     extra: Option<&WithSpan<UnparsedChunkItems>>,
     report: &mut impl FnMut(WithSpan<ValidationError>, Option<&Selection>),
 ) {
+    let mut type_parameters = scope
+        .type_parameters
+        .iter()
+        .copied()
+        .collect::<IndexSet<_>>();
+    parameters(loadable.type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, &mut type_parameters, parameter, &mut |error| {
+            report(error, None);
+        });
+    });
+    let scope = Scope {
+        type_parameters: type_parameters.as_slice(),
+        ..scope
+    };
     let list = loadable.variable_definitions.as_ref();
     list.into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
