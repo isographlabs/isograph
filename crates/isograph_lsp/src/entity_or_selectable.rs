@@ -201,7 +201,7 @@ fn selection_target<TProfile: CompilationProfile>(
     parent
         .key(db, client, selection.name.item.0.unchecked_conversion())
         .ok()
-        .map(ReferenceTarget::Selectable)
+        .map(|key| ReferenceTarget::of_selection(db, client, key))
         .map(NavigationTarget::Schema)
 }
 

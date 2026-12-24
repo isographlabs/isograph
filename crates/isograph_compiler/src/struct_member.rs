@@ -2,15 +2,16 @@ use common_lang_types::{DiagnosticResult, EntityName, SelectableName, ValueKeyNa
 use intern::string_key::Intern;
 use iso_types::{IsoType, ParentKeyKind, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames};
+use isograph_parser::{RecordKeyDeclaration, TypeAnnotation, items_that_parsed};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::declaration::{constructor_shape, invalid_type};
 use crate::resolve_selection::{SelectedField, field_key, field_of_key};
-use crate::schema::declared_entity_type;
+use crate::schema::{declared_entity_type, key_declaration};
 use crate::{
     ClientId, CompilationProfile, EntityMember, IsographDb, MemberName, MemberType, SelectableKey,
-    member_type,
+    entity_names, member_type,
 };
 
 /// The records that a selection of a member of a struct reads.
@@ -72,12 +73,13 @@ pub(crate) fn selected_member<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The struct with the member that `key` names. `None` when a field has the key.
-pub(crate) fn member_of_key<TProfile: CompilationProfile>(
+/// The struct, like `Edge<T>`, with the member that `key` names. `None` when a
+/// field has the key.
+pub(crate) fn struct_of_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Option<EntityName> {
+) -> Option<&IsoType> {
     if field_of_key(db, client, key).is_some() {
         return None;
     }
@@ -87,8 +89,106 @@ pub(crate) fn member_of_key<TProfile: CompilationProfile>(
     struct_with_member(db, client, entity, key.selectable)
         .as_ref()
         .ok()?
+        .as_ref()
+}
+
+/// The name of the struct with the member that `key` names. `None` when a field
+/// has the key.
+pub fn member_of_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Option<EntityName> {
+    struct_of_key(db, client, key)?.entity_name()
+}
+
+/// `None` for a variant, and for a member of an entity whose declaration has an
+/// error.
+pub fn key_of_member<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> Option<SelectableKey> {
+    let MemberName::Key(name) = member.member else {
+        return None;
+    };
+    let name = name.unchecked_conversion();
+    let parent = struct_with_member(db, client, member.entity, name)
+        .as_ref()
+        .ok()?
         .as_ref()?;
-    entity.wrap_some()
+    field_key(name, parent).wrap_some()
+}
+
+/// The structs with a member called `name` that a record of the type `parent`
+/// can be.
+pub fn overlapping_members<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &IsoType,
+    name: SelectableName,
+) -> impl Iterator<Item = EntityName> {
+    let entity = parent.entity_name();
+    let every_entity = entity
+        .is_none()
+        .to_option()
+        .map(|()| entity_names(db, client));
+    entity
+        .into_iter()
+        .chain(every_entity.into_iter().flatten().copied())
+        .filter(move |entity| {
+            matches!(
+                struct_with_member(db, client, entity.dereference(), name),
+                Ok(Some(_))
+            )
+        })
+}
+
+/// The struct with the member that `key` names, and the declaration of that
+/// member.
+pub(crate) fn declaration_of_member<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Option<(EntityName, &RecordKeyDeclaration)> {
+    let entity = member_of_key(db, client, key)?;
+    let (_, declaration) =
+        key_declaration(db, client, entity, key.selectable.unchecked_conversion())?;
+    (entity, declaration).wrap_some()
+}
+
+/// The type of the records that a selection of a member reads, when `declared`
+/// is the type of the member as the struct writes it.
+pub(crate) fn records_annotation(declared: &TypeAnnotation) -> Option<&TypeAnnotation> {
+    if declared.name.item.0 != array() {
+        return declared.wrap_some();
+    }
+    let list = declared.arguments.as_ref()?.as_ref().ok()?;
+    items_that_parsed(list.item.0.reference())
+        .next()
+        .map(|item| item.item.reference())
+}
+
+fn array() -> EntityName {
+    "Array".intern().to()
+}
+
+/// `None` when the type of the member `name` of the struct `entity` has an
+/// error.
+pub(crate) fn declared_member_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: SelectableName,
+) -> Option<&IsoType> {
+    let member = EntityMember {
+        entity,
+        member: MemberName::Key(name.unchecked_conversion()),
+    };
+    match member_type(db, client, member) {
+        Some((_, MemberType::Key((_, declared)))) => declared.wrap_some(),
+        Some((_, MemberType::Variant(_))) | None => None,
+    }
 }
 
 /// The records that a selection of the member `name` of the struct `entity`
@@ -99,15 +199,9 @@ pub(crate) fn records_of_member<TProfile: CompilationProfile>(
     entity: EntityName,
     name: SelectableName,
 ) -> DiagnosticResult<(MemberRecords, &IsoType)> {
-    let member = EntityMember {
-        entity,
-        member: MemberName::Key(name.unchecked_conversion()),
-    };
-    let Some((_, MemberType::Key((_, declared)))) = member_type(db, client, member) else {
-        return invalid_type().wrap_err();
-    };
+    let declared = declared_member_type(db, client, entity, name).ok_or_else(invalid_type)?;
     if let IsoType::Entity(entity) = declared
-        && entity.name() == "Array".intern().to::<EntityName>()
+        && entity.name() == array()
         && let [item] = entity.arguments()
     {
         return (MemberRecords::Items, item).wrap_ok();

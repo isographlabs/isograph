@@ -9,6 +9,7 @@ use intern::string_key::Intern;
 use iso_types::{
     BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
 };
+use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
     SelectableDeclaration, TypeAnnotation, VariantDeclaration, canonical_entity_name,
@@ -19,13 +20,15 @@ use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
 use crate::declaration::{
-    resolve_type_with, resolve_wrapper, resolved_type_parameters, unknown_entity_message,
+    constructor_shape, resolve_type_with, resolve_wrapper, resolved_type_parameters,
+    unknown_entity_message,
 };
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_target, target_detail_of_declaration,
 };
 use crate::resolve_selection::{fields_with_literals, selected_field};
+use crate::struct_member::{declaration_of_member, declared_member_type, member_of_key};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
@@ -189,6 +192,10 @@ fn record_keys(
     declaration: &EntityDeclaration,
     key: ValueKeyName,
 ) -> impl Iterator<Item = &RecordKeyDeclaration> {
+    declared_keys(declaration).filter(move |entry| entry.key.item.0 == key)
+}
+
+fn declared_keys(declaration: &EntityDeclaration) -> impl Iterator<Item = &RecordKeyDeclaration> {
     declaration
         .body
         .iter()
@@ -198,7 +205,6 @@ fn record_keys(
             EntityBody::Wrapper(_) | EntityBody::Enum(_) => None,
         })
         .flat_map(|record| items_that_parsed(record.0.reference()))
-        .filter(move |entry| entry.item.key.item.0 == key)
         .map(|entry| entry.item.reference())
 }
 
@@ -290,9 +296,20 @@ pub fn key_signature<TProfile: CompilationProfile>(
     entity: EntityName,
     key: ValueKeyName,
 ) -> Option<KeySignature> {
+    let (parent, declaration) = key_declaration(db, client, entity, key)?;
+    key_signature_of_declaration(parent, declaration).wrap_some()
+}
+
+/// The declaration of `entity`, and its first key with the name `key`.
+pub(crate) fn key_declaration<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    key: ValueKeyName,
+) -> Option<(&EntityDeclaration, &RecordKeyDeclaration)> {
     let literal = entity_literal(db, client, entity).ok()??;
     let declaration = record_keys(literal.item, key).next()?;
-    key_signature_of_declaration(literal.item, declaration).wrap_some()
+    (literal.item, declaration).wrap_some()
 }
 
 pub fn key_signature_of_declaration(
@@ -398,6 +415,17 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<Selectable> {
+    if let Some((entity, declaration)) = declaration_of_member(db, client, key) {
+        return Selectable {
+            parent_entity: entity,
+            key,
+            description: declaration
+                .description
+                .map(|description| description.item.0),
+            kind: SelectableKind::To(declaration.type_.item.name.item.0.wrap_some()),
+        }
+        .wrap_ok();
+    }
     field_literal(db, client, key)
         .map(|source| selectable_of_declaration(key, source.item))
         .ok_or_else(|| field_declaration_diagnostic(key))
@@ -581,7 +609,8 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
     candidates.into_values().collect()
 }
 
-/// The first definition of each selectable name, in name order.
+/// The first definition of each selectable name, in name order. A field comes
+/// before a member of a struct.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -608,6 +637,19 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
                     detail: target_detail_of_declaration(db, client, declaration),
                 });
         });
+    first_entity_literal(db, client, entity_name)
+        .iter()
+        .flat_map(|literal| declared_keys(literal.item))
+        .for_each(|key| {
+            let name = key.key.item.0.unchecked_conversion();
+            candidates
+                .entry(name)
+                .or_insert_with(|| CompletionCandidate {
+                    name,
+                    description: key.description.map(|description| description.item.0),
+                    detail: canonical_type(key.type_.item.reference()).wrap_some(),
+                });
+        });
     candidates.into_values().collect()
 }
 
@@ -617,16 +659,39 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
     client: ClientId,
     record: IsoType,
 ) -> Vec<CompletionCandidate> {
+    let members = record
+        .entity_name()
+        .into_iter()
+        .filter_map(|entity| {
+            let declared = constructor_shape(db, client, entity).as_ref().ok()?;
+            match declared.shape.reference() {
+                ConstructorShape::Record(
+                    MemberNames::Complete(names) | MemberNames::Incomplete(names),
+                ) => names.keys().wrap_some(),
+                ConstructorShape::Opaque
+                | ConstructorShape::Wrapper(_)
+                | ConstructorShape::Enum(_) => None,
+            }
+        })
+        .flatten()
+        .map(|name| name.unchecked_conversion());
     field_names(db, client)
         .iter()
+        .copied()
+        .chain(members)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .filter_map(|name| {
-            let (key, bindings) =
-                selected_field(db, client, record.reference(), name.dereference())?;
+            let (key, bindings) = selected_field(db, client, record.reference(), name)?;
             let selectable = selectable_named(db, client, key).as_ref().ok()?;
-            let detail = field_target(db, client, key)
-                .as_ref()
-                .ok()
-                .and_then(Option::as_ref)
+            let type_ = match member_of_key(db, client, key) {
+                Some(entity) => declared_member_type(db, client, entity, key.selectable),
+                None => field_target(db, client, key)
+                    .as_ref()
+                    .ok()
+                    .and_then(Option::as_ref),
+            };
+            let detail = type_
                 .map(|target| target.substitute(bindings.reference()).to_string())
                 .or_else(|| selectable.target_entity().map(|name| name.to_string()));
             CompletionCandidate {

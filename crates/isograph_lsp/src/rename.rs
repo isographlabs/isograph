@@ -1,15 +1,15 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName, VariantName};
+use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName};
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
     HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, RecordStep,
     SelectableKey, SelectionParent, WithFileSpan, editable_calls, entity_definition_locations,
     entity_name_error, entity_named, field_parent, iso_literals_in_file, item_context,
-    item_context_with, member_definitions, overlapping_field_definitions, parsed_iso_literal,
-    selectable_named, selection_body_context_with, source_file_paths, variable_name_error,
-    variant_name_error,
+    item_context_with, key_of_member, member_definitions, member_of_key,
+    overlapping_field_definitions, overlapping_members, parsed_iso_literal, selectable_named,
+    selection_body_context_with, source_file_paths, variable_name_error, variant_name_error,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -95,12 +95,7 @@ pub fn rename<TProfile: CompilationProfile>(
             check_sources(db, client, target).clone()?;
             check_schema_name(db, client, target, name).ok_or_else(conflict)?;
             let references = references_to(db, client, target, definition.wrap_some());
-            if let ReferenceTarget::Selectable(_)
-            | ReferenceTarget::Member(EntityMember {
-                member: MemberName::Variant(_),
-                ..
-            }) = target
-            {
+            if let ReferenceTarget::Selectable(_) | ReferenceTarget::Member(_) = target {
                 check_response_names(db, client, references.reference(), new_name)?;
             }
             references
@@ -148,12 +143,7 @@ fn check_sources<TProfile: CompilationProfile>(
         .filter(|(_, reference)| reference.item == target)
         .try_for_each(|(path, reference)| {
             check_edit(db, client, path, reference.location)?;
-            if let ReferenceTarget::Selectable(_)
-            | ReferenceTarget::Member(EntityMember {
-                member: MemberName::Variant(_),
-                ..
-            }) = target
-            {
+            if let ReferenceTarget::Selectable(_) | ReferenceTarget::Member(_) = target {
                 check_selection(db, client, path, reference.location)?;
             }
             ().wrap_ok()
@@ -206,7 +196,7 @@ fn check_parent_entity<TProfile: CompilationProfile>(
     ().wrap_ok()
 }
 
-// A field target or variant payload can redirect a nested selection.
+// The type of a field, a key or a payload can redirect a nested selection.
 fn check_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -215,6 +205,7 @@ fn check_selection<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<()> {
     let node = reference_node(db, client, path, span).ok_or(LSPRuntimeError::ExpectedError)?;
     let arm = match node.reference() {
+        Node::ValueKeyNameWrapper(_) => return ().wrap_ok(),
         Node::VariantNameWrapper(name) => match name.parent.reference() {
             VariantNameWrapperParent::Value(_) => return ().wrap_ok(),
             VariantNameWrapperParent::MatchArm(arm) => arm.wrap_some(),
@@ -255,6 +246,10 @@ fn check_step<TProfile: CompilationProfile>(
     match step {
         RecordStep::Record(record) => check_parent(db, client, record),
         RecordStep::Field(key) => {
+            if let Some(entity) = member_of_key(db, client, key) {
+                let member = MemberName::Key(key.selectable.unchecked_conversion());
+                return check_member(db, client, EntityMember { entity, member });
+            }
             let definition = unique_field_definition(db, client, key).ok_or_else(|| {
                 LSPRuntimeError::RequestFailed(format!(
                     "Cannot rename through `{key}` without a unique field definition."
@@ -262,7 +257,10 @@ fn check_step<TProfile: CompilationProfile>(
             })?;
             check_edit(db, client, definition.path, definition.span)
         }
-        RecordStep::Variant((entity, name)) => check_variant(db, client, entity, name),
+        RecordStep::Variant((entity, name)) => {
+            let member = MemberName::Variant(name);
+            check_member(db, client, EntityMember { entity, member })
+        }
     }
 }
 
@@ -279,19 +277,19 @@ fn check_parent<TProfile: CompilationProfile>(
     }
 }
 
-fn check_variant<TProfile: CompilationProfile>(
+fn check_member<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    name: VariantName,
+    member: EntityMember,
 ) -> LSPRuntimeResult<()> {
-    let member = EntityMember {
-        entity,
-        member: MemberName::Variant(name),
-    };
     let definition = unique(member_definitions(db, client, member)).ok_or_else(|| {
+        let (name, kind) = match member.member {
+            MemberName::Key(name) => (name.to_string(), "key"),
+            MemberName::Variant(name) => (name.to_string(), "variant"),
+        };
         LSPRuntimeError::RequestFailed(format!(
-            "Cannot rename through `{entity}.{name}` without a unique variant definition."
+            "Cannot rename through `{}.{name}` without a unique {kind} definition.",
+            member.entity
         ))
     })?;
     if let Some(definition) = definition {
@@ -558,39 +556,56 @@ fn check_schema_name<TProfile: CompilationProfile>(
                 .to_option()
         }
         ReferenceTarget::Member(member) => {
-            let member = EntityMember {
+            let renamed = EntityMember {
                 entity: member.entity,
                 member: match member.member {
                     MemberName::Key(_) => MemberName::Key(name.to()),
                     MemberName::Variant(_) => MemberName::Variant(name.to()),
                 },
             };
-            (member_definitions(db, client, member).next().is_none()
-                && !references.any(|(_, other)| other.item == ReferenceTarget::Member(member)))
-            .to_option()
-        }
-        ReferenceTarget::Selectable(key) => {
-            let name = name.to();
-            if overlapping_field_definitions(db, client, key, name)
-                .next()
-                .is_some()
+            if member_definitions(db, client, renamed).next().is_some()
+                || references.any(|(_, other)| other.item == ReferenceTarget::Member(renamed))
             {
                 return None;
             }
-            references
-                .filter(|(_, reference)| {
-                    matches!(reference.item, ReferenceTarget::Selectable(candidate)
-                    if candidate.selectable == name && selectable_named(db, client, candidate).is_err())
-                })
-                .try_for_each(|(path, reference)| {
-                    let node = reference_node(db, client, path, reference.location)?;
-                    let parent =
-                        item_context(db, client, selection_item(node.reference())?).ok()?;
-                    let selected = parent.key(db, client, key.selectable).ok()?;
-                    (selected != key).to_option()
-                })
+            match key_of_member(db, client, member) {
+                Some(key) => check_selectable_name(db, client, key, name.to()),
+                None => ().wrap_some(),
+            }
         }
+        ReferenceTarget::Selectable(key) => check_selectable_name(db, client, key, name.to()),
     }
+}
+
+/// `None` when a record that has `key` can have another selectable called
+/// `name`, or when an undefined selection called `name` would select `key`.
+fn check_selectable_name<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+    name: SelectableName,
+) -> Option<()> {
+    let parent = field_parent(db, client, key).as_ref().ok()?;
+    if overlapping_field_definitions(db, client, key, name)
+        .next()
+        .is_some()
+        || overlapping_members(db, client, parent, name)
+            .next()
+            .is_some()
+    {
+        return None;
+    }
+    project_references(db, client)
+        .filter(|(_, reference)| {
+            matches!(reference.item, ReferenceTarget::Selectable(candidate)
+                if candidate.selectable == name && selectable_named(db, client, candidate).is_err())
+        })
+        .try_for_each(|(path, reference)| {
+            let node = reference_node(db, client, path, reference.location)?;
+            let parent = item_context(db, client, selection_item(node.reference())?).ok()?;
+            let selected = parent.key(db, client, key.selectable).ok()?;
+            (selected != key).to_option()
+        })
 }
 
 fn reference_node<TProfile: CompilationProfile>(

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
-use indexmap::set::Slice;
+use indexmap::{IndexSet, set::Slice};
 use iso_types::{IsoType, TypeParameterName, root_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -10,7 +10,7 @@ use isograph_parser::{
     SelectionBodyParent, SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent,
     SelectionSetPath, TypeAnnotation, VariableDeclaration, items_that_parsed, positioned_items,
 };
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::declaration::{invalid_type, unparsed_type};
@@ -21,10 +21,12 @@ use crate::resolve_selection::{
     SelectionDetails, TypeArguments, field_key, field_of_key, record_type, selected_field,
     selection_details,
 };
+use crate::struct_member::{declaration_of_member, records_annotation};
 use crate::type_parameter_for_path::type_parameters_in_scope;
 use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, named_type_head, selectable_named,
+    ClientId, CompilationProfile, IsographDb, Selectable, field_type_parameters, named_type_head,
+    selectable_named,
 };
 
 /// An unresolved annotation still supplies an outer name for navigation.
@@ -273,23 +275,39 @@ impl SelectionLookup {
         {
             return SelectionParent::Typed(target).wrap_ok();
         }
-        let literal =
-            field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
-        let declaration = literal.item;
-        let annotation = selectable_target(key, declaration)?;
-        let target = annotation.item.name.item.0;
-        if field_parameters(declaration).contains(
+        let (annotation, parameters) = written_target(db, client, key)?;
+        let target = annotation.name.item.0;
+        if parameters.contains(
             target
                 .unchecked_conversion::<TypeParameterName>()
                 .reference(),
         ) {
             return invalid_type().wrap_err();
         }
-        if annotation.item.arguments.is_some() {
+        if annotation.arguments.is_some() {
             return SelectionParent::Incomplete(target).wrap_ok();
         }
         SelectionParent::written(db, client, target).wrap_ok()
     }
+}
+
+/// The type of the records that a selection set under `key` reads, as the
+/// declaration writes it, and the type parameters that it can name.
+fn written_target<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> DiagnosticResult<(&TypeAnnotation, IndexSet<TypeParameterName>)> {
+    if let Some((_, member)) = declaration_of_member(db, client, key) {
+        let annotation =
+            records_annotation(member.type_.item.reference()).ok_or_else(invalid_type)?;
+        let parameters = field_type_parameters(db, client, key).clone_err()?;
+        return (annotation, parameters.parent.iter().copied().collect()).wrap_ok();
+    }
+    let literal =
+        field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
+    let annotation = selectable_target(key, literal.item)?;
+    (annotation.item.reference(), field_parameters(literal.item)).wrap_ok()
 }
 
 /// A step from the record of a declaration to the record of a nested

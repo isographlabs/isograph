@@ -2,8 +2,8 @@ use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralRecords, LiteralSpan,
     MemberName, SelectableKey, WithFileSpan, for_each_path_with_records,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, type_parameter_for_path,
-    variable_for_path,
+    iso_literal_starts_in_file, iso_literals_in_file, member_of_key, parsed_iso_literal,
+    type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, ParsedIsoLiteral, SelectionNameWrapperParent,
@@ -19,8 +19,26 @@ use crate::entity_or_selectable::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ReferenceTarget {
     Entity(EntityName),
+    /// A field.
     Selectable(SelectableKey),
     Member(EntityMember),
+}
+
+impl ReferenceTarget {
+    /// What a selection of `key` refers to.
+    pub(crate) fn of_selection<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        key: SelectableKey,
+    ) -> Self {
+        match member_of_key(db, client, key) {
+            Some(entity) => Self::Member(EntityMember {
+                entity,
+                member: MemberName::Key(key.selectable.unchecked_conversion()),
+            }),
+            None => Self::Selectable(key),
+        }
+    }
 }
 
 #[memo]
@@ -64,7 +82,7 @@ fn schema_reference<TProfile: CompilationProfile>(
                 .ok()?
                 .key(db, client, name.inner.0.unchecked_conversion())
                 .ok()
-                .map(ReferenceTarget::Selectable);
+                .map(|key| ReferenceTarget::of_selection(db, client, key));
         }
         Node::VariantNameWrapper(name) => {
             let entity = match name.parent.reference() {
@@ -331,6 +349,32 @@ mod tests {
                 named(selectable("String", "item"), "item"),
                 named(arm("Err"), "Err"),
                 named(selectable("Number", "item"), "item"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_selection_of_a_member_refers_to_the_key_of_the_struct() {
+        let contents = "iso(`field Edge<Pet>.page { alias: node { name } }`)";
+        let key = |entity: &str, name: &str| {
+            ReferenceTarget::Member(isograph_compiler::EntityMember {
+                entity: entity.intern().to(),
+                member: isograph_compiler::MemberName::Key(name.intern().to()),
+            })
+        };
+        assert_eq!(
+            references_beside(
+                &[
+                    ("src/pet.iso", "struct Pet { name: String }"),
+                    ("src/edge.iso", "struct Edge<T> { node: T }"),
+                ],
+                contents
+            ),
+            vec![
+                named(entity("Edge"), "Edge"),
+                named(entity("Pet"), "Pet"),
+                named(key("Edge", "node"), "node"),
+                named(key("Pet", "name"), "name"),
             ]
         );
     }

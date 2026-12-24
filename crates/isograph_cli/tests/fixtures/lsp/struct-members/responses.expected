@@ -1,0 +1,13 @@
+{"id":1,"jsonrpc":"2.0","result":[{"detail":"Number","documentation":"Washington is 1.","kind":5,"label":"number"}]}
+{"id":2,"jsonrpc":"2.0","result":[{"detail":"String","documentation":"The name on the ballot.","kind":5,"label":"name"}]}
+{"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"key **number** of `Term`, of type `Number`\n\nWashington is 1."},"range":{"end":{"character":59,"line":2},"start":{"character":58,"line":2}}}}
+{"id":4,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"key **node** of `Edge<T>`, of type `T`\n\n`T` is `Term`"},"range":{"end":{"character":52,"line":2},"start":{"character":51,"line":2}}}}
+{"id":5,"jsonrpc":"2.0","result":[{"range":{"end":{"character":6,"line":1},"start":{"character":2,"line":1}},"uri":"file:///tmp/proj/src/model.iso"}]}
+{"id":6,"jsonrpc":"2.0","result":[{"range":{"end":{"character":63,"line":0},"start":{"character":54,"line":0}},"uri":"file:///tmp/proj/src/view.ts"}]}
+{"id":7,"jsonrpc":"2.0","result":[{"range":{"end":{"character":63,"line":0},"start":{"character":54,"line":0}},"uri":"file:///tmp/proj/src/view.ts"},{"range":{"end":{"character":80,"line":2},"start":{"character":71,"line":2}},"uri":"file:///tmp/proj/src/view.ts"}]}
+{"id":8,"jsonrpc":"2.0","result":[{"range":{"end":{"character":87,"line":2},"start":{"character":83,"line":2}},"uri":"file:///tmp/proj/src/view.ts"}]}
+{"id":9,"jsonrpc":"2.0","result":{"end":{"character":87,"line":2},"start":{"character":83,"line":2}}}
+{"id":10,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"title","range":{"end":{"character":6,"line":1},"start":{"character":2,"line":1}}}],"file:///tmp/proj/src/view.ts":[{"newText":"title","range":{"end":{"character":87,"line":2},"start":{"character":83,"line":2}}}]}}}
+{"id":11,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/view.ts":[{"newText":"holder","range":{"end":{"character":80,"line":2},"start":{"character":71,"line":2}}},{"newText":"holder","range":{"end":{"character":63,"line":0},"start":{"character":54,"line":0}}}]}}}
+{"error":{"code":-32803,"message":"Renaming to `number` would conflict with another name in this scope."},"id":12,"jsonrpc":"2.0"}
+{"id":13,"jsonrpc":"2.0","result":{"data":[0,5,6,0,0,0,7,4,1,16,0,5,1,8,0,0,2,6,2,16,0,6,1,8,0,0,2,6,1,0,0,7,18,7,8,0,20,9,2,16,0,9,1,8,0,0,2,9,1,0,0,10,1,8,0,1,26,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,5,1,16,0,6,2,0,0,0,3,4,1,0,0,4,1,8,0,0,1,4,1,0,0,4,1,8,0,1,25,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,4,2,16,0,5,1,8,0,0,2,5,1,0,0,6,1,8,0,0,2,4,1,0,0,5,1,8,0,0,2,6,1,0,0,8,3,2,16,0,3,1,8,0,0,2,9,1,0,0,10,1,8,0,0,2,4,1,0,0,5,1,8,0,0,2,1,8,0,0,2,1,8,0,0,2,1,8,0]}}

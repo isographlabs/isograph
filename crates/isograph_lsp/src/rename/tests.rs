@@ -434,6 +434,74 @@ fn an_entity_rename_cannot_capture_a_type_parameter_in_another_file() {
     ));
 }
 
+const TERM: &str =
+    "iso(`struct President { name: String }`); iso(`struct Term { president: President }`)";
+const MODEL: &str = "src/model.ts";
+
+#[test]
+fn a_member_is_renamed_at_its_key_and_at_each_selection() {
+    let page = "iso(`field Term.Card { president { name } }`)";
+    let db = db_with(&[(MODEL, TERM), (FIELD, page)]);
+    let key = occurrence(TERM, "name", 0);
+    let selection = occurrence(page, "name", 0);
+    for (file, cursor) in [(MODEL, key), (FIELD, selection)] {
+        assert_eq!(
+            rename(db.reference(), CLIENT, path(file), cursor.start, "title"),
+            BTreeMap::from([
+                (path(MODEL), key.wrap_vec()),
+                (path(FIELD), selection.wrap_vec())
+            ])
+            .wrap_ok()
+        );
+    }
+}
+
+#[test]
+fn a_member_and_a_field_of_one_record_cannot_get_the_same_name() {
+    let page =
+        "iso(`field Term.Card`); iso(`field<T> T.every`); iso(`field Term.page { missing }`)";
+    let db = db_with(&[(MODEL, TERM), (FIELD, page)]);
+    let member = (MODEL, occurrence(TERM, "president", 0));
+    let card = (FIELD, occurrence(page, "Card", 0));
+    let every = (FIELD, occurrence(page, "every", 0));
+    for ((file, cursor), name) in [
+        (member, "Card"),
+        (member, "every"),
+        (member, "missing"),
+        (card, "president"),
+        (every, "president"),
+    ] {
+        assert!(
+            matches!(
+                rename(db.reference(), CLIENT, path(file), cursor.start, name),
+                Err(LSPRuntimeError::RequestFailed(_))
+            ),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_selection_under_a_member_requires_an_editable_key() {
+    let page = "iso(`field Term.Card { president { name } }`)";
+    let foreign = "import { iso } from 'other'; iso(`struct Term { president: President }`)";
+    let db = db_with(&[
+        (MODEL, "iso(`struct President { name: String }`)"),
+        ("src/term.ts", foreign),
+        (FIELD, page),
+    ]);
+    assert!(matches!(
+        rename(
+            db.reference(),
+            CLIENT,
+            path(FIELD),
+            occurrence(page, "name", 0).start,
+            "title"
+        ),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/term.ts")
+    ));
+}
+
 #[test]
 fn a_nested_selection_requires_a_unique_parent_field() {
     let page = "iso(`field String.page { next { name } }`)";

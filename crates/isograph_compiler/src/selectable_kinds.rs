@@ -53,6 +53,18 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn a_member_has_the_kind_of_a_field_with_a_target() {
+        let db = db_with(&[("src/a.iso", "struct Term { number: Number }")]);
+        assert_eq!(
+            selectable_kinds_in_literal(&db, CLIENT, "field Term.Card { number }".to_owned())
+                .iter()
+                .map(|kind| kind.item)
+                .collect::<Vec<_>>(),
+            [SelectableKind::Opaque, to("Number")]
+        );
+    }
+
     fn to(entity: &str) -> SelectableKind {
         SelectableKind::To(
             entity

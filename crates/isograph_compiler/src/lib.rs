@@ -90,7 +90,9 @@ pub use selectable_for_path::{
     selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
-pub use struct_member::{MemberRecords, member_records};
+pub use struct_member::{
+    MemberRecords, key_of_member, member_of_key, member_records, overlapping_members,
+};
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     SelectableKey, iso_literal_validation_errors, iso_literal_validation_errors_in_file,

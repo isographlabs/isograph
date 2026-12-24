@@ -1,0 +1,8 @@
+struct President {
+  name: String
+  "The name on the ballot."
+}
+
+struct Edge<T> {
+  node: T
+}

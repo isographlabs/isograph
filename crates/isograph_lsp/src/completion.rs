@@ -593,6 +593,34 @@ mod tests {
     }
 
     #[test]
+    fn a_member_is_offered_with_its_type_and_its_description() {
+        let items = items_at(
+            r#"iso(`struct Edge<T> { all: Array<T> "In order.", node: T }`) iso(`field Edge<Pet>.card { node, | }`)"#,
+        )
+        .expect("the caret is in a literal");
+        let [all, card] = items.as_slice() else {
+            panic!("one of the two members is not selected yet");
+        };
+        assert_eq!(card.label, "card");
+        assert_eq!(all.label, "all");
+        assert_eq!(all.detail, "Array<Pet>".to_owned().wrap_some());
+        assert_eq!(
+            all.documentation,
+            lsp_types::Documentation::String("In order.".to_owned()).wrap_some()
+        );
+    }
+
+    #[test]
+    fn a_member_with_an_error_in_its_type_offers_the_selectables_of_the_written_entity() {
+        for type_ in ["Tag<Pet>", "Array<Tag<Pet>>"] {
+            let marked = format!(
+                "iso(`struct Tag {{ label: String }}`) iso(`struct Term {{ tag: {type_} }}`) iso(`field Term.card {{ tag {{ | }} }}`)"
+            );
+            assert_eq!(labels_at(marked.as_str()), labels(&["label"]), "{type_}");
+        }
+    }
+
+    #[test]
     fn nested_completion_offers_only_fields_matching_the_type_argument() {
         let marked = concat!(
             "iso(`field Option<Number>.negative`) ",

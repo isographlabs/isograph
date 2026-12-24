@@ -19,7 +19,8 @@ use crate::struct_member::selected_member;
 use crate::validation::{EnumSelection, NonEnumType, ParentType, expected_enum_message};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId,
-    LiteralSpan, SelectableKey, field_argument_definitions, field_target, field_type_parameters,
+    LiteralSpan, SelectableKey, field_argument_definitions, field_parent, field_target,
+    field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -232,7 +233,7 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     key: SelectableKey,
     name: SelectableName,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    let parent = field_of_key(db, client, key).map(|field| field.parent.reference());
+    let parent = field_parent(db, client, key).as_ref().ok();
     fields_with_literals(db, client, name).filter_map(move |(literal, other)| {
         iso_types::common_record(parent?, other.as_ref().ok()?.parent.reference())?;
         selectable_name_location(db, literal)

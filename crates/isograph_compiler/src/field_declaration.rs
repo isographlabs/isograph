@@ -30,7 +30,7 @@ use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
-use crate::struct_member::{member_of_key, records_of_member};
+use crate::struct_member::{member_of_key, records_of_member, struct_of_key};
 use crate::validation::{
     EnumSelection, ParentType, SelectableKey, TypeSource, unit_variant_message,
 };
@@ -481,6 +481,7 @@ pub fn field_parent<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<IsoType> {
     field_of_key(db, client, key)
         .map(|candidate| candidate.parent.clone())
+        .or_else(|| struct_of_key(db, client, key).cloned())
         .ok_or_else(|| field_declaration_diagnostic(key))
 }
 

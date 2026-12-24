@@ -6,11 +6,11 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
     FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
-    Selectable, SelectionDetails, anonymous_field, document_language, entity_named, field_header,
-    field_target, field_type_parameters, field_value_parameters, item_context, key_signature,
-    key_signature_of_declaration, loadable_literals, loadable_text, parameter_for_argument,
-    selection_hover, target_detail_of_declaration, variable_for_path, variant_signature,
-    variant_signature_of_declaration,
+    Selectable, SelectableKey, SelectionDetails, anonymous_field, document_language, entity_named,
+    field_header, field_target, field_type_parameters, field_value_parameters, item_context,
+    key_signature, key_signature_of_declaration, loadable_literals, loadable_text, member_of_key,
+    parameter_for_argument, selection_hover, target_detail_of_declaration, variable_for_path,
+    variant_signature, variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -419,7 +419,35 @@ fn selection_hover_markdown<TProfile: CompilationProfile>(
     selection: &SelectionPath<'_>,
 ) -> Option<String> {
     let (selectable, details) = selection_hover(db, client, selection)?;
-    field_hover_markdown(db, client, selectable, details).wrap_some()
+    let key = selectable.key;
+    if member_of_key(db, client, key).is_none() {
+        return field_hover_markdown(db, client, selectable, details).wrap_some();
+    }
+    let name = key.selectable.unchecked_conversion();
+    let signature = key_signature(db, client, selectable.parent_entity, name)?;
+    let mut text = key_hover_markdown(name, signature.reference());
+    push_type_arguments(db, client, key, details, &mut text);
+    text.wrap_some()
+}
+
+/// Appends the type that each type parameter of `key` stands for.
+fn push_type_arguments<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+    details: Option<SelectionDetails>,
+    text: &mut String,
+) {
+    if let (Ok(parameters), Some(details)) = (field_type_parameters(db, client, key), details) {
+        parameters
+            .parent
+            .iter()
+            .chain(parameters.own.iter())
+            .zip(details.type_arguments)
+            .for_each(|(name, argument)| {
+                text.push_str(format!("\n\n`{name}` is `{argument}`").as_str());
+            });
+    }
 }
 
 fn variant_hover_markdown(
@@ -475,16 +503,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
         )
     };
     push_parameter_descriptions(&mut text, value_parameters);
-    if let (Some(parameters), Some(details)) = (parameters, details) {
-        parameters
-            .parent
-            .iter()
-            .chain(parameters.own.iter())
-            .zip(details.type_arguments)
-            .for_each(|(name, argument)| {
-                text.push_str(format!("\n\n`{name}` is `{argument}`").as_str());
-            });
-    }
+    push_type_arguments(db, client, key, details, &mut text);
     text
 }
 
