@@ -12,10 +12,10 @@ use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, co
 use pico::Database;
 use prelude::Postfix;
 
-use crate::effect::{IsographEffect, ReadArtifactFilesEffect, no_effects};
+use crate::effect::{IsographEffect, no_effects};
 use crate::event::{
-    ArtifactFilesReadEvent, ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent,
-    InternalEvent, IsographEvent, LiveSessions, Presence, ProjectReadEvent,
+    ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
+    IsographEvent, LiveSessions, Presence, ProjectReadEvent,
 };
 use crate::timer::TimerPayload;
 
@@ -37,32 +37,9 @@ impl ClientIdSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactFolder(pub std::path::PathBuf);
 
-/// The files under the artifact folder and their text. The daemon reads them
-/// from disk when the folder changes, and after each write they are the files
-/// that the daemon last wrote.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// The files of the artifact folder and their text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", content = "value")]
-pub enum ArtifactFolderRead {
-    Files(ArtifactFiles),
-    /// The folder held something that the daemon cannot have written or cannot
-    /// read, so the daemon deleted it.
-    Deleted,
-}
-
-/// How many writes of artifacts `handle` has returned. A read of the folder
-/// with another count is older than the last write.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ArtifactWriteCount(u64);
-
-impl ArtifactWriteCount {
-    pub(crate) fn increment(&mut self) -> Self {
-        self.0 += 1;
-        *self
-    }
-}
 
 #[derive(Debug, thiserror::Error)]
 #[error("the config directory is not UTF-8")]
@@ -79,8 +56,6 @@ pub struct IsographState<TProfile: CompilationProfile> {
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
-    pub(crate) artifact_files: ArtifactFiles,
-    pub(crate) artifact_write_count: ArtifactWriteCount,
     config_path: PathBuf,
 }
 
@@ -105,20 +80,9 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             idle_shutdown: None,
             client_ids,
             compiler_client,
-            artifact_files: ArtifactFiles::default(),
-            artifact_write_count: ArtifactWriteCount::default(),
             config_path,
         }
         .wrap_ok()
-    }
-
-    pub(crate) fn read_artifact_files(&self) -> Option<IsographEffect> {
-        let folder = self.artifact_folder()?;
-        IsographEffect::ReadArtifactFiles(ReadArtifactFilesEffect {
-            folder,
-            write_count: self.artifact_write_count,
-        })
-        .wrap_some()
     }
 
     #[cfg(test)]
@@ -376,35 +340,7 @@ fn handle_internal_event<TProfile: CompilationProfile>(
         InternalEvent::HelloWorld => IsographEffect::LogHelloWorld.wrap_vec(),
         InternalEvent::Quit => IsographEffect::Kill.wrap_vec(),
         InternalEvent::DiskChanged(change) => handle_disk_changed(state, change),
-        InternalEvent::ArtifactFilesRead(read) => handle_artifact_files_read(state, read),
     }
-}
-
-fn handle_artifact_files_read<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    read: ArtifactFilesReadEvent,
-) -> Vec<IsographEffect> {
-    if read.write_count == state.artifact_write_count {
-        return match read.folder {
-            ArtifactFolderRead::Files(files) => {
-                state.artifact_files = files;
-                no_effects()
-            }
-            ArtifactFolderRead::Deleted => {
-                state.artifact_files = ArtifactFiles::default();
-                crate::compile::arm_compile_debounce(state)
-            }
-        };
-    }
-    let Some(read_again) = state.read_artifact_files() else {
-        return no_effects();
-    };
-    // The later write was compared with files that were not in the folder, for
-    // example because an earlier write failed. Only a compile after the new
-    // read finds what is missing.
-    std::iter::once(read_again)
-        .chain(crate::compile::arm_compile_debounce(state))
-        .collect()
 }
 
 fn handle_timer_fired<TProfile: CompilationProfile>(
@@ -559,13 +495,7 @@ fn handle_config_changed<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     state.db.set(change.config);
     apply_disk_scan(&mut state.db, change.scan);
-    // The compile timer must start after the read, because a compile writes the
-    // files that differ from `artifact_files`.
-    state
-        .read_artifact_files()
-        .into_iter()
-        .chain(schedule_diagnostics_and_compile(state))
-        .collect()
+    schedule_diagnostics_and_compile(state)
 }
 
 fn handle_project_read<TProfile: CompilationProfile>(
@@ -577,15 +507,10 @@ fn handle_project_read<TProfile: CompilationProfile>(
         Ok(read) => read,
         Err(error) => return crate::compile::fail_compile_request(state, request, error),
     };
-    let previous_folder = state.artifact_folder();
     state.db.set(config);
     apply_disk_scan(&mut state.db, scan);
     let mut effects = crate::diagnostics::arm_diagnostics_debounce(state);
-    effects.extend(crate::compile::compile_for_request(
-        state,
-        request,
-        previous_folder.as_ref(),
-    ));
+    effects.extend(crate::compile::compile_for_request(state, request));
     effects
 }
 
@@ -864,6 +789,7 @@ mod tests {
         let _ = crate::daemon::perform(
             &crate::effect::SideEffectToken::mint(),
             effect,
+            &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
             tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
@@ -918,6 +844,7 @@ mod tests {
         let _ = crate::daemon::perform(
             &crate::effect::SideEffectToken::mint(),
             effect,
+            &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
             tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
@@ -966,6 +893,7 @@ mod tests {
         let _ = crate::daemon::perform(
             &crate::effect::SideEffectToken::mint(),
             effect,
+            &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
             tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
@@ -3252,6 +3180,7 @@ mod tests {
         let _ = crate::daemon::perform(
             &crate::effect::SideEffectToken::mint(),
             effect,
+            &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
             tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
@@ -4516,42 +4445,11 @@ mod tests {
             };
             assert!(
                 write
-                    .changes
-                    .writes
+                    .files
+                    .0
                     .keys()
                     .any(|path| path.as_str() == "Root/fields/x/output_type.ts")
             );
-        }
-
-        #[test]
-        fn a_new_output_directory_reads_its_folder_before_the_timers_are_scheduled() {
-            let effects = handle(
-                &mut state(),
-                valid(&["src/**"], "two", DiskScanEvent::default()),
-            );
-            let [
-                IsographEffect::ReadArtifactFiles(read),
-                IsographEffect::Timer(_),
-                IsographEffect::Timer(_),
-            ] = effects.as_slice()
-            else {
-                panic!("expected a read and two timers, got {effects:?}");
-            };
-            assert_eq!(read.folder.0, Path::new("/tmp/proj/two/__isograph"));
-        }
-
-        #[test]
-        fn a_fixed_config_reads_its_folder_again() {
-            let mut state = state();
-            handle(&mut state, invalid());
-            let effects = handle(
-                &mut state,
-                valid(&["src/**"], "one", DiskScanEvent::default()),
-            );
-            assert!(matches!(
-                effects.first(),
-                Some(IsographEffect::ReadArtifactFiles(_))
-            ));
         }
     }
 }

@@ -5,10 +5,7 @@ use prelude::Postfix;
 
 /// A path inside the `__isograph` folder, `/`-separated, with no empty, `.` or
 /// `..` segment.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[serde(try_from = "String")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ArtifactPath(StringKey);
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

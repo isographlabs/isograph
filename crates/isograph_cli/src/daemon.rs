@@ -8,16 +8,12 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
-use crate::effect::{
-    IsographEffect, PublishDiagnosticsEffect, ReadArtifactFilesEffect, ReplaceArtifactsEffect,
-    WriteArtifactsEffect,
-};
-use crate::event::{
-    ArtifactFilesReadEvent, ArtifactsReplacedEvent, InternalEvent, IsographEvent, ProjectReadEvent,
-};
+use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
+use crate::event::{ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError};
+use crate::write_artifacts::ArtifactWriter;
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: PathBuf,
@@ -277,10 +273,12 @@ pub(crate) async fn run_effect_loop(
     disk_tx: UnboundedSender<DiskRequest>,
 ) {
     let token = crate::effect::SideEffectToken::mint();
+    let mut writer = ArtifactWriter::default();
     while let Some(effect) = effect_rx.recv().await {
         if perform(
             token.reference(),
             effect,
+            &mut writer,
             event_tx.reference(),
             disk_tx.reference(),
         )
@@ -294,6 +292,7 @@ pub(crate) async fn run_effect_loop(
 pub(crate) fn perform(
     token: &crate::effect::SideEffectToken,
     effect: IsographEffect,
+    writer: &mut ArtifactWriter,
     event_tx: &UnboundedSender<IsographEvent>,
     disk_tx: &UnboundedSender<DiskRequest>,
 ) -> ControlFlow<()> {
@@ -323,59 +322,32 @@ pub(crate) fn perform(
             ControlFlow::Continue(())
         }
         IsographEffect::WriteArtifacts(write) => {
+            let WriteArtifactsEffect {
+                folder,
+                files,
+                request,
+            } = write;
             tracing::debug!(
-                folder = %write.folder.0.display(),
-                writes = write.changes.writes.len(),
-                deletes = write.changes.deletes.len(),
+                folder = %folder.0.display(),
+                files = files.0.len(),
                 "writing artifacts"
             );
-            let WriteArtifactsEffect {
-                write_count,
-                folder,
-                changes,
-            } = *write;
-            crate::write_artifacts::write_artifacts(folder.reference(), changes).unwrap_or_else(
-                |error| {
+            if request.is_some() {
+                writer.forget();
+            }
+            let result = writer.write(folder, files);
+            match request {
+                Some(request) => {
+                    let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
+                }
+                None => result.unwrap_or_else(|error| {
                     tracing::error!(%error, "could not write the artifacts");
-                    let read = ReadArtifactFilesEffect {
-                        folder,
-                        write_count,
-                    };
-                    send_artifact_files(read, event_tx);
-                },
-            );
-            ControlFlow::Continue(())
-        }
-        IsographEffect::ReadArtifactFiles(read) => {
-            send_artifact_files(read, event_tx);
+                }),
+            }
             ControlFlow::Continue(())
         }
         IsographEffect::ReadProject(request) => {
             let _ = disk_tx.send(DiskRequest::Compile(request));
-            ControlFlow::Continue(())
-        }
-        IsographEffect::ReplaceArtifacts(replace) => {
-            tracing::debug!(
-                folder = %replace.folder.0.display(),
-                files = replace.files.len(),
-                "replacing artifacts"
-            );
-            let ReplaceArtifactsEffect {
-                write_count,
-                folder,
-                files,
-                request,
-            } = replace;
-            let result =
-                crate::write_artifacts::replace_artifacts(folder.reference(), files.as_slice());
-            if result.is_err() {
-                let read = ReadArtifactFilesEffect {
-                    folder,
-                    write_count,
-                };
-                send_artifact_files(read, event_tx);
-            }
-            let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
             ControlFlow::Continue(())
         }
         IsographEffect::Timer(timer) => {
@@ -383,14 +355,6 @@ pub(crate) fn perform(
             ControlFlow::Continue(())
         }
     }
-}
-
-fn send_artifact_files(read: ReadArtifactFilesEffect, event_tx: &UnboundedSender<IsographEvent>) {
-    let read = ArtifactFilesReadEvent {
-        folder: crate::write_artifacts::read_artifact_folder(read.folder.reference()),
-        write_count: read.write_count,
-    };
-    let _ = event_tx.send(InternalEvent::ArtifactFilesRead(read).to());
 }
 
 /// Sends each notification in order. When the session has disconnected, the
@@ -557,29 +521,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failed_replacement_of_the_artifacts_reads_the_folder_again() {
+    async fn a_failed_write_is_posted_with_its_request() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
-        let folder = project.path().join("__isograph");
         let too_long = isograph_compiler::ArtifactPath::try_from("a".repeat(300))
             .expect("the path has one segment");
         let (event_tx, mut event_rx) = unbounded_channel();
         let _ = perform(
             &crate::effect::SideEffectToken::mint(),
-            IsographEffect::ReplaceArtifacts(crate::effect::ReplaceArtifactsEffect {
-                write_count: Default::default(),
-                folder: crate::state::ArtifactFolder(folder),
-                files: (too_long, String::new()).wrap_vec(),
-                request: compile_request(),
+            IsographEffect::WriteArtifacts(crate::effect::WriteArtifactsEffect {
+                folder: crate::state::ArtifactFolder(project.path().join("__isograph")),
+                files: crate::state::ArtifactFiles(
+                    std::iter::once((too_long, String::new())).collect(),
+                ),
+                request: compile_request().wrap_some(),
             }),
+            &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
             unbounded_channel().0.reference(),
         );
-        assert!(matches!(
-            event_rx.recv().await,
-            Some(IsographEvent::Internal(InternalEvent::ArtifactFilesRead(_)))
-        ));
         let Some(IsographEvent::ArtifactsReplaced(replaced)) = event_rx.recv().await else {
-            panic!("the replacement posts its result");
+            panic!("the write posts its result");
         };
         assert!(replaced.result.is_err());
     }
@@ -595,6 +556,7 @@ mod tests {
             perform(
                 &crate::effect::SideEffectToken::mint(),
                 IsographEffect::Timer(timer),
+                &mut crate::write_artifacts::ArtifactWriter::default(),
                 event_tx.reference(),
                 unbounded_channel().0.reference(),
             )
@@ -621,6 +583,7 @@ mod tests {
         let _ = perform(
             &crate::effect::SideEffectToken::mint(),
             IsographEffect::Timer(timer),
+            &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
             unbounded_channel().0.reference(),
         );
@@ -645,6 +608,7 @@ mod tests {
         let _ = perform(
             &crate::effect::SideEffectToken::mint(),
             IsographEffect::Timer(timer),
+            &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
             unbounded_channel().0.reference(),
         );
@@ -680,6 +644,7 @@ mod tests {
                     perform(
                         token.reference(),
                         effect,
+                        &mut crate::write_artifacts::ArtifactWriter::default(),
                         event_tx.reference(),
                         unbounded_channel().0.reference()
                     )

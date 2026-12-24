@@ -38,45 +38,19 @@ pub enum IsographEffect {
     PublishDiagnostics(Box<PublishDiagnosticsEffect>),
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
-    WriteArtifacts(Box<WriteArtifactsEffect>),
-    /// Reads the generated files in the folder, or deletes the folder if it
-    /// holds anything else.
-    ReadArtifactFiles(ReadArtifactFilesEffect),
+    WriteArtifacts(WriteArtifactsEffect),
     /// Reads the config and the source files for a compile request.
     ReadProject(crate::event::AfterCompute),
-    ReplaceArtifacts(ReplaceArtifactsEffect),
 }
 
-#[derive(Debug)]
-pub struct ReadArtifactFilesEffect {
-    pub folder: crate::state::ArtifactFolder,
-    /// The writes that come before the read.
-    pub write_count: crate::state::ArtifactWriteCount,
-}
-
-/// Makes the folder hold exactly `files`, whatever it holds now.
-#[derive(Debug)]
-pub struct ReplaceArtifactsEffect {
-    /// Includes this write.
-    pub write_count: crate::state::ArtifactWriteCount,
-    pub folder: crate::state::ArtifactFolder,
-    pub files: Vec<(isograph_compiler::ArtifactPath, String)>,
-    /// The compile request that waits for the files.
-    pub request: crate::event::AfterCompute,
-}
-
+/// Makes the folder hold exactly `files`.
 #[derive(Debug)]
 pub struct WriteArtifactsEffect {
-    /// Includes this write.
-    pub write_count: crate::state::ArtifactWriteCount,
     pub folder: crate::state::ArtifactFolder,
-    pub changes: ArtifactChanges,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct ArtifactChanges {
-    pub writes: std::collections::BTreeMap<isograph_compiler::ArtifactPath, String>,
-    pub deletes: std::collections::BTreeSet<isograph_compiler::ArtifactPath>,
+    pub files: crate::state::ArtifactFiles,
+    /// The compile request that waits for the files. Such a write compares them
+    /// with the folder, and not with what the last write left there.
+    pub request: Option<crate::event::AfterCompute>,
 }
 
 #[derive(Debug)]

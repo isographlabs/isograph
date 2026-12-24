@@ -38,14 +38,6 @@ pub enum InternalEvent {
     HelloWorld,
     Quit,
     DiskChanged(DiskChanged),
-    ArtifactFilesRead(ArtifactFilesReadEvent),
-}
-
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
-pub struct ArtifactFilesReadEvent {
-    pub folder: crate::state::ArtifactFolderRead,
-    /// The writes that came before the read.
-    pub write_count: crate::state::ArtifactWriteCount,
 }
 
 #[derive(Clone, Debug)]
