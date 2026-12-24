@@ -4,6 +4,8 @@ import { Suspense, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number)
@@ -41,13 +43,13 @@ export const TimelinePage = iso(`
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
   function TermList({ onSelect }: SelectProps) {
-    const { results, latest } = useConnectionSpecPagination(
+    const { results, requestId, latest } = useConnectionSpecPagination(
       data.moreTerms,
       readPromise(data.firstPage),
     );
-    const state = getPromiseState(latest);
     return (
       <>
+        {/* The page of every row in this list has loaded. */}
         <ol className="timeline">
           {results.map(({ node: { number, TimelineRow } }) => (
             <li key={number}>
@@ -55,19 +57,40 @@ export const TimelinePage = iso(`
             </li>
           ))}
         </ol>
-        {state.kind === 'Pending' && <p className="next-page">Loading…</p>}
-        {state.kind === 'Err' && (
-          <div className="next-page">
-            <p>The page did not load.</p>
-            <p>{String(state.error.error)}</p>
-            <button type="button" className="step" onClick={state.error.retry}>
-              Retry
-            </button>
-          </div>
-        )}
-        {state.kind === 'Ok' && state.value.fetchMore != null && (
-          <NearEnd fetchMore={state.value.fetchMore} pageSize={pageSize} />
-        )}
+        {/* This part shows only the latest request, which can be pending or
+            have failed. The key mounts new boundaries for each request, so
+            the error of an earlier one goes away. */}
+        <ErrorBoundary
+          key={requestId}
+          fallback={() => {
+            const state = getPromiseState(latest);
+            return (
+              state.kind === 'Err' && (
+                <div className="next-page">
+                  <p>The page did not load.</p>
+                  <p>{String(state.error.error)}</p>
+                  <button
+                    type="button"
+                    className="step"
+                    onClick={state.error.retry}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )
+            );
+          }}
+        >
+          <Suspense fallback={<p className="next-page">Loading…</p>}>
+            <ReadPromiseWrapper wrapper={latest}>
+              {({ fetchMore }) =>
+                fetchMore != null && (
+                  <NearEnd fetchMore={fetchMore} pageSize={pageSize} />
+                )
+              }
+            </ReadPromiseWrapper>
+          </Suspense>
+        </ErrorBoundary>
       </>
     );
   }
