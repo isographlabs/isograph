@@ -143,7 +143,7 @@ fn shared_types_name_the_entity_inside_generic_and_reader_wrappers() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            iso(`struct Book__Record { title: String }`);
+            iso(`struct Book__Record { pages: Number }`);
             export const a = iso(`field String.a to Option<Book__Record> @disposable`)(get);
             export const b = iso(`field String.b to Option<Book__Record> @disposable`)(get);
             export const value = iso(`field Option<Book__Record>.value to Book__Record`)(read);
@@ -279,7 +279,7 @@ fn a_selection_without_a_selection_set_reads_the_record_that_its_field_points_to
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            iso(`struct Term { number: Number }`);
+            iso(`struct Term { start: Number }`);
             iso(`struct Connection<T> { nodes: Array<T> }`);
             export const number = iso(`field Term.number to Number`)(f);
             export const root = iso(`field Term.root to Root`)(f);

@@ -244,13 +244,17 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
 /// its parent stand for.
 pub(crate) type SelectedField = (SelectableKey, BTreeMap<TypeParameterName, IsoType>);
 
-/// The field or the member of a struct that `name` is on `record`.
+/// The member of a struct or the field that `name` is on `record`. A member
+/// comes before a field.
 pub(crate) fn selected_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &IsoType,
     name: SelectableName,
 ) -> Option<SelectedField> {
+    if let Ok(Some(member)) = selected_member(db, client, record, name) {
+        return member.wrap_some();
+    }
     fields_named(db, client, name)
         .iter()
         .filter_map(|parent| parent.as_ref().ok())
@@ -259,7 +263,6 @@ pub(crate) fn selected_field<TProfile: CompilationProfile>(
             match_parent(candidate.parent.reference(), record)
                 .map(|bindings| (candidate.key, bindings))
         })
-        .or_else(|| selected_member(db, client, record, name).ok()?)
 }
 
 pub(crate) fn record_type<TProfile: CompilationProfile>(

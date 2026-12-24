@@ -1,4 +1,4 @@
-iso(`struct President { name: String }`);
+iso(`struct President { born: String }`);
 export const name = iso(`field President.name to String`)(a);
 export const portraitUrl = iso(`field President.portraitUrl to String`)(a);
 export const portraitCredit = iso(`field President.portraitCredit to String`)(a);

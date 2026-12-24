@@ -36,11 +36,15 @@ use crate::validation::{
 };
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
+/// `None` when `field` names a member of a struct.
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
+    if member_of_key(db, client, field).is_some() {
+        return None;
+    }
     source_selectable_definitions(db, client, field)
         .next()
         .map(|(_, source)| source)

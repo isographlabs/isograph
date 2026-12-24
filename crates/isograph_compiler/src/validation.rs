@@ -41,14 +41,14 @@ use crate::resolve_selection::{
     wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_item, source_entity_definitions,
-    source_selectable_definitions,
+    EntityKeyword, SourceIsoLiteralItem, key_declaration, keyword_of, literal_item,
+    source_entity_definitions, source_selectable_definitions,
 };
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
-    QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
+    QuickFix, iso_literal, iso_literal_starts_in_file, overlapping_members, parsed_iso_literal,
 };
 
 /// What a list of directives stands on.
@@ -437,6 +437,23 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                 .and_then(|(earlier, _)| {
                     let source = literal_item(db, earlier)?.selectable()?;
                     earlier_declaration(earlier, source.item.name.location).wrap_some()
+                });
+            Diagnostic {
+                related_information: earlier.into_iter().collect(),
+                ..Diagnostic::new(message, LiteralSpan(declaration.name.location))
+            }
+        }));
+    }
+    if let Some(parent) = parent.as_ref() {
+        problems.extend(overlapping_members(db, client, parent, name).map(|entity| {
+            let message = format!(
+                "Field `{key}` is defined more than once: `{name}` is also a member of the struct `{entity}`."
+            );
+            let earlier = source_entity_definitions(db, client, entity)
+                .next()
+                .zip(key_declaration(db, client, entity, name.unchecked_conversion()))
+                .map(|((literal, _), (_, declaration))| {
+                    earlier_declaration(literal, declaration.key.location)
                 });
             Diagnostic {
                 related_information: earlier.into_iter().collect(),

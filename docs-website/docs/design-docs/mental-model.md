@@ -52,7 +52,7 @@ To find the entity with a given name, the core asks each source in the list for 
 
 The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
 
-A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The built-in entities come before the iso literals, so a built-in entity is the first definition of its name. The iso literals order their definitions of a name by the text of the path of the source file, then by the position in the file. The place of any other source in the order is decided when that source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
+A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The built-in entities come before the iso literals, so a built-in entity is the first definition of its name. The iso literals order their definitions of a name by the text of the path of the source file, then by the position in the file. A member of a struct comes before each `field` with the same name, wherever the two are written. The place of any other source in the order is decided when that source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
 
 The set differs between contexts. The set of the application does not contain the source that defines `users`, so the application cannot name `users`. The declaration of `validatedUser` is written in a context whose set does contain that source.
 
@@ -307,6 +307,8 @@ The parent of a member is the struct with its own type parameters: `node` of `st
 - Without a selection set, the reader receives the value of the member as it is in the record.
 - With a selection set, the reader receives the object of the selected fields, constructed on the value of the member.
 - When the member is declared with the type `Array<X>`, its target is `X`, and each item is a record. The reader receives a `ReadonlyArray` with the item or the object for each record, in the order of the items. Only one level of `Array` is taken off this way. A member that is declared with a type parameter, as `node: T` is, is never taken for a list, also when `T` stands for an `Array`.
+
+A `field` with the name of a member is an error at the name of the field when a record type matches the parents of both. With the struct above, `field Term.number` is an error, and so is `field<T> T.number`. A selection on that record type selects the member.
 
 The value of a struct without braces, such as `struct Name(String)`, has no members. The variants of an enum are selected with `when` and `match`.
 

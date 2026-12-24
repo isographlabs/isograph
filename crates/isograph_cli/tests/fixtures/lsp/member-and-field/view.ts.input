@@ -1,0 +1,5 @@
+iso(`struct Term { number: Number }`);
+export const number = iso(`field Term.number(size: Number)`)(render);
+export const card = iso(`field Term.Card { number(1) }`)(render);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":50}}}

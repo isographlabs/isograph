@@ -1,7 +1,8 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, entity_definition_locations,
-    member_definitions, selectable_definition_locations,
+    key_of_member, member_definitions, overlapping_field_definitions,
+    selectable_definition_locations,
 };
 use prelude::Postfix;
 
@@ -29,7 +30,13 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
                 selectable_definition_locations(db, client, key).collect()
             }
             ReferenceTarget::Member(member) => {
-                member_definitions(db, client, member).flatten().collect()
+                let fields = key_of_member(db, client, member)
+                    .into_iter()
+                    .flat_map(|key| overlapping_field_definitions(db, client, key, key.selectable));
+                member_definitions(db, client, member)
+                    .flatten()
+                    .chain(fields)
+                    .collect()
             }
         },
         Some(NavigationTarget::Parameter(parameter)) => document_iso_literal(db, literal_id)
@@ -100,6 +107,25 @@ mod tests {
             path: path(file),
             span: FileSpan(Span::from_usize(start, start + needle.len())),
         }
+    }
+
+    #[test]
+    fn a_name_of_a_member_and_a_field_leads_to_both() {
+        let model = "iso(`struct Term { number: Number }`)";
+        let field = "iso(`field Term.number`)";
+        let page = "iso(`field Term.page { number }`)";
+        let db = db_with(&[
+            ("src/model.ts", model),
+            ("src/field.ts", field),
+            ("src/page.ts", page),
+        ]);
+        assert_eq!(
+            definition(db.reference(), "src/page.ts", position_of(page, "number")),
+            [
+                located("src/model.ts", model, "number"),
+                located("src/field.ts", field, "number"),
+            ]
+        );
     }
 
     #[test]

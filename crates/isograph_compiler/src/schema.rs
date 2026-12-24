@@ -609,8 +609,8 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
     candidates.into_values().collect()
 }
 
-/// The first definition of each selectable name, in name order. A field comes
-/// before a member of a struct.
+/// The first definition of each selectable name, in name order. A member of a
+/// struct comes before a field.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -618,6 +618,19 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     entity_name: EntityName,
 ) -> Vec<CompletionCandidate> {
     let mut candidates = BTreeMap::new();
+    first_entity_literal(db, client, entity_name)
+        .iter()
+        .flat_map(|literal| declared_keys(literal.item))
+        .for_each(|key| {
+            let name = key.key.item.0.unchecked_conversion();
+            candidates
+                .entry(name)
+                .or_insert_with(|| CompletionCandidate {
+                    name,
+                    description: key.description.map(|description| description.item.0),
+                    detail: canonical_type(key.type_.item.reference()).wrap_some(),
+                });
+        });
     declaration_index(db, client)
         .iter()
         .filter(|(name, _)| matches!(name, DeclaredName::Selectable(_)))
@@ -635,19 +648,6 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
                         .description
                         .map(|description| description.item.0),
                     detail: target_detail_of_declaration(db, client, declaration),
-                });
-        });
-    first_entity_literal(db, client, entity_name)
-        .iter()
-        .flat_map(|literal| declared_keys(literal.item))
-        .for_each(|key| {
-            let name = key.key.item.0.unchecked_conversion();
-            candidates
-                .entry(name)
-                .or_insert_with(|| CompletionCandidate {
-                    name,
-                    description: key.description.map(|description| description.item.0),
-                    detail: canonical_type(key.type_.item.reference()).wrap_some(),
                 });
         });
     candidates.into_values().collect()

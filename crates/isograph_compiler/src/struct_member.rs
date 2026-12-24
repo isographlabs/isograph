@@ -7,7 +7,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::declaration::{constructor_shape, invalid_type};
-use crate::resolve_selection::{SelectedField, field_key, field_of_key};
+use crate::resolve_selection::{SelectedField, field_key};
 use crate::schema::{declared_entity_type, key_declaration};
 use crate::{
     ClientId, CompilationProfile, EntityMember, IsographDb, MemberName, MemberType, SelectableKey,
@@ -73,16 +73,12 @@ pub(crate) fn selected_member<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The struct, like `Edge<T>`, with the member that `key` names. `None` when a
-/// field has the key.
+/// The struct, like `Edge<T>`, with the member that `key` names.
 pub(crate) fn struct_of_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
 ) -> Option<&IsoType> {
-    if field_of_key(db, client, key).is_some() {
-        return None;
-    }
     let ParentKeyKind::General(entity) = key.parent().kind() else {
         return None;
     };
@@ -92,8 +88,7 @@ pub(crate) fn struct_of_key<TProfile: CompilationProfile>(
         .as_ref()
 }
 
-/// The name of the struct with the member that `key` names. `None` when a field
-/// has the key.
+/// The name of the struct with the member that `key` names.
 pub fn member_of_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

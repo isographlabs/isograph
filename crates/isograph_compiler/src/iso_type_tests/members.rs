@@ -1,5 +1,6 @@
 use super::{db_with_fixture, error, fixture_errors};
-use crate::test_profile::file;
+use crate::test_profile::{CLIENT, db_with, file, source_path};
+use crate::{LiteralId, iso_literal_validation_errors};
 use prelude::Postfix;
 
 const SCHEMA: [&str; 7] = [
@@ -128,14 +129,79 @@ fn a_member_whose_type_has_an_error_is_still_defined() {
     );
 }
 
+fn defined_twice(field: &str, name: &str, entity: &str) -> (String, String) {
+    (
+        name.to_owned(),
+        format!(
+            "Field `{field}` is defined more than once: `{name}` is also a member of the struct `{entity}`."
+        ),
+    )
+}
+
 #[test]
-fn a_declared_field_is_selected_in_place_of_a_member() {
+fn a_field_with_the_name_of_a_member_of_the_same_record_is_an_error() {
+    for (field, expected) in [
+        (
+            "field Term.number to Number",
+            [defined_twice("Term.number", "number", "Term")].as_slice(),
+        ),
+        (
+            "field Edge<Term>.node",
+            &[defined_twice("Edge<Term>.node", "node", "Edge")],
+        ),
+        (
+            "field<T> T.portrait",
+            &[defined_twice("T0.portrait", "portrait", "President")],
+        ),
+        ("field President.number", &[]),
+        ("field Name.name", &[]),
+    ] {
+        assert_eq!(errors_with(&[field]), expected, "{field}");
+    }
+}
+
+#[test]
+fn a_selection_reads_the_member_when_a_field_has_the_same_name() {
+    let twice = defined_twice("Term.number", "number", "Term");
     assert_eq!(
         errors_with(&[
             "field Term.number(size: Number)",
             "field Term.Card { number(1) }",
         ]),
-        []
+        [
+            twice.clone(),
+            error(
+                "1",
+                "Too many arguments for `Term.number`. Expected 0, got 1."
+            )
+        ]
+    );
+    assert_eq!(errors_with(&["field Term.number { number }"]), [twice]);
+}
+
+#[test]
+fn the_error_for_a_field_with_the_name_of_a_member_leads_to_the_member() {
+    let model = "iso(`struct Term { number: Number }`)";
+    let db = db_with(&[
+        ("src/model.ts", model),
+        ("src/view.ts", "iso(`field Term.number`)"),
+    ]);
+    let at = |path: &str| LiteralId {
+        client: CLIENT,
+        path: source_path(path),
+        index: 0,
+    };
+    let [error] = iso_literal_validation_errors(db.reference(), at("src/view.ts")).as_slice()
+    else {
+        panic!("the field has the name of a member");
+    };
+    let [related] = error.related_information.as_slice() else {
+        panic!("one struct has the member");
+    };
+    assert_eq!(related.literal, at("src/model.ts"));
+    assert_eq!(
+        &model["iso(`".len()..][related.span.0.as_usize_range()],
+        "number"
     );
 }
 
