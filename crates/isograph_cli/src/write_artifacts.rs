@@ -33,7 +33,17 @@ impl ArtifactWriter {
                 read_artifact_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?
             }
         };
-        write_artifacts(folder.reference(), on_disk.reference(), files.reference())?;
+        write_artifacts(folder.reference(), on_disk.reference(), files.reference()).or_else(
+            |error| {
+                tracing::warn!(%error, "deleting the artifact folder");
+                delete_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?;
+                write_artifacts(
+                    folder.reference(),
+                    ArtifactFiles::default().reference(),
+                    files.reference(),
+                )
+            },
+        )?;
         self.on_disk = (folder, files).wrap_some();
         ().wrap_ok()
     }
@@ -144,6 +154,8 @@ pub(crate) enum WriteArtifactsError {
     Remove(PathError),
 }
 
+/// Tries to write every file, and returns the first error.
+///
 /// Every path that this function writes or removes is `folder` joined with the
 /// segments of an `ArtifactPath`.
 fn write_artifacts(
@@ -171,11 +183,12 @@ fn write_artifacts(
         .0
         .iter()
         .filter(|(path, text)| on_disk.0.get(path) != text.dereference().wrap_some())
-        .try_for_each(|(path, text)| {
+        .map(|(path, text)| {
             let file = file_path(folder, path.dereference());
             write_artifact(file.reference(), text)
                 .inspect_err(|_| remove_empty_ancestors(folder.0.reference(), file.reference()))
         })
+        .fold(().wrap_ok(), Result::and)
 }
 
 fn write_artifact(file: &Path, text: &str) -> Result<(), WriteArtifactsError> {
@@ -274,6 +287,41 @@ mod tests {
             .write(folder.clone(), written.clone())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), written);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_file_does_not_block_a_write() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(folder.0.reference(), "iso.ts", "old");
+        set_permissions(folder.0.join("iso.ts"), Permissions::from_mode(0o444))
+            .expect("the test owns the folder");
+        let next = files([("iso.ts", "new")]);
+        ArtifactWriter::default()
+            .write(folder.clone(), next.clone())
+            .expect("the folder is written again");
+        assert_eq!(read_artifact_folder(folder.reference()), next);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_written_does_not_block_the_others() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let too_long = "a".repeat(300);
+        ArtifactWriter::default()
+            .write(
+                folder.clone(),
+                files([(too_long.as_str(), ""), ("iso.ts", "iso")]),
+            )
+            .expect_err("the file name is too long");
+        assert_eq!(
+            read_artifact_folder(folder.reference()),
+            files([("iso.ts", "iso")])
+        );
     }
 
     #[test]
