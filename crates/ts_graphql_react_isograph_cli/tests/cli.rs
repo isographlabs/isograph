@@ -1847,14 +1847,28 @@ impl ProjectChanges {
         }
     }
 
+    fn next_change(&self) -> notify::Event {
+        self.changes
+            .recv_timeout(DEADLINE)
+            .expect("the project changes until the condition holds")
+            .expect("the watcher reports the change")
+    }
+
     /// Checks the condition again after each change in the project.
     fn wait_until(&self, condition: impl Fn() -> bool) {
         while !condition() {
-            self.changes
-                .recv_timeout(DEADLINE)
-                .expect("the project changes until the condition holds")
-                .expect("the watcher reports the change");
+            self.next_change();
         }
+    }
+
+    /// Reads the file only after a change of it. On Windows, the daemon cannot
+    /// replace a file while a test has it open.
+    fn wait_until_file_contains(&self, file: &Path, text: &str) {
+        let is_written = |path: &PathBuf| {
+            path.ends_with(file)
+                && std::fs::read_to_string(path).is_ok_and(|written| written.contains(text))
+        };
+        while !self.next_change().paths.iter().any(is_written) {}
     }
 }
 
@@ -1893,7 +1907,7 @@ fn save_and_wait(daemon: &Daemon, name: &str) {
         "model.iso",
         format!("{model}\nstruct {name}(String)").as_str(),
     );
-    project.wait_until(|| read_project_file(daemon, "__isograph/types.ts").contains(name));
+    project.wait_until_file_contains("__isograph/types.ts".as_ref(), name);
 }
 
 #[test]
