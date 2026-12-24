@@ -57,7 +57,7 @@ impl ArtifactWriter {
 /// Fails if it cannot delete the folder.
 fn read_artifact_folder(folder: &ArtifactFolder) -> Result<ArtifactFiles, PathError> {
     let mut files = BTreeMap::new();
-    let Err(error) = read_files_under(folder.0.reference(), "", &mut files) else {
+    let Err(error) = read_path(folder.0.reference(), folder.0.reference(), &mut files) else {
         return ArtifactFiles(files).wrap_ok();
     };
     tracing::warn!(%error, "deleting the artifact folder");
@@ -85,57 +85,66 @@ enum ReadArtifactsError {
     NotAnArtifact(PathBuf),
 }
 
-/// `prefix` is the path of `directory` relative to the artifact folder. It is
-/// empty or ends in `/`.
-fn read_files_under(
-    directory: &Path,
-    prefix: &str,
-    files: &mut BTreeMap<ArtifactPath, String>,
-) -> Result<(), ReadArtifactsError> {
-    let read_error = |path: &Path, source| {
-        ReadArtifactsError::Read(PathError {
+/// Returns `None` if nothing is at `path`. Somebody can delete it at any time.
+fn unless_missing<T>(path: &Path, read: io::Result<T>) -> Result<Option<T>, ReadArtifactsError> {
+    match read {
+        Ok(value) => value.wrap_some().wrap_ok(),
+        Err(source) if source.kind() == io::ErrorKind::NotFound => None.wrap_ok(),
+        Err(source) => ReadArtifactsError::Read(PathError {
             path: path.to_owned(),
             source,
         })
-    };
-    if directory.is_symlink() {
-        return ReadArtifactsError::NotAnArtifact(directory.to_owned()).wrap_err();
+        .wrap_err(),
     }
-    let mut entries = match std::fs::read_dir(directory) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return ().wrap_ok(),
-        entries => entries.map_err(|error| read_error(directory, error))?,
+}
+
+/// Adds the files at and below `path` to `files`.
+fn read_path(
+    folder: &Path,
+    path: &Path,
+    files: &mut BTreeMap<ArtifactPath, String>,
+) -> Result<(), ReadArtifactsError> {
+    let not_an_artifact = || ReadArtifactsError::NotAnArtifact(path.to_owned());
+    let Some(metadata) = unless_missing(path, path.symlink_metadata())? else {
+        return ().wrap_ok();
     };
-    entries.try_for_each(|entry| {
-        let entry = entry.map_err(|error| read_error(directory, error))?;
-        let path = entry.path();
-        let file_type = entry
-            .file_type()
-            .map_err(|error| read_error(path.reference(), error))?;
-        let not_an_artifact = || ReadArtifactsError::NotAnArtifact(path.clone());
-        let name = entry.file_name();
-        let relative = format!("{prefix}{}", name.to_str().ok_or_else(not_an_artifact)?);
-        if file_type.is_dir() {
-            let count = files.len();
-            read_files_under(path.reference(), format!("{relative}/").as_str(), files)?;
-            // A write or a delete leaves no empty folder.
-            return if files.len() == count {
-                not_an_artifact().wrap_err()
-            } else {
-                ().wrap_ok()
-            };
-        }
-        if !file_type.is_file() {
-            return not_an_artifact().wrap_err();
-        }
-        let artifact = ArtifactPath::try_from(relative).map_err(|_| not_an_artifact())?;
-        let bytes =
-            std::fs::read(path.reference()).map_err(|error| read_error(path.reference(), error))?;
+    if metadata.is_dir() {
+        let Some(mut entries) = unless_missing(path, std::fs::read_dir(path))? else {
+            return ().wrap_ok();
+        };
+        let count = files.len();
+        entries.try_for_each(|entry| match unless_missing(path, entry)? {
+            Some(entry) => read_path(folder, entry.path().reference(), files),
+            None => ().wrap_ok(),
+        })?;
+        // A write or a delete leaves no empty folder.
+        return if files.len() == count && path != folder {
+            not_an_artifact().wrap_err()
+        } else {
+            ().wrap_ok()
+        };
+    }
+    if !metadata.is_file() {
+        return not_an_artifact().wrap_err();
+    }
+    let artifact = artifact_path(folder, path).ok_or_else(not_an_artifact)?;
+    if let Some(bytes) = unless_missing(path, std::fs::read(path))? {
         files.insert(
             artifact,
             String::from_utf8_lossy(bytes.as_slice()).into_owned(),
         );
-        ().wrap_ok()
-    })
+    }
+    ().wrap_ok()
+}
+
+fn artifact_path(folder: &Path, file: &Path) -> Option<ArtifactPath> {
+    let names = file
+        .strip_prefix(folder)
+        .ok()?
+        .iter()
+        .map(|name| name.to_str())
+        .collect::<Option<Vec<_>>>()?;
+    ArtifactPath::try_from(names.join("/")).ok()
 }
 
 #[derive(Debug)]
@@ -243,6 +252,7 @@ fn remove_empty_ancestors(folder: &Path, file: &Path) {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::time::SystemTime;
 
     use isograph_compiler::ArtifactPath;
     use prelude::Postfix;
@@ -278,6 +288,12 @@ mod tests {
         ArtifactFolder(root.join("src/__isograph"))
     }
 
+    fn modified(folder: &ArtifactFolder, file: &str) -> SystemTime {
+        std::fs::metadata(folder.0.join(file))
+            .and_then(|metadata| metadata.modified())
+            .expect("the file exists")
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_folder_that_cannot_be_deleted_is_corrected_by_the_next_write() {
@@ -301,6 +317,18 @@ mod tests {
             .write(folder.clone(), written.clone())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), written);
+    }
+
+    #[test]
+    fn a_new_writer_leaves_identical_files_untouched() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(folder.0.reference(), "iso.ts", "iso");
+        let before = modified(folder.reference(), "iso.ts");
+        ArtifactWriter::default()
+            .write(folder.clone(), files([("iso.ts", "iso")]))
+            .expect("the test folder is writable");
+        assert_eq!(modified(folder.reference(), "iso.ts"), before);
     }
 
     #[test]
@@ -404,20 +432,15 @@ mod tests {
     fn an_unchanged_file_is_not_rewritten() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
-        let modified = || {
-            std::fs::metadata(folder.0.join("iso.ts"))
-                .and_then(|metadata| metadata.modified())
-                .expect("the first write created the file")
-        };
         let mut writer = ArtifactWriter::default();
         writer
             .write(folder.clone(), files([("iso.ts", "iso")]))
             .expect("the test folder is writable");
-        let before = modified();
+        let before = modified(folder.reference(), "iso.ts");
         writer
             .write(folder.clone(), files([("iso.ts", "iso")]))
             .expect("the test folder is writable");
-        assert_eq!(modified(), before);
+        assert_eq!(modified(folder.reference(), "iso.ts"), before);
     }
 
     #[test]
