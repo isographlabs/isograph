@@ -1,5 +1,4 @@
 use std::borrow::Borrow;
-use std::fmt::Display;
 use std::io;
 use std::path::{Component, Path};
 use std::process::ExitCode;
@@ -141,15 +140,14 @@ fn format_file<TProfile: CompilationProfile>(
 pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
     kind: IsoSourceKind,
     mut parse: impl FnMut(&str) -> P,
-    mut report: impl FnMut(FileSpan, &dyn Display),
+    mut report: impl FnMut(FileSpan, &str),
 ) -> impl FnMut(IsoLiteralStartIndex, &str) -> Option<P> {
     move |start, text| {
-        let mut diagnostic =
-            |span, error: &dyn Display| report(LiteralSpan(span).in_file(start), error);
+        let mut diagnostic = |span: LiteralSpan, error: &str| report(span.in_file(start), error);
         if kind == IsoSourceKind::Standalone
             && let Some(error) = standalone_declaration_error(text)
         {
-            diagnostic(error.location.0, error.message.reference());
+            diagnostic(error.location, error.message.reference());
             return None;
         }
         let parsed = parse(text);
@@ -158,7 +156,7 @@ pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
             return parsed.wrap_some();
         }
         for error in errors {
-            diagnostic(error.location, error.item.reference());
+            diagnostic(error.location, error.message.reference());
         }
         None
     }

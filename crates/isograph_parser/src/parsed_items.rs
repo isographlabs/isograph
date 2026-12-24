@@ -1,14 +1,12 @@
-use std::fmt::Display;
-
+use common_lang_types::{Diagnostic, LiteralSpan};
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::assert_semantic_tokens::assert_semantic_tokens;
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
-    AliasedSelection, AstError, CommaWithoutItem, Expectation, ExpectedFound, Found,
-    IsographSemanticToken, Selection, SelectionItem, Slot, UnparsedChunkItems, chunk_level,
-    match_brackets, tokenize,
+    AliasedSelection, CommaWithoutItem, Expectation, ExpectedFound, Found, IsographSemanticToken,
+    Selection, SelectionItem, Slot, UnparsedChunkItems, chunk_level, match_brackets, tokenize,
 };
 
 pub(crate) type ParsedItems<P> = (
@@ -35,7 +33,7 @@ pub(crate) fn as_selection(
 pub(crate) fn parsed_items<P>(
     text: &str,
     leftover: Expectation,
-    parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+    parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
     expected_tokens: &[(IsographSemanticToken, &str)],
 ) -> ParsedItems<P> {
     let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
@@ -51,24 +49,24 @@ pub(crate) fn parsed_items<P>(
 }
 
 /// The text and the place of each error.
-pub(crate) fn error_texts<TError: Display>(errors: &[WithSpan<TError>]) -> Vec<WithSpan<String>> {
+pub(crate) fn error_texts(errors: &[Diagnostic<String, LiteralSpan>]) -> Vec<WithSpan<String>> {
     errors
         .iter()
-        .map(|error| error.item.to_string().with_span(error.location))
+        .map(|error| error.message.clone().with_span(error.location.0))
         .collect()
 }
 
 pub(crate) fn expected(expectation: Expectation, found: Found) -> String {
-    AstError::expected(expectation, found).to_string()
+    ExpectedFound::new(expectation, found).to_string()
 }
 
 /// The error at a place where a description can stand too.
 pub(crate) fn description_or(expected: Expectation, found: Found) -> String {
-    AstError::Expected(ExpectedFound {
+    ExpectedFound {
         optional: Expectation::Description.wrap_some(),
         expected,
         found,
-    })
+    }
     .to_string()
 }
 

@@ -624,14 +624,14 @@ mod memo_tests {
     use common_lang_types::{Diagnostic, RelativePathToSourceFile};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, CompilationProfile, HostLanguage, IsoLiteral, IsoLiteralStartIndex, IsographDb,
-        LiteralSpan, WithFileSpan, iso_literal_host_errors_in_file,
+        ClientId, CompilationProfile, FileDiagnostic, HostLanguage, IsoLiteral,
+        IsoLiteralStartIndex, IsographDb, LiteralSpan, iso_literal_host_errors_in_file,
         iso_literal_parse_errors_in_file, iso_literal_starts_in_file, iso_literals_in_file,
         parsed_iso_literal,
     };
     use isograph_parser::{
-        DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParseError,
-        ParsedIsoLiteral, UnparsedIsoLiteral, parse_iso_literal,
+        DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParsedIsoLiteral,
+        UnparsedIsoLiteral, parse_iso_literal,
     };
     use prelude::Postfix;
     use span::Span;
@@ -866,7 +866,7 @@ iso(`fn() => HomeRoute`)";
             parsed
                 .errors
                 .iter()
-                .any(|error| error.item.to_string() == EMPTY_LITERAL)
+                .any(|error| error.message == EMPTY_LITERAL)
         );
     }
 
@@ -1147,7 +1147,7 @@ iso(`fn() => HomeRoute`)";
             parsed
                 .errors
                 .iter()
-                .any(|error| error.item.to_string() == EMPTY_LITERAL)
+                .any(|error| error.message == EMPTY_LITERAL)
         );
         assert!(parsed.tokens.is_empty());
     }
@@ -1159,7 +1159,7 @@ iso(`fn() => HomeRoute`)";
             parsed
                 .errors
                 .iter()
-                .any(|error| error.item.to_string() == EMPTY_LITERAL)
+                .any(|error| error.message == EMPTY_LITERAL)
         );
         assert!(parsed.tokens.is_empty());
     }
@@ -1264,11 +1264,11 @@ iso(`fn() => HomeRoute`)";
     fn shifted_parse_errors(
         text: &str,
         start: IsoLiteralStartIndex,
-    ) -> Vec<WithFileSpan<ParseError>> {
+    ) -> Vec<FileDiagnostic<String>> {
         parse_iso_literal(text)
             .errors
             .into_iter()
-            .map(|error| error.map_location(|location| LiteralSpan(location).in_file(start)))
+            .map(|error| error.map_location(|location| location.in_file(start)))
             .collect()
     }
 
@@ -1346,11 +1346,7 @@ iso(`fn() => HomeRoute`)";
             .into_iter()
             .chain(shifted_parse_errors(" ", second_start))
             .collect::<Vec<_>>();
-        assert!(
-            expected
-                .iter()
-                .any(|error| error.item.to_string() == EMPTY_LITERAL)
-        );
+        assert!(expected.iter().any(|error| error.message == EMPTY_LITERAL));
         assert_eq!(
             iso_literal_parse_errors_in_file(&db, client(), path).as_ref(),
             expected.reference().wrap_some()

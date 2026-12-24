@@ -1,3 +1,4 @@
+use common_lang_types::{Diagnostic, LiteralSpan};
 use intern::string_key::Intern;
 use nonempty::NonEmpty;
 use prelude::Postfix;
@@ -6,9 +7,8 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::layout::{Group, Layout};
 use crate::{
-    AstError, BracketKind, ChunkContentItem, ChunkedGroup, ChunkedLevel, Expectation,
-    ExpectedFound, Found, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
-    RecordedToken,
+    BracketKind, ChunkContentItem, ChunkedGroup, ChunkedLevel, Expectation, ExpectedFound, Found,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken,
 };
 
 type ChunkContents<'a> = &'a NonEmpty<WithSpan<ChunkContentItem>>;
@@ -96,7 +96,7 @@ pub(crate) struct ItemCursor<'a> {
     optional: Option<Expectation>,
     text: &'a str,
     tokens: &'a mut Vec<RecordedToken>,
-    errors: &'a mut Vec<WithSpan<AstError>>,
+    errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
 }
 
 pub(crate) struct CursorPeek<'c, 'a> {
@@ -137,7 +137,7 @@ impl<'a> ChunkStream<'a> {
         contents: &'a [WithSpan<ChunkContentItem>],
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<WithSpan<AstError>>,
+        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
     ) -> Self {
         Self::from_iter(
             ContentIter::Slice(contents.iter()),
@@ -156,7 +156,7 @@ impl<'a> ChunkStream<'a> {
         previous: Previous<'a>,
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<WithSpan<AstError>>,
+        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
     ) -> Self {
         ChunkStream(ItemCursor {
             previous,
@@ -301,7 +301,7 @@ impl<'a> ItemCursor<'a> {
 
     /// Reports nothing right behind an unclosed bracket, which holds everything
     /// after it.
-    pub(crate) fn report_error(&mut self, error: WithSpan<AstError>) {
+    pub(crate) fn report_error(&mut self, error: Diagnostic<String, LiteralSpan>) {
         if let Previous::Item(item) = self.previous
             && is_unclosed(item.item.reference()).is_some()
         {
@@ -319,7 +319,7 @@ impl<'a> ItemCursor<'a> {
             || self
                 .errors
                 .last()
-                .is_some_and(|error| error.location == first.location)
+                .is_some_and(|error| error.location.0 == first.location)
         {
             return;
         }
@@ -340,9 +340,12 @@ impl<'a> ItemCursor<'a> {
         )
     }
 
-    pub(crate) fn expected(&mut self, expected: Expectation) -> WithSpan<AstError> {
+    pub(crate) fn expected(&mut self, expected: Expectation) -> Diagnostic<String, LiteralSpan> {
         match self.items.peek() {
-            None => AstError::expected(expected, Found::EndOfChunk).with_span(self.end_span()),
+            None => Diagnostic::new(
+                ExpectedFound::new(expected, Found::EndOfChunk).to_string(),
+                LiteralSpan(self.end_span()),
+            ),
             Some(peek) => {
                 let item = peek.view().dereference();
                 self.expected_at(expected, item)
@@ -354,13 +357,13 @@ impl<'a> ItemCursor<'a> {
         &self,
         expected: Expectation,
         item: &WithSpan<ChunkContentItem>,
-    ) -> WithSpan<AstError> {
-        AstError::Expected(ExpectedFound {
+    ) -> Diagnostic<String, LiteralSpan> {
+        let expected_found = ExpectedFound {
             optional: self.optional,
             expected,
             found: Found::from(item.item.reference()),
-        })
-        .with_span(item.location)
+        };
+        Diagnostic::new(expected_found.to_string(), LiteralSpan(item.location))
     }
 
     pub(crate) fn require_token(
@@ -381,8 +384,8 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn spanning<T>(
         &mut self,
-        parse: impl FnOnce(&mut Self) -> Result<T, WithSpan<AstError>>,
-    ) -> Result<WithSpan<T>, WithSpan<AstError>> {
+        parse: impl FnOnce(&mut Self) -> Result<T, Diagnostic<String, LiteralSpan>>,
+    ) -> Result<WithSpan<T>, Diagnostic<String, LiteralSpan>> {
         let start = match self.items.peek() {
             Some(peek) => peek.view().location.start,
             None => self.previous.end(),
@@ -436,12 +439,13 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
 
 #[cfg(test)]
 mod tests {
+    use common_lang_types::{Diagnostic, LiteralSpan};
     use prelude::Postfix;
-    use span::{Span, WithGenericLocation, WithSpan, WithSpanPostfix};
+    use span::{Span, WithGenericLocation, WithSpan};
 
     use super::{ChunkStream, GroupKind, RecordedToken, TokenText};
     use crate::{
-        AstError, BracketKind, ChunkedRoot, DeclarationOrReference, Expectation, Found,
+        BracketKind, ChunkedRoot, DeclarationOrReference, Expectation, Found,
         IsographSemanticToken, NonBracketTokenKind, OpenBracket, chunk, match_brackets,
         parsed_items::span_of, tokenize,
     };
@@ -461,8 +465,15 @@ mod tests {
         }
     }
 
-    fn expected(expectation: Expectation, found: Found) -> AstError {
-        AstError::expected(expectation, found)
+    fn expected(
+        expectation: Expectation,
+        found: Found,
+        span: Span,
+    ) -> Diagnostic<String, LiteralSpan> {
+        Diagnostic::new(
+            crate::parsed_items::expected(expectation, found),
+            LiteralSpan(span),
+        )
     }
 
     fn token(kind: NonBracketTokenKind) -> Expectation {
@@ -473,7 +484,7 @@ mod tests {
         tree: &'a WithSpan<crate::ChunkedRoot>,
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<WithSpan<AstError>>,
+        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
     ) -> ChunkStream<'a> {
         ChunkStream::new(tree.item.0.as_slice(), text, tokens, errors)
     }
@@ -592,8 +603,8 @@ mod tests {
             expected(
                 token(NonBracketTokenKind::Period),
                 Found::Token(NonBracketTokenKind::Identifier),
-            )
-            .with_span(span_of(text, "foo")),
+                span_of(text, "foo")
+            ),
         );
         cursor
             .consume_token_if(
@@ -606,8 +617,8 @@ mod tests {
             expected(
                 token(NonBracketTokenKind::Identifier),
                 Found::Group(OpenBracket(BracketKind::Brace)),
-            )
-            .with_span(span_of(text, "{ bar }")),
+                span_of(text, "{ bar }")
+            ),
         );
         cursor
             .consume_group_if(GroupKind::Brace, |_, _| ())
@@ -615,8 +626,11 @@ mod tests {
         let group_end = span_of(text, "{ bar }").end;
         assert_eq!(
             cursor.expected(token(NonBracketTokenKind::Identifier)),
-            expected(token(NonBracketTokenKind::Identifier), Found::EndOfChunk)
-                .with_span(Span::new(group_end, group_end)),
+            expected(
+                token(NonBracketTokenKind::Identifier),
+                Found::EndOfChunk,
+                Span::new(group_end, group_end)
+            ),
         );
     }
 
@@ -639,11 +653,8 @@ mod tests {
             expected(
                 Expectation::Separator(BracketKind::Parenthesis),
                 Found::EndOfChunk,
-            )
-            .with_span(Span::new(
-                span_of(text, "foo").end,
-                span_of(text, "foo").end,
-            )),
+                Span::new(span_of(text, "foo").end, span_of(text, "foo").end)
+            ),
         );
     }
 
@@ -779,8 +790,8 @@ mod tests {
             expected(
                 token(NonBracketTokenKind::Period),
                 Found::Token(NonBracketTokenKind::Identifier),
-            )
-            .with_span(span_of(text, "foo")),
+                span_of(text, "foo")
+            ),
         );
         assert_eq!(
             stream.cursor().consume_token_if(
@@ -1073,8 +1084,8 @@ mod tests {
         let mut tokens = Vec::new();
         let mut errors = Vec::new();
         let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let error = AstError::EmptyLiteral.with_span(span_of(text, "foo"));
-        stream.cursor().report_error(error);
+        let error = Diagnostic::new("an error".to_owned(), LiteralSpan(span_of(text, "foo")));
+        stream.cursor().report_error(error.clone());
         assert_eq!(errors, error.wrap_vec());
         assert_eq!(tokens, vec![]);
     }

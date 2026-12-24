@@ -1,3 +1,4 @@
+use common_lang_types::{Diagnostic, LiteralSpan};
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
@@ -6,10 +7,10 @@ use span::WithSpan;
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::string_value::intern_quoted_string;
 use crate::{
-    AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
-    IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, RecordKeyDeclarationPath, SelectionPath, Slot, TypeAnnotation,
-    UnparsedChunkItems, VariableDeclarationPath, VariantNameWrapper, parse_type_annotation,
+    BracketKind, ChunkContentItem, DeclarationOrReference, Expectation, IsographFieldDirectivePath,
+    IsographResolutionNode, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
+    RecordKeyDeclarationPath, SelectionPath, Slot, TypeAnnotation, UnparsedChunkItems,
+    VariableDeclarationPath, VariantNameWrapper, parse_type_annotation,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -225,9 +226,9 @@ pub type VariableNameWrapperPath<'a> =
 
 pub(crate) fn parse_name_colon<L, R>(
     cursor: &mut ItemCursor<'_>,
-    parse_lhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<L, WithSpan<AstError>>,
-    parse_rhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<R, WithSpan<AstError>>,
-) -> Result<(L, R), WithSpan<AstError>> {
+    parse_lhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<L, Diagnostic<String, LiteralSpan>>,
+    parse_rhs: impl FnOnce(&mut ItemCursor<'_>) -> Result<R, Diagnostic<String, LiteralSpan>>,
+) -> Result<(L, R), Diagnostic<String, LiteralSpan>> {
     let lhs = parse_lhs(cursor)?;
     cursor
         .require_token(NonBracketTokenKind::Colon, IsographSemanticToken::Colon)
@@ -240,18 +241,22 @@ pub(crate) fn require_interned_identifier<N: From<intern::string_key::StringKey>
     cursor: &mut ItemCursor<'_>,
     name_token: IsographSemanticToken,
     missing_name: Expectation,
-) -> Result<WithSpan<N>, WithSpan<AstError>> {
+) -> Result<WithSpan<N>, Diagnostic<String, LiteralSpan>> {
     let name = cursor
         .require_token(NonBracketTokenKind::Identifier, name_token)
         .map_err(|()| cursor.expected(missing_name))?;
     name.interned().wrap_ok()
 }
 
-fn parse_argument(cursor: &mut ItemCursor<'_>) -> Result<Argument, WithSpan<AstError>> {
+fn parse_argument(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<Argument, Diagnostic<String, LiteralSpan>> {
     Argument(parse_non_constant_value(cursor)?).wrap_ok()
 }
 
-fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, WithSpan<AstError>> {
+fn parse_object_entry(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<ObjectEntry, Diagnostic<String, LiteralSpan>> {
     let (name, value) = parse_name_colon(
         cursor,
         |cursor| {
@@ -282,7 +287,7 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
 
 fn parse_identifier_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<NonConstantValue, WithSpan<AstError>> {
+) -> Result<NonConstantValue, Diagnostic<String, LiteralSpan>> {
     if cursor
         .consume_keyword("true", IsographSemanticToken::Boolean)
         .is_some()
@@ -305,14 +310,14 @@ fn parse_identifier_value(
 
 fn parse_list_literal_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<ListLiteralValue, WithSpan<AstError>> {
+) -> Result<ListLiteralValue, Diagnostic<String, LiteralSpan>> {
     let value = parse_non_constant_value(cursor)?;
     ListLiteralValue { value }.wrap_ok()
 }
 
 fn parse_constructed_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<NonConstantValue, WithSpan<AstError>> {
+) -> Result<NonConstantValue, Diagnostic<String, LiteralSpan>> {
     let entity = parse_type_annotation(cursor)?;
     if cursor
         .consume_token_if(NonBracketTokenKind::Period, IsographSemanticToken::Period)
@@ -363,7 +368,7 @@ fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Wrapped
 
 fn parse_non_constant_value(
     cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<NonConstantValue>, WithSpan<AstError>> {
+) -> Result<WithSpan<NonConstantValue>, Diagnostic<String, LiteralSpan>> {
     cursor.spanning(|cursor| {
         if let Some(span) = cursor.consume_token_if(
             NonBracketTokenKind::StringLiteral,

@@ -1,3 +1,4 @@
+use common_lang_types::{Diagnostic, LiteralSpan};
 use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
@@ -7,15 +8,15 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use thiserror::Error;
 
 use crate::{
-    AliasedSelection, Argument, ArgumentListPath, ArgumentSlotPath, AstError, BracketItem,
-    BracketKind, BracketToken, Bracketed, CloseBracket, Expectation, IsoLiteralItem,
-    IsoLiteralParsePath, IsographResolutionNode, IsographSemanticToken, ListLiteralPath,
-    ListLiteralValue, ListLiteralValueSlotPath, MatchArm, MatchArmSlotPath, MatchArmsPath,
-    MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
-    ObjectLiteralPath, OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath,
-    RecordKeyDeclaration, RecordKeyDeclarationSlotPath, RecordedToken, SelectionSetPath,
-    SelectionSlotPath, SplitToken, TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath,
-    TypeParameterListPath, TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
+    AliasedSelection, Argument, ArgumentListPath, ArgumentSlotPath, BracketItem, BracketKind,
+    BracketToken, Bracketed, CloseBracket, Expectation, IsoLiteralItem, IsoLiteralParsePath,
+    IsographResolutionNode, IsographSemanticToken, ListLiteralPath, ListLiteralValue,
+    ListLiteralValueSlotPath, MatchArm, MatchArmSlotPath, MatchArmsPath, MatchedBrackets,
+    NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath, ObjectLiteralPath,
+    OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath, RecordKeyDeclaration,
+    RecordKeyDeclarationSlotPath, RecordedToken, SelectionSetPath, SelectionSlotPath, SplitToken,
+    TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterListPath,
+    TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
     VariableDeclarationListPath, VariableDeclarationSlotPath, VariantDeclaration,
     VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem, WrappedTypeItemSlotPath,
     WrappedTypePath, WrappedValuePath,
@@ -108,7 +109,7 @@ pub enum SeparatorToken {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
 #[error("A comma with no item before it.")]
-pub struct CommaWithoutItem(pub Span);
+pub(crate) struct CommaWithoutItem(pub Span);
 
 #[derive(Debug)]
 pub enum ChunkContentItemParent<'a> {
@@ -141,7 +142,7 @@ impl ChunkedLevel {
         &self,
         parent: &mut ItemCursor<'_>,
         leftover: Expectation,
-        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         self.parse_chunks_with_continuation(parent, leftover, parse_item, |_| false)
     }
@@ -151,7 +152,7 @@ impl ChunkedLevel {
         &self,
         parent: &mut ItemCursor<'_>,
         bracket: BracketKind,
-        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         self.parse_chunks_with_continuation(
             parent,
@@ -165,7 +166,7 @@ impl ChunkedLevel {
         &self,
         parent: &mut ItemCursor<'_>,
         leftover: Expectation,
-        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
         continues_line: impl Fn(&ChunkContentItem) -> bool,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         let mut chunks = self.0.iter().peekable();
@@ -390,7 +391,7 @@ fn record_leftover_span(
 pub(crate) fn parse_stream<P>(
     stream: &mut ChunkStream<'_>,
     leftover: Expectation,
-    parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+    parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, Diagnostic<String, LiteralSpan>>,
     failed_extra: impl FnOnce() -> NonEmpty<WithSpan<ChunkContentItem>>,
 ) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
     match stream.cursor().spanning(parse) {
@@ -611,7 +612,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, BracketError, BracketKind, DeclarationOrReference, Expectation, Found,
+        BracketError, BracketKind, DeclarationOrReference, Expectation, Found,
         IsographSemanticToken, NonBracketTokenKind,
         chunk_stream::ItemCursor,
         match_brackets,
@@ -1310,7 +1311,9 @@ mod tests {
         }
     }
 
-    fn parse_identifier(cursor: &mut ItemCursor<'_>) -> Result<Span, WithSpan<AstError>> {
+    fn parse_identifier(
+        cursor: &mut ItemCursor<'_>,
+    ) -> Result<Span, Diagnostic<String, LiteralSpan>> {
         cursor
             .require_token(
                 Identifier,

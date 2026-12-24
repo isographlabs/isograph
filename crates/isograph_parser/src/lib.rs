@@ -41,9 +41,9 @@ pub use arguments::{
 pub use chunk::{
     Chunk, ChunkContentItem, ChunkContentItemParent, ChunkPath, ChunkSeparator, ChunkSeparatorPath,
     ChunkedGroup, ChunkedGroupPath, ChunkedLevel, ChunkedLevelPath, ChunkedRoot, ChunkedRootPath,
-    CloseBracketPath, CommaWithoutItem, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot,
-    UnclosedAngle, UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent,
-    UnparsedChunkItemsPath, every_item, items_that_parsed, positioned_items,
+    CloseBracketPath, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot, UnclosedAngle,
+    UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent, UnparsedChunkItemsPath,
+    every_item, items_that_parsed, positioned_items,
 };
 pub use directives::{
     IsographDirectiveNameWrapper, IsographDirectiveNameWrapperPath, IsographFieldDirective,
@@ -56,9 +56,8 @@ pub use format::{
 };
 pub use isograph_resolution_node::IsographResolutionNode;
 pub use layout::{LineEnding, line_width};
-pub use matched_brackets::{BracketError, CloseBracket, NonBracketToken, OpenBracket};
+pub use matched_brackets::{CloseBracket, NonBracketToken, OpenBracket};
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};
-pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError};
 pub use parse_iso_literal::{
     Description, DescriptionParent, DescriptionPath, EntityBody, EntityDeclaration,
     EntityDeclarationPath, EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath,
@@ -99,12 +98,14 @@ pub use variables::{
 
 pub(crate) use arguments::{consume_argument_list, parse_name_colon, require_interned_identifier};
 #[cfg(test)]
-pub(crate) use chunk::chunk_level;
+pub(crate) use chunk::{CommaWithoutItem, chunk_level};
 pub(crate) use chunk::{chunk, parse_stream};
 pub(crate) use directives::consume_directives;
-pub(crate) use matched_brackets::{BracketItem, Bracketed, MatchedBrackets, match_brackets};
+pub(crate) use matched_brackets::{
+    BracketError, BracketItem, Bracketed, MatchedBrackets, match_brackets,
+};
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};
-pub(crate) use parse_error::DECLARATION_KEYWORD;
+pub(crate) use parse_error::{DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
 pub(crate) use selections::{consume_selection_set, parse_selection_item, require_arrow};
 pub(crate) use string_value::intern_block_string_value;
 pub(crate) use token_kind::IsographLangTokenKind;

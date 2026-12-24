@@ -1,7 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan,
-    compiler_errors_in_file, name_location, parsed_iso_literal,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
+    name_location, parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -101,10 +101,9 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
                 .errors
                 .iter()
                 .map(|error| FileDiagnostic {
-                    range: line_index.range(
-                        LiteralSpan(error.location).in_file(literal.iso_literal_start_index),
-                    ),
-                    message: error.item.to_string(),
+                    range: line_index
+                        .range(error.location.in_file(literal.iso_literal_start_index)),
+                    message: error.message.clone(),
                     related_information: Vec::new(),
                 })
         })
@@ -207,7 +206,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             errors
                 .iter()
-                .map(|error| error.item.to_string())
+                .map(|error| error.message.clone())
                 .collect::<Vec<_>>()
         );
         assert!(diagnostics.into_iter().all(|diagnostic| {

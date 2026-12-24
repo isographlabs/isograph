@@ -1,4 +1,4 @@
-use common_lang_types::{TypeParameterName, VariantName};
+use common_lang_types::{Diagnostic, LiteralSpan, TypeParameterName, VariantName};
 use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
@@ -8,11 +8,11 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
-    AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
-    EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographFieldDirectiveList,
-    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
-    UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, consume_directives,
-    parse_name_colon, require_interned_identifier,
+    BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
+    EntityDeclarationPath, EntityNameWrapper, Expectation, ExpectedFound, Found,
+    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    SelectableDeclarationPath, Slot, UnparsedChunkItems, ValueKeyNameWrapper,
+    VariableDeclarationPath, consume_directives, parse_name_colon, require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -196,7 +196,7 @@ pub type VariantNameWrapperPath<'a> =
 
 fn parse_entity_name(
     cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<EntityNameWrapper>, WithSpan<AstError>> {
+) -> Result<WithSpan<EntityNameWrapper>, Diagnostic<String, LiteralSpan>> {
     require_interned_identifier(
         cursor,
         IsographSemanticToken::Type(DeclarationOrReference::Reference),
@@ -207,11 +207,13 @@ fn parse_entity_name(
 
 pub(crate) fn parse_type_annotation(
     cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<TypeAnnotation>, WithSpan<AstError>> {
+) -> Result<WithSpan<TypeAnnotation>, Diagnostic<String, LiteralSpan>> {
     cursor.spanning(type_annotation)
 }
 
-fn type_annotation(cursor: &mut ItemCursor<'_>) -> Result<TypeAnnotation, WithSpan<AstError>> {
+fn type_annotation(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<TypeAnnotation, Diagnostic<String, LiteralSpan>> {
     let name = parse_entity_name(cursor)?;
     let arguments = consume_type_argument_list(cursor);
     TypeAnnotation { name, arguments }.wrap_ok()
@@ -249,7 +251,7 @@ pub(crate) fn consume_type_parameter_list(
 fn consume_type_list<T, L>(
     cursor: &mut ItemCursor<'_>,
     expected: Expectation,
-    parse: impl Fn(&mut ItemCursor<'_>) -> Result<T, WithSpan<AstError>>,
+    parse: impl Fn(&mut ItemCursor<'_>) -> Result<T, Diagnostic<String, LiteralSpan>>,
     list: impl FnOnce(NonEmpty<WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>>) -> L,
 ) -> Option<Result<WithSpan<L>, ()>> {
     if let Some(peek) = cursor.peek()
@@ -265,9 +267,10 @@ fn consume_type_list<T, L>(
             parse,
         );
         NonEmpty::from_vec(slots).map(list).ok_or_else(|| {
-            cursor.report_error(
-                AstError::expected(expected, Found::EndOfChunk).with_span(children.location),
-            );
+            cursor.report_error(Diagnostic::new(
+                ExpectedFound::new(expected, Found::EndOfChunk).to_string(),
+                LiteralSpan(children.location),
+            ));
         })
     })?;
     group
@@ -299,7 +302,7 @@ pub(crate) fn parse_record_declaration(
 
 fn parse_record_key_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<RecordKeyDeclaration, WithSpan<AstError>> {
+) -> Result<RecordKeyDeclaration, Diagnostic<String, LiteralSpan>> {
     let (key, type_) = parse_name_colon(
         cursor,
         |cursor| {
@@ -335,7 +338,7 @@ pub(crate) fn parse_variant_list(
 
 fn parse_variant_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<VariantDeclaration, WithSpan<AstError>> {
+) -> Result<VariantDeclaration, Diagnostic<String, LiteralSpan>> {
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),

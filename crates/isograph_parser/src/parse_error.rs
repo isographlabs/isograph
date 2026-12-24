@@ -1,34 +1,10 @@
 use std::fmt;
 
-use thiserror::Error;
-
-use crate::{
-    BracketError, BracketKind, ChunkContentItem, CommaWithoutItem, NonBracketTokenKind, OpenBracket,
-};
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
-pub enum AstError {
-    #[error("{0}")]
-    Expected(ExpectedFound),
-    #[error("Expected a declaration. An isograph literal cannot be empty.")]
-    EmptyLiteral,
-    #[error("This escape sequence does not encode a Unicode scalar value.")]
-    InvalidUnicodeEscape,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Error)]
-pub enum ParseError {
-    #[error("{0}")]
-    Ast(#[from] AstError),
-    #[error("{0}")]
-    Bracket(#[from] BracketError),
-    #[error("{0}")]
-    Comma(#[from] CommaWithoutItem),
-}
+use crate::{BracketKind, ChunkContentItem, NonBracketTokenKind, OpenBracket};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display)]
 #[display("Expected {}, found {found}.", with_optional(*optional, *expected))]
-pub struct ExpectedFound {
+pub(crate) struct ExpectedFound {
     /// A part that the grammar also accepts at `found`.
     pub optional: Option<Expectation>,
     pub expected: Expectation,
@@ -36,7 +12,7 @@ pub struct ExpectedFound {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Expectation {
+pub(crate) enum Expectation {
     Token(NonBracketTokenKind),
     Keyword(&'static str),
     OneOf(&'static [Expectation]),
@@ -142,7 +118,7 @@ pub(crate) const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
 ]);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, strum::Display)]
-pub enum Found {
+pub(crate) enum Found {
     #[strum(to_string = "{0}")]
     Token(NonBracketTokenKind),
     #[strum(to_string = "a group opened by {0}")]
@@ -151,13 +127,13 @@ pub enum Found {
     EndOfChunk,
 }
 
-impl AstError {
-    pub fn expected(expected: Expectation, found: Found) -> Self {
-        AstError::Expected(ExpectedFound {
+impl ExpectedFound {
+    pub(crate) fn new(expected: Expectation, found: Found) -> Self {
+        ExpectedFound {
             optional: None,
             expected,
             found,
-        })
+        }
     }
 }
 
@@ -173,7 +149,7 @@ impl From<&ChunkContentItem> for Found {
 
 #[cfg(test)]
 mod tests {
-    use super::{AstError, DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
+    use super::{DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
     use crate::{BracketKind, NonBracketTokenKind, OpenBracket};
 
     #[test]
@@ -245,14 +221,6 @@ mod tests {
     }
 
     #[test]
-    fn ast_error_unit_variants_use_their_messages() {
-        assert_eq!(
-            AstError::EmptyLiteral.to_string(),
-            "Expected a declaration. An isograph literal cannot be empty.",
-        );
-    }
-
-    #[test]
     fn found_token_forwards_the_token_kind() {
         assert_eq!(
             Found::Token(NonBracketTokenKind::Colon).to_string(),
@@ -287,9 +255,9 @@ mod tests {
     }
 
     #[test]
-    fn ast_error_expected_uses_expected_found() {
+    fn new_expected_found_has_no_optional_part() {
         assert_eq!(
-            AstError::expected(
+            ExpectedFound::new(
                 Expectation::Separator(BracketKind::Parenthesis),
                 Found::EndOfChunk,
             )

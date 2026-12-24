@@ -1,3 +1,4 @@
+use common_lang_types::{Diagnostic, LiteralSpan};
 use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
@@ -6,7 +7,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    ArgumentList, AstError, EntityDeclarationPath, Expectation, IsographResolutionNode,
+    ArgumentList, EntityDeclarationPath, Expectation, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordKeyDeclarationPath,
     SelectableDeclarationPath, SelectionPath, consume_argument_list,
 };
@@ -75,7 +76,7 @@ pub(crate) fn consume_directives(
 fn parse_directive_after_at(
     cursor: &mut ItemCursor<'_>,
     at: Span,
-) -> Result<WithSpan<IsographFieldDirective>, WithSpan<AstError>> {
+) -> Result<WithSpan<IsographFieldDirective>, Diagnostic<String, LiteralSpan>> {
     let name = cursor
         .require_token(
             NonBracketTokenKind::Identifier,

@@ -3469,7 +3469,7 @@ mod tests {
         assert_eq!(first.line, 1);
         assert_eq!(
             first.character,
-            "const 😀 = iso(`".encode_utf16().count() as u32 + parsed.errors[0].location.start
+            "const 😀 = iso(`".encode_utf16().count() as u32 + parsed.errors[0].location.0.start
         );
     }
 
@@ -3918,10 +3918,10 @@ mod tests {
             .map(|error| {
                 (
                     lsp_types::Range::new(
-                        position(error.location.start),
-                        position(error.location.end),
+                        position(error.location.0.start),
+                        position(error.location.0.end),
                     ),
-                    error.item.to_string(),
+                    error.message.clone(),
                 )
             })
             .collect::<Vec<_>>();

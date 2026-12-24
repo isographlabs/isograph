@@ -1,3 +1,4 @@
+use common_lang_types::{Diagnostic, LiteralSpan};
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
@@ -6,10 +7,10 @@ use span::WithSpan;
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
-    AstError, BracketKind, DeclarationOrReference, Description, Expectation,
-    IsographResolutionNode, IsographSemanticToken, LoadableDeclarationPath,
-    SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems, VariableNameWrapper,
-    parse_name_colon, parse_type_annotation, require_interned_identifier,
+    BracketKind, DeclarationOrReference, Description, Expectation, IsographResolutionNode,
+    IsographSemanticToken, LoadableDeclarationPath, SelectableDeclarationPath, Slot,
+    TypeAnnotation, UnparsedChunkItems, VariableNameWrapper, parse_name_colon,
+    parse_type_annotation, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -64,7 +65,7 @@ pub(crate) fn consume_variable_declaration_list(
 
 fn parse_variable_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<VariableDeclaration, WithSpan<AstError>> {
+) -> Result<VariableDeclaration, Diagnostic<String, LiteralSpan>> {
     let (name, type_) = parse_name_colon(
         cursor,
         |cursor| {

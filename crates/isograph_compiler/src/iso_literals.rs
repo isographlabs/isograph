@@ -3,8 +3,8 @@ use std::path::Path;
 use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_parser::{
-    DeclarationKeyword, IsoLiteralItem, ParseError, ParsedIsoLiteral, declaration_keyword,
-    parse_iso_literal, standalone_declarations,
+    DeclarationKeyword, IsoLiteralItem, ParsedIsoLiteral, declaration_keyword, parse_iso_literal,
+    standalone_declarations,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -14,7 +14,7 @@ use crate::host_language::{
 };
 use crate::{
     ClientId, DocumentLanguage, FileDiagnostic, FileSpan, IsoLiteralStartIndex, IsographDb,
-    LiteralContextOf, LiteralId, LiteralSpan, WithFileSpan, document_language, file_contents,
+    LiteralContextOf, LiteralId, LiteralSpan, document_language, file_contents,
 };
 
 #[memo]
@@ -170,7 +170,7 @@ pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithFileSpan<ParseError>>> {
+) -> Option<Vec<FileDiagnostic<String>>> {
     let literals = iso_literals_in_file(db, client, path).as_ref()?;
     let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
     literals
@@ -183,7 +183,7 @@ pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
                 .map(move |error| {
                     error
                         .clone()
-                        .map_location(|location| LiteralSpan(location).in_file(start.dereference()))
+                        .map_location(|location| location.in_file(start.dereference()))
                 })
         })
         .collect::<Vec<_>>()

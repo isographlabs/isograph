@@ -1,18 +1,17 @@
 use std::collections::VecDeque;
 
-use common_lang_types::DescriptionValue;
+use common_lang_types::{DescriptionValue, Diagnostic, LiteralSpan};
 use intern::string_key::{Intern, StringKey};
 use logos::Logos;
 use prelude::Postfix;
-use span::{Span, WithSpan, WithSpanPostfix};
+use span::Span;
 
-use crate::AstError;
 use crate::chunk_stream::TokenText;
 use crate::token_kind::StringToken;
 
 pub(crate) fn intern_quoted_string<T: From<StringKey>>(
     token: TokenText<'_>,
-) -> Result<T, WithSpan<AstError>> {
+) -> Result<T, Diagnostic<String, LiteralSpan>> {
     let interior = token.exclude_ends(1);
     let text = interior.text();
     if !text.contains('\\') {
@@ -30,8 +29,11 @@ pub(crate) fn intern_quoted_string<T: From<StringKey>>(
                 }
                 let invalid = || {
                     let start = interior.location.start as usize;
-                    AstError::InvalidUnicodeEscape
-                        .with_span(Span::from_usize(start + range.start, start + range.end))
+                    let span = Span::from_usize(start + range.start, start + range.end);
+                    Diagnostic::new(
+                        "This escape sequence does not encode a Unicode scalar value.".to_owned(),
+                        LiteralSpan(span),
+                    )
                 };
                 let Some((StringToken::EscapedUnicode(second), _)) = pieces.next() else {
                     return invalid().wrap_err();

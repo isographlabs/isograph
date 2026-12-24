@@ -1,5 +1,6 @@
 use std::ops::Deref;
 
+use common_lang_types::{Diagnostic, LiteralSpan};
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath, ResolvePosition};
 use resolve_position_macros::ResolvePosition;
@@ -9,7 +10,7 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::parse_fn;
 use crate::types::consume_type_argument_list;
 use crate::{
-    ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
+    ArgumentList, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, LoadableDeclaration,
     LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword, NonBracketToken,
     NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper,
@@ -272,7 +273,9 @@ fn consume_match_arms(cursor: &mut ItemCursor<'_>) -> Result<WithSpan<SelectionB
         .map_err(|error| cursor.report_error(error))
 }
 
-fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, WithSpan<AstError>> {
+fn parse_match_arm(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<MatchArm, Diagnostic<String, LiteralSpan>> {
     let pattern = cursor.spanning(|cursor| {
         if cursor
             .consume_keyword("_", IsographSemanticToken::Keyword)
@@ -312,7 +315,9 @@ pub(crate) fn require_arrow(cursor: &mut ItemCursor<'_>) -> Result<(), ()> {
         .map_err(|error| cursor.report_error(error))
 }
 
-fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<AliasedSelection, WithSpan<AstError>> {
+fn parse_selection(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<AliasedSelection, Diagnostic<String, LiteralSpan>> {
     let (reader_alias, expected_name) = match cursor.peek_kind_after_next() {
         Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
             let alias = require_interned_identifier(
@@ -343,7 +348,7 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<AliasedSelection, With
 pub(crate) fn parse_selection_item(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
-) -> Result<SelectionItem, WithSpan<AstError>> {
+) -> Result<SelectionItem, Diagnostic<String, LiteralSpan>> {
     if let Some(selection_set) = consume_selection_set(cursor) {
         return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
     }
@@ -404,7 +409,7 @@ fn consume_keyword_before_name(cursor: &mut ItemCursor<'_>, word: &'static str) 
 fn parse_field(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
-) -> Result<Selection, WithSpan<AstError>> {
+) -> Result<Selection, Diagnostic<String, LiteralSpan>> {
     let match_keyword = consume_keyword_before_name(cursor, "match");
     let name = require_interned_identifier(
         cursor,

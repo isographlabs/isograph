@@ -1,5 +1,4 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_parser::ParseError;
 use pico_macros::memo;
 use prelude::Postfix;
 
@@ -41,8 +40,6 @@ pub fn editable_span<TProfile: CompilationProfile>(
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CompilerError {
     #[error("{0}")]
-    Parse(ParseError),
-    #[error("{0}")]
     Message(String),
 }
 
@@ -57,13 +54,9 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
     parse_errors
         .iter()
-        .map(|error| error.clone().map(CompilerError::Parse).to())
-        .chain(
-            host_errors
-                .iter()
-                .chain(validation_errors)
-                .map(|error| error.clone().map(CompilerError::Message)),
-        )
+        .chain(host_errors)
+        .chain(validation_errors)
+        .map(|error| error.clone().map(CompilerError::Message))
         .collect::<Vec<_>>()
         .wrap_some()
 }
@@ -115,7 +108,7 @@ mod tests {
             errors(db.reference()),
             parse_errors
                 .into_iter()
-                .map(|error| error.map(CompilerError::Parse).to::<FileDiagnostic<_>>())
+                .map(|error| error.map(CompilerError::Message))
                 .collect::<Vec<_>>()
                 .wrap_some()
         );

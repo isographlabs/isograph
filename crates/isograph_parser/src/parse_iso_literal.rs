@@ -1,4 +1,4 @@
-use common_lang_types::SelectableName;
+use common_lang_types::{Diagnostic, LiteralSpan, SelectableName};
 use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PositionResolutionPath, ResolvePosition};
@@ -10,16 +10,16 @@ use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
 use crate::string_value::intern_quoted_string;
 use crate::{
-    AstError, BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
-    Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
-    NonBracketTokenKind, ParseError, RecordDeclaration, RecordKeyDeclarationPath, RecordedToken,
-    Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot, TypeAnnotation,
-    TypeAnnotationPath, TypeParameterList, UnparsedChunkItems, UnparsedChunkItemsParent,
-    VariableDeclarationList, VariableDeclarationPath, VariantDeclarationPath, VariantList,
-    VariantSelection, WrappedType, chunk, consume_directives, consume_selection_set,
-    consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
-    intern_block_string_value, match_brackets, parse_record_declaration, parse_selection_item,
-    parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
+    BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
+    Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
+    IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordKeyDeclarationPath,
+    RecordedToken, Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot,
+    TypeAnnotation, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
+    UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
+    VariantDeclarationPath, VariantList, VariantSelection, WrappedType, chunk, consume_directives,
+    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
+    consume_wrapped_type, intern_block_string_value, match_brackets, parse_record_declaration,
+    parse_selection_item, parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
     require_interned_identifier, tokenize,
 };
 
@@ -211,7 +211,7 @@ pub type SelectableNameWrapperPath<'a> =
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedIsoLiteral {
     pub item: Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
-    pub errors: Vec<WithSpan<ParseError>>,
+    pub errors: Vec<Diagnostic<String, LiteralSpan>>,
     pub tokens: Vec<RecordedToken>,
 }
 
@@ -274,7 +274,10 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let location = tree.location;
     let item = parse_chunked_iso_literal(text, tree, &mut ast_errors, &mut tokens);
     if matches!(item, Err(UnparsedIsoLiteral::Empty)) && bracket_errors.is_empty() {
-        ast_errors.push(AstError::EmptyLiteral.with_span(location));
+        ast_errors.push(Diagnostic::new(
+            "Expected a declaration. An isograph literal cannot be empty.".to_owned(),
+            LiteralSpan(location),
+        ));
     }
     record_unmatched_closes(&mut tokens, bracket_errors.as_slice());
     let bracket_errors = bracket_errors.into_iter().map(|error| {
@@ -282,19 +285,16 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
             BracketError::UnmatchedOpen(open) => open.location,
             BracketError::UnmatchedClose(close) => close.location,
         };
-        error.to::<ParseError>().with_span(location)
+        Diagnostic::new(error.to_string(), LiteralSpan(location))
     });
     let comma_errors = comma_errors
         .into_iter()
-        .map(|error| error.to::<ParseError>().with_span(error.0));
-    let ast_errors = ast_errors
-        .into_iter()
-        .map(|error| error.item.to::<ParseError>().with_span(error.location));
+        .map(|error| Diagnostic::new(error.to_string(), LiteralSpan(error.0)));
     let mut errors = bracket_errors
         .chain(comma_errors)
         .chain(ast_errors)
         .collect::<Vec<_>>();
-    errors.sort_by_key(|error| error.location.start);
+    errors.sort_by_key(|error| error.location.0.start);
     ParsedIsoLiteral {
         item,
         errors,
@@ -342,7 +342,7 @@ pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographR
 pub(crate) fn parse_chunked_iso_literal(
     text: &str,
     root: WithSpan<ChunkedRoot>,
-    errors: &mut Vec<WithSpan<AstError>>,
+    errors: &mut Vec<Diagnostic<String, LiteralSpan>>,
     tokens: &mut Vec<RecordedToken>,
 ) -> Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral> {
     let location = root.location;
@@ -370,7 +370,7 @@ pub(crate) fn parse_chunked_iso_literal(
 
 fn parse_iso_literal_item(
     cursor: &mut ItemCursor<'_>,
-) -> Result<IsoLiteralItem, WithSpan<AstError>> {
+) -> Result<IsoLiteralItem, Diagnostic<String, LiteralSpan>> {
     cursor.consume_line_breaks();
     let keyword = cursor
         .require_token(
@@ -389,18 +389,20 @@ fn parse_iso_literal_item(
         Ok(DeclarationKeyword::Field) => {
             IsoLiteralItem::Selectable(parse_selectable_declaration(cursor)?).wrap_ok()
         }
-        Err(_) => AstError::expected(
-            DECLARATION_KEYWORD,
-            Found::Token(NonBracketTokenKind::Identifier),
-        )
-        .with_span(keyword.location)
-        .wrap_err(),
+        Err(_) => {
+            let found = Found::Token(NonBracketTokenKind::Identifier);
+            Diagnostic::new(
+                ExpectedFound::new(DECLARATION_KEYWORD, found).to_string(),
+                LiteralSpan(keyword.location),
+            )
+            .wrap_err()
+        }
     }
 }
 
 fn parse_type_dot_name(
     cursor: &mut ItemCursor<'_>,
-) -> Result<(WithSpan<TypeAnnotation>, WithSpan<SelectableName>), WithSpan<AstError>> {
+) -> Result<(WithSpan<TypeAnnotation>, WithSpan<SelectableName>), Diagnostic<String, LiteralSpan>> {
     let parent_type = parse_type_annotation(cursor)?;
     cursor
         .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
@@ -413,7 +415,9 @@ fn parse_type_dot_name(
     (parent_type, name).wrap_ok()
 }
 
-fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
+fn parse_entity(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<EntityDeclaration, Diagnostic<String, LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let (directive_set, description) = consume_directives_and_description(cursor);
     EntityDeclaration {
@@ -426,7 +430,9 @@ fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSp
     .wrap_ok()
 }
 
-fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
+fn parse_struct(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<EntityDeclaration, Diagnostic<String, LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let wrapped = consume_wrapped_type(cursor);
     let (directive_set, description) = consume_directives_and_description(cursor);
@@ -447,7 +453,9 @@ fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSp
     .wrap_ok()
 }
 
-fn parse_enum(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
+fn parse_enum(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<EntityDeclaration, Diagnostic<String, LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let (directive_set, description) = consume_directives_and_description(cursor);
     let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor, children| {
@@ -471,7 +479,7 @@ type EntityNameAndParameters = (
 
 fn parse_entity_name_and_parameters(
     cursor: &mut ItemCursor<'_>,
-) -> Result<EntityNameAndParameters, WithSpan<AstError>> {
+) -> Result<EntityNameAndParameters, Diagnostic<String, LiteralSpan>> {
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::Type(DeclarationOrReference::Declaration),
@@ -535,7 +543,7 @@ pub(crate) fn parse_fn(
 
 fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> Result<SelectableDeclaration, WithSpan<AstError>> {
+) -> Result<SelectableDeclaration, Diagnostic<String, LiteralSpan>> {
     let parent_type_parameters = consume_field_type_parameter_list(cursor);
     let (parent_type, name) = parse_type_dot_name(cursor)?;
     let type_parameters = consume_field_type_parameter_list(cursor);
@@ -613,8 +621,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        AliasedSelection, AstError, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD,
-        Expectation, Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
+        AliasedSelection, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD, Expectation,
+        Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
         IsographResolutionNode, NonBracketTokenKind, OpenBracket, SelectionBody,
         SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot,
         UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
@@ -699,7 +707,7 @@ mod tests {
         tree: &'a WithSpan<ChunkedRoot>,
         text: &'a str,
         tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<WithSpan<AstError>>,
+        errors: &'a mut Vec<Diagnostic<String, LiteralSpan>>,
     ) -> crate::chunk_stream::ChunkStream<'a> {
         crate::chunk_stream::ChunkStream::new(tree.item.0.as_slice(), text, tokens, errors)
     }
@@ -850,8 +858,10 @@ mod tests {
     fn empty_literal_is_empty_with_empty_literal_error() {
         let parsed = parsed_with_errors("", &[]);
         assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
-        assert!(parsed.errors.iter().any(|error| error.item.to_string()
-            == "Expected a declaration. An isograph literal cannot be empty."));
+        assert!(
+            parsed.errors.iter().any(|error| error.message
+                == "Expected a declaration. An isograph literal cannot be empty.")
+        );
     }
 
     #[test]
