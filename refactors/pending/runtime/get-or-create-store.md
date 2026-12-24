@@ -1,6 +1,6 @@
 # The get-or-create store
 
-This doc is a proposal. Nothing is built.
+Steps 1 to 3 are open as [#1776](https://github.com/isographlabs/isograph/pull/1776), [#1777](https://github.com/isographlabs/isograph/pull/1777) and [#1778](https://github.com/isographlabs/isograph/pull/1778). Steps 4 and 5 are not built.
 
 Open president 26, go to 27 and back to 26: page 26 is there at once and sends no request. The first version keeps everything it constructs. Nothing changes and nothing is destroyed.
 
@@ -95,6 +95,7 @@ export type SelectedKey = {
 
 export type RecordKey =
   | { readonly kind: 'Root' }
+  /** Added by step 4. */
   | {
       readonly kind: 'Identified';
       readonly type: string;
@@ -114,7 +115,15 @@ export type RecordKey =
     };
 ```
 
-The resolver itself is the name of the field. It is an exported function, so two plans that use `Term.Card` hold the same function.
+`FieldKey` identifies a field by its function, because two plans that use `Term.Card` hold the same function. This is wrong when two fields share one function:
+
+```ts
+const readData = ({ data }) => data;
+export const A = iso(`field Root.A { x }`)(readData);
+export const B = iso(`field Root.B { y }`)(readData);
+```
+
+After `A` is loaded, loading `B` returns `{ x }`. See the open question at the end.
 
 The store is asked twice for a field with `to`: for the call of the resolver, which sends the request, and for the call of `mergedSelectionSet`, which constructs what is selected below it. If the store were asked only for the first one, closing a page before its response arrives would cancel the construction that the kept page waits for.
 
@@ -123,17 +132,11 @@ The store that Isograph ships:
 ```ts
 // from libs/isograph-runtime/src/getOrCreateStore.ts, new
 /**
- * Keeps the first result for each key and never runs a cleanup. Arrays and
- * plain objects are compared by content, and every other value by identity.
+ * Keeps the first result for each key and never runs a cleanup. Arguments that
+ * are arrays or plain objects are compared by content. Every other argument and
+ * every record is compared by identity.
  */
-export function createGetOrCreateStore(): Store {
-  const root: Entry = { children: new Map(), constructed: null };
-  return createStore((key, construct) => {
-    const entry = entryOf(root, key);
-    entry.constructed ??= { item: construct()[0] };
-    return [entry.constructed.item, noCleanup];
-  });
-}
+export function createGetOrCreateStore(): Store;
 
 type Entry = {
   readonly children: Map<unknown, Entry>;
@@ -141,7 +144,7 @@ type Entry = {
 };
 ```
 
-`entryOf` walks from the root through the parts of the key. The snippet leaves out the casts for `T`.
+The entries form a tree, and the parts of a key lead from the root to its entry. A `WeakMap` holds the entry of each key object, so that a deep record is not searched from the root for each of its fields.
 
 ## What the compiler writes
 
@@ -167,21 +170,21 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
 ```
 
-Two steps are not fields and must not reach the store. Today they are written as `ConstructOpaqueField` with `returnData`, and as `ConstructField` with `selectVariant('Option.Some')`. They become the steps `SelectionSet` and `SelectVariant`. Without the first change, `fn(ids) => { terms(ids) { Card } }` would return the terms of the first call for every list of IDs, because `returnData` receives no arguments.
+Two steps are not fields and must not reach the store. Before step 1 they were written as `ConstructOpaqueField` with `returnData`, and as `ConstructField` with `selectVariant('Option.Some')`. Step 1 makes them the steps `SelectionSet` and `SelectVariant`. Without the first change, `fn(ids) => { terms(ids) { Card } }` would return the terms of the first call for every list of IDs, because `returnData` receives no arguments.
 
 The parser, the checks, the Babel plugin and the SWC plugin do not change.
 
 ## What a project without a store pays
 
-- Time: nothing measurable. Constructing 200 rows with a component each takes 89 µs before and after. There is one `if` for each call of a top-level `fn`.
-- Size: 36 bytes gzipped in the runtime.
+- Time: nothing measurable. In #1778, constructing 200 rows with a component each takes 92.4 µs, and 91.5 µs before the three PRs. There is one `if` for each call of a top-level `fn`.
+- Size: the runtime functions that generated code imports grow from 947 to 970 bytes gzipped.
 - Text: `null` as the first argument of each top-level `fn`, and the line `id` in plans of types with `@id`.
 
-With a store, constructing the same 200 rows for the first time takes 0.56 ms. When they are in the store, it takes 3 µs.
+With a store, constructing the same 200 rows for the first time took 0.80 ms, measured before the `WeakMap` was added. When they are in the store, it takes 3 µs.
 
 ## What the demo does with it
 
-I ran the demo on a prototype in Chromium. The steps came from the compiler, and I added the lines `id` and the `store` parameter with a script.
+The results are from Chromium. The first one was repeated with #1778. The second one needs step 4 and comes from a prototype.
 
 - 26, 27, back to 26: the way back sends 0 requests, constructs 0 fields, and is complete in the first frame. Without a store it sends 3 requests and constructs 41 fields.
 - Page 27 constructs 25 fields and not 41, because it uses the card and the president that page 26 constructed. It still sends its 3 requests, because `term(27)` is another field than `neighbor(26, Successor)`.
@@ -192,12 +195,14 @@ These things break, and all of them follow from "keep everything":
 
 - "Try again" after a failed request does nothing, because the failure is kept. Any second call of a `fn` with the same arguments returns the first result.
 - The title of the browser tab is wrong after going back. `TabTitle` sets it when it is constructed, and it is not constructed again.
+- The zoom level of a portrait stays as it was, although the description of `President.zoom` says that it resets.
 - Memory grows until the tab closes.
 
-## Decisions for you
+Step 5 has to deal with the title and the zoom level.
 
-1. The store is the first argument of every top-level `fn`, and a project without one writes `null`. I recommend this. The alternative is a setting that makes the compiler leave the parameter out. It saves the word `null`, and it brings back a setting.
-2. The plan states the ID. I recommend this. Without it, going back should still work, which I did not try, but the page of 27 does not share anything with the page of 26.
+## Open question
+
+May each field step of a plan contain the name of the field, such as `Root.A`? `FieldKey` would then hold that name in place of the function. I recommend this. The alternative is a rule that a function belongs to only one field, and nothing enforces such a rule. The cost is one string for each field step, also in a project without a store.
 
 ## The pull requests
 
@@ -209,4 +214,4 @@ These things break, and all of them follow from "keep everything":
 
 ## Not tested
 
-The compiler part does not exist yet. A page on a server, which would create one store for each request, was not tried.
+A page on a server, which would create one store for each request, was not tried.
