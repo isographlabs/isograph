@@ -8,10 +8,9 @@ use thiserror::Error;
 
 use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction,
-    IsoLiteralStartIndex,
 };
 use crate::validation::SelectableKey;
-use crate::{ArtifactPath, ClientId, FileSpan, IsographDb, ReaderLoadable};
+use crate::{ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, ReaderLoadable};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]

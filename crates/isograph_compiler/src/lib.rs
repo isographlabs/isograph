@@ -30,13 +30,16 @@ mod validation;
 pub use anonymous_field::anonymous_field;
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use check_value::SelectionOwner;
+pub use common_lang_types::{
+    ClientId, FileSpan, IsoLiteralStartIndex, LiteralId, LiteralSpan, QuickFix,
+};
 use compiler_errors::LiteralDiagnostic;
 pub use compiler_errors::{
-    CompilerError, FileDiagnostic, ProfileCompilerError, QuickFix, compiler_errors_in_file,
+    CompilerError, FileDiagnostic, ProfileCompilerError, compiler_errors_in_file, editable_span,
 };
 pub use database::{
-    ClientId, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb,
-    document_language, file_contents, source_file_paths,
+    DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
+    file_contents, source_file_paths,
 };
 pub use declaration::{NameProblem, entity_host_shape, entity_name_error, variant_name_error};
 pub use directive_set::{
@@ -60,13 +63,11 @@ pub use field_declaration::{
     selected_target, target_detail_of_declaration,
 };
 pub use field_key::FieldOwner;
-pub use file_span::{
-    FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
-};
+pub use file_span::{FileOffset, LiteralOffset, WithFileSpan, WithLiteralSpan};
 pub use growing_argument::GrowingArgumentError;
 pub use host_language::*;
 pub use iso_literals::{
-    LiteralId, StandaloneDeclarationError, editable_calls, iso_literal_host_errors_in_file,
+    StandaloneDeclarationError, editable_calls, iso_literal_host_errors_in_file,
     iso_literal_parse_errors_in_file, iso_literal_starts_in_file, iso_literals_in_file,
     parsed_iso_literal, standalone_declaration_error,
 };

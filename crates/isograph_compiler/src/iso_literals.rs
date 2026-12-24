@@ -15,7 +15,7 @@ use crate::host_language::{
 };
 use crate::{
     ClientId, DocumentLanguage, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralContextOf,
-    LiteralSpan, WithFileSpan, document_language, file_contents,
+    LiteralId, LiteralSpan, WithFileSpan, document_language, file_contents,
 };
 
 #[memo]
@@ -149,14 +149,6 @@ pub fn iso_literal_starts_in_file<TProfile: CompilationProfile>(
         .map(|extraction| extraction.iso_literal_start_index)
         .collect::<Vec<_>>()
         .wrap_some()
-}
-
-/// A literal of a file. The index counts the literals of the file from 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct LiteralId {
-    pub client: ClientId,
-    pub path: RelativePathToSourceFile,
-    pub index: usize,
 }
 
 #[memo]

@@ -2,15 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{ClientId, RelativePathToSourceFile};
 use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
 use crate::{CompilationProfile, IncludeFile, project_globs};
-
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ClientId(pub u64);
 
 #[derive(Debug, Db)]
 pub struct IsographDb<TProfile: CompilationProfile> {

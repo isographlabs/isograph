@@ -1,17 +1,26 @@
-use std::convert::Infallible;
-
+use intern::string_key::StringKey;
 use span::WithGenericLocation;
 
-use crate::Location;
+use crate::{LiteralId, LiteralSpan, Location};
 
-#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Diagnostic<E = String, L = Option<Location>, A = Infallible> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diagnostic<E = String, L = Option<Location>> {
     pub message: E,
     pub location: L,
-    pub code_actions: Vec<A>,
+    pub code_actions: Vec<QuickFix>,
 }
 
-impl<E, L, A> Diagnostic<E, L, A> {
+/// An edit of the literal that holds the error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QuickFix {
+    pub title: StringKey,
+    pub span: LiteralSpan,
+    pub replacement: StringKey,
+    /// The declaration that the edit relies on.
+    pub declaration: LiteralId,
+}
+
+impl<E, L> Diagnostic<E, L> {
     pub fn new(message: E, location: L) -> Self {
         Self {
             message,
@@ -20,7 +29,7 @@ impl<E, L, A> Diagnostic<E, L, A> {
         }
     }
 
-    pub fn map<T>(self, map: impl FnOnce(E) -> T) -> Diagnostic<T, L, A> {
+    pub fn map<T>(self, map: impl FnOnce(E) -> T) -> Diagnostic<T, L> {
         Diagnostic {
             message: map(self.message),
             location: self.location,
@@ -29,7 +38,7 @@ impl<E, L, A> Diagnostic<E, L, A> {
     }
 }
 
-impl<E, L, A> From<WithGenericLocation<E, L>> for Diagnostic<E, L, A> {
+impl<E, L> From<WithGenericLocation<E, L>> for Diagnostic<E, L> {
     fn from(error: WithGenericLocation<E, L>) -> Self {
         Self::new(error.item, error.location)
     }

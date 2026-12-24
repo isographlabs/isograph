@@ -5,7 +5,8 @@ use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
-    ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, ReaderLoadable, WithLiteralSpan,
+    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
+    ReaderLoadable, WithLiteralSpan,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,10 +23,6 @@ impl IsoSourceKind {
         }
     }
 }
-
-/// The byte offset of the iso literal's text in its file.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct IsoLiteralStartIndex(pub usize);
 
 /// An iso literal with its position in the file.
 pub struct IsoLiteralExtraction<THostLanguage: HostLanguage> {

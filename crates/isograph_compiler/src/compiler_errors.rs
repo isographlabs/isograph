@@ -1,53 +1,41 @@
 use common_lang_types::RelativePathToSourceFile;
-use intern::string_key::StringKey;
 use isograph_parser::ParseError;
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb, LiteralId, LiteralSpan,
-    ValidationError, editable_calls, iso_literal, iso_literal_host_errors_in_file,
+    QuickFix, ValidationError, editable_calls, iso_literal, iso_literal_host_errors_in_file,
     iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
 };
 
 pub type FileDiagnostic<E> = common_lang_types::Diagnostic<E, FileSpan>;
 
 /// An error in one iso literal.
-pub(crate) type LiteralDiagnostic<E> = common_lang_types::Diagnostic<E, LiteralSpan, QuickFix>;
+pub(crate) type LiteralDiagnostic<E> = common_lang_types::Diagnostic<E, LiteralSpan>;
 
-/// An edit of the literal that holds the error.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct QuickFix {
-    pub title: StringKey,
-    pub(crate) span: LiteralSpan,
-    pub replacement: StringKey,
-    pub(crate) declaration: LiteralId,
-}
-
-impl QuickFix {
-    // Recovered host syntax can support diagnostics without being safe to edit.
-    pub fn editable_span<TProfile: CompilationProfile>(
-        &self,
-        db: &IsographDb<TProfile>,
-        literal: LiteralId,
-    ) -> Option<FileSpan> {
-        [literal, self.declaration]
-            .into_iter()
-            .try_for_each(|literal| {
-                let span = iso_literal(db, literal)
-                    .as_ref()?
-                    .span()
-                    .in_file(iso_literal_start(db, literal)?);
-                editable_calls(db, literal.client, literal.path)
-                    .as_ref()?
-                    .binary_search_by_key(span.0.reference(), |range| range.0)
-                    .ok()
-                    .map(|_| ())
-            })?;
-        self.span
-            .in_file(iso_literal_start(db, literal)?)
-            .wrap_some()
-    }
+// Recovered host syntax can support diagnostics without being safe to edit.
+pub fn editable_span<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    fix: &QuickFix,
+) -> Option<FileSpan> {
+    [literal, fix.declaration]
+        .into_iter()
+        .try_for_each(|literal| {
+            let span = iso_literal(db, literal)
+                .as_ref()?
+                .span()
+                .in_file(iso_literal_start(db, literal)?);
+            editable_calls(db, literal.client, literal.path)
+                .as_ref()?
+                .binary_search_by_key(span.0.reference(), |range| range.0)
+                .ok()
+                .map(|_| ())
+        })?;
+    fix.span
+        .in_file(iso_literal_start(db, literal)?)
+        .wrap_some()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

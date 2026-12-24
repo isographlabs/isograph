@@ -1,15 +1,6 @@
+use common_lang_types::{FileSpan, IsoLiteralStartIndex, LiteralSpan};
 use prelude::Postfix;
 use span::{Span, WithGenericLocation};
-
-use crate::IsoLiteralStartIndex;
-
-/// Byte offsets from the start of an iso literal's text.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct LiteralSpan(pub Span);
-
-/// Byte offsets from the start of a file.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct FileSpan(pub Span);
 
 pub type WithLiteralSpan<T> = WithGenericLocation<T, LiteralSpan>;
 
@@ -21,13 +12,6 @@ pub struct LiteralOffset(pub u32);
 /// A byte offset from the start of a file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct FileOffset(pub u32);
-
-impl LiteralSpan {
-    pub fn in_file(self, start: IsoLiteralStartIndex) -> FileSpan {
-        let range = self.0.as_usize_range();
-        FileSpan(Span::from_usize(start.0 + range.start, start.0 + range.end))
-    }
-}
 
 impl FileOffset {
     /// Returns `None` when the offset is before `start`.

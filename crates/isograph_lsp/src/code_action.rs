@@ -4,7 +4,7 @@ use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, IsographDb, LiteralId,
-    document_language, iso_literal_starts_in_file, iso_literal_validation_errors,
+    document_language, editable_span, iso_literal_starts_in_file, iso_literal_validation_errors,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, Range,
@@ -56,7 +56,7 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
             if !overlaps(params.range, range) {
                 return None;
             }
-            let span = fix.editable_span(db, literal)?;
+            let span = editable_span(db, literal, fix)?;
             let edit = (span.0, fix.title.lookup(), fix.replacement.lookup());
             (edit, diagnostic(range, error.message.to_string())).wrap_some()
         })
