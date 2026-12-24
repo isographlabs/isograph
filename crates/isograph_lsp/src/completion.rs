@@ -8,7 +8,7 @@ use isograph_compiler::{
     selectables_for_entity, selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
-    AliasedSelection, ArmPattern, IsoLiteralItem, IsographResolutionNode, LoadableDeclaration,
+    AliasedSelection, ArmPattern, IsoLiteralItem, IsographResolutionNode,
     LoadableDeclarationParent, MatchArmsPath, SelectionBodyParent, SelectionItem,
     SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
     items_that_parsed, resolve_offset,
@@ -75,7 +75,6 @@ fn completion_items<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let trimmed = before.trim_end_matches([' ', '\t']);
     let end = trimmed.len();
-    let after_arrow = trimmed.ends_with("=>");
     let after_as = |item: &WithSpan<AliasedSelection>| {
         end < before.len()
             && item.item.item.item.selected_field().is_some_and(|field| {
@@ -197,9 +196,7 @@ fn completion_items<TProfile: CompilationProfile>(
                 slot.inner.item.reference(),
             );
         }
-        IsographResolutionNode::LoadableDeclaration(loadable) => {
-            (after_arrow || selection_starts(loadable.inner).any(|start| start == end))
-                .to_option()?;
+        IsographResolutionNode::LoadableDeclaration(loadable) if trimmed.ends_with("=>") => {
             match loadable.parent.reference() {
                 LoadableDeclarationParent::Literal(_) => {
                     return root_items(db, client).wrap_some();
@@ -215,15 +212,15 @@ fn completion_items<TProfile: CompilationProfile>(
                 }
             }
         }
-        IsographResolutionNode::IsoLiteralSlot(literal) => {
-            let IsoLiteralItem::Loadable(loadable) = literal.inner.item.item.reference() else {
-                return None;
-            };
-            return (after_arrow || selection_starts(loadable).any(|start| start == end))
-                .to_option()
-                .map(|()| root_items(db, client));
+        IsographResolutionNode::IsoLiteralSlot(literal)
+            if matches!(literal.inner.item.item, IsoLiteralItem::Loadable(_))
+                && trimmed.ends_with("=>") =>
+        {
+            return root_items(db, client).wrap_some();
         }
         IsographResolutionNode::ChunkedRoot(_)
+        | IsographResolutionNode::IsoLiteralSlot(_)
+        | IsographResolutionNode::LoadableDeclaration(_)
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::LoadableKeyword(_)
         | IsographResolutionNode::SelectableDeclaration(_)
@@ -302,29 +299,6 @@ fn completion_items<TProfile: CompilationProfile>(
         })
         .collect::<BTreeSet<SelectableName>>();
     field_items(db, client, parent, selected.reference()).wrap_some()
-}
-
-/// The end of what `loadable`, and each `loadable` directly after it, has
-/// before its selection.
-fn selection_starts(loadable: &LoadableDeclaration) -> impl Iterator<Item = usize> {
-    std::iter::successors(loadable.wrap_some(), |loadable| {
-        match loadable.selection.as_ref().ok()?.item.as_ref() {
-            SelectionItem::Loadable(inner) => inner.wrap_some(),
-            SelectionItem::Field(_)
-            | SelectionItem::Variant(_)
-            | SelectionItem::SelectionSet(_) => None,
-        }
-    })
-    .map(|loadable| {
-        let variables = loadable.variable_definitions.as_ref();
-        let type_parameters = loadable.type_parameters.iter().flatten().next();
-        variables
-            .map(|list| list.location)
-            .or_else(|| type_parameters.map(|list| list.location))
-            .unwrap_or(loadable.keyword.location)
-            .as_usize_range()
-            .end
-    })
 }
 
 fn root_items<TProfile: CompilationProfile>(
@@ -557,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    fn a_variant_after_loadable_is_offered_as_without_loadable() {
+    fn a_variant_after_an_arrow_is_offered_as_without_a_function() {
         for selection in [
             "fn() => as |",
             "fn() => as | {}",
@@ -656,21 +630,6 @@ mod tests {
     }
 
     #[test]
-    fn a_loadable_offers_the_fields_of_root() {
-        for loadable in [
-            "loadable |",
-            "loadable na|",
-            "loadable(id: String) |",
-            "loadable(id: String) na|",
-            "loadable(id: String) loadable(name: String) |",
-            "loadable<T> |",
-        ] {
-            let marked = format!("iso(`field Root.page`) iso(`{loadable}`)");
-            assert_eq!(labels_at(marked.as_str()), labels(&["page"]), "{marked}");
-        }
-    }
-
-    #[test]
     fn a_function_offers_fields_after_its_arrow() {
         for function in [
             "fn() => |",
@@ -697,9 +656,11 @@ mod tests {
         for marked in [
             "iso(`field Root.page`) iso(`f|n() =>`)",
             "iso(`field Root.page`) iso(`fn(|) =>`)",
-            "iso(`field Root.page`) iso(`load|able`)",
-            "iso(`field Root.page`) iso(`loadable|`)",
-            "iso(`field Root.page`) iso(`loadable(|)`)",
+            "iso(`field Root.page`) iso(`fn|`)",
+            "iso(`field Root.page`) iso(`fn |`)",
+            "iso(`field Root.page`) iso(`fn(|)`)",
+            "iso(`field Root.page`) iso(`fn() |`)",
+            "iso(`field Root.page`) iso(`fn() | => `)",
             "iso(`fi|eld Pet.card { }`)",
             "iso(`field Pet.card { name(1|) }`)",
             "iso(`|field Pet.card { }`)",

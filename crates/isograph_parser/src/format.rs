@@ -301,47 +301,6 @@ mod tests {
     }
 
     #[test]
-    fn a_loadable_in_a_selection_set_has_the_layout_of_a_top_level_one() {
-        assert_eq!(
-            formatted("field Query.x { page:loadable ( n:Number )foo ( n ), loadable   bar }"),
-            "\n  field Query.x {\n    page: loadable(n: Number) foo(n)\n    loadable bar\n  }\n"
-        );
-    }
-
-    #[test]
-    fn a_loadable_with_braces_stands_on_its_own_lines() {
-        for (text, expected) in [
-            (
-                "loadable ( n:Number )foo ( n ) { bar, baz }",
-                "\n  loadable(n: Number) foo(n) {\n    bar\n    baz\n  }\n",
-            ),
-            (
-                "loadable{ bar, baz }",
-                "\n  loadable {\n    bar\n    baz\n  }\n",
-            ),
-            ("loadable {}", "\n  loadable {}\n"),
-            (
-                "loadable < T >( n:T ) foo < T >( n ) { bar }",
-                "\n  loadable<T>(n: T) foo<T>(n) {\n    bar\n  }\n",
-            ),
-        ] {
-            assert_eq!(formatted(text), expected);
-        }
-    }
-
-    #[test]
-    fn a_short_loadable_stays_inline() {
-        assert_eq!(
-            formatted("loadable   map < String >"),
-            "loadable map<String>"
-        );
-        assert_eq!(
-            formatted("loadable ( n:Number )foo ( Option<Number> . Some ( n ) )"),
-            "loadable(n: Number) foo(Option<Number>.Some(n))"
-        );
-    }
-
-    #[test]
     fn a_function_has_spaces_around_its_arrow() {
         for (text, expected) in [
             ("fn ( )=>map < String >", "fn() => map<String>"),
@@ -358,10 +317,6 @@ mod tests {
             (
                 "fn < T >( n:T )=>foo < T >( n ) { bar }",
                 "\n  fn<T>(n: T) => foo<T>(n) {\n    bar\n  }\n",
-            ),
-            (
-                "fn(size: Number \"The width.\") => Avatar(size)",
-                "\n  fn(\n    size: Number\n    \"The width.\"\n  ) => Avatar(size)\n",
             ),
             (
                 "field Query.x { page:fn ( n:Number )=>foo ( n ), fn()=>fn()=>bar }",
@@ -439,8 +394,8 @@ mod tests {
                 "\n  field User.avatar(size: Number)\n  \"The picture.\"\n",
             ),
             (
-                "loadable(size: Number \"The width.\") Avatar(size)",
-                "\n  loadable(\n    size: Number\n    \"The width.\"\n  ) Avatar(size)\n",
+                "fn(size: Number \"The width.\") => Avatar(size)",
+                "\n  fn(\n    size: Number\n    \"The width.\"\n  ) => Avatar(size)\n",
             ),
         ] {
             assert_eq!(formatted(text), expected);

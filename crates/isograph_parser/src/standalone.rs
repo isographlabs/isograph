@@ -11,7 +11,6 @@ pub enum DeclarationKeyword {
     Entity,
     Struct,
     Enum,
-    Loadable,
     Fn,
     Field,
 }

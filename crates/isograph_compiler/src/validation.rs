@@ -455,7 +455,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
         type_parameters: type_parameters.as_slice(),
         ..scope
     };
-    let list = loadable.variable_definitions.as_ref();
+    let list = loadable.variable_definitions.as_ref().ok();
     list.into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .for_each(|variable| {

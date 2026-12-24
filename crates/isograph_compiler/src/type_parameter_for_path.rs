@@ -41,7 +41,7 @@ impl<'a> SelectingDeclaration<'a> {
     fn variable_definitions(self) -> Option<&'a WithSpan<VariableDeclarationList>> {
         match self {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
-            Self::Loadable(loadable) => loadable.variable_definitions.as_ref(),
+            Self::Loadable(loadable) => loadable.variable_definitions.as_ref().ok(),
         }
     }
 

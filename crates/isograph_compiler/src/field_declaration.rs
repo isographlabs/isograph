@@ -394,13 +394,12 @@ pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     let enclosing = scope
         .variables
         .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.owner).to_string(), None))?;
-    let parameters = argument_definitions(
-        db,
-        client,
-        scope.type_parameters,
-        declaration.variable_definitions.as_ref(),
-    )
-    .ok_or_else(|| unparsed_argument_definition(scope.owner))?;
+    let parameters = declaration
+        .variable_definitions
+        .as_ref()
+        .ok()
+        .and_then(|list| argument_definitions(db, client, scope.type_parameters, list.wrap_some()))
+        .ok_or_else(|| unparsed_argument_definition(scope.owner))?;
     let variables = [parameters.as_slice(), enclosing].concat();
     (parameters, variables).wrap_ok()
 }

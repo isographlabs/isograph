@@ -24,7 +24,7 @@ use swc_core::{
 use thiserror::Error;
 
 static LOADABLE_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(fn|loadable)\b").expect("LOADABLE_REGEX is a valid regex"));
+    LazyLock::new(|| Regex::new(r"^fn\b").expect("LOADABLE_REGEX is a valid regex"));
 
 static FIELD_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(

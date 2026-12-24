@@ -237,6 +237,7 @@ fn loadable_header(loadable: &LoadableDeclaration) -> String {
     let parameters = loadable
         .variable_definitions
         .as_ref()
+        .ok()
         .map(|list| list.item.reference());
     let arguments = parameters
         .and_then(canonical_parameters)

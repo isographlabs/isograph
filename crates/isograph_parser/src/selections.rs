@@ -6,14 +6,14 @@ use resolve_position_macros::ResolvePosition;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
-use crate::parse_iso_literal::{parse_fn, parse_loadable};
+use crate::parse_iso_literal::parse_fn;
 use crate::types::consume_type_argument_list;
 use crate::{
-    ArgumentList, AstError, BracketKind, Chunk, ChunkContentItem, DeclarationOrReference,
-    Expectation, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
-    LoadableDeclaration, LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword,
-    NonBracketToken, NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems,
-    VariantNameWrapper, consume_argument_list, consume_directives, require_interned_identifier,
+    ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
+    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, LoadableDeclaration,
+    LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword, NonBracketToken,
+    NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper,
+    consume_argument_list, consume_directives, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -347,9 +347,6 @@ pub(crate) fn parse_selection_item(
     if let Some(selection_set) = consume_selection_set(cursor) {
         return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
     }
-    if let Some(keyword) = consume_loadable_keyword(cursor) {
-        return SelectionItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok();
-    }
     if let Some(keyword) = consume_fn_keyword(cursor) {
         return SelectionItem::Loadable(parse_fn(cursor, keyword)).wrap_ok();
     }
@@ -374,29 +371,6 @@ pub(crate) fn parse_selection_item(
     parse_field(cursor, expected_name).map(SelectionItem::Field)
 }
 
-/// Consumes nothing when the next word is the name of a field.
-fn consume_loadable_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>> {
-    let mut following = cursor.peek_kinds_after_next();
-    let next = following.next()?;
-    if let ChunkContentItem::Group(group) = next
-        && matches!(group.opening.item.0, BracketKind::Parenthesis)
-    {
-        let chunks = group.children.item.0.as_slice();
-        if chunks.is_empty() {
-            name_or_braces(following.next()?)?;
-        } else {
-            chunks
-                .iter()
-                .find_map(|chunk| name_and_colon(chunk.item.reference()))?;
-        }
-    } else {
-        name_or_braces(next)?;
-    }
-    cursor
-        .consume_keyword("loadable", IsographSemanticToken::Keyword)
-        .map(|location| LoadableKeyword.with_span(location))
-}
-
 /// Consumes nothing when no `=>` follows, because `fn` is then the name of a
 /// field.
 fn consume_fn_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKeyword>> {
@@ -411,22 +385,6 @@ fn consume_fn_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKe
 
 fn is_group(item: &ChunkContentItem, kind: BracketKind) -> bool {
     matches!(item, ChunkContentItem::Group(group) if group.opening.item.0 == kind)
-}
-
-/// `Some` when `item` is a name or a pair of braces.
-fn name_or_braces(item: &ChunkContentItem) -> Option<()> {
-    if let ChunkContentItem::Group(group) = item {
-        matches!(group.opening.item.0, BracketKind::Brace).to_option()
-    } else {
-        token_of_kind(item, NonBracketTokenKind::Identifier)
-    }
-}
-
-/// `Some` when the chunk starts with `name:`.
-fn name_and_colon(chunk: &Chunk) -> Option<()> {
-    let mut items = chunk.contents().iter().map(|item| item.item.reference());
-    token_of_kind(items.next()?, NonBracketTokenKind::Identifier)?;
-    token_of_kind(items.next()?, NonBracketTokenKind::Colon)
 }
 
 fn token_of_kind(item: &ChunkContentItem, kind: NonBracketTokenKind) -> Option<()> {
@@ -541,42 +499,6 @@ mod tests {
             .swap_remove(0);
         let item = slot.item.expect("the fixture's selection parses").item;
         (item.item.item.item, parsed.errors.len())
-    }
-
-    #[test]
-    fn loadable_is_a_keyword_before_a_field_a_set_and_declared_parameters() {
-        for text in [
-            "{ loadable foo }",
-            "{ loadable(id: FooId) foo(id) }",
-            "{ loadable() foo }",
-            "{ loadable loadable }",
-            "{ loadable { foo } }",
-            "{ loadable() { foo } }",
-        ] {
-            let (item, errors) = first_item_and_error_count(text);
-            assert!(
-                matches!(item, SelectionItem::Loadable(_)) && errors == 0,
-                "{text}: {item:?}"
-            );
-        }
-        for text in [
-            "{ loadable }",
-            "{ loadable(id) }",
-            "{ loadable() }",
-            "{ loadable, foo }",
-        ] {
-            let (item, errors) = first_item_and_error_count(text);
-            assert!(
-                matches!(item, SelectionItem::Field(_)) && errors == 0,
-                "{text}: {item:?}"
-            );
-        }
-        let (item, errors) = first_item_and_error_count("{ loadable(id: FooId) }");
-        assert!(
-            matches!(item.reference(), SelectionItem::Loadable(loadable) if loadable.selection.is_err()),
-            "{item:?}"
-        );
-        assert_eq!(errors, 1);
     }
 
     #[test]

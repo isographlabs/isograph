@@ -99,7 +99,7 @@ function compileTag(t, path, file) {
 
 const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
-const loadableRegex = /^\s*(fn|loadable)\b/;
+const loadableRegex = /^\s*fn\b/;
 
 const fieldRegex =
   /^\s*field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+)[A-Za-z_][A-Za-z0-9_]*\s*(?:<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*[A-Za-z_]/;

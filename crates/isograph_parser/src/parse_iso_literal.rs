@@ -82,9 +82,9 @@ pub struct LoadableDeclaration {
     #[resolve_field(ok)]
     #[parent_variant(Loadable)]
     pub type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
-    #[resolve_field]
+    #[resolve_field(ok)]
     #[parent_variant(Loadable)]
-    pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
+    pub variable_definitions: Result<WithSpan<VariableDeclarationList>, ()>,
     #[resolve_field(ok)]
     #[parent_variant(Loadable, recursive)]
     pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
@@ -382,10 +382,6 @@ fn parse_iso_literal_item(
         Ok(DeclarationKeyword::Entity) => IsoLiteralItem::Entity(parse_entity(cursor)?).wrap_ok(),
         Ok(DeclarationKeyword::Struct) => IsoLiteralItem::Entity(parse_struct(cursor)?).wrap_ok(),
         Ok(DeclarationKeyword::Enum) => IsoLiteralItem::Entity(parse_enum(cursor)?).wrap_ok(),
-        Ok(DeclarationKeyword::Loadable) => {
-            let keyword = LoadableKeyword.with_span(keyword.location);
-            IsoLiteralItem::Loadable(parse_loadable(cursor, keyword)).wrap_ok()
-        }
         Ok(DeclarationKeyword::Fn) => {
             let keyword = LoadableKeyword.with_span(keyword.location);
             IsoLiteralItem::Loadable(parse_fn(cursor, keyword)).wrap_ok()
@@ -498,30 +494,6 @@ fn consume_entity_braces(
     body
 }
 
-/// The rest of `loadable(id: FooId) foo(id)` after `keyword`.
-///
-/// Consumes line breaks only after a selection, so that `loadable`, a line
-/// break and `foo` report one error.
-pub(crate) fn parse_loadable(
-    cursor: &mut ItemCursor<'_>,
-    keyword: WithSpan<LoadableKeyword>,
-) -> LoadableDeclaration {
-    let type_parameters = consume_field_type_parameter_list(cursor);
-    let variable_definitions = consume_variable_declaration_list(cursor);
-    let selection = cursor
-        .spanning(|cursor| parse_selection_item(cursor, Expectation::Selection).map(Box::new))
-        .map_err(|error| cursor.report_error(error));
-    if selection.is_ok() {
-        cursor.consume_line_breaks();
-    }
-    LoadableDeclaration {
-        keyword,
-        type_parameters,
-        variable_definitions,
-        selection,
-    }
-}
-
 /// The rest of `fn(id: FooId) => foo(id)` after `keyword`.
 ///
 /// Without the `=>`, a selection is read for the editor, and its absence is not
@@ -534,15 +506,14 @@ pub(crate) fn parse_fn(
     keyword: WithSpan<LoadableKeyword>,
 ) -> LoadableDeclaration {
     let type_parameters = consume_field_type_parameter_list(cursor);
-    let variable_definitions = consume_variable_declaration_list(cursor);
-    let arrow = if variable_definitions.is_some() {
-        require_arrow(cursor)
-    } else {
-        let missing = cursor.expected(Expectation::FunctionParameters);
-        cursor.report_error(missing);
-        cursor
+    let variable_definitions = consume_variable_declaration_list(cursor)
+        .ok_or_else(|| cursor.expected(Expectation::FunctionParameters))
+        .map_err(|error| cursor.report_error(error));
+    let arrow = match variable_definitions {
+        Ok(_) => require_arrow(cursor),
+        Err(()) => cursor
             .require_token(NonBracketTokenKind::Arrow, IsographSemanticToken::Arrow)
-            .map(|_| ())
+            .map(|_| ()),
     };
     let selection = cursor
         .spanning(|cursor| parse_selection_item(cursor, Expectation::Selection).map(Box::new))
@@ -1330,7 +1301,7 @@ mod tests {
                 .wrap_vec(),
         );
         let declaration = parsed.loadable().expect("the fixture is a loadable");
-        assert!(declaration.variable_definitions.is_some());
+        assert!(declaration.variable_definitions.is_ok());
     }
 
     #[test]

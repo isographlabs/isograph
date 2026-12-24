@@ -82,7 +82,7 @@ fn: avatar                    the alias fn
 
 `fn => avatar` reports "Expected the parameters of the function, like '()' or '(id: Number)', found arrow ('=>')." Hover, go-to-definition and completion work on `avatar`. `fn(id: UserId)` in a selection has the error that every field has for `id: UserId` in its arguments.
 
-A function reports its first missing part and reads the parts after it. `fn` at the root has one error, for the parentheses, `fn()` and `fn(id: UserId)` have one, for the `=>`, and `fn() =>` has one, for the selection.
+The parser reads every part of a function that is there. It does not report a missing `=>` when the parentheses are missing, or a missing selection when the `=>` is missing. `fn` at the root has one error, for the parentheses, `fn()` and `fn(id: UserId)` have one, for the `=>`, and `fn() =>` has one, for the selection. `fn =>` has two, for the parentheses and for the selection.
 
 An arm of a `match` starts with a pattern, which is the name of a variant or `_`, so `fn => { name }` in an arm is the pattern for a variant named `fn`. A type can have the name `fn` in every place where a type stands.
 

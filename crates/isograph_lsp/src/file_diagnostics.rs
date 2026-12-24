@@ -797,6 +797,7 @@ mod validation_tests {
                 "() => page(n)",
                 [("Undeclared variable `n` in `fn`.", "n")].as_slice(),
             ),
+            (" => page(n)", [].as_slice()),
             (
                 "(n: Number, n: Number) => page(n)",
                 [("`fn` declares `n` more than once.", "n")].as_slice(),

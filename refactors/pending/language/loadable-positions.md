@@ -1,6 +1,6 @@
 # Any selection in every position
 
-This doc is for later. After [loadable.md](../../past/language/loadable.md), `loadable` is an item of a selection set. Three other places hold a selection and accept only one kind of it: the arm of a `match`, the payload after `as V` and the operand of `match`. This doc lets every selection stand in all of them. [fn.md](fn.md) replaces the keyword and lets a function in a field declare type parameters.
+This doc is for later. After [loadable.md](../../past/language/loadable.md), `loadable` is an item of a selection set. Three other places hold a selection and accept only one kind of it: the arm of a `match`, the payload after `as V` and the operand of `match`. This doc lets every selection stand in all of them. [fn.md](../../past/language/fn.md) replaced the keyword and lets a function in a field declare type parameters.
 
 ```text
 item: match currentItem {
