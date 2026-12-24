@@ -114,6 +114,7 @@ fn read_changed(
     changed: &BTreeSet<PathBuf>,
 ) -> Result<ArtifactFiles, PathError> {
     let ArtifactFiles(mut files) = on_disk;
+    let changed = with_other_cases(files.reference(), changed);
     let is_changed = |path: &Path| path.ancestors().any(|above| changed.contains(above));
     files.retain(|path, _| !is_changed(Path::new(path.as_str())));
     let Err(error) = changed
@@ -130,6 +131,42 @@ fn read_changed(
     tracing::warn!(%error, "deleting the artifact folder");
     delete_folder(folder)?;
     ArtifactFiles::default().wrap_ok()
+}
+
+/// For each changed path that is not recorded, adds the recorded paths that
+/// differ from it only in case. On a file system that ignores case, both can
+/// name one file, and the watcher reports the name on disk.
+///
+/// Two artifacts that differ only in case share one file there. Reading both
+/// after a change of one would write them in turns without an end.
+fn with_other_cases(
+    recorded: &BTreeMap<ArtifactPath, String>,
+    changed: &BTreeSet<PathBuf>,
+) -> BTreeSet<PathBuf> {
+    let lowercase = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+    let recorded = recorded
+        .keys()
+        .map(|path| Path::new(path.as_str()))
+        .collect::<Vec<_>>();
+    let known = recorded
+        .iter()
+        .flat_map(|path| path.ancestors())
+        .collect::<BTreeSet<_>>();
+    let unknown = changed
+        .iter()
+        .filter(|path| !known.contains(path.as_path()))
+        .map(|path| lowercase(path))
+        .collect::<BTreeSet<_>>();
+    recorded
+        .into_iter()
+        .filter(|path| {
+            lowercase(path)
+                .ancestors()
+                .any(|above| unknown.contains(above))
+        })
+        .map(Path::to_owned)
+        .chain(changed.iter().cloned())
+        .collect()
 }
 
 /// Does not follow links.
@@ -495,6 +532,18 @@ mod tests {
     fn a_file_that_is_reported_under_two_names_is_kept() {
         let written = files([("Pet/iso.ts", "iso")]);
         let on_disk = corrected(written.reference(), |_| ["Pet/iso.ts", "pet/iso.ts"]);
+        assert_eq!(on_disk, written);
+    }
+
+    /// On a file system that ignores case, somebody renamed `iso.ts` to
+    /// `ISO.ts` earlier.
+    #[test]
+    fn a_deleted_file_that_is_reported_in_another_case_comes_back() {
+        let written = files([("iso.ts", "iso")]);
+        let on_disk = corrected(written.reference(), |folder| {
+            std::fs::remove_file(folder.join("iso.ts")).expect("the write created it");
+            ["ISO.ts"]
+        });
         assert_eq!(on_disk, written);
     }
 
