@@ -954,7 +954,7 @@ iso(`fn() => HomeRoute`)";
     #[test]
     fn a_nested_selection_checks_the_output_name_after_an_unparsed_sibling() {
         let (_, _, literal, parsed) = one_literal(
-            "export const Page = iso(`field Option<Pet>.Page { as Some { 1, __proto__: id, safe: __proto__ } }`)(",
+            "export const Page = iso(`field Option<Pet>.Page { when Some { 1, __proto__: id, safe: __proto__ } }`)(",
         );
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),

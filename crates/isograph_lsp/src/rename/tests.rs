@@ -193,7 +193,7 @@ fn standalone_types_and_members_rename_their_uses_in_constructors() {
 fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
     let model = "enum Choice { Small, Large }";
     let page =
-        "iso(`field Choice.page { size: as Small {}, Taken: as Large {}, use(Choice.Small) }`)";
+        "iso(`field Choice.page { size: when Small {}, Taken: when Large {}, use(Choice.Small) }`)";
     let db = db_with(&[("src/model.iso", model), (FIELD, page)]);
     let selection = occurrence(page, "Small", 0);
     assert_eq!(
@@ -222,7 +222,7 @@ fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
 
 #[test]
 fn fields_and_variants_share_response_names() {
-    let page = "iso(`field Choice.Label`); iso(`field Choice.page { as Small {}, Label }`)";
+    let page = "iso(`field Choice.Label`); iso(`field Choice.page { when Small {}, Label }`)";
     let db = db_with(&[("src/model.iso", "enum Choice { Small }"), (FIELD, page)]);
     for (name, replacement) in [("Small", "Label"), ("Label", "Small")] {
         let cursor = occurrence(page, name, 0).start;
@@ -239,7 +239,7 @@ fn fields_and_variants_share_response_names() {
 #[test]
 fn a_field_rename_below_a_builtin_variant_uses_the_instantiated_payload() {
     let fields = "iso(`field String.name`); iso(`field Number.name`)";
-    let page = "iso(`field Option<String>.page { as Some { name } }`)";
+    let page = "iso(`field Option<String>.page { when Some { name } }`)";
     let db = db_with(&[("src/fields.ts", fields), (FIELD, page)]);
     let usage = occurrence(page, "name", 0);
     let edits = rename(db.reference(), CLIENT, path(FIELD), usage.start, "label")
@@ -258,7 +258,7 @@ fn a_field_rename_below_a_builtin_variant_uses_the_instantiated_payload() {
 
 #[test]
 fn an_ambiguous_variant_cannot_determine_the_field_to_rename() {
-    let page = "iso(`field Choice.page { as Item { name } }`)";
+    let page = "iso(`field Choice.page { when Item { name } }`)";
     let db = db_with(&[
         (
             "src/model.iso",
@@ -283,7 +283,7 @@ fn an_ambiguous_variant_cannot_determine_the_field_to_rename() {
 
 #[test]
 fn an_incomplete_parent_cannot_hide_an_ambiguous_enum() {
-    let page = "iso(`field Choice<Number>.page { as Item { name } }`)";
+    let page = "iso(`field Choice<Number>.page { when Item { name } }`)";
     let db = db_with(&[
         ("src/model.iso", "enum Choice { Item(String) }"),
         ("src/other.iso", "enum Choice { Other }"),
@@ -303,7 +303,7 @@ fn an_incomplete_parent_cannot_hide_an_ambiguous_enum() {
 
 #[test]
 fn a_variant_rename_requires_a_verified_parent_field() {
-    let page = "iso(`field String.page { next { as Item {} } }`)";
+    let page = "iso(`field String.page { next { when Item {} } }`)";
     let db = db_with(&[
         ("src/model.iso", "enum Choice { Item }"),
         (
@@ -351,9 +351,9 @@ fn aliases_builtins_and_ambiguous_declarations_have_no_rename_target() {
             "label",
         ),
         ("iso(`field String.page`)", "String"),
-        ("iso(`field Option<String>.page { as Some {} }`)", "Some"),
+        ("iso(`field Option<String>.page { when Some {} }`)", "Some"),
         (
-            "iso(`enum Choice { Small }`); iso(`field Choice.page { label: as Small {} }`)",
+            "iso(`enum Choice { Small }`); iso(`field Choice.page { label: when Small {} }`)",
             "label",
         ),
         ("iso(`field String.page`); iso(`field String.page`)", "page"),
@@ -471,7 +471,7 @@ fn a_nested_selection_cannot_be_renamed_through_an_unverified_parent() {
         (direct, foreign),
         (indirect, foreign),
         (
-            "iso(`field String.page { next { as Some { name } } }`)",
+            "iso(`field String.page { next { when Some { name } } }`)",
             "import { iso } from 'other'; iso(`field String.next to Option<User>`)",
         ),
         (

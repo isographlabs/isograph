@@ -11,7 +11,7 @@ export const GalleryPage = iso(`
   "The previous and next presidents flank the selected portrait."
   {
     president(number) {
-      as Some {
+      when Some {
         TabTitle
         ZoomablePortrait
         RevealFunFact
@@ -19,12 +19,12 @@ export const GalleryPage = iso(`
       }
     }
     predecessor: neighbor(number, Neighbor.Predecessor) {
-      as Some {
+      when Some {
         Card
       }
     }
     successor: neighbor(number, Neighbor.Successor) {
-      as Some {
+      when Some {
         Card
       }
     }

@@ -1230,7 +1230,7 @@ mod tests {
     #[test]
     fn an_as_selection_and_a_match_share_the_active_variant_slot() {
         let db = page_db(
-            "iso(`enum Choice { Item(String) }`) iso(`field Choice.page { card: as Item {} }`)",
+            "iso(`enum Choice { Item(String) }`) iso(`field Choice.page { card: when Item {} }`)",
         );
         let fields = declaration_selection_set_of(db.reference(), key("Choice", "page"));
         let mut key = record_plan_key(db.reference(), "Choice", &[fields]);
@@ -1413,8 +1413,8 @@ mod tests {
         let db = page_db(
             "iso(`field Root.choice to Option<String>`) \
              iso(`field String.at(i: Number)`) iso(`field String.size`) \
-             iso(`field Option<String>.Badge(i: Number) { as Some { at(i) } }`) \
-             iso(`field Root.Page(i: Number) { choice { Badge(i), as Some { at(i) }, card: as Some { at(i), size } } }`) \
+             iso(`field Option<String>.Badge(i: Number) { when Some { at(i) } }`) \
+             iso(`field Root.Page(i: Number) { choice { Badge(i), when Some { at(i) }, card: when Some { at(i), size } } }`) \
              iso(`fn(i: Number) => Page(i)`)",
         );
         let page = plan_of(db.reference(), "fn(i: Number) => Page(i)")
@@ -1517,7 +1517,7 @@ mod tests {
     fn a_generic_payload_and_a_concrete_payload_share_one_parent_reader() {
         let db = page_db(
             "iso(`field Root.choice<T> to Option<T>`) \
-             iso(`field Root.Page<U>(x: U) { a: choice<U> { as Some {} }, b: choice<Number> { as Some {} } }`) \
+             iso(`field Root.Page<U>(x: U) { a: choice<U> { when Some {} }, b: choice<Number> { when Some {} } }`) \
              iso(`fn() => Page<String>(\"x\")`)",
         );
         let page = plan_of(db.reference(), r#"fn() => Page<String>("x")"#)

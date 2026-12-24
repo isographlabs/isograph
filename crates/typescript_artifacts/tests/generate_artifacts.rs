@@ -522,7 +522,7 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         "
         iso(`enum Mode { Off }`);
         export const mode = iso(`field Root.mode to Mode`)(get);
-        export const page = iso(`field Root.page { mode { hidden: as Off {} } }`)(read);
+        export const page = iso(`field Root.page { mode { hidden: when Off {} } }`)(read);
         iso(`fn() => page`);
     ",
     )]);
@@ -552,7 +552,7 @@ fn an_aliased_variant_has_a_required_nullable_payload_reader() {
         "
         iso(`enum Mode { On(String) }`);
         export const label = iso(`field String.label`)(read);
-        export const page = iso(`field Mode.page { active: as On { label } }`)(read);
+        export const page = iso(`field Mode.page { active: when On { label } }`)(read);
         ",
     )]);
     let params = without_whitespace(text_at(
@@ -571,8 +571,8 @@ fn option_plans_keep_distinct_payload_imports_for_the_same_empty_reader() {
         HOME_PAGE,
         "
         export const get = iso(`field Root.get<T> to Option<T>`)(getRecord);
-        export const a = iso(`field Root.a { get<Number> { as Some {} } }`)(read);
-        export const b = iso(`field Root.b { get<String> { as Some {} } }`)(read);
+        export const a = iso(`field Root.a { get<Number> { when Some {} } }`)(read);
+        export const b = iso(`field Root.b { get<String> { when Some {} } }`)(read);
         iso(`fn() => a`);
         iso(`fn() => b`);
     ",
@@ -1407,7 +1407,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
 fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
     for page in [
         "friend { details: { name } }",
-        "spouse { as Some { details: { name } } }",
+        "spouse { when Some { details: { name } } }",
         "match spouse { Some => { details: { name } }, None => {} }",
     ] {
         let page = format!("export const Page = iso(`field User.Page {{ {page} }}`)(read);");

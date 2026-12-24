@@ -1,11 +1,11 @@
 {"id":1,"jsonrpc":"2.0","result":{"end":{"character":37,"line":3},"start":{"character":31,"line":3}}}
 {"id":2,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"ResultChoice","range":{"end":{"character":11,"line":0},"start":{"character":5,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"ResultChoice","range":{"end":{"character":38,"line":2},"start":{"character":32,"line":2}}},{"newText":"ResultChoice","range":{"end":{"character":37,"line":3},"start":{"character":31,"line":3}}}]}}}
-{"id":3,"jsonrpc":"2.0","result":{"end":{"character":67,"line":3},"start":{"character":63,"line":3}}}
-{"id":4,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/view.ts":[{"newText":"title","range":{"end":{"character":67,"line":3},"start":{"character":63,"line":3}}},{"newText":"title","range":{"end":{"character":46,"line":0},"start":{"character":42,"line":0}}}]}}}
-{"id":5,"jsonrpc":"2.0","result":{"end":{"character":60,"line":3},"start":{"character":56,"line":3}}}
-{"id":6,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Present","range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Present","range":{"end":{"character":60,"line":3},"start":{"character":56,"line":3}}}]}}}
+{"id":3,"jsonrpc":"2.0","result":{"end":{"character":69,"line":3},"start":{"character":65,"line":3}}}
+{"id":4,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/view.ts":[{"newText":"title","range":{"end":{"character":69,"line":3},"start":{"character":65,"line":3}}},{"newText":"title","range":{"end":{"character":46,"line":0},"start":{"character":42,"line":0}}}]}}}
+{"id":5,"jsonrpc":"2.0","result":{"end":{"character":62,"line":3},"start":{"character":58,"line":3}}}
+{"id":6,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Present","range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Present","range":{"end":{"character":62,"line":3},"start":{"character":58,"line":3}}}]}}}
 {"id":7,"jsonrpc":"2.0","result":null}
-{"id":8,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Absent","range":{"end":{"character":31,"line":0},"start":{"character":26,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Absent","range":{"end":{"character":95,"line":3},"start":{"character":90,"line":3}}}]}}}
+{"id":8,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Absent","range":{"end":{"character":31,"line":0},"start":{"character":26,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Absent","range":{"end":{"character":99,"line":3},"start":{"character":94,"line":3}}}]}}}
 {"error":{"code":-32803,"message":"The type name `person` must start with an uppercase letter."},"id":9,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"The variant name `_` must start with an uppercase letter."},"id":10,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"A selection already returns a field called `Label`."},"id":11,"jsonrpc":"2.0"}

@@ -70,7 +70,7 @@ fn a_variant_requires_an_enum_parent() {
         ),
     ] {
         let db = db_with_fixture(
-            format!("iso(`{declaration}`) iso(`{field}.page {{ as Some {{}} }}`)").as_str(),
+            format!("iso(`{declaration}`) iso(`{field}.page {{ when Some {{}} }}`)").as_str(),
         );
         let problems = fixture_errors(db.reference())
             .into_iter()
@@ -85,42 +85,42 @@ fn an_enum_error_says_which_field_or_payload_has_the_type() {
     for (target, body, message) in [
         (
             "Name",
-            "renamed: choice { as Some {} }",
+            "renamed: choice { when Some {} }",
             "`choice` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
         ),
         (
             "User",
-            "choice { as Some {} }",
+            "choice { when Some {} }",
             "`choice` has type `User`, and `User` is an opaque entity, so it has no variant `Some`.",
         ),
         (
             "Array<User>",
-            "choice { as Some {} }",
+            "choice { when Some {} }",
             "`choice` has type `Array<User>`, and `Array<User>` is a list, so it has no variant `Some`.",
         ),
         (
             "T",
-            "choice { as Some {} }",
+            "choice { when Some {} }",
             "`choice` has type `T`, and `T` is a type parameter, so it has no variant `Some`.",
         ),
         (
             "Result<Name, T>",
-            "choice { as Ok { as Some {} } }",
+            "choice { when Ok { when Some {} } }",
             "The payload of `Ok` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
         ),
         (
             "Result<Name, T>",
-            "match choice { Ok => { as Some {} }, Err => {} }",
+            "match choice { Ok => { when Some {} }, Err => {} }",
             "The payload of `Ok` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
         ),
         (
             "Result<Name, T>",
-            "match choice { _ => { as Some {} } }",
+            "match choice { _ => { when Some {} } }",
             "The payload of `_` is treated as a type parameter, so it has no variant `Some`.",
         ),
         (
             "Result<Name, T>",
-            "match choice { _ => { itself { as Some {} } } }",
+            "match choice { _ => { itself { when Some {} } } }",
             "`itself` has the type of the payload of `_`, which is treated as a type parameter, so it has no variant `Some`.",
         ),
     ] {
@@ -141,14 +141,14 @@ fn an_enum_error_says_which_field_or_payload_has_the_type() {
 
 #[test]
 fn an_unknown_variant_is_reported_on_the_name_even_with_an_alias() {
-    let db = db_with_fixture("iso(`field Option<String>.page { absent: as Empty {} }`)");
+    let db = db_with_fixture("iso(`field Option<String>.page { absent: when Empty {} }`)");
     assert!(matches!(fixture_errors(db.reference()).as_slice(),
         [(name, ValidationError::UnknownVariant(_))] if name == "Empty"));
 }
 
 #[test]
 fn an_incomplete_enum_cannot_rule_out_a_variant() {
-    let db = db_with_fixture("iso(`enum Mode { 5 }`) iso(`field Mode.page { as Off {} }`)");
+    let db = db_with_fixture("iso(`enum Mode { 5 }`) iso(`field Mode.page { when Off {} }`)");
     assert!(fixture_errors(db.reference()).is_empty());
 }
 
@@ -156,7 +156,7 @@ fn an_incomplete_enum_cannot_rule_out_a_variant() {
 fn result_ok_rejects_a_field_of_the_error_type() {
     let db = db_with_fixture(
         "iso(`entity User`) iso(`entity Error`) iso(`field Error.message`) \
-         iso(`field Result<User, Error>.page { as Ok { message } }`)",
+         iso(`field Result<User, Error>.page { when Ok { message } }`)",
     );
     assert!(matches!(fixture_errors(db.reference()).as_slice(),
         [(name, ValidationError::ParentMismatch(child))]
@@ -165,7 +165,7 @@ fn result_ok_rejects_a_field_of_the_error_type() {
 
 #[test]
 fn a_unit_variant_rejects_children_at_the_selection_set() {
-    let db = db_with_fixture("iso(`field Option<String>.page { as None { name } }`)");
+    let db = db_with_fixture("iso(`field Option<String>.page { when None { name } }`)");
     assert!(matches!(fixture_errors(db.reference()).as_slice(),
         [(nested, ValidationError::UnitVariantSelection(_))] if nested == "{ name }"));
 }
@@ -173,7 +173,7 @@ fn a_unit_variant_rejects_children_at_the_selection_set() {
 #[test]
 fn a_variant_and_a_field_share_the_response_namespace() {
     let db = db_with_fixture(
-        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, as Some {} }`)",
+        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, when Some {} }`)",
     );
     assert!(matches!(fixture_errors(db.reference()).as_slice(),
         [(name, ValidationError::DuplicateResponseName(_))] if name == "Some"));
@@ -183,8 +183,8 @@ fn a_variant_and_a_field_share_the_response_namespace() {
 fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
     let db = db_with_fixture(
         "iso(`field String.name`) iso(`field Option<String>.page {
-            outer: as Some @first { outer: name, inner: name, 1, inner: name @second }
-            outer: as None {}
+            outer: when Some @first { outer: name, inner: name, 1, inner: name @second }
+            outer: when None {}
         }`)",
     );
     assert!(matches!(fixture_errors(db.reference()).as_slice(), [
@@ -198,7 +198,7 @@ fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
 #[test]
 fn a_distinct_variant_alias_frees_the_variant_name_for_a_field() {
     let db = db_with_fixture(
-        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, item: as Some {} }`)",
+        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, item: when Some {} }`)",
     );
     assert_eq!(fixture_errors(db.reference()), vec![]);
 }

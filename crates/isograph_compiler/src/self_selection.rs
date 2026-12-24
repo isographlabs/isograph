@@ -219,7 +219,7 @@ mod tests {
             &["field Root.a(size: Number) { ^a^(1) }"],
             &["field Root.a<T>(value: T) { ^a^<Array<T>>([value]) }"],
             &[USER, "field User.friend to User { ^friend^ { friend {} } }"],
-            &["field Root.next to Option<Root> { ^next^ { as Some { next } } }"],
+            &["field Root.next to Option<Root> { ^next^ { when Some { next } } }"],
             &["field<T> T.a { ^b^ }", "field<T> T.b { ^a^ }"],
             &[
                 "field<T> Option<T>.a { ^b^ }",
@@ -237,7 +237,7 @@ mod tests {
         for literals in [
             [USER, FRIEND, "field User.a { friend { a } }"].as_slice(),
             &["field Root.root to Root", "field Root.a { root { a } }"],
-            &[NEXT, "field Root.a { next { as Some { a } } }"],
+            &[NEXT, "field Root.a { next { when Some { a } } }"],
             &[
                 NEXT,
                 "field Root.a { match next { Some => { a }, None => {} } }",

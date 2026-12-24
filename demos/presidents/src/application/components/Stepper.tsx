@@ -9,12 +9,12 @@ export const Stepper = iso(`
   "The left and right arrow keys do the same thing as Previous and Next."
   {
     previous: neighbor(number, Neighbor.Predecessor) {
-      as Some {
+      when Some {
         number
       }
     }
     next: neighbor(number, Neighbor.Successor) {
-      as Some {
+      when Some {
         number
       }
     }

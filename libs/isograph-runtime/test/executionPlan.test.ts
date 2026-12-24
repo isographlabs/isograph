@@ -484,7 +484,7 @@ describe('executeLoadable', () => {
       },
     ];
 
-    test('match and as Some share one child for each active record', () => {
+    test('match and when Some share one child for each active record', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',

@@ -208,7 +208,7 @@ mod tests {
             ],
             &[
                 NEXT,
-                "field Root.a<T>(v: T) { next { x: as Some { a<Array<T>>([^v^]) } } }",
+                "field Root.a<T>(v: T) { next { x: when Some { a<Array<T>>([^v^]) } } }",
             ],
             &[
                 "field<T> T.next to Option<T>",

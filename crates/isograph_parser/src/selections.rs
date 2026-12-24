@@ -350,7 +350,7 @@ pub(crate) fn parse_selection_item(
     if let Some(keyword) = consume_fn_keyword(cursor) {
         return SelectionItem::Loadable(parse_fn(cursor, keyword)).wrap_ok();
     }
-    if consume_keyword_before_name(cursor, "as").is_some() {
+    if consume_keyword_before_name(cursor, "when").is_some() {
         let name = require_interned_identifier(
             cursor,
             IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
@@ -707,15 +707,15 @@ mod tests {
     }
 
     #[test]
-    fn as_is_a_keyword_only_before_a_variant_in_the_same_selection() {
+    fn when_is_a_keyword_only_before_a_variant_in_the_same_selection() {
         let (_, errors) = parsed_selections(
-            "as\nas Some {}",
+            "when\nwhen Some {}",
             &[
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "as",
+                    "when",
                 ),
-                (IsographSemanticToken::Keyword, "as"),
+                (IsographSemanticToken::Keyword, "when"),
                 (
                     IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
                     "Some",
@@ -730,9 +730,9 @@ mod tests {
     #[test]
     fn a_missing_variant_selection_set_leaves_the_next_field_intact() {
         let (items, errors) = parsed_selections(
-            "as Some, label",
+            "when Some, label",
             &[
-                (IsographSemanticToken::Keyword, "as"),
+                (IsographSemanticToken::Keyword, "when"),
                 (
                     IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
                     "Some",
@@ -847,8 +847,8 @@ mod tests {
     }
 
     #[test]
-    fn as_after_an_alias_can_be_a_field_name() {
-        let text = "label: as";
+    fn when_after_an_alias_can_be_a_field_name() {
+        let text = "label: when";
         let (items, errors) = parsed_selections(
             text,
             &[
@@ -859,7 +859,7 @@ mod tests {
                 (IsographSemanticToken::Colon, ":"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "as",
+                    "when",
                 ),
             ],
         );
@@ -872,7 +872,7 @@ mod tests {
             .expect("the fixture selects with an alias");
         assert_eq!(alias.item, SelectionNameWrapper("label".intern().to()));
         assert_eq!(alias.location, span_of(text, "label"));
-        assert_eq!(scalar.name.location, span_of(text, "as"));
+        assert_eq!(scalar.name.location, span_of(text, "when"));
         assert_eq!(errors, vec![]);
     }
 

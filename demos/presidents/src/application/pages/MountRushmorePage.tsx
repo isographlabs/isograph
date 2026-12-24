@@ -9,22 +9,22 @@ export const MountRushmorePage = iso(`
   "Each of the four portraits appears as soon as its request finishes."
   {
     washington: president(PresidentNumber(1)) {
-      as Some {
+      when Some {
         Card
       }
     }
     jefferson: president(PresidentNumber(3)) {
-      as Some {
+      when Some {
         Card
       }
     }
     roosevelt: president(PresidentNumber(26)) {
-      as Some {
+      when Some {
         Card
       }
     }
     lincoln: president(PresidentNumber(16)) {
-      as Some {
+      when Some {
         Card
       }
     }

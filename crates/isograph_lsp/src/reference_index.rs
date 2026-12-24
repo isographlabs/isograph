@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn variant_aliases_are_not_references_and_siblings_use_their_own_payloads() {
-        let contents = "iso(`field Result<String, Number>.page { left: as Ok { item }, right: as Err { item } }`)";
+        let contents = "iso(`field Result<String, Number>.page { left: when Ok { item }, right: when Err { item } }`)";
         let arm = |name: &str| {
             ReferenceTarget::Member(isograph_compiler::EntityMember {
                 entity: "Result".intern().to(),

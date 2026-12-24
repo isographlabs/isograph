@@ -115,7 +115,7 @@ mod tests {
     fn a_payload_keeps_its_parent_after_a_broken_nested_selection() {
         assert_eq!(
             kinds(
-                "field Option<President>.card { as Some { name { 1, text: asString }, number }, as None {} }"
+                "field Option<President>.card { when Some { name { 1, text: asString }, number }, when None {} }"
             ),
             vec![
                 (SelectableKind::Opaque, "card"),

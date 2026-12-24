@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn a_variant_alias_and_name_lead_to_the_same_member() {
         let declaration = "iso(`enum Mode { Off, On }`)";
-        let usage = "iso(`field Mode.page { hidden: as Off {} }`)";
+        let usage = "iso(`field Mode.page { hidden: when Off {} }`)";
         let db = db_with(&[("src/m.ts", declaration), ("src/p.ts", usage)]);
         for name in ["hidden", "Off"] {
             assert_eq!(
@@ -155,7 +155,7 @@ mod tests {
     #[test]
     fn a_variant_without_braces_still_goes_to_its_definition() {
         let declaration = "iso(`enum Mode { Off }`)";
-        let usage = "iso(`field Mode.page { as Off }`)";
+        let usage = "iso(`field Mode.page { when Off }`)";
         let db = db_with(&[("src/m.ts", declaration), ("src/p.ts", usage)]);
         assert_eq!(
             definition(db.reference(), "src/p.ts", position_of(usage, "Off")),

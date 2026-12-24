@@ -3,8 +3,8 @@ export const user = iso(`field Root.user(id: Number) to Option<User>`)(read);
 export const friend = iso(`field User.friend(id: Number) to User`)(read);
 export const name = iso(`field User.name`)(read);
 iso(`fn( id:Number )=>match user( id ) { Some => { friend( id ) { name } }, None => {} }`);
-iso(`fn(id: Number) => user(id) { as Some { name,  } }`);
-iso(`fn( id:Number )=>{ user( id ) { as Some { name } }, me: user( 1 ) }`);
+iso(`fn(id: Number) => user(id) { when Some { name,  } }`);
+iso(`fn( id:Number )=>{ user( id ) { when Some { name } }, me: user( 1 ) }`);
 iso(`fn() => { user(1),  }`);
 export const keep = iso(`field Root.keep<T>(item: T)`)(read);
 iso(`fn < T >( item:T )=>keep<T>( item )`);
@@ -18,11 +18,11 @@ iso(`fn < T >( item:T )=>keep<T>( item )`);
 {"jsonrpc":"2.0","id":7,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":9},"context":{"includeDeclaration":true}}}
 {"jsonrpc":"2.0","id":8,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":51},"newName":"buddy"}}
 {"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":9},"newName":"userId"}}
-{"jsonrpc":"2.0","id":10,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":50}}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":52}}}
 {"jsonrpc":"2.0","id":11,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
 {"jsonrpc":"2.0","id":12,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":24}}}
 {"jsonrpc":"2.0","id":13,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":5}}}
-{"jsonrpc":"2.0","id":14,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":47},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":14,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":49},"context":{"includeDeclaration":true}}}
 {"jsonrpc":"2.0","id":15,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":24},"newName":"account"}}
 {"jsonrpc":"2.0","id":16,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":9},"newName":"userId"}}
 {"jsonrpc":"2.0","id":17,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":24}}}

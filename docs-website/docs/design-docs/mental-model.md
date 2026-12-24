@@ -402,14 +402,14 @@ For an `Option<User>` record, the reader can select a field on the option and fi
 ```iso
 field Option<User>.Profile {
   displayName
-  as Some { name }
-  missing: as None {}
+  when Some { name }
+  missing: when None {}
 }
 ```
 
 The reader always gets all three keys. With `Option.Some`, `Some` contains the selected fields of the user and `missing` is `null`. With `Option.None`, `Some` is `null` and `missing` is `{}`. Only the active variant constructs fields. The reader gets the selected object even when the selection set is empty. A variant without a payload requires an empty selection set.
 
-The parser recognizes `as` before a variant name in the same selection. A field can still be named `as`. The variant name supplies the default alias. A field and a variant can have the same name if the reader gives them different aliases.
+The parser recognizes `when` before a variant name in the same selection. A field can still be named `when`. The variant name supplies the default alias. A field and a variant can have the same name if the reader gives them different aliases.
 
 ## SelectionSet
 

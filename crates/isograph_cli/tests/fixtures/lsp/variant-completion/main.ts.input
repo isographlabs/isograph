@@ -1,11 +1,11 @@
 export const size = iso(`field String.size`)(count);
-export const view = iso(`field Option<String>.view { as Some {}, as  }`)(show);
+export const view = iso(`field Option<String>.view { when Some {}, when  }`)(show);
 --- requests
-{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":68}}}
-{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const size = iso(`field String.size`)(count);\nexport const view = iso(`field Option<String>.view { as Some {}, again: as  }`)(show);\n"}]}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":75}}}
-{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":3},"contentChanges":[{"text":"export const size = iso(`field String.size`)(count);\nexport const view = iso(`field Option<String>.view { as None { size }, as Some {  } }`)(show);\n"}]}}
-{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":81}}}
-{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":4},"contentChanges":[{"text":"export const size = iso(`field String.size`)(count);\nexport const view = iso(`field Option<String>.view { as None {}, as Some { size } }`)(show);\n"}]}}
-{"jsonrpc":"2.0","id":4,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":75}}}
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":72}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const size = iso(`field String.size`)(count);\nexport const view = iso(`field Option<String>.view { when Some {}, again: when  }`)(show);\n"}]}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":79}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":3},"contentChanges":[{"text":"export const size = iso(`field String.size`)(count);\nexport const view = iso(`field Option<String>.view { when None { size }, when Some {  } }`)(show);\n"}]}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":85}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":4},"contentChanges":[{"text":"export const size = iso(`field String.size`)(count);\nexport const view = iso(`field Option<String>.view { when None {}, when Some { size } }`)(show);\n"}]}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":79}}}
 {"jsonrpc":"2.0","id":5,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":38},"context":{"includeDeclaration":true}}}

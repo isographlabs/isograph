@@ -1179,7 +1179,7 @@ mod validation_tests {
                 .as_slice(),
             ),
             (
-                "as Some { page }",
+                "when Some { page }",
                 [(
                     "`Root` is an opaque entity, so it has no variant `Some`.",
                     "Some",

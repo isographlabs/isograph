@@ -14,7 +14,7 @@ export const Lineage = iso(`
   {
     Card
     predecessor {
-      as Some {
+      when Some {
         Lineage
       }
     }

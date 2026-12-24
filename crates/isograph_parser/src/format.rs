@@ -271,8 +271,8 @@ mod tests {
     fn empty_selection_sets_stay_inline() {
         assert_eq!(formatted("field Query.x {}"), "\n  field Query.x {}\n");
         assert_eq!(
-            formatted("field Query.x { user { as None {\n } } }"),
-            "\n  field Query.x {\n    user {\n      as None {}\n    }\n  }\n"
+            formatted("field Query.x { user { when None {\n } } }"),
+            "\n  field Query.x {\n    user {\n      when None {}\n    }\n  }\n"
         );
     }
 

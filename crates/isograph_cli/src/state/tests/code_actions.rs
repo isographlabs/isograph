@@ -99,7 +99,7 @@ fn one_fix_removes_all_surplus_arguments_after_a_utf16_surrogate_pair() {
 #[test]
 fn removing_an_argument_inside_a_variant_preserves_both_branches() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
-                  export const page = iso(`field Option<String>.page { as Some { name(1) }, as None {} }`)(view);";
+                  export const page = iso(`field Option<String>.page { when Some { name(1) }, when None {} }`)(view);";
     assert_eq!(
         after_quick_fix(buffer, "Too many arguments"),
         buffer.replace("name(1)", "name")
@@ -276,6 +276,7 @@ fn text_that_did_not_parse_after_a_declaration_prevents_an_edit_of_its_selection
 
 #[test]
 fn a_unit_variant_keeps_its_required_braces() {
-    let buffer = "export const page = iso(`field Option<String>.page { as None { name } }`)(view);";
+    let buffer =
+        "export const page = iso(`field Option<String>.page { when None { name } }`)(view);";
     assert!(quick_fixes(buffer, "has no payload").is_empty());
 }

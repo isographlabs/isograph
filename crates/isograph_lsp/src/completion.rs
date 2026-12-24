@@ -75,11 +75,11 @@ fn completion_items<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let trimmed = before.trim_end_matches([' ', '\t']);
     let end = trimmed.len();
-    let after_as = |item: &WithSpan<AliasedSelection>| {
+    let after_when = |item: &WithSpan<AliasedSelection>| {
         end < before.len()
             && item.item.item.item.selected_field().is_some_and(|field| {
                 field.name.location.as_usize_range().end == end
-                    && field.name.item.0.lookup() == "as"
+                    && field.name.item.0.lookup() == "when"
             })
     };
     let (selection_set_path, under_caret) = match node.reference() {
@@ -126,7 +126,7 @@ fn completion_items<TProfile: CompilationProfile>(
         IsographResolutionNode::SelectionSet(set) => {
             if end < before.len()
                 && let Some(item) =
-                    items_that_parsed(set.inner.0.reference()).find(|item| after_as(item))
+                    items_that_parsed(set.inner.0.reference()).find(|item| after_when(item))
             {
                 return variant_items(db, client, set, item);
             }
@@ -135,7 +135,7 @@ fn completion_items<TProfile: CompilationProfile>(
         IsographResolutionNode::Selection(field) => {
             let slot = field.parent.enclosing_item().ok()?.parent.reference();
             let item = slot.inner.item.reference();
-            if after_as(item) {
+            if after_when(item) {
                 return variant_items(db, client, slot.parent.reference(), item);
             }
             return None;
@@ -184,7 +184,7 @@ fn completion_items<TProfile: CompilationProfile>(
         IsographResolutionNode::VariantSelection(variant) => {
             if end == before.len()
                 || before.len() > variant.inner.name.location.as_usize_range().start
-                || !trimmed.ends_with("as")
+                || !trimmed.ends_with("when")
             {
                 return None;
             }
@@ -521,11 +521,11 @@ mod tests {
     #[test]
     fn a_variant_needs_a_free_response_name_unless_aliased() {
         assert_eq!(
-            labels_at("iso(`field Option<Pet>.card { as Some {}, as | }`)"),
+            labels_at("iso(`field Option<Pet>.card { when Some {}, when | }`)"),
             labels(&["None"])
         );
         assert_eq!(
-            labels_at("iso(`field Option<Pet>.card { as Some {}, other: as | }`)"),
+            labels_at("iso(`field Option<Pet>.card { when Some {}, other: when | }`)"),
             labels(&["None", "Some"])
         );
     }
@@ -533,13 +533,13 @@ mod tests {
     #[test]
     fn a_variant_after_an_arrow_is_offered_as_without_a_function() {
         for selection in [
-            "fn() => as |",
-            "fn() => as | {}",
-            "fn() => as | Some {}",
-            "fn() => as So|me {}",
-            "fn(n: Number) => as |",
+            "fn() => when |",
+            "fn() => when | {}",
+            "fn() => when | Some {}",
+            "fn() => when So|me {}",
+            "fn(n: Number) => when |",
         ] {
-            let marked = format!("iso(`field Option<Pet>.card {{ as None {{}}, {selection} }}`)");
+            let marked = format!("iso(`field Option<Pet>.card {{ when None {{}}, {selection} }}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&["Some"]), "{marked}");
         }
     }
@@ -547,7 +547,7 @@ mod tests {
     #[test]
     fn editing_a_variant_name_offers_its_payload_and_description() {
         let items = items_at(
-            r#"iso(`enum Mode { Off, On(String) "Lit." }`) iso(`field Mode.card { as O| }`)"#,
+            r#"iso(`enum Mode { Off, On(String) "Lit." }`) iso(`field Mode.card { when O| }`)"#,
         )
         .expect("the caret is in a literal");
         let on = items
@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn a_variant_selection_offers_fields_of_its_substituted_payload() {
         assert_eq!(
-            labels_at("iso(`field Option<Pet>.card { as Missing {}, as Some { | } }`)"),
+            labels_at("iso(`field Option<Pet>.card { when Missing {}, when Some { | } }`)"),
             labels(&["name", "owner", "plain"])
         );
     }
