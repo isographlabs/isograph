@@ -1,6 +1,6 @@
 import {
   UNASSIGNED_STATE,
-  useUpdatableDisposableClearableState,
+  useUpdatableDisposableState,
 } from '@isograph/react-disposable-state';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
@@ -23,8 +23,7 @@ export const TimelineRow = iso(`
   log('constructing', `Term(${self.number}).TimelineRow`);
   const { facts, loadFacts } = data.president;
   return function TimelineRowComponent({ onSelect }: SelectProps) {
-    const { state, setState } =
-      useUpdatableDisposableClearableState<typeof facts>();
+    const { state, setState } = useUpdatableDisposableState<typeof facts>();
     return (
       <div className="timeline-row">
         <data.Card onSelect={onSelect} />
