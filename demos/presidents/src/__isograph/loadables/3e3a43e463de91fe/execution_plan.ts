@@ -1,4 +1,5 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
+import { loadable } from '@isograph/runtime';
 import { TimelinePage as Root__TimelinePage__resolver } from '../../../application/pages/TimelinePage';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../../data-layer/fields';
 import Connection__record_plan__ce71b9801ec7b29d from '../../Connection/record_plans/ce71b9801ec7b29d';
@@ -6,11 +7,6 @@ import Root__record_plan__8ba09f178b7662ed from '../../Root/record_plans/8ba09f1
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
-  {
-    kind: 'Loadable',
-    plan: Root__record_plan__8ba09f178b7662ed,
-    captured: [],
-  },
   {
     kind: 'ConstructDisposableField',
     field: Root__presidentsConnection__resolver,
@@ -45,6 +41,12 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructOpaqueField',
+    field: loadable(Root__record_plan__8ba09f178b7662ed),
+    args: [],
+    data: null,
+  },
+  {
+    kind: 'ConstructOpaqueField',
     field: Root__TimelinePage__resolver,
     args: [
       {
@@ -55,11 +57,11 @@ export default (): ExecutionPlan => (executionPlan ??= [
     data: [
       {
         alias: 'firstPage' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 0,
       },
       {
         alias: 'loadMoreTerms' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 1,
       },
     ],
   },

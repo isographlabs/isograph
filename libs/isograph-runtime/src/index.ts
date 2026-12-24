@@ -3,6 +3,7 @@ export {
   type ConstructedField,
   executeLoadable,
   type ExecutionPlan,
+  loadable,
   type NestedPlan,
   readFields,
   readMatch,

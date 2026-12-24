@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, returnData } from '@isograph/runtime';
+import { loadable, readFields, returnData } from '@isograph/runtime';
 import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import { RevealFunFact as President__RevealFunFact__resolver } from '../../../application/components/RevealFunFact';
@@ -22,11 +22,6 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'Loadable',
-      plan: President__record_plan__ea0584c2dd65aed3,
-      captured: [],
-    },
-    {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
       args: [],
@@ -39,7 +34,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 0,
         },
       ],
     },
@@ -61,12 +56,18 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      field: loadable(President__record_plan__ea0584c2dd65aed3),
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
       field: President__RevealFunFact__resolver,
       args: [],
       data: [
         {
           alias: 'loadFacts' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 5,
         },
       ],
     },
@@ -77,7 +78,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'name' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 2,
         },
       ],
     },
@@ -96,7 +97,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'credit' as SelectionName,
-          valueIndex: 5,
+          valueIndex: 4,
         },
         {
           alias: 'url' as SelectionName,
@@ -111,11 +112,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 0,
         },
         {
           alias: 'name' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 2,
         },
         {
           alias: 'portrait' as SelectionName,
@@ -164,15 +165,15 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'NameplateControls' as SelectionName,
-        valueIndex: 2,
+        valueIndex: 1,
       },
       {
         alias: 'name' as SelectionName,
-        valueIndex: 4,
+        valueIndex: 3,
       },
       {
         alias: 'portraitCredit' as SelectionName,
-        valueIndex: 5,
+        valueIndex: 4,
       },
     ]),
     readFields([

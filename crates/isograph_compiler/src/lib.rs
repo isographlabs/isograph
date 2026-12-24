@@ -44,8 +44,8 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, LoadableStep, MatchProjection, NestedPlan, PlanReader,
-    PlanSelectionSet, PlanStep, RecordPlanKey, RecordPlanReader, ToStep, ValueIndex, VariantStep,
+    ExecutionPlanStepTarget, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,
+    RecordPlanKey, RecordPlanReader, StepFunction, ToStep, ValueIndex, VariantStep,
     composed_selection_set, declared_field, loadable_execution_plan, nested_record_plan,
     record_plan_keys,
 };

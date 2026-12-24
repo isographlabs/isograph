@@ -2,9 +2,9 @@ use common_lang_types::{DiagnosticResult, LoadableText};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan,
-    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadableStep,
-    MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
-    RecordPlanKey, SelectableDeclarationDirectiveSet, ToStep, VariantStep, loadable_execution_plan,
+    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, MatchProjection,
+    NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
+    SelectableDeclarationDirectiveSet, StepFunction, ToStep, VariantStep, loadable_execution_plan,
     nested_record_plan,
 };
 use isograph_parser::Boolean;
@@ -150,7 +150,6 @@ fn plan_expression<TProfile: CompilationProfile>(
             PlanStep::Field(field) => step_expression(db, field, imports),
             PlanStep::Variant(variant) => variant_step_expression(db, variant, imports),
             PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports),
-            PlanStep::Loadable(loadable) => loadable_step_expression(db, loadable, imports),
         })
         .collect::<Result<_, _>>()
         .map(Expression::Array)
@@ -192,25 +191,22 @@ fn selection_set_step_expression(
     )
 }
 
-fn loadable_step_expression<TProfile: CompilationProfile>(
+fn function_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    step: &LoadableStep,
+    function: &StepFunction,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let captured = step
-        .captured
-        .iter()
-        .map(|variable| Expression::Number(variable.0))
-        .collect();
-    Expression::Object(vec![
-        property("kind", Expression::String("Loadable".to_owned()))?,
-        property(
-            "plan",
-            imports.record_plan(record_plan_file(db, step.plan.reference()))?,
-        )?,
-        property("captured", Expression::Array(captured))?,
-    ])
-    .wrap_ok()
+    match function {
+        StepFunction::Field(field) => imports.resolver(field.dereference()),
+        StepFunction::Loadable(plan) => Expression::Call(
+            CallExpression {
+                callee: imports.runtime_function(RuntimeFunctionName::Loadable)?,
+                args: imports.record_plan(record_plan_file(db, plan))?.wrap_vec(),
+            }
+            .boxed(),
+        )
+        .wrap_ok(),
+    }
 }
 
 fn step_expression<TProfile: CompilationProfile>(
@@ -218,7 +214,7 @@ fn step_expression<TProfile: CompilationProfile>(
     step: &ExecutionPlanStep,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let field = imports.resolver(step.field)?;
+    let field = function_expression(db, step.function.reference(), imports)?;
     let args = step
         .arguments
         .iter()

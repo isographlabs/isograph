@@ -10,8 +10,7 @@ type ExecutionPlanStep =
   | ConstructFieldStep
   | ConstructDisposableFieldStep
   | ConstructOpaqueFieldStep
-  | ConstructDisposableOpaqueFieldStep
-  | LoadableStep;
+  | ConstructDisposableOpaqueFieldStep;
 
 /**
  * Calls the function of a field declared with `to` and without `@disposable`.
@@ -67,17 +66,6 @@ type ConstructDisposableOpaqueFieldStep = {
   readonly field: DisposableOpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
-};
-
-/**
- * Appends a function that runs `plan` on the record of this step. The
- * variables of `plan` are this plan's variables at the indexes in `captured`,
- * then the arguments of the call.
- */
-type LoadableStep = {
-  readonly kind: 'Loadable';
-  readonly plan: () => NestedPlan;
-  readonly captured: ReadonlyArray<number>;
 };
 
 /**
@@ -207,6 +195,17 @@ export function selectVariant(kind: `${string}.${string}`) {
 /** The function of the step whose value is the object of a selection set. */
 export const returnData = <D>({ data }: { readonly data: D }): D => data;
 
+/**
+ * The function of the step of a `fn` in a selection set. The value of the step
+ * is a function that runs `plan` on the record of the step. The variables of
+ * `plan` are the arguments of the step, then the arguments of the call.
+ */
+export function loadable(plan: () => NestedPlan) {
+  return ({ self, parameters }: Omit<FieldInput, 'data'>) =>
+    (...rest: ReadonlyArray<unknown>): ItemCleanupPair<unknown> =>
+      executeLoadable(plan().steps, [...parameters, ...rest], self);
+}
+
 type MatchArm = {
   readonly kind: `${string}.${string}`;
   readonly valueIndex: number;
@@ -273,10 +272,6 @@ function runPlan(
   const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
-    if (step.kind === 'Loadable') {
-      values.push(loadableFunction(step, variables, record));
-      continue;
-    }
     const input: FieldInput = {
       data: step.data == null ? null : selectionData(step.data, values),
       parameters: substitute(step.args, variables),
@@ -322,16 +317,6 @@ function runPlan(
       disposeInReverse(cleanups);
     },
   ];
-}
-
-function loadableFunction(
-  step: LoadableStep,
-  variables: Variables,
-  record: unknown,
-): (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown> {
-  const captured = step.captured.map((index) => variables[index]);
-  return (...parameters) =>
-    executeLoadable(step.plan().steps, [...captured, ...parameters], record);
 }
 
 /**

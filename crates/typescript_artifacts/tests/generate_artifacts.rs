@@ -507,7 +507,9 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
         artifacts.as_slice(),
         in_loadable(literal, "execution_plan.ts").as_str(),
     ));
-    let step = format!("{{kind:'Loadable',plan:Root__record_plan__{hash},captured:[0,],}}");
+    let step = format!(
+        "{{kind:'ConstructOpaqueField',field:loadable(Root__record_plan__{hash}),args:[{{kind:'Variable',index:0,}},],data:null,}}"
+    );
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(text_at(artifacts.as_slice(), record_plan));
     assert!(

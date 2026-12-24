@@ -82,6 +82,7 @@ pub(crate) enum ImportedName {
 #[strum(serialize_all = "camelCase")]
 pub(crate) enum RuntimeFunctionName {
     ExecuteLoadable,
+    Loadable,
     ReadFields,
     ReadMatch,
     ReturnData,

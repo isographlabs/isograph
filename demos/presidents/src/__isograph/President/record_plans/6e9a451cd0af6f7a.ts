@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, returnData } from '@isograph/runtime';
+import { loadable, readFields, returnData } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import {
   facts as President__facts__resolver,
@@ -13,11 +13,6 @@ import President__record_plan__630c58d73be1b2cf from './630c58d73be1b2cf';
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
-    {
-      kind: 'Loadable',
-      plan: President__record_plan__630c58d73be1b2cf,
-      captured: [],
-    },
     {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
@@ -55,11 +50,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'credit' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 2,
         },
         {
           alias: 'url' as SelectionName,
-          valueIndex: 4,
+          valueIndex: 3,
         },
       ],
     },
@@ -70,15 +65,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 0,
         },
         {
           alias: 'name' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 1,
         },
         {
           alias: 'portrait' as SelectionName,
-          valueIndex: 5,
+          valueIndex: 4,
         },
       ],
     },
@@ -88,26 +83,32 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
     },
+    {
+      kind: 'ConstructOpaqueField',
+      field: loadable(President__record_plan__630c58d73be1b2cf),
+      args: [],
+      data: null,
+    },
   ],
   selectionSets: [
     readFields([
       {
         alias: 'Portrait' as SelectionName,
-        valueIndex: 6,
+        valueIndex: 5,
       },
       {
         alias: 'name' as SelectionName,
-        valueIndex: 2,
+        valueIndex: 1,
       },
     ]),
     readFields([
       {
         alias: 'facts' as SelectionName,
-        valueIndex: 7,
+        valueIndex: 6,
       },
       {
         alias: 'loadFacts' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 7,
       },
     ]),
   ],

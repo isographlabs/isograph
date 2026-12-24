@@ -4,6 +4,7 @@ import {
   applyDirectly,
   executeLoadable,
   getPromiseState,
+  loadable,
   readFields,
   readMatch,
   returnData,
@@ -1890,12 +1891,15 @@ describe('executeLoadable', () => {
           nested: () => ({
             steps: [
               {
-                kind: 'Loadable',
-                plan: planOf(
-                  disposableOpaque('foo', ({ self }) => ({ self })),
-                  [],
+                kind: 'ConstructOpaqueField',
+                field: loadable(
+                  planOf(
+                    disposableOpaque('foo', ({ self }) => ({ self })),
+                    [],
+                  ),
                 ),
-                captured: [],
+                args: [],
+                data: null,
               },
             ],
             selectionSets: [
@@ -1935,15 +1939,18 @@ describe('executeLoadable', () => {
       expect(log.slice(5)).toEqual(['dispose foo']);
     });
 
-    test('the variables of the plan are the captured ones and then the arguments of the call, and the field does not receive an extra argument', () => {
+    test('the variables of the plan are the arguments of the step and then those of the call, and the field does not receive an extra argument', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'Loadable',
-          plan: planOf(
-            disposableOpaque('termsAfter', ({ parameters }) => parameters),
-            [1, 0],
+          kind: 'ConstructOpaqueField',
+          field: loadable(
+            planOf(
+              disposableOpaque('termsAfter', ({ parameters }) => parameters),
+              [1, 0],
+            ),
           ),
-          captured: [1],
+          args: [{ kind: 'Variable', index: 1 }],
+          data: null,
         },
       ];
       const [firstPage] = executeLoadable(plan, ['other', 20], null);
@@ -1984,9 +1991,10 @@ describe('executeLoadable', () => {
       const [later] = executeLoadable(
         [
           {
-            kind: 'Loadable',
-            plan: () => user,
-            captured: [],
+            kind: 'ConstructOpaqueField',
+            field: loadable(() => user),
+            args: [],
+            data: null,
           },
         ],
         [],
@@ -2011,9 +2019,10 @@ describe('executeLoadable', () => {
       const results: NestedPlan = {
         steps: [
           {
-            kind: 'Loadable',
-            plan: () => results,
-            captured: [],
+            kind: 'ConstructOpaqueField',
+            field: loadable(() => results),
+            args: [],
+            data: null,
           },
           {
             kind: 'ConstructOpaqueField',
