@@ -4,6 +4,7 @@ export type LogKind =
   | 'navigating'
   | 'request-start'
   | 'request-end'
+  | 'request-cached'
   | 'request-cancelled'
   | 'request-failed'
   | 'constructing'
@@ -20,6 +21,7 @@ export const logKindLabels: { readonly [K in LogKind]: string } = {
   navigating: 'navigating to',
   'request-start': 'request start',
   'request-end': 'request end',
+  'request-cached': 'answered from cache',
   'request-cancelled': 'request cancelled',
   'request-failed': 'request failed',
   constructing: 'constructing',

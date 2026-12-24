@@ -3,7 +3,7 @@ import { iso } from '../__isograph/iso';
 import type { Connection, Option, Term } from '../__isograph/types';
 import { log } from '../log';
 import { favorite } from '../storage';
-import { fetchDisposable } from './fakeEndpoint';
+import { fetchWithCache } from './fetchCache';
 import { promisedRecord, promisedRecords } from './promisedRecord';
 
 export const isFavorite = iso(`
@@ -139,11 +139,11 @@ export const portraitCredit = iso(`
 
 export const funFact = iso(`
   field President.funFact @disposable
-  "Each construction sends its own request."
+  "Each construction sends its own request, unless the fetch cache is on."
 `)(({ self }) => {
   const subject = `President(${self.name}).funFact`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchDisposable<string>(
+  const [wrapper, cancel] = fetchWithCache<string>(
     `/fun-fact?${new URLSearchParams({ id: self.id })}`,
   );
   return [
@@ -157,11 +157,11 @@ export const funFact = iso(`
 
 export const birthplace = iso(`
   field President.birthplace @disposable
-  "Each construction sends its own request."
+  "Each construction sends its own request, unless the fetch cache is on."
 `)(({ self }) => {
   const subject = `President(${self.name}).birthplace`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchDisposable<string>(
+  const [wrapper, cancel] = fetchWithCache<string>(
     `/birthplace?${new URLSearchParams({ id: self.id })}`,
   );
   return [
@@ -181,7 +181,7 @@ export const facts = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).facts`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchDisposable<Facts>(
+  const [wrapper, cancel] = fetchWithCache<Facts>(
     `/facts?${new URLSearchParams({ id: self.id })}`,
   );
   return [
@@ -217,7 +217,7 @@ export const terms = iso(`
   const subject = `Root.terms([${ids.join(', ')}])`;
   log('constructing', subject);
   const query = new URLSearchParams(ids.map((id) => ['id', id]));
-  const [wrapper, cancel] = fetchDisposable<ReadonlyArray<Term>>(
+  const [wrapper, cancel] = fetchWithCache<ReadonlyArray<Term>>(
     `/terms?${query}`,
   );
   return [
@@ -242,9 +242,7 @@ export const presidentsConnection = iso(`
     ...(after.value == null ? {} : { after: after.value }),
     first: String(first),
   });
-  const [wrapper, cancel] = fetchDisposable<Connection<Term>>(
-    `/terms?${query}`,
-  );
+  const [wrapper, cancel] = fetchWithCache<Connection<Term>>(`/terms?${query}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -260,7 +258,7 @@ export const term = iso(`
 `)(({ parameters: [termNumber] }) => {
   const subject = `Root.term(${termNumber})`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchDisposable<Option<Term>>(
+  const [wrapper, cancel] = fetchWithCache<Option<Term>>(
     `/terms/${termNumber}`,
   );
   return [
@@ -285,7 +283,7 @@ export const neighbor = iso(`
   log('constructing', subject);
   const path =
     side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
-  const [wrapper, cancel] = fetchDisposable<Option<Term>>(
+  const [wrapper, cancel] = fetchWithCache<Option<Term>>(
     `/terms/${termNumber}/${path}`,
   );
   return [
@@ -306,7 +304,7 @@ export const predecessor = iso(`
 `)(({ data }) => {
   const subject = `Term(${data.number}).predecessor`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchDisposable<Option<Term>>(
+  const [wrapper, cancel] = fetchWithCache<Option<Term>>(
     `/terms/${data.number}/predecessor`,
   );
   return [

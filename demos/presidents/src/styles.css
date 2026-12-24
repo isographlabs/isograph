@@ -51,6 +51,7 @@
 
   --log-request-start: #1f4e8c;
   --log-request-end: #3a661c;
+  --log-request-cached: #6a3d8f;
   --log-request-cancelled: #8a5200;
   --log-request-failed: #a3221a;
   --log-constructing: #0d655f;
@@ -86,6 +87,7 @@
 
     --log-request-start: #86b6f2;
     --log-request-end: #a9d46f;
+    --log-request-cached: #cfa6f0;
     --log-request-cancelled: #f0bb5a;
     --log-request-failed: #f59082;
     --log-constructing: #62d1c6;
@@ -1020,6 +1022,14 @@ button {
   line-height: 1.35;
 }
 
+.log-setting {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+
 .log-entries {
   display: grid;
   grid-template-columns: minmax(9ch, max-content) minmax(0, 1fr);
@@ -1066,6 +1076,10 @@ button {
 
 .log-entry-request-end {
   --kind: var(--log-request-end);
+}
+
+.log-entry-request-cached {
+  --kind: var(--log-request-cached);
 }
 
 .log-entry-request-cancelled {

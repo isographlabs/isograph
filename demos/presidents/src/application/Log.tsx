@@ -1,8 +1,14 @@
+import { useCell } from '@isograph/react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import {
+  fetchCacheEnabled,
+  setFetchCacheEnabled,
+} from '../data-layer/fetchCache';
 import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
 
 export function Log() {
   const entries = useSyncExternalStore(subscribeToLog, logEntries);
+  const cacheEnabled = useCell(fetchCacheEnabled);
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const element = list.current;
@@ -30,6 +36,14 @@ export function Log() {
           goes over the network: each request is answered from a table in memory
           after a random delay. Times are in milliseconds since the page opened.
         </p>
+        <label className="log-setting">
+          <input
+            type="checkbox"
+            checked={cacheEnabled}
+            onChange={(event) => setFetchCacheEnabled(event.target.checked)}
+          />
+          Keep responses in a fetch cache
+        </label>
       </header>
       <ol className="log-entries" ref={list}>
         {entries.map((entry, index) => (
