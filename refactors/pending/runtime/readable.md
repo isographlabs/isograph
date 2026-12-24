@@ -4,7 +4,7 @@ A selection does two things. It loads a field, and then it reads the value. Two 
 
 - `foo` loads and reads. The reader gets the value.
 - `loadable foo` leaves out the load. The reader gets a function, and calls it to load.
-- `readable foo` leaves out the read. The reader gets the [cell](cells.md) that holds the value, and reads it with `useCell`.
+- `readable foo` leaves out the read. The reader gets the [cell](store.md) that holds the value, and reads it with `useCell`.
 
 A cell holds a value that can change, such as whether a president is a favorite. `readable` also works in front of a set: `readable { name isFavorite }` gives one cell that holds the whole object.
 

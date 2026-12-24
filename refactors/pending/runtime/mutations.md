@@ -6,7 +6,7 @@ An application talks to a REST server. A user changes something with a `POST`. H
 
 In short:
 
-- TanStack Query keeps a map from a request to its latest response, shared by all components. A mutation posts and then refetches the requests it may have affected. i2 can do the same with a map from a request to a shared [`Cell`](cells.md). The compiler and the executor do not change.
+- TanStack Query keeps a map from a request to its latest response, shared by all components. A mutation posts and then refetches the requests it may have affected. i2 can do the same with a map from a request to a shared [`Cell`](store.md). The compiler and the executor do not change.
 - That map is only half of it. A field that receives a new response must also deliver it to the fields selected under it. It can construct them again, which is simple and remounts their components. Or it can keep them and pass the new record through a cell, which remounts nothing and makes readers call `useCell`.
 - "A store or cells" is therefore two choices: what a shared entry is keyed by, a request or a record, and whether a new response constructs fields again or passes through a cell.
 
