@@ -1,6 +1,6 @@
 # The get-or-create store
 
-Steps 1 to 4 are open as [#1776](https://github.com/isographlabs/isograph/pull/1776), [#1777](https://github.com/isographlabs/isograph/pull/1777), [#1779](https://github.com/isographlabs/isograph/pull/1779) and [#1778](https://github.com/isographlabs/isograph/pull/1778). Steps 5 and 6 are not built.
+This design is under discussion again, because the normalized store has to have the same interface. Prototypes of steps 1 to 4 exist as closed PRs: [#1776](https://github.com/isographlabs/isograph/pull/1776), [#1777](https://github.com/isographlabs/isograph/pull/1777), [#1779](https://github.com/isographlabs/isograph/pull/1779) and [#1778](https://github.com/isographlabs/isograph/pull/1778).
 
 Open president 26, go to 27 and back to 26: page 26 is there at once and sends no request. The first version keeps everything it constructs. Nothing changes and nothing is destroyed.
 
