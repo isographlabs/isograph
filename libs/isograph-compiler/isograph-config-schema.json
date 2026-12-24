@@ -15,7 +15,7 @@
       ]
     },
     "output_directory": {
-      "description": "The directory, relative to the config file's directory, whose `__isograph` folder holds the generated artifacts. If this is not set, the compiler writes no artifacts, and the Babel and SWC plugins look for `__isograph` in the config file's directory.",
+      "description": "The directory, relative to the config file's directory, whose `__isograph` folder holds the generated artifacts. If this is not set, the compiler writes no artifacts, and the Babel and SWC plugins look for `__isograph` in the config file's directory.\n\n`.` and `..` are resolved from the text of the path. `link/../gen` is `gen` next to `link`, also if `link` is a link to another directory.",
       "default": null,
       "type": [
         "string",

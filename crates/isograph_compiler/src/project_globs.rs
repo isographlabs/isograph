@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use common_lang_types::{Diagnostic, DiagnosticResult};
+use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToArtifactFolder};
 use globset::{Glob, GlobMatcher};
+use intern::Lookup;
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 
@@ -10,31 +11,27 @@ use crate::{CompilationProfile, CompilerConfig, HostLanguage, IncludeFile, IsoSo
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
     pub source_files: Globs,
-    /// This is `<output_directory>/__isograph`, or `__isograph` when the config
-    /// has no `output_directory`.
-    artifact_folder: PathBuf,
+    /// `None` when the config has no `output_directory`.
+    artifact_folder: Option<RelativePathToArtifactFolder>,
 }
 
 impl ProjectGlobs {
     pub fn new(config: &CompilerConfig) -> DiagnosticResult<Self> {
         ProjectGlobs {
             source_files: Globs::parse(config.source_files.as_slice())?,
-            artifact_folder: config
-                .artifact_folder
-                .as_ref()
-                .map_or(Path::new(ISOGRAPH_FOLDER), AsRef::as_ref)
-                .to_owned(),
+            artifact_folder: config.artifact_folder,
         }
         .wrap_ok()
     }
 
-    /// The folder is relative to the config's directory.
-    fn artifact_folder(&self) -> &Path {
-        self.artifact_folder.as_path()
+    /// This is `<output_directory>/__isograph`, or `__isograph` when the config
+    /// has no `output_directory`. It is relative to the config's directory.
+    fn artifact_folder(&self) -> &'static str {
+        self.artifact_folder.map_or(ISOGRAPH_FOLDER, Lookup::lookup)
     }
 
     pub fn absolute_artifact_folder(&self, config_directory: &Path) -> PathBuf {
-        config_directory.join(self.artifact_folder.reference())
+        config_directory.join(self.artifact_folder())
     }
 
     pub fn is_in_artifact_folder(&self, path: &Path, config_directory: &Path) -> bool {
@@ -56,10 +53,7 @@ impl ProjectGlobs {
         &self,
         relative: &Path,
     ) -> IncludeFile {
-        let artifacts = self.artifact_folder();
-        if relative.starts_with(artifacts.strip_prefix(".").unwrap_or(artifacts))
-            || !self.source_files.contains(relative)
-        {
+        if relative.starts_with(self.artifact_folder()) || !self.source_files.contains(relative) {
             return IncludeFile::Skip;
         }
         match IsoSourceKind::of_path(relative) {

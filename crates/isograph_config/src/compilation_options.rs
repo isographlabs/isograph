@@ -18,6 +18,9 @@ pub struct IsographProjectConfig {
     /// `__isograph` folder holds the generated artifacts. If this is not set, the
     /// compiler writes no artifacts, and the Babel and SWC plugins look for
     /// `__isograph` in the config file's directory.
+    ///
+    /// `.` and `..` are resolved from the text of the path. `link/../gen` is
+    /// `gen` next to `link`, also if `link` is a link to another directory.
     #[serde(default)]
     pub output_directory: Option<PathBuf>,
 }

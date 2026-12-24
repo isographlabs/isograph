@@ -48,5 +48,3 @@ impl Source for CurrentWorkingDirectory {
 }
 
 string_key_newtype!(RelativePathToSourceFile);
-
-string_key_newtype!(RelativePathToArtifactFolder);

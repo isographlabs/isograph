@@ -1,6 +1,5 @@
 use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToArtifactFolder};
-use intern::string_key::Intern;
-use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
+use isograph_config::IsographProjectConfig;
 use pico_macros::{Singleton, memo};
 use prelude::{ErrClone, Postfix};
 
@@ -37,15 +36,24 @@ impl CompilerConfig {
         };
         let config = serde_json::from_str::<IsographProjectConfig>(text)
             .map_err(|error| Diagnostic::new(format!("The config is not valid: {error}"), None))?;
+        let artifact_folder = config
+            .output_directory
+            .map(|directory| {
+                RelativePathToArtifactFolder::in_output_directory(directory.as_path())
+                    .map_err(|error| {
+                        Diagnostic::new(
+                            format!(
+                                "The config is not valid: `output_directory` is `{}`, but it must be relative to the folder of the config: {error}",
+                                directory.display()
+                            ),
+                            None,
+                        )
+                    })
+            })
+            .transpose()?;
         CompilerConfig {
             source_files: config.source_files,
-            artifact_folder: config.output_directory.map(|directory| {
-                directory
-                    .join(ISOGRAPH_FOLDER)
-                    .to_string_lossy()
-                    .intern()
-                    .to()
-            }),
+            artifact_folder,
         }
         .wrap_ok()
     }
@@ -82,9 +90,8 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::{DiagnosticResult, RelativePathToArtifactFolder};
+    use common_lang_types::DiagnosticResult;
     use intern::Lookup;
-    use intern::string_key::Intern;
     use pico::Database;
     use pico_macros::memo;
     use prelude::Postfix;
@@ -97,6 +104,12 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         db.set(config);
         db
+    }
+
+    fn db_with_output_directory(directory: &str) -> IsographDb<TestProfile> {
+        db_with_config(ConfigFile::Json(format!(
+            r#"{{"source_files":[],"output_directory":"{directory}"}}"#
+        )))
     }
 
     fn error_message<T>(result: &DiagnosticResult<T>) -> Option<&str> {
@@ -187,16 +200,25 @@ mod tests {
 
     #[test]
     fn artifact_folder_is_the_isograph_folder_of_the_output_directory() {
-        let db = db_with_config(ConfigFile::Json(
-            r#"{"source_files":[],"output_directory":"src"}"#.to_owned(),
-        ));
+        for directory in ["src", "./src", "lib/../src"] {
+            let db = db_with_output_directory(directory);
+            assert_eq!(
+                artifact_folder(db.reference())
+                    .as_ref()
+                    .map(|folder| folder.lookup())
+                    .ok(),
+                "src/__isograph".wrap_some(),
+                "{directory}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_absolute_output_directory_is_an_error_of_the_config() {
+        let db = db_with_output_directory("/project/out");
         assert_eq!(
-            artifact_folder(db.reference()),
-            "src/__isograph"
-                .intern()
-                .to::<RelativePathToArtifactFolder>()
-                .wrap_ok()
-                .reference()
+            error_message(compiler_config(db.reference())),
+            "The config is not valid: `output_directory` is `/project/out`, but it must be relative to the folder of the config: the path has a root or a drive letter".wrap_some()
         );
     }
 }

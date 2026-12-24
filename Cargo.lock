@@ -365,6 +365,7 @@ dependencies = [
  "derive_more",
  "intern",
  "iso_types",
+ "isograph_config",
  "pathdiff",
  "pico",
  "prelude",
