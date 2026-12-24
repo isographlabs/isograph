@@ -9,11 +9,13 @@ import {
   type PromiseWrapper,
   wrapResolvedValue,
 } from '@isograph/runtime';
-import { useMemo, useReducer } from 'react';
+import { useMemo, useReducer, useRef } from 'react';
 
 export type Requests<T, TArgs extends ReadonlyArray<unknown>> = {
   /** The value of each request that succeeded, oldest first. */
   readonly values: ReadonlyArray<T>;
+  /** The number of requests so far, including retries. */
+  readonly requestId: number;
   /** The state of the latest request. */
   readonly latest: PromiseWrapper<
     {
@@ -26,6 +28,7 @@ export type Requests<T, TArgs extends ReadonlyArray<unknown>> = {
 };
 
 type Request<T, TArgs> = {
+  readonly requestId: number;
   readonly args: TArgs;
   readonly wrapper: PromiseWrapper<T>;
 };
@@ -40,6 +43,7 @@ export function useOneRequestInFlight<T, TArgs extends ReadonlyArray<unknown>>(
 ): Requests<T, TArgs> {
   const { entries, setEntries } =
     useDisposableArray<ReferenceCountedPointer<Request<T, TArgs>>>();
+  const lastRequestId = useRef(0);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   const latestRequest = entries.at(-1)?.[0].getItemIfNotDisposed();
 
@@ -54,6 +58,7 @@ export function useOneRequestInFlight<T, TArgs extends ReadonlyArray<unknown>>(
     const fetchMore = (...args: TArgs) => start(entries, args);
     return {
       values,
+      requestId: latestRequest?.requestId ?? 0,
       latest:
         latestRequest == null
           ? wrapResolvedValue({ value: null, fetchMore })
@@ -73,9 +78,10 @@ export function useOneRequestInFlight<T, TArgs extends ReadonlyArray<unknown>>(
     // The requests of an older render are all disposed.
     if (entries[0]?.[0].isDisposed() === true) return;
     const [wrapper, cleanup] = load(...args);
+    const requestId = ++lastRequestId.current;
     setEntries([
       ...previous.map(([pointer]) => pointer.cloneIfNotDisposed()!),
-      createReferenceCountedPointer([{ args, wrapper }, cleanup]),
+      createReferenceCountedPointer([{ requestId, args, wrapper }, cleanup]),
     ]);
     wrapper.promise.then(rerender, rerender);
   }

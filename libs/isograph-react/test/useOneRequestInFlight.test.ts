@@ -59,6 +59,7 @@ test('a second call before the next render replaces the first request', async ()
     readPromise(latest).fetchMore('b');
   });
   expect(result.current.values).toEqual(['B']);
+  expect(result.current.requestId).toBe(2);
   expect(disposed).toEqual(['a']);
 });
 

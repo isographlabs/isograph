@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { readPromise, wrapPromise } from '@isograph/runtime';
+import { getPromiseState, readPromise, wrapPromise } from '@isograph/runtime';
 import { act, renderHook } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 import { useConnectionSpecPagination } from '../src/index';
 
 const edges = [
@@ -56,6 +56,22 @@ test('fetchMore of a pending page continues after that page', async () => {
   const { fetchMore } = await act(() => result.current.latest.promise);
   await act(async () => fetchMore?.(5));
   expect(result.current.results).toEqual(edges);
+});
+
+test('requestId increases with each request, also with a retry', async () => {
+  const fetch = vi.fn(fetchPage).mockRejectedValueOnce('offline');
+  const { result } = openList(fetch);
+  expect(result.current.requestId).toBe(0);
+
+  act(() => readPromise(result.current.latest).fetchMore?.(2));
+  expect(result.current.requestId).toBe(1);
+  await act(async () => {});
+  expect(result.current.requestId).toBe(1);
+
+  const state = getPromiseState(result.current.latest);
+  assert(state.kind === 'Err');
+  await act(async () => state.error.retry());
+  expect(result.current.requestId).toBe(2);
 });
 
 test('there is nothing to fetch after a first page that is the last one', async () => {

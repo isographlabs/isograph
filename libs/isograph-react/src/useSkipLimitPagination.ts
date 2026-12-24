@@ -29,7 +29,7 @@ export function useSkipLimitPagination<TItem>(
   );
   const requests = useOneRequestInFlight(loadPage);
   return useMemo(() => {
-    const { values, latest } = requests;
+    const { values, requestId, latest } = requests;
     const results = [...firstPage];
     for (const { items } of values) {
       for (const item of items) {
@@ -38,6 +38,7 @@ export function useSkipLimitPagination<TItem>(
     }
     return {
       results,
+      requestId,
       latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => ({
         fetchMore:
           value?.items.length === 0

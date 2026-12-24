@@ -16,6 +16,11 @@ type Connection<TEdge, TCursor> = {
 export type UsePaginationReturnValue<TEdge> = {
   /** The items of every page, in order. */
   readonly results: ReadonlyArray<TEdge>;
+  /**
+   * The number of requests so far, including retries. As the `key` of the
+   * error boundary around `latest`, it removes the error of an earlier request.
+   */
+  readonly requestId: number;
   /** The state of the latest request. */
   readonly latest: PromiseWrapper<
     {
@@ -39,7 +44,7 @@ export function useConnectionSpecPagination<TEdge, TCursor>(
 ): UsePaginationReturnValue<TEdge> {
   const requests = useOneRequestInFlight(load);
   return useMemo(() => {
-    const { values, latest } = requests;
+    const { values, requestId, latest } = requests;
     const results = [...firstPage.edges];
     for (const { edges } of values) {
       for (const edge of edges) {
@@ -48,6 +53,7 @@ export function useConnectionSpecPagination<TEdge, TCursor>(
     }
     return {
       results,
+      requestId,
       latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => {
         const { hasNextPage, endCursor }: PageInfo<TCursor> = (
           value ?? firstPage
