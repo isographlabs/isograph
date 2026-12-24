@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::VariableName;
+use common_lang_types::{Diagnostic, VariableName};
 use isograph_parser::{
     ArgumentPath, IsographResolutionNode as Node, NonConstantValueParent, ParsedIsoLiteral,
     VariableNameWrapperParent, WrappedValueParent,
@@ -13,28 +13,19 @@ use crate::field_declaration::field_literal;
 use crate::selectable_for_path::parameter_for_argument;
 use crate::self_selection::ways_back;
 use crate::type_parameter_for_path::field_variable_for_path;
-use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, parsed_iso_literal};
+use crate::{
+    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, SelectableKey,
+    ValidationError, parsed_iso_literal,
+};
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "`{field}` reaches itself with a larger argument: `{field}` selects `{selected}` with `{variable}` inside a list, a record or a payload{}.",
-    route_text(.route)
-)]
-pub struct GrowingArgumentError {
-    pub field: SelectableKey,
-    pub selected: SelectableKey,
-    pub variable: VariableName,
-    /// The fields after `selected` on the way that passes the argument back to
-    /// `variable`. The last one is `field`. The route is empty when `selected`
-    /// receives the argument as `variable`.
-    pub route: Vec<SelectableKey>,
-}
-
-fn route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
+/// `route` lists the parameters that an argument passes through, in order. The
+/// text leaves out the first one, which receives the argument.
+fn route_text(route: &[FieldParameter]) -> impl std::fmt::Display {
     std::fmt::from_fn(move |formatter| {
         route
             .iter()
-            .try_for_each(|field| write!(formatter, ", which selects `{field}`"))
+            .skip(1)
+            .try_for_each(|parameter| write!(formatter, ", which selects `{}`", parameter.field))
     })
 }
 
@@ -52,7 +43,7 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     parsed: &ParsedIsoLiteral,
-    report: &mut impl FnMut(WithSpan<GrowingArgumentError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) {
     for_each_field_variable(parsed, |variable, value| {
         if let NonConstantValueParent::Argument(_) = value {
@@ -64,17 +55,14 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
         let name = variable.item;
         let routes = parameter_routes(db, client, FieldParameter { field, name });
         if let Some(route) = routes.get(receiver.reference()) {
-            let error = GrowingArgumentError {
-                field,
-                selected: receiver.field,
-                variable: name,
-                route: route
-                    .iter()
-                    .skip(1)
-                    .map(|parameter| parameter.field)
-                    .collect(),
-            };
-            report(error.with_span(variable.location));
+            report(Diagnostic::new(
+                ValidationError::Message(format!(
+                    "`{field}` reaches itself with a larger argument: `{field}` selects `{}` with `{name}` inside a list, a record or a payload{}.",
+                    receiver.field,
+                    route_text(route)
+                )),
+                LiteralSpan(variable.location),
+            ));
         }
     });
 }

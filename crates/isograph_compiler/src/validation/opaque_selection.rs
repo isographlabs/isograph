@@ -6,9 +6,9 @@ use span::Span;
 use super::{complete, removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
-#[error("Field `{0}` has no target to select into.")]
-pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
+pub fn no_target_message(field: SelectableKey) -> String {
+    format!("Field `{field}` has no target to select into.")
+}
 
 pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

@@ -4,17 +4,18 @@ mod extra_arguments;
 mod opaque_selection;
 
 pub(crate) use directives::check_directives;
-pub(crate) use expected_enum::ParentType;
-pub use expected_enum::{EnumSelection, ExpectedEnumError, NonEnumType, TypeSource};
+pub(crate) use expected_enum::{
+    EnumSelection, NonEnumType, ParentType, TypeSource, expected_enum_message,
+};
 pub(crate) use extra_arguments::extra_argument_removal;
-pub use opaque_selection::SelectionSetOnFieldWithoutTargetError;
+pub use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     Diagnostic, EntityName, IsographDirectiveName, RelatedInformation, RelativePathToSourceFile,
-    SelectableName, SelectionName, VariableName, VariantName,
+    VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -35,7 +36,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
-use crate::growing_argument::{GrowingArgumentError, growing_argument_errors};
+use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
     enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
     wildcard_payload,
@@ -44,14 +45,13 @@ use crate::schema::{
     DuplicateSelectableError, EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_item,
     source_entity_definitions, source_selectable_definitions,
 };
-use crate::self_selection::{SelfSelectionError, self_selection_errors};
+use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileDiagnostic, IsographDb,
     LiteralDiagnostic, LiteralId, LiteralSpan, QuickFix, iso_literal, iso_literal_starts_in_file,
     parsed_iso_literal,
 };
-use crate::{ParentMismatch, SelectionTypeArgumentCountError};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
@@ -60,43 +60,11 @@ pub enum ValidationError {
     #[error("{0}")]
     Message(String),
     #[error("{0}")]
-    ExpectedEnum(ExpectedEnumError),
-    #[error("This match needs an arm for `{0}`.")]
-    MissingMatchArm(VariantName),
-    #[error("This match already has an arm for `{0}`.")]
-    DuplicateMatchArm(VariantName),
-    #[error("The wildcard must be the last arm of the match.")]
-    WildcardMustBeLast,
-    #[error("`{0}` has no payload. Its selection set must be empty.")]
-    UnitVariantSelection(common_lang_types::VariantName),
-    #[error("{0}")]
-    UnknownSelectable(UnknownSelectableError),
-    #[error("{0}")]
     DuplicateDefinition(DuplicateDefinitionError),
-    #[error("{0}")]
-    SelectionSetOnFieldWithoutTarget(SelectionSetOnFieldWithoutTargetError),
-    #[error("{0}")]
-    DuplicateResponseName(DuplicateResponseName),
-    #[error("This selection needs an alias, like `details: ...`.")]
-    MissingAlias,
-    #[error("{0}")]
-    DuplicateArgumentDefinition(DuplicateArgumentDefinition),
-    #[error("Naming variables `true` or `false` is not allowed.")]
-    LiteralArgumentName,
     #[error("{0}")]
     UnknownDirective(UnknownDirective),
     #[error("The directive `@{0}` is written more than once.")]
     DuplicateDirective(IsographDirectiveName),
-    #[error("The parameter `{0}` is not used.")]
-    UnusedParameter(VariableName),
-    #[error("{0}")]
-    ParentMismatch(Box<ParentMismatch>),
-    #[error("{0}")]
-    SelectionTypeArgumentCount(SelectionTypeArgumentCountError),
-    #[error("{0}")]
-    SelfSelection(SelfSelectionError),
-    #[error("{0}")]
-    GrowingArgument(Box<GrowingArgumentError>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -121,30 +89,12 @@ pub enum DirectiveTarget {
     Selection,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("A field with name or alias `{0}` has already been defined")]
-pub struct DuplicateResponseName(pub SelectionName);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{owner}` declares `{variable}` more than once.")]
-pub struct DuplicateArgumentDefinition {
-    pub owner: SelectionOwner,
-    pub variable: VariableName,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("Wrong number of arguments for `{field}`. Expected {declared}, got {passed}.")]
 pub struct ArgumentCountError {
     pub field: SelectableKey,
     pub declared: usize,
     pub passed: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Field `{record}.{field}` is not defined.")]
-pub struct UnknownSelectableError {
-    pub record: IsoType,
-    pub field: SelectableName,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -438,7 +388,7 @@ fn unused_parameter_errors(
         unused_names(variables, used.reference())
             .map(|name| {
                 Diagnostic::new(
-                    ValidationError::UnusedParameter(name.item),
+                    ValidationError::Message(format!("The parameter `{}` is not used.", name.item)),
                     LiteralSpan(name.location),
                 )
             })
@@ -577,19 +527,9 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             key,
             parent.reference(),
             selection_set.item.reference(),
-            &mut |error| {
-                problems.push(Diagnostic::new(
-                    ValidationError::SelfSelection(error.item),
-                    LiteralSpan(error.location),
-                ));
-            },
+            &mut |error| problems.push(error),
         );
-        growing_argument_errors(db, client, key, parsed, &mut |error| {
-            problems.push(Diagnostic::new(
-                ValidationError::GrowingArgument(error.item.boxed()),
-                LiteralSpan(error.location),
-            ));
-        });
+        growing_argument_errors(db, client, key, parsed, &mut |error| problems.push(error));
     }
     problems.into_iter()
 }
@@ -616,12 +556,12 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
             let name = variable.item.name.reference();
             let DuplicateKey(duplicate) =
                 insert_into_set_if_unique(&mut seen, name.item.0).err()?;
-            let error = ValidationError::DuplicateArgumentDefinition(DuplicateArgumentDefinition {
-                owner,
-                variable: duplicate,
-            });
+            let message = format!("`{owner}` declares `{duplicate}` more than once.");
             (
-                Diagnostic::new(error, LiteralSpan(name.location)),
+                Diagnostic::new(
+                    ValidationError::Message(message),
+                    LiteralSpan(name.location),
+                ),
                 variable.item.type_.reference(),
             )
                 .wrap_some()
@@ -636,15 +576,23 @@ pub(crate) fn literal_argument_name_errors(
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .filter_map(|variable| {
             let name = variable.item.name;
-            variable_name_error(name.item.0)
-                .map(|error| Diagnostic::new(error, LiteralSpan(name.location)))
+            variable_name_error(name.item.0).map(|message| {
+                Diagnostic::new(
+                    ValidationError::Message(message),
+                    LiteralSpan(name.location),
+                )
+            })
         })
 }
 
-pub fn variable_name_error(name: VariableName) -> Option<ValidationError> {
+pub fn variable_name_error(name: VariableName) -> Option<String> {
     matches!(name.lookup(), "true" | "false")
         .to_option()
-        .map(|()| ValidationError::LiteralArgumentName)
+        .map(|()| "Naming variables `true` or `false` is not allowed.".to_owned())
+}
+
+pub(crate) fn unit_variant_message(variant: VariantName) -> String {
+    format!("`{variant}` has no payload. Its selection set must be empty.")
 }
 
 fn selection_syntax_errors<TProfile: CompilationProfile>(
@@ -661,9 +609,10 @@ fn selection_syntax_errors<TProfile: CompilationProfile>(
                     && let Err(DuplicateKey(response_name)) =
                         insert_into_set_if_unique(&mut seen, name.item.0)
                 {
-                    let duplicate = DuplicateResponseName(response_name);
                     report(Diagnostic::new(
-                        ValidationError::DuplicateResponseName(duplicate),
+                        ValidationError::Message(format!(
+                            "A field with name or alias `{response_name}` has already been defined"
+                        )),
                         LiteralSpan(name.location),
                     ));
                 }
@@ -675,7 +624,9 @@ fn selection_syntax_errors<TProfile: CompilationProfile>(
                 && selection.inner.reader_alias.is_none()
             {
                 report(Diagnostic::new(
-                    ValidationError::MissingAlias,
+                    ValidationError::Message(
+                        "This selection needs an alias, like `details: ...`.".to_owned(),
+                    ),
                     LiteralSpan(item.location),
                 ));
             }
@@ -752,8 +703,11 @@ fn validate_item<TProfile: CompilationProfile>(
         SelectionItem::Variant(variant) => {
             let name = variant.name;
             let Some((_, payload)) =
-                resolve_variant(db, client, parent, name.item.0, &mut |error| {
-                    report(Diagnostic::new(error, LiteralSpan(name.location)));
+                resolve_variant(db, client, parent, name.item.0, &mut |message| {
+                    report(Diagnostic::new(
+                        ValidationError::Message(message),
+                        LiteralSpan(name.location),
+                    ));
                 })
             else {
                 return;
@@ -775,7 +729,7 @@ fn validate_item<TProfile: CompilationProfile>(
                 ),
                 None if nested.item.0.is_empty() => {}
                 None => report(Diagnostic::new(
-                    ValidationError::UnitVariantSelection(name.item.0),
+                    ValidationError::Message(unit_variant_message(name.item.0)),
                     LiteralSpan(nested.location),
                 )),
             }
@@ -829,9 +783,7 @@ fn validate_selection<TProfile: CompilationProfile>(
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(
-                    ValidationError::SelectionSetOnFieldWithoutTarget(
-                        SelectionSetOnFieldWithoutTargetError(resolved.field),
-                    ),
+                    ValidationError::Message(no_target_message(resolved.field)),
                     LiteralSpan(nested.location),
                 )
             }),
@@ -871,8 +823,11 @@ fn validate_body<TProfile: CompilationProfile>(
         client,
         parent.item,
         EnumSelection::Match,
-        &mut |error| {
-            report(Diagnostic::new(error, LiteralSpan(parent.location)));
+        &mut |message| {
+            report(Diagnostic::new(
+                ValidationError::Message(message),
+                LiteralSpan(parent.location),
+            ));
         },
     ) else {
         return;
@@ -885,12 +840,18 @@ fn validate_body<TProfile: CompilationProfile>(
         };
         if !seen.insert(name.0) {
             report(Diagnostic::new(
-                ValidationError::DuplicateMatchArm(name.0),
+                ValidationError::Message(format!(
+                    "This match already has an arm for `{}`.",
+                    name.0
+                )),
                 LiteralSpan(pattern.location),
             ));
         }
-        let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |error| {
-            report(Diagnostic::new(error, LiteralSpan(pattern.location)));
+        let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |message| {
+            report(Diagnostic::new(
+                ValidationError::Message(message),
+                LiteralSpan(pattern.location),
+            ));
         }) else {
             return;
         };
@@ -936,7 +897,7 @@ fn validate_unit_arm(
 ) {
     if !matches!(nested.item.reference(), SelectionBody::Fields(set) if set.0.is_empty()) {
         report(Diagnostic::new(
-            ValidationError::UnitVariantSelection(variant),
+            ValidationError::Message(unit_variant_message(variant)),
             LiteralSpan(nested.location),
         ));
     }
@@ -954,7 +915,9 @@ fn check_coverage<'a>(
         .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
         .inspect(|arm| {
             report(Diagnostic::new(
-                ValidationError::WildcardMustBeLast,
+                ValidationError::Message(
+                    "The wildcard must be the last arm of the match.".to_owned(),
+                ),
                 LiteralSpan(arm.item.pattern.location),
             ));
         })
@@ -976,7 +939,7 @@ fn check_coverage<'a>(
             .filter(|name| !seen.contains(*name))
             .for_each(|variant| {
                 report(Diagnostic::new(
-                    ValidationError::MissingMatchArm(*variant),
+                    ValidationError::Message(format!("This match needs an arm for `{variant}`.")),
                     LiteralSpan(arms.location),
                 ));
             });

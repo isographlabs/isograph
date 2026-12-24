@@ -28,10 +28,12 @@ use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
-use crate::validation::{ParentType, SelectableKey, TypeSource, UnparsedSelectionError};
+use crate::validation::{
+    EnumSelection, ParentType, SelectableKey, TypeSource, UnparsedSelectionError,
+    unit_variant_message,
+};
 use crate::{
-    ClientId, CompilationProfile, EnumSelection, IsographDb, LiteralDiagnostic, LiteralSpan,
-    ValidationError,
+    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, ValidationError,
 };
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
@@ -177,12 +179,8 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
     pub name: SelectableKey,
     pub type_arguments: TTypeArguments,
     pub arguments: Vec<ArgumentValue<TVariable>>,
-    pub selection_set: Option<
-        Result<
-            NestedSelectionSet<TVariable, TTypeArguments>,
-            crate::SelectionSetOnFieldWithoutTargetError,
-        >,
-    >,
+    /// `Err` when the field has no target to select into.
+    pub selection_set: Option<Result<NestedSelectionSet<TVariable, TTypeArguments>, ()>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -567,8 +565,8 @@ fn reader_item<TProfile: CompilationProfile>(
             })?;
             let name = variant.name.item.0;
             let mut problem = None;
-            let (entity, payload) = resolve_variant(db, client, parent, name, &mut |error| {
-                problem.get_or_insert(error);
+            let (entity, payload) = resolve_variant(db, client, parent, name, &mut |message| {
+                problem.get_or_insert(message);
             })
             .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
             let selection_set = match payload {
@@ -587,11 +585,7 @@ fn reader_item<TProfile: CompilationProfile>(
                     selections: ReaderSelectionSet(BTreeMap::new()),
                 },
                 None => {
-                    return Diagnostic::new(
-                        ValidationError::UnitVariantSelection(name).to_string(),
-                        None,
-                    )
-                    .wrap_err();
+                    return Diagnostic::new(unit_variant_message(name), None).wrap_err();
                 }
             };
             ReaderSelectionItem::Variant(ReaderVariant {
@@ -613,11 +607,8 @@ fn reader_item<TProfile: CompilationProfile>(
 #[error("A selection in the declaration of `{0}` could not be resolved.")]
 pub(crate) struct UnresolvedSelectionError(pub SelectionOwner);
 
-fn unresolved_selection(owner: SelectionOwner, problem: Option<ValidationError>) -> Diagnostic {
-    let message = problem.map_or_else(
-        || UnresolvedSelectionError(owner).to_string(),
-        |error| error.to_string(),
-    );
+fn unresolved_selection(owner: SelectionOwner, problem: Option<String>) -> Diagnostic {
+    let message = problem.unwrap_or_else(|| UnresolvedSelectionError(owner).to_string());
     Diagnostic::new(message, None)
 }
 
@@ -874,7 +865,7 @@ fn reader_selection<TProfile: CompilationProfile>(
         parent,
         selection,
         &mut |error| {
-            problem.get_or_insert(error.message);
+            problem.get_or_insert_with(|| error.message.to_string());
         },
     )
     .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
@@ -902,9 +893,7 @@ fn reader_selection<TProfile: CompilationProfile>(
             .as_ref()
             .map(|nested| {
                 let Some(target) = record.as_ref() else {
-                    return crate::SelectionSetOnFieldWithoutTargetError(resolved.field)
-                        .wrap_err()
-                        .wrap_ok();
+                    return ().wrap_err().wrap_ok();
                 };
                 let nested = nested.as_ref().map_err(|()| unchecked())?;
                 let target = ParentType {

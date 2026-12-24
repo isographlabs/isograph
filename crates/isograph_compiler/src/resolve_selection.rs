@@ -17,12 +17,11 @@ use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};
-use crate::validation::ParentType;
+use crate::validation::{EnumSelection, NonEnumType, ParentType, expected_enum_message};
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, EnumSelection,
-    ExpectedEnumError, IsographDb, LiteralDiagnostic, LiteralId, LiteralSpan, NonEnumType,
-    SelectableKey, UnknownSelectableError, ValidationError, field_argument_definitions,
-    field_target, field_type_parameters,
+    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb,
+    LiteralDiagnostic, LiteralId, LiteralSpan, SelectableKey, ValidationError,
+    field_argument_definitions, field_target, field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -31,10 +30,7 @@ fn wildcard_payload_parameter() -> TypeParameterName {
     "the wildcard payload".intern().to()
 }
 
-fn entity_type(
-    parent: ParentType<'_>,
-    selection: EnumSelection,
-) -> Result<&EntityType, ValidationError> {
+fn entity_type(parent: ParentType<'_>, selection: EnumSelection) -> Result<&EntityType, String> {
     let found = match parent.type_ {
         IsoType::Entity(entity) => return entity.wrap_ok(),
         IsoType::Parameter(name) if name.dereference() == wildcard_payload_parameter() => {
@@ -42,12 +38,7 @@ fn entity_type(
         }
         IsoType::Parameter(name) => NonEnumType::Parameter(name.dereference()),
     };
-    ValidationError::ExpectedEnum(ExpectedEnumError {
-        type_source: parent.type_source,
-        found,
-        selection,
-    })
-    .wrap_err()
+    expected_enum_message(parent, found.reference(), selection).wrap_err()
 }
 
 pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
@@ -55,7 +46,7 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     client: ClientId,
     parent: ParentType<'_>,
     selection: EnumSelection,
-    report: &mut impl FnMut(ValidationError),
+    report: &mut impl FnMut(String),
 ) -> Option<&'db MemberNames<VariantName, Option<()>>> {
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
     let named = constructor_shape(db, client, record.name()).as_ref().ok()?;
@@ -67,11 +58,11 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
         }
         ConstructorShape::Opaque => NonEnumType::Opaque,
     };
-    report(ValidationError::ExpectedEnum(ExpectedEnumError {
-        type_source: parent.type_source,
-        found: non_enum(record.clone()),
+    report(expected_enum_message(
+        parent,
+        non_enum(record.clone()).reference(),
         selection,
-    }));
+    ));
     None
 }
 
@@ -94,16 +85,14 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     client: ClientId,
     parent: ParentType<'_>,
     variant: VariantName,
-    report: &mut impl FnMut(ValidationError),
+    report: &mut impl FnMut(String),
 ) -> Option<(common_lang_types::EntityName, Option<IsoType>)> {
     let selection = EnumSelection::Variant(variant);
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
     if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection, report)?
         && !names.contains_key(variant.reference())
     {
-        report(ValidationError::Message(unknown_variant_message(
-            record, variant,
-        )));
+        report(unknown_variant_message(record, variant));
         return None;
     }
     let entity = record.name();
@@ -277,17 +266,6 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
     resolve_type_with(db, client, type_parameters, annotation, &mut |_| {})
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "`{field}` is on {}, and this record's type is `{record}`.",
-    parents_text(parents)
-)]
-pub struct ParentMismatch {
-    pub field: SelectableName,
-    pub parents: NonEmpty<IsoType>,
-    pub record: IsoType,
-}
-
 fn parents_text(parents: &NonEmpty<IsoType>) -> impl std::fmt::Display + '_ {
     std::fmt::from_fn(move |f| {
         write!(f, "`{}`", parents.head)?;
@@ -306,16 +284,6 @@ fn parents_text(parents: &NonEmpty<IsoType>) -> impl std::fmt::Display + '_ {
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "Wrong number of type arguments: `{field}` takes {declared}, and this selection passes {passed}."
-)]
-pub struct SelectionTypeArgumentCountError {
-    pub field: SelectableName,
-    pub declared: usize,
-    pub passed: usize,
-}
-
 /// `None` when a declaration that can match the record has an error, which is
 /// reported where it is written.
 fn unmatched<TProfile: CompilationProfile>(
@@ -323,7 +291,7 @@ fn unmatched<TProfile: CompilationProfile>(
     client: ClientId,
     record: &IsoType,
     field: SelectableName,
-) -> Option<ValidationError> {
+) -> Option<String> {
     let candidates = fields_named(db, client, field);
     if candidates.iter().any(|candidate| match candidate.as_ref() {
         Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
@@ -339,17 +307,10 @@ fn unmatched<TProfile: CompilationProfile>(
             .map(|candidate| candidate.parent.clone()),
     );
     match parents {
-        None => ValidationError::UnknownSelectable(UnknownSelectableError {
-            record: record.clone(),
-            field,
-        }),
-        Some(parents) => ValidationError::ParentMismatch(
-            ParentMismatch {
-                field,
-                parents,
-                record: record.clone(),
-            }
-            .boxed(),
+        None => format!("Field `{record}.{field}` is not defined."),
+        Some(parents) => format!(
+            "`{field}` is on {}, and this record's type is `{record}`.",
+            parents_text(parents.reference())
         ),
     }
     .wrap_some()
@@ -384,15 +345,16 @@ fn instantiate<TProfile: CompilationProfile>(
     field: SelectableKey,
     mut bindings: BTreeMap<TypeParameterName, IsoType>,
     own: Vec<IsoType>,
-    report: &mut impl FnMut(SelectionTypeArgumentCountError),
+    report: &mut impl FnMut(String),
 ) -> Option<Instantiation> {
     let types = field_type_parameters(db, client, field).as_ref().ok()?;
     if types.own.len() != own.len() {
-        report(SelectionTypeArgumentCountError {
-            field: field.selectable,
-            declared: types.own.len(),
-            passed: own.len(),
-        });
+        report(format!(
+            "Wrong number of type arguments: `{}` takes {}, and this selection passes {}.",
+            field.selectable,
+            types.own.len(),
+            own.len()
+        ));
         return None;
     }
     if types.parent.len() != bindings.len() {
@@ -458,9 +420,12 @@ fn resolve_on_record<TProfile: CompilationProfile>(
 ) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
-        && let Some(error) = unmatched(db, client, record, name.item)
+        && let Some(message) = unmatched(db, client, record, name.item)
     {
-        report(Diagnostic::new(error, LiteralSpan(name.location)));
+        report(Diagnostic::new(
+            ValidationError::Message(message),
+            LiteralSpan(name.location),
+        ));
     }
     selected
 }
@@ -484,9 +449,9 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
     let (field, bindings) = resolve_on_record(db, client, record, name, report)?;
-    let applied = instantiate(db, client, field, bindings, own?, &mut |error| {
+    let applied = instantiate(db, client, field, bindings, own?, &mut |message| {
         report(Diagnostic::new(
-            ValidationError::SelectionTypeArgumentCount(error),
+            ValidationError::Message(message),
             LiteralSpan(name.location),
         ));
     })?;

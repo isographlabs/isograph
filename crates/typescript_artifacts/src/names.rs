@@ -272,7 +272,7 @@ fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariab
     }
     match selection.selection_set.as_ref() {
         Some(Ok(nested)) => push_nested_text(text, nested),
-        Some(Err(_)) => text.push('!'),
+        Some(Err(())) => text.push('!'),
         None => {}
     }
 }

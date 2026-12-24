@@ -3,12 +3,15 @@ use std::fmt;
 use common_lang_types::{SelectionName, VariantName};
 use iso_types::{EntityType, IsoType, TypeParameterName};
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{}, so it has {selection}.", found_text(type_source.as_ref(), found))]
-pub struct ExpectedEnumError {
-    pub type_source: Option<TypeSource>,
-    pub found: NonEnumType,
-    pub selection: EnumSelection,
+pub(crate) fn expected_enum_message(
+    parent: ParentType<'_>,
+    found: &NonEnumType,
+    selection: EnumSelection,
+) -> String {
+    format!(
+        "{}, so it has {selection}.",
+        found_text(parent.type_source.as_ref(), found)
+    )
 }
 
 /// The type that a selection set or a match selects on.
@@ -20,7 +23,7 @@ pub(crate) struct ParentType<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
-pub enum TypeSource {
+pub(crate) enum TypeSource {
     #[strum(to_string = "`{0}`")]
     Field(SelectionName),
     #[strum(to_string = "The payload of `{0}`")]
@@ -28,7 +31,7 @@ pub enum TypeSource {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
-pub enum NonEnumType {
+pub(crate) enum NonEnumType {
     #[strum(to_string = "`{0}` is a struct")]
     Struct(EntityType),
     #[strum(to_string = "`{0}` is an opaque entity")]
@@ -42,7 +45,7 @@ pub enum NonEnumType {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
-pub enum EnumSelection {
+pub(crate) enum EnumSelection {
     #[strum(to_string = "no variants to match")]
     Match,
     #[strum(to_string = "no variant `{0}`")]

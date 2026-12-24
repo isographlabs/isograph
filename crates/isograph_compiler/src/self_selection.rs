@@ -1,6 +1,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use common_lang_types::Diagnostic;
 use iso_types::IsoType;
 use isograph_parser::{SelectionItem, SelectionSet, items_that_parsed};
 use pico_macros::memo;
@@ -9,20 +10,13 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
 use crate::resolve_selection::{field_of_key, selected_field};
-use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey};
+use crate::{
+    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, SelectableKey,
+    ValidationError,
+};
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "`{field}` selects itself on the same record: `{field}`{}.",
-    route_text(.route)
-)]
-pub struct SelfSelectionError {
-    pub field: SelectableKey,
-    /// The fields after `field` on the way back to `field`, which is the last
-    /// one.
-    pub route: Vec<SelectableKey>,
-}
-
+/// `route` holds the fields after a field on the way back to that field, which
+/// is the last one.
 fn route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
     std::fmt::from_fn(move |formatter| {
         std::iter::once(" selects")
@@ -40,7 +34,7 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     field: SelectableKey,
     record: &IsoType,
     selection_set: &SelectionSet,
-    report: &mut impl FnMut(WithSpan<SelfSelectionError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) {
     let routes = self_selection_routes(db, client, field);
     if routes.is_empty() {
@@ -48,8 +42,13 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     }
     for_each_field_on_record(db, client, record, selection_set, &mut |selected| {
         if let Some(route) = routes.get(selected.item.reference()) {
-            let route = route.clone();
-            report(SelfSelectionError { field, route }.with_span(selected.location));
+            report(Diagnostic::new(
+                ValidationError::Message(format!(
+                    "`{field}` selects itself on the same record: `{field}`{}.",
+                    route_text(route)
+                )),
+                LiteralSpan(selected.location),
+            ));
         }
     });
 }

@@ -62,7 +62,6 @@ pub use field_declaration::{
 };
 pub use field_key::FieldOwner;
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
-pub use growing_argument::GrowingArgumentError;
 pub use host_language::*;
 pub use iso_literals::{
     StandaloneDeclarationError, editable_calls, iso_literal_host_errors_in_file,
@@ -76,10 +75,7 @@ pub use project_config::{
 };
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
 use resolve_selection::fields_named;
-pub use resolve_selection::{
-    ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,
-    overlapping_field_definitions,
-};
+pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
     CompletionCandidate, DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword,
     EntityMember, KeySignature, LiteralContextOf, MemberName, Selectable, SelectableKind,
@@ -98,11 +94,8 @@ pub use selectable_for_path::{
     selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
-pub use self_selection::SelfSelectionError;
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
-    DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName, EnumSelection,
-    ExpectedEnumError, NonEnumType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    TypeSource, UnknownSelectableError, ValidationError, iso_literal_validation_errors,
-    iso_literal_validation_errors_in_file, variable_name_error,
+    DuplicateDefinitionError, SelectableKey, ValidationError, iso_literal_validation_errors,
+    iso_literal_validation_errors_in_file, no_target_message, variable_name_error,
 };

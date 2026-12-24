@@ -21,7 +21,7 @@ use crate::resolve_selection::{
     selection_details,
 };
 use crate::type_parameter_for_path::type_parameters_in_scope;
-use crate::validation::{ParentType, SelectableKey, SelectionSetOnFieldWithoutTargetError};
+use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
     ClientId, CompilationProfile, IsographDb, Selectable, TypeResolutionError, named_type_head,
     selectable_named,
@@ -548,9 +548,7 @@ pub(crate) fn selectable_target(
     declaration
         .target_type
         .as_ref()
-        .ok_or_else(|| {
-            Diagnostic::new(SelectionSetOnFieldWithoutTargetError(key).to_string(), None)
-        })?
+        .ok_or_else(|| Diagnostic::new(no_target_message(key), None))?
         .as_ref()
         .map_err(|()| TypeResolutionError::Unparsed.to())
 }
