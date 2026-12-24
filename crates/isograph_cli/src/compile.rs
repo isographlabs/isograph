@@ -14,7 +14,9 @@ use lsp_types::notification::Notification;
 use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
-use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects};
+use crate::effect::{
+    IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteCause, no_effects,
+};
 use crate::event::{AfterCompute, ArtifactsReplacedEvent};
 use crate::excerpt::Excerpt;
 use crate::lsp_request_dispatch::{
@@ -227,7 +229,7 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
             effects.push(IsographEffect::WriteArtifacts(WriteArtifactsEffect {
                 folder,
                 files,
-                request: request.wrap_some(),
+                cause: WriteCause::Request(request),
             }));
         }
         ControlFlow::Break(body) => {
@@ -298,7 +300,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
         folder,
         files,
-        request: None,
+        cause: WriteCause::Compile,
     })
     .wrap_some()
 }
@@ -823,7 +825,7 @@ mod generation_tests {
     use lsp_server::Message;
     use prelude::Postfix;
 
-    use crate::effect::IsographEffect;
+    use crate::effect::{IsographEffect, WriteCause};
     use crate::event::{
         ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent, ConfigChangedEvent,
         DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent, LiveSession, LspEvent,
@@ -1067,8 +1069,11 @@ mod generation_tests {
         else {
             panic!("the read arms the diagnostics timer and writes the artifacts");
         };
+        let WriteCause::Request(request) = write.cause else {
+            panic!("the write is for the request");
+        };
         let replaced = ArtifactsReplacedEvent {
-            request: write.request.expect("the write is for the request"),
+            request,
             result: ().wrap_ok(),
         };
         let response = response(handle(&mut state, replaced.to()), messages.reference());
@@ -1086,8 +1091,11 @@ mod generation_tests {
             path: "/tmp/proj/src/__isograph/iso.ts".to_owned().to(),
             source: std::io::Error::other("the disk is full"),
         };
+        let WriteCause::Request(request) = write.cause else {
+            panic!("the write is for the request");
+        };
         let replaced = ArtifactsReplacedEvent {
-            request: write.request.expect("the write is for the request"),
+            request,
             result: WriteArtifactsError::Write(error).wrap_err(),
         };
         let response = response(handle(&mut state, replaced.to()), messages.reference());

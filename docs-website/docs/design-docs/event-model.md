@@ -192,8 +192,13 @@ enum IsographEffect {
 struct WriteArtifactsEffect {
     folder: ArtifactFolder,
     files: ArtifactFiles,
+    cause: WriteCause,
+}
+
+enum WriteCause {
+    Compile,
     /// The compile request that waits for the files.
-    request: Option<AfterCompute>,
+    Request(AfterCompute),
 }
 ```
 
