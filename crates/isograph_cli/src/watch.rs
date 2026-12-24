@@ -263,15 +263,23 @@ pub(crate) fn changed_artifacts(
         return BTreeSet::from([PathBuf::new()]);
     }
     let folder = globs.absolute_artifact_folder(config_directory(config_path));
+    // macOS reports the real path if a link leads to the folder.
+    let real_folder = folder
+        .parent()
+        .and_then(|parent| dunce::canonicalize(parent).ok())
+        .zip(folder.file_name())
+        .map(|(parent, name)| parent.join(name));
     let relative = |path: &Path| {
-        // A folder that is moved is the only path in its event.
-        if folder.starts_with(path) {
-            PathBuf::new().wrap_some()
-        } else {
-            path.strip_prefix(folder.reference())
-                .ok()
-                .map(Path::to_owned)
-        }
+        std::iter::once(folder.reference())
+            .chain(real_folder.as_ref())
+            .find_map(|folder| {
+                // A folder that is moved is the only path in its event.
+                if folder.starts_with(path) {
+                    PathBuf::new().wrap_some()
+                } else {
+                    path.strip_prefix(folder).ok().map(Path::to_owned)
+                }
+            })
     };
     events
         .iter()
@@ -1208,6 +1216,21 @@ mod tests {
         assert_eq!(
             changed_artifacts_of(h.reference(), event),
             BTreeSet::from([PathBuf::from("Root/a.ts")])
+        );
+    }
+
+    /// macOS reports the real path.
+    #[cfg(unix)]
+    #[test]
+    fn a_change_behind_a_link_names_the_path_in_the_artifact_folder() {
+        let h = Harness::with_output(&[], Path::new("link").wrap_some());
+        std::fs::create_dir(h.abs("real")).expect("the test owns the project");
+        std::os::unix::fs::symlink("real", h.abs("link")).expect("the test owns the project");
+        let real = dunce::canonicalize(h.abs("real")).expect("the test made the folder");
+        let event = Event::new(EventKind::Any).add_path(real.join("__isograph/a.ts"));
+        assert_eq!(
+            changed_artifacts_of(h.reference(), event),
+            BTreeSet::from([PathBuf::from("a.ts")])
         );
     }
 
