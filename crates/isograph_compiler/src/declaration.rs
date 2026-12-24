@@ -13,6 +13,7 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{Span, WithSpan};
 
+use crate::directive_set::{directive_named, id_directive};
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
 use crate::{
@@ -324,6 +325,13 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                     );
                 }
             });
+            let id = id_directive().name;
+            let ids = items_that_parsed(record.0.reference()).filter_map(|member| {
+                directive_named(member.item.directive_set.as_ref()?.item.reference(), id)
+            });
+            errors.extend(ids.skip(1).map(|directive| {
+                Diagnostic::new(ValidationError::SecondId, LiteralSpan(directive.location))
+            }));
         }
         EntityBody::Enum(variants) => {
             let mut names = BTreeSet::new();

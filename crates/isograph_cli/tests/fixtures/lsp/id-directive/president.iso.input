@@ -1,0 +1,18 @@
+struct PresidentId(String)
+
+struct President {
+  id: PresidentId @id
+  "The same across terms."
+
+  number:Number
+  name: String
+}
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"},"position":{"line":3,"character":19}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"},"position":{"line":3,"character":2}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"},"position":{"line":3,"character":6}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"},"position":{"line":3,"character":21}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"},"position":{"line":3,"character":2},"newName":"key"}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"},"position":{"line":3,"character":6},"newName":"Key"}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"}}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/president.iso"},"options":{"tabSize":2,"insertSpaces":true}}}

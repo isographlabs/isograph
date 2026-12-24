@@ -394,3 +394,102 @@ fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
         );
     }
 }
+
+#[test]
+fn a_key_accepts_only_one_id_without_arguments() {
+    for (directives, text, message) in [
+        (
+            "@id(1)",
+            "1",
+            "Too many arguments for `@id`. Expected 0, got 1.",
+        ),
+        (
+            "@id @id",
+            "@id",
+            "The directive `@id` is written more than once.",
+        ),
+    ] {
+        let source = format!("iso(`struct User {{ id: String {directives} }}`)");
+        let db = db_with_fixture(source.as_str());
+        assert_eq!(
+            fixture_errors(db.reference())
+                .into_iter()
+                .map(|(text, error)| (text, error.to_string()))
+                .collect::<Vec<_>>(),
+            (text.to_owned(), message.to_owned()).wrap_vec()
+        );
+    }
+}
+
+#[test]
+fn a_struct_accepts_an_id_on_only_one_key() {
+    // The spaces tell the directives apart in the texts of the errors.
+    let db =
+        db_with_fixture("iso(`struct User { a: String @id, b: String @id(), c: String @id( ) }`)");
+    assert_eq!(
+        fixture_errors(db.reference())
+            .into_iter()
+            .map(|(text, error)| (text, error.to_string()))
+            .collect::<Vec<_>>(),
+        ["@id()", "@id( )"].map(|text| {
+            (
+                text.to_owned(),
+                "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.".to_owned(),
+            )
+        })
+    );
+}
+
+#[test]
+fn only_a_record_key_accepts_an_id() {
+    for (source, target) in [
+        ("iso(`entity User @id`)", "`entity` declarations"),
+        ("iso(`struct Name(String) @id`)", "`struct` declarations"),
+        ("iso(`struct User @id {}`)", "`struct` declarations"),
+        ("iso(`enum Size @id {}`)", "`enum` declarations"),
+        ("iso(`field Root.user @id`)", "`field` declarations"),
+        (
+            "iso(`field Root.a`) iso(`field Root.b { a @id }`)",
+            "Selections",
+        ),
+        (
+            "iso(`field Root.a`) iso(`fn() => a @id`)",
+            "`fn` declarations",
+        ),
+    ] {
+        let db = db_with_fixture(source);
+        assert_eq!(
+            fixture_errors(db.reference())
+                .into_iter()
+                .map(|(text, error)| (text, error.to_string()))
+                .collect::<Vec<_>>(),
+            (
+                "@id".to_owned(),
+                format!("{target} do not accept the directive `@id`.")
+            )
+                .wrap_vec(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn an_id_can_have_any_type() {
+    let db = db_with_fixture("iso(`struct User { id: Option<String> @id }`)");
+    assert_eq!(fixture_errors(db.reference()), vec![]);
+}
+
+#[test]
+fn a_mistake_in_the_directives_of_a_key_leaves_the_struct_its_shape() {
+    let shape_of = |directives: &str| {
+        let source =
+            format!("iso(`struct User {{ id: String {directives}, name: String {directives} }}`)");
+        let db = db_with_fixture(source.as_str());
+        entity_host_shape(db.reference(), CLIENT, name("User")).cloned()
+    };
+    let plain = shape_of("");
+    assert!(plain.is_ok());
+    for directives in ["@id", "@id(1)", "@id @id", "@foo", "@"] {
+        assert_eq!(shape_of(directives), plain, "{directives}");
+    }
+}

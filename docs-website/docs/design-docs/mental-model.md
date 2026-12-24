@@ -252,7 +252,16 @@ struct Page<T> { items: Array<T>, next: Option<Cursor> }
 enum Size { Compact, Full }
 ```
 
+```iso
+struct Term {
+  number: TermNumber @id
+  president: President
+}
+```
+
 Each literal defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
+
+The directive `@id` after the type of a key states that the key is the ID of the record. A struct has at most one key with `@id`. For an ID with several parts, the type of that key is a struct. Nothing uses the ID yet: `@id` changes no generated file, plan or type.
 
 ## Selectable
 

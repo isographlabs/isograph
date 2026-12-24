@@ -139,6 +139,10 @@ pub enum ValidationError {
     UnknownDirective(UnknownDirective),
     #[error("The directive `@{0}` is written more than once.")]
     DuplicateDirective(IsographDirectiveName),
+    #[error(
+        "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key."
+    )]
+    SecondId,
     #[error("{0}")]
     TooManyDirectiveArguments(TooManyDirectiveArguments),
     #[error("{0}")]

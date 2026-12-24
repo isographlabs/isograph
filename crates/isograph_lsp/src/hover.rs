@@ -157,6 +157,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
             "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
                 .to_owned()
                 .wrap_some(),
+            "id" => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`."
+                .to_owned()
+                .wrap_some(),
             _ => None,
         },
         IsographResolutionNode::LoadableKeyword(keyword) => {

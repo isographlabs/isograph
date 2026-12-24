@@ -12,6 +12,7 @@ use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::SeqDeserializer;
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
+use span::WithSpan;
 
 use crate::field_declaration::{field_declaration_diagnostic, field_literal};
 use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
@@ -124,17 +125,23 @@ fn directive_parameters<'de, T: Deserialize<'de>>(
         .map_err(DirectiveSetError::from)
 }
 
+pub(crate) fn directive_named(
+    directives: &IsographFieldDirectiveList,
+    name: IsographDirectiveName,
+) -> Option<&WithSpan<IsographFieldDirective>> {
+    directives
+        .0
+        .iter()
+        .flatten()
+        .find(|directive| directive.item.name.item.0 == name)
+}
+
 /// `Err` when no directive has the name and a directive did not parse.
 fn find_directive(
     directives: &IsographFieldDirectiveList,
     name: IsographDirectiveName,
 ) -> Result<Option<&IsographFieldDirective>, UnparsedDirectiveError> {
-    let found = directives
-        .0
-        .iter()
-        .flatten()
-        .find(|directive| directive.item.name.item.0 == name);
-    if let Some(directive) = found {
+    if let Some(directive) = directive_named(directives, name) {
         return directive.item.reference().wrap_some().wrap_ok();
     }
     if directives.0.iter().any(Result::is_err) {
