@@ -2,6 +2,53 @@
 
 This doc answers a question. Nothing in it is approved. It replaces the rejected design in [generic-connection.md](generic-connection.md).
 
+## How a page loads more
+
+The hook returns `results`, the rows of every page so far, and `latest`, the state of the latest request. When that request has succeeded, `latest` holds `fetchMore`. A click on the button calls it:
+
+```tsx
+function TermList() {
+  const { results, latest } = data.useAllTerms();
+  const state = getPromiseState(latest);
+  const fetchMore = state.kind === 'Ok' ? state.value.fetchMore : null;
+  return (
+    <>
+      <ol>
+        {results.map(({ number, Card }) => (
+          <li key={number}>
+            <Card />
+          </li>
+        ))}
+      </ol>
+      {state.kind === 'Pending' && <p>Loading…</p>}
+      {state.kind === 'Err' && (
+        <button onClick={state.error.retry}>Retry</button>
+      )}
+      {fetchMore != null && (
+        <button onClick={() => fetchMore(10)}>Load more</button>
+      )}
+    </>
+  );
+}
+```
+
+- `fetchMore(10)` loads the next 10 rows. They appear at the end of `results`.
+- While they load, `fetchMore` is `null` and the button is gone, so a second click cannot start a second request.
+- After the last page, the button stays away.
+
+This part is the same today. Only the first line differs, because the page passes both parts to the hook itself:
+
+```tsx
+const { results, latest } = useConnectionSpecPagination(
+  data.loadMoreTerms,
+  readPromise(data.firstPage),
+);
+```
+
+The rest of this doc is about that first line: how a field can give the page a ready hook.
+
+## Summary
+
 - For a list that loads over REST, nothing is missing. A field can give its reader a pagination hook today, with no change of the language and nothing on `self`. The code below ran in the demo.
 - A field that puts the caller's selection set into its own selection set would replace most of the TypeScript in that code. A GraphQL list cannot work without it.
 - Neither gives one field that works for every list. For that, the field has to receive the function that loads a page. That also works today, but it makes each page longer.
