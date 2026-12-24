@@ -34,4 +34,6 @@ export {
   type Unbranded,
 } from './isoTypes';
 export { createCell, type Cell } from './cell';
+export { createGetOrCreateStore } from './getOrCreateStore';
+export { createStore, type Construct, type ConstructionKey } from './store';
 export { createLocalStorage } from './storage';

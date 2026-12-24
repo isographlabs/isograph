@@ -17,7 +17,7 @@ type ExecutionPlanStep =
  * field, such as `Root.A`. Two fields never have the same `name`, but they can
  * share one function.
  */
-type FieldStep =
+export type FieldStep =
   | ConstructFieldStep
   | ConstructDisposableFieldStep
   | ConstructOpaqueFieldStep
@@ -157,9 +157,9 @@ type ArgumentValue =
     }
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
 
-type Variables = ReadonlyArray<unknown>;
+export type Variables = ReadonlyArray<unknown>;
 
-type FieldInput = {
+export type FieldInput = {
   readonly data: { readonly [alias: SelectionName]: unknown } | null;
   readonly parameters: ReadonlyArray<unknown>;
   readonly self: unknown;
@@ -169,18 +169,21 @@ type FieldInput = {
  * What the function of a field declared with `to` returns. `R` is the type of
  * the records that the field points to.
  *
- * `mergedSelectionSet` is called once. It calls `constructRecord` once on each
- * record that the field points to. `constructRecord` constructs the fields
- * selected on that record and returns an object that holds them, which is never
- * null, in a pair with their cleanup, which the caller of `constructRecord`
- * owns. `mergedSelectionSet` returns the results in the field's own structure,
- * in a pair with a cleanup for them.
+ * The no-op store calls `mergedSelectionSet` once. Another store can keep the
+ * field and call it again later for another plan, so each call must construct
+ * independently and return its own cleanup. Each call calls `constructRecord`
+ * once on each record that the field points to. `constructRecord` constructs
+ * the fields selected on that record and returns an object that holds them,
+ * which is never null, in a pair with their cleanup, which the caller of
+ * `constructRecord` owns. `mergedSelectionSet` returns the results in the
+ * field's own structure, in a pair with a cleanup for them.
  *
- * `readerSelectionSet` is called once for each distinct reader of the field,
- * with the result of `mergedSelectionSet` as `constructed`. `read` returns what
- * the reader receives for one record. For a reader with a selection set, that
- * is an object of the selected fields. For a reader without one, it is the
- * record itself. `readerSelectionSet` returns `constructed` with the result of
+ * `readerSelectionSet` is called for each distinct reader of the field, with
+ * the result of `mergedSelectionSet` as `constructed`. A store that keeps
+ * `constructed` can call it again for the same reader. `read` returns what the
+ * reader receives for one record. For a reader with a selection set, that is an
+ * object of the selected fields. For a reader without one, it is the record
+ * itself. `readerSelectionSet` returns `constructed` with the result of
  * `constructRecord` for each record replaced by the result of `read`.
  *
  * `TConstructed` is the return type of `mergedSelectionSet`. When a field's
@@ -217,9 +220,9 @@ export const applyDirectly = <R>(
   readerSelectionSet: (constructed, read) => read(constructed),
 });
 
-const noCleanup: CleanupFn = () => {};
+export const noCleanup: CleanupFn = () => {};
 
-type EnumValue = { readonly kind: string; readonly value: unknown };
+export type EnumValue = { readonly kind: string; readonly value: unknown };
 
 type MatchArm = {
   readonly kind: `${string}.${string}`;
@@ -254,9 +257,9 @@ type DisposableFieldFn<TInput, TConstructed> = (
   input: TInput,
 ) => ItemCleanupPair<ConstructedField<unknown, TConstructed>>;
 
-type OpaqueFieldFn<TInput> = (input: TInput) => unknown;
+export type OpaqueFieldFn<TInput> = (input: TInput) => unknown;
 
-type DisposableOpaqueFieldFn<TInput> = (
+export type DisposableOpaqueFieldFn<TInput> = (
   input: TInput,
 ) => ItemCleanupPair<unknown>;
 
@@ -372,7 +375,7 @@ function runPlan(
   ];
 }
 
-function fieldInput(
+export function fieldInput(
   step: FieldStep,
   values: ReadonlyArray<unknown>,
   variables: Variables,
@@ -469,7 +472,7 @@ export function readFields(selectionSet: SelectionSet): Reader {
   return (values) => selectionData(selectionSet, values);
 }
 
-function selectionData(
+export function selectionData(
   selectionSet: SelectionSet,
   values: ReadonlyArray<unknown>,
 ): { readonly [alias: SelectionName]: unknown } {
@@ -502,7 +505,7 @@ function argumentValue(value: ArgumentValue, variables: Variables): unknown {
   }
 }
 
-function disposeInReverse(cleanups: ReadonlyArray<CleanupFn>): void {
+export function disposeInReverse(cleanups: ReadonlyArray<CleanupFn>): void {
   for (let index = cleanups.length - 1; index >= 0; index--) {
     cleanups[index]!();
   }
