@@ -44,14 +44,13 @@ pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 /// What asks for a write. The paths are those that can have changed in the
 /// artifact folder since the last write. They are relative to the folder, and
 /// the empty path stands for everything in it.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum WriteCause {
     /// A save or an edit of the config.
     Compile(std::collections::BTreeSet<PathBuf>),
     /// Waits for the files. Any path can have changed.
     Request(crate::event::AfterCompute),
     /// Only the folder changed.
-    #[cfg_attr(not(test), expect(dead_code))]
     FolderChange(std::collections::BTreeSet<PathBuf>),
 }
 
@@ -64,6 +63,9 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub live_sessions: LiveSessions,
     pub(crate) diagnostics_debounce: Option<freddie_timer::TimerGuard>,
     pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
+    pub(crate) artifacts_debounce: Option<freddie_timer::TimerGuard>,
+    /// The paths for the next `WriteCause`.
+    pub(crate) changed_artifacts: std::collections::BTreeSet<PathBuf>,
     /// `None` while a client is connected.
     pub(crate) idle_shutdown: Option<freddie_timer::TimerGuard>,
     client_ids: ClientIdSource,
@@ -91,6 +93,8 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             live_sessions: LiveSessions::default(),
             diagnostics_debounce: None,
             compile_debounce: None,
+            artifacts_debounce: None,
+            changed_artifacts: std::collections::BTreeSet::new(),
             idle_shutdown: None,
             client_ids,
             compiler_client,
@@ -148,6 +152,10 @@ pub fn handle<TProfile: CompilationProfile>(
         IsographEvent::ProjectRead(read) => handle_project_read(state, read),
         IsographEvent::ArtifactsReplaced(replaced) => {
             crate::compile::finish_compile_request(state, replaced)
+        }
+        IsographEvent::ArtifactsChanged(changed) => {
+            state.changed_artifacts.extend(changed.0);
+            crate::compile::arm_artifacts_debounce(state)
         }
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
@@ -364,6 +372,7 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
     let payload = fired
         .trigger_if_matching(state.diagnostics_debounce.as_ref())
         .or_else(|| fired.trigger_if_matching(state.compile_debounce.as_ref()))
+        .or_else(|| fired.trigger_if_matching(state.artifacts_debounce.as_ref()))
         .or_else(|| fired.trigger_if_matching(state.idle_shutdown.as_ref()));
     match payload {
         Some(&TimerPayload::DiagnosticsDebounce) => {
@@ -373,6 +382,10 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
         Some(&TimerPayload::CompileDebounce) => {
             state.compile_debounce = None;
             crate::compile::compile(state)
+        }
+        Some(&TimerPayload::ArtifactsDebounce) => {
+            state.artifacts_debounce = None;
+            crate::compile::correct_artifacts(state)
         }
         Some(&TimerPayload::IdleShutdown) => {
             tracing::info!("no client and no source change for the idle period: quitting");
@@ -507,10 +520,16 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: ConfigChangedEvent,
 ) -> Vec<IsographEffect> {
+    // The watcher does not report changes in the folder of a previous config,
+    // and this config can name that folder again. This event also follows lost
+    // file events.
+    state.changed_artifacts.insert(PathBuf::new());
     let is_same_config = state.db.get_singleton() == change.config.reference().wrap_some();
     state.db.set(change.config);
     match apply_disk_scan(&mut state.db, change.scan) {
-        DiskScanResult::Unchanged if is_same_config => no_effects(),
+        DiskScanResult::Unchanged if is_same_config => {
+            crate::compile::arm_artifacts_debounce(state)
+        }
         DiskScanResult::Unchanged | DiskScanResult::Changed => {
             schedule_diagnostics_and_compile(state)
         }
@@ -4379,7 +4398,8 @@ mod tests {
 
         use super::*;
         use crate::compile::{CompilerErrorReport, compile, project_errors};
-        use crate::event::{ConfigChangedEvent, DiskScanEvent};
+        use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent};
+        use crate::state::WriteCause;
 
         const CLEAN: &str = "export const x = iso(`field Root.x`)(() => null)";
 
@@ -4448,11 +4468,66 @@ mod tests {
             );
         }
 
+        fn write_cause(effects: Vec<IsographEffect>) -> WriteCause {
+            let [IsographEffect::WriteArtifacts(write)] =
+                <[IsographEffect; 1]>::try_from(effects).expect("one effect")
+            else {
+                panic!("expected a write");
+            };
+            write.cause
+        }
+
+        /// Fires the timer that is the only effect.
+        fn fire(
+            state: &mut IsographState<TestProfile>,
+            effects: Vec<IsographEffect>,
+        ) -> Vec<IsographEffect> {
+            let [IsographEffect::Timer(timer)] =
+                <[IsographEffect; 1]>::try_from(effects).expect("one effect")
+            else {
+                panic!("expected a timer");
+            };
+            handle(state, timer.event.to())
+        }
+
+        #[test]
+        fn an_edit_of_the_config_compares_the_whole_artifact_folder() {
+            let mut state = state();
+            handle(
+                &mut state,
+                valid(&["src/**"], "two", DiskScanEvent::default()),
+            );
+            assert_eq!(
+                write_cause(compile(&mut state)),
+                WriteCause::Compile(BTreeSet::from([PathBuf::new()]))
+            );
+        }
+
+        #[test]
+        fn a_reported_change_does_not_replace_the_comparison_of_the_whole_folder() {
+            let mut state = state();
+            handle(
+                &mut state,
+                valid(&["src/**"], "two", DiskScanEvent::default()),
+            );
+            let reported = ArtifactsChangedEvent(BTreeSet::from([PathBuf::from("iso.ts")]));
+            let timer = handle(&mut state, reported.to());
+            assert_eq!(
+                write_cause(fire(&mut state, timer)),
+                WriteCause::FolderChange(BTreeSet::from([PathBuf::new(), "iso.ts".to()]))
+            );
+        }
+
         /// The watcher also posts a `ConfigChanged` when it lost events.
         #[test]
-        fn a_config_changed_without_a_change_schedules_nothing() {
+        fn a_config_changed_without_a_change_only_compares_the_artifact_folder() {
+            let mut state = state();
             let unchanged = valid(&["src/**"], "one", DiskScanEvent::default());
-            assert!(handle(&mut state(), unchanged).is_empty());
+            let timer = handle(&mut state, unchanged);
+            assert_eq!(
+                write_cause(fire(&mut state, timer)),
+                WriteCause::FolderChange(BTreeSet::from([PathBuf::new()]))
+            );
         }
 
         #[test]

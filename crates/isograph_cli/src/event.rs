@@ -58,7 +58,7 @@ pub struct BeforeCompute {
     id: lsp_server::RequestId,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct AfterCompute {
     client: ClientId,
     id: lsp_server::RequestId,
@@ -150,6 +150,11 @@ pub(crate) struct ArtifactsReplacedEvent {
     pub result: Result<(), crate::write_artifacts::WriteArtifactsError>,
 }
 
+/// The paths where something changed in the artifact folder. They are relative
+/// to that folder, and the empty path is the folder itself.
+#[derive(Debug)]
+pub struct ArtifactsChangedEvent(pub BTreeSet<PathBuf>);
+
 #[derive(Debug, derive_more::From)]
 #[expect(clippy::large_enum_variant)]
 pub enum IsographEvent {
@@ -165,6 +170,8 @@ pub enum IsographEvent {
     ProjectRead(ProjectReadEvent),
     #[from]
     ArtifactsReplaced(ArtifactsReplacedEvent),
+    #[from]
+    ArtifactsChanged(ArtifactsChangedEvent),
     #[from]
     ClientConnection(ClientConnectionEvent),
     #[from]

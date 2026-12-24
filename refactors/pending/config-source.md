@@ -17,7 +17,7 @@ An edit of the config takes effect without `isograph restart`. The database hold
 - A command that needs a daemon uses the running one and does not read the config first. A command that has to start a daemon refuses an invalid config, and `isograph restart` does so before it stops the running daemon. An invalid glob is now part of that check. Today `start` reports only that the daemon exited.
 - A config script that never ends delays every later change of a file, and a fix of the script itself, until the daemon is stopped. `isograph stop` works meanwhile, but the Node process of the script keeps running after it.
 - After `output_directory` changes, the old `__isograph` folder stays on disk.
-- After someone deletes the `__isograph` folder, a save of the config writes its files again.
+- After someone deletes the `__isograph` folder, the daemon writes its files again without a save. A save of the config that changes nothing does not compile.
 - The daemon always compiles at startup. Today a project without any source file does not compile until a file changes. With `--filesystem injected` the daemon reads no source files, so it also removes the generated files of a project that has sources.
 - An edit of a file that a config script imports is not noticed. Saving the config itself runs the script again.
 

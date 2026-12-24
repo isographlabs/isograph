@@ -9,7 +9,9 @@ use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
-use crate::event::{ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent};
+use crate::event::{
+    ArtifactsChangedEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent,
+};
 use crate::state::{IsographState, WriteCause, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError};
@@ -235,21 +237,26 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
         let Some(globs) = globs.as_ref() else {
             continue;
         };
-        let Some(changes) = crate::watch::categorize_and_filter_events(
+        if let Some(changes) = crate::watch::categorize_and_filter_events(
             events.as_slice(),
             globs,
             config_path.reference(),
-        ) else {
-            continue;
-        };
-        let scan = crate::watch::scan::<TProfile>(
-            config_path.reference(),
-            globs,
-            changes,
-            crate::watch::warn_unreadable,
-        );
-        if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
-            let _ = event_tx.send(scan.to());
+        ) {
+            let scan = crate::watch::scan::<TProfile>(
+                config_path.reference(),
+                globs,
+                changes,
+                crate::watch::warn_unreadable,
+            );
+            if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
+                let _ = event_tx.send(scan.to());
+            }
+        }
+        // `handle` compares the artifacts with the output of the new sources.
+        let changed =
+            crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference());
+        if !changed.is_empty() {
+            let _ = event_tx.send(ArtifactsChangedEvent(changed).to());
         }
     }
 }
@@ -517,6 +524,70 @@ mod tests {
             scan.files,
             [("new.iso".intern().to(), String::new().wrap_some())]
         );
+    }
+
+    #[tokio::test]
+    async fn a_change_of_an_artifact_posts_only_its_path() {
+        let project = std::path::Path::new("/tmp/proj");
+        let edited =
+            notify::Event::new(notify::EventKind::Any).add_path(project.join("__isograph/iso.ts"));
+        let (disk_tx, disk_rx) = unbounded_channel();
+        let request = DiskRequest::PathsChanged(
+            notify_debouncer_full::DebouncedEvent::new(edited, std::time::Instant::now())
+                .wrap_vec(),
+        );
+        disk_tx.send(request).expect("the receiver is alive");
+        drop(disk_tx);
+        let (event_tx, mut event_rx) = unbounded_channel();
+        super::run_disk_reader::<TestProfile>(
+            crate::Filesystem::Watch,
+            disk_rx,
+            event_tx,
+            project.join("isograph.config.json"),
+            crate::discover::globs_for_test(&["**"], None).wrap_some(),
+        )
+        .await;
+        let Some(IsographEvent::ArtifactsChanged(changed)) = event_rx.recv().await else {
+            panic!("the change is posted");
+        };
+        assert_eq!(
+            changed.0,
+            [std::path::PathBuf::from("iso.ts")].into_iter().collect()
+        );
+        assert!(event_rx.recv().await.is_none());
+    }
+
+    /// `git checkout` changes source files and artifacts at the same time.
+    #[tokio::test]
+    async fn changed_sources_are_posted_before_changed_artifacts() {
+        let project = std::path::Path::new("/tmp/proj");
+        let changed = notify::Event::new(notify::EventKind::Any)
+            .add_path(project.join("__isograph/iso.ts"))
+            .add_path(project.join("a.ts"));
+        let (disk_tx, disk_rx) = unbounded_channel();
+        let request = DiskRequest::PathsChanged(
+            notify_debouncer_full::DebouncedEvent::new(changed, std::time::Instant::now())
+                .wrap_vec(),
+        );
+        disk_tx.send(request).expect("the receiver is alive");
+        drop(disk_tx);
+        let (event_tx, mut event_rx) = unbounded_channel();
+        super::run_disk_reader::<TestProfile>(
+            crate::Filesystem::Watch,
+            disk_rx,
+            event_tx,
+            project.join("isograph.config.json"),
+            crate::discover::globs_for_test(&["**"], None).wrap_some(),
+        )
+        .await;
+        assert!(matches!(
+            event_rx.recv().await,
+            Some(IsographEvent::DiskScan(_))
+        ));
+        assert!(matches!(
+            event_rx.recv().await,
+            Some(IsographEvent::ArtifactsChanged(_))
+        ));
     }
 
     #[test]

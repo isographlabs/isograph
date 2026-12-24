@@ -2,5 +2,6 @@
 pub enum TimerPayload {
     DiagnosticsDebounce,
     CompileDebounce,
+    ArtifactsDebounce,
     IdleShutdown,
 }

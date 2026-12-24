@@ -182,7 +182,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
         Ok(reports) => {
             tracing::info!(errors = reports.len(), "compiled");
             let write = if reports.is_empty() {
-                generate_artifacts(state)
+                generate_artifacts(state, WriteCause::Compile)
             } else {
                 None
             };
@@ -192,6 +192,46 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
                 .collect()
         }
     }
+}
+
+/// Assigning the new guard drops the previous guard, so the timer fires when
+/// the artifact folder is quiet. A file that is written while somebody deletes
+/// the folder can be deleted without an event.
+pub(crate) fn arm_artifacts_debounce<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+) -> Vec<IsographEffect> {
+    let (guard, effect) =
+        freddie_timer::timer_effect_and_guard(COMPILE_DEBOUNCE, TimerPayload::ArtifactsDebounce);
+    state.artifacts_debounce = guard.wrap_some();
+    IsographEffect::Timer(effect).wrap_vec()
+}
+
+/// Output of an earlier state must not replace files that, for example, a
+/// `git checkout` brought in, so a project with errors writes nothing. The
+/// next write then carries the changed paths.
+pub(crate) fn correct_artifacts<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+) -> Vec<IsographEffect> {
+    match project_errors(state.compile_input().reference()) {
+        Err(error) => {
+            tracing::error!(%error, "correcting the artifacts");
+            no_effects()
+        }
+        Ok(reports) if reports.is_empty() => generate_artifacts(state, WriteCause::FolderChange)
+            .into_iter()
+            .collect(),
+        Ok(_) => no_effects(),
+    }
+}
+
+/// Returns no paths while the artifact folder still changes.
+fn take_changed_artifacts<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+) -> BTreeSet<PathBuf> {
+    if state.artifacts_debounce.is_some() {
+        return BTreeSet::new();
+    }
+    std::mem::take(&mut state.changed_artifacts)
 }
 
 fn notify_subscribers<'a, TProfile: CompilationProfile>(
@@ -290,7 +330,8 @@ fn failed_body(error: impl std::fmt::Display) -> ResponseBody {
 }
 
 fn generate_artifacts<TProfile: CompilationProfile>(
-    state: &IsographState<TProfile>,
+    state: &mut IsographState<TProfile>,
+    cause: fn(BTreeSet<PathBuf>) -> WriteCause,
 ) -> Option<IsographEffect> {
     let folder = state.artifact_folder()?;
     let files = generated_files(state.compile_input().reference())
@@ -299,7 +340,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
         folder,
         files,
-        cause: WriteCause::Compile(BTreeSet::new()),
+        cause: cause(take_changed_artifacts(state)),
     })
     .wrap_some()
 }
@@ -819,19 +860,21 @@ mod generation_tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
+    use freddie_timer::TimerEffect;
     use intern::string_key::Intern;
     use isograph_compiler::{ArtifactPath, CompilationProfile};
     use lsp_server::Message;
     use prelude::Postfix;
 
-    use crate::effect::IsographEffect;
+    use crate::effect::{IsographEffect, WriteArtifactsEffect};
     use crate::event::{
-        ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent, ConfigChangedEvent,
-        DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent, LiveSession, LspEvent,
-        LspRequest, Presence, ProjectReadEvent,
+        ArtifactsChangedEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
+        ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
+        LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, ArtifactFolder, IsographState, WriteCause, handle};
     use crate::test_profile::TestProfile;
+    use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
     const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`fn() => HomeRoute`)\n";
@@ -965,6 +1008,69 @@ mod generation_tests {
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Broken.ts", "");
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
+    }
+
+    fn change_artifact(
+        state: &mut IsographState<TestProfile>,
+        path: &str,
+    ) -> TimerEffect<TimerPayload> {
+        let changed = ArtifactsChangedEvent(BTreeSet::from([path.to()]));
+        let [IsographEffect::Timer(timer)] =
+            <[IsographEffect; 1]>::try_from(handle(state, changed.to()))
+                .expect("a changed artifact returns one effect")
+        else {
+            panic!("a changed artifact arms a timer");
+        };
+        timer
+    }
+
+    fn written(effects: Vec<IsographEffect>) -> WriteArtifactsEffect {
+        let [IsographEffect::WriteArtifacts(write)] =
+            <[IsographEffect; 1]>::try_from(effects).expect("the timer returns one effect")
+        else {
+            panic!("the timer returns WriteArtifacts");
+        };
+        write
+    }
+
+    #[test]
+    fn artifacts_are_corrected_once_when_no_more_of_them_change() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        let first = change_artifact(&mut state, "iso.ts");
+        let second = change_artifact(&mut state, "types.ts");
+        assert!(handle(&mut state, first.event.to()).is_empty());
+        let write = written(handle(&mut state, second.event.to()));
+        assert_eq!(paths(write.files.reference()), ARTIFACT_FILES);
+        assert_eq!(
+            write.cause,
+            WriteCause::FolderChange(BTreeSet::from(["iso.ts".to(), "types.ts".to()]))
+        );
+    }
+
+    #[test]
+    fn an_artifact_that_changed_while_the_project_had_errors_is_corrected_after_the_fix() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Broken.ts", BROKEN);
+        let timer = change_artifact(&mut state, "iso.ts");
+        assert!(handle(&mut state, timer.event.to()).is_empty());
+        present(&mut state, "/tmp/proj/src/Broken.ts", "");
+        let write = written(fire(&mut state));
+        assert_eq!(
+            write.cause,
+            WriteCause::Compile(BTreeSet::from(["iso.ts".to()]))
+        );
+    }
+
+    #[test]
+    fn a_save_does_not_correct_artifacts_that_still_change() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        let _timer = change_artifact(&mut state, "iso.ts");
+        assert_eq!(
+            written(fire(&mut state)).cause,
+            WriteCause::Compile(BTreeSet::new())
+        );
     }
 
     #[test]
