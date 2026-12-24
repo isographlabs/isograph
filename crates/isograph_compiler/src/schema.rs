@@ -18,13 +18,15 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
-use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
+use crate::declaration::{
+    resolve_type_with, resolve_wrapper, resolved_type_parameters, unknown_entity_message,
+};
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_target, target_detail_of_declaration,
 };
 use crate::resolve_selection::{fields_with_literals, selected_field};
-use crate::validation::{SelectableKey, UnknownEntityError};
+use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
     IsographDb, LiteralId, LiteralSpan, NameProblem, fields_named, iso_literal, iso_literal_start,
@@ -378,7 +380,7 @@ pub fn entity_named<TProfile: CompilationProfile>(
 }
 
 fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
-    Diagnostic::new(UnknownEntityError(entity).to_string(), None)
+    Diagnostic::new(unknown_entity_message(entity), None)
 }
 
 #[memo]
@@ -524,7 +526,8 @@ pub fn named_type_head<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<EntityHead, NameProblem> {
-    let parameters = entity_literal(db, client, name)?
+    let parameters = entity_literal(db, client, name)
+        .map_err(|()| NameProblem::UnknownEntity(name))?
         .map(|literal| resolved_type_parameters(literal.item))
         .transpose()?;
     EntityHead::resolve(name, || parameters.as_ref().map(IndexSet::as_slice))
@@ -656,13 +659,11 @@ pub(crate) fn entity_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<Option<EntityLiteral<'_, TProfile::HostLanguage>>, UnknownEntityError> {
+) -> Result<Option<EntityLiteral<'_, TProfile::HostLanguage>>, ()> {
     if built_in(name).is_some() {
         return None.wrap_ok();
     }
-    first_entity_literal(db, client, name)
-        .map(Some)
-        .ok_or(UnknownEntityError(name))
+    first_entity_literal(db, client, name).map(Some).ok_or(())
 }
 
 pub(crate) fn first_entity_literal<TProfile: CompilationProfile>(

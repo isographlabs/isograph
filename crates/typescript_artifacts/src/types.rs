@@ -26,8 +26,7 @@ where
         .copied()
         .filter(|name| native_type(name.dereference()).is_none())
         .map(|name| {
-            let entity = entity_host_shape(db, client, name)
-                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+            let entity = entity_host_shape(db, client, name)?;
             iso_type_alias(name, entity, &mut imports).map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;

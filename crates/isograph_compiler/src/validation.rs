@@ -14,13 +14,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     Diagnostic, EntityName, IsographDirectiveName, RelatedInformation, RelativePathToSourceFile,
-    SelectableName, SelectionName, ValueKeyName, VariableName, VariantName,
+    SelectableName, SelectionName, VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{IsoType, TypeParameterName, built_in, root_type};
+use iso_types::{IsoType, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographResolutionNode as Node,
@@ -70,28 +70,6 @@ pub enum ValidationError {
     #[error("`{0}` has no payload. Its selection set must be empty.")]
     UnitVariantSelection(common_lang_types::VariantName),
     #[error("{0}")]
-    TypeArgumentCount(iso_types::TypeArgumentCountError),
-    #[error("The type parameter `{0}` takes no type arguments.")]
-    TypeParameterArguments(TypeParameterName),
-    #[error(
-        "The type parameter `{0}` has the name of a type, so the name would refer to two types."
-    )]
-    ShadowingTypeParameter(TypeParameterName),
-    #[error("The type parameter `{0}` is declared more than once.")]
-    DuplicateTypeParameter(TypeParameterName),
-    #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
-    WrappedTypeCount,
-    #[error("The type name `{0}` must start with an uppercase letter.")]
-    EntityNameInitial(EntityName),
-    #[error("The variant name `{0}` must start with an uppercase letter.")]
-    VariantNameInitial(iso_types::VariantName),
-    #[error("This record declares the key `{0}` more than once.")]
-    DuplicateRecordKey(ValueKeyName),
-    #[error("This enum declares the variant `{0}` more than once.")]
-    DuplicateVariant(iso_types::VariantName),
-    #[error("{0}")]
-    UnknownEntity(UnknownEntityError),
-    #[error("{0}")]
     UnknownSelectable(UnknownSelectableError),
     #[error("{0}")]
     DuplicateDefinition(DuplicateDefinitionError),
@@ -109,18 +87,6 @@ pub enum ValidationError {
     UnknownDirective(UnknownDirective),
     #[error("The directive `@{0}` is written more than once.")]
     DuplicateDirective(IsographDirectiveName),
-    #[error(
-        "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key."
-    )]
-    SecondId,
-    #[error("The type parameter `{0}` is declared after `field` and is not in the parent.")]
-    ParentTypeParameterNotInParent(TypeParameterName),
-    #[error(
-        "The type parameter `{0}` is declared after the name and is in no parameter type and not after `to`."
-    )]
-    UnusedTypeParameter(TypeParameterName),
-    #[error("The type parameter `{0}` is not used.")]
-    UnusedLoadableTypeParameter(TypeParameterName),
     #[error("The parameter `{0}` is not used.")]
     UnusedParameter(VariableName),
     #[error("{0}")]
@@ -173,10 +139,6 @@ pub struct ArgumentCountError {
     pub declared: usize,
     pub passed: usize,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Entity `{0}` is not defined.")]
-pub struct UnknownEntityError(pub EntityName);
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Field `{record}.{field}` is not defined.")]
@@ -459,7 +421,10 @@ fn unused_parameter_errors(
         unused_names(type_parameters, used.reference())
             .map(|name| {
                 Diagnostic::new(
-                    ValidationError::UnusedLoadableTypeParameter(name.item),
+                    ValidationError::Message(format!(
+                        "The type parameter `{}` is not used.",
+                        name.item
+                    )),
                     LiteralSpan(name.location),
                 )
             })

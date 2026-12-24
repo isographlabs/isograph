@@ -321,7 +321,10 @@ fn check_parent_type_parameters<TProfile: CompilationProfile>(
         check_type_parameter(db, client, scope, parameter, report);
         if !mentions(annotation.item.reference(), parameter.item.0) {
             report(Diagnostic::new(
-                ValidationError::ParentTypeParameterNotInParent(parameter.item.0),
+                ValidationError::Message(format!(
+                    "The type parameter `{}` is declared after `field` and is not in the parent.",
+                    parameter.item.0
+                )),
                 LiteralSpan(parameter.location),
             ));
         }
@@ -339,7 +342,10 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
         check_type_parameter(db, client, scope, parameter, report);
         if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
             report(Diagnostic::new(
-                ValidationError::UnusedTypeParameter(parameter.item.0),
+                ValidationError::Message(format!(
+                    "The type parameter `{}` is declared after the name and is in no parameter type and not after `to`.",
+                    parameter.item.0
+                )),
                 LiteralSpan(parameter.location),
             ));
         }

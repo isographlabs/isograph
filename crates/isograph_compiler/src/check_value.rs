@@ -93,8 +93,11 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     let named = constructor_shape(db, client, name.item.0)
         .as_ref()
         .inspect_err(|problem| {
-            if let Some(error) = problem.validation_error() {
-                report(Diagnostic::new(error, LiteralSpan(name.location)));
+            if let Some(message) = problem.message() {
+                report(Diagnostic::new(
+                    ValidationError::Message(message),
+                    LiteralSpan(name.location),
+                ));
             }
         })
         .ok()?;

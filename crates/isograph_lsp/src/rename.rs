@@ -90,7 +90,7 @@ pub fn rename<TProfile: CompilationProfile>(
                 ReferenceTarget::Selectable(_) => None,
             };
             if let Some(error) = name_error {
-                return LSPRuntimeError::RequestFailed(error.to_string()).wrap_err();
+                return LSPRuntimeError::RequestFailed(error).wrap_err();
             }
             check_sources(db, client, target).clone()?;
             check_schema_name(db, client, target, name).ok_or_else(conflict)?;

@@ -17,27 +17,41 @@ use crate::directive_set::{directive_named, id_directive};
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, UnknownEntityError,
-    ValidationError, entity_named, named_type_head,
+    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, ValidationError,
+    entity_named, named_type_head,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::From, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameProblem {
-    #[error("{0}")]
-    UnknownEntity(UnknownEntityError),
-    #[error("The declaration of `{0}` has an error.")]
+    UnknownEntity(EntityName),
     InvalidDeclaration(EntityName),
 }
 
 impl NameProblem {
     /// `None` for an invalid declaration, whose errors are reported where they
     /// are written.
-    pub(crate) fn validation_error(self) -> Option<ValidationError> {
+    pub(crate) fn message(self) -> Option<String> {
         match self {
-            NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error).wrap_some(),
+            NameProblem::UnknownEntity(name) => unknown_entity_message(name).wrap_some(),
             NameProblem::InvalidDeclaration(_) => None,
         }
     }
+}
+
+impl From<NameProblem> for Diagnostic {
+    fn from(problem: NameProblem) -> Self {
+        let message = match problem {
+            NameProblem::UnknownEntity(name) => unknown_entity_message(name),
+            NameProblem::InvalidDeclaration(name) => {
+                format!("The declaration of `{name}` has an error.")
+            }
+        };
+        Diagnostic::new(message, None)
+    }
+}
+
+pub(crate) fn unknown_entity_message(name: EntityName) -> String {
+    format!("Entity `{name}` is not defined.")
 }
 
 pub fn entity_host_shape<TProfile: CompilationProfile>(
@@ -59,7 +73,7 @@ fn resolved_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<NamedEntity, NameProblem> {
-    let literal = first_entity_literal(db, client, name).ok_or(UnknownEntityError(name))?;
+    let literal = first_entity_literal(db, client, name).ok_or(NameProblem::UnknownEntity(name))?;
     let invalid = NameProblem::InvalidDeclaration(name);
     let type_parameters = resolved_type_parameters(literal.item)?;
     let shape = match literal.item.body.as_ref() {
@@ -154,7 +168,7 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
         }
         .wrap_ok();
     }
-    let literal = first_entity_literal(db, client, name).ok_or(UnknownEntityError(name))?;
+    let literal = first_entity_literal(db, client, name).ok_or(NameProblem::UnknownEntity(name))?;
     let parameters = resolved_type_parameters(literal.item)?;
     let shape = match literal.item.body.as_ref() {
         None => ConstructorShape::Opaque,
@@ -250,12 +264,16 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
     let key = parameter.item.0;
     if !parameters.insert(key) {
         report(Diagnostic::new(
-            ValidationError::DuplicateTypeParameter(key),
+            ValidationError::Message(format!(
+                "The type parameter `{key}` is declared more than once."
+            )),
             LiteralSpan(parameter.location),
         ));
     } else if entity_named(db, client, key.unchecked_conversion()).is_ok() {
         report(Diagnostic::new(
-            ValidationError::ShadowingTypeParameter(key),
+            ValidationError::Message(format!(
+                "The type parameter `{key}` has the name of a type, so the name would refer to two types."
+            )),
             LiteralSpan(parameter.location),
         ));
     }
@@ -267,12 +285,14 @@ fn invalid_initial<T: Lookup + Copy>(name: T) -> Option<T> {
         .map(|()| name)
 }
 
-pub fn entity_name_error(name: EntityName) -> Option<ValidationError> {
-    invalid_initial(name).map(ValidationError::EntityNameInitial)
+pub fn entity_name_error(name: EntityName) -> Option<String> {
+    invalid_initial(name)
+        .map(|name| format!("The type name `{name}` must start with an uppercase letter."))
 }
 
-pub fn variant_name_error(name: VariantName) -> Option<ValidationError> {
-    invalid_initial(name).map(ValidationError::VariantNameInitial)
+pub fn variant_name_error(name: VariantName) -> Option<String> {
+    invalid_initial(name)
+        .map(|name| format!("The variant name `{name}` must start with an uppercase letter."))
 }
 
 pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
@@ -282,8 +302,11 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
 ) -> Vec<LiteralDiagnostic<ValidationError>> {
     let mut errors = Vec::new();
     let name = declaration.name;
-    if let Some(error) = entity_name_error(name.item.0) {
-        errors.push(Diagnostic::new(error, LiteralSpan(name.location)));
+    if let Some(message) = entity_name_error(name.item.0) {
+        errors.push(Diagnostic::new(
+            ValidationError::Message(message),
+            LiteralSpan(name.location),
+        ));
     }
     let parameters = type_parameters(db, client, declaration, |error| errors.push(error));
     let Some(Ok(body)) = declaration.body.as_ref() else {
@@ -310,7 +333,9 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                 let key = member.item.key;
                 if let Err(DuplicateKey(name)) = insert_into_set_if_unique(&mut keys, key.item.0) {
                     errors.push(Diagnostic::new(
-                        ValidationError::DuplicateRecordKey(name),
+                        ValidationError::Message(format!(
+                            "This record declares the key `{name}` more than once."
+                        )),
                         LiteralSpan(key.location),
                     ));
                 }
@@ -330,21 +355,29 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                 directive_named(member.item.directive_set.as_ref()?.item.reference(), id)
             });
             errors.extend(ids.skip(1).map(|directive| {
-                Diagnostic::new(ValidationError::SecondId, LiteralSpan(directive.location))
+                Diagnostic::new(
+                    ValidationError::Message("A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.".to_owned()),
+                    LiteralSpan(directive.location),
+                )
             }));
         }
         EntityBody::Enum(variants) => {
             let mut names = BTreeSet::new();
             items_that_parsed(variants.0.reference()).for_each(|variant| {
                 let name = variant.item.name;
-                if let Some(error) = variant_name_error(name.item.0) {
-                    errors.push(Diagnostic::new(error, LiteralSpan(name.location)));
+                if let Some(message) = variant_name_error(name.item.0) {
+                    errors.push(Diagnostic::new(
+                        ValidationError::Message(message),
+                        LiteralSpan(name.location),
+                    ));
                 }
                 if let Err(DuplicateKey(duplicate)) =
                     insert_into_set_if_unique(&mut names, name.item.0)
                 {
                     errors.push(Diagnostic::new(
-                        ValidationError::DuplicateVariant(duplicate),
+                        ValidationError::Message(format!(
+                            "This enum declares the variant `{duplicate}` more than once."
+                        )),
                         LiteralSpan(name.location),
                     ));
                 }
@@ -374,7 +407,9 @@ fn check_wrapper(
     {
         let location = items.get(1).map_or(location, |second| second.location);
         errors.push(Diagnostic::new(
-            ValidationError::WrappedTypeCount,
+            ValidationError::Message(
+                "A payload in parentheses holds exactly one type, as in `(String)`.".to_owned(),
+            ),
             LiteralSpan(location),
         ));
     }
@@ -406,7 +441,9 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
                 .as_ref()
                 .map_err(|_| TypeResolutionError::Unparsed)?;
             report(Diagnostic::new(
-                ValidationError::TypeParameterArguments(parameter),
+                ValidationError::Message(format!(
+                    "The type parameter `{parameter}` takes no type arguments."
+                )),
                 LiteralSpan(annotation.location),
             ));
             let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
@@ -428,10 +465,10 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
 ) -> Result<EntityType, TypeResolutionError> {
     let head = named_type_head(db, client, annotation.item.name.item.0).dereference();
     if let Err(problem) = head
-        && let Some(error) = problem.validation_error()
+        && let Some(message) = problem.message()
     {
         report(Diagnostic::new(
-            error,
+            ValidationError::Message(message),
             LiteralSpan(annotation.item.name.location),
         ));
     }
@@ -446,7 +483,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
         .apply(arguments?)
         .map_err(|error| {
             report(Diagnostic::new(
-                ValidationError::TypeArgumentCount(error),
+                ValidationError::Message(error.to_string()),
                 LiteralSpan(annotation.location),
             ));
             TypeResolutionError::Invalid

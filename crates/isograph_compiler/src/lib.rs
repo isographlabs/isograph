@@ -103,6 +103,6 @@ pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName, EnumSelection,
     ExpectedEnumError, NonEnumType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    TypeSource, UnknownEntityError, UnknownSelectableError, ValidationError,
-    iso_literal_validation_errors, iso_literal_validation_errors_in_file, variable_name_error,
+    TypeSource, UnknownSelectableError, ValidationError, iso_literal_validation_errors,
+    iso_literal_validation_errors_in_file, variable_name_error,
 };
