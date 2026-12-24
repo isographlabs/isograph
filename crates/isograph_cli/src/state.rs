@@ -493,9 +493,14 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: ConfigChangedEvent,
 ) -> Vec<IsographEffect> {
+    let is_same_config = state.db.get_singleton() == change.config.reference().wrap_some();
     state.db.set(change.config);
-    apply_disk_scan(&mut state.db, change.scan);
-    schedule_diagnostics_and_compile(state)
+    match apply_disk_scan(&mut state.db, change.scan) {
+        DiskScanResult::Unchanged if is_same_config => no_effects(),
+        DiskScanResult::Unchanged | DiskScanResult::Changed => {
+            schedule_diagnostics_and_compile(state)
+        }
+    }
 }
 
 fn handle_project_read<TProfile: CompilationProfile>(
@@ -4427,6 +4432,13 @@ mod tests {
                 ),
                 some("field **Root.x**")
             );
+        }
+
+        /// The watcher also posts a `ConfigChanged` when it lost events.
+        #[test]
+        fn a_config_changed_without_a_change_schedules_nothing() {
+            let unchanged = valid(&["src/**"], "one", DiskScanEvent::default());
+            assert!(handle(&mut state(), unchanged).is_empty());
         }
 
         #[test]
