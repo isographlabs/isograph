@@ -11,6 +11,7 @@ mod adapter;
 mod compile;
 mod config_path;
 mod daemon;
+mod deletable_folder;
 mod diagnostics;
 mod discover;
 mod effect;

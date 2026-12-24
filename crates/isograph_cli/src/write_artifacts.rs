@@ -6,6 +6,7 @@ use common_lang_types::AbsolutePath;
 use isograph_compiler::{ArtifactFolder, ArtifactPath};
 use prelude::Postfix;
 
+use crate::deletable_folder::{DeletableFolder, DeletableFolderError};
 use crate::state::{ArtifactFiles, WriteCause};
 
 /// Writes only the files that differ from what is on disk.
@@ -26,11 +27,16 @@ impl ArtifactWriter {
         files: ArtifactFiles,
         cause: &WriteCause,
     ) -> Result<(), WriteArtifactsError> {
+        // A link that is newer than the last read of the config can lead to the
+        // config.
+        let deletable = DeletableFolder::new(folder.clone())
+            .inspect_err(|_| self.on_disk = None)
+            .map_err(WriteArtifactsError::NotDeletable)?;
         if self
             .retry
             .gave_up(folder.reference(), files.reference(), cause)
         {
-            return delete_folder(folder.reference()).map_err(WriteArtifactsError::Remove);
+            return delete_folder(deletable.reference()).map_err(WriteArtifactsError::Remove);
         }
         let whole_folder = BTreeSet::from([folder.as_absolute_path().clone()]);
         let changed = match cause {
@@ -45,16 +51,17 @@ impl ArtifactWriter {
                     Some(on_disk) => on_disk,
                     None => {
                         tracing::info!("deleting the artifact folder and writing every file");
-                        delete_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?;
+                        delete_folder(deletable.reference())
+                            .map_err(WriteArtifactsError::Remove)?;
                         ArtifactFiles::default()
                     }
                 }
             }
             Some(_) | None => {
-                read_artifact_folder(folder.reference()).map_err(WriteArtifactsError::Remove)?
+                read_artifact_folder(deletable.reference()).map_err(WriteArtifactsError::Remove)?
             }
         };
-        let (folder, files) = self.retry.write(folder, files, on_disk)?;
+        let files = self.retry.write(deletable.reference(), files, on_disk)?;
         self.on_disk = (folder, files.wrap_some()).wrap_some();
         ().wrap_ok()
     }
@@ -84,26 +91,24 @@ impl Retry {
     /// Returns what is on disk, or the error of the last attempt.
     fn write(
         &mut self,
-        folder: ArtifactFolder,
+        folder: &DeletableFolder,
         files: ArtifactFiles,
         mut on_disk: ArtifactFiles,
-    ) -> Result<(ArtifactFolder, ArtifactFiles), WriteArtifactsError> {
+    ) -> Result<ArtifactFiles, WriteArtifactsError> {
         self.failed = None;
         let mut attempt = 1;
         loop {
-            let Err(error) =
-                write_artifacts(folder.reference(), on_disk.reference(), files.reference())
-            else {
-                return (folder, files).wrap_ok();
+            let Err(error) = write_artifacts(folder, on_disk.reference(), files.reference()) else {
+                return files.wrap_ok();
             };
             tracing::warn!(%error, attempt, "deleting the artifact folder after a failed write");
-            let deleted = delete_folder(folder.reference())
+            let deleted = delete_folder(folder)
                 .map_err(WriteArtifactsError::Remove)
                 .inspect_err(
                     |error| tracing::error!(%error, "could not delete the artifact folder"),
                 );
             if attempt == Self::ATTEMPTS || deleted.is_err() {
-                self.failed = (folder, files).wrap_some();
+                self.failed = (folder.folder().clone(), files).wrap_some();
                 return error.wrap_err();
             }
             on_disk = ArtifactFiles::default();
@@ -141,25 +146,25 @@ fn holds(
 /// no artifact, so a write replaces it.
 ///
 /// Fails if it cannot delete the folder.
-fn read_artifact_folder(folder: &ArtifactFolder) -> Result<ArtifactFiles, PathError> {
+fn read_artifact_folder(deletable: &DeletableFolder) -> Result<ArtifactFiles, PathError> {
+    let folder = deletable.folder();
     let mut files = BTreeMap::new();
     let Err(error) = read_path(folder, folder.as_path(), &mut files) else {
         return ArtifactFiles(files).wrap_ok();
     };
     tracing::warn!(%error, "deleting the artifact folder");
-    delete_folder(folder)?;
+    delete_folder(deletable)?;
     ArtifactFiles::default().wrap_ok()
 }
 
 /// Leaves an empty folder if only its content can be deleted, for example
 /// because its parent is read-only. Does not follow links.
-fn delete_folder(folder: &ArtifactFolder) -> Result<(), PathError> {
-    match std::fs::remove_dir_all(folder.as_path()) {
-        Err(source)
-            if source.kind() != io::ErrorKind::NotFound && !is_empty_folder(folder.as_path()) =>
-        {
+fn delete_folder(folder: &DeletableFolder) -> Result<(), PathError> {
+    let path = folder.folder().as_path();
+    match std::fs::remove_dir_all(path) {
+        Err(source) if source.kind() != io::ErrorKind::NotFound && !is_empty_folder(path) => {
             PathError {
-                path: folder.as_path().to_owned(),
+                path: path.to_owned(),
                 source,
             }
             .wrap_err()
@@ -245,6 +250,8 @@ pub(crate) struct PathError {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WriteArtifactsError {
+    #[error("{0}")]
+    NotDeletable(DeletableFolderError),
     #[error("could not create {}: {}", .0.path.display(), .0.source)]
     CreateFolder(PathError),
     #[error("could not write {}: {}", .0.path.display(), .0.source)]
@@ -256,10 +263,11 @@ pub(crate) enum WriteArtifactsError {
 /// Every path that this function writes or removes is `folder` joined with the
 /// segments of an `ArtifactPath`.
 fn write_artifacts(
-    folder: &ArtifactFolder,
+    folder: &DeletableFolder,
     on_disk: &ArtifactFiles,
     files: &ArtifactFiles,
 ) -> Result<(), WriteArtifactsError> {
+    let folder = folder.folder();
     // A case-only rename can refer to the same file on disk. Deleting the
     // old path after writing the new one would remove the new artifact.
     on_disk
@@ -332,11 +340,45 @@ mod tests {
     use prelude::Postfix;
 
     use super::{ArtifactWriter, WriteArtifactsError};
+    use crate::deletable_folder::{DeletableFolder, DeletableFolderError};
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::state::{ArtifactFiles, WriteCause};
 
     fn read_artifact_folder(folder: &ArtifactFolder) -> ArtifactFiles {
-        super::read_artifact_folder(folder).expect("a test can delete the folder")
+        let folder =
+            DeletableFolder::new(folder.clone()).expect("the folder does not hold the config");
+        super::read_artifact_folder(folder.reference()).expect("a test can delete the folder")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_a_new_link_leads_to_the_config_is_not_changed() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let project = dir.path().join("__isograph");
+        write(project.reference(), "isograph.config.json", "{}");
+        let folder = artifact_folder_for_test(project.reference(), "../gen");
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(
+                folder.clone(),
+                files([("iso.ts", "old")]),
+                save().reference(),
+            )
+            .expect("the test folder is writable");
+        std::fs::remove_dir_all(dir.path().join("gen")).expect("the write created it");
+        std::os::unix::fs::symlink(".", dir.path().join("gen")).expect("the test owns the folder");
+        let error = writer
+            .write(folder, files([("iso.ts", "new")]), save().reference())
+            .expect_err("the folder holds the config");
+        assert!(matches!(
+            error,
+            WriteArtifactsError::NotDeletable(DeletableFolderError::HoldsConfig(_))
+        ));
+        let left = std::fs::read_dir(project)
+            .expect("the folder is left")
+            .map(|entry| entry.expect("the entry is readable").file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(left, ["isograph.config.json"]);
     }
 
     fn files<const N: usize>(files: [(&str, &str); N]) -> ArtifactFiles {

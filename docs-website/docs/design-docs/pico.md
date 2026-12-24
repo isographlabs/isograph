@@ -83,7 +83,7 @@ A path is not a proof. Looking up by path can miss and return `None`. `#[derive(
 
 A path may have a `DiskFile`, one `EditorBuffer` per client that has it open, both, or neither. A read of file text through `file_contents(db, client, path)` reads client `c`'s `EditorBuffer` if present, otherwise `DiskFile`. The compiler is another client, `IsographState.compiler_client`.
 
-A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert an event `PathBuf`. Memos do not. They receive `RelativePathToSourceFile` as an argument.
+A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading or checking it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert an event `PathBuf`. Memos do not. They receive `RelativePathToSourceFile` as an argument.
 
 ## Memo
 

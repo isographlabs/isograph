@@ -74,7 +74,10 @@ impl CurrentWorkingDirectory {
     }
 
     pub fn join_artifact_folder(self, folder: RelativePathToArtifactFolder) -> ArtifactFolder {
-        ArtifactFolder(self.join_text(folder.0))
+        ArtifactFolder {
+            path: self.join_text(folder.0),
+            config_directory: self,
+        }
     }
 
     fn join_text(self, relative: StringKey) -> AbsolutePath {
@@ -132,15 +135,22 @@ impl fmt::Display for RelativePathToArtifactFolder {
 
 /// The absolute path of `<output_directory>/__isograph`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ArtifactFolder(AbsolutePath);
+pub struct ArtifactFolder {
+    path: AbsolutePath,
+    config_directory: CurrentWorkingDirectory,
+}
 
 impl ArtifactFolder {
     pub fn as_absolute_path(&self) -> &AbsolutePath {
-        self.0.reference()
+        self.path.reference()
     }
 
     pub fn as_path(&self) -> &Path {
-        self.0.as_path()
+        self.path.as_path()
+    }
+
+    pub fn config_directory(&self) -> CurrentWorkingDirectory {
+        self.config_directory
     }
 
     pub fn join(&self, path: ArtifactPath) -> AbsolutePath {

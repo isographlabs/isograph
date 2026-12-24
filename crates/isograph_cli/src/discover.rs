@@ -14,6 +14,7 @@ use freddie_cli::Instance;
 use isograph_compiler::{CompilerConfig, ConfigFile, ProjectGlobs};
 use prelude::Postfix;
 
+use crate::deletable_folder::DeletableFolder;
 use crate::same_build::BuildId;
 
 pub const CONFIG_FILE_NAMES: &[&str] = &[
@@ -188,7 +189,7 @@ pub(crate) fn globs_for_test(
 
 /// Returns the globs of the config, which must be valid.
 pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, LoadError> {
-    let config = ConfigFile::Json(config_json(config_path)?);
+    let config = checked_config(config_path, config_json(config_path)?);
     config_globs(config.reference()).map_err(|error| {
         LoadError::Invalid(InvalidConfig {
             path: config_path.path().as_path().to_owned(),
@@ -205,8 +206,24 @@ pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs
 pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
     config_json(config).map_or_else(
         |error| ConfigFile::Unreadable(error.to_string()),
-        ConfigFile::Json,
+        |text| checked_config(config, text),
     )
+}
+
+/// Fails if the artifact folder of the config holds the config itself.
+fn checked_config(config_path: &ConfigPath, text: String) -> ConfigFile {
+    let config = ConfigFile::Json(text);
+    let Ok(CompilerConfig {
+        artifact_folder: Some(folder),
+        ..
+    }) = CompilerConfig::parse(config.reference())
+    else {
+        return config;
+    };
+    match DeletableFolder::new(config_path.directory().join_artifact_folder(folder)) {
+        Ok(_) => config,
+        Err(error) => ConfigFile::Unreadable(format!("The config is not valid: {error}")),
+    }
 }
 
 pub fn port_file(lock: &Path) -> PathBuf {

@@ -11,7 +11,8 @@ pub enum ConfigFile {
     /// The text of a `.json` config, or the text that a `.js` or `.ts` config
     /// printed.
     Json(String),
-    /// The message of the error that reading or running the config gave.
+    /// The message of the error that reading, running or checking the config
+    /// gave.
     Unreadable(String),
 }
 

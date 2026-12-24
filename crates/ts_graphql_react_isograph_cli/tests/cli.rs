@@ -1957,6 +1957,62 @@ fn compile_prints_an_invalid_config_and_keeps_the_artifacts() {
     assert!(read_project_file(daemon.reference(), "__isograph/types.ts").contains("UserId"));
 }
 
+/// Returns a project in the folder `parent/__isograph`, with an output
+/// directory that makes this folder the artifact folder.
+fn new_project_in_its_artifact_folder(parent: &Path) -> Daemon {
+    let folder = tempfile::Builder::new()
+        .prefix("__isograph")
+        .rand_bytes(0)
+        .tempdir_in(parent)
+        .expect("a test can create a temp directory");
+    let daemon = Daemon(folder);
+    write_project_file(daemon.reference(), "model.iso", "struct UserId(String)");
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":["*.iso"],"output_directory":".."}"#,
+    );
+    daemon
+}
+
+fn assert_project_is_left(daemon: &Daemon) {
+    read_project_file(daemon, "isograph.config.json");
+    read_project_file(daemon, "model.iso");
+    assert!(!daemon.0.path().join("types.ts").exists());
+}
+
+#[test]
+fn an_artifact_folder_that_holds_the_config_is_an_error() {
+    let parent = tempfile::tempdir().expect("a test can create a temp directory");
+    let daemon = new_project_in_its_artifact_folder(parent.path());
+    for command in ["start", "compile", "errors"] {
+        let output = daemon.isograph([command].reference());
+        assert_eq!(output.status.code(), 2.wrap_some(), "{command}");
+        let error = stderr(output.reference());
+        assert!(error.contains("it holds the config"), "{command}: {error}");
+        assert_project_is_left(daemon.reference());
+    }
+}
+
+#[test]
+fn a_running_daemon_does_not_delete_the_folder_of_the_config() {
+    let parent = tempfile::tempdir().expect("a test can create a temp directory");
+    let daemon = new_project_in_its_artifact_folder(parent.path());
+    let config = read_project_file(daemon.reference(), "isograph.config.json");
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":["*.iso"],"output_directory":"generated"}"#,
+    );
+    assert_compiles(daemon.reference());
+    write_project_file(daemon.reference(), "isograph.config.json", config.as_str());
+    let output = compile(daemon.reference());
+    assert_eq!(output.status.code(), 1.wrap_some());
+    let errors = stdout(output.reference());
+    assert!(errors.contains("it holds the config"), "{errors}");
+    assert_project_is_left(daemon.reference());
+}
+
 #[test]
 fn compile_prints_source_errors_and_writes_nothing() {
     let daemon = new_model_project("struct Card { id: Missing }");
