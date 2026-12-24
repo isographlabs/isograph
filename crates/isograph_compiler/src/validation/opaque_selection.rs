@@ -10,37 +10,35 @@ use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 #[error("Field `{0}` has no target to select into.")]
 pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 
-impl SelectionSetOnFieldWithoutTargetError {
-    pub(super) fn removal<TProfile: CompilationProfile>(
-        self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        selection: &Selection,
-    ) -> Option<QuickFix> {
-        let nested = selection.selection_set.as_ref()?.as_ref().ok()?;
-        // Removing only the braces would leave the match keyword.
-        let SelectionBody::Fields(selections) = nested.item.reference() else {
-            return None;
-        };
-        complete(selections.0.reference())?;
-        let (declaration, _) = unique_declaration(db, client, self.0)?;
-        let previous = if let Some(directives) = selection.directive_set.as_ref() {
-            directives.location
-        } else if let Some(arguments) = selection.arguments.as_ref() {
-            arguments.location
-        } else if let Some(types) = selection.type_arguments.as_ref() {
-            types.as_ref().ok()?.location
-        } else {
-            selection.name.location
-        };
-        let span = Span::new(previous.end, nested.location.end);
-        removal(
-            declaration,
-            span,
-            format!("Remove the selection set from `{}`", self.0.selectable).intern(),
-        )
-        .wrap_some()
-    }
+pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    selection: &Selection,
+) -> Option<QuickFix> {
+    let nested = selection.selection_set.as_ref()?.as_ref().ok()?;
+    // Removing only the braces would leave the match keyword.
+    let SelectionBody::Fields(selections) = nested.item.reference() else {
+        return None;
+    };
+    complete(selections.0.reference())?;
+    let (declaration, _) = unique_declaration(db, client, field)?;
+    let previous = if let Some(directives) = selection.directive_set.as_ref() {
+        directives.location
+    } else if let Some(arguments) = selection.arguments.as_ref() {
+        arguments.location
+    } else if let Some(types) = selection.type_arguments.as_ref() {
+        types.as_ref().ok()?.location
+    } else {
+        selection.name.location
+    };
+    let span = Span::new(previous.end, nested.location.end);
+    removal(
+        declaration,
+        span,
+        format!("Remove the selection set from `{}`", field.selectable).intern(),
+    )
+    .wrap_some()
 }
 
 #[cfg(test)]

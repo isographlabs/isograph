@@ -1,17 +1,18 @@
 use crate::declaration::{constructor_shape, resolve_type_with};
+use crate::validation::extra_argument_removal;
 use crate::{
-    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb,
-    MissingDirectiveArgument, MissingFieldArgument, SelectableKey, TooManyDirectiveArguments,
-    TooManyFieldArguments, UndeclaredVariableError, ValidationError, VariableInDirective,
-    VariableTypeMismatch, WrittenValueType,
+    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralDiagnostic,
+    LiteralSpan, MissingDirectiveArgument, MissingFieldArgument, SelectableKey,
+    TooManyDirectiveArguments, TooManyFieldArguments, UndeclaredVariableError, ValidationError,
+    VariableInDirective, VariableTypeMismatch, WrittenValueType,
 };
-use common_lang_types::{EntityName, IsographDirectiveName, VariableName};
+use common_lang_types::{Diagnostic, EntityName, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
 use iso_types::{IsoType, MemberName, NamedEntity, Parameter, TypeParameterName};
 use iso_value_check::{ConstructorShape, ValueError};
-use isograph_parser::{ArgumentList, ValueType};
+use isograph_parser::{ArgumentList, Selection, ValueType};
 use prelude::Postfix;
-use span::{Span, WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
@@ -32,8 +33,16 @@ pub enum SelectionOwner {
 /// What the arguments are passed to.
 #[derive(Clone, Copy)]
 pub(crate) enum Callee<'a> {
-    Field((Scope<'a>, SelectableKey)),
+    Field(FieldCallee<'a>),
     Directive(IsographDirectiveName),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FieldCallee<'a> {
+    pub(crate) scope: Scope<'a>,
+    pub(crate) field: SelectableKey,
+    /// The selection that a quick fix may edit.
+    pub(crate) editable: Option<&'a Selection>,
 }
 
 pub(crate) fn check_arguments<TProfile: CompilationProfile>(
@@ -43,10 +52,10 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     declared: Option<&[ArgumentDefinition]>,
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
     let (type_parameters, variables) = match callee {
-        Callee::Field((scope, _)) => (scope.type_parameters, scope.variables),
+        Callee::Field(callee) => (callee.scope.type_parameters, callee.scope.variables),
         Callee::Directive(_) => (Slice::new(), [].as_slice().wrap_some()),
     };
     iso_value_check::check_arguments(
@@ -61,7 +70,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
             let member_type = move |member| constructor_member_type(db, client, entity, member);
             (named, found, member_type).wrap_some()
         },
-        &|report, error| report(error.map(|problem| validation_error(problem, callee))),
+        &|report, error| report(value_diagnostic(db, client, error, callee)),
     )
 }
 
@@ -70,7 +79,7 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     written: &WithSpan<ValueType>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType)> {
     let name = written.item.name;
     let found = if written.item.arguments.is_none() {
@@ -87,7 +96,7 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
         .as_ref()
         .inspect_err(|problem| {
             if let Some(error) = problem.validation_error() {
-                report(error.with_span(name.location));
+                report(Diagnostic::new(error, LiteralSpan(name.location)));
             }
         })
         .ok()?;
@@ -108,8 +117,14 @@ fn constructor_member_type<TProfile: CompilationProfile>(
     }
 }
 
-fn validation_error(problem: ValueError, callee: Callee<'_>) -> ValidationError {
-    match (problem, callee) {
+fn value_diagnostic<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    error: WithSpan<ValueError>,
+    callee: Callee<'_>,
+) -> LiteralDiagnostic<ValidationError> {
+    let location = LiteralSpan(error.location);
+    let message = match (error.item, callee) {
         (ValueError::LiteralMismatch(error), _) => ValidationError::LiteralMismatch(error),
         (ValueError::NotFinite(error), _) => ValidationError::NotFinite(error),
         (ValueError::NameMismatch(error), _) => ValidationError::NameMismatch(error),
@@ -119,22 +134,21 @@ fn validation_error(problem: ValueError, callee: Callee<'_>) -> ValidationError 
         (ValueError::MissingKey(error), _) => ValidationError::MissingKey(error),
         (ValueError::UnknownKey(error), _) => ValidationError::UnknownKey(error),
         (ValueError::DuplicateObjectKey(error), _) => ValidationError::DuplicateObjectKey(error),
-        (ValueError::UndeclaredVariable(variable), Callee::Field((scope, _))) => {
+        (ValueError::UndeclaredVariable(variable), Callee::Field(callee)) => {
             ValidationError::UndeclaredVariable(UndeclaredVariableError {
-                owner: scope.owner,
+                owner: callee.scope.owner,
                 variable,
             })
         }
-        (
-            ValueError::VariableTypeMismatch((variable, expected)),
-            Callee::Field((scope, selected)),
-        ) => ValidationError::VariableTypeMismatch(VariableTypeMismatch {
-            owner: scope.owner,
-            variable: variable.name,
-            variable_type: variable.type_,
-            selected,
-            expected,
-        }),
+        (ValueError::VariableTypeMismatch((variable, expected)), Callee::Field(callee)) => {
+            ValidationError::VariableTypeMismatch(VariableTypeMismatch {
+                owner: callee.scope.owner,
+                variable: variable.name,
+                variable_type: variable.type_,
+                selected: callee.field,
+                expected,
+            })
+        }
         (
             ValueError::UndeclaredVariable(variable)
             | ValueError::VariableTypeMismatch((Parameter { name: variable, .. }, _)),
@@ -143,8 +157,11 @@ fn validation_error(problem: ValueError, callee: Callee<'_>) -> ValidationError 
             directive,
             variable,
         }),
-        (ValueError::MissingFieldArgument(variable), Callee::Field((_, field))) => {
-            ValidationError::MissingFieldArgument(MissingFieldArgument { field, variable })
+        (ValueError::MissingFieldArgument(variable), Callee::Field(callee)) => {
+            ValidationError::MissingFieldArgument(MissingFieldArgument {
+                field: callee.field,
+                variable,
+            })
         }
         (ValueError::MissingFieldArgument(parameter), Callee::Directive(directive)) => {
             ValidationError::MissingDirectiveArgument(MissingDirectiveArgument {
@@ -152,12 +169,22 @@ fn validation_error(problem: ValueError, callee: Callee<'_>) -> ValidationError 
                 parameter,
             })
         }
-        (ValueError::TooManyFieldArguments((declared, passed)), Callee::Field((_, field))) => {
-            ValidationError::TooManyFieldArguments(TooManyFieldArguments {
-                field,
+        (ValueError::TooManyFieldArguments((declared, passed)), Callee::Field(callee)) => {
+            let error = ValidationError::TooManyFieldArguments(TooManyFieldArguments {
+                field: callee.field,
                 declared,
                 passed,
-            })
+            });
+            return Diagnostic {
+                code_actions: callee
+                    .editable
+                    .and_then(|selection| {
+                        extra_argument_removal(db, client, callee.field, declared, selection)
+                    })
+                    .into_iter()
+                    .collect(),
+                ..Diagnostic::new(error, location)
+            };
         }
         (ValueError::TooManyFieldArguments((declared, passed)), Callee::Directive(directive)) => {
             ValidationError::TooManyDirectiveArguments(TooManyDirectiveArguments {
@@ -166,5 +193,6 @@ fn validation_error(problem: ValueError, callee: Callee<'_>) -> ValidationError 
                 passed,
             })
         }
-    }
+    };
+    Diagnostic::new(message, location)
 }

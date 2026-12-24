@@ -20,16 +20,19 @@ use isograph_parser::{
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
-use span::{WithSpan, WithSpanPostfix};
+use span::WithSpan;
 
-use crate::check_value::{Callee, Scope, SelectionOwner, check_arguments};
+use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, resolve_type_with};
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
 use crate::validation::{ParentType, SelectableKey, TypeSource, UnparsedSelectionError};
-use crate::{ClientId, CompilationProfile, EnumSelection, IsographDb, ValidationError};
+use crate::{
+    ClientId, CompilationProfile, EnumSelection, IsographDb, LiteralDiagnostic, LiteralSpan,
+    ValidationError,
+};
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -311,16 +314,16 @@ fn check_parent_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &SelectableDeclaration,
     scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) {
     let annotation = declaration.parent_type.reference();
     parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
         if !mentions(annotation.item.reference(), parameter.item.0) {
-            report(
-                ValidationError::ParentTypeParameterNotInParent(parameter.item.0)
-                    .with_span(parameter.location),
-            );
+            report(Diagnostic::new(
+                ValidationError::ParentTypeParameterNotInParent(parameter.item.0),
+                LiteralSpan(parameter.location),
+            ));
         }
     });
 }
@@ -330,15 +333,15 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &SelectableDeclaration,
     scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) {
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
         if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
-            report(
-                ValidationError::UnusedTypeParameter(parameter.item.0)
-                    .with_span(parameter.location),
-            );
+            report(Diagnostic::new(
+                ValidationError::UnusedTypeParameter(parameter.item.0),
+                LiteralSpan(parameter.location),
+            ));
         }
     });
 }
@@ -347,7 +350,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();
@@ -865,7 +868,7 @@ fn reader_selection<TProfile: CompilationProfile>(
         parent,
         selection,
         &mut |error| {
-            problem.get_or_insert(error.item);
+            problem.get_or_insert(error.message);
         },
     )
     .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
@@ -873,7 +876,11 @@ fn reader_selection<TProfile: CompilationProfile>(
     let arguments = check_arguments(
         db,
         client,
-        Callee::Field((scope, resolved.field)),
+        Callee::Field(FieldCallee {
+            scope,
+            field: resolved.field,
+            editable: None,
+        }),
         resolved.parameters.as_deref(),
         selection.name.location,
         selection.arguments.as_ref(),

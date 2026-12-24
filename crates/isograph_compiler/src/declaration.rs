@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{EntityName, VariantName};
+use common_lang_types::{Diagnostic, EntityName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
 use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in};
@@ -11,13 +11,13 @@ use isograph_parser::{
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
-use span::{Span, WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan};
 
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, UnknownEntityError, ValidationError, entity_named,
-    named_type_head,
+    ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan, UnknownEntityError,
+    ValidationError, entity_named, named_type_head,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::From, thiserror::Error)]
@@ -225,7 +225,7 @@ fn type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-    mut report: impl FnMut(WithSpan<ValidationError>),
+    mut report: impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> IndexSet<TypeParameterName> {
     let mut parameters = IndexSet::new();
     declaration
@@ -244,13 +244,19 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
     client: ClientId,
     parameters: &mut IndexSet<TypeParameterName>,
     parameter: &WithSpan<TypeParameterNameWrapper>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) {
     let key = parameter.item.0;
     if !parameters.insert(key) {
-        report(ValidationError::DuplicateTypeParameter(key).with_span(parameter.location));
+        report(Diagnostic::new(
+            ValidationError::DuplicateTypeParameter(key),
+            LiteralSpan(parameter.location),
+        ));
     } else if entity_named(db, client, key.unchecked_conversion()).is_ok() {
-        report(ValidationError::ShadowingTypeParameter(key).with_span(parameter.location));
+        report(Diagnostic::new(
+            ValidationError::ShadowingTypeParameter(key),
+            LiteralSpan(parameter.location),
+        ));
     }
 }
 
@@ -272,26 +278,27 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-) -> Vec<WithSpan<ValidationError>> {
+) -> Vec<LiteralDiagnostic<ValidationError>> {
     let mut errors = Vec::new();
     let name = declaration.name;
     if let Some(error) = entity_name_error(name.item.0) {
-        errors.push(error.with_span(name.location));
+        errors.push(Diagnostic::new(error, LiteralSpan(name.location)));
     }
     let parameters = type_parameters(db, client, declaration, |error| errors.push(error));
     let Some(Ok(body)) = declaration.body.as_ref() else {
         return errors;
     };
-    let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
-                          errors: &mut Vec<WithSpan<ValidationError>>| {
-        let _ = resolve_type_with(
-            db,
-            client,
-            parameters.as_slice(),
-            annotation,
-            &mut |error| errors.push(error),
-        );
-    };
+    let mut check_type =
+        |annotation: &WithSpan<TypeAnnotation>,
+         errors: &mut Vec<LiteralDiagnostic<ValidationError>>| {
+            let _ = resolve_type_with(
+                db,
+                client,
+                parameters.as_slice(),
+                annotation,
+                &mut |error| errors.push(error),
+            );
+        };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
             check_wrapper(wrapped, body.location, &mut check_type, &mut errors);
@@ -301,7 +308,10 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             items_that_parsed(record.0.reference()).for_each(|member| {
                 let key = member.item.key;
                 if let Err(DuplicateKey(name)) = insert_into_set_if_unique(&mut keys, key.item.0) {
-                    errors.push(ValidationError::DuplicateRecordKey(name).with_span(key.location));
+                    errors.push(Diagnostic::new(
+                        ValidationError::DuplicateRecordKey(name),
+                        LiteralSpan(key.location),
+                    ));
                 }
                 check_type(member.item.type_.reference(), &mut errors);
                 if let Some(list) = member.item.directive_set.as_ref() {
@@ -320,14 +330,15 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             items_that_parsed(variants.0.reference()).for_each(|variant| {
                 let name = variant.item.name;
                 if let Some(error) = variant_name_error(name.item.0) {
-                    errors.push(error.with_span(name.location));
+                    errors.push(Diagnostic::new(error, LiteralSpan(name.location)));
                 }
                 if let Err(DuplicateKey(duplicate)) =
                     insert_into_set_if_unique(&mut names, name.item.0)
                 {
-                    errors.push(
-                        ValidationError::DuplicateVariant(duplicate).with_span(name.location),
-                    );
+                    errors.push(Diagnostic::new(
+                        ValidationError::DuplicateVariant(duplicate),
+                        LiteralSpan(name.location),
+                    ));
                 }
                 if let Some(payload) = variant.item.payload.as_ref() {
                     check_wrapper(
@@ -346,15 +357,18 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
 fn check_wrapper(
     wrapped: &WrappedType,
     location: Span,
-    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<WithSpan<ValidationError>>),
-    errors: &mut Vec<WithSpan<ValidationError>>,
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<LiteralDiagnostic<ValidationError>>),
+    errors: &mut Vec<LiteralDiagnostic<ValidationError>>,
 ) {
     let slots = wrapped.0.as_slice();
     if let Ok(items) = every_item(slots)
         && items.len() != 1
     {
         let location = items.get(1).map_or(location, |second| second.location);
-        errors.push(ValidationError::WrappedTypeCount.with_span(location));
+        errors.push(Diagnostic::new(
+            ValidationError::WrappedTypeCount,
+            LiteralSpan(location),
+        ));
     }
     items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
 }
@@ -375,7 +389,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> Result<IsoType, TypeResolutionError> {
     let name = annotation.item.name.item.0;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
@@ -383,9 +397,10 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
             let arguments = arguments
                 .as_ref()
                 .map_err(|_| TypeResolutionError::Unparsed)?;
-            report(
-                ValidationError::TypeParameterArguments(parameter).with_span(annotation.location),
-            );
+            report(Diagnostic::new(
+                ValidationError::TypeParameterArguments(parameter),
+                LiteralSpan(annotation.location),
+            ));
             let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
                 resolve_type_with(db, client, type_parameters, argument, report)
             });
@@ -401,13 +416,16 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> Result<EntityType, TypeResolutionError> {
     let head = named_type_head(db, client, annotation.item.name.item.0).dereference();
     if let Err(problem) = head
         && let Some(error) = problem.validation_error()
     {
-        report(error.with_span(annotation.item.name.location));
+        report(Diagnostic::new(
+            error,
+            LiteralSpan(annotation.item.name.location),
+        ));
     }
     let arguments = match annotation.item.arguments.as_ref() {
         None => Vec::new().wrap_ok(),
@@ -419,7 +437,10 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     head.map_err(|_| TypeResolutionError::Invalid)?
         .apply(arguments?)
         .map_err(|error| {
-            report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
+            report(Diagnostic::new(
+                ValidationError::TypeArgumentCount(error),
+                LiteralSpan(annotation.location),
+            ));
             TypeResolutionError::Invalid
         })
 }

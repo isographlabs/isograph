@@ -1,14 +1,13 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{IsographDirectiveName, VariableName};
+use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use isograph_parser::IsographFieldDirectiveList;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
-use span::{WithSpan, WithSpanPostfix};
 
 use super::{DirectiveTarget, UnknownDirective, ValidationError};
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
-use crate::{ClientId, CompilationProfile, IsographDb};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralDiagnostic, LiteralSpan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Too many arguments for `@{directive}`. Expected {declared}, got {passed}.")]
@@ -47,7 +46,7 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
     client: ClientId,
     target: DirectiveTarget,
     directives: &IsographFieldDirectiveList,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) {
     let accepted = target.accepted_directives();
     let mut seen = BTreeSet::new();
@@ -58,11 +57,17 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
                 target,
                 directive: name,
             };
-            report(ValidationError::UnknownDirective(unknown).with_span(directive.location));
+            report(Diagnostic::new(
+                ValidationError::UnknownDirective(unknown),
+                LiteralSpan(directive.location),
+            ));
             return;
         };
         if let Err(DuplicateKey(duplicate)) = insert_into_set_if_unique(&mut seen, name) {
-            report(ValidationError::DuplicateDirective(duplicate).with_span(directive.location));
+            report(Diagnostic::new(
+                ValidationError::DuplicateDirective(duplicate),
+                LiteralSpan(directive.location),
+            ));
         }
         check_arguments(
             db,
@@ -219,8 +224,8 @@ mod tests {
                 directive.item.arguments.as_ref(),
                 &mut |error| {
                     found.push((
-                        text[error.location.as_usize_range()].to_owned(),
-                        error.item.to_string(),
+                        text[error.location.0.as_usize_range()].to_owned(),
+                        error.message.to_string(),
                     ));
                 },
             );

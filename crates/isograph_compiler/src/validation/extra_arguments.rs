@@ -14,31 +14,32 @@ pub struct TooManyFieldArguments {
     pub passed: usize,
 }
 
-impl TooManyFieldArguments {
-    pub(super) fn removal<TProfile: CompilationProfile>(
-        self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        selection: &Selection,
-    ) -> Option<QuickFix> {
-        let list = selection.arguments.as_ref()?;
-        complete(list.item.0.reference())?;
-        let (declaration, source) = unique_declaration(db, client, self.field)?;
-        if let Some(parameters) = source.item.variable_definitions.as_ref() {
-            complete(parameters.item.0.reference())?;
-        }
-        let arguments = list.item.0.as_slice();
-        let span = match arguments.get(..self.declared)?.last() {
-            Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
-            None => list.location,
-        };
-        removal(
-            declaration,
-            span,
-            format!("Remove extra arguments from `{}`", self.field.selectable).intern(),
-        )
-        .wrap_some()
+/// The edit that removes the arguments of `selection` after the first
+/// `declared`.
+pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    declared: usize,
+    selection: &Selection,
+) -> Option<QuickFix> {
+    let list = selection.arguments.as_ref()?;
+    complete(list.item.0.reference())?;
+    let (declaration, source) = unique_declaration(db, client, field)?;
+    if let Some(parameters) = source.item.variable_definitions.as_ref() {
+        complete(parameters.item.0.reference())?;
     }
+    let arguments = list.item.0.as_slice();
+    let span = match arguments.get(..declared)?.last() {
+        Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
+        None => list.location,
+    };
+    removal(
+        declaration,
+        span,
+        format!("Remove extra arguments from `{}`", field.selectable).intern(),
+    )
+    .wrap_some()
 }
 
 #[cfg(test)]

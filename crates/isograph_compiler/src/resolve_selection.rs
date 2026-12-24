@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{DiagnosticResult, SelectableName, VariantName};
+use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
@@ -9,7 +9,7 @@ use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use nonempty::NonEmpty;
 use pico_macros::memo;
 use prelude::Postfix;
-use span::{WithSpan, WithSpanPostfix};
+use span::WithSpan;
 
 use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
@@ -18,8 +18,9 @@ use crate::schema::{literal_item, selectable_name_location};
 use crate::validation::ParentType;
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, EnumSelection,
-    ExpectedEnumError, IsographDb, LiteralId, NonEnumType, SelectableKey, UnknownSelectableError,
-    ValidationError, field_argument_definitions, field_target, field_type_parameters,
+    ExpectedEnumError, IsographDb, LiteralDiagnostic, LiteralId, LiteralSpan, NonEnumType,
+    SelectableKey, UnknownSelectableError, ValidationError, field_argument_definitions,
+    field_target, field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -360,7 +361,7 @@ fn written_arguments<TProfile: CompilationProfile>(
     client: ClientId,
     scope: &Slice<TypeParameterName>,
     written: Option<&TypeArguments>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> Option<Vec<IsoType>> {
     let Some(list) = written else {
         return Vec::new().wrap_some();
@@ -452,13 +453,13 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     client: ClientId,
     record: &IsoType,
     name: WithSpan<SelectableName>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
         && let Some(error) = unmatched(db, client, record, name.item)
     {
-        report(error.with_span(name.location));
+        report(Diagnostic::new(error, LiteralSpan(name.location)));
     }
     selected
 }
@@ -477,13 +478,16 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     scope: &Slice<TypeParameterName>,
     record: &IsoType,
     selection: &Selection,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
+    report: &mut impl FnMut(LiteralDiagnostic<ValidationError>),
 ) -> Option<ResolvedSelection> {
     let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
     let (field, bindings) = resolve_on_record(db, client, record, name, report)?;
     let applied = instantiate(db, client, field, bindings, own?, &mut |error| {
-        report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
+        report(Diagnostic::new(
+            ValidationError::SelectionTypeArgumentCount(error),
+            LiteralSpan(name.location),
+        ));
     })?;
     let substitute = |ty: &IsoType| ty.substitute(applied.bindings.reference());
     let parameters = field_argument_definitions(db, client, field)
