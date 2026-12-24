@@ -16,26 +16,31 @@ export function createLocalStorage() {
   }
 
   function createStoredCell(key: string, initial: string): Cell<string> {
-    const get = () => localStorage.getItem(key) ?? initial;
+    const getUnsafe = () => localStorage.getItem(key) ?? initial;
     return {
-      get,
+      getUnsafe,
       set(next) {
-        if (get() === next) return;
+        if (getUnsafe() === next) return;
         localStorage.setItem(key, next);
         // The writing window gets no storage event. Notify its readers only
         // after setItem succeeds. A failed write leaves storage unchanged.
         notify(key);
       },
-      subscribe(read) {
+      subscribe(onChange) {
         const group = listeners.get(key) ?? new Set<() => void>();
         listeners.set(key, group);
         const listener = () => {
-          if (group.has(listener)) read();
+          if (group.has(listener)) onChange(getUnsafe());
         };
         group.add(listener);
-        return () => {
-          if (group.delete(listener) && group.size === 0) listeners.delete(key);
-        };
+        return [
+          getUnsafe(),
+          () => {
+            if (group.delete(listener) && group.size === 0) {
+              listeners.delete(key);
+            }
+          },
+        ];
       },
     };
   }

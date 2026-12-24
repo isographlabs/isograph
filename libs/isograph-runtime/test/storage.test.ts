@@ -22,9 +22,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('subscribing returns the stored value', () => {
+  const [createStoredCell, dispose] = openPage();
+  const cell = createStoredCell('read', 'no');
+  cell.set('yes');
+  const [value] = cell.subscribe(vi.fn());
+  expect(value).toBe('yes');
+  dispose();
+});
+
 test('all cells share one browser listener until the adapter is disposed', () => {
   const events = new EventTarget();
   vi.stubGlobal('window', events);
+  vi.stubGlobal('localStorage', { getItem: () => null });
   const add = vi.spyOn(events, 'addEventListener');
   const remove = vi.spyOn(events, 'removeEventListener');
   const [createStoredCell, dispose] = createLocalStorage();
@@ -39,36 +49,36 @@ test('a local write notifies other readers of the same key', () => {
   const [createStoredCell, dispose] = openPage();
   const first = createStoredCell('favorite', 'no');
   const second = createStoredCell('favorite', 'no');
-  const read = vi.fn(() => second.get());
-  const unsubscribe = second.subscribe(read);
+  const read = vi.fn();
+  const [, unsubscribe] = second.subscribe(read);
 
   first.set('yes');
   first.set('yes');
-  expect(read).toHaveReturnedWith('yes');
+  expect(read).toHaveBeenLastCalledWith('yes');
   unsubscribe();
   first.set('no');
   expect(read).toHaveBeenCalledTimes(1);
-  expect(second.get()).toBe('no');
+  expect(second.getUnsafe()).toBe('no');
   dispose();
 });
 
 test('changes in other tabs notify the affected key and clearing storage notifies every key', () => {
   const [createStoredCell, dispose] = openPage();
   const first = createStoredCell('read', 'no');
-  const readFirst = vi.fn(() => first.get());
+  const readFirst = vi.fn();
   first.subscribe(readFirst);
   const readSecond = vi.fn();
   createStoredCell('starred', 'no').subscribe(readSecond);
 
   localStorage.setItem('read', 'yes');
-  expect(first.get()).toBe('yes');
+  expect(first.getUnsafe()).toBe('yes');
   storageEvent('read');
-  expect(readFirst).toHaveReturnedWith('yes');
+  expect(readFirst).toHaveBeenLastCalledWith('yes');
   expect(readSecond).not.toHaveBeenCalled();
 
   localStorage.removeItem('read');
   storageEvent(null);
-  expect(readFirst).toHaveLastReturnedWith('no');
+  expect(readFirst).toHaveBeenLastCalledWith('no');
   expect(readSecond).toHaveBeenCalledTimes(1);
   dispose();
   storageEvent(null);
@@ -86,7 +96,7 @@ test('a failed write leaves subscribers alone', () => {
   });
   expect(() => favorite.set('yes')).toThrow('quota exceeded');
   expect(read).not.toHaveBeenCalled();
-  expect(favorite.get()).toBe('no');
+  expect(favorite.getUnsafe()).toBe('no');
   dispose();
 });
 
@@ -100,7 +110,7 @@ test('a replacement subscription starts with the next write', () => {
       cell.subscribe(read);
     }
   }
-  const unsubscribe = cell.subscribe(read);
+  const [, unsubscribe] = cell.subscribe(read);
   cell.set('yes');
   expect(calls).toBe(1);
   cell.set('no');
@@ -112,7 +122,7 @@ test('two subscriptions to the same key can share a callback independently', () 
   const [createStoredCell, dispose] = openPage();
   const cell = createStoredCell('read', 'no');
   const read = vi.fn();
-  const unsubscribe = cell.subscribe(read);
+  const [, unsubscribe] = cell.subscribe(read);
   cell.subscribe(read);
   cell.set('yes');
   expect(read).toHaveBeenCalledTimes(2);
@@ -131,7 +141,7 @@ test('clear skips removed readers and defers new readers across keys', () => {
     unsubscribe();
     second.subscribe(read);
   });
-  const unsubscribe = second.subscribe(read);
+  const [, unsubscribe] = second.subscribe(read);
   storageEvent(null);
   expect(read).not.toHaveBeenCalled();
   storageEvent('starred');
@@ -144,7 +154,7 @@ test('a missing key uses its initial string without writing to storage', () => {
   const cell = createStoredCell('note', 'draft');
   const read = vi.fn();
   cell.subscribe(read);
-  expect(cell.get()).toBe('draft');
+  expect(cell.getUnsafe()).toBe('draft');
   cell.set('draft');
   expect(localStorage.getItem('note')).toBeNull();
   expect(read).not.toHaveBeenCalled();
@@ -154,13 +164,13 @@ test('a missing key uses its initial string without writing to storage', () => {
 test('an empty string remains a stored value until the key is removed', () => {
   const [createStoredCell, dispose] = openPage();
   const note = createStoredCell('note', 'draft');
-  const read = vi.fn(() => note.get());
+  const read = vi.fn();
   note.subscribe(read);
   createStoredCell('note', 'draft').set('');
   expect(localStorage.getItem('note')).toBe('');
-  expect(read).toHaveReturnedWith('');
+  expect(read).toHaveBeenLastCalledWith('');
   localStorage.removeItem('note');
   storageEvent('note');
-  expect(read).toHaveLastReturnedWith('draft');
+  expect(read).toHaveBeenLastCalledWith('draft');
   dispose();
 });

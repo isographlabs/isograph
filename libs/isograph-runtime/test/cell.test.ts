@@ -1,16 +1,23 @@
 import { expect, test } from 'vitest';
 import { createCell } from '../src/index';
 
+test('subscribing returns the current value', () => {
+  const cell = createCell(1);
+  cell.set(2);
+  const [value] = cell.subscribe(() => {});
+  expect(value).toBe(2);
+});
+
 test('each cell notifies its own subscribers until they unsubscribe', () => {
   const cell = createCell(1);
   const other = createCell(1);
   const first: number[] = [];
   const second: number[] = [];
-  const unsubscribe = cell.subscribe(() => first.push(cell.get()));
-  cell.subscribe(() => second.push(cell.get()));
+  const [, unsubscribe] = cell.subscribe((value) => first.push(value));
+  cell.subscribe((value) => second.push(value));
 
   cell.set(2);
-  expect(other.get()).toBe(1);
+  expect(other.getUnsafe()).toBe(1);
   cell.set(2);
   unsubscribe();
   cell.set(1);
@@ -22,7 +29,7 @@ test('each cell notifies its own subscribers until they unsubscribe', () => {
 test('snapshot changes follow Object.is for NaN and signed zero', () => {
   const cell = createCell(NaN);
   const changes: number[] = [];
-  cell.subscribe(() => changes.push(cell.get()));
+  cell.subscribe((value) => changes.push(value));
 
   cell.set(NaN);
   cell.set(0);
@@ -40,7 +47,7 @@ test('resubscribing during a write waits for the next write', () => {
       cell.subscribe(read);
     }
   }
-  const unsubscribe = cell.subscribe(read);
+  const [, unsubscribe] = cell.subscribe(read);
   cell.set(2);
   expect(calls).toBe(1);
   cell.set(3);
@@ -51,16 +58,25 @@ test('unsubscribing a pending reader skips it during the current write', () => {
   const cell = createCell(1);
   const reads: number[] = [];
   cell.subscribe(() => unsubscribe());
-  const unsubscribe = cell.subscribe(() => reads.push(cell.get()));
+  const [, unsubscribe] = cell.subscribe((value) => reads.push(value));
   cell.set(2);
   expect(reads).toEqual([]);
+});
+
+test('a reader never receives an older value after a newer one', () => {
+  const cell = createCell(1);
+  const reads: number[] = [];
+  cell.subscribe(() => cell.set(3));
+  cell.subscribe((value) => reads.push(value));
+  cell.set(2);
+  expect(reads).toEqual([3, 3]);
 });
 
 test('subscribing the same callback twice creates independent subscriptions', () => {
   const cell = createCell(1);
   const reads: number[] = [];
-  const read = () => reads.push(cell.get());
-  const unsubscribe = cell.subscribe(read);
+  const read = (value: number) => reads.push(value);
+  const [, unsubscribe] = cell.subscribe(read);
   cell.subscribe(read);
   cell.set(2);
   unsubscribe();

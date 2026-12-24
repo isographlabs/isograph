@@ -26,7 +26,7 @@ export function setFetchCacheEnabled(enabled: boolean): void {
 export function fetchWithCache<T>(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<T>> {
-  if (!fetchCacheEnabled.get()) {
+  if (!fetchCacheEnabled.getUnsafe()) {
     return fetchDisposable<T>(url);
   }
   const cached = requests.get(url);
