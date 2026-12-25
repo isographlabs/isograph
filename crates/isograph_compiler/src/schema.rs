@@ -110,11 +110,10 @@ pub fn entity_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    built_in(name).map(|_| None).into_iter().chain(
-        std::iter::once_with(move || source_entity_definitions(db, client, name))
-            .flatten()
-            .map(move |source| name_location(db, source.id, source.item.name.location)),
-    )
+    entity_definitions(db, client, name).map(move |definition| {
+        let source = definition.literal?;
+        name_location(db, source.id, source.item.name.location)
+    })
 }
 
 pub fn selectable_definition_locations<TProfile: CompilationProfile>(
@@ -149,19 +148,26 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    let provided = built_in(entity)
-        .filter(|entry| {
-            matches!(entry.entity.shape.reference(), Shape::Enum(variants) if variants.contains_key(name.reference()))
+    let definition = entity_definitions(db, client, entity).next();
+    let provided = definition
+        .as_ref()
+        .filter(|definition| {
+            definition.literal.is_none()
+                && matches!(
+                    definition.body.reference(),
+                    Ok(ConstructorShape::Enum(variants))
+                        if variants.declared(name.reference()).is_some()
+                )
         })
         .map(|_| None);
-    provided.into_iter().chain(
-        std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
-            .flatten()
-            .flat_map(move |source| {
-                variants(source.item, name)
-                    .map(move |variant| name_location(db, source.id, variant.name.location))
-            }),
-    )
+    let declared = definition
+        .and_then(|definition| definition.literal)
+        .into_iter()
+        .flat_map(move |source| {
+            variants(source.item, name)
+                .map(move |variant| name_location(db, source.id, variant.name.location))
+        });
+    provided.into_iter().chain(declared)
 }
 
 pub(crate) fn record_keys(
@@ -267,7 +273,7 @@ pub fn key_signature<TProfile: CompilationProfile>(
     entity: EntityName,
     key: ValueKeyName,
 ) -> Option<KeySignature> {
-    let literal = entity_literal(db, client, entity).ok()??;
+    let literal = entity_definitions(db, client, entity).next()?.literal?;
     let declaration = record_keys(literal.item, key).next()?;
     key_signature_of_declaration(literal.item, declaration).wrap_some()
 }
@@ -403,13 +409,12 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
     entity_names(db, client)
         .iter()
         .filter_map(|name| {
-            let source = source_entity_definitions(db, client, name.dereference())
-                .find(|source| source.literal.context.is_some())?;
-            (
-                name.dereference(),
-                keyword_of(declared_body(source.item).reference()),
-            )
-                .wrap_some()
+            let embedded =
+                entity_definitions(db, client, name.dereference()).find(|definition| {
+                    let source = definition.literal.as_ref();
+                    source.is_some_and(|source| source.literal.context.is_some())
+                })?;
+            (name.dereference(), keyword_of(embedded.body.reference())).wrap_some()
         })
         .collect()
 }
@@ -431,13 +436,13 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
-    entity_literal(db, client, name)
-        .map(|source| {
-            source.and_then(|literal| {
-                (literal.id.path, literal.literal.context.as_ref()?).wrap_some()
-            })
+    entity_definitions(db, client, name)
+        .next()
+        .map(|definition| {
+            let source = definition.literal?;
+            (source.id.path, source.literal.context.as_ref()?).wrap_some()
         })
-        .map_err(|_| unknown_entity_diagnostic(name))
+        .ok_or_else(|| unknown_entity_diagnostic(name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
@@ -535,7 +540,8 @@ pub fn keys_for_entity<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
 ) -> Vec<CompletionCandidate<ValueKeyName>> {
-    let Ok(Some(literal)) = entity_literal(db, client, entity) else {
+    let definition = entity_definitions(db, client, entity).next();
+    let Some(literal) = definition.and_then(|definition| definition.literal) else {
         return Vec::new();
     };
     let mut candidates = BTreeMap::new();
