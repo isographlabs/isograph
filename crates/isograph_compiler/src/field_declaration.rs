@@ -15,7 +15,7 @@ use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
-    SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclarationList,
+    SelectionItem, SelectionSet, Slot, TypeAnnotation, TypeParameterList, VariableDeclarationList,
     every_item, items_that_parsed,
 };
 use pico_macros::memo;
@@ -277,14 +277,54 @@ pub fn selected_target<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
-    ty.name.item.0 == parameter.unchecked_conversion::<EntityName>()
-        || ty
-            .arguments
-            .iter()
-            .flatten()
-            .flat_map(|args| items_that_parsed(args.item.0.reference()))
-            .any(|item| mentions(item.item.reference(), parameter))
+/// `Err` when a part of the item did not parse.
+fn whole_item<T, E>(slot: &WithSpan<Result<Slot<T, E>, E>>) -> Result<&WithSpan<T>, ()> {
+    match slot.item.as_ref() {
+        Ok(Slot { item, extra: None }) => item.wrap_ok(),
+        Ok(Slot { extra: Some(_), .. }) | Err(_) => ().wrap_err(),
+    }
+}
+
+fn add_names(ty: &TypeAnnotation, names: &mut BTreeSet<EntityName>) -> Result<(), ()> {
+    names.insert(ty.name.item.0);
+    let Some(arguments) = ty.arguments.as_ref() else {
+        return ().wrap_ok();
+    };
+    let arguments = arguments.as_ref().map_err(|_| ())?;
+    arguments
+        .item
+        .0
+        .iter()
+        .try_for_each(|argument| add_names(whole_item(argument)?.item.reference(), names))
+}
+
+/// Every name in `types`. `Err` when a part of a type did not parse, because
+/// that part can hold any name.
+fn names_in<'a>(
+    types: impl IntoIterator<Item = Result<&'a WithSpan<TypeAnnotation>, ()>>,
+) -> Result<BTreeSet<EntityName>, ()> {
+    let mut names = BTreeSet::new();
+    types
+        .into_iter()
+        .try_for_each(|ty| add_names(ty?.item.reference(), &mut names))?;
+    names.wrap_ok()
+}
+
+/// The type of each parameter, and the type after `to`.
+fn types_after_name(
+    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = Result<&WithSpan<TypeAnnotation>, ()>> {
+    declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| list.item.0.iter())
+        .map(|slot| whole_item(slot).map(|parameter| parameter.item.type_.reference()))
+        .chain(
+            declaration
+                .target_type
+                .iter()
+                .map(|target| target.as_ref().map_err(|_| ())),
+        )
 }
 
 fn header_types(
@@ -307,10 +347,12 @@ fn check_parent_type_parameters<TProfile: CompilationProfile>(
     scope: &mut IndexSet<TypeParameterName>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let annotation = declaration.parent_type.reference();
+    let names = names_in([declaration.parent_type.reference().wrap_ok()]);
     parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
-        if !mentions(annotation.item.reference(), parameter.item.0) {
+        if let Ok(names) = names.as_ref()
+            && !names.contains(&parameter.item.0.unchecked_conversion())
+        {
             report(Diagnostic::new(
                 format!(
                     "The type parameter `{}` is declared after `field` and is not in the parent.",
@@ -329,9 +371,12 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
     scope: &mut IndexSet<TypeParameterName>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
+    let names = names_in(types_after_name(declaration));
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
-        if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
+        if let Ok(names) = names.as_ref()
+            && !names.contains(&parameter.item.0.unchecked_conversion())
+        {
             report(Diagnostic::new(
                 format!(
                     "The type parameter `{}` is declared after the name and is in no parameter type and not after `to`.",

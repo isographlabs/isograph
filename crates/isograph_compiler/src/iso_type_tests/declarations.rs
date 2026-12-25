@@ -137,6 +137,26 @@ fn a_type_parameter_after_field_is_in_the_parent() {
 }
 
 #[test]
+fn a_type_parameter_is_not_called_unused_when_a_type_did_not_parse() {
+    for literal in [
+        "field Root.a<T>(x T)",
+        "field Root.a<T>(x: Array T)",
+        "field Root.a<T>(x: Array<! T>)",
+        "field Root.a<T> to",
+        "field<T> Array<! T>.a",
+    ] {
+        let db = db_with_fixture(format!("iso(`{literal}`)").as_str());
+        let errors = fixture_errors(db.reference());
+        assert!(
+            errors
+                .iter()
+                .all(|(_, message)| !message.contains("is declared after")),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
 fn a_type_parameter_takes_no_type_arguments() {
     assert_eq!(
         fixture_errors(db_with_fixture("iso(`field<T> T.a(x: T<Number>)`)").reference()),
