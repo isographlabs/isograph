@@ -31,8 +31,8 @@ use crate::resolve_selection::{
 };
 use crate::schema::{LiteralContextOf, SelectableLiteral, source_selectable_definitions};
 use crate::selectable_definition::SelectableDefinition;
-use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
+use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -197,8 +197,7 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
     pub name: SelectableKey,
     pub type_arguments: TTypeArguments,
     pub arguments: Vec<ArgumentValue<TVariable>>,
-    /// `Err` when the field has no target to select into.
-    pub selection_set: Option<Result<NestedSelectionSet<TVariable, TTypeArguments>, ()>>,
+    pub selection_set: Option<NestedSelectionSet<TVariable, TTypeArguments>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -813,7 +812,7 @@ fn for_each_selection_in_item(
         }
         ReaderSelectionItem::Field(selection) => {
             visit(selection, parameters);
-            if let Some(Ok(body)) = selection.selection_set.as_ref() {
+            if let Some(body) = selection.selection_set.as_ref() {
                 for_each_selection_in_body(body, parameters, visit);
             }
         }
@@ -881,15 +880,16 @@ fn reader_selection<TProfile: CompilationProfile>(
             .selection_set
             .as_ref()
             .map(|nested| {
-                let Some(target) = record.as_ref() else {
-                    return ().wrap_err().wrap_ok();
-                };
+                let target = record.as_ref().ok_or_else(|| {
+                    let field = written_field_name(db, client, field);
+                    Diagnostic::new(no_target_message(field.reference()), None)
+                })?;
                 let nested = nested.as_ref().map_err(|()| unchecked())?;
                 let target = ParentType {
                     type_: target,
                     type_source: TypeSource::Field(selection.name.item.0).wrap_some(),
                 };
-                reader_body(db, client, scope, target, nested.item.reference()).map(Ok)
+                reader_body(db, client, scope, target, nested.item.reference())
             })
             .transpose()?,
     }
@@ -1045,6 +1045,16 @@ mod tests {
                 "{selection_set}"
             );
         }
+    }
+
+    #[test]
+    fn a_selection_set_on_a_field_without_a_target_is_an_error() {
+        let sources = "iso(`field Root.name`) iso(`field Root.A { name { first } }`)";
+        let db = db_with(&[("src/a.ts", sources)]);
+        assert_eq!(
+            declaration_selection_set_of(db.reference(), key("Root", "A")),
+            Diagnostic::new("Field `Root.name` has no target to select into.", None).wrap_err()
+        );
     }
 
     #[test]

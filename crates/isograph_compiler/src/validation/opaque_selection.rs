@@ -7,7 +7,7 @@ use super::{removal, unique_declaration};
 use crate::check_value::EnclosingSets;
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey, WrittenFieldName};
 
-pub fn no_target_message(field: &WrittenFieldName) -> String {
+pub(crate) fn no_target_message(field: &WrittenFieldName) -> String {
     format!("Field `{field}` has no target to select into.")
 }
 

@@ -345,10 +345,8 @@ fn push_field_text(
 
 fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
     push_field_text(text, selection.name, selection.arguments.as_slice());
-    match selection.selection_set.as_ref() {
-        Some(Ok(nested)) => push_nested_text(text, nested),
-        Some(Err(())) => text.push('!'),
-        None => {}
+    if let Some(nested) = selection.selection_set.as_ref() {
+        push_nested_text(text, nested);
     }
 }
 
