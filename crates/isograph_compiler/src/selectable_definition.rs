@@ -1,14 +1,20 @@
-use common_lang_types::{DescriptionValue, DiagnosticResult, EntityName, SelectableName};
-use iso_types::IsoType;
+use common_lang_types::{
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, SelectableName,
+};
+use iso_types::{ARRAY, IsoType};
 use isograph_parser::{
-    IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, SelectionSet,
-    TypeAnnotation, TypeParameterList, VariableDeclarationList, canonical_header, canonical_type,
+    EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, RecordKeyDeclaration,
+    SelectableDeclaration, SelectionSet, TypeAnnotation, TypeParameterList,
+    VariableDeclarationList, canonical_entity_name, canonical_header, canonical_type,
+    canonical_type_parameters, every_item,
 };
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
+use crate::declaration::{NameProblem, resolved_type_parameters};
 use crate::field_declaration::parent_parameters;
 use crate::resolve_selection::{field_key, record_type};
+use crate::schema::{declared_keys, generic_entity};
 use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey};
 
 /// A definition of a selectable.
@@ -16,28 +22,59 @@ use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey};
 pub enum SelectableDefinition<'db> {
     /// A `field` literal.
     Field(&'db SelectableDeclaration),
+    /// A member of a `struct`.
+    Member((&'db EntityDeclaration, &'db RecordKeyDeclaration)),
+}
+
+/// The function that constructs the value of a selectable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectableFunction {
+    /// The function that the project passes to the `field` literal.
+    Attached,
+    /// Reads the member. Its value is the record of a nested selection.
+    SelectMember,
+    /// Reads the member. Each item of its value is a record.
+    SelectListMember,
+}
+
+/// The definitions in a literal, in its order. A struct with an error can
+/// define a name twice.
+pub(crate) fn definitions_in_item(
+    item: &IsoLiteralItem,
+) -> impl Iterator<Item = SelectableDefinition<'_>> {
+    let (field, entity) = match item {
+        IsoLiteralItem::Selectable(field) => (SelectableDefinition::Field(field).wrap_some(), None),
+        IsoLiteralItem::Entity(entity) => (None, entity.wrap_some()),
+        IsoLiteralItem::Loadable(_) => (None, None),
+    };
+    let members = entity.into_iter().flat_map(|entity| {
+        declared_keys(entity).map(move |key| SelectableDefinition::Member((entity, key)))
+    });
+    field.into_iter().chain(members)
 }
 
 impl<'db> SelectableDefinition<'db> {
-    pub(crate) fn of_item(item: &'db IsoLiteralItem) -> Option<Self> {
-        match item {
-            IsoLiteralItem::Selectable(declaration) => Self::Field(declaration).wrap_some(),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Loadable(_) => None,
+    pub fn name(self) -> WithSpan<SelectableName> {
+        match self {
+            Self::Field(field) => field.name.item.0.with_span(field.name.location),
+            Self::Member((_, member)) => member
+                .key
+                .item
+                .0
+                .unchecked_conversion::<SelectableName>()
+                .with_span(member.key.location),
         }
     }
 
-    pub fn name(self) -> WithSpan<SelectableName> {
-        let Self::Field(field) = self;
-        field.name.item.0.with_span(field.name.location)
-    }
-
     pub fn parent_name(self) -> EntityName {
-        let Self::Field(field) = self;
-        field.parent_name().item.0
+        match self {
+            Self::Field(field) => field.parent_name().item.0,
+            Self::Member((entity, _)) => entity.name.item.0,
+        }
     }
 
-    /// The key of the field whose definition this is. `parent` is the type of
-    /// the parent, or `None` when it does not resolve. The key then has the
+    /// The key of the selectable whose definition this is. `parent` is the type
+    /// of the parent, or `None` when it does not resolve. The key then has the
     /// name of the parent without type arguments.
     pub(crate) fn key(self, parent: Option<&IsoType>) -> SelectableKey {
         let name = self.name().item;
@@ -53,72 +90,145 @@ impl<'db> SelectableDefinition<'db> {
         db: &IsographDb<TProfile>,
         client: ClientId,
     ) -> DiagnosticResult<IsoType> {
-        let Self::Field(field) = self;
-        record_type(
-            db,
-            client,
-            parent_parameters(self).as_slice(),
-            field.parent_type.reference(),
-        )
+        match self {
+            Self::Field(field) => record_type(
+                db,
+                client,
+                parent_parameters(self).as_slice(),
+                field.parent_type.reference(),
+            ),
+            Self::Member((entity, _)) => {
+                let name = entity.name.item.0;
+                generic_entity(name, resolved_type_parameters(entity)?.as_slice())
+                    .map(IsoType::Entity)
+                    .ok_or_else(|| Diagnostic::from(NameProblem::InvalidDeclaration(name)))
+            }
+        }
     }
 
     /// The parent as it is written, like `Edge<T>`.
     pub fn parent_text(self) -> String {
-        let Self::Field(field) = self;
-        canonical_type(field.parent_type.item.reference())
+        match self {
+            Self::Field(field) => canonical_type(field.parent_type.item.reference()),
+            Self::Member((entity, _)) => canonical_entity_name(entity),
+        }
     }
 
     /// The type parameters of the parent, the parent and the name, like
     /// `field<T> Edge<T>.node`.
     pub(crate) fn header(self) -> String {
-        let Self::Field(field) = self;
-        canonical_header(field)
+        match self {
+            Self::Field(field) => canonical_header(field),
+            Self::Member(_) => {
+                let parameters = self
+                    .parent_type_parameters()
+                    .and_then(Result::ok)
+                    .map_or_else(String::new, canonical_type_parameters);
+                format!(
+                    "field{parameters} {}.{}",
+                    self.parent_text(),
+                    self.name().item
+                )
+            }
+        }
     }
 
     /// `Err` when the list did not parse.
     pub(crate) fn parent_type_parameters(self) -> Option<Result<&'db TypeParameterList, ()>> {
-        let Self::Field(field) = self;
-        type_parameter_list(field.parent_type_parameters.as_ref())
+        match self {
+            Self::Field(field) => boxed_type_parameters(field.parent_type_parameters.as_ref()),
+            Self::Member((entity, _)) => entity.type_parameters.as_ref().map(|list| {
+                list.as_ref()
+                    .ok()
+                    .map(|list| list.item.reference())
+                    .ok_or(())
+            }),
+        }
     }
 
     /// The type parameters after the name. `Err` when the list did not parse.
     pub(crate) fn type_parameters(self) -> Option<Result<&'db TypeParameterList, ()>> {
-        let Self::Field(field) = self;
-        type_parameter_list(field.type_parameters.as_ref())
+        match self {
+            Self::Field(field) => boxed_type_parameters(field.type_parameters.as_ref()),
+            Self::Member(_) => None,
+        }
     }
 
     pub(crate) fn variable_definitions(self) -> Option<&'db WithSpan<VariableDeclarationList>> {
-        let Self::Field(field) = self;
-        field.variable_definitions.as_ref()
+        match self {
+            Self::Field(field) => field.variable_definitions.as_ref(),
+            Self::Member(_) => None,
+        }
     }
 
-    /// The type after `to`. `Err` when it did not parse.
+    /// The type after `to`, or the type of the member. `Err` when it did not
+    /// parse.
+    pub(crate) fn type_(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
+        match self {
+            Self::Field(field) => field
+                .target_type
+                .as_ref()
+                .map(|target| target.as_ref().ok().ok_or(())),
+            Self::Member((_, member)) => member.type_.reference().wrap_ok().wrap_some(),
+        }
+    }
+
+    /// The type of the records that a nested selection reads. `Err` when it did
+    /// not parse.
     pub(crate) fn target_type(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
-        let Self::Field(field) = self;
-        field
-            .target_type
-            .as_ref()
-            .map(|target| target.as_ref().ok().ok_or(()))
+        match self.function() {
+            SelectableFunction::Attached | SelectableFunction::SelectMember => self.type_(),
+            SelectableFunction::SelectListMember => {
+                self.type_().map(|list| only_type_argument(list?).ok_or(()))
+            }
+        }
+    }
+
+    pub(crate) fn function(self) -> SelectableFunction {
+        match self {
+            Self::Field(_) => SelectableFunction::Attached,
+            Self::Member((_, member)) if member.type_.item.name.item.0 == *ARRAY => {
+                SelectableFunction::SelectListMember
+            }
+            Self::Member(_) => SelectableFunction::SelectMember,
+        }
     }
 
     pub(crate) fn directive_set(self) -> Option<&'db WithSpan<IsographFieldDirectiveList>> {
-        let Self::Field(field) = self;
-        field.directive_set.as_ref()
+        match self {
+            Self::Field(field) => field.directive_set.as_ref(),
+            Self::Member((_, member)) => member.directive_set.as_ref(),
+        }
     }
 
     pub(crate) fn description(self) -> Option<DescriptionValue> {
-        let Self::Field(field) = self;
-        field.description.map(|description| description.item.0)
+        match self {
+            Self::Field(field) => field.description,
+            Self::Member((_, member)) => member.description,
+        }
+        .map(|description| description.item.0)
     }
 
     pub(crate) fn selection_set(self) -> Option<&'db WithSpan<SelectionSet>> {
-        let Self::Field(field) = self;
-        field.selection_set.as_ref()
+        match self {
+            Self::Field(field) => field.selection_set.as_ref(),
+            Self::Member(_) => None,
+        }
     }
 }
 
-fn type_parameter_list(
+fn boxed_type_parameters(
     list: Option<&Result<WithSpan<Box<TypeParameterList>>, ()>>,
 ) -> Option<Result<&TypeParameterList, ()>> {
     list.map(|list| list.as_ref().ok().map(|list| list.item.as_ref()).ok_or(()))
+}
+
+/// `X` of `Array<X>`.
+fn only_type_argument(annotation: &WithSpan<TypeAnnotation>) -> Option<&WithSpan<TypeAnnotation>> {
+    let list = annotation.item.arguments.as_ref()?.as_ref().ok()?;
+    let arguments = every_item(list.item.0.iter()).ok()?;
+    let [argument] = arguments.as_slice() else {
+        return None;
+    };
+    argument.dereference().wrap_some()
 }

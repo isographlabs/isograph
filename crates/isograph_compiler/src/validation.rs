@@ -37,13 +37,14 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
-    earlier_definitions, enum_variants, resolve_selection, resolve_variant, wildcard_payload,
+    earlier_definitions, enum_variants, literal_parent, resolve_selection, resolve_variant,
+    wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SelectableLiteral, SourceIsoLiteralItem, keyword_of, literal_item,
-    source_entity_definitions, source_selectable_definitions,
+    EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_entity_definitions,
+    source_selectable_definitions,
 };
-use crate::selectable_definition::SelectableDefinition;
+use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
@@ -155,7 +156,13 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     match item {
         IsoLiteralItem::Entity(declaration) => {
             let mut errors = duplicate_entity_error(db, literal, declaration.name).map_or_else(
-                || declaration_errors(db, client, declaration),
+                || {
+                    let mut errors = declaration_errors(db, client, declaration);
+                    errors.extend(definitions_in_item(item).flat_map(|definition| {
+                        duplicate_definition_errors(db, literal, definition)
+                    }));
+                    errors
+                },
                 Postfix::wrap_vec,
             );
             if let Some(list) = declaration.directive_set.as_ref() {
@@ -403,29 +410,33 @@ fn common_record_text(record: Option<&iso_types::CommonRecord>) -> impl std::fmt
     })
 }
 
-/// The errors of a definition of `field` in `literal` that is not the first
-/// one. `name` is the span of its name.
+/// The errors of a definition in `literal` that is not the first one of its
+/// selectable.
 fn duplicate_definition_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-    field: SelectableKey,
-    name: Span,
+    definition: SelectableDefinition<'_>,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
-    earlier_definitions(db, literal, field.selectable)
+    let name = definition.name();
+    earlier_definitions(db, literal, name.item)
         .iter()
         .map(move |(earlier, record)| {
+            let parent = literal_parent(db, literal)
+                .as_ref()
+                .and_then(|parent| parent.as_ref().ok());
             let message = format!(
-                "Field `{field}` is defined more than once{}.",
+                "Field `{}` is defined more than once{}.",
+                definition.key(parent),
                 common_record_text(record.as_ref())
             );
             let related = literal_item(db, earlier.dereference())
-                .and_then(SourceIsoLiteralItem::selectable)
+                .and_then(|source| source.selectable(name.item))
                 .map(|source| {
                     earlier_declaration(earlier.dereference(), source.item.name().location)
                 });
             Diagnostic {
                 related_information: related.into_iter().collect(),
-                ..Diagnostic::new(message, LiteralSpan(name))
+                ..Diagnostic::new(message, LiteralSpan(name.location))
             }
         })
 }
@@ -441,13 +452,9 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
         problems.push(error);
     });
-    let key = SelectableDefinition::Field(declaration).key(parent.as_ref());
-    problems.extend(duplicate_definition_errors(
-        db,
-        literal,
-        key,
-        declaration.name.location,
-    ));
+    let definition = SelectableDefinition::Field(declaration);
+    let key = definition.key(parent.as_ref());
+    problems.extend(duplicate_definition_errors(db, literal, definition));
     let owner = SelectionOwner::Field(key);
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {

@@ -21,9 +21,11 @@ use crate::declaration::{
     resolve_type_with, resolve_wrapper, resolved_type_parameters, unknown_entity_message,
 };
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
-use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
+use crate::field_declaration::{
+    field_declaration_diagnostic, field_function, field_literal, field_type,
+};
 use crate::resolve_selection::{first_fields_named, literals_of_field, selected_field};
-use crate::selectable_definition::SelectableDefinition;
+use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
@@ -117,19 +119,25 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    source_selectable_definitions(db, client, key).filter_map(move |(literal, source)| {
-        name_location(db, literal, source.item.name().location)
-    })
+    literals_of_field(db, client, key)
+        .iter()
+        .flat_map(move |literal| {
+            selectable_name_locations(db, literal.dereference(), key.selectable)
+        })
 }
 
-/// The location of the name that `literal` declares, when `literal` declares a
-/// selectable.
-pub(crate) fn selectable_name_location<TProfile: CompilationProfile>(
+/// The locations of `name` where `literal` defines a selectable with this name.
+pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-) -> Option<DefinitionLocation> {
-    let source = literal_item(db, literal)?.selectable()?;
-    name_location(db, literal, source.item.name().location)
+    name: SelectableName,
+) -> impl Iterator<Item = DefinitionLocation> {
+    literal_item(db, literal)
+        .into_iter()
+        .flat_map(|source| definitions_in_item(source.item))
+        .map(SelectableDefinition::name)
+        .filter(move |defined| defined.item == name)
+        .filter_map(move |defined| name_location(db, literal, defined.location))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -188,6 +196,12 @@ fn record_keys(
     declaration: &EntityDeclaration,
     key: ValueKeyName,
 ) -> impl Iterator<Item = &RecordKeyDeclaration> {
+    declared_keys(declaration).filter(move |entry| entry.key.item.0 == key)
+}
+
+pub(crate) fn declared_keys(
+    declaration: &EntityDeclaration,
+) -> impl Iterator<Item = &RecordKeyDeclaration> {
     declaration
         .body
         .iter()
@@ -197,7 +211,6 @@ fn record_keys(
             EntityBody::Wrapper(_) | EntityBody::Enum(_) => None,
         })
         .flat_map(|record| items_that_parsed(record.0.reference()))
-        .filter(move |entry| entry.item.key.item.0 == key)
         .map(|entry| entry.item.reference())
 }
 
@@ -305,21 +318,26 @@ pub fn key_signature_of_declaration(
     }
 }
 
+/// The entity with its own type parameters as type arguments.
+pub(crate) fn generic_entity(
+    entity: EntityName,
+    parameters: &Slice<TypeParameterName>,
+) -> Option<EntityType> {
+    EntityHead::resolve(entity, || parameters.wrap_some())?
+        .apply(parameters.iter().copied().map(IsoType::Parameter).collect())
+        .ok()
+}
+
 #[memo]
 pub(crate) fn member_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     member: EntityMember,
 ) -> Option<(EntityType, MemberType)> {
-    let parent = |parameters: &Slice<TypeParameterName>| {
-        EntityHead::resolve(member.entity, || parameters.wrap_some())?
-            .apply(parameters.iter().copied().map(IsoType::Parameter).collect())
-            .ok()
-    };
     let Some(literal) = entity_literal(db, client, member.entity).ok()? else {
         let entry = built_in(member.entity)?;
         return (
-            parent(entry.entity.type_parameters.as_ref())?,
+            generic_entity(member.entity, entry.entity.type_parameters.as_ref())?,
             provided_member(entry.entity.shape.reference(), member.member)?,
         )
             .wrap_some();
@@ -344,7 +362,7 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
             MemberType::Variant((name, payload))
         }
     };
-    (parent(parameters.as_slice())?, ty).wrap_some()
+    (generic_entity(member.entity, parameters.as_slice())?, ty).wrap_some()
 }
 
 #[memo]
@@ -425,6 +443,8 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
         .to()
 }
 
+/// The fields whose function the project writes. Only these have generated
+/// files.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -434,6 +454,11 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
         .iter()
         .flat_map(|name| first_fields_named(db, client, name.dereference()))
         .map(|field| field.key)
+        .filter(|key| {
+            field_function(db, client, key.dereference())
+                .as_ref()
+                .is_ok_and(|function| *function == SelectableFunction::Attached)
+        })
         .collect()
 }
 
@@ -616,7 +641,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
             let (key, bindings) =
                 selected_field(db, client, record.reference(), name.dereference())?;
             let selectable = selectable_named(db, client, key).as_ref().ok()?;
-            let detail = field_target(db, client, key)
+            let detail = field_type(db, client, key)
                 .as_ref()
                 .ok()
                 .and_then(Option::as_ref)
@@ -676,7 +701,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     literals_of_field(db, client, key)
         .iter()
         .filter_map(move |literal| {
-            let source = literal_item(db, literal.dereference())?.selectable()?;
+            let source = literal_item(db, literal.dereference())?.selectable(key.selectable)?;
             (literal.dereference(), source).wrap_some()
         })
 }
@@ -703,11 +728,12 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
         .wrap_some()
     }
 
-    pub(crate) fn selectable(self) -> Option<SelectableLiteral<'db, THost>> {
+    pub(crate) fn selectable(self, name: SelectableName) -> Option<SelectableLiteral<'db, THost>> {
         SourceIsoLiteralItem {
             path: self.path,
             literal: self.literal,
-            item: SelectableDefinition::of_item(self.item)?,
+            item: definitions_in_item(self.item)
+                .find(|definition| definition.name().item == name)?,
         }
         .wrap_some()
     }
@@ -743,7 +769,7 @@ fn selectable_of_declaration(
 pub(crate) fn selectable_kind_of_declaration(
     definition: SelectableDefinition<'_>,
 ) -> SelectableKind {
-    match definition.target_type() {
+    match definition.type_() {
         None => SelectableKind::Opaque,
         Some(target) => {
             SelectableKind::To(target.ok().map(|annotation| annotation.item.name.item.0))

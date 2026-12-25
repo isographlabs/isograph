@@ -724,4 +724,22 @@ mod tests {
             lsp_types::Documentation::String("First.".to_owned()).wrap_some()
         );
     }
+
+    #[test]
+    fn a_member_is_offered_with_its_type_and_its_description() {
+        let items = items_at(
+            r#"iso(`struct Edge<T> { all: Array<T> "In order.", node: T }`) iso(`field Edge<Pet>.card { node, | }`)"#,
+        )
+        .expect("the caret is in a literal");
+        let [all, card] = items.as_slice() else {
+            panic!("one of the two members is not selected yet");
+        };
+        assert_eq!(card.label, "card");
+        assert_eq!(all.label, "all");
+        assert_eq!(all.detail, "Array<Pet>".to_owned().wrap_some());
+        assert_eq!(
+            all.documentation,
+            lsp_types::Documentation::String("In order.".to_owned()).wrap_some()
+        );
+    }
 }

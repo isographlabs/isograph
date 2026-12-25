@@ -206,6 +206,10 @@ mod tests {
                 "field Root.a(v: Chain) { root { b(v) } }",
                 "field Root.b(v: Chain) { root { a(Chain { next: Option<Chain>.Some(^v^) }) } }",
             ],
+            &[
+                "struct Node { next: Node }",
+                "field Node.a<T>(v: T) { next { a<Array<T>>([^v^]) } }",
+            ],
         ] {
             let (contents, expected) = unmarked(file(literals).as_str());
             let db = db_with(&[("src/a.ts", contents.as_str())]);

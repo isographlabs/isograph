@@ -14,10 +14,15 @@ struct Term
 "A term covers one continuous stretch in office, even across elections."
 {
   number: TermNumber @id
+  "Washington is 1. The two Cleveland presidencies are 22 and 24."
+
   president: President
+  "Cleveland held office as the 22nd and 24th president."
+
   start: Year
   end: Year
   termEnd: TermEnd
+  "Winning reelection continues the same term in this collection."
 }
 
 enum TermEnd
@@ -37,8 +42,13 @@ struct Death
 "The date and cause of death, and who took office next."
 {
   date: String
+  "Garfield died on September 19, 1881. Arthur took office the next day."
+
   successorName: Name
+  "The vice president who took office."
+
   reason: DeathReason
+  "Garfield died from a gunshot wound more than two months after the shooting."
 }
 
 enum DeathReason
@@ -55,19 +65,24 @@ struct Assassination
 "Four presidents in the collection were assassinated."
 {
   assassin: Name
+  "The person who shot the president."
 }
 
 struct Medical
 "The recorded or suspected cause of death."
 {
   reason: String
+  "Harding’s cause of death appears as “Likely a heart attack”."
 }
 
 struct Resignation
 "The effective date and the signed resignation letter."
 {
   effectiveDate: String
+  "The resignation took effect the day after Nixon announced it."
+
   letterUrl: String
+  "The National Archives hosts a scan of the signed letter."
 }
 
 enum Neighbor
@@ -85,7 +100,11 @@ struct President
 {
   id: PresidentId @id
   name: Name
+  "The gallery and browser tab use the same name."
+
   portraitUrl: String
+  "The URL points to the WebP portrait bundled with the demo."
+
   portraitCredit: String
   "A full phrase, such as Painted by Gilbert Stuart in 1803."
 }

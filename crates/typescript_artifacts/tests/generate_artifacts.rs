@@ -143,7 +143,7 @@ fn shared_types_name_the_entity_inside_generic_and_reader_wrappers() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            iso(`struct Book__Record { title: String }`);
+            iso(`struct Book__Record { pages: Number }`);
             export const a = iso(`field String.a to Option<Book__Record> @disposable`)(get);
             export const b = iso(`field String.b to Option<Book__Record> @disposable`)(get);
             export const value = iso(`field Option<Book__Record>.value to Book__Record`)(read);
@@ -279,7 +279,7 @@ fn a_selection_without_a_selection_set_reads_the_record_that_its_field_points_to
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            iso(`struct Term { number: Number }`);
+            iso(`struct Term { start: Number }`);
             iso(`struct Connection<T> { nodes: Array<T> }`);
             export const number = iso(`field Term.number to Number`)(f);
             export const root = iso(`field Term.root to Root`)(f);
@@ -1436,6 +1436,55 @@ fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
             text.contains("readonlydetails:{readonlyname:User__name__output_type;}"),
             "{text}"
         );
+    }
+}
+
+const MEMBERS: &str = "
+    iso(`struct Name(String)`);
+    iso(`struct President { name: Name }`);
+    iso(`struct Edge<T> { node: T }`);
+    iso(`struct Connection<T> { edges: Array<Edge<T>>, cursor: Option<Name> }`);
+    export const all = iso(`field Root.all to Connection<President>`)(() => null);
+    export const Page = iso(`field Root.Page { all { edges { node { name } }, raw: edges, cursor } }`)(() => null);
+    export const Generic = iso(`field<T> Edge<T>.Generic { node }`)(() => null);
+    iso(`fn() => Page`);
+";
+
+#[test]
+fn a_member_has_its_own_type_in_the_parameter_type() {
+    let artifacts = generated(&[(HOME_PAGE, MEMBERS)]);
+    let page = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Root/fields/Page/param_type.ts",
+    ));
+    for expected in [
+        "readonlycursor:Option<Name>;",
+        "readonlyedges:ReadonlyArray<{readonlynode:{readonlyname:Name;};}>;",
+        "readonlyraw:ReadonlyArray<Edge<President>>;",
+    ] {
+        assert!(page.contains(expected), "{expected}\n{page}");
+    }
+    let generic = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Edge/fields/Generic/param_type.ts",
+    ));
+    assert!(generic.contains("readonlynode:T;"), "{generic}");
+}
+
+#[test]
+fn the_step_of_a_member_calls_a_function_of_the_runtime() {
+    let artifacts = generated(&[(HOME_PAGE, MEMBERS)]);
+    let plans = artifacts
+        .iter()
+        .filter(|(path, _)| path.as_str().contains("record_plans/"))
+        .map(|(_, text)| without_whitespace(text))
+        .collect::<String>();
+    for expected in [
+        "{kind:'ConstructField',field:selectMember('cursor'),args:[],data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectListMember('edges'),args:[],data:null,nested:Edge__record_plan__",
+        "{kind:'ConstructField',field:selectMember('node'),args:[],data:null,nested:President__record_plan__",
+    ] {
+        assert!(plans.contains(expected), "{expected}\n{plans}");
     }
 }
 

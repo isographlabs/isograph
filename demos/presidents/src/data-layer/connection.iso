@@ -2,6 +2,8 @@ struct Connection<T>
 "One page of a list, as the Relay connection specification defines it."
 {
   edges: Array<Edge<T>>
+  "The edges stay in the order of the list."
+
   pageInfo: PageInfo
 }
 
@@ -19,7 +21,10 @@ struct PageInfo
 "Whether the list continues in each direction, and from which cursors."
 {
   hasNextPage: Boolean
+  "False on the last page."
+
   hasPreviousPage: Boolean
   startCursor: Option<Cursor>
   endCursor: Option<Cursor>
+  "The next page starts after this cursor. An empty page has none."
 }

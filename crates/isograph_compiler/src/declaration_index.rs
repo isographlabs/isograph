@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+use indexmap::IndexSet;
 use isograph_parser::IsoLiteralItem;
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::selectable_definition::definitions_in_item;
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralId, iso_literals_in_file, parsed_iso_literal,
     source_file_paths,
@@ -17,8 +19,8 @@ pub(crate) enum DeclaredName {
     Loadable,
 }
 
-/// The literals that declare each name, in path order and then in the order of
-/// the file.
+/// The literals that define each name, in path order and then in the order of
+/// the file. A struct defines its own name and the names of its members.
 #[memo]
 pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -31,13 +33,13 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
             declared_names_in_file(db, client, path.dereference())
                 .iter()
                 .enumerate()
-                .filter_map(move |(index, name)| {
+                .flat_map(move |(index, names)| {
                     let literal = LiteralId {
                         client,
                         path: path.dereference(),
                         index,
                     };
-                    (name.dereference()?, literal).wrap_some()
+                    names.iter().map(move |name| (name.dereference(), literal))
                 })
         })
         .for_each(|(name, literal)| declarations.entry(name).or_default().push(literal));
@@ -56,29 +58,31 @@ pub(crate) fn literals_declaring<TProfile: CompilationProfile>(
         .unwrap_or_default()
 }
 
-/// The name that each literal of a file declares, in the order of the file.
-/// `None` when the literal has no declaration.
+/// The names that each literal of a file defines, in the order of the file.
 #[memo]
 fn declared_names_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Vec<Option<DeclaredName>> {
+) -> Vec<IndexSet<DeclaredName>> {
     iso_literals_in_file(db, client, path)
         .iter()
         .flatten()
         .map(|literal| {
             let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
-            match literal.declaration(parsed).ok()?? {
+            let Ok(Some(item)) = literal.declaration(parsed) else {
+                return IndexSet::new();
+            };
+            let own = match item {
                 IsoLiteralItem::Entity(declaration) => {
-                    DeclaredName::Entity(declaration.name.item.0)
+                    DeclaredName::Entity(declaration.name.item.0).wrap_some()
                 }
-                IsoLiteralItem::Selectable(declaration) => {
-                    DeclaredName::Selectable(declaration.name.item.0)
-                }
-                IsoLiteralItem::Loadable(_) => DeclaredName::Loadable,
-            }
-            .wrap_some()
+                IsoLiteralItem::Selectable(_) => None,
+                IsoLiteralItem::Loadable(_) => DeclaredName::Loadable.wrap_some(),
+            };
+            let selectables = definitions_in_item(item)
+                .map(|definition| DeclaredName::Selectable(definition.name().item));
+            own.into_iter().chain(selectables).collect()
         })
         .collect()
 }

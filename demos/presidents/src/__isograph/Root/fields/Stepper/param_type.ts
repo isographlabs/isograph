@@ -1,12 +1,11 @@
 import type { ReadonlyCell } from '@isograph/runtime';
 import type { Root__neighbor__read } from '../../../Root/fields/neighbor/output_type';
-import type { Term__number__read } from '../../../Term/fields/number/output_type';
 import type { TermNumber } from '../../../types';
 import type { Root__Stepper__parameters } from './parameters_type';
 
 type Type0__TermNumber = {
   readonly Some: {
-    readonly number: ReturnType<typeof Term__number__read<TermNumber>>;
+    readonly number: TermNumber;
   } | null;
 };
 export type Root__Stepper__param = {

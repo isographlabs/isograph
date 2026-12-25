@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
+use iso_types::{
+    ARRAY, EntityName, EntityType, IsoType, NamedEntity, TypeParameterName, match_parent,
+};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use nonempty::NonEmpty;
@@ -14,11 +16,12 @@ use span::WithSpan;
 use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::parent_parameters;
-use crate::schema::{SourceIsoLiteralItem, literal_item, selectable_name_location};
+use crate::schema::{literal_item, selectable_name_locations};
+use crate::selectable_definition::definitions_in_item;
 use crate::validation::{EnumSelection, NonEnumType, ParentType, expected_enum_message};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId,
-    LiteralSpan, SelectableKey, field_argument_definitions, field_parent, field_target,
+    LiteralSpan, SelectableKey, field_argument_definitions, field_parent, field_target, field_type,
     field_type_parameters,
 };
 
@@ -51,9 +54,7 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     let non_enum = match named.shape.reference() {
         ConstructorShape::Enum(variants) => return variants.wrap_some(),
         ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => NonEnumType::Struct,
-        ConstructorShape::Opaque if record.name() == "Array".intern().to::<EntityName>() => {
-            NonEnumType::List
-        }
+        ConstructorShape::Opaque if record.name() == *ARRAY => NonEnumType::List,
         ConstructorShape::Opaque => NonEnumType::Opaque,
     };
     report(expected_enum_message(
@@ -141,11 +142,11 @@ pub(crate) type FieldParent = Result<KeyedField, UnresolvedParent>;
 /// The parent type of the fields that `literal` defines. `None` when it
 /// defines none.
 #[memo]
-fn literal_parent<TProfile: CompilationProfile>(
+pub(crate) fn literal_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<Result<IsoType, UnresolvedParent>> {
-    let definition = literal_item(db, literal)?.selectable()?.item;
+    let definition = definitions_in_item(literal_item(db, literal)?.item).next()?;
     definition
         .parent(db, literal.client)
         .map_err(|_| {
@@ -289,7 +290,7 @@ pub(crate) fn literals_of_field<TProfile: CompilationProfile>(
                         .any(|overlap| overlap.earlier == first)
             }
             (None, Err(_)) => literal_item(db, literal.dereference())
-                .and_then(SourceIsoLiteralItem::selectable)
+                .and_then(|source| source.selectable(key.selectable))
                 .is_some_and(|source| source.item.key(None) == key),
             (Some(_), Err(_)) | (None, Ok(_)) => false,
         })
@@ -329,10 +330,12 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> impl Iterator<Item = DefinitionLocation> {
     let parent = field_parent(db, client, key).as_ref().ok();
-    fields_with_literals(db, client, name).filter_map(move |(literal, other)| {
-        iso_types::common_record(parent?, other.as_ref().ok()?.parent.reference())?;
-        selectable_name_location(db, literal)
-    })
+    fields_with_literals(db, client, name)
+        .filter_map(move |(literal, other)| {
+            iso_types::common_record(parent?, other.as_ref().ok()?.parent.reference())?;
+            selectable_name_locations(db, literal, name).wrap_some()
+        })
+        .flatten()
 }
 
 /// The field called `name` that `record` matches.
@@ -376,8 +379,8 @@ fn parents_text(parents: &NonEmpty<IsoType>) -> impl std::fmt::Display + '_ {
     })
 }
 
-/// `None` when a declaration that can match the record has an error, which is
-/// reported where it is written.
+/// `None` when a declaration that can match the record or define its member has
+/// an error, which is reported where it is written.
 fn unmatched<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -389,6 +392,19 @@ fn unmatched<TProfile: CompilationProfile>(
         Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
         Err(unresolved) => unresolved.0.is_none() || unresolved.0 == record.entity_name(),
     }) {
+        return None;
+    }
+    let incomplete = record.entity_name().is_some_and(|entity| {
+        matches!(
+            constructor_shape(db, client, entity),
+            Err(_)
+                | Ok(NamedEntity {
+                    shape: ConstructorShape::Record(MemberNames::Incomplete(_)),
+                    ..
+                })
+        )
+    });
+    if incomplete {
         return None;
     }
     let parents = NonEmpty::collect(
@@ -474,6 +490,9 @@ fn instantiate<TProfile: CompilationProfile>(
 
 pub struct SelectionDetails {
     pub type_arguments: Vec<IsoType>,
+    /// The type of the field.
+    pub type_: Option<IsoType>,
+    /// The type of the records that a nested selection reads.
     pub target: Option<IsoType>,
 }
 
@@ -487,14 +506,14 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
 ) -> Option<SelectionDetails> {
     let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
     let applied = instantiate(db, client, key, bindings, own, &mut |_| {})?;
-    let target = field_target(db, client, key)
-        .as_ref()
-        .ok()
-        .and_then(Option::as_ref)
-        .map(|target| target.substitute(applied.bindings.reference()));
+    let substitute = |ty: &DiagnosticResult<Option<IsoType>>| {
+        let ty = ty.as_ref().ok()?.as_ref()?;
+        ty.substitute(applied.bindings.reference()).wrap_some()
+    };
     SelectionDetails {
+        type_: substitute(field_type(db, client, key)),
+        target: substitute(field_target(db, client, key)),
         type_arguments: applied.type_arguments,
-        target,
     }
     .wrap_some()
 }

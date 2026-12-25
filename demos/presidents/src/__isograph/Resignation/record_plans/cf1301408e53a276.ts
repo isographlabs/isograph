@@ -1,23 +1,19 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
-import {
-  effectiveDate as Resignation__effectiveDate__resolver,
-  letterUrl as Resignation__letterUrl__resolver,
-} from '../../../data-layer/fields';
+import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Resignation__effectiveDate__resolver,
+      field: selectMember('effectiveDate'),
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
-      field: Resignation__letterUrl__resolver,
+      field: selectMember('letterUrl'),
       args: [],
       data: null,
       nested: wholeRecord,

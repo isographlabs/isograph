@@ -4,9 +4,9 @@ use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, NestedSelectionSet,
-    ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableKey,
-    field_argument_names, field_parent, no_target_message, selectable_reader_selection_set,
-    selected_target,
+    ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableFunction,
+    SelectableKey, field_argument_names, field_function, field_parent, no_target_message,
+    selectable_reader_selection_set, selected_target,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -191,9 +191,8 @@ fn selected_type<TProfile: CompilationProfile>(
         None => type_without_selection_set(db, client, owner, selection, imports),
         Some(Err(())) => Diagnostic::new(no_target_message(selection.name), None).wrap_err(),
         Some(Ok(nested)) => {
-            let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
             let nested_type = nested_type(db, client, owner, nested, imports)?;
-            read_type(selection.name, args, nested_type, imports).map_err(Diagnostic::from)
+            read_type(db, client, owner, selection, nested_type, imports)
         }
     }
 }
@@ -208,34 +207,45 @@ fn type_without_selection_set<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<TypeScriptType> {
     let field = selection.name;
     let type_arguments = selection.type_arguments.as_slice();
-    let args = imports.type_arguments(owner, type_arguments)?;
     match selected_target(db, client, field, type_arguments)? {
-        None => imports.output_type(field, args),
+        None => {
+            let args = imports.type_arguments(owner, type_arguments)?;
+            imports.output_type(field, args).map_err(Diagnostic::from)
+        }
         Some(target) => {
             let record = imports.iso_type(owner, target.reference())?;
-            read_type(field, args, record, imports)
+            read_type(db, client, owner, selection, record, imports)
         }
     }
-    .map_err(Diagnostic::from)
 }
 
-/// The type of a selection of `field` whose reader receives an `on_record` for
-/// each record.
-fn read_type(
-    field: SelectableKey,
-    mut args: Vec<TypeScriptType>,
+/// The type of `selection` when its reader receives an `on_record` for each
+/// record.
+fn read_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: TypeOwner,
+    selection: &ReaderSelection<VariableName>,
     on_record: TypeScriptType,
     imports: &mut ModuleImports,
-) -> Result<TypeScriptType, IdentifierError> {
-    args.push(on_record);
-    return_type(
-        TypeScriptType::typeof_query(
-            imports.identifier(LocalName::Import(ImportedName::Read(field)))?,
-            Vec::new(),
-            args,
+) -> DiagnosticResult<TypeScriptType> {
+    match field_function(db, client, selection.name).clone_err()? {
+        SelectableFunction::SelectMember => on_record,
+        SelectableFunction::SelectListMember => TypeScriptType::generic(
+            imports.identifier(LocalName::Generated("ReadonlyArray"))?,
+            on_record.wrap_vec(),
         ),
-        imports,
-    )
+        SelectableFunction::Attached => {
+            let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
+            args.push(on_record);
+            let read = LocalName::Import(ImportedName::Read(selection.name));
+            return_type(
+                TypeScriptType::typeof_query(imports.identifier(read)?, Vec::new(), args),
+                imports,
+            )?
+        }
+    }
+    .wrap_ok()
 }
 
 pub(crate) fn return_type(

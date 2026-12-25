@@ -10,7 +10,7 @@ pub use names::{
 };
 
 pub(crate) use built_in::ROOT;
-pub use built_in::{BUILT_INS, BuiltIn, built_in};
+pub use built_in::{ARRAY, BUILT_INS, BuiltIn, built_in};
 pub(crate) use iso_type::type_arguments_text;
 pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, root_type};
 pub use matching::{

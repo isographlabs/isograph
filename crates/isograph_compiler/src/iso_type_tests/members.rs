@@ -1,0 +1,214 @@
+use super::{db_with_fixture, error, fixture_errors};
+use crate::test_profile::file;
+use prelude::Postfix;
+
+const SCHEMA: [&str; 8] = [
+    "entity Portrait",
+    "struct President { name: String, portrait: Portrait }",
+    "struct Term { number: Number, president: President, next: Option<Term> }",
+    "struct Edge<T> { node: T }",
+    "struct Connection<T> { edges: Array<Edge<T>>, rows: Array<Array<T>>, page: Option<Array<T>> }",
+    "struct Name(String)",
+    "struct Unit {}",
+    "field Root.terms to Connection<Term>",
+];
+
+fn errors_with(literals: &[&str]) -> Vec<(String, String)> {
+    let contents = file([SCHEMA.as_slice(), literals].concat().as_slice());
+    fixture_errors(db_with_fixture(contents.as_str()).reference())
+}
+
+#[test]
+fn a_member_is_selected_wherever_a_field_with_the_same_target_is() {
+    for literal in [
+        "field Term.Card { number, president, label: number }",
+        "field Term.Card { president { name, portrait } }",
+        "field Term.Card { details: { president { name } } }",
+        "field Term.Card { fn() => president { name } }",
+        "field Term.Card { next { when Some { number }, when None {} } }",
+        "field Term.Card { match next { Some => { number }, None => {} } }",
+        "field Option<Term>.Card { when Some { president { name } } }",
+        "field<T> Edge<T>.Card { node }",
+        "field Edge<Term>.Card { node { number } }",
+        "fn() => terms { edges { node { president { name } } } }",
+        "fn() => terms { page { when Some {} } }",
+    ] {
+        assert_eq!(errors_with(&[literal]), [], "{literal}");
+    }
+}
+
+#[test]
+fn one_level_of_a_list_member_is_unwrapped() {
+    let first = "field<T> Array<T>.first to T";
+    assert_eq!(
+        errors_with(&[first, "fn() => terms { rows { first { number } } }"]),
+        []
+    );
+    assert_eq!(
+        errors_with(&["fn() => terms { rows { number } }"]),
+        [error(
+            "number",
+            "`number` is on `Term`, and this record's type is `Array<Term>`."
+        )]
+    );
+}
+
+/// The type of `node` is `T`, and the selection set reads the value of `node`
+/// also when `T` stands for a list.
+#[test]
+fn a_member_whose_type_is_a_parameter_is_not_unwrapped() {
+    assert_eq!(
+        errors_with(&["field Edge<Array<Term>>.Card { node { number } }"]),
+        [error(
+            "number",
+            "`number` is on `Term`, and this record's type is `Array<Term>`."
+        )]
+    );
+}
+
+#[test]
+fn a_selection_that_a_field_could_not_have_is_the_same_error_on_a_member() {
+    for (literal, expected) in [
+        (
+            "field Term.Card { number(1) }",
+            error(
+                "1",
+                "Too many arguments for `Term.number`. Expected 0, got 1.",
+            ),
+        ),
+        (
+            "field Term.Card { number<String> }",
+            error(
+                "number",
+                "Wrong number of type arguments: `number` takes 0, and this selection passes 1.",
+            ),
+        ),
+        (
+            "field Term.Card { president { age } }",
+            error("age", "Field `President.age` is not defined."),
+        ),
+        (
+            "field Term.Card { president { when Some {} } }",
+            error(
+                "Some",
+                "`president` has type `President`, and `President` is a struct, so it has no variant `Some`.",
+            ),
+        ),
+        (
+            "field Unit.Card { value }",
+            error("value", "Field `Unit.value` is not defined."),
+        ),
+        (
+            "field Name.Card { value }",
+            error("value", "Field `Name.value` is not defined."),
+        ),
+    ] {
+        assert_eq!(errors_with(&[literal]), [expected], "{literal}");
+    }
+}
+
+#[test]
+fn a_member_that_did_not_parse_can_have_any_name() {
+    for declaration in ["struct Broken { a: Number, 5 }", "struct Broken { 5 }"] {
+        assert_eq!(
+            errors_with(&[declaration, "field Broken.Card { b }"]),
+            [],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
+fn a_member_whose_type_has_an_error_is_still_defined() {
+    let db = db_with_fixture(
+        file(&[
+            "struct Broken { a: Missing }",
+            "field Broken.Card { a { b } }",
+        ])
+        .as_str(),
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error("Missing", "Entity `Missing` is not defined.")]
+    );
+}
+
+#[test]
+fn a_field_with_the_name_of_a_member_of_the_same_record_is_defined_twice() {
+    for (field, name, message) in [
+        (
+            "field Term.number to Number",
+            "number",
+            "Field `Term.number` is defined more than once.",
+        ),
+        (
+            "field Edge<Term>.node",
+            "node",
+            "Field `Edge<Term>.node` is defined more than once, and a record of type `Edge<Term>` matches this declaration and the earlier one.",
+        ),
+        (
+            "field<T> T.portrait",
+            "portrait",
+            "Field `T0.portrait` is defined more than once, and a record of type `President` matches this declaration and the earlier one.",
+        ),
+    ] {
+        assert_eq!(errors_with(&[field]), [error(name, message)], "{field}");
+    }
+    for field in ["field President.number", "field Name.name"] {
+        assert_eq!(errors_with(&[field]), [], "{field}");
+    }
+}
+
+#[test]
+fn a_selection_reads_the_first_of_a_field_and_a_member() {
+    let field = "field Counter.total(size: Number)";
+    let member = "struct Counter { total: Number }";
+    let selection = "field Counter.Card { total(1) }";
+    let twice = error("total", "Field `Counter.total` is defined more than once.");
+    assert_eq!(
+        errors_with(&[member, field, selection]),
+        [
+            twice.clone(),
+            error(
+                "1",
+                "Too many arguments for `Counter.total`. Expected 0, got 1."
+            )
+        ]
+    );
+    assert_eq!(errors_with(&[field, member, selection]), [twice]);
+}
+
+#[test]
+fn the_members_of_a_struct_that_is_defined_twice_are_no_further_errors() {
+    assert_eq!(
+        errors_with(&[
+            "struct Name { first: String }",
+            "struct Term { number: Number }"
+        ]),
+        [
+            error("Name", "Entity `Name` is defined more than once."),
+            error("Term", "Entity `Term` is defined more than once."),
+        ]
+    );
+}
+
+#[test]
+fn a_field_can_select_itself_through_a_member() {
+    assert_eq!(
+        errors_with(&[
+            "field Edge<Term>.Card { node { edge { Card } } }",
+            "field Term.edge to Edge<Term>"
+        ]),
+        []
+    );
+    assert_eq!(
+        errors_with(&[
+            "struct Node { next: Node }",
+            "field Node.Card { next { Card }, Card }"
+        ]),
+        [error(
+            "Card",
+            "`Node.Card` selects itself on the same record: `Node.Card` selects `Node.Card`."
+        )]
+    );
+}

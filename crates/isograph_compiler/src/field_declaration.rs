@@ -28,7 +28,7 @@ use crate::resolve_selection::{
     enum_variants, fields_named, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SelectableLiteral, source_selectable_definitions};
-use crate::selectable_definition::SelectableDefinition;
+use crate::selectable_definition::{SelectableDefinition, SelectableFunction};
 use crate::validation::{
     EnumSelection, ParentType, SelectableKey, TypeSource, unit_variant_message,
 };
@@ -228,7 +228,7 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     definition: SelectableDefinition<'_>,
 ) -> Option<String> {
-    let target = definition.target_type()?.ok()?;
+    let target = definition.type_()?.ok()?;
     if let Some(Ok(_)) = target.item.arguments.as_ref()
         && let Ok(resolved) =
             record_type(db, client, field_parameters(definition).as_slice(), target)
@@ -238,6 +238,8 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     target.item.name.item.0.to_string().wrap_some()
 }
 
+/// The type of the records that a selection under `field` reads. `None` when
+/// it has no target.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -246,20 +248,47 @@ pub fn field_target<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<IsoType>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let Some(target) = literal.item.target_type() else {
-        return None.wrap_ok();
-    };
-    let annotation = target.map_err(|()| unparsed_type())?;
-    record_type(
-        db,
-        client,
-        field_parameters(literal.item).as_slice(),
-        annotation,
-    )
-    .map(Some)
+    resolve_field_type(db, client, literal.item, literal.item.target_type())
 }
 
-/// The type after `to` of `field`, with the type parameters of `field` replaced
+/// The type after `to`, or the type of the member.
+#[memo]
+pub fn field_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<Option<IsoType>> {
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    resolve_field_type(db, client, literal.item, literal.item.type_())
+}
+
+fn resolve_field_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    definition: SelectableDefinition<'_>,
+    annotation: Option<Result<&WithSpan<TypeAnnotation>, ()>>,
+) -> DiagnosticResult<Option<IsoType>> {
+    let Some(annotation) = annotation else {
+        return None.wrap_ok();
+    };
+    let annotation = annotation.map_err(|()| unparsed_type())?;
+    let parameters = field_parameters(definition);
+    record_type(db, client, parameters.as_slice(), annotation).map(Some)
+}
+
+#[memo]
+pub fn field_function<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<SelectableFunction> {
+    field_literal(db, client, field)
+        .map(|literal| literal.item.function())
+        .ok_or_else(|| field_declaration_diagnostic(field))
+}
+
+/// The target of `field`, with the type parameters of `field` replaced
 /// by `type_arguments`, the parent's first. `None` when `field` has no `to`.
 pub fn selected_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

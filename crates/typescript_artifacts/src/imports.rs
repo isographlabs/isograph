@@ -84,6 +84,8 @@ pub(crate) enum RuntimeFunctionName {
     ReadMatch,
     ReadRecord,
     ReturnData,
+    SelectListMember,
+    SelectMember,
     SelectVariant,
     WholeRecord,
 }

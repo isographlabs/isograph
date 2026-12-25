@@ -1,23 +1,19 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
-import {
-  endCursor as PageInfo__endCursor__resolver,
-  hasNextPage as PageInfo__hasNextPage__resolver,
-} from '../../../data-layer/connection';
+import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: PageInfo__endCursor__resolver,
+      field: selectMember('endCursor'),
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
-      field: PageInfo__hasNextPage__resolver,
+      field: selectMember('hasNextPage'),
       args: [],
       data: null,
       nested: wholeRecord,

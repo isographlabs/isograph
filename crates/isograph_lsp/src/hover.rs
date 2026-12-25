@@ -7,7 +7,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
     FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
     Selectable, SelectableDefinition, SelectionDetails, anonymous_field, document_language,
-    entity_named, field_header, field_target, field_type_parameters, field_value_parameters,
+    entity_named, field_header, field_type, field_type_parameters, field_value_parameters,
     item_context, key_signature, key_signature_of_declaration, loadable_literals, loadable_text,
     parameter_for_argument, selection_hover, target_detail_of_declaration, variable_for_path,
     variant_signature, variant_signature_of_declaration,
@@ -448,7 +448,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
     let parameters = field_type_parameters(db, client, key).as_ref().ok();
     let target = details
         .as_ref()
-        .and_then(|details| details.target.as_ref())
+        .and_then(|details| details.type_.as_ref())
         .map(ToString::to_string)
         .or_else(|| target_detail(db, client, selectable));
     let value_parameters = field_value_parameters(db, client, key);
@@ -494,7 +494,7 @@ fn target_detail<TProfile: CompilationProfile>(
     selectable: &Selectable,
 ) -> Option<String> {
     let name = selectable.target_entity()?;
-    field_target(db, client, selectable.key)
+    field_type(db, client, selectable.key)
         .as_ref()
         .ok()
         .and_then(Option::as_ref)

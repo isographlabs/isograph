@@ -103,6 +103,31 @@ mod tests {
     }
 
     #[test]
+    fn a_name_of_a_member_and_a_field_leads_to_every_definition() {
+        let field = "iso(`field Term.number`)";
+        let model = "iso(`struct Term { number: Number, number: String }`)";
+        let page = "iso(`field Term.page { number }`)";
+        let db = db_with(&[
+            ("src/field.ts", field),
+            ("src/model.ts", model),
+            ("src/page.ts", page),
+        ]);
+        let found = definition(db.reference(), "src/page.ts", position_of(page, "number"))
+            .into_iter()
+            .map(|name| (name.path, name.span.0.start as usize))
+            .collect::<Vec<_>>();
+        let expected = [("src/field.ts", field), ("src/model.ts", model)]
+            .into_iter()
+            .flat_map(|(file, contents)| {
+                contents
+                    .match_indices("number")
+                    .map(move |(start, _)| (path(file), start))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(found, expected);
+    }
+
+    #[test]
     fn a_nested_arm_resolves_on_the_outer_variants_payload() {
         let schema = "iso(`enum Mode { Off, On }`) iso(`field String.mode to Option<Mode>`)";
         let usage =
