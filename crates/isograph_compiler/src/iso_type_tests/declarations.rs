@@ -128,6 +128,62 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
 }
 
 #[test]
+fn a_type_next_to_text_that_did_not_parse_is_known() {
+    for (entity, box_type, open) in [
+        ("Box<T 5>", "Box<User>", "field<T> Box<T>.open"),
+        ("Box<T>", "Box<User 5>", "field<T> Box<T>.open"),
+        ("Box<T>", "Box<User>", "field<T 5> Box<T>.open"),
+        ("Box<T>", "Box<User>", "field<T> Box<T 5>.open"),
+        (
+            "Box<T 5, U>",
+            "Box<User, Root>",
+            "field<T, U> Box<T, U>.open",
+        ),
+        (
+            "Box<T, , U>",
+            "Box<User, Root>",
+            "field<T, U> Box<T, U>.open",
+        ),
+    ] {
+        let text = format!(
+            "iso(`entity User`) iso(`entity {entity}`) iso(`field Root.box to {box_type}`) \
+             iso(`{open} to T`) iso(`field Root.page {{ box {{ open {{ x }} }} }}`)"
+        );
+        assert_eq!(
+            fixture_errors(db_with_fixture(text.as_str()).reference()),
+            [error("x", "Field `User.x` is not defined.")],
+            "{entity} {box_type} {open}"
+        );
+    }
+    assert_eq!(
+        fixture_errors(
+            db_with_fixture(
+                "iso(`enum End { Died(Root 5) }`) iso(`field Root.end to End`) \
+                 iso(`field Root.page { end { when Died { x } } }`)"
+            )
+            .reference()
+        ),
+        [error("x", "Field `Root.x` is not defined.")]
+    );
+}
+
+#[test]
+fn a_type_parameter_without_a_known_position_has_no_type() {
+    for literals in [
+        "iso(`enum End<T 5, U> { Died(U) }`) iso(`field Root.end to End<Root, Root>`) \
+         iso(`field Root.page { end { when Died { x } } }`)",
+        "iso(`field Root.id<T 5, U>(t: T, u: U) to U`) \
+         iso(`field Root.page { id<Number, String>(1, 1) { x } }`)",
+    ] {
+        assert_eq!(
+            fixture_errors(db_with_fixture(literals).reference()),
+            [],
+            "{literals}"
+        );
+    }
+}
+
+#[test]
 fn a_type_parameter_after_field_is_in_the_parent() {
     assert_eq!(
         fixture_errors(db_with_fixture("iso(`field<T> Root.a`)").reference()),

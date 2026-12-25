@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use intern::{Lookup, string_key::Intern};
 use iso_types::{
-    BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in, unit_type,
+    BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, TypeParameterCount,
+    built_in, unit_type,
 };
 use prelude::Postfix;
 
@@ -42,7 +43,7 @@ fn primitive(name: &str) -> IsoType {
 
 fn apply(name: &str, arguments: Vec<IsoType>) -> IsoType {
     let head = EntityHead::resolve(name.intern().to(), || {
-        indexmap::set::Slice::new().wrap_some()
+        TypeParameterCount::Exact(0).wrap_some()
     })
     .expect("the fixture declares its entities");
     IsoType::Entity(

@@ -3,7 +3,7 @@ use isograph_parser::Selection;
 use prelude::Postfix;
 use span::Span;
 
-use super::{complete, removal, unique_declaration};
+use super::{removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 /// The edit that removes the arguments of `selection` after the first
@@ -16,12 +16,11 @@ pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
     selection: &Selection,
 ) -> Option<QuickFix> {
     let list = selection.arguments.as_ref()?;
-    complete(list.item.slots())?;
+    let arguments = list.item.complete()?;
     let source = unique_declaration(db, client, field)?;
     if let Some(parameters) = source.item.variable_definitions() {
-        complete(parameters.item.slots())?;
+        parameters.item.complete()?;
     }
-    let arguments = list.item.slots();
     let span = match arguments.get(..declared)?.last() {
         Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
         None => list.location,

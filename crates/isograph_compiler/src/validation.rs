@@ -29,8 +29,8 @@ use iso_value_check::{MemberNames, Variables};
 use isograph_parser::{
     AliasedSelection, ArmPattern, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
-    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
-    TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
+    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -135,16 +135,6 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
         span: LiteralSpan(span),
         replacement: "".intern(),
     }
-}
-
-/// `None` when a part of a slot did not parse.
-fn complete<'a, T: 'a, E: 'a>(
-    slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
-) -> Option<()> {
-    slots
-        .into_iter()
-        .all(|slot| slot.item.as_ref().is_ok_and(|item| item.extra.is_none()))
-        .to_option()
 }
 
 /// `None` when several literals declare `field`, or when text after its
@@ -1113,7 +1103,7 @@ fn check_coverage(
     let MemberNames::Complete(names) = variants else {
         return;
     };
-    let Ok(parsed) = arms.item.every_item() else {
+    let Some(parsed) = arms.item.complete() else {
         return;
     };
     if parsed

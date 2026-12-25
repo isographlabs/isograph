@@ -17,7 +17,7 @@ use iso_value_check::Variables;
 use isograph_parser::{
     ArmPattern, ListItems, LoadableDeclaration, MatchArm, ParsedList, SelectableDeclaration,
     Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList,
-    VariableDeclarationList, every_item,
+    VariableDeclarationList,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -65,8 +65,16 @@ pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldTypeParameters {
+    /// The parent names these parameters, so their positions do not matter.
     pub parent: Vec<TypeParameterName>,
-    pub own: Vec<TypeParameterName>,
+    pub own: ListItems<TypeParameterName>,
+}
+
+fn unparsed_type_parameters(definition: SelectableDefinition<'_>) -> Diagnostic {
+    Diagnostic::new(
+        format!("A type parameter list of `{definition}` did not parse."),
+        None,
+    )
 }
 
 fn parameter_names(
@@ -121,25 +129,38 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<FieldTypeParameters> {
     let literal =
         field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
-    let names = |list: Option<Result<&TypeParameterList, ()>>| {
-        let Some(list) = list else {
-            return Vec::new().wrap_ok();
-        };
-        list.ok()
-            .and_then(|list| list.every_item().ok())
-            .map(|parameters| parameters.into_iter().map(|p| p.item.0).collect())
-            .ok_or_else(|| {
-                Diagnostic::new(
-                    format!("A type parameter list of `{}` did not parse.", literal.item),
-                    None,
-                )
-            })
-    };
+    let unparsed = |()| unparsed_type_parameters(literal.item);
+    let parent = literal.item.parent_type_parameters().transpose();
+    let own = literal.item.type_parameters().transpose();
     FieldTypeParameters {
-        parent: names(literal.item.parent_type_parameters())?,
-        own: names(literal.item.type_parameters())?,
+        parent: parent
+            .map_err(unparsed)?
+            .into_iter()
+            .flat_map(ParsedList::items)
+            .map(|parameter| parameter.item.0)
+            .collect(),
+        own: match own.map_err(unparsed)? {
+            Some(list) => list.map(|parameter| parameter.item.0),
+            None => Vec::new().to(),
+        },
     }
     .wrap_ok()
+}
+
+/// Every type parameter of `field`, the parent's first.
+pub fn every_field_type_parameter<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<impl Iterator<Item = TypeParameterName>> {
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let parameters = field_type_parameters(db, client, field).clone_err()?;
+    let own = parameters
+        .own
+        .complete()
+        .ok_or_else(|| unparsed_type_parameters(literal.item))?;
+    parameters.parent.iter().chain(own).copied().wrap_ok()
 }
 
 /// A map from the alias of each selection to the selection. The alias is the
@@ -268,12 +289,7 @@ pub fn selected_target<TProfile: CompilationProfile>(
     let Some(target) = field_target(db, client, field).clone_err()? else {
         return None.wrap_ok();
     };
-    let parameters = field_type_parameters(db, client, field).clone_err()?;
-    let substitution = parameters
-        .parent
-        .iter()
-        .chain(parameters.own.iter())
-        .copied()
+    let substitution = every_field_type_parameter(db, client, field)?
         .zip(type_arguments.iter().cloned())
         .collect::<BTreeMap<_, _>>();
     target
@@ -477,9 +493,12 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<VariableName>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let lists = literal.item.variable_definitions().into_iter();
-    every_item(lists.flat_map(|list| list.item.slots().iter()))
-        .map_err(|_| unparsed_argument_definition(SelectionOwner::Field(literal.item)))?
+    let Some(list) = literal.item.variable_definitions() else {
+        return Vec::new().wrap_ok();
+    };
+    list.item
+        .complete()
+        .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(literal.item)))?
         .into_iter()
         .map(|definition| definition.item.name.item.0)
         .collect::<Vec<_>>()
@@ -675,9 +694,9 @@ fn reader_body<TProfile: CompilationProfile>(
     let arm_of_wildcard = || {
         arms.positioned()
             .find(is_wildcard)
-            .ok_or_else(|| match arms.every_item() {
-                Ok(_) => invalid(),
-                Err(_) => unparsed_selection(scope.owner),
+            .ok_or_else(|| match arms.complete() {
+                Some(_) => invalid(),
+                None => unparsed_selection(scope.owner),
             })
     };
     let arms = variants

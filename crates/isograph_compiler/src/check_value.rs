@@ -251,11 +251,52 @@ mod tests {
     }
 
     #[test]
+    fn a_list_that_is_not_complete_causes_no_error_about_what_it_does_not_hold() {
+        let three = "field Root.f(a: String, b: Number, c: String)";
+        for (declaration, selection) in [
+            (three, r#"f("a" 1, "x") }"#),
+            (three, r#"f(, 1, "x") }"#),
+            (three, r#"f("a", 1], "x") }"#),
+            (three, r#"f("a", 1 }"#),
+            (three, "f(\"a\"\ng { name }\nh }"),
+            ("field Root.f(, b: Number)", r#"f("a", 1) }"#),
+            ("field Root.f(a: String b: Number)", r#"f("a", 1) }"#),
+            ("field Root.f(p: Array<Number>)", "f([1, , 2]) }"),
+            ("field Root.f(p: Array<Number>, b: Number)", "f(1, 2], 3) }"),
+            (
+                "struct P { a: String b: Number }`) iso(`field Root.f(p: P)",
+                r#"f(P { a: "a", b: 1 }) }"#,
+            ),
+        ] {
+            assert_eq!(
+                errors_of_page(declaration, selection),
+                Vec::<String>::new(),
+                "{declaration} {selection}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_argument_whose_position_is_known_is_checked_in_a_list_that_is_not_complete() {
+        assert_eq!(
+            errors_of_page(
+                "field Root.f(a: String, b: Number, c: String)",
+                r#"f(1, 2 3, 4) }"#
+            ),
+            ["A value of type `Number` does not fit `String`."]
+        );
+    }
+
+    #[test]
     fn a_surplus_item_is_an_error_in_a_list_that_is_not_complete() {
         for (selection, errors) in [
             (
                 "f(1, 2, : 3) }",
                 vec!["Too many arguments for `Root.f`. Expected 1, got 2."],
+            ),
+            (
+                "f(1, , 2, 3 extra) }",
+                vec!["Too many arguments for `Root.f`. Expected 1, got 3."; 2],
             ),
             (
                 "g(W(1, 2, : 3)) }",

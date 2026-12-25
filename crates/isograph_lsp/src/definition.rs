@@ -636,6 +636,17 @@ mod tests {
     }
 
     #[test]
+    fn a_selection_hover_prints_a_type_parameter_without_a_known_position() {
+        let field = "iso(`field Root.pair<C 5, D>(c: C, d: D)`)";
+        let usage = "iso(`field Root.page { pair<Number, String>(1, \"a\") }`)";
+        let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/x.ts", position_of(usage, "pair")).as_deref(),
+            "`field Root.pair<C, D>(c: C, d: D)`\n\n`C` is `Number`".wrap_some()
+        );
+    }
+
+    #[test]
     fn a_type_parameter_of_a_function_resolves_inside_the_function() {
         let field = "iso(`field Root.get<K>(key: K) to Option<K>`)";
         let usage = "iso(`field Root.page { load: fn<U>(key: U) => fn() => get<U>(key) }`)";

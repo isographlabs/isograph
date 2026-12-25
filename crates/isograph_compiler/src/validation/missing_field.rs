@@ -52,7 +52,7 @@ fn fields_with_targets<TProfile: CompilationProfile>(
             let target = field_target(db, client, key).as_ref().ok()?.as_ref()?;
             let parameters = field_argument_names(db, client, key).as_ref().ok()?;
             let types = field_type_parameters(db, client, key).as_ref().ok()?;
-            (parameters.is_empty() && types.own.is_empty()).to_option()?;
+            (parameters.is_empty() && types.own.complete()?.is_empty()).to_option()?;
             (key.selectable, target.substitute(bindings.reference())).wrap_some()
         })
         .collect()

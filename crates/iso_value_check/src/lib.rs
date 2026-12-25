@@ -14,7 +14,7 @@ use iso_types::{
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, ListItems, NonConstantValue, ObjectLiteral, ValueType,
-    VariantValue, WrappedValue, items_that_parsed,
+    VariantValue, WrappedValue,
 };
 pub use number::{FiniteNumber, finite_number};
 use prelude::{Postfix, insert_into_set_if_unique};
@@ -76,8 +76,8 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
-/// An argument is checked without an expected type when its parameter is not
-/// known. A missing argument is an error at `name`.
+/// An argument is checked without an expected type when its position or its
+/// parameter is not known. A missing argument is an error at `name`.
 pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     variables: &Variables,
     declared: &ListItems<ArgumentDefinition>,
@@ -90,10 +90,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType, M)>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
-    let passed = arguments.map_or_else(
-        || Vec::new().wrap_some(),
-        |list| list.item.every_item().ok(),
-    );
+    let passed = arguments.map_or_else(|| Vec::new().wrap_some(), |list| list.item.complete());
     let parameters = declared.complete();
     if let Some(passed) = passed.as_ref() {
         declared
@@ -107,13 +104,14 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 );
             });
     }
+    let surplus = arguments
+        .zip(parameters)
+        .into_iter()
+        .flat_map(|(list, parameters)| list.item.surplus(parameters.len()))
+        .collect::<Vec<_>>();
     if let Some(parameters) = parameters {
-        let surplus = arguments
-            .into_iter()
-            .flat_map(|list| list.item.surplus(parameters.len()))
-            .collect::<Vec<_>>();
         let count = parameters.len() + surplus.len();
-        for argument in surplus {
+        for argument in surplus.reference() {
             emit(
                 report,
                 ValueError::TooManyFieldArguments((parameters.len(), count))
@@ -121,21 +119,25 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             );
         }
     }
+    let positioned = arguments.map_or(0, |list| list.item.positioned().count());
     let types = declared
         .positioned()
         .iter()
+        .take(positioned)
         .map(|definition| definition.type_.as_ref().ok())
         .chain(std::iter::repeat(None));
     let values = arguments
         .into_iter()
-        .flat_map(|list| list.item.slots())
-        .take(parameters.map_or(usize::MAX, <[_]>::len))
+        .flat_map(|list| {
+            // A surplus argument has no other error.
+            let checked = list.item.own_items().count() - surplus.len();
+            list.item.own_items().take(checked)
+        })
         .zip(types)
         .map(|(argument, type_)| {
-            let slot = argument.item.as_ref().ok()?;
             let value = check_value(
                 variables,
-                slot.item.item.0.reference(),
+                argument.item.0.reference(),
                 type_,
                 resolve,
                 emit,
@@ -386,17 +388,13 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 Some(_) => literal("Array".intern().to())?.first(),
                 None => None,
             };
-            let items = list.slots().iter().fold(
-                element.map(|_| Vec::with_capacity(list.slots().len())),
-                |items, slot| {
-                    let slot = slot.item.as_ref().ok()?;
-                    let item = check(slot.item.item.value.reference(), element, report)?;
-                    let mut items = items?;
-                    items.push(item);
-                    items.wrap_some()
-                },
-            )?;
-            ArgumentValue::List(items)
+            let items = list
+                .items()
+                .map(|item| check(item.item.value.reference(), element, report))
+                .collect::<Vec<_>>();
+            list.complete()?;
+            element?;
+            ArgumentValue::List(items.into_iter().collect::<Option<_>>()?)
         }
     }
     .wrap_some()
@@ -558,16 +556,17 @@ fn check_wrapped<TReport>(
             ValueError::Message(takes_one_value_message(constructor)).with_span(location),
         );
     }
-    let (first, extra) = wrapped.slots().split_first()?;
-    let checked = first
-        .item
-        .as_ref()
-        .ok()
-        .and_then(|slot| check(slot.item.item.0.reference(), expected, report));
-    items_that_parsed(extra).for_each(|item| {
-        check(item.item.0.reference(), None, report);
-    });
-    checked.filter(|_| extra.is_empty() && expected.is_some())
+    let positioned = wrapped.positioned().count().min(1);
+    let types = std::iter::repeat_n(expected, positioned).chain(std::iter::repeat(None));
+    let values = wrapped
+        .items()
+        .zip(types)
+        .map(|(item, type_)| check(item.item.0.reference(), type_, report))
+        .collect::<Vec<_>>();
+    wrapped.complete()?;
+    expected?;
+    let [value] = <[_; 1]>::try_from(values).ok()?;
+    value
 }
 
 fn check_record<TReport>(
@@ -623,7 +622,7 @@ fn check_record<TReport>(
     let MemberNames::Complete(keys) = keys else {
         return None;
     };
-    record.every_item().ok()?;
+    record.complete()?;
     keys.keys()
         .filter(|key| !seen.contains(key.dereference()))
         .for_each(|key| {
