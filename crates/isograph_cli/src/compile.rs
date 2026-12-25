@@ -33,7 +33,8 @@ pub struct CompilerErrorReport {
     /// The path of a source file is the config directory joined with it.
     pub path: AbsolutePath,
     pub message: String,
-    /// `None` for an error of the config without a known position.
+    /// `None` for an error of the config without a known position, and for a
+    /// file that could not be read.
     pub location: Option<ErrorLocation>,
     pub related_information: Vec<RelatedReport>,
 }
@@ -43,6 +44,17 @@ pub struct ErrorLocation {
     /// Lines are 0-based, and columns count UTF-16 code units, as in LSP.
     pub range: lsp_types::Range,
     pub excerpt: Excerpt,
+}
+
+impl CompilerErrorReport {
+    fn without_location(path: AbsolutePath, error: &Diagnostic) -> Self {
+        Self {
+            path,
+            message: error.message.to_string(),
+            location: None,
+            related_information: Vec::new(),
+        }
+    }
 }
 
 impl ErrorLocation {
@@ -413,10 +425,18 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         .iter()
         .copied()
         .try_for_each(|path| {
-            let errors = compiler_errors_in_file(input.db, input.client, path)
+            match compiler_errors_in_file(input.db, input.client, path)
                 .as_ref()
-                .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
-            file_reports(input.db, input.client, path, errors, &mut reports)
+                .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?
+            {
+                Ok(errors) => file_reports(input.db, input.client, path, errors, &mut reports),
+                Err(error) => {
+                    let path = crate::adapter::absolute_path(input.db, path)
+                        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
+                    reports.push(CompilerErrorReport::without_location(path, error));
+                    ().wrap_ok()
+                }
+            }
         })?;
     let start = |report: &CompilerErrorReport| {
         report
@@ -513,7 +533,7 @@ fn related_report<TProfile: CompilationProfile>(
 mod tests {
     use std::path::Path;
 
-    use common_lang_types::RelativePathToSourceFile;
+    use common_lang_types::{Diagnostic, RelativePathToSourceFile};
     use isograph_compiler::ClientId;
     use prelude::Postfix;
 
@@ -616,6 +636,28 @@ mod tests {
                 .map(|error| error.into_lsp(|_| None))
                 .map(|diagnostic| (diagnostic.range, diagnostic.message))
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn an_unreadable_file_is_one_error_beside_the_errors_of_other_files() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/b.ts", BROKEN);
+        let error = Diagnostic::new("The file could not be read.", None);
+        state.db.set_disk_file(path("src/a.ts"), error.wrap_err());
+        let reports = errors(state.reference());
+        assert_eq!(
+            reports[0],
+            CompilerErrorReport {
+                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
+                message: "The file could not be read.".to_owned(),
+                location: None,
+                related_information: Vec::new(),
+            }
+        );
+        assert_eq!(
+            reports[1].path,
+            absolute_path_for_test("/tmp/proj/src/b.ts")
         );
     }
 

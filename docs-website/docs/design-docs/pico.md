@@ -140,7 +140,7 @@ A memo result `T` is stored once in that derived node and returned as `&T`.
 
 A value read from the database is not an argument to another function that has `db`. The argument is the identity the caller already has (`client` and `path`, `LiteralId`, `EntityName`). The inner function reads again.
 
-Source text is `file_contents(db, client, path)`. A function that needs the file takes `client` and `path` and calls `file_contents`. `file_contents` is the only reader of `DiskFile.contents` and `EditorBuffer.contents`. The caller does not read the file and pass `contents`. Hover is `client`, `path`, and a position. Semantic tokens for a file is `client` and `path`. Neither takes the file text. `iso_literal_line_index` and `extract_iso_literals` read the file. `iso_literal_line_index` stores the `LineIndex` of the text from the start of the file through the end of the last iso literal. A helper they call that also takes `db` takes `client` and `path` and reads the file itself.
+Source text is `file_contents(db, client, path)`. A function that needs the file takes `client` and `path` and calls `file_contents`. Memos get the text only from `file_contents`. It calls `read_file`, which reads `DiskFile.contents` and `EditorBuffer.contents`. The caller does not read the file and pass `contents`. Hover is `client`, `path`, and a position. Semantic tokens for a file is `client` and `path`. Neither takes the file text. `iso_literal_line_index` and `extract_iso_literals` read the file. `iso_literal_line_index` stores the `LineIndex` of the text from the start of the file through the end of the last iso literal. A helper they call that also takes `db` takes `client` and `path` and reads the file itself.
 
 File text as a `String` memo argument is an interned owned param: a new intern per unique file, cloned on every execute. `path` is `Copy`. `db.get` records the source on the memo that uses the text. If the parent reads the file and passes the string, the child's key is the whole file (every edit is a new derived node) and the child does not record a dependency on `file_contents`.
 
@@ -433,7 +433,7 @@ pub fn file_contents<TProfile: CompilationProfile>(
 ) -> Option<String>
 ```
 
-Nothing else reads `DiskFile.contents` or `EditorBuffer.contents`. `file_contents` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map` and `editor_buffer_map` are the writers (`insert_disk_file`, `remove_disk_file`, `remove_disk_files_from_path`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`source_file_paths`, `editor_buffer_paths_of_client`). The memo `source_file_paths` reads the globs of the config once and keeps the paths that match. It does not call a memo for each path, because Pico would check each of those after every edit. When the config is invalid, every path with a `DiskFile` is a source file and any other path is not. The writers touch a map only when a path is added or removed, because `MutView::tracked` bumps the counter on every call. A new text of a file that is already in the map does not run `source_file_paths` again. A function that lists paths and needs each file's text calls `file_contents` for each path.
+`DiskFile.contents` is a `DiagnosticResult<String>`: the text, or the error of the last attempt to read the file. `file_contents` returns `None` for a file that could not be read, as for a missing one, because its callers need a text. The memo `file_read_error` returns that error, and `compiler_errors_in_file` is its only reader. Both memos call `read_file`, which prefers the client's `EditorBuffer` to the `DiskFile`. Only `read_file` and the handler that stores a new text read the two `contents` fields. `read_file` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map` and `editor_buffer_map` are the writers (`insert_disk_file`, `remove_disk_file`, `remove_disk_files_from_path`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`source_file_paths`, `editor_buffer_paths_of_client`). The memo `source_file_paths` reads the globs of the config once and keeps the paths that match. It does not call a memo for each path, because Pico would check each of those after every edit. When the config is invalid, every path with a `DiskFile` is a source file and any other path is not. The writers touch a map only when a path is added or removed, because `MutView::tracked` bumps the counter on every call. A new text of a file that is already in the map does not run `source_file_paths` again. A function that lists paths and needs each file's text calls `file_contents` for each path.
 
 ### The client is an input
 
@@ -502,10 +502,10 @@ A keyed lookup is `db.try_get(T::id_for_key(&key))`. It does not read a tracked 
 ```rust
 // from crates/isograph_compiler/src/database.rs
 match db.try_get(EditorBuffer::id_for_key(&EditorBufferKey { client, path })) {
-    Some(editor_buffer) => editor_buffer.contents.clone().wrap_some(),
+    Some(editor_buffer) => editor_buffer.contents.as_str().wrap_ok().wrap_some(),
     None => db
         .try_get(DiskFile::id_for_key(&path))
-        .map(|disk_file| disk_file.contents.clone()),
+        .map(|disk_file| disk_file.contents.as_deref()),
 }
 ```
 
@@ -561,7 +561,7 @@ These shapes are wrong:
 
 ### One pass collects every error
 
-Memos run only when something asks for their result. A field that nothing selects can have a parameter of the type `Missing`, and no other memo ever asks for that type. So one pass asks every question about every literal and collects the errors: `project_errors` in `isograph_cli`, which reads `compiler_errors_in_file` for each source file. The compiler writes files only when this pass finds no error. The editor shows the errors that `compiler_errors_in_file` returns.
+Memos run only when something asks for their result. A field that nothing selects can have a parameter of the type `Missing`, and no other memo ever asks for that type. So one pass asks every question about every literal and collects the errors: `project_errors` in `isograph_cli`, which reads `compiler_errors_in_file` for each source file. For a file that could not be read, `compiler_errors_in_file` returns the read error in place of the errors in its text. The compiler writes files only when this pass finds no error. The editor shows the errors that `compiler_errors_in_file` returns.
 
 This pass is why the other functions can stay small. A function that generates a file does not check its input, because no file is written while the project has an error. A new kind of error belongs in this pass.
 

@@ -494,7 +494,7 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
         .map(|(path, contents)| {
             let updated = contents.filter(|text| {
                 db.try_get(DiskFile::id_for_key(path.reference()))
-                    .is_none_or(|old| old.contents != *text)
+                    .is_none_or(|old| old.contents.as_ref() != text.wrap_ok())
             });
             (path, updated)
         })

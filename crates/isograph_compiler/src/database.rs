@@ -3,7 +3,9 @@ use std::hash::Hash;
 use std::marker::PhantomData;
 use std::path::Path;
 
-use common_lang_types::{ClientId, CurrentWorkingDirectory, RelativePathToSourceFile};
+use common_lang_types::{
+    ClientId, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, RelativePathToSourceFile,
+};
 use intern::Lookup;
 use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
@@ -39,7 +41,8 @@ pub struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>
 pub struct DiskFile {
     #[key]
     pub path: RelativePathToSourceFile,
-    pub contents: String,
+    /// The text, or the error of the last attempt to read it.
+    pub contents: DiagnosticResult<String>,
 }
 
 #[derive(Debug, Default)]
@@ -74,20 +77,39 @@ pub struct EditorBufferLanguage {
 
 /// Returns `client`'s editor buffer of `path` when there is one, and otherwise
 /// the file on disk.
+fn read_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<Result<&str, &Diagnostic>> {
+    match db.try_get(EditorBuffer::id_for_key(
+        EditorBufferKey { client, path }.reference(),
+    )) {
+        Some(editor_buffer) => editor_buffer.contents.as_str().wrap_ok().wrap_some(),
+        None => db
+            .try_get(DiskFile::id_for_key(path.reference()))
+            .map(|disk_file| disk_file.contents.as_deref()),
+    }
+}
+
+/// Returns the text of `path` as `client` reads it.
 #[memo]
 pub fn file_contents<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<String> {
-    match db.try_get(EditorBuffer::id_for_key(
-        EditorBufferKey { client, path }.reference(),
-    )) {
-        Some(editor_buffer) => editor_buffer.contents.clone().wrap_some(),
-        None => db
-            .try_get(DiskFile::id_for_key(path.reference()))
-            .map(|disk_file| disk_file.contents.clone()),
-    }
+    read_file(db, client, path)?.ok().map(str::to_owned)
+}
+
+/// Returns why `client` cannot read `path`.
+#[memo]
+pub fn file_read_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<Diagnostic> {
+    read_file(db, client, path)?.err().cloned()
 }
 
 /// Returns the language of `client`'s editor buffer of `path`, and
@@ -239,6 +261,14 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
     }
 
     pub fn insert_disk_file(&mut self, path: RelativePathToSourceFile, contents: String) {
+        self.set_disk_file(path, contents.wrap_ok());
+    }
+
+    pub fn set_disk_file(
+        &mut self,
+        path: RelativePathToSourceFile,
+        contents: DiagnosticResult<String>,
+    ) {
         let source_id = self.set(DiskFile { path, contents });
         if self
             .get_disk_file_map()

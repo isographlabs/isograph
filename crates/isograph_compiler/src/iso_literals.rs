@@ -239,8 +239,10 @@ mod tests {
 
     fn text_at_the_error(db: &IsographDb<TestProfile>, text: &'static str) -> &'static str {
         let errors = compiler_errors_in_file(db, CLIENT, source_path("src/a.ts"))
+            .as_ref()
+            .expect("the test writes the file")
             .as_deref()
-            .expect("the test writes the file");
+            .expect("the file has a text");
         let [error] = errors else {
             panic!("the parent of the field is the only error");
         };

@@ -1,7 +1,8 @@
-use common_lang_types::{Diagnostic, RelativePathToSourceFile};
+use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::database::file_read_error;
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, QuickFix, editable_calls,
     iso_literal, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
@@ -23,12 +24,16 @@ pub fn editable_span<TProfile: CompilationProfile>(
     fix.span.in_file(start).wrap_some()
 }
 
+/// Returns the error of reading the file, or the errors in its text.
 #[memo]
 pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<Diagnostic<FileSpan>>> {
+) -> Option<DiagnosticResult<Vec<Diagnostic<FileSpan>>>> {
+    if let Some(error) = file_read_error(db, client, path) {
+        return error.clone().wrap_err().wrap_some();
+    }
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
@@ -38,6 +43,7 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .chain(validation_errors)
         .cloned()
         .collect::<Vec<_>>()
+        .wrap_ok()
         .wrap_some()
 }
 
@@ -59,7 +65,22 @@ mod tests {
     }
 
     fn errors(db: &IsographDb<TestProfile>) -> Option<Vec<Diagnostic<FileSpan>>> {
-        compiler_errors_in_file(db, CLIENT, path()).clone()
+        compiler_errors_in_file(db, CLIENT, path())
+            .clone()
+            .map(|errors| errors.expect("the test writes a text"))
+    }
+
+    #[test]
+    fn an_unreadable_file_has_its_read_error_until_an_editor_opens_it() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let error = Diagnostic::new("The file could not be read.", None);
+        db.set_disk_file(path(), error.clone().wrap_err());
+        assert_eq!(
+            compiler_errors_in_file(db.reference(), CLIENT, path()),
+            &error.wrap_err().wrap_some()
+        );
+        db.set_editor_buffer(CLIENT, path(), "export const a = 1;".to_owned());
+        assert_eq!(errors(db.reference()), Vec::new().wrap_some());
     }
 
     #[test]

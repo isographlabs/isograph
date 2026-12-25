@@ -37,6 +37,8 @@ fn mistakes(text: &str) -> Vec<&str> {
     crate::compiler_errors_in_file(db_with_fixture(text).reference(), CLIENT, fixture_path())
         .as_ref()
         .expect("the fixture supplies a source file")
+        .as_ref()
+        .expect("the file has a text")
         .iter()
         .map(|error| &text[error.location.0.as_usize_range()])
         .collect()
@@ -188,8 +190,8 @@ fn lowercase_and_underscore_initials_remain_valid_outside_type_and_variant_names
          iso(`field String.label(_n: Number) { _result: _format(_n) }`)",
     );
     assert_eq!(
-        crate::compiler_errors_in_file(db.reference(), CLIENT, fixture_path()).as_deref(),
-        [].as_slice().wrap_some(),
+        crate::compiler_errors_in_file(db.reference(), CLIENT, fixture_path()),
+        &Vec::new().wrap_ok().wrap_some(),
     );
 }
 

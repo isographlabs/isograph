@@ -164,6 +164,8 @@ mod tests {
         compiler_errors_in_file(db, CLIENT, source_path(path))
             .as_ref()
             .expect("the test writes the file")
+            .as_ref()
+            .expect("the file has a text")
             .iter()
             .map(|error| (error.location, error.message.to_string()))
             .filter(|(_, message)| message.contains("reaches itself with a larger argument"))

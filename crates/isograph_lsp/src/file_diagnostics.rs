@@ -60,7 +60,19 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<FileDiagnostic>> {
-    let errors = compiler_errors_in_file(db, client, path).as_ref()?;
+    let errors = match compiler_errors_in_file(db, client, path).as_ref()? {
+        Ok(errors) => errors,
+        Err(error) => {
+            return FileDiagnostic {
+                // LSP has no diagnostic without a range.
+                range: lsp_types::Range::default(),
+                message: error.message,
+                related_information: Vec::new(),
+            }
+            .wrap_vec()
+            .wrap_some();
+        }
+    };
     if errors.is_empty() {
         return Vec::new().wrap_some();
     }

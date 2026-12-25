@@ -176,6 +176,8 @@ mod tests {
         compiler_errors_in_file(db, CLIENT, source_path(path))
             .as_ref()
             .expect("the test writes the file")
+            .as_ref()
+            .expect("the file has a text")
             .iter()
             .map(|error| (error.location, error.message.to_string()))
             .filter(|(_, message)| message.contains("selects itself on the same record"))
@@ -244,7 +246,7 @@ mod tests {
             let db = db_with(&[("src/a.ts", contents.as_str())]);
             assert_eq!(
                 compiler_errors_in_file(db.reference(), CLIENT, source_path("src/a.ts")),
-                &Vec::new().wrap_some(),
+                &Vec::new().wrap_ok().wrap_some(),
                 "{contents}"
             );
         }
@@ -280,7 +282,9 @@ mod tests {
             assert!(
                 compiler_errors_in_file(db.reference(), CLIENT, source_path("src/a.ts"))
                     .as_ref()
-                    .is_some_and(|errors| errors.len() > expected.len()),
+                    .expect("the test writes the file")
+                    .as_ref()
+                    .is_ok_and(|errors| errors.len() > expected.len()),
                 "{contents}"
             );
         }
