@@ -82,6 +82,7 @@ export const GalleryPage = iso(`
                     </>
                   ) : (
                     <>
+                      <term.president.TabTitle />
                       <Frame>
                         <term.president.ZoomablePortrait />
                       </Frame>

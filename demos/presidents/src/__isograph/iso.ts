@@ -133,7 +133,7 @@ export function iso<$3$T>(
 ): IdentityWithInput<President__RevealFunFact__param>;
 export function iso<$3$T>(
   literal: $3$T & MatchesWhitespaceAndString<'field President.TabTitle', $3$T>,
-): DisposableIdentityWithInput<President__TabTitle__param>;
+): IdentityWithInput<President__TabTitle__param>;
 export function iso<$3$T>(
   literal:
     & $3$T
