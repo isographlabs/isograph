@@ -403,15 +403,10 @@ fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
     let text = "iso(`field String.name`); iso(`field String.page { label: name, name }`)";
     let db = db_with(&[(FIELD, text)]);
     let cursor = occurrence(text, "name", 0).start;
-    for replacement in ["label", "__proto__"] {
-        assert!(
-            matches!(
-                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{replacement}"
-        );
-    }
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "label"),
+        Err(LSPRuntimeError::RequestFailed(_))
+    ));
 }
 
 #[test]

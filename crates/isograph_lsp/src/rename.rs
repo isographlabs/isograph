@@ -3,13 +3,12 @@ use std::collections::BTreeMap;
 use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName, VariantName};
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
-    HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, RecordStep,
-    SelectableKey, SelectionParent, WithFileSpan, editable_calls, entity_definition_locations,
-    entity_name_error, entity_named, field_parent, iso_literals_in_file, item_context,
-    item_context_with, member_definitions, overlapping_field_definitions, parsed_iso_literal,
-    selectable_named, selection_body_context_with, source_file_paths, variable_name_error,
-    variant_name_error,
+    ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan, IsoType,
+    IsographDb, LiteralId, LiteralSpan, MemberName, RecordStep, SelectableKey, SelectionParent,
+    WithFileSpan, editable_calls, entity_definition_locations, entity_name_error, entity_named,
+    field_parent, iso_literals_in_file, item_context, item_context_with, member_definitions,
+    overlapping_field_definitions, parsed_iso_literal, selectable_named,
+    selection_body_context_with, source_file_paths, variable_name_error, variant_name_error,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -646,9 +645,6 @@ fn check_response_names<TProfile: CompilationProfile>(
             let response_name = slot.inner.item.item.response_name();
             if !response_name.is_some_and(|name| name.location.contains(cursor.0)) {
                 return ().wrap_ok();
-            }
-            if let Some(error) = TProfile::HostLanguage::selection_name_error(name) {
-                return LSPRuntimeError::RequestFailed(error).wrap_err();
             }
             let set = slot.parent.inner;
             if items_that_parsed(set.0.reference())

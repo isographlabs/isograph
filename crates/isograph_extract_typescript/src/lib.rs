@@ -4,11 +4,14 @@ use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use formatting::IsoImports;
+use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile, IsoLiteral,
     IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
 };
-use isograph_parser::{IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral};
+use isograph_parser::{
+    IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
+};
 use prelude::Postfix;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
@@ -92,22 +95,26 @@ impl HostLanguage for TypeScriptHostLanguage {
         }
     }
 
-    fn selection_name_error(name: &str) -> Option<String> {
-        (name == "__proto__").to_option().map(|()| {
-            "TypeScript selections cannot use `__proto__` as an output name. Use a different alias."
-                .to_owned()
-        })
-    }
-
     fn literal_errors(
         literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
     ) -> Vec<Diagnostic<LiteralSpan>> {
+        let mut errors = Vec::new();
+        parsed.for_each_path(|path| {
+            if let Node::AliasedSelection(selection) = path.item
+                && let Some(name) = selection.inner.response_name()
+                && name.item.0.lookup() == "__proto__"
+            {
+                errors.push(Diagnostic::new(
+                    "TypeScript selections cannot use `__proto__` as an output name. Use a different alias.",
+                    LiteralSpan(name.location),
+                ));
+            }
+        });
         let Some(context) = literal.context else {
-            return Vec::new();
+            return errors;
         };
         let span = literal.span();
-        let mut errors = Vec::new();
         if let IsoCall::TaggedTemplate = context.call {
             errors.push(Diagnostic::new(
                 "You must call the iso function with parentheses. \"iso`...`\" is not supported",
@@ -635,8 +642,7 @@ mod memo_tests {
     use isograph_compiler::{
         ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
         IsographDb, LiteralSpan, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-        iso_literal_starts_in_file, iso_literal_validation_errors_in_file, iso_literals_in_file,
-        parsed_iso_literal,
+        iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
     };
     use isograph_parser::{
         DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParsedIsoLiteral,
@@ -950,19 +956,28 @@ iso(`fn() => HomeRoute`)";
             "fn() => { __proto__: pet }",
             "fn() => pet { __proto__: owner }",
         ] {
-            let (db, path, literal, _) = one_literal(format!("iso(`{text}`)").as_str());
-            let start = iso_literal_starts_in_file(&db, client(), path)
-                .as_ref()
-                .expect("the test interned this path")[0];
-            let errors = iso_literal_validation_errors_in_file(&db, client(), path)
-                .iter()
-                .flatten()
+            let (_, _, literal, parsed) = one_literal(format!("iso(`{text}`)").as_str());
+            let errors = TypeScriptHostLanguage::literal_errors(&literal, &parsed)
+                .into_iter()
                 .filter(|error| error.message == RESERVED_SELECTION_NAME)
                 .map(|error| error.location)
                 .collect::<Vec<_>>();
-            let name = name_span(&literal, "__proto__").in_file(start);
-            assert_eq!(errors, [name], "{text}");
+            assert_eq!(errors, [name_span(&literal, "__proto__")], "{text}");
         }
+    }
+
+    #[test]
+    fn a_literal_in_an_iso_file_cannot_use_proto_as_an_output_name() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let path = intern_path("src/model.iso");
+        intern_file(&mut db, path, "field Pet.card { __proto__: owner }");
+        let errors = iso_literal_host_errors_in_file(&db, client(), path)
+            .clone()
+            .expect("the test interned this path");
+        assert!(
+            matches!(errors.as_slice(), [error] if error.message == RESERVED_SELECTION_NAME),
+            "{errors:?}"
+        );
     }
 
     #[test]

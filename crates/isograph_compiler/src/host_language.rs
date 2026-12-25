@@ -101,10 +101,6 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 
-    fn selection_name_error(_name: &str) -> Option<String> {
-        None
-    }
-
     fn literal_errors(
         literal: &IsoLiteral<Self::LiteralContext>,
         parsed: &ParsedIsoLiteral,
