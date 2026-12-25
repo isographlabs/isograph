@@ -382,15 +382,17 @@ pub fn entity_named<TProfile: CompilationProfile>(
     }
     let source = first_entity_literal(db, client, entity_name)
         .ok_or_else(|| unknown_entity_diagnostic(entity_name))?;
+    entity_of_declaration(source.item).wrap_ok()
+}
+
+pub fn entity_of_declaration(declaration: &EntityDeclaration) -> Entity {
     Entity {
-        name: entity_name,
-        keyword: keyword_of(source.item),
-        description: source
-            .item
+        name: declaration.name.item.0,
+        keyword: keyword_of(declaration),
+        description: declaration
             .description
             .map(|description| description.item.0),
     }
-    .wrap_ok()
 }
 
 fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {

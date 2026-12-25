@@ -7,10 +7,10 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
     FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
     Selectable, SelectableDefinition, SelectionDetails, anonymous_field, document_language,
-    entity_named, field_header, field_target, field_type_parameters, field_value_parameters,
-    key_signature, key_signature_of_declaration, loadable_literals, loadable_text,
-    parameter_for_argument, selection_hover, target_detail_of_declaration, variable_for_path,
-    variant_signature, variant_signature_of_declaration,
+    entity_named, entity_of_declaration, field_header, field_target, field_type_parameters,
+    field_value_parameters, key_signature, key_signature_of_declaration, loadable_literals,
+    loadable_text, parameter_for_argument, selection_hover, target_detail_of_declaration,
+    variable_for_path, variant_signature, variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -87,6 +87,10 @@ fn hover_markdown<TProfile: CompilationProfile>(
         IsographResolutionNode::EntityNameWrapper(name) => {
             if let Some(parameter) = isograph_compiler::type_parameter_for_path(name) {
                 return type_parameter_hover_markdown(parameter.item.0).wrap_some();
+            }
+            if let EntityNameWrapperParent::EntityDeclaration(declaration) = name.parent.reference() {
+                let entity = entity_of_declaration(declaration.inner);
+                return entity_hover_markdown(entity.name, entity.keyword, entity.description).wrap_some();
             }
             let entity = entity_named(db, client, name.inner.0).as_ref().ok()?;
             let hover = entity_hover_markdown(entity.name, entity.keyword, entity.description);
