@@ -10,6 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read the version of stable Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc +stable --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       # The key hashes every input of the job. An exact hit means these inputs
       # already passed, and the remaining steps are skipped.
       - name: Check for a previous pass
@@ -17,7 +23,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-fmt-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rustfmt.toml', 'scripts/check-rustfmt.sh', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-fmt-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rustfmt.toml', 'scripts/check-rustfmt.sh', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -38,6 +44,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read the version of stable Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc +stable --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       # The key hashes every input of the job. An exact hit means these inputs
       # already passed, and the remaining steps are skipped.
       - name: Check for a previous pass
@@ -45,7 +57,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-clippy-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-clippy-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -66,6 +78,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read the version of stable Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc +stable --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       # A rename can change an import without changing any file contents.
       - name: Hash the input paths and contents
         id: inputs
@@ -78,7 +96,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-test-${{ steps.inputs.outputs.key }}
+          key: passed-cargo-test-rust-${{ steps.rust.outputs.version }}-${{ steps.inputs.outputs.key }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -174,6 +192,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read the version of stable Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc +stable --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       # The key hashes every input of the job. An exact hit means these inputs
       # already passed, and the remaining steps are skipped.
       - name: Check for a previous pass
@@ -181,7 +205,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-swc-plugin-${{ hashFiles('crates/**', 'Cargo.toml', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml', 'libs/isograph-swc-plugin/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'vitest.config.ts', '.github/actions/setup-js/**') }}
+          key: passed-swc-plugin-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/**', 'Cargo.toml', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml', 'libs/isograph-swc-plugin/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'vitest.config.ts', '.github/actions/setup-js/**') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2

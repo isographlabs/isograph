@@ -122,6 +122,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read the version of stable Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc +stable --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       # The key hashes every input of the job. An exact hit means these inputs
       # already passed, and the remaining steps are skipped.
       - name: Check for a previous pass
@@ -129,7 +135,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-zed-extension-${{ hashFiles('zed-extension/**', 'crates/prelude/**', 'Cargo.toml', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml') }}
+          key: passed-zed-extension-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('zed-extension/**', 'crates/prelude/**', 'Cargo.toml', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
