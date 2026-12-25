@@ -19,7 +19,7 @@ use crate::adapter::MissingWorkingDirectory;
 use crate::discover::ConfigPath;
 use crate::effect::{
     CompareArtifactsEffect, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect,
-    no_effects,
+    WriteBuiltInsEffect, no_effects,
 };
 use crate::event::{
     AfterCompute, ArtifactCycleEvent, ArtifactsReplacedEvent, LiveSessions, ProjectRequest,
@@ -228,6 +228,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
                 None
             };
             write
+                .or_else(|| write_built_ins(state))
                 .into_iter()
                 .chain(notify_subscribers(state, reports.as_slice()))
                 .collect()
@@ -328,13 +329,14 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
             }));
         }
         ControlFlow::Break(body) => {
+            effects.extend(write_built_ins(state));
             effects.extend(send_lsp_response(&mut state.live_sessions, request, body));
         }
     }
     effects
 }
 
-/// Returns the response as `Break` if there is nothing to write.
+/// Returns the response as `Break` if the artifacts are not to be written.
 fn artifacts_for_request<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     effects: &mut Vec<IsographEffect>,
@@ -393,6 +395,25 @@ fn generate_artifacts<TProfile: CompilationProfile>(
         files,
         version: state.version,
         request: None,
+    })
+    .wrap_some()
+}
+
+/// The editor needs the file of the built-in entities in a project with errors
+/// too. Returns `None` if the config is not valid or if the writer stopped.
+fn write_built_ins<TProfile: CompilationProfile>(
+    state: &IsographState<TProfile>,
+) -> Option<IsographEffect> {
+    let input = state.compile_input();
+    if input.artifact_cycle.is_some() {
+        return None;
+    }
+    IsographEffect::WriteBuiltIns(WriteBuiltInsEffect {
+        folder: artifact_folder(input.db).as_ref().ok()?.clone(),
+        file: built_ins_file()
+            .map_err(|error| tracing::error!(error = %error.message, "built-ins not written"))
+            .ok()?,
+        version: state.version,
     })
     .wrap_some()
 }
@@ -731,7 +752,7 @@ mod tests {
         started(&mut state);
         watch_errors(&mut state, subscriber, serde_json::Value::Null)
             .expect("the watch request has unit parameters and a config directory");
-        assert!(compile(&mut state).is_empty());
+        assert!(notifications(&mut state).is_empty());
 
         present(&mut state, "/tmp/proj/src/a.ts", CLEAN);
         assert_errors_changed(&mut state, &[subscriber], serde_json::json!([]));
@@ -1139,18 +1160,29 @@ mod generation_tests {
         );
     }
 
+    fn assert_writes_only_the_built_ins(effects: &[IsographEffect]) {
+        let [IsographEffect::WriteBuiltIns(write)] = effects else {
+            panic!("expected one write of the built-ins, found {effects:?}");
+        };
+        assert_eq!(write.folder, folder());
+        assert_eq!(
+            write.file,
+            isograph_compiler::built_ins_file().expect("the name of the file is a path")
+        );
+    }
+
     #[test]
-    fn a_parse_error_writes_nothing_until_it_is_fixed() {
+    fn a_parse_error_writes_only_the_built_ins_until_it_is_fixed() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         present(&mut state, "/tmp/proj/src/Broken.ts", BROKEN);
-        assert!(fire(&mut state).is_empty());
+        assert_writes_only_the_built_ins(fire(&mut state).as_slice());
         present(&mut state, "/tmp/proj/src/Broken.ts", "");
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
 
     #[test]
-    fn a_syntax_error_that_hides_a_literal_writes_nothing() {
+    fn a_syntax_error_that_hides_a_literal_writes_only_the_built_ins() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
@@ -1159,7 +1191,7 @@ mod generation_tests {
             "/tmp/proj/src/Home.ts",
             format!("/* {HOME_ROUTE}").as_str(),
         );
-        assert!(fire(&mut state).is_empty());
+        assert_writes_only_the_built_ins(fire(&mut state).as_slice());
     }
 
     #[test]
@@ -1192,7 +1224,7 @@ mod generation_tests {
     }
 
     #[test]
-    fn a_validation_error_writes_nothing_until_it_is_fixed() {
+    fn a_validation_error_writes_only_the_built_ins_until_it_is_fixed() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         present(
@@ -1200,7 +1232,7 @@ mod generation_tests {
             "/tmp/proj/src/Other.ts",
             "export const Other = iso(`field Root.Other { nope }`)(() => null);\n",
         );
-        assert!(fire(&mut state).is_empty());
+        assert_writes_only_the_built_ins(fire(&mut state).as_slice());
         present(&mut state, "/tmp/proj/src/Other.ts", "");
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
@@ -1363,14 +1395,27 @@ mod generation_tests {
     }
 
     #[test]
-    fn a_compile_request_with_source_errors_writes_nothing() {
+    fn a_compile_request_with_source_errors_writes_the_built_ins_before_the_response() {
         let mut state = state();
         let (effects, messages) = request_compile(&mut state, "src", BROKEN);
-        assert!(
-            !effects
-                .iter()
-                .any(|effect| matches!(effect, IsographEffect::WriteArtifacts(_)))
-        );
+        let writes_and_response = effects
+            .iter()
+            .filter(|effect| {
+                matches!(
+                    effect,
+                    IsographEffect::WriteBuiltIns(_)
+                        | IsographEffect::WriteArtifacts(_)
+                        | IsographEffect::SendLspResponse(_)
+                )
+            })
+            .collect::<Vec<_>>();
+        assert!(matches!(
+            writes_and_response.as_slice(),
+            [
+                IsographEffect::WriteBuiltIns(_),
+                IsographEffect::SendLspResponse(_)
+            ]
+        ));
         let response = response(effects, messages.reference());
         let reports = response.result.expect("source errors are a result");
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
@@ -1540,14 +1585,14 @@ mod generation_tests {
     }
 
     #[test]
-    fn a_failing_query_writes_nothing_until_it_is_fixed() {
+    fn a_failing_query_writes_only_the_built_ins_until_it_is_fixed() {
         let mut state = state();
         present(
             &mut state,
             "/tmp/proj/src/Home.ts",
             HOME_ROUTE.replace("{ id }", "{ nope }").as_str(),
         );
-        assert!(fire(&mut state).is_empty());
+        assert_writes_only_the_built_ins(fire(&mut state).as_slice());
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }

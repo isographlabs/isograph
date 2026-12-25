@@ -147,6 +147,55 @@ impl ArtifactWriter {
         result
     }
 
+    /// Writes one file if it differs on disk, and leaves the rest of the folder
+    /// as it is. Stops like `write` if another program made the same change to
+    /// the file after each of the last writes. Does nothing if the folder is a
+    /// link, because the next `write` replaces the link.
+    pub(crate) fn write_beside_others(
+        &mut self,
+        folder: ArtifactFolder,
+        (path, text): (ArtifactPath, String),
+        version: ProjectVersion,
+    ) -> Result<(), WriteArtifactsError> {
+        DeletableFolder::new(folder.clone()).map_err(WriteArtifactsError::NotDeletable)?;
+        if folder.as_path().is_symlink() {
+            return ().wrap_ok();
+        }
+        let file = folder.join(path);
+        let on_disk = read_artifact(folder.reference(), path);
+        let files = ArtifactFiles(BTreeMap::from([(path, text.clone())]));
+        if on_disk != files {
+            let previous = self.reaction.take();
+            self.reaction = self
+                .last_write
+                .take()
+                .filter(|last_write| last_write.version == version)
+                .and_then(|_| Reaction::next(previous, on_disk, files.reference()));
+            if self
+                .reaction
+                .take_if(|reaction| reaction.repeated_change().is_some())
+                .is_some()
+            {
+                return WriteArtifactsError::ChangedAfterEachWrite(file).wrap_err();
+            }
+            write_artifact(file.reference(), text.as_str())?;
+            self.last_write = LastWrite {
+                ended: Instant::now(),
+                version,
+            }
+            .wrap_some();
+        }
+        if self
+            .on_disk
+            .as_ref()
+            .is_none_or(|(known, _)| *known != folder)
+        {
+            let on_disk = read_artifact_folder(folder.reference());
+            self.on_disk = (folder, on_disk).wrap_some();
+        }
+        ().wrap_ok()
+    }
+
     pub(crate) fn compare_whole_folder(&mut self, folder: &ArtifactFolder) -> ComparedArtifacts {
         let whole_folder = BTreeSet::from([folder.as_absolute_path().clone()]);
         self.compare(folder, whole_folder.reference())
@@ -216,6 +265,13 @@ fn read_artifact_folder(folder: &ArtifactFolder) -> Option<ArtifactFiles> {
         .inspect_err(|error| tracing::warn!(%error, "the artifact folder has unknown content"))
         .ok()?;
     ArtifactFiles(files).wrap_some()
+}
+
+/// Has no file if it is missing or if the daemon cannot have written it.
+fn read_artifact(folder: &ArtifactFolder, path: ArtifactPath) -> ArtifactFiles {
+    let mut files = BTreeMap::new();
+    read_path(folder, folder.join(path).reference(), &mut files)
+        .map_or_default(|()| ArtifactFiles(files))
 }
 
 /// Leaves an empty folder if only its content can be deleted, for example
@@ -408,7 +464,7 @@ fn remove_empty_ancestors(folder: &ArtifactFolder, file: &AbsolutePath) {
 mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
-    use std::time::{Duration, Instant, SystemTime};
+    use std::time::{Duration, SystemTime};
 
     use common_lang_types::AbsolutePath;
     use isograph_compiler::{ArtifactFolder, ArtifactPath};
@@ -502,6 +558,127 @@ mod tests {
 
     fn folder_in(root: &Path) -> ArtifactFolder {
         artifact_folder_for_test(root, "src")
+    }
+
+    fn write_built_ins(
+        writer: &mut ArtifactWriter,
+        folder: &ArtifactFolder,
+    ) -> Result<(), WriteArtifactsError> {
+        let path = ArtifactPath::try_from("built_ins.iso".to_owned())
+            .expect("a file name is an artifact path");
+        writer.write_beside_others(folder.clone(), (path, "built-ins".to_owned()), VERSION)
+    }
+
+    #[test]
+    fn a_file_written_beside_others_leaves_them_as_they_are() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        write(folder.as_path(), "iso.ts", "iso");
+        let mut writer = ArtifactWriter::default();
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+        let both = files([("built_ins.iso", "built-ins"), ("iso.ts", "iso")]);
+        assert_eq!(read_artifact_folder(folder.reference()), both);
+        assert!(matches!(
+            writer.compare_whole_folder(folder.reference()),
+            ComparedArtifacts::AsWritten
+        ));
+    }
+
+    #[test]
+    fn a_changed_folder_gets_the_file_again_and_the_next_whole_write_deletes_the_rest() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let mut writer = ArtifactWriter::default();
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+        write(folder.as_path(), "built_ins.iso", "edited");
+        write(folder.as_path(), "unknown/file.ts", "unknown");
+        writer.compare_whole_folder(folder.reference());
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+        assert_eq!(
+            read_artifact_folder(folder.reference()),
+            files([
+                ("built_ins.iso", "built-ins"),
+                ("unknown/file.ts", "unknown")
+            ])
+        );
+        let next = files([("built_ins.iso", "built-ins"), ("iso.ts", "iso")]);
+        writer
+            .write(folder.clone(), next.clone(), VERSION)
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder.reference()), next);
+    }
+
+    #[test]
+    fn a_change_that_nobody_reported_is_corrected() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let mut writer = ArtifactWriter::default();
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+        let changes: [fn(&Path); 2] = [
+            |folder| write(folder, "built_ins.iso", "edited"),
+            |folder| std::fs::remove_dir_all(folder).expect("the write created it"),
+        ];
+        for change in changes {
+            change(folder.as_path());
+            write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+            assert_eq!(
+                read_artifact_folder(folder.reference()),
+                files([("built_ins.iso", "built-ins")])
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_file_is_not_written_through_a_link() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let target = tempfile::tempdir().expect("a test can create a temp directory");
+        std::fs::create_dir(dir.path().join("src")).expect("the test owns the folder");
+        std::os::unix::fs::symlink(target.path(), folder.as_path())
+            .expect("the test owns the folder");
+        write_built_ins(&mut ArtifactWriter::default(), folder.reference())
+            .expect("nothing is written");
+        assert!(super::is_empty_folder(target.path()));
+    }
+
+    #[test]
+    fn a_file_that_is_as_written_is_not_written_again() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let mut writer = ArtifactWriter::default();
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+        let before = modified(folder.reference(), "built_ins.iso");
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+        write(folder.as_path(), "unknown.ts", "");
+        writer.compare_whole_folder(folder.reference());
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
+        assert_eq!(modified(folder.reference(), "built_ins.iso"), before);
+    }
+
+    /// The daemon also compiles after its own write to a changed folder.
+    #[test]
+    fn the_same_change_after_three_writes_of_one_file_stops_the_next_write() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let mut writer = ArtifactWriter::default();
+        for _ in 0..3 {
+            for _ in 0..2 {
+                write_built_ins(&mut writer, folder.reference())
+                    .expect("the test folder is writable");
+                writer.compare_whole_folder(folder.reference());
+            }
+            write(folder.as_path(), "built_ins.iso", "formatted");
+            writer.compare_whole_folder(folder.reference());
+        }
+        assert!(matches!(
+            write_built_ins(&mut writer, folder.reference()),
+            Err(WriteArtifactsError::ChangedAfterEachWrite(_))
+        ));
+        assert_eq!(
+            read_artifact_folder(folder.reference()),
+            files([("built_ins.iso", "formatted")])
+        );
     }
 
     fn modified(folder: &ArtifactFolder, file: &str) -> SystemTime {
@@ -710,13 +887,32 @@ mod tests {
     fn changes_long_after_the_writes_do_not_stop_the_writer() {
         assert_not_stopped(|writer, folder, _| {
             write(folder.as_path(), "iso.ts", "formatted");
-            writer.last_write = Instant::now()
-                .checked_sub(REACTION_TIME + Duration::from_secs(1))
-                .map(|ended| super::LastWrite {
-                    ended,
-                    version: VERSION,
-                });
+            age_last_write(writer);
         });
+    }
+
+    fn age_last_write(writer: &mut ArtifactWriter) {
+        let last_write = writer.last_write.as_mut().expect("the test wrote");
+        last_write.ended -= REACTION_TIME + Duration::from_secs(1);
+    }
+
+    #[test]
+    fn a_reaction_that_starts_at_once_and_goes_on_for_long_stops_the_writer() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let result = write_after_changes(
+            &mut ArtifactWriter::default(),
+            folder.reference(),
+            |writer, folder, _| {
+                write(folder.as_path(), "iso.ts", "formatted");
+                writer.compare_whole_folder(folder);
+                age_last_write(writer);
+            },
+        );
+        assert!(matches!(
+            result,
+            Err(WriteArtifactsError::ChangedAfterEachWrite(_))
+        ));
     }
 
     #[test]

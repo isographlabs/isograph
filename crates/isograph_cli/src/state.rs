@@ -3924,7 +3924,7 @@ mod tests {
     }
 
     #[test]
-    fn firing_the_compile_debounce_returns_no_effects_and_clears_it() {
+    fn firing_the_compile_debounce_compiles_and_clears_it() {
         let mut state = with_config();
         let armed = handle(&mut state, present("/tmp/proj/src/a.ts", BROKEN));
         let timer = armed_timer(
@@ -3932,7 +3932,10 @@ mod tests {
             state.timers.guard(TimerPayload::CompileDebounce),
         )
         .event;
-        assert!(fire_timer(&mut state, timer).is_empty());
+        assert!(matches!(
+            fire_timer(&mut state, timer).as_slice(),
+            [IsographEffect::WriteBuiltIns(_)]
+        ));
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
     }
 

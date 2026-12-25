@@ -8,11 +8,13 @@ use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::Filesystem;
 use crate::discover::{ConfigPath, PortFilePath};
-use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
+use crate::effect::{
+    IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteBuiltInsEffect,
+};
 use crate::event::{
     ArtifactCycleEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest,
 };
-use crate::state::{IsographState, handle};
+use crate::state::{IsographState, ProjectVersion, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError, Watcher};
 use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts, WriteArtifactsError};
@@ -374,21 +376,27 @@ pub(crate) fn perform(
                 // This write corrects a difference, so no other compile has to.
                 let _ = writer.compare_whole_folder(folder.reference());
             }
-            let result = writer.write(folder, files, version);
-            if let Err(WriteArtifactsError::ChangedAfterEachWrite(path)) = result.as_ref() {
-                let path = path.clone();
-                let _ = event_tx.send(ArtifactCycleEvent { path, version }.to());
-            }
+            let result = writer
+                .write(folder, files, version)
+                .inspect_err(|error| report_artifact_cycle(error, version, event_tx));
             match request {
                 Some(request) => {
                     let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
                 }
-                None => {
-                    result.unwrap_or_else(|error| {
-                        tracing::error!(%error, "could not write the artifacts");
-                    });
-                }
+                None => log_write_error(result),
             }
+            ControlFlow::Continue(())
+        }
+        IsographEffect::WriteBuiltIns(write) => {
+            let WriteBuiltInsEffect {
+                folder,
+                file,
+                version,
+            } = write;
+            let result = writer
+                .write_beside_others(folder, file, version)
+                .inspect_err(|error| report_artifact_cycle(error, version, event_tx));
+            log_write_error(result);
             ControlFlow::Continue(())
         }
         IsographEffect::ReadProject(request) => {
@@ -400,6 +408,23 @@ pub(crate) fn perform(
             ControlFlow::Continue(())
         }
     }
+}
+
+fn report_artifact_cycle(
+    error: &WriteArtifactsError,
+    version: ProjectVersion,
+    event_tx: &UnboundedSender<IsographEvent>,
+) {
+    if let WriteArtifactsError::ChangedAfterEachWrite(path) = error {
+        let path = path.clone();
+        let _ = event_tx.send(ArtifactCycleEvent { path, version }.to());
+    }
+}
+
+fn log_write_error(result: Result<(), WriteArtifactsError>) {
+    result.unwrap_or_else(|error| {
+        tracing::error!(%error, "could not write the artifacts");
+    });
 }
 
 /// Sends each notification in order. When the session has disconnected, the

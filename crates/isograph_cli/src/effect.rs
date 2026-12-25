@@ -40,6 +40,7 @@ pub enum IsographEffect {
     Timer(TimerEffect<TimerPayload>),
     CompareArtifacts(CompareArtifactsEffect),
     WriteArtifacts(WriteArtifactsEffect),
+    WriteBuiltIns(WriteBuiltInsEffect),
     /// Reads the config and the source files.
     ReadProject(crate::event::ProjectRequest),
 }
@@ -61,6 +62,15 @@ pub struct WriteArtifactsEffect {
     pub version: crate::state::ProjectVersion,
     /// Waits for the files. Its write first compares the whole folder.
     pub request: Option<crate::event::AfterCompute>,
+}
+
+/// Writes the file of the built-in entities, and leaves the other files of the
+/// folder as they are.
+#[derive(Debug)]
+pub struct WriteBuiltInsEffect {
+    pub folder: isograph_compiler::ArtifactFolder,
+    pub file: (isograph_compiler::ArtifactPath, String),
+    pub version: crate::state::ProjectVersion,
 }
 
 #[derive(Debug)]
