@@ -36,13 +36,12 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{
-    Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
-};
+use crate::check_value::{EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{
     entity_declarations_ignoring_case, field_declarations_ignoring_case,
 };
+use crate::directive_set::{FieldDirective, NoDirective};
 use crate::field_declaration::{
     argument_definitions, field_header_check, loadable_variables, variables_in_declaration,
     variables_leave_out,
@@ -65,16 +64,6 @@ use crate::{
     SelectableDefinition, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
     written_field_name,
 };
-
-/// What a list of directives stands on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DirectiveTarget {
-    Entity,
-    RecordKey,
-    Field,
-    Loadable,
-    Selection,
-}
 
 pub use crate::field_key::SelectableKey;
 
@@ -163,26 +152,18 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .chain(declaration_errors(db, client, declaration))
                 .collect::<Vec<_>>();
             if let Some(list) = declaration.directive_set.as_ref() {
-                check_directives(
-                    db,
-                    client,
-                    DirectiveTarget::Entity,
-                    list.item.reference(),
-                    &mut |error| errors.push(error),
-                );
+                check_directives::<NoDirective>(list.item.reference(), &mut |error| {
+                    errors.push(error);
+                });
             }
             errors.into_iter().boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
             let mut errors = Vec::new();
             if let Some(list) = declaration.directive_set.as_ref() {
-                check_directives(
-                    db,
-                    client,
-                    DirectiveTarget::Field,
-                    list.item.reference(),
-                    &mut |error| errors.push(error),
-                );
+                check_directives::<FieldDirective>(list.item.reference(), &mut |error| {
+                    errors.push(error);
+                });
             }
             selectable_declaration_errors(db, literal, text, declaration, parsed)
                 .chain(errors)
@@ -206,7 +187,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         problems.push(error);
     });
     if let Ok(selection) = declaration.selection.as_ref() {
-        check_names_in_item(db, client, selection.item.reference(), &mut |error| {
+        check_names_in_item(selection.item.reference(), &mut |error| {
             problems.push(error);
         });
     }
@@ -238,13 +219,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         .ok()
         .and_then(|selection| selection.item.directive_set());
     if let Some(list) = directives {
-        check_directives(
-            db,
-            client,
-            DirectiveTarget::Loadable,
-            list.item.reference(),
-            &mut |error| problems.push(error),
-        );
+        check_directives::<NoDirective>(list.item.reference(), &mut |error| problems.push(error));
     }
     problems.into_iter()
 }
@@ -641,7 +616,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
         };
-        check_names_in_set(db, client, selection_set.item.reference(), &mut |error| {
+        check_names_in_set(selection_set.item.reference(), &mut |error| {
             problems.push(error);
         });
         validate_selection_set(
@@ -737,62 +712,48 @@ fn repeated_name_errors(
 
 /// Checks the names, the aliases, the directives and the patterns of the arms
 /// in `body`, but not what a field in it selects.
-fn check_names_in_body<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    body: &SelectionBody,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) {
+fn check_names_in_body(body: &SelectionBody, report: &mut impl FnMut(Diagnostic<LiteralSpan>)) {
     match body {
-        SelectionBody::Fields(set) => check_names_in_set(db, client, set, report),
+        SelectionBody::Fields(set) => check_names_in_set(set, report),
         SelectionBody::Match(arms) => {
             arm_errors(arms, report);
             arms.items()
                 .filter_map(|arm| arm.item.body.as_ref().ok())
-                .for_each(|body| check_names_in_body(db, client, body.item.reference(), report));
+                .for_each(|body| check_names_in_body(body.item.reference(), report));
         }
     }
 }
 
-fn check_names_in_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
+fn check_names_in_set(
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     repeated_name_errors(selection_set, report);
     selection_set.items().for_each(|selection| {
-        check_alias_and_directives(db, client, selection.item.reference(), report);
-        check_names_in_item(db, client, selection.item.item.item.reference(), report);
+        check_alias_and_directives(selection.item.reference(), report);
+        check_names_in_item(selection.item.item.item.reference(), report);
     });
 }
 
-fn check_names_in_item<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    item: &SelectionItem,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) {
+fn check_names_in_item(item: &SelectionItem, report: &mut impl FnMut(Diagnostic<LiteralSpan>)) {
     match item {
         SelectionItem::Field(_) => {}
-        SelectionItem::SelectionSet(set) => check_names_in_set(db, client, set, report),
+        SelectionItem::SelectionSet(set) => check_names_in_set(set, report),
         SelectionItem::Variant(variant) => {
             if let Ok(set) = variant.selection_set.as_ref() {
-                check_names_in_set(db, client, set.item.reference(), report);
+                check_names_in_set(set.item.reference(), report);
             }
         }
         SelectionItem::Loadable(loadable) => {
             if let Ok(selection) = loadable.selection.as_ref() {
-                check_names_in_item(db, client, selection.item.reference(), report);
+                check_names_in_item(selection.item.reference(), report);
             }
         }
     }
 }
 
 /// Checks the alias and the directives of `selection`, but not what it selects.
-fn check_alias_and_directives<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
+fn check_alias_and_directives(
     selection: &AliasedSelection,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
@@ -804,13 +765,7 @@ fn check_alias_and_directives<TProfile: CompilationProfile>(
         ));
     }
     if let Some(list) = item.item.directive_set() {
-        check_directives(
-            db,
-            client,
-            DirectiveTarget::Selection,
-            list.item.reference(),
-            report,
-        );
+        check_directives::<NoDirective>(list.item.reference(), report);
     }
 }
 
@@ -942,7 +897,7 @@ fn validate_selection<TProfile: CompilationProfile>(
         return;
     };
     if let Some(Ok(body)) = selection.selection_set.as_ref() {
-        check_names_in_body(db, client, body.item.reference(), report);
+        check_names_in_body(body.item.reference(), report);
     }
     let Some(resolved) = resolved else {
         return;
@@ -951,11 +906,11 @@ fn validate_selection<TProfile: CompilationProfile>(
     check_arguments(
         db,
         client,
-        Callee::Field(FieldCallee {
+        FieldCallee {
             scope,
             field,
             editable: complete_selection,
-        }),
+        },
         resolved.parameters.reference(),
         selection.name.location,
         selection.arguments.as_ref(),

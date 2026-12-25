@@ -15,9 +15,9 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{Span, WithSpan};
 
-use crate::directive_set::{directive_named, id_directive};
+use crate::directive_set::{RecordKeyDirective, deserialize_directive};
 use crate::schema::first_entity_literal;
-use crate::validation::{DirectiveTarget, check_directives};
+use crate::validation::check_directives;
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, entity_named, named_type_head};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -361,18 +361,19 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                 }
                 check_type(member.item.type_.reference(), &mut errors);
                 if let Some(list) = member.item.directive_set.as_ref() {
-                    check_directives(
-                        db,
-                        client,
-                        DirectiveTarget::RecordKey,
-                        list.item.reference(),
-                        &mut |error| errors.push(error),
-                    );
+                    check_directives::<RecordKeyDirective>(list.item.reference(), &mut |error| {
+                        errors.push(error);
+                    });
                 }
             });
-            let id = id_directive().name;
             let ids = record.items().filter_map(|member| {
-                directive_named(member.item.directive_set.as_ref()?.item.reference(), id)
+                let list = member.item.directive_set.as_ref()?;
+                list.item.0.iter().flatten().find(|directive| {
+                    matches!(
+                        deserialize_directive(directive.item.reference()),
+                        Ok((RecordKeyDirective::Id(_), _))
+                    )
+                })
             });
             errors.extend(ids.skip(1).map(|directive| {
                 Diagnostic::new(
