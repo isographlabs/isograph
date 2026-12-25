@@ -213,7 +213,7 @@ fn selection_target<TProfile: CompilationProfile>(
         .map(NavigationTarget::Schema)
 }
 
-pub(crate) fn entity_of_selection_set<TProfile: CompilationProfile>(
+fn entity_of_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     set: &SelectionSetPath<'_>,
