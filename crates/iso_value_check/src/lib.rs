@@ -8,7 +8,7 @@ pub use argument_value::{
 };
 use intern::string_key::Intern;
 use iso_types::{
-    ARRAY, BOOLEAN, EntityName, IsoType, NUMBER, NamedEntity, Parameter, STRING, ValueKeyName,
+    ARRAY, BOOLEAN, EntityName, EntityType, IsoType, NUMBER, Parameter, STRING, ValueKeyName,
     VariableName, VariantName,
 };
 use isograph_parser::{
@@ -79,9 +79,12 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
-/// The entity that a value names, and a way to look up each type in it.
+/// The entity that a value names, and the types of the members of a record of
+/// that entity.
 pub struct Constructor<'db, W, K, V> {
-    pub entity: &'db NamedEntity<ConstructorShape>,
+    /// The entity with its own type parameters as the arguments.
+    pub declared: EntityType,
+    pub shape: &'db ConstructorShape,
     pub written: WrittenValueType,
     pub wrapper_payload: W,
     pub key_type: K,
@@ -100,9 +103,9 @@ pub fn check_arguments<'db, TReport, W, K, V>(
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>>
 where
-    W: Fn() -> Option<&'db IsoType>,
-    K: Fn(ValueKeyName) -> Option<&'db IsoType>,
-    V: Fn(VariantName) -> Option<&'db IsoType>,
+    W: Fn(&EntityType) -> Option<IsoType>,
+    K: Fn(&EntityType, ValueKeyName) -> Option<IsoType>,
+    V: Fn(&EntityType, VariantName) -> Option<IsoType>,
 {
     let passed = arguments.map_or_else(Default::default, |list| list.item.0.as_slice());
     let Some(declared) = declared else {
@@ -170,9 +173,9 @@ fn check_value<'db, TReport, W, K, V>(
     report: &mut TReport,
 ) -> Option<ArgumentValue<VariableName>>
 where
-    W: Fn() -> Option<&'db IsoType>,
-    K: Fn(ValueKeyName) -> Option<&'db IsoType>,
-    V: Fn(VariantName) -> Option<&'db IsoType>,
+    W: Fn(&EntityType) -> Option<IsoType>,
+    K: Fn(&EntityType, ValueKeyName) -> Option<IsoType>,
+    V: Fn(&EntityType, VariantName) -> Option<IsoType>,
 {
     let check = |child: &WithSpan<NonConstantValue>, ty: Option<&IsoType>, report: &mut TReport| {
         check_value(variables, child, ty, resolve, emit, report)
@@ -264,7 +267,8 @@ where
                 }
             };
             let Some(Constructor {
-                entity: named,
+                declared,
+                shape,
                 written,
                 wrapper_payload,
                 key_type,
@@ -274,19 +278,21 @@ where
                 visit_children(report);
                 return None;
             };
-            let arguments = check_entity(
+            let record_type = check_entity(
                 entity.entity.item.name.location,
                 value.location,
                 expected,
+                declared.reference(),
                 written.reference(),
                 emit,
                 report,
             )?;
             let payload = entity.payload.as_ref().ok()?;
-            let mismatch = match (named.shape.reference(), payload.item.reference()) {
+            let mismatch = match (shape, payload.item.reference()) {
                 (ConstructorShape::Wrapper(()), ConstructorPayload::Wrapped(wrapped)) => {
-                    let declared = wrapper_payload();
-                    let applied = declared.and_then(|ty| payload_type(named, ty, arguments));
+                    let declared = wrapper_payload(declared.reference());
+                    let applied = wrapper_payload(record_type)
+                        .filter(|ty| is_known(ty, expected, written.reference()));
                     let payload = check_wrapped(
                         written,
                         wrapped,
@@ -299,7 +305,7 @@ where
                     return ArgumentValue::Wrapper(
                         WrapperArgumentValue {
                             entity: name,
-                            declared_payload: declared?.clone(),
+                            declared_payload: declared?,
                             payload,
                         }
                         .boxed(),
@@ -315,8 +321,8 @@ where
                         report,
                         |child, key, report| {
                             let applied = key
-                                .and_then(key_type.reference())
-                                .and_then(|ty| payload_type(named, ty, arguments));
+                                .and_then(|key| key_type(record_type, key))
+                                .filter(|ty| is_known(ty, expected, written.reference()));
                             let value = check(child, applied.as_ref(), report);
                             applied.and(value)
                         },
@@ -352,7 +358,8 @@ where
                 }
             };
             let Some(Constructor {
-                entity: named,
+                declared,
+                shape,
                 written,
                 variant_payload,
                 wrapper_payload: _,
@@ -362,17 +369,18 @@ where
                 visit_children(report);
                 return None;
             };
-            let arguments = check_entity(
+            let record_type = check_entity(
                 variant.entity.item.name.location,
                 value.location,
                 expected,
+                declared.reference(),
                 written.reference(),
                 emit,
                 report,
             )?;
             let Some(member) = check_variant(
                 variant.as_ref().with_span(value.location),
-                named.shape.reference(),
+                shape,
                 written.reference(),
                 emit,
                 report,
@@ -381,8 +389,8 @@ where
                 return None;
             };
             let payload = if let Some(wrapped) = variant.payload.as_ref() {
-                let applied =
-                    variant_payload(member).and_then(|ty| payload_type(named, ty, arguments));
+                let applied = variant_payload(record_type, member)
+                    .filter(|ty| is_known(ty, expected, written.reference()));
                 check_wrapped(
                     format_args!("{written}.{member}"),
                     wrapped.item.reference(),
@@ -426,39 +434,39 @@ where
     .wrap_some()
 }
 
-/// `None` when the type depends on type arguments that are not known.
-fn payload_type(
-    named: &NamedEntity<ConstructorShape>,
-    declared: &IsoType,
-    arguments: &[IsoType],
-) -> Option<IsoType> {
-    if arguments.is_empty() {
-        declared.substitute(BTreeMap::new().reference())
-    } else {
-        declared.with_arguments(named.type_parameters.as_ref(), arguments)
+/// Whether the type of a member contains no type parameter that the value
+/// leaves open. `Option.Some(3)` leaves `T` open when no type is expected.
+fn is_known(ty: &IsoType, expected: Option<&IsoType>, written: &WrittenValueType) -> bool {
+    match (expected, written) {
+        (None, WrittenValueType::Name(_)) => ty.substitute(BTreeMap::new().reference()).is_some(),
+        (Some(_), _) | (None, WrittenValueType::Applied(_)) => true,
     }
 }
 
+/// The type of the value. `None` after an error when it does not fit
+/// `expected`.
 fn check_entity<'ty, TReport>(
     name: Span,
     location: Span,
     expected: Option<&'ty IsoType>,
+    declared: &'ty EntityType,
     found: &'ty WrittenValueType,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
-) -> Option<&'ty [IsoType]> {
+) -> Option<&'ty EntityType> {
     let Some(expected) = expected else {
         return match found {
-            WrittenValueType::Name(_) => [].as_slice().wrap_some(),
-            WrittenValueType::Applied(ty) => ty.arguments().wrap_some(),
-        };
+            WrittenValueType::Name(_) => declared,
+            WrittenValueType::Applied(ty) => ty,
+        }
+        .wrap_some();
     };
-    let arguments = match (expected, found) {
+    match (expected, found) {
         (IsoType::Entity(ty), WrittenValueType::Name(name)) if ty.name() == name.dereference() => {
-            ty.arguments()
+            ty.wrap_some()
         }
         (IsoType::Entity(ty), WrittenValueType::Applied(applied)) if ty == applied => {
-            ty.arguments()
+            ty.wrap_some()
         }
         _ => {
             emit(
@@ -473,10 +481,9 @@ fn check_entity<'ty, TReport>(
                     }
                 },
             );
-            return None;
+            None
         }
-    };
-    arguments.wrap_some()
+    }
 }
 
 fn check_variant<TReport>(

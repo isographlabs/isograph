@@ -15,7 +15,9 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
+use crate::declaration::{
+    constructor_shape, resolve_type_with, resolve_wrapper, resolved_type_parameters,
+};
 use crate::declaration_index::{definitions_in_order, literals_declaring_entity};
 use crate::directive_set::written_description;
 use crate::schema::{EntityLiteral, literal_item, record_keys};
@@ -168,8 +170,56 @@ pub(crate) fn declared_type<TProfile: CompilationProfile>(
 
 /// The type in the parentheses of `struct Cursor(String)`. `Err` when the
 /// definition has no such type, or when the type has an error.
-#[memo]
 pub(crate) fn wrapper_payload<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &EntityType,
+) -> Result<IsoType, ()> {
+    let declared = declared_wrapper_payload(db, client, record.name()).as_ref();
+    with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
+}
+
+/// The payload of a variant, which is `Unit` if it declares none. `Err` when
+/// the definition has no such variant, or when the type has an error.
+pub(crate) fn variant_payload<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &EntityType,
+    variant: VariantName,
+) -> Result<IsoType, ()> {
+    let declared = declared_variant_payload(db, client, record.name(), variant).as_ref();
+    with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
+}
+
+/// `Err` when the definition has no such key, or when the type has an error.
+pub(crate) fn record_key_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &EntityType,
+    key: ValueKeyName,
+) -> Result<IsoType, ()> {
+    let declared = declared_key_type(db, client, record.name(), key).as_ref();
+    with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
+}
+
+/// The type of a member of `record`, whose definition writes `declared`.
+fn with_type_arguments<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declared: &IsoType,
+    record: &EntityType,
+) -> Result<IsoType, ()> {
+    constructor_shape(db, client, record.name())
+        .as_ref()
+        .ok()
+        .and_then(|named| {
+            declared.with_arguments(named.type_parameters.as_ref(), record.arguments())
+        })
+        .ok_or(())
+}
+
+#[memo]
+fn declared_wrapper_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
@@ -181,10 +231,8 @@ pub(crate) fn wrapper_payload<TProfile: CompilationProfile>(
     resolve_payload(db, client, definition.type_parameters.reference(), payload)
 }
 
-/// The payload of a variant, which is `Unit` if it declares none. `Err` when
-/// the definition has no such variant, or when the type has an error.
 #[memo]
-pub(crate) fn variant_payload<TProfile: CompilationProfile>(
+fn declared_variant_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
@@ -205,9 +253,8 @@ pub(crate) fn variant_payload<TProfile: CompilationProfile>(
     }
 }
 
-/// `Err` when the definition has no such key, or when the type has an error.
 #[memo]
-pub(crate) fn record_key_type<TProfile: CompilationProfile>(
+fn declared_key_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,

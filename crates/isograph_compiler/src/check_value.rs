@@ -7,7 +7,7 @@ use crate::{
 };
 use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
-use iso_types::{NamedEntity, Parameter, TypeParameterName};
+use iso_types::{EntityType, Parameter, TypeParameterName};
 use iso_value_check::{Constructor, ConstructorShape, ValueError, WrittenValueType};
 use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType};
 use prelude::Postfix;
@@ -86,15 +86,20 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
         arguments,
         report,
         &|written, report| {
-            let (named, found) = resolve_constructor(db, client, type_parameters, written, report)?;
-            let entity = written.item.name.item.0;
+            let (declared, shape, found) =
+                resolve_constructor(db, client, type_parameters, written, report)?;
             Constructor {
-                entity: named,
+                declared,
+                shape,
                 written: found,
-                wrapper_payload: move || wrapper_payload(db, client, entity).as_ref().ok(),
-                key_type: move |key| record_key_type(db, client, entity, key).as_ref().ok(),
-                variant_payload: move |variant| {
-                    variant_payload(db, client, entity, variant).as_ref().ok()
+                wrapper_payload: move |record: &EntityType| {
+                    wrapper_payload(db, client, record).ok()
+                },
+                key_type: move |record: &EntityType, key| {
+                    record_key_type(db, client, record, key).ok()
+                },
+                variant_payload: move |record: &EntityType, variant| {
+                    variant_payload(db, client, record, variant).ok()
                 },
             }
             .wrap_some()
@@ -113,7 +118,7 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     written: &WithSpan<ValueType>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType)> {
+) -> Option<(EntityType, &'db ConstructorShape, WrittenValueType)> {
     let name = written.item.name;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name.item.0) {
         report(Diagnostic::new(
@@ -137,7 +142,8 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
             }
         })
         .ok()?;
-    (named, found).wrap_some()
+    let declared = EntityType::declared(name.item.0, named.type_parameters.as_ref());
+    (declared, named.shape.reference(), found).wrap_some()
 }
 
 /// `None` for an undeclared variable in an argument of a field. That mistake

@@ -91,13 +91,8 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
         report(unknown_variant_message(record, variant));
         return None;
     }
-    let entity = record.name();
-    let named = constructor_shape(db, client, entity).as_ref().ok()?;
-    let payload = variant_payload(db, client, entity, variant)
-        .as_ref()
-        .ok()?
-        .with_arguments(named.type_parameters.as_ref(), record.arguments())?;
-    (entity, payload).wrap_some()
+    let payload = variant_payload(db, client, record, variant).ok()?;
+    (record.name(), payload).wrap_some()
 }
 
 /// The parent type of each definition of `name` on `owner` or on a type
