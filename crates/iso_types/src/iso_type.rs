@@ -103,6 +103,24 @@ impl IsoType {
         }
     }
 
+    /// The type with the argument at the same position in place of each of
+    /// `parameters`. `None` when the numbers differ.
+    pub fn with_arguments(
+        &self,
+        parameters: &Slice<TypeParameterName>,
+        arguments: &[Self],
+    ) -> Option<Self> {
+        if parameters.len() != arguments.len() {
+            return None;
+        }
+        let substitution = parameters
+            .iter()
+            .copied()
+            .zip(arguments.iter().cloned())
+            .collect::<BTreeMap<_, _>>();
+        self.substitute(substitution.reference())
+    }
+
     /// `None` when `substitution` has no type for a type parameter of the type.
     pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Option<Self> {
         match self {
@@ -165,6 +183,7 @@ mod tests {
     use crate::test_types::{
         array, entity, entity_name, number, parameter, string, type_parameter,
     };
+    use indexmap::IndexSet;
     use prelude::Postfix;
     use std::collections::BTreeMap;
 
@@ -208,6 +227,20 @@ mod tests {
             .expect("the argument has no error");
         assert_eq!(applied.name(), head.name);
         assert_eq!(applied.arguments(), [number()]);
+    }
+
+    #[test]
+    fn arguments_replace_the_parameters_at_their_positions() {
+        let parameters = IndexSet::from([type_parameter("T"), type_parameter("E")]);
+        let ty = entity("Pair", vec![array(parameter("E")), parameter("T")]);
+        assert_eq!(
+            ty.with_arguments(parameters.as_slice(), [string(), number()].as_slice()),
+            entity("Pair", vec![array(number()), string()]).wrap_some()
+        );
+        assert_eq!(
+            ty.with_arguments(parameters.as_slice(), [string()].as_slice()),
+            None
+        );
     }
 
     #[test]

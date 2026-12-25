@@ -110,8 +110,9 @@ pub fn written_payload(payload: &IsoType) -> Option<&IsoType> {
 #[cfg(test)]
 mod tests {
     use super::{BuiltIn, built_in};
-    use crate::test_types::{entity_name, number, string, type_parameter};
+    use crate::test_types::{entity_name, parameter, type_parameter};
     use crate::{NamedEntity, Shape, unit_type};
+    use indexmap::IndexSet;
     use intern::string_key::Intern;
     use prelude::Postfix;
     use std::collections::BTreeMap;
@@ -151,28 +152,28 @@ mod tests {
     }
 
     #[test]
-    fn result_applies_its_arguments_in_declaration_order() {
+    fn result_has_a_payload_for_each_variant() {
         assert_eq!(
-            entry("Result")
-                .entity
-                .applied_shape([string(), number()].as_slice()),
-            Shape::Enum(BTreeMap::from([
-                ("Ok".intern().to(), string()),
-                ("Err".intern().to(), number()),
-            ]))
-            .wrap_some()
+            entry("Result").entity,
+            NamedEntity {
+                type_parameters: IndexSet::from([type_parameter("T"), type_parameter("E")])
+                    .into_boxed_slice(),
+                shape: Shape::Enum(BTreeMap::from([
+                    ("Ok".intern().to(), parameter("T")),
+                    ("Err".intern().to(), parameter("E")),
+                ])),
+            }
         );
     }
 
     #[test]
     fn the_payload_of_none_is_unit() {
         assert_eq!(
-            entry("Option").entity.applied_shape([number()].as_slice()),
+            entry("Option").entity.shape,
             Shape::Enum(BTreeMap::from([
                 ("None".intern().to(), unit_type()),
-                ("Some".intern().to(), number()),
+                ("Some".intern().to(), parameter("T")),
             ]))
-            .wrap_some()
         );
     }
 

@@ -95,13 +95,14 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
         entity,
         member: crate::MemberName::Variant(variant),
     };
-    let (declared, crate::MemberType::Variant((_, payload))) =
+    let (_, crate::MemberType::Variant((_, payload))) =
         crate::member_type(db, client, member).as_ref()?
     else {
         return None;
     };
-    let bindings = match_parent(IsoType::Entity(declared.clone()).reference(), parent.type_)?;
-    (entity, payload.substitute(bindings.reference())?).wrap_some()
+    let named = constructor_shape(db, client, entity).as_ref().ok()?;
+    let payload = payload.with_arguments(named.type_parameters.as_ref(), record.arguments())?;
+    (entity, payload).wrap_some()
 }
 
 /// The parent type of each definition of `name` on `owner` or on a type

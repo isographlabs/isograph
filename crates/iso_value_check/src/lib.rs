@@ -398,7 +398,7 @@ fn payload_type(
     if arguments.is_empty() {
         declared.substitute(BTreeMap::new().reference())
     } else {
-        named.applied_type(declared, arguments)
+        declared.with_arguments(named.type_parameters.as_ref(), arguments)
     }
 }
 
