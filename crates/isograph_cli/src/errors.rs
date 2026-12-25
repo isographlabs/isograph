@@ -14,7 +14,7 @@ use crate::compile::{
     IsographErrorsRequest, WatchErrorsRequest,
 };
 use crate::excerpt::Excerpt;
-use crate::lsp_client::{self, DaemonConnection, LspClientError, LspError};
+use crate::lsp_client::{self, LspClientError, RequestError};
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct ErrorsArgs {
@@ -29,13 +29,9 @@ pub(crate) struct ErrorsArgs {
 #[derive(Debug, thiserror::Error)]
 enum ErrorsCommandError {
     #[error("{0}")]
-    Connect(#[from] LspError),
-    #[error("{0}")]
-    Client(#[from] LspClientError),
+    Request(#[from] RequestError),
     #[error("the daemon closed the connection")]
     Closed,
-    #[error("the daemon answered {0} with no result")]
-    NoResult(&'static str),
     #[error("could not decode compiler errors: {0}")]
     Decode(#[from] serde_json::Error),
     #[error("could not read the current directory: {0}")]
@@ -62,12 +58,11 @@ fn exit_code(result: Result<ExitCode, ErrorsCommandError>) -> ExitCode {
 
 fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
     let cwd = current_dir()?;
-    let method = if args.watch {
-        WatchErrorsRequest::METHOD
+    let (mut reader, reports) = if args.watch {
+        request_reports::<WatchErrorsRequest>(args.id.reference())?
     } else {
-        IsographErrorsRequest::METHOD
+        request_reports::<IsographErrorsRequest>(args.id.reference())?
     };
-    let (mut reader, reports) = request_reports(args.id.reference(), method)?;
     print_reports(reports.as_slice(), cwd.reference())?;
     if args.watch {
         drop(reports);
@@ -82,7 +77,7 @@ fn run_inner(args: &ErrorsArgs) -> Result<ExitCode, ErrorsCommandError> {
 
 fn compile_inner(id: &ConfigFlag) -> Result<ExitCode, ErrorsCommandError> {
     let cwd = current_dir()?;
-    let (_, reports) = request_reports(id, CompileRequest::METHOD)?;
+    let (_, reports) = request_reports::<CompileRequest>(id)?;
     print_reports(reports.as_slice(), cwd.reference())?;
     reports_exit_code(reports.as_slice()).wrap_ok()
 }
@@ -93,30 +88,11 @@ fn current_dir() -> Result<AbsolutePath, ErrorsCommandError> {
         .map_err(ErrorsCommandError::CurrentDir)
 }
 
-/// Starts the daemon if needed, and returns the open connection with the
-/// daemon's answer to `method`.
-fn request_reports(
+fn request_reports<TRequest: Request<Params = (), Result = Vec<CompilerErrorReport>>>(
     id: &ConfigFlag,
-    method: &'static str,
 ) -> Result<(BufReader<TcpStream>, Vec<CompilerErrorReport>), ErrorsCommandError> {
-    let DaemonConnection {
-        to_daemon: mut writer,
-        from_daemon,
-        process: _,
-    } = lsp_client::connect(lsp_client::current_exe()?.as_path(), id.config.as_deref())?;
-    let mut reader = BufReader::new(from_daemon);
-    lsp_client::initialize(&mut writer, &mut reader)?;
-    let id = lsp_server::RequestId::from(2);
-    lsp_server::Message::Request(lsp_server::Request {
-        id: id.clone(),
-        method: method.to_owned(),
-        params: serde_json::Value::Null,
-    })
-    .write(&mut writer)
-    .map_err(LspClientError::Write)?;
-    let result = lsp_client::read_response(&mut reader, id.reference())?
-        .ok_or(ErrorsCommandError::NoResult(method))?;
-    (reader, serde_json::from_value(result)?).wrap_ok()
+    let (reader, reports) = lsp_client::request::<TRequest>(id.config.as_deref())?;
+    (reader, serde_json::from_value(reports)?).wrap_ok()
 }
 
 fn read_errors_changed(
@@ -124,7 +100,7 @@ fn read_errors_changed(
 ) -> Result<Vec<CompilerErrorReport>, ErrorsCommandError> {
     loop {
         let message = lsp_server::Message::read(reader)
-            .map_err(LspClientError::Read)?
+            .map_err(|error| RequestError::from(LspClientError::Read(error)))?
             .ok_or(ErrorsCommandError::Closed)?;
         if let lsp_server::Message::Notification(notification) = message
             && notification.method == ErrorsChangedNotification::METHOD

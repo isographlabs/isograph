@@ -1,4 +1,4 @@
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output, Stdio};
@@ -143,6 +143,41 @@ pub(crate) enum LspClientError {
     Closed,
     #[error("{0}")]
     Lsp(String),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum RequestError {
+    #[error("{0}")]
+    Connect(#[from] LspError),
+    #[error("{0}")]
+    Client(#[from] LspClientError),
+    #[error("the daemon answered {0} with no result")]
+    NoResult(&'static str),
+}
+
+/// Starts the daemon if needed, and returns the open connection with the
+/// daemon's answer.
+pub(crate) fn request<TRequest: Request<Params = ()>>(
+    config: Option<&Path>,
+) -> Result<(BufReader<TcpStream>, serde_json::Value), RequestError> {
+    let DaemonConnection {
+        to_daemon: mut writer,
+        from_daemon,
+        process: _,
+    } = connect(current_exe()?.as_path(), config)?;
+    let mut reader = BufReader::new(from_daemon);
+    initialize(&mut writer, &mut reader)?;
+    let id = lsp_server::RequestId::from(2);
+    lsp_server::Message::Request(lsp_server::Request {
+        id: id.clone(),
+        method: TRequest::METHOD.to_owned(),
+        params: serde_json::Value::Null,
+    })
+    .write(&mut writer)
+    .map_err(LspClientError::Write)?;
+    let result = read_response(&mut reader, id.reference())?
+        .ok_or(RequestError::NoResult(TRequest::METHOD))?;
+    (reader, result).wrap_ok()
 }
 
 pub(crate) fn initialize(
