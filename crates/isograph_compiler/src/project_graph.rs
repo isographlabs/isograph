@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{EntityName, SelectableName, SelectionName, VariantName};
 use iso_types::IsoType;
+use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, LoadableDeclarationParent,
     ParsedIsoLiteral, SelectionItemParent,
@@ -18,9 +19,9 @@ use crate::type_parameter_for_path::{
     SelectingDeclaration, declarations_around_body, declarations_around_item,
 };
 use crate::{
-    ClientId, CompilationProfile, DefinitionLocation, EntityKeyword, FieldOwner, IsographDb,
-    LiteralId, LiteralSpan, SelectableKey, entity_named, field_type, for_each_path_with_records,
-    name_location, parsed_iso_literal, variants_for_entity,
+    ClientId, CompilationProfile, DefinitionLocation, EntityDefinition, EntityKeyword, FieldOwner,
+    IsographDb, LiteralId, LiteralSpan, SelectableKey, entity_definition, field_type,
+    for_each_path_with_records, name_location, parsed_iso_literal,
 };
 
 /// The top-level `fn`s of a project, the fields that they reach, and the
@@ -122,10 +123,11 @@ pub fn project_graph<TProfile: CompilationProfile>(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .filter_map(|name| {
-            let entity = match entity_named(db, client, name).as_ref().ok()?.keyword {
+            let definition = entity_definition(db, client, name).as_ref()?;
+            let entity = match definition.keyword() {
                 EntityKeyword::Entity => GraphEntity::Entity,
                 EntityKeyword::Struct => GraphEntity::Struct,
-                EntityKeyword::Enum => GraphEntity::Enum(variants(db, client, name).collect()),
+                EntityKeyword::Enum => GraphEntity::Enum(variants(definition).collect()),
             };
             (name, entity).wrap_some()
         })
@@ -180,14 +182,17 @@ fn graph_field<TProfile: CompilationProfile>(
     }
 }
 
-fn variants<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-) -> impl Iterator<Item = VariantName> {
-    variants_for_entity(db, client, entity)
-        .iter()
-        .map(|variant| variant.name)
+fn variants(definition: &EntityDefinition) -> impl Iterator<Item = VariantName> {
+    let names = match definition.body.reference() {
+        Ok(ConstructorShape::Enum(
+            MemberNames::Complete(names) | MemberNames::Incomplete(names),
+        )) => names.wrap_some(),
+        Ok(
+            ConstructorShape::Opaque | ConstructorShape::Wrapper(()) | ConstructorShape::Record(_),
+        )
+        | Err(_) => None,
+    };
+    names.into_iter().flat_map(BTreeMap::keys).copied()
 }
 
 /// What a top-level `fn` selects.
@@ -221,7 +226,8 @@ fn literal_selections<TProfile: CompilationProfile>(
     let mut literal = LiteralSelections::default();
     let mut insert_variant = |selector, record: IsoType, variant| {
         if let Some(entity) = record.entity_name()
-            && variants(db, client, entity).any(|declared| declared == variant)
+            && let Some(definition) = entity_definition(db, client, entity)
+            && variants(definition).any(|declared| declared == variant)
         {
             literal.variants.insert((selector, (entity, variant)));
         }

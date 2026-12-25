@@ -15,10 +15,10 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_
 use span::{Span, WithSpan};
 
 use crate::directive_set::{directive_named, id_directive};
-use crate::entity_definition::named_type_head;
+use crate::entity_definition::{entity_definition, named_type_head};
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, entity_named};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameProblem {
@@ -208,7 +208,7 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
             format!("The type parameter `{key}` is declared more than once."),
             LiteralSpan(parameter.location),
         ));
-    } else if entity_named(db, client, key.unchecked_conversion()).is_ok() {
+    } else if entity_definition(db, client, key.unchecked_conversion()).is_some() {
         report(Diagnostic::new(
             format!(
                 "The type parameter `{key}` has the name of a type, so the name would refer to two types."

@@ -8,10 +8,11 @@ use isograph_compiler::{
     DISPOSABLE_DIRECTIVE, DocumentLanguage, EntityKeyword, FileOffset, FileSpan, HostLanguage,
     ID_DIRECTIVE, IsographDb, KeySignature, LiteralId, LiteralSpan, NUMBER, ParentKeyKind, STRING,
     Selectable, SelectableDefinition, SelectionDetails, anonymous_field, document_language,
-    entity_named, entity_of_declaration, field_header, field_type, field_type_parameters,
-    field_value_parameters, key_signature, key_signature_of_declaration, loadable_literals,
-    loadable_text, parameter_for_argument, selection_hover, target_detail_of_declaration,
-    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
+    entity_definition, entity_description, field_header, field_type, field_type_parameters,
+    field_value_parameters, key_signature, key_signature_of_declaration, keyword_of_declaration,
+    loadable_literals, loadable_text, parameter_for_argument, selection_hover,
+    target_detail_of_declaration, variable_for_path, variant_signature,
+    variant_signature_of_declaration, written_description,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -90,11 +91,16 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 return type_parameter_hover_markdown(parameter.item.0).wrap_some();
             }
             if let EntityNameWrapperParent::EntityDeclaration(declaration) = name.parent.reference() {
-                let entity = entity_of_declaration(declaration.inner);
-                return entity_hover_markdown(entity.name, entity.keyword, entity.description).wrap_some();
+                let declaration = declaration.inner;
+                let description = written_description(declaration.directive_set.as_ref());
+                return entity_hover_markdown(name.inner.0, keyword_of_declaration(declaration), description).wrap_some();
             }
-            let entity = entity_named(db, client, name.inner.0).as_ref().ok()?;
-            let hover = entity_hover_markdown(entity.name, entity.keyword, entity.description);
+            let entity = name.inner.0;
+            let hover = entity_hover_markdown(
+                entity,
+                entity_definition(db, client, entity).as_ref()?.keyword(),
+                entity_description(db, client, entity),
+            );
             match constructed_value_parent(name) {
                 Some(parent) => value_hover_markdown(db, client, hover, parent),
                 None => hover,

@@ -35,13 +35,6 @@ use crate::{
     parsed_iso_literal,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Entity {
-    pub name: EntityName,
-    pub keyword: EntityKeyword,
-    pub description: Option<DescriptionValue>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selectable {
     pub parent_entity: EntityName,
@@ -299,31 +292,6 @@ pub fn member_key<TProfile: CompilationProfile>(
     )
 }
 
-#[memo]
-pub fn entity_named<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity_name: EntityName,
-) -> DiagnosticResult<Entity> {
-    let definition = entity_definitions(db, client, entity_name)
-        .next()
-        .ok_or_else(|| unknown_entity_diagnostic(entity_name))?;
-    Entity {
-        name: entity_name,
-        keyword: keyword_of(definition.body.reference()),
-        description: definition.description,
-    }
-    .wrap_ok()
-}
-
-pub fn entity_of_declaration(declaration: &EntityDeclaration) -> Entity {
-    Entity {
-        name: declaration.name.item.0,
-        keyword: keyword_of(declared_body(declaration).reference()),
-        description: written_description(declaration.directive_set.as_ref()),
-    }
-}
-
 fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
     Diagnostic::new(unknown_entity_message(entity), None)
 }
@@ -455,6 +423,10 @@ pub(crate) fn keyword_of_shape(shape: &Shape) -> EntityKeyword {
         Shape::Struct(_) => EntityKeyword::Struct,
         Shape::Enum(_) => EntityKeyword::Enum,
     }
+}
+
+pub fn keyword_of_declaration(declaration: &EntityDeclaration) -> EntityKeyword {
+    keyword_of(declared_body(declaration).reference())
 }
 
 pub(crate) fn keyword_of<TPayload>(
@@ -682,11 +654,12 @@ mod tests {
 
     use super::{
         EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
-        entity_definition_locations, entity_named, loadable_literals, loadable_text,
+        entity_definition_locations, loadable_literals, loadable_text,
         selectable_definition_locations, selectable_kind,
     };
+    use crate::entity_definition::named_type_head;
     use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, source_path};
-    use crate::{ClientId, CompilationProfile, IsographDb};
+    use crate::{ClientId, CompilationProfile, IsographDb, entity_definition};
 
     const KINDS: &str = "
         iso(`entity User`)
@@ -936,6 +909,52 @@ mod tests {
         assert_eq!(loadable_literals(db.reference(), CLIENT), &BTreeSet::new());
     }
 
+    static TYPE_READS: AtomicUsize = AtomicUsize::new(0);
+    static VARIANT_READS: AtomicUsize = AtomicUsize::new(0);
+
+    #[memo]
+    fn names_type<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: EntityName,
+    ) -> bool {
+        TYPE_READS.fetch_add(1, Ordering::SeqCst);
+        named_type_head(db, client, name).is_some()
+    }
+
+    #[memo]
+    fn names_variants<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: EntityName,
+    ) -> bool {
+        VARIANT_READS.fetch_add(1, Ordering::SeqCst);
+        entity_definition(db, client, name).is_some()
+    }
+
+    #[test]
+    fn a_reader_of_an_entity_runs_again_only_after_a_change_of_what_it_reads() {
+        let name = "User".intern().to::<EntityName>();
+        let mut db = db_with(&[]);
+        for (text, expected) in [
+            ("enum User { Guest(String) }", [1, 1]),
+            (
+                "enum User @description(\"Someone.\") { Guest(String) }",
+                [1, 1],
+            ),
+            ("enum User { Guest(Number) }", [1, 1]),
+            ("enum User { Guest(Number), Member }", [1, 2]),
+            ("enum User<T> { Guest(Number), Member }", [2, 3]),
+        ] {
+            db.insert_disk_file(source_path("src/a.iso"), text.to_owned());
+            names_type(db.reference(), CLIENT, name);
+            names_variants(db.reference(), CLIENT, name);
+            let runs = [TYPE_READS.reference(), VARIANT_READS.reference()]
+                .map(|reads| reads.load(Ordering::SeqCst));
+            assert_eq!(runs, expected, "{text}");
+        }
+    }
+
     static ENTITY_READS: AtomicUsize = AtomicUsize::new(0);
 
     #[memo]
@@ -945,7 +964,7 @@ mod tests {
         name: EntityName,
     ) -> bool {
         ENTITY_READS.fetch_add(1, Ordering::SeqCst);
-        entity_named(db, client, name).is_ok()
+        entity_definition(db, client, name).is_some()
     }
 
     #[test]

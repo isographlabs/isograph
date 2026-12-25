@@ -3,9 +3,10 @@ use std::collections::BTreeSet;
 use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterName};
 use isograph_compiler::{
     BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb,
-    annotation_that_can_name_a_type_parameter, directives_to_add, entity_for_match_arms_path,
-    entity_named, entity_names, item_context, keys_for_entity, selectables_for_record,
-    type_parameters_for_annotation, variables_in_scope, variants_for_entity, written_description,
+    annotation_that_can_name_a_type_parameter, directives_to_add, entity_definition,
+    entity_description, entity_for_match_arms_path, entity_names, item_context, keys_for_entity,
+    selectables_for_record, type_parameters_for_annotation, variables_in_scope,
+    variants_for_entity, written_description,
 };
 use isograph_parser::{
     ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath,
@@ -317,18 +318,18 @@ fn type_items<TProfile: CompilationProfile>(
             !parameters.contains(name.unchecked_conversion::<TypeParameterName>().reference())
         })
         .map(|name| {
-            entity_named(db, client, name.dereference())
+            let name = name.dereference();
+            let keyword = entity_definition(db, client, name)
                 .as_ref()
                 .expect("each name in `entity_names` is built in or has a declaration")
-        })
-        .map(|entity| {
+                .keyword();
             completion_item(
                 &CompletionCandidate {
-                    name: entity.name,
-                    description: entity.description,
-                    detail: entity.keyword.to_string().wrap_some(),
+                    name,
+                    description: entity_description(db, client, name),
+                    detail: keyword.to_string().wrap_some(),
                 },
-                match entity.keyword {
+                match keyword {
                     EntityKeyword::Entity => lsp_types::CompletionItemKind::CLASS,
                     EntityKeyword::Struct => lsp_types::CompletionItemKind::STRUCT,
                     EntityKeyword::Enum => lsp_types::CompletionItemKind::ENUM,

@@ -18,22 +18,28 @@ use span::WithSpan;
 use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
 use crate::declaration_index::{definitions_in_order, literals_declaring_entity};
 use crate::directive_set::written_description;
-use crate::schema::{EntityLiteral, literal_item, record_keys};
+use crate::schema::{EntityKeyword, EntityLiteral, keyword_of, literal_item, record_keys};
 use crate::{ClientId, CompilationProfile, HostLanguage, IsographDb};
 
 /// The first definition of an entity, without its description and without the
 /// types of its members.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct EntityDefinition {
+pub struct EntityDefinition {
     /// `Err` when the list did not parse.
     pub type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
     /// `Err` when nothing that parsed follows `struct` or `enum`.
     pub body: Result<ConstructorShape, MissingBody>,
 }
 
+impl EntityDefinition {
+    pub fn keyword(&self) -> EntityKeyword {
+        keyword_of(self.body.reference())
+    }
+}
+
 /// `None` when the entity is not defined.
 #[memo]
-pub(crate) fn entity_definition<TProfile: CompilationProfile>(
+pub fn entity_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
@@ -44,6 +50,14 @@ pub(crate) fn entity_definition<TProfile: CompilationProfile>(
         body: definition.body.map(ConstructorShape::without_payloads),
     }
     .wrap_some()
+}
+
+pub fn entity_description<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<DescriptionValue> {
+    entity_definitions(db, client, name).next()?.description
 }
 
 /// The names that the definition gives to the type parameters. `None` when the
