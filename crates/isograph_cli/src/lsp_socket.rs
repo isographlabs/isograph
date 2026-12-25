@@ -5,7 +5,7 @@ use std::{
     thread,
 };
 
-use crossbeam::channel::{Receiver, Sender, bounded};
+use crossbeam::channel::{Receiver, Sender, bounded, unbounded};
 use lsp_server::Message;
 use lsp_types::notification::{Exit, Initialized, Notification};
 use lsp_types::request::{Initialize, Request, Shutdown};
@@ -56,7 +56,9 @@ fn make_reader(
 }
 
 fn make_write(mut stream: TcpStream) -> (Sender<Message>, thread::JoinHandle<io::Result<()>>) {
-    let (writer_sender, writer_receiver) = bounded::<Message>(0);
+    // One task hands out the messages of every client. With a limit, a client
+    // that does not read would stop it.
+    let (writer_sender, writer_receiver) = unbounded::<Message>();
     let writer = thread::spawn(move || {
         writer_receiver.into_iter().try_for_each(|message| {
             // Message::write logs the full JSON body at DEBUG.
@@ -690,6 +692,25 @@ mod tests {
         notify(connect(port), event).expect("notify returns");
         take_started(event_rx).await;
         posted_internal(event_rx.recv().await.expect("the notification arrived"));
+    }
+
+    #[test]
+    fn sending_does_not_wait_for_a_client_that_does_not_read() {
+        let listener =
+            std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("binding port 0");
+        let address = listener.local_addr().expect("the listener has an address");
+        let _client = TcpStream::connect(address).expect("connecting");
+        let (stream, _) = listener.accept().expect("the client connected");
+        let (sender, _writer) = super::make_write(stream);
+        // The buffers of the socket hold less than this.
+        let large = Message::Notification(lsp_server::Notification {
+            method: "large".to_owned(),
+            params: "a".repeat(32 * 1024 * 1024).to(),
+        });
+        sender.send(large).expect("the writer runs");
+        sender
+            .try_send(hello_world().to())
+            .expect("the message waits in the channel");
     }
 
     #[tokio::test(flavor = "multi_thread")]
