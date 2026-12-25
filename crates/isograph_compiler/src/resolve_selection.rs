@@ -14,6 +14,7 @@ use span::WithSpan;
 
 use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
 use crate::declaration_index::{literals_defining, owners_defining};
+use crate::field_declaration::{selected_target, selected_type};
 use crate::schema::{literal_item, selectable_name_locations};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
@@ -22,7 +23,7 @@ use crate::validation::{
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, FieldOwner, IsographDb,
     LiteralId, LiteralSpan, QuickFix, SelectableKey, field_argument_definitions, field_parent,
-    field_target, field_type, field_type_parameters,
+    field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -381,7 +382,7 @@ fn written_arguments<TProfile: CompilationProfile>(
 
 struct Instantiation {
     type_arguments: Vec<IsoType>,
-    bindings: BTreeMap<TypeParameterName, IsoType>,
+    selected: SelectedField,
 }
 
 fn instantiate<TProfile: CompilationProfile>(
@@ -427,7 +428,7 @@ fn instantiate<TProfile: CompilationProfile>(
     type_arguments.extend(own);
     Instantiation {
         type_arguments,
-        bindings,
+        selected: SelectedField { field, bindings },
     }
     .wrap_some()
 }
@@ -448,15 +449,10 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     type_arguments: Option<&TypeArguments>,
 ) -> Option<SelectionDetails> {
     let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
-    let field = selected.field;
     let applied = instantiate(db, client, selected, own, &mut |_| {})?;
-    let substitute = |ty: Option<&DiagnosticResult<IsoType>>| {
-        let ty = ty?.as_ref().ok()?;
-        ty.substitute(applied.bindings.reference()).wrap_some()
-    };
     SelectionDetails {
-        type_: substitute(field_type(db, client, field).as_ref()),
-        target: substitute(field_target(db, client, field).as_ref()),
+        type_: selected_type(db, client, applied.selected.reference()).and_then(Result::ok),
+        target: selected_target(db, client, applied.selected.reference()).and_then(Result::ok),
         type_arguments: applied.type_arguments,
     }
     .wrap_some()
@@ -520,17 +516,17 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
             report(Diagnostic::new(message, LiteralSpan(name.location)));
         })
     });
-    let resolved = applied.map(|applied| resolved_selection(db, client, field, applied));
+    let resolved = applied.map(|applied| resolved_selection(db, client, applied));
     (field, resolved).wrap_some()
 }
 
 fn resolved_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: SelectableKey,
     applied: Instantiation,
 ) -> ResolvedSelection {
-    let substitute = |ty: &IsoType| ty.substitute(applied.bindings.reference());
+    let field = applied.selected.field;
+    let substitute = |ty: &IsoType| ty.substitute(applied.selected.bindings.reference());
     let parameters = field_argument_definitions(db, client, field)
         .as_ref()
         .ok()
@@ -543,10 +539,7 @@ fn resolved_selection<TProfile: CompilationProfile>(
                 })
                 .collect()
         });
-    let record = field_target(db, client, field)
-        .as_ref()
-        .map(|target| target.clone_err().map(substitute))
-        .transpose();
+    let record = selected_target(db, client, applied.selected.reference()).transpose();
     ResolvedSelection {
         type_arguments: applied.type_arguments,
         parameters,

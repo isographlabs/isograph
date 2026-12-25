@@ -19,16 +19,16 @@ use isograph_parser::{
     every_item, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
-use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type};
+use crate::declaration::{check_type_parameter, invalid_type, resolve_type_with, unparsed_type};
 use crate::resolve_selection::{
-    enum_variants, field_key, field_parents, literal_with_key, record_type, resolve_selection,
-    resolve_variant,
+    SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
+    resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SelectableLiteral, literal_item};
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction};
@@ -314,6 +314,37 @@ pub fn field_function<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<SelectableFunction> {
     field_definition(db, client, field)?.function().wrap_ok()
+}
+
+/// `field_target` with the bindings applied. `Some(Err(_))` also when the
+/// target contains a type parameter that has no binding.
+pub(crate) fn selected_target<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selected: &SelectedField,
+) -> Option<DiagnosticResult<IsoType>> {
+    with_bindings(field_target(db, client, selected.field).as_ref(), selected)
+}
+
+/// `field_type` with the bindings applied, as in `selected_target`.
+pub(crate) fn selected_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selected: &SelectedField,
+) -> Option<DiagnosticResult<IsoType>> {
+    with_bindings(field_type(db, client, selected.field).as_ref(), selected)
+}
+
+fn with_bindings(
+    ty: Option<&DiagnosticResult<IsoType>>,
+    selected: &SelectedField,
+) -> Option<DiagnosticResult<IsoType>> {
+    ty?.clone_err()
+        .and_then(|ty| {
+            ty.substitute_all(selected.bindings.reference())
+                .ok_or_else(invalid_type)
+        })
+        .wrap_some()
 }
 
 fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {

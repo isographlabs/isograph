@@ -9,12 +9,13 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use super::fields_ignoring_case;
+use crate::field_declaration::selected_target;
 use crate::field_key::FieldOwner;
-use crate::resolve_selection::{SelectedField, definitions_on, selected_field};
+use crate::resolve_selection::{definitions_on, selected_field};
 use crate::schema::fields_of_record;
 use crate::{
     ClientId, CompilationProfile, EntityNameAndSelectableName, IsographDb, LiteralEdit,
-    LiteralSpan, QuickFix, field_argument_names, field_target, field_type_parameters,
+    LiteralSpan, QuickFix, field_argument_names, field_type_parameters,
 };
 
 /// A selection that a quick fix may replace.
@@ -52,12 +53,13 @@ fn fields_with_targets<TProfile: CompilationProfile>(
     record: IsoType,
 ) -> Vec<(SelectableName, IsoType)> {
     fields_of_record(db, client, record.reference())
-        .filter_map(|SelectedField { field, bindings }| {
-            let target = field_target(db, client, field).as_ref()?.as_ref().ok()?;
+        .filter_map(|selected| {
+            let field = selected.field;
+            let target = selected_target(db, client, selected.reference())?.ok()?;
             let parameters = field_argument_names(db, client, field).as_ref().ok()?;
             let types = field_type_parameters(db, client, field).as_ref().ok()?;
             (parameters.is_empty() && types.own.is_empty()).to_option()?;
-            (field.selectable, target.substitute(bindings.reference())).wrap_some()
+            (field.selectable, target).wrap_some()
         })
         .collect()
 }

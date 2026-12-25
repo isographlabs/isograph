@@ -674,15 +674,16 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
     record: IsoType,
 ) -> Vec<CompletionCandidate> {
     fields_of_record(db, client, record.reference())
-        .filter_map(|SelectedField { field, bindings }| {
-            let selectable = selectable_named(db, client, field).as_ref().ok()?;
-            let detail = field_type(db, client, field)
+        .filter_map(|selected| {
+            let selectable = selectable_named(db, client, selected.field).as_ref().ok()?;
+            // A type parameter after the name has no type yet, and stays.
+            let detail = field_type(db, client, selected.field)
                 .as_ref()
                 .and_then(|ty| ty.as_ref().ok())
-                .map(|target| target.substitute(bindings.reference()).to_string())
+                .map(|ty| ty.substitute(selected.bindings.reference()).to_string())
                 .or_else(|| selectable.target_entity().map(|name| name.to_string()));
             CompletionCandidate {
-                name: field.selectable,
+                name: selected.field.selectable,
                 description: selectable.description,
                 detail,
             }

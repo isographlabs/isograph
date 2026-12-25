@@ -107,6 +107,28 @@ impl IsoType {
         self.substitute_with(&|name| substitution.get(name))
     }
 
+    /// `None` when `substitution` has no type for a type parameter of the type.
+    pub fn substitute_all(
+        &self,
+        substitution: &BTreeMap<TypeParameterName, IsoType>,
+    ) -> Option<Self> {
+        match self {
+            Self::Parameter(name) => substitution.get(name).cloned(),
+            Self::Entity(entity) => {
+                let arguments = entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute_all(substitution))
+                    .collect::<Option<_>>()?;
+                Self::Entity(EntityType {
+                    name: entity.name,
+                    arguments,
+                })
+                .wrap_some()
+            }
+        }
+    }
+
     pub(crate) fn substitute_with<'a>(
         &self,
         lookup: &impl Fn(&TypeParameterName) -> Option<&'a IsoType>,
