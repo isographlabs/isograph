@@ -23,7 +23,7 @@
       ]
     },
     "source_files": {
-      "description": "Glob patterns relative to the config file's directory.",
+      "description": "Glob patterns relative to the config file's directory. `*` and `?` do not match a `/`. `**` as a whole path segment, as in `src/**/*.ts`, matches any number of folders. Any other `**` is an error.",
       "type": "array",
       "items": {
         "type": "string"

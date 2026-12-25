@@ -1776,7 +1776,7 @@ fn new_model_project(model: &str) -> Daemon {
     write_project_file(
         daemon.reference(),
         "isograph.config.json",
-        r#"{"source_files":["*.iso"],"output_directory":"."}"#,
+        r#"{"source_files":["**/*.iso"],"output_directory":"."}"#,
     );
     write_project_file(daemon.reference(), "model.iso", model);
     daemon

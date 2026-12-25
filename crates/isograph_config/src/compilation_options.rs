@@ -12,7 +12,9 @@ pub struct IsographProjectConfig {
     /// The user may hard-code the JSON Schema for their version of the config.
     #[serde(rename = "$schema")]
     pub json_schema: Option<String>,
-    /// Glob patterns relative to the config file's directory.
+    /// Glob patterns relative to the config file's directory. `*` and `?` do
+    /// not match a `/`. `**` as a whole path segment, as in `src/**/*.ts`,
+    /// matches any number of folders. Any other `**` is an error.
     pub source_files: Vec<String>,
     /// The directory, relative to the config file's directory, whose
     /// `__isograph` folder holds the generated artifacts. If this is not set, the

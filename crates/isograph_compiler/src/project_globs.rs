@@ -4,7 +4,7 @@ use common_lang_types::{
     AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
     RelativePathToArtifactFolder, RelativePathToSourceFile,
 };
-use globset::{Glob, GlobMatcher};
+use globset::{Glob, GlobBuilder, GlobMatcher};
 use intern::Lookup;
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
@@ -157,9 +157,12 @@ impl Globs {
                     Some(rest) => (ExcludeGlob::Exclude, rest),
                     None => (ExcludeGlob::Include, raw.as_str()),
                 };
-                let glob = Glob::new(glob_str).map_err(|error| {
-                    Diagnostic::new(format!("invalid source_files glob {raw}: {error}"), None)
-                })?;
+                let glob = GlobBuilder::new(glob_str)
+                    .literal_separator(true)
+                    .build()
+                    .map_err(|error| {
+                        Diagnostic::new(format!("invalid source_files glob {raw}: {error}"), None)
+                    })?;
                 GlobPattern {
                     exclude,
                     literal_prefix: literal_prefix(glob_str),
@@ -246,6 +249,20 @@ mod tests {
         let inn = Globs::parse(&["src/**/*.in".to_owned()]).expect("valid glob");
         assert!(inn.contains(Path::new("src/a.in")));
         assert!(!inn.contains(Path::new("src")));
+    }
+
+    #[test]
+    fn a_star_does_not_match_a_separator() {
+        let globs = Globs::parse(&["src/*.ts".to_owned()]).expect("valid glob");
+        assert!(globs.contains(Path::new("src/a.ts")));
+        assert!(!globs.contains(Path::new("src/a/b.ts")));
+    }
+
+    #[test]
+    fn two_stars_that_are_not_a_whole_path_segment_are_an_error() {
+        for glob in ["src/**.ts", "**.iso", "src/a**/x.ts"] {
+            assert!(Globs::parse(&[glob.to_owned()]).is_err(), "{glob}");
+        }
     }
 
     fn walk(globs: &[&str], directory: &str) -> DirectoryWalk {
