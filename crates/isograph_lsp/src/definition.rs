@@ -20,7 +20,7 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Vec<DefinitionLocation> {
+) -> Vec<Definition> {
     resolved_position_at_lsp_position(db, client, path, position)
         .and_then(|(literal, node, _)| definitions_of_name(db, literal, node.reference()))
         .unwrap_or_default()
@@ -30,21 +30,22 @@ fn definitions_of_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     node: &Node<'_>,
-) -> Option<Vec<DefinitionLocation>> {
+) -> Option<Vec<Definition>> {
     let client = literal.client;
     let references = || literal_references_by_id(db, literal);
-    let in_literal = |name| definition_in_literal(db, literal, name).map(Postfix::wrap_vec);
-    let of_field = |field| selectable_definition_locations(db, client, field).collect::<Vec<_>>();
-    let of_variant = |(entity, name)| {
-        variant_definitions(db, client, entity, name)
-            .filter_map(Definition::source)
+    let in_literal =
+        |name| definition_in_literal(db, literal, name).map(|at| Definition::Source(at).wrap_vec());
+    let of_field = |field| {
+        selectable_definition_locations(db, client, field)
+            .map(Definition::Source)
             .collect::<Vec<_>>()
     };
+    let of_variant =
+        |(entity, name)| variant_definitions(db, client, entity, name).collect::<Vec<_>>();
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
             Some(parameter) => in_literal(LiteralSpan(parameter.location)),
             None => entity_definition_locations(db, client, name.inner.0)
-                .filter_map(Definition::source)
                 .collect::<Vec<_>>()
                 .wrap_some(),
         },
@@ -64,9 +65,9 @@ fn definitions_of_name<TProfile: CompilationProfile>(
         Node::ValueKeyNameWrapper(name) => {
             let mut definitions =
                 value_key_definitions(db, client, entity_of_value_key(name), name.inner.0)
-                    .filter_map(Definition::source)
                     .collect::<Vec<_>>();
-            add_declaration(&mut definitions, declared_value_key(db, literal, name));
+            let declaration = declared_value_key(db, literal, name).map(Definition::Source);
+            add_declaration(&mut definitions, declaration);
             definitions.wrap_some()
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
@@ -87,7 +88,8 @@ fn definitions_of_name<TProfile: CompilationProfile>(
         },
         Node::VariantNameWrapper(name) => {
             let mut definitions = references()?.variant(name).map(of_variant)?;
-            add_declaration(&mut definitions, declared_variant(db, literal, name));
+            let declaration = declared_variant(db, literal, name).map(Definition::Source);
+            add_declaration(&mut definitions, declaration);
             definitions.wrap_some()
         }
         _ => None,
@@ -96,10 +98,7 @@ fn definitions_of_name<TProfile: CompilationProfile>(
 
 /// Adds the declaration of a member. A later definition of a type can have a
 /// member that the type does not have.
-pub(crate) fn add_declaration(
-    definitions: &mut Vec<DefinitionLocation>,
-    declaration: Option<DefinitionLocation>,
-) {
+pub(crate) fn add_declaration<T: PartialEq>(definitions: &mut Vec<T>, declaration: Option<T>) {
     if let Some(declaration) = declaration
         && !definitions.contains(declaration.reference())
     {
@@ -155,7 +154,8 @@ pub(crate) fn definition_in_literal<TProfile: CompilationProfile>(
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
     use isograph_compiler::{
-        ClientId, ConfigFile, ConfigText, DefinitionLocation, FileSpan, IsographDb,
+        ClientId, ConfigFile, ConfigText, Definition, DefinitionLocation, FileSpan, IsographDb,
+        built_ins_file,
     };
     use lsp_types::Position;
     use pico::Database;
@@ -201,6 +201,24 @@ mod tests {
         position: Position,
     ) -> Vec<DefinitionLocation> {
         definition_at_lsp_position(db, client(), path(file), position)
+            .into_iter()
+            .map(|definition| {
+                definition
+                    .source()
+                    .expect("the source files declare the name")
+            })
+            .collect()
+    }
+
+    /// The generated file has the text `before` directly in front of the name
+    /// in its declaration.
+    fn built_in_after(before: &str, name: &str) -> Definition {
+        let (_, text) = built_ins_file().expect("the name of the file is a path");
+        let start = text
+            .find(format!("{before}{name}").as_str())
+            .expect("the file declares the name")
+            + before.len();
+        Definition::BuiltIn(FileSpan(Span::from_usize(start, start + name.len())))
     }
 
     fn located(file: &str, contents: &str, needle: &str) -> DefinitionLocation {
@@ -562,13 +580,15 @@ mod tests {
     }
 
     #[test]
-    fn a_builtin_keeps_its_hover_and_only_literals_have_locations() {
-        for (name, hover) in [
+    fn a_built_in_entity_has_its_hover_and_is_the_first_definition_of_its_name() {
+        for (keyword, name, hover) in [
             (
+                "\nenum ",
                 "Option",
                 "enum **Option**\n\nThe built-in enum of `Some(T)` and `None`.",
             ),
             (
+                "\nentity ",
                 "Root",
                 "entity **Root**\n\nThe built-in entity where an application starts. Each `fn` literal loads a field of `Root`.",
             ),
@@ -576,14 +596,21 @@ mod tests {
             let contents = format!("iso(`struct Cursor({name})`)");
             let at = position_of(contents.as_str(), name);
             let later = format!("iso(`struct {name}(String)`)");
-            for (files, locations) in [
-                (("src/a.ts", contents.as_str()).wrap_vec(), vec![]),
+            let built_in = built_in_after(keyword, name);
+            for (files, definitions) in [
+                (
+                    ("src/a.ts", contents.as_str()).wrap_vec(),
+                    built_in.wrap_vec(),
+                ),
                 (
                     vec![
                         ("src/a.ts", contents.as_str()),
                         ("src/z.ts", later.as_str()),
                     ],
-                    located("src/z.ts", later.as_str(), name).wrap_vec(),
+                    vec![
+                        built_in,
+                        Definition::Source(located("src/z.ts", later.as_str(), name)),
+                    ],
                 ),
             ] {
                 let db = db_with(files.as_slice());
@@ -591,9 +618,27 @@ mod tests {
                     hover_text(db.reference(), "src/a.ts", at),
                     hover.to_owned().wrap_some()
                 );
-                assert_eq!(definition(db.reference(), "src/a.ts", at), locations);
+                assert_eq!(
+                    definition_at_lsp_position(db.reference(), client(), path("src/a.ts"), at),
+                    definitions
+                );
             }
         }
+    }
+
+    #[test]
+    fn a_built_in_variant_is_defined_in_the_generated_file() {
+        let usage = "iso(`field Option.page { when None {} }`)";
+        let db = db_with(&[("src/a.ts", usage)]);
+        assert_eq!(
+            definition_at_lsp_position(
+                db.reference(),
+                client(),
+                path("src/a.ts"),
+                position_of(usage, "None")
+            ),
+            built_in_after("\n  ", "None").wrap_vec()
+        );
     }
 
     #[test]
@@ -740,17 +785,22 @@ mod tests {
     }
 
     #[test]
-    fn references_contain_every_definition_of_a_name() {
+    fn references_contain_every_definition_in_a_source_file() {
         for (text, name) in [
             ("iso(`field Root.x`) iso(`field Root.x`)", "x"),
             ("iso(`struct String(Number)`)", "String"),
         ] {
             let db = db_with(&[("src/a.ts", text)]);
             let position = position_of(text, name);
+            let definitions =
+                definition_at_lsp_position(db.reference(), client(), path("src/a.ts"), position);
             assert_eq!(
                 references_at_lsp_position(db.reference(), client(), path("src/a.ts"), position),
                 ReferencesUnderCursor::Target(crate::References {
-                    declarations: definition(db.reference(), "src/a.ts", position),
+                    declarations: definitions
+                        .into_iter()
+                        .filter_map(Definition::source)
+                        .collect(),
                     references: std::collections::BTreeMap::new(),
                 })
                 .wrap_some(),

@@ -7,8 +7,8 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage,
-    IsoSourceKind, IsographDb, artifact_folder,
+    ArtifactPath, ClientId, CompilationProfile, Definition, DefinitionLocation, DocumentLanguage,
+    FileSpan, IsoSourceKind, IsographDb, artifact_folder, built_ins_file,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
@@ -82,7 +82,12 @@ pub(crate) fn definition_response<TProfile: CompilationProfile>(
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
     let locations = isograph_lsp::definition_at_lsp_position(db, client, path, position.position)
         .into_iter()
-        .map(|definition| definition_lsp_location(db, client, definition))
+        .filter_map(|definition| match definition {
+            Definition::Source(location) => {
+                definition_lsp_location(db, client, location).wrap_some()
+            }
+            Definition::BuiltIn(span) => built_in_lsp_location(db, span).map(Ok),
+        })
         .collect::<LSPRuntimeResult<Vec<_>>>()?;
     let response = if locations.is_empty() {
         None
@@ -90,6 +95,19 @@ pub(crate) fn definition_response<TProfile: CompilationProfile>(
         lsp_types::GotoDefinitionResponse::Array(locations).wrap_some()
     };
     response.wrap_ok()
+}
+
+/// `None` when the config is not valid, because there is no artifact folder.
+fn built_in_lsp_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    span: FileSpan,
+) -> Option<lsp_types::Location> {
+    let (path, text) = built_ins_file().ok()?;
+    lsp_types::Location {
+        uri: artifact_uri(db, path)?,
+        range: isograph_lsp::LineIndex::new(text.as_str()).range(span),
+    }
+    .wrap_some()
 }
 
 pub(crate) fn definition_lsp_location<TProfile: CompilationProfile>(
@@ -507,12 +525,12 @@ pub(crate) mod tests {
     use crate::discover::absolute_path_for_test;
     use crate::test_profile::{TestProfile, source_path};
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
-    use isograph_compiler::{ClientId, IsographDb};
+    use isograph_compiler::{ClientId, ConfigFile, ConfigText, FileSpan, IsographDb};
     use prelude::Postfix;
 
     use super::{
-        PathUriError, UriPathError, definition_lsp_location, file_path, format_iso_literals,
-        relative_from_uri, uri_for_path,
+        PathUriError, UriPathError, built_in_lsp_location, definition_lsp_location, file_path,
+        format_iso_literals, relative_from_uri, uri_for_path,
     };
     use pico::Database;
 
@@ -939,6 +957,17 @@ pub(crate) mod tests {
         };
         assert_eq!(range_for(client()), line_range(2, 11, 16).wrap_ok());
         assert_eq!(range_for(ClientId(2)), line_range(1, 12, 17).wrap_ok());
+    }
+
+    #[test]
+    fn a_built_in_definition_has_a_location_only_when_the_config_is_valid() {
+        let mut db = config_db();
+        let mut has_location = |config: &str| {
+            db.set(ConfigFile::Readable(ConfigText::Json(config.to_owned())));
+            built_in_lsp_location(db.reference(), FileSpan(span::Span::new(0, 1))).is_some()
+        };
+        assert!(has_location(r#"{"source_files":[]}"#));
+        assert!(!has_location("{}"));
     }
 
     #[test]

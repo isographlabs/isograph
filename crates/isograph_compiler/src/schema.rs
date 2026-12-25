@@ -18,6 +18,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
+use crate::built_ins_file::built_in_declaration;
 use crate::declaration::{
     resolve_payload, resolve_type_with, resolve_wrapper, resolved_type_parameters,
     unknown_entity_message,
@@ -97,14 +98,15 @@ impl DefinitionLocation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Definition {
     Source(DefinitionLocation),
-    BuiltIn,
+    /// The span of the name in the text of `built_ins_file`.
+    BuiltIn(FileSpan),
 }
 
 impl Definition {
     pub fn source(self) -> Option<DefinitionLocation> {
         match self {
             Definition::Source(location) => location.wrap_some(),
-            Definition::BuiltIn => None,
+            Definition::BuiltIn(_) => None,
         }
     }
 }
@@ -123,7 +125,9 @@ pub fn entity_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = Definition> {
-    let provided = built_in(name).map(|_| Definition::BuiltIn);
+    let provided = built_in_declaration(db, name).map(|(start, declaration)| {
+        Definition::BuiltIn(LiteralSpan(declaration.name.location).in_file(start))
+    });
     provided.into_iter().chain(
         std::iter::once_with(move || source_entity_definitions(db, client, name))
             .flatten()
@@ -173,9 +177,10 @@ pub fn value_key_definitions<TProfile: CompilationProfile>(
     entity: EntityName,
     name: ValueKeyName,
 ) -> impl Iterator<Item = Definition> {
-    let provided = built_in(entity)
-        .and_then(|entry| provided_member(entry.entity.shape.reference(), MemberName::Key(name)))
-        .map(|_| Definition::BuiltIn);
+    let provided = built_in_declaration(db, entity).and_then(|(start, declaration)| {
+        let key = record_keys(declaration, name).next()?;
+        Definition::BuiltIn(LiteralSpan(key.key.location).in_file(start)).wrap_some()
+    });
     provided.into_iter().chain(
         std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
             .flatten()
@@ -195,11 +200,10 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> impl Iterator<Item = Definition> {
-    let provided = built_in(entity)
-        .and_then(|entry| {
-            provided_member(entry.entity.shape.reference(), MemberName::Variant(name))
-        })
-        .map(|_| Definition::BuiltIn);
+    let provided = built_in_declaration(db, entity).and_then(|(start, declaration)| {
+        let variant = variants(declaration, name).next()?;
+        Definition::BuiltIn(LiteralSpan(variant.name.location).in_file(start)).wrap_some()
+    });
     provided.into_iter().chain(
         std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
             .flatten()
