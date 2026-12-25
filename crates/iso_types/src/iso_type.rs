@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use indexmap::set::Slice;
+use intern::string_key::Intern;
 use prelude::Postfix;
 
 use crate::{EntityName, ROOT, TypeParameterName, UNIT, built_in};
@@ -131,6 +132,14 @@ pub fn root_type() -> IsoType {
 pub fn unit_type() -> IsoType {
     IsoType::Entity(EntityType {
         name: *UNIT,
+        arguments: Vec::new(),
+    })
+}
+
+/// The built-in entity `String` as a type.
+pub fn string_type() -> IsoType {
+    IsoType::Entity(EntityType {
+        name: "String".intern().to(),
         arguments: Vec::new(),
     })
 }

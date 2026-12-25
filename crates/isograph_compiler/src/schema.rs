@@ -23,6 +23,7 @@ use crate::declaration::{
     unknown_entity_message,
 };
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
+use crate::directive_set::written_description;
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
 use crate::resolve_selection::{fields_with_literals, selected_field};
 use crate::selectable_definition::SelectableDefinition;
@@ -290,7 +291,7 @@ fn variant_candidate(variant: &VariantDeclaration) -> CompletionCandidate<Varian
     CompletionCandidate {
         name: variant.name.item.0,
         detail: payload,
-        description: variant.description.map(|description| description.item.0),
+        description: written_description(variant.directive_set.as_ref(), variant.description),
     }
 }
 
@@ -321,7 +322,7 @@ pub fn key_signature_of_declaration(
     KeySignature {
         parent: canonical_entity_name(parent),
         type_: canonical_type(key.type_.item.reference()),
-        description: key.description.map(|description| description.item.0),
+        description: written_description(key.directive_set.as_ref(), key.description),
     }
 }
 
@@ -397,9 +398,10 @@ pub fn entity_of_declaration(declaration: &EntityDeclaration) -> Entity {
     Entity {
         name: declaration.name.item.0,
         keyword: keyword_of(declaration),
-        description: declaration
-            .description
-            .map(|description| description.item.0),
+        description: written_description(
+            declaration.directive_set.as_ref(),
+            declaration.description,
+        ),
     }
 }
 

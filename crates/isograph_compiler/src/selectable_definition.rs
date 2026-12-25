@@ -7,6 +7,7 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
+use crate::directive_set::written_description;
 use crate::field_declaration::parent_parameters;
 use crate::resolve_selection::record_type;
 use crate::{ClientId, CompilationProfile, IsographDb};
@@ -99,7 +100,7 @@ impl<'db> SelectableDefinition<'db> {
 
     pub(crate) fn description(self) -> Option<DescriptionValue> {
         let Self::Field(field) = self;
-        field.description.map(|description| description.item.0)
+        written_description(field.directive_set.as_ref(), field.description)
     }
 
     pub(crate) fn selection_set(self) -> Option<&'db WithSpan<SelectionSet>> {

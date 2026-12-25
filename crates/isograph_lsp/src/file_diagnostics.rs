@@ -1314,7 +1314,39 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_record_key_accepts_only_the_id_directive() {
+    fn every_place_of_a_description_accepts_the_directive() {
+        for literal in [
+            r#"field Owner.x @description("d")"#,
+            r#"entity Pet @description("d")"#,
+            r#"struct User @description("d") { a: Number }"#,
+            r#"struct Name(String) @description("d")"#,
+            r#"enum Size @description("d") { Compact }"#,
+            r#"struct User { a: Number @description("d") @id }"#,
+            r#"enum Size { Compact @description("d") }"#,
+            r#"field Owner.x(size: Number @description("d"))"#,
+        ] {
+            let errors = errors_in(format!("iso(`{literal}`)").as_str(), &[]);
+            assert_eq!(errors, vec![], "{literal}");
+        }
+    }
+
+    #[test]
+    fn a_selection_and_a_fn_accept_no_description() {
+        for literal in [
+            r#"field Owner.x { displayName @description("d") }"#,
+            r#"fn(owner: Owner) => displayName @description("d")"#,
+        ] {
+            let errors = errors_in(format!("iso(`{literal}`)").as_str(), &[]);
+            assert_eq!(
+                directive_set_texts(&errors),
+                r#"@description("d")"#.wrap_vec(),
+                "{literal}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_record_key_accepts_the_id_directive() {
         let errors = errors_in("iso(`struct User { a: Number @foo, b: Number @id }`)", &[]);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].1, "@foo");
@@ -1325,7 +1357,7 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_variant_accepts_no_directive() {
+    fn a_variant_rejects_an_unknown_directive() {
         let errors = errors_in("iso(`enum Size { Compact @foo, Full }`)", &[]);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].1, "@foo");
@@ -1336,7 +1368,7 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_parameter_accepts_no_directive() {
+    fn a_parameter_rejects_an_unknown_directive() {
         for literal in [
             "field Owner.avatar(size: Number @foo)",
             "fn(size: Number @foo) => at(size)",

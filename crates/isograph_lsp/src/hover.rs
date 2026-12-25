@@ -10,7 +10,7 @@ use isograph_compiler::{
     entity_named, entity_of_declaration, field_header, field_target, field_type_parameters,
     field_value_parameters, key_signature, key_signature_of_declaration, loadable_literals,
     loadable_text, parameter_for_argument, selection_hover, target_detail_of_declaration,
-    variable_for_path, variant_signature, variant_signature_of_declaration,
+    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -155,6 +155,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 .to_owned()
                 .wrap_some(),
             "id" => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`."
+                .to_owned()
+                .wrap_some(),
+            "description" => "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."
                 .to_owned()
                 .wrap_some(),
             _ => None,
@@ -305,7 +308,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
 ) -> Option<String> {
     let field = name.parent.inner;
     let target = target_detail_of_declaration(db, client, SelectableDefinition::Field(field));
-    let description = field.description.map(|description| description.item.0);
+    let description = written_description(field.directive_set.as_ref(), field.description);
     let parameters = field
         .variable_definitions
         .as_ref()
@@ -354,8 +357,10 @@ fn key_hover_markdown(key: ValueKeyName, signature: &KeySignature) -> String {
 fn parameter_hover_markdown(parameter: &VariableDeclaration) -> String {
     let name = parameter.name.item.0;
     let ty = canonical_type(parameter.type_.item.reference());
-    let description =
-        description_paragraph(parameter.description.map(|description| description.item.0));
+    let description = description_paragraph(written_description(
+        parameter.directive_set.as_ref(),
+        parameter.description,
+    ));
     format!("`{name}: {ty}`{description}")
 }
 
@@ -403,9 +408,12 @@ fn push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDe
         .into_iter()
         .flat_map(|list| items_that_parsed(list.0.reference()))
         .for_each(|parameter| {
-            if let Some(description) = parameter.item.description {
-                let name = parameter.item.name.item.0;
-                text.push_str(format!("\n\n`{name}`: {}", description.item.0).as_str());
+            let parameter = parameter.item.reference();
+            if let Some(description) =
+                written_description(parameter.directive_set.as_ref(), parameter.description)
+            {
+                let name = parameter.name.item.0;
+                text.push_str(format!("\n\n`{name}`: {description}").as_str());
             }
         });
 }

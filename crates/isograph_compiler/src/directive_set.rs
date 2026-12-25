@@ -1,10 +1,11 @@
 use common_lang_types::{
-    DeserializationError, Diagnostic, DiagnosticResult, IsographDirectiveName,
+    DescriptionValue, DeserializationError, Diagnostic, DiagnosticResult, IsographDirectiveName,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
+use iso_types::string_type;
 use isograph_parser::{
-    Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
+    Boolean, Description, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
     RecordKeyDeclaration,
 };
 use pico_macros::memo;
@@ -37,6 +38,17 @@ pub(crate) fn id_directive() -> DirectiveDefinition {
     }
 }
 
+pub(crate) fn description_directive() -> DirectiveDefinition {
+    DirectiveDefinition {
+        name: "description".intern().to(),
+        parameters: ArgumentDefinition {
+            name: "text".intern().to(),
+            type_: string_type().wrap_ok(),
+        }
+        .wrap_vec(),
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SelectableDeclarationDirectiveSet {
     Disposable(DisposableDirectiveSet),
@@ -53,6 +65,11 @@ pub struct DisposableDirectiveParameters {}
 
 #[derive(Deserialize)]
 struct IdDirectiveParameters {}
+
+#[derive(Deserialize)]
+struct DescriptionDirectiveParameters<'a> {
+    text: &'a str,
+}
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct EmptyDirectiveSet {}
@@ -97,6 +114,22 @@ pub(crate) fn record_key_directive_set(
         None => RecordKeyDirectiveSet::None,
     }
     .wrap_ok()
+}
+
+/// The text of `@description`, or else the quoted description. The directive
+/// has no text when its argument is not a string.
+pub fn written_description(
+    directives: Option<&WithSpan<IsographFieldDirectiveList>>,
+    quoted: Option<WithSpan<Description>>,
+) -> Option<DescriptionValue> {
+    directives
+        .and_then(|list| {
+            let name = description_directive().name;
+            directive_parameters::<DescriptionDirectiveParameters>(list.item.reference(), name)
+                .ok()?
+        })
+        .map(|parameters| parameters.text.intern().to())
+        .or_else(|| quoted.map(|description| description.item.0))
 }
 
 /// The arguments of the directive `name`, as a struct with a member for each
@@ -235,6 +268,7 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
 #[cfg(test)]
 mod tests {
     use common_lang_types::Diagnostic;
+    use intern::Lookup;
     use intern::string_key::Intern;
     use isograph_parser::{EntityBody, IsoLiteralItem, items_that_parsed, parse_iso_literal};
     use prelude::Postfix;
@@ -244,7 +278,7 @@ mod tests {
     use super::{
         DisposableDirectiveSet, EmptyDirectiveSet, RecordKeyDirectiveSet,
         SelectableDeclarationDirectiveSet, directive_parameters, field_directive_set,
-        record_key_directive_set,
+        record_key_directive_set, written_description,
     };
     use crate::test_profile::{TestProfile, source_path};
     use crate::{ClientId, IsographDb};
@@ -271,6 +305,31 @@ mod tests {
                 RecordKeyDirectiveSet::None.wrap_ok()
             ]
         );
+    }
+
+    #[test]
+    fn a_description_is_the_text_of_the_directive() {
+        for (directives, expected) in [
+            (r#"@description("a")"#, "a".wrap_some()),
+            (r#"@disposable @description("a")"#, "a".wrap_some()),
+            (r#"@updatable(: 2) @description("a")"#, "a".wrap_some()),
+            ("@disposable", None),
+            ("@description", None),
+            ("@description(1)", None),
+        ] {
+            let text = format!("field Root.a {directives}");
+            let Ok(IsoLiteralItem::Selectable(declaration)) = parse_iso_literal(text.as_str())
+                .item
+                .map(|item| item.item.item.item)
+            else {
+                panic!("the fixture is a field declaration");
+            };
+            assert_eq!(
+                written_description(declaration.directive_set.as_ref(), None).map(Lookup::lookup),
+                expected,
+                "{directives}"
+            );
+        }
     }
 
     #[derive(Deserialize, Debug, PartialEq)]
@@ -369,6 +428,8 @@ mod tests {
             ("@updatable @disposable", disposable),
             ("@ @disposable", disposable),
             ("@updatable(: 2)", none),
+            ("@description(1) @disposable", disposable),
+            ("@description(: 2)", none),
         ] {
             assert_eq!(set_of(directives), expected.wrap_ok(), "{directives}");
         }

@@ -6,19 +6,18 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 
 use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
-use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
+use crate::directive_set::{
+    DirectiveDefinition, description_directive, disposable_directive, id_directive,
+};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {
         match self {
-            Self::Field => disposable_directive().wrap_vec(),
-            Self::RecordKey => id_directive().wrap_vec(),
-            Self::Entity(_)
-            | Self::Variant
-            | Self::Parameter
-            | Self::Loadable
-            | Self::Selection => vec![],
+            Self::Field => vec![description_directive(), disposable_directive()],
+            Self::RecordKey => vec![description_directive(), id_directive()],
+            Self::Entity(_) | Self::Variant | Self::Parameter => description_directive().wrap_vec(),
+            Self::Loadable | Self::Selection => vec![],
         }
     }
 }
@@ -112,6 +111,43 @@ mod tests {
                     "Too many arguments for `@disposable`. Expected 0, got 1."
                 )])
             );
+        }
+    }
+
+    #[test]
+    fn a_description_has_one_string() {
+        for directives in [
+            r#"@description("a")"#,
+            r#"@disposable @description("a")"#,
+            r#"@description("a") @disposable"#,
+        ] {
+            assert_eq!(errors_of_field(directives), vec![], "{directives}");
+        }
+        for (directives, error) in [
+            (
+                "@description",
+                ("description", "Missing argument `text` for `@description`."),
+            ),
+            (
+                "@description(1)",
+                ("1", "A value of type `Number` does not fit `String`."),
+            ),
+            (
+                r#"@description("a", 1)"#,
+                (
+                    "1",
+                    "Too many arguments for `@description`. Expected 1, got 2.",
+                ),
+            ),
+            (
+                r#"@description("a") @description("b")"#,
+                (
+                    r#"@description("b")"#,
+                    "The directive `@description` is written more than once.",
+                ),
+            ),
+        ] {
+            assert_eq!(errors_of_field(directives), expected(&[error]));
         }
     }
 

@@ -46,7 +46,7 @@ pub use declaration::{
 };
 pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, field_directive_set,
+    SelectableDeclarationDirectiveSet, field_directive_set, written_description,
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,

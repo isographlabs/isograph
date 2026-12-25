@@ -11,7 +11,9 @@ pub use names::{
 
 pub use built_in::{BUILT_INS, BuiltIn, built_in, written_payload};
 pub(crate) use built_in::{ROOT, UNIT};
-pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, root_type, unit_type};
+pub use iso_type::{
+    EntityHead, EntityType, IsoType, TypeArgumentCountError, root_type, string_type, unit_type,
+};
 pub use matching::{
     CommonRecord, ExactRecord, ParentKey, ParentKeyEntity, ParentKeyId, ParentKeyKind,
     common_record, match_parent, parent_key,
