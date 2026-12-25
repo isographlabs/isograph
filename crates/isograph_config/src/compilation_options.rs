@@ -33,6 +33,16 @@ pub struct IsographProjectConfig {
     pub artifact_folder: RelativePathToArtifactFolder,
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("The config is not valid: {0}")]
+pub struct InvalidConfigError(pub serde_json::Error);
+
+impl IsographProjectConfig {
+    pub fn from_json(text: &str) -> Result<Self, InvalidConfigError> {
+        serde_json::from_str(text).map_err(InvalidConfigError)
+    }
+}
+
 /// The path of the `__isograph` folder relative to the config file's directory.
 /// It has no `.`, and `..` only at the start.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]

@@ -55,12 +55,8 @@ fn parse_settings(
     text: &str,
     location: impl FnOnce(&serde_json::Error) -> Option<FileSpan>,
 ) -> ConfigResult<IsographProjectConfig> {
-    serde_json::from_str::<IsographProjectConfig>(text).map_err(|error| {
-        Diagnostic::new(
-            format!("The config is not valid: {error}"),
-            location(error.reference()),
-        )
-    })
+    IsographProjectConfig::from_json(text)
+        .map_err(|error| Diagnostic::new(error.to_string(), location(error.0.reference())))
 }
 
 /// The last character that `serde_json` read before it stopped.
