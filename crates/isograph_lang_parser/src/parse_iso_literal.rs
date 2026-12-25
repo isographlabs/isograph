@@ -603,6 +603,23 @@ fn parse_argument(
 fn parse_non_constant_value(
     tokens: &mut PeekableLexer,
 ) -> DiagnosticResult<WithEmbeddedLocation<NonConstantValue>> {
+    // Integers are handled before the alternatives below: errors returned from those
+    // alternatives are discarded in favor of the generic "Expected a valid value"
+    // diagnostic, which would hide the out-of-range diagnostic.
+    let next = tokens.peek();
+    if next.item == IsographLangTokenKind::IntegerLiteral {
+        let number = tokens.parse_source_of_kind(
+            IsographLangTokenKind::IntegerLiteral,
+            semantic_token_legend::ST_NUMBER_LITERAL,
+        )?;
+        let embedded_location = number.location;
+
+        return number.and_then(|number| match number.parse::<i64>() {
+            Ok(integer) => NonConstantValue::Integer(integer).wrap_ok(),
+            Err(_) => integer_out_of_range_diagnostic(embedded_location).wrap_err(),
+        });
+    }
+
     from_control_flow(|| {
         to_control_flow::<_, Diagnostic>(|| {
             let _dollar_sign = tokens.parse_token_of_kind(
@@ -634,18 +651,6 @@ fn parse_non_constant_value(
                 })?;
 
             string.map(NonConstantValue::String).wrap_ok()
-        })?;
-
-        to_control_flow::<_, Diagnostic>(|| {
-            let number = tokens.parse_source_of_kind(
-                IsographLangTokenKind::IntegerLiteral,
-                semantic_token_legend::ST_NUMBER_LITERAL,
-            )?;
-            number
-                .map(|number| {
-                    NonConstantValue::Integer(number.parse().expect("Expected valid integer"))
-                })
-                .wrap_ok()
         })?;
 
         to_control_flow::<_, Diagnostic>(|| {
@@ -895,6 +900,13 @@ fn from_control_flow<T, E>(control_flow: impl FnOnce() -> ControlFlow<T, E>) -> 
         ControlFlow::Break(t) => Ok(t),
         ControlFlow::Continue(e) => Err(e),
     }
+}
+
+fn integer_out_of_range_diagnostic(location: EmbeddedLocation) -> Diagnostic {
+    Diagnostic::new(
+        "This integer does not fit in 64 signed bits".to_string(),
+        location.to::<Location>().wrap_some(),
+    )
 }
 
 fn leftover_tokens_diagnostic(location: Location) -> Diagnostic {
