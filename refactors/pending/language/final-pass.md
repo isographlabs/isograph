@@ -20,16 +20,15 @@ After this step, a syntax error in a file that contains `iso` is an error of the
 
 The editor then shows the syntax error twice, once from TypeScript and once from Isograph.
 
-## 2. A renamed import finds no literals
+## 2. One function finds the `iso` calls
 
-```ts
-import { iso as graph } from './__isograph/iso';
-export const c = graph(`field Root.c`)(() => null);
-```
+The compiler and the SWC plugin each have their own code that finds `iso` calls and decides which of them are correct, so they disagree. Both are Rust and use the same versions of SWC. After this step, one crate has the function, and both call it. It takes the parsed file and returns each `iso` call, either as a literal or as a mistake with its position and message. The compiler reports the mistake as an error, and the plugin fails with the same message. The Babel plugin is JavaScript and matches it: one list of examples with the expected results is a test of both plugins and of the compiler.
 
-The compiler and both plugins recognize only the name `iso`. After this step, the import is an error that says so.
+A renamed import, `import { iso as graph }`, is ignored by all three today. It becomes a mistake.
 
-## 3. The SWC and Babel plugins reject what the compiler accepts
+## 3. The compiler reports what the plugins reject
+
+This follows from step 2. The compiler accepts each of these today:
 
 - ``export const User = iso(`entity User`);``, without a call after it
 - ``export const U = iso(`struct U { a: Number }`);``, because a `struct` or an `enum` is not assigned to a variable
@@ -42,13 +41,15 @@ The compiler and both plugins recognize only the name `iso`. After this step, th
 
 A component `User.Name` can then not stand next to a field `User.name`.
 
-## 5. An import cannot reach the source file
+## 5. Generated imports have the extension of the source file
 
-When `src/a.ts` and `src/a.tsx` both exist, the generated files import `src/a`, and TypeScript takes `a.ts`. After this step, a literal in `a.tsx` is an error.
+When `src/a.ts` and `src/a.tsx` both exist, the generated files import `src/a`, and TypeScript takes `a.ts`, also for a literal in `a.tsx`. After this step, they import `src/a.tsx`.
 
-## 6. `.mts`, `.mjs`, `.cts` and `.cjs` files are skipped
+TypeScript accepts this for values only with a setting in the `tsconfig.json` of the project: `allowImportingTsExtensions`, or `rewriteRelativeImportExtensions` from TypeScript 5.7 when `tsc` writes the JavaScript. The quickstart says so.
 
-A literal in such a file has no effect, and no message says so. After this step, they are source files. webpack needs the setting `resolve.extensionAlias` to use the generated imports of `.mts` files. `tsc`, esbuild and Vite need nothing.
+## 6. `.mts`, `.mjs`, `.cts` and `.cjs` files are source files
+
+A literal in such a file has no effect today, and no message says so. The generated imports need nothing more, because they have the extension.
 
 ## 7. The second definition of an entity is not checked
 
