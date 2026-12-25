@@ -93,6 +93,22 @@ impl DefinitionLocation {
     }
 }
 
+/// One definition of a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Definition {
+    Source(DefinitionLocation),
+    BuiltIn,
+}
+
+impl Definition {
+    pub fn source(self) -> Option<DefinitionLocation> {
+        match self {
+            Definition::Source(location) => location.wrap_some(),
+            Definition::BuiltIn => None,
+        }
+    }
+}
+
 pub fn name_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -101,17 +117,18 @@ pub fn name_location<TProfile: CompilationProfile>(
     DefinitionLocation::of_name(literal.path, iso_literal_start(db, literal)?, name).wrap_some()
 }
 
-/// The location of each definition of `name`. A built-in entity has a
-/// definition without a location, which is the first one.
+/// Each definition of `name`. The built-in one is the first.
 pub fn entity_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    built_in(name).map(|_| None).into_iter().chain(
+) -> impl Iterator<Item = Definition> {
+    let provided = built_in(name).map(|_| Definition::BuiltIn);
+    provided.into_iter().chain(
         std::iter::once_with(move || source_entity_definitions(db, client, name))
             .flatten()
-            .map(move |source| name_location(db, source.id, source.item.name.location)),
+            .filter_map(move |source| name_location(db, source.id, source.item.name.location))
+            .map(Definition::Source),
     )
 }
 
@@ -149,46 +166,48 @@ pub(crate) enum MemberType {
 }
 
 /// The definitions of the key `name` of `entity`, whose keys are those of its
-/// first definition. A built-in key has no location.
+/// first definition.
 pub fn value_key_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     name: ValueKeyName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
+) -> impl Iterator<Item = Definition> {
     let provided = built_in(entity)
         .and_then(|entry| provided_member(entry.entity.shape.reference(), MemberName::Key(name)))
-        .map(|_| None);
+        .map(|_| Definition::BuiltIn);
     provided.into_iter().chain(
         std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
             .flatten()
             .flat_map(move |source| {
                 record_keys(source.item, name)
-                    .map(move |entry| name_location(db, source.id, entry.key.location))
-            }),
+                    .filter_map(move |entry| name_location(db, source.id, entry.key.location))
+            })
+            .map(Definition::Source),
     )
 }
 
 /// The definitions of the variant `name` of `entity`, whose variants are those
-/// of its first definition. A built-in variant has no location.
+/// of its first definition.
 pub fn variant_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     name: VariantName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
+) -> impl Iterator<Item = Definition> {
     let provided = built_in(entity)
         .and_then(|entry| {
             provided_member(entry.entity.shape.reference(), MemberName::Variant(name))
         })
-        .map(|_| None);
+        .map(|_| Definition::BuiltIn);
     provided.into_iter().chain(
         std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
             .flatten()
             .flat_map(move |source| {
                 variants(source.item, name)
-                    .map(move |variant| name_location(db, source.id, variant.name.location))
-            }),
+                    .filter_map(move |variant| name_location(db, source.id, variant.name.location))
+            })
+            .map(Definition::Source),
     )
 }
 
@@ -771,7 +790,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
+        Definition, EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
         entity_definition_locations, entity_named, loadable_literals, loadable_text,
         selectable_definition_locations, selectable_kind,
     };
@@ -852,7 +871,7 @@ mod tests {
     ) -> Option<(String, Vec<String>)> {
         let db = db_with(files);
         let mut paths = entity_definition_locations(db.reference(), CLIENT, name.intern().to())
-            .flatten()
+            .filter_map(Definition::source)
             .map(|location| location.path.to_string());
         (paths.next()?, paths.collect()).wrap_some()
     }
@@ -864,7 +883,7 @@ mod tests {
         let definition =
             entity_definition_locations(db.reference(), CLIENT, "Cursor".intern().to())
                 .next()
-                .flatten()
+                .and_then(Definition::source)
                 .expect("the file declares Cursor after the unclosed enum");
         assert_eq!(&text[definition.span.0.as_usize_range()], "Cursor");
     }
@@ -899,7 +918,7 @@ mod tests {
         let definitions = entity_definition_locations(db.reference(), CLIENT, "User".intern().to());
         assert_eq!(
             definitions
-                .flatten()
+                .filter_map(Definition::source)
                 .map(|location| location.span.0.start as usize)
                 .collect::<Vec<_>>(),
             vec![

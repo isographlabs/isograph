@@ -83,8 +83,8 @@ pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 use resolve_selection::fields_named;
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
-    CompletionCandidate, DefinitionLocation, Entity, EntityKeyword, KeySignature, LiteralContextOf,
-    Selectable, SelectableKind, declared_field_keys, embedded_entity_names,
+    CompletionCandidate, Definition, DefinitionLocation, Entity, EntityKeyword, KeySignature,
+    LiteralContextOf, Selectable, SelectableKind, declared_field_keys, embedded_entity_names,
     entity_definition_locations, entity_literal_context, entity_named, entity_names,
     entity_of_declaration, key_signature, key_signature_of_declaration, loadable_literals,
     loadable_text, name_location, named_type_head, selectable_definition_locations,

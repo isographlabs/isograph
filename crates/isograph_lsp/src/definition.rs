@@ -1,7 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    entity_definition_locations, selectable_definition_locations,
+    ClientId, CompilationProfile, Definition, DefinitionLocation, IsographDb, LiteralId,
+    LiteralSpan, entity_definition_locations, selectable_definition_locations,
     selectable_for_selectable_name_path, type_parameter_for_path, value_key_definitions,
     variable_for_path, variant_definitions,
 };
@@ -37,14 +37,14 @@ fn definitions_of_name<TProfile: CompilationProfile>(
     let of_field = |field| selectable_definition_locations(db, client, field).collect::<Vec<_>>();
     let of_variant = |(entity, name)| {
         variant_definitions(db, client, entity, name)
-            .flatten()
+            .filter_map(Definition::source)
             .collect::<Vec<_>>()
     };
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
             Some(parameter) => in_literal(LiteralSpan(parameter.location)),
             None => entity_definition_locations(db, client, name.inner.0)
-                .flatten()
+                .filter_map(Definition::source)
                 .collect::<Vec<_>>()
                 .wrap_some(),
         },
@@ -64,7 +64,7 @@ fn definitions_of_name<TProfile: CompilationProfile>(
         Node::ValueKeyNameWrapper(name) => {
             let mut definitions =
                 value_key_definitions(db, client, entity_of_value_key(name), name.inner.0)
-                    .flatten()
+                    .filter_map(Definition::source)
                     .collect::<Vec<_>>();
             add_declaration(&mut definitions, declared_value_key(db, literal, name));
             definitions.wrap_some()

@@ -6,8 +6,8 @@ use common_lang_types::{
 };
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
-    LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent,
+    ClientId, CompilationProfile, Definition, DefinitionLocation, FileOffset, FileSpan, IsoType,
+    IsographDb, LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent,
     annotation_that_can_name_a_type_parameter, editable_calls, entities_ignoring_case,
     entity_definition_locations, entity_name_error, field_parent, fields_ignoring_case,
     iso_literals_in_file, item_context, item_context_with, overlapping_field_definitions,
@@ -272,7 +272,8 @@ fn entity_places<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = unique(entity_definition_locations(db, client, name)).flatten();
+    let definition =
+        unique(entity_definition_locations(db, client, name)).and_then(Definition::source);
     check_sources_readable(db, client)?;
     editable_places(db, client, definition, entity_uses(db, client, name))
 }
@@ -304,7 +305,8 @@ fn value_key_places<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<RangesByFile> {
     unique(entity_definition_locations(db, client, entity))
         .ok_or(LSPRuntimeError::ExpectedError)?;
-    let definition = unique(value_key_definitions(db, client, entity, name)).flatten();
+    let definition =
+        unique(value_key_definitions(db, client, entity, name)).and_then(Definition::source);
     check_sources_readable(db, client)?;
     let uses = value_key_uses(db, client, entity, name);
     editable_places(db, client, definition, uses)
@@ -319,7 +321,8 @@ fn variant_places<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<RangesByFile> {
     unique(entity_definition_locations(db, client, entity))
         .ok_or(LSPRuntimeError::ExpectedError)?;
-    let definition = unique(variant_definitions(db, client, entity, name)).flatten();
+    let definition =
+        unique(variant_definitions(db, client, entity, name)).and_then(Definition::source);
     let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
     let uses = variant_uses(db, client, entity, name);
@@ -788,7 +791,7 @@ fn check_parent_entity<TProfile: CompilationProfile>(
             "Cannot rename through `{name}` without a unique type definition."
         ))
     })?;
-    if let Some(definition) = definition {
+    if let Definition::Source(definition) = definition {
         check_edit(db, client, definition.path, definition.span)?;
     }
     ().wrap_ok()
@@ -890,7 +893,7 @@ fn check_variant<TProfile: CompilationProfile>(
             "Cannot rename through `{entity}.{name}` without a unique variant definition."
         ))
     })?;
-    if let Some(definition) = definition {
+    if let Definition::Source(definition) = definition {
         check_edit(db, client, definition.path, definition.span)?;
     }
 

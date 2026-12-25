@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, ValueKeyName, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    SelectableKey, entity_definition_locations, selectable_definition_locations,
+    ClientId, CompilationProfile, Definition, DefinitionLocation, IsographDb, LiteralId,
+    LiteralSpan, SelectableKey, entity_definition_locations, selectable_definition_locations,
     selectable_for_selectable_name_path, type_parameter_for_path, value_key_definitions,
     variable_for_path, variant_definitions,
 };
@@ -33,7 +33,7 @@ pub enum ReferencesUnderCursor {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct References {
-    /// A built-in definition has no location and is not listed.
+    /// A built-in definition is not listed.
     pub declarations: Vec<DefinitionLocation>,
     /// A file with no reference has no entry.
     pub references: RangesByFile,
@@ -146,7 +146,7 @@ fn selectable_references<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<References> {
-    let definitions = selectable_definition_locations(db, client, field).map(Some);
+    let definitions = selectable_definition_locations(db, client, field).map(Definition::Source);
     let uses = selectable_uses(db, client, field);
     references_to(db, client, definitions, uses)
 }
@@ -180,7 +180,7 @@ fn type_parameter_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     parameter: LiteralSpan,
 ) -> Option<References> {
-    let definition = definition_in_literal(db, literal, parameter).map(Some);
+    let definition = definition_in_literal(db, literal, parameter).map(Definition::Source);
     let uses = type_parameter_uses(db, literal, parameter)?;
     references_to(db, literal.client, definition.into_iter(), uses.as_slice())
 }
@@ -190,23 +190,24 @@ fn variable_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     variable: LiteralSpan,
 ) -> Option<References> {
-    let definition = definition_in_literal(db, literal, variable).map(Some);
+    let definition = definition_in_literal(db, literal, variable).map(Definition::Source);
     let uses = variable_uses(db, literal, variable)?;
     references_to(db, literal.client, definition.into_iter(), uses.as_slice())
 }
 
-/// `None` when there is no definition. A built-in definition is `None` in
-/// `definitions`.
+/// `None` when there is no definition.
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definitions: impl Iterator<Item = Option<DefinitionLocation>>,
+    definitions: impl Iterator<Item = Definition>,
     uses: &[Place],
 ) -> Option<References> {
     let mut definitions = definitions.peekable();
     definitions.peek()?;
     References {
-        declarations: definitions.flatten().collect::<Vec<_>>(),
+        declarations: definitions
+            .filter_map(Definition::source)
+            .collect::<Vec<_>>(),
         references: ranges_by_file(db, client, uses.iter())?,
     }
     .wrap_some()
