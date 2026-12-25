@@ -328,6 +328,22 @@ mod tests {
     }
 
     #[test]
+    fn hover_on_a_declared_type_describes_that_declaration() {
+        let text = "iso(`struct E \"first\"(Number)`) iso(`enum E \"second\" { P }`) \
+                    iso(`struct String(Number)`)";
+        let db = db_with(&[("src/a.ts", text)]);
+        for (name, expected) in [
+            ("E \"second", "enum **E**\n\nsecond"),
+            ("String", "struct **String**"),
+        ] {
+            assert_eq!(
+                hover_text(&db, "src/a.ts", position_of(text, name)).as_deref(),
+                expected.wrap_some()
+            );
+        }
+    }
+
+    #[test]
     fn a_duplicated_field_has_every_definition_but_only_the_first_hover() {
         let first = "iso(`field Root.name to String`)";
         let later = "iso(`field Root.name to Number`)";
