@@ -1896,7 +1896,7 @@ describe('createNoopStore', () => {
       capturedValues,
     });
 
-    test('each call constructs the field on the record that the function was read from, and its cleanup still works after the cleanup of the page', () => {
+    test('each call constructs the field on the record that the function was read from, and the cleanup of the page disposes the calls before the record', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructDisposableField',
@@ -1944,15 +1944,74 @@ describe('createNoopStore', () => {
       expect(second).not.toBe(first);
       disposePage();
       disposeFirst();
+      disposeSecond();
       expect(log).toEqual([
         'construct Page',
         'construct foo',
         'construct foo',
-        'dispose user',
         'dispose foo',
+        'dispose foo',
+        'dispose user',
       ]);
-      disposeSecond();
-      expect(log.slice(5)).toEqual(['dispose foo']);
+    });
+
+    test('the cleanup of a plan disposes its steps and the calls of its functions in reverse order of construction', () => {
+      const call = (name: string): ExecutionPlan[number] => ({
+        kind: 'Loadable',
+        plan: planOf(
+          disposableOpaque(name, () => name),
+          [],
+        ),
+        capturedVariables: [],
+        capturedValues: [],
+      });
+      const [value, dispose] = execute(
+        [
+          call('b'),
+          call('c'),
+          {
+            kind: 'ConstructDisposableOpaqueField',
+            field: disposableOpaque('Page', selected),
+            args: [],
+            data: [select('b', 0), select('c', 1)],
+          },
+        ],
+        [],
+        null,
+      );
+      const { b, c } = value as { readonly b: Later; readonly c: Later };
+      c();
+      b();
+      c();
+      log.length = 0;
+      dispose();
+      expect(log).toEqual([
+        'dispose c',
+        'dispose b',
+        'dispose c',
+        'dispose Page',
+      ]);
+    });
+
+    test('a call from a cleanup of the plan that constructed the function throws', () => {
+      const [later, dispose] = execute(
+        [
+          capturing([constant('name')], []),
+          {
+            kind: 'ConstructDisposableOpaqueField',
+            field: (input: Input) => {
+              const later = selected(input)['later'] as Later;
+              return [later, () => later()];
+            },
+            args: [],
+            data: [select('later', 0)],
+          },
+        ],
+        [],
+        null,
+      );
+      expect((later as Later)()[0]).toBe('name');
+      expect(dispose).toThrow('A `fn` in a selection set was called after');
     });
 
     test('a call after the cleanup of the plan that constructed the function throws', () => {
@@ -2176,6 +2235,19 @@ describe('createNoopStore', () => {
       const [, cleanup] = execute(plan, [], null);
       cleanup();
       expect(log.slice(-3)).toEqual(['dispose c', 'dispose b', 'dispose a']);
+    });
+
+    test('a cleanup that two steps return runs twice', () => {
+      const release = () => log.push('release');
+      const step: ExecutionPlan[number] = {
+        kind: 'ConstructDisposableOpaqueField',
+        field: () => ['value', release],
+        args: [],
+        data: null,
+      };
+      const [, dispose] = execute([step, step], [], null);
+      dispose();
+      expect(log).toEqual(['release', 'release']);
     });
 
     test('a plan without a disposable field has a cleanup that does nothing', () => {
