@@ -8,9 +8,9 @@ use isograph_compiler::{
     type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral, Selection,
-    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
-    VariableNameWrapperParent, VariantNameWrapperParent, VariantNameWrapperPath, VariantSelection,
+    EntityNameWrapperParent, IsographResolutionNode as Node, Selection, SelectionNameWrapperParent,
+    ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariableNameWrapperParent,
+    VariantNameWrapperParent, VariantNameWrapperPath, VariantSelection,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -255,27 +255,50 @@ fn uses_in_project<TProfile: CompilationProfile, T: PartialEq>(
         .collect::<Vec<_>>()
 }
 
-pub(crate) fn parameter_uses(
-    parsed: &ParsedIsoLiteral,
-    declaration: LiteralSpan,
-    mut visit: impl FnMut(LiteralSpan),
-) {
+/// The uses of the type parameter that `literal` defines at `parameter`.
+/// `None` when `literal` does not exist.
+pub(crate) fn type_parameter_uses<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    parameter: LiteralSpan,
+) -> Option<Vec<Place>> {
+    uses_in_literal(db, literal, |node| {
+        matches!(node, Node::EntityNameWrapper(name)
+            if type_parameter_for_path(name)
+                .is_some_and(|found| found.location == parameter.0))
+    })
+}
+
+/// The uses of the variable that `literal` defines at `variable`. `None` when
+/// `literal` does not exist.
+pub(crate) fn variable_uses<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    variable: LiteralSpan,
+) -> Option<Vec<Place>> {
+    uses_in_literal(db, literal, |node| {
+        matches!(node, Node::VariableNameWrapper(name)
+            if matches!(name.parent, VariableNameWrapperParent::Usage(_))
+                && variable_for_path(name)
+                    .is_some_and(|found| found.name.location == variable.0))
+    })
+}
+
+fn uses_in_literal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    refers: impl Fn(&Node<'_>) -> bool,
+) -> Option<Vec<Place>> {
+    let document = document_iso_literal(db, literal).as_ref()?;
+    let parsed = parsed_iso_literal(db, document.iso_literal_text.clone());
+    let start = document.iso_literal_start_index;
+    let mut uses = Vec::new();
     parsed.for_each_path(|path| {
-        let target = match path.item {
-            Node::EntityNameWrapper(name) => {
-                type_parameter_for_path(name.reference()).map(|parameter| parameter.location)
-            }
-            Node::VariableNameWrapper(name)
-                if matches!(name.parent, VariableNameWrapperParent::Usage(_)) =>
-            {
-                variable_for_path(name.reference()).map(|variable| variable.name.location)
-            }
-            _ => None,
-        };
-        if target == declaration.0.wrap_some() {
-            visit(LiteralSpan(path.location));
+        if refers(path.item.reference()) {
+            uses.push((literal.path, LiteralSpan(path.location).in_file(start)));
         }
     });
+    uses.wrap_some()
 }
 
 #[cfg(test)]
@@ -288,11 +311,13 @@ mod tests {
     use span::Span;
 
     use super::{
-        LiteralReferences, entity_uses, literal_references, parameter_uses, selectable_uses,
+        LiteralReferences, entity_uses, literal_references, selectable_uses, type_parameter_uses,
+        variable_uses,
     };
     use crate::test_profile::{TestProfile, db_with, source_path};
-    use isograph_compiler::{ClientId, FileSpan, IsographDb, LiteralSpan, SelectableKey};
-    use isograph_parser::parse_iso_literal;
+    use isograph_compiler::{
+        ClientId, FileSpan, IsographDb, LiteralId, LiteralSpan, SelectableKey,
+    };
 
     const CLIENT: ClientId = ClientId(1);
     const PET: &str = "iso(`entity Pet`)";
@@ -308,6 +333,15 @@ mod tests {
             .zip(files.iter().copied())
             .collect::<Vec<_>>();
         db_with(files.as_slice())
+    }
+
+    /// The literal of the standalone file `src/x.iso`.
+    fn literal() -> LiteralId {
+        LiteralId {
+            client: CLIENT,
+            path: source_path("src/x.iso"),
+            index: 0,
+        }
     }
 
     fn references<'a>(db: &'a IsographDb<TestProfile>, literal: &str) -> &'a LiteralReferences {
@@ -381,16 +415,17 @@ mod tests {
     #[test]
     fn match_arguments_refer_to_the_enclosing_fields_variables() {
         let text = "field Pet.page(n: Number) { match owner { Some => { pick(n) } } }";
-        let parsed = parse_iso_literal(text);
-        let span = |pattern: &str| {
-            let start = text
-                .find(pattern)
-                .expect("the fixture contains the variable");
-            LiteralSpan(Span::from_usize(start, start + 1))
+        let db = db_with(&[("src/x.iso", text)]);
+        let at = |pattern: &str| {
+            let start = text.find(pattern).expect("the fixture contains `n` twice");
+            Span::from_usize(start, start + 1)
         };
-        let mut uses = Vec::new();
-        parameter_uses(parsed.reference(), span("n:"), |span| uses.push(span));
-        assert_eq!(uses, [span("n)")]);
+        assert_eq!(
+            variable_uses(db.reference(), literal(), LiteralSpan(at("n:"))),
+            [(source_path("src/x.iso"), FileSpan(at("n)")))]
+                .to_vec()
+                .wrap_some()
+        );
     }
 
     #[test]
@@ -420,16 +455,28 @@ mod tests {
     #[test]
     fn parameters_still_resolve_under_an_unknown_field() {
         let text = "field Pet.x<T>(arg: T) { unknown { name<T>(arg) } }";
-        let parsed = parse_iso_literal(text);
-        for name in ["T", "arg"] {
-            let mut spans = text
-                .match_indices(name)
-                .map(|(start, _)| LiteralSpan(Span::from_usize(start, start + name.len())));
-            let declaration = spans.next().expect("the field declares this parameter");
-            let mut uses = Vec::new();
-            parameter_uses(parsed.reference(), declaration, |span| uses.push(span));
-            assert!(uses.into_iter().eq(spans));
-        }
+        let db = db_with(&[("src/x.iso", text)]);
+        let spans = |name: &str| {
+            text.match_indices(name)
+                .map(|(start, _)| Span::from_usize(start, start + name.len()))
+                .collect::<Vec<_>>()
+        };
+        let places = |uses: &[Span]| {
+            uses.iter()
+                .map(|span| (source_path("src/x.iso"), FileSpan(span.dereference())))
+                .collect::<Vec<_>>()
+                .wrap_some()
+        };
+        let types = spans("T");
+        assert_eq!(
+            type_parameter_uses(db.reference(), literal(), LiteralSpan(types[0])),
+            places(&types[1..])
+        );
+        let variables = spans("arg");
+        assert_eq!(
+            variable_uses(db.reference(), literal(), LiteralSpan(variables[0])),
+            places(&variables[1..])
+        );
     }
 
     #[test]
