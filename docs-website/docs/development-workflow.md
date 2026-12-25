@@ -1,163 +1,137 @@
 # Development workflow
 
-## Overview
+This page is for people who change Isograph itself. If you use Isograph in a project, read [the workflow for users](./workflow.md).
 
-There are two major places to make changes to Isograph:
+The version that these docs describe is on the branch [`i2`](https://github.com/isographlabs/isograph/tree/i2). The repository has these parts:
 
-- to the Rust compiler, and thus to generated files
-- to the Rust language server
+- `crates` has the compiler, the daemon and the language server, in Rust.
+- `libs` has the runtime, the React hooks and the Babel plugin.
+- `vscode-extension` and `zed-extension` have the editor extensions.
+- `demos/presidents` has the [presidents demo](./presidents-demo.md).
+- `demos/pets` has a GraphQL server. It has no app and does not use Isograph.
+- `docs-website` has this website.
 
-## Global setup
+## Setup
 
-Install [`mise`](https://mise.jdx.dev/), activate it in your shell (`eval "$(mise activate zsh)"` or the equivalent for your shell), then from the repository root:
+[The quickstart](./quickstart.md) shows how to get the repository, build the compiler and the Babel plugin, and run the presidents demo. With mise activated in your shell, `mise trust` and `mise install` in the root of the repository install Node, pnpm and bacon.
+
+Run `npm install` once in `vscode-extension`. That folder is not a part of the pnpm workspace.
+
+Install [prek](https://github.com/j178/prek) for the commit hooks, and point Git to the folder of the hooks:
 
 ```sh
-mise trust
-mise install
-mise doctor
+git config core.hooksPath "$(git rev-parse --show-toplevel)/githooks"
 ```
 
-`mise.toml` pins Node, pnpm, and bacon. `package.json` `engines.node` and `packageManager` must match those pins. `.node-version` matches the Node pin.
+The hooks check the formatting and run fast lints.
 
-Rust is still latest stable via rustup. CI installs it with `actions-rust-lang/setup-rust-toolchain`. bacon versions newer than 3.6 will not work with our bacon.toml. (This is fixable, but we have not needed to.)
-
-## Commands related to the compiler and Rust
-
-### Building the compiler
+## Build after each change
 
 ```sh
 pnpm watch
 ```
 
-This will watch and rebuild the compiler, the JavaScript libraries and the VS Code extension for use locally.
+This command builds the compiler, the libraries and the VS Code extension, and builds them again after each change. If one of them fails to build, the others are still built. It uses [bacon](https://dystroy.org/bacon/). Press `b` to build, `x` to run `cargo check`, `z` to check only the CLI, or `c` to run Clippy.
 
-:::info
-This starts bacon! There are several commands you can press: `b` to build, `c` for running clippy, `a` for checking. It defaults to building.
-:::
+After each successful build of the compiler, `pnpm watch` restarts the daemon of the presidents demo if that daemon is running. For another project, run `isograph restart` yourself. A command of the new build reports an error when it finds a daemon of the old build.
 
-### Running the compiler binary directly
+`pnpm watch` does not build the [Babel plugin](#the-babel-plugin).
 
-The compiler can be run with `./target/debug/isograph`. If you are using the locally-built compiler from another folder, you should be able to run `$PATH_TO_ISOGRAPH_REPO/target/debug/isograph --config $YOUR_LOCAL_CONFIG`.
-
-### Running the compiler in a project where `@isograph/compiler` was installed via `yarn`
+## The compiler
 
 ```sh
-yarn run iso
-```
-
-### Running Rust tests
-
-```sh
+cargo build --bin isograph
 cargo test
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-(These are not run as part of CI, but we should add that!)
+The first command writes the program to `target/debug/isograph`.
 
-### Format Rust code
+Some tests compare the output of the compiler and the answers of the language server with files in `crates/isograph_cli/tests/fixtures`. If a change of this output is intended, update the files with `scripts/regenerate-lsp-fixtures.sh` and read the diff.
+
+After a change of the config, this command updates its JSON schema:
 
 ```sh
-pnpm format-rust
-# or
-cargo fmt
-# or
-pnpm format # which also formats the TypeScript code
+cargo run --bin build_json_schema
 ```
 
-Many of these tests come from the libraries that we brought in from Relay, and aren't specific to Isograph.
+## The libraries
 
-### Documentation
-
-To show the rustdoc, `pnpm watch`, then press the `d` key.
-
-## Commands related to JavaScript
-
-### Install dependencies
-
-You can install everything by running the following from the root:
-
-```sh
-pnpm i
-```
-
-### Build the Isograph JavaScript libraries for use in demos
-
-`pnpm watch` rebuilds them after each change. If you only want to do it once, you can:
+This command builds the libraries into their `dist` folders:
 
 ```sh
 pnpm compile-libs
 ```
 
-Each lib's `exports` point at its `dist`, so the demos resolve `@isograph/runtime` only after one of these has run.
+The libraries import each other from `dist`, and so does the build of the presidents demo. The development server and the type check of the demo use the source files of the libraries, so they need no build.
 
-### Build the Babel plugin
+This command runs the tests of one library:
+
+```sh
+pnpm --filter @isograph/runtime test
+```
+
+### The Babel plugin
+
+The Babel plugin contains Rust code of the compiler as a WASM file, which is not in Git. These commands build the file:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 pnpm --filter @isograph/babel-plugin build
 ```
 
-The Babel plugin contains Rust code of the compiler as a WASM file, which is not in Git. The tests of the plugin and the presidents demo need the file. Run the build again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
+The tests of the plugin, the development server and the build of the presidents demo need the file. Build it again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
 
-### Format the code
+### The SWC plugin
 
-```sh
-pnpm format-prettier
-# or
-pnpm format # which also formats the Rust code
-```
+`pnpm --filter @isograph/plugin-swc build` builds the SWC plugin. It needs the Rust target `wasm32-wasip1`.
 
-## VSCode extension
+## The presidents demo
 
-### Starting
+The generated files of the demo are in the repository. If a change of the compiler changes them, commit them with the change. The demo has the scripts `dev`, `typecheck`, `test` and `build`. `pnpm --filter presidents-demo iso` runs the compiler from `target/debug` in the folder of the demo, for example `pnpm --filter presidents-demo iso compile`.
 
-From the repo root:
+`scripts/regenerate-demo-graphs.sh` writes the two diagrams of the demo, `graph.mmd` and `graph.dot`.
 
-```sh
-cd vscode-extension
-npm i
-npm run esbuild
-```
+## The VS Code extension
 
-Set `isograph.pathToIsograph` to the absolute path of `target/debug/isograph` in the workspace that contains the Isograph config. Run and Debug: `Isograph VS Code extension`. In the Extension Development Host, open that project. The extension starts when you open a JS, JSX, TS, TSX, or Markdown file. In a Markdown file, the server highlights, reports parse errors in, and formats ` ```iso ` code blocks and the `iso` literals in ` ```ts ` and ` ```js ` code blocks.
-
-### Opening the presidents demo with the extension from source
+This command builds the compiler and the extension, and opens the presidents demo in VS Code with the extension from your checkout:
 
 ```sh
 pnpm open-presidents-demo
 ```
 
-This command runs `scripts/open-presidents-demo.sh`. The script builds `target/debug/isograph`, builds `vscode-extension/out/extension.js` once with esbuild, restarts the presidents demo daemon if one is running, and opens `demos/presidents` in VS Code with `--extensionDevelopmentPath=vscode-extension`. VS Code loads the extension from source without installing it. The binary is the one named by `isograph.pathToIsograph` in `demos/presidents/.vscode/settings.json` (`../../target/debug/isograph`). The F5 alternative is the `Isograph VS Code extension` configuration in `.vscode/launch.json`.
+To use the extension with another project:
 
-### Restarting and seeing new changes
+1. Build it with `npm run esbuild` in `vscode-extension`, or run `pnpm watch`.
+2. Open the Isograph repository in VS Code and start the configuration `Isograph VS Code extension` under Run and Debug. VS Code opens a second window.
+3. Open the project in the second window, and set `isograph.pathToIsograph` in its workspace settings to the absolute path of `target/debug/isograph`.
 
-- Run `pnpm watch` to rebuild the `isograph` binary, the `dist` of each lib in `libs/` that the demos import, and `vscode-extension/out/extension.js`. If one of them fails to build, the others are still built. After each successful build of the binary, the job (`scripts/watch-build.sh`) restarts the daemon for `demos/presidents/isograph.config.json` if `isograph status` reports it running. A failed build of the binary does not restart it, and the job never starts a daemon. Daemons for other configs are not restarted; run `isograph restart --config <that config>` for those.
-- Run "Developer: Reload Window" in the Extension Development Host. The reloaded window loads the new `out/extension.js` and starts a new `isograph lsp`, which connects to the restarted daemon running the new binary.
+After a new build, run `Developer: Reload Window` in the second window. If the compiler changed and the project is not the presidents demo, run `isograph restart` first.
 
-### Logs etc.
+[The workflow page](./workflow.md#vs-code) describes the settings and the output channels.
 
-Show output channel: `Isograph` or `Isograph LSP Logs`. `Isograph` is the extension. `Isograph LSP Logs` is the language client and the `isograph lsp` process. `eprintln` in Rust shows up there.
+## The Zed extension
 
-## How to release a new "main" version of Isograph
+[The README of the extension](https://github.com/isographlabs/isograph/blob/i2/zed-extension/README.md) explains how to install it from the repository.
 
-Every commit to `main` results in a build, which you can see in [npm](https://www.npmjs.com/package/@isograph/compiler?activeTab=versions). The ones of the form `0.0.0-main-$hash` are generated from a commit to `main`.
-
-## How to release a new "numbered" version of Isograph to npm
-
-- In all package.json files, bump the version number. Don't forget to bump the version number of imports.
-- `pnpm i`
-- `git add . && git commit -m 'v0.1.0' && git tag v0.1.0 && git push && git push --tags`
-- See [this commit releasing 0.2.0](https://github.com/isographlabs/isograph/commit/e36acab1a018e18bdae0558be08952693af3b6a8)
-
-## Workflow for using Isograph
-
-If you are using Isograph in a project, you may be interested in [this doc](../workflow).
-
-## Checking things that fail in CI locally
-
-You may save yourself some time by running:
+## The website
 
 ```sh
-pnpm sanity-check
+pnpm --filter docs start
 ```
 
-This will format the code, run clippy, and ensure that no files are left modified in the working directory.
+`pnpm build` in `docs-website` builds the website together with the presidents demo.
+
+## Formatting
+
+```sh
+pnpm format
+```
+
+This command formats the TypeScript code with Prettier and the Rust code with `cargo fmt`. `pnpm format-prettier` and `pnpm format-rust` do one of the two. `pnpm lint` runs oxlint.
+
+## CI
+
+CI runs the formatters, the lints, the Rust tests, the tests of the libraries, and the type check, the tests and the build of the presidents demo. It also builds the compiler for each platform, the extensions and the website.
+
+`pnpm sanity-check` runs a part of this on your machine. It formats the code, runs Clippy and checks that no file changed.
