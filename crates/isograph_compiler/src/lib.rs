@@ -16,6 +16,7 @@ mod iso_literals;
 mod iso_type_tests;
 mod project_config;
 mod project_globs;
+mod project_graph;
 mod record_plan_key;
 mod resolve_selection;
 mod schema;
@@ -73,6 +74,10 @@ use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_
 pub use iso_types::{IsoType, ParentKeyKind};
 pub use project_config::{ConfigFile, ConfigResult, ConfigText, artifact_folder, project_globs};
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
+pub use project_graph::{
+    EntryPoint, GraphEntity, GraphField, LiteralSelections, NestedLoadable, ProjectGraph, Selector,
+    project_graph,
+};
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 use resolve_selection::fields_named;
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};

@@ -1,0 +1,401 @@
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+
+use common_lang_types::{EntityName, SelectableName, SelectionName, VariantName};
+use iso_types::IsoType;
+use isograph_parser::{
+    ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, LoadableDeclarationParent,
+    ParsedIsoLiteral, SelectionItemParent,
+};
+use pico_macros::memo;
+use prelude::Postfix;
+
+use crate::declaration_index::{DeclaredName, literals_declaring};
+use crate::field_declaration::field_literal;
+use crate::resolve_selection::selected_field;
+use crate::schema::literal_item;
+use crate::type_parameter_for_path::{
+    SelectingDeclaration, declarations_around_body, declarations_around_item,
+};
+use crate::{
+    ClientId, CompilationProfile, DefinitionLocation, EntityKeyword, FieldOwner, IsographDb,
+    LiteralId, LiteralSpan, SelectableKey, SelectionParent, entity_named, field_target,
+    for_each_path_with_records, name_location, parsed_iso_literal, variants_for_entity,
+};
+
+/// The top-level `fn`s of a project, the fields that they reach, and the
+/// entities that those fields are on.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ProjectGraph<'db> {
+    pub entry_points: Vec<EntryPoint<'db>>,
+    /// Has every field that a selection of the graph names.
+    pub fields: BTreeMap<SelectableKey, GraphField<'db>>,
+    /// The entities of `fields` and of the variants that a selection names.
+    pub entities: BTreeMap<EntityName, GraphEntity>,
+}
+
+#[derive(Debug, PartialEq, Eq, strum::Display)]
+#[strum(serialize_all = "lowercase")]
+pub enum GraphEntity {
+    Entity,
+    Struct,
+    /// Every variant of the enum.
+    Enum(BTreeSet<VariantName>),
+}
+
+/// A top-level `fn`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EntryPoint<'db> {
+    /// The location of the keyword `fn`.
+    pub location: DefinitionLocation,
+    /// The field after the arrow. `None` for a selection set.
+    pub selected: Option<SelectableName>,
+    pub selections: &'db LiteralSelections,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct GraphField<'db> {
+    /// `None` for a field without a type, and for a type with an error.
+    pub type_: Option<&'db IsoType>,
+    pub selections: &'db LiteralSelections,
+}
+
+/// The selections of a literal at any depth. A selection that does not resolve
+/// is left out.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct LiteralSelections {
+    /// Each `fn` in a selection set, by the location of its keyword.
+    pub loadables: BTreeMap<LiteralSpan, NestedLoadable>,
+    pub fields: BTreeSet<(Selector, SelectableKey)>,
+    /// The variants that exist.
+    pub variants: BTreeSet<(Selector, (EntityName, VariantName))>,
+}
+
+/// The function whose call constructs a selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Selector {
+    /// The function of the `field` literal, or the top-level `fn`.
+    Literal,
+    /// The innermost `fn` around the selection, by the location of its keyword.
+    Loadable(LiteralSpan),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NestedLoadable {
+    pub selector: Selector,
+    /// The name of its value in the selection set. `None` when it has no name,
+    /// which is an error, and for a `fn` directly after another `fn`.
+    pub name: Option<SelectionName>,
+}
+
+pub fn project_graph<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> ProjectGraph<'_> {
+    let entry_points = literals_declaring(db, client, DeclaredName::Loadable)
+        .iter()
+        .filter_map(|literal| entry_point(db, literal.dereference()))
+        .collect::<Vec<_>>();
+    let mut fields = BTreeMap::new();
+    let mut waiting = entry_points
+        .iter()
+        .flat_map(|entry_point| selected_fields(entry_point.selections))
+        .collect::<Vec<_>>();
+    while let Some(key) = waiting.pop() {
+        if let Entry::Vacant(vacant) = fields.entry(key) {
+            let field = graph_field(db, client, key);
+            waiting.extend(selected_fields(field.selections));
+            vacant.insert(field);
+        }
+    }
+    let literals = entry_points
+        .iter()
+        .map(|entry_point| entry_point.selections)
+        .chain(fields.values().map(|field| field.selections));
+    let entities = literals
+        .flat_map(|literal| literal.variants.iter().map(|(_, (entity, _))| *entity))
+        .chain(fields.keys().filter_map(|key| match key.entity() {
+            FieldOwner::Entity(entity) => entity.wrap_some(),
+            FieldOwner::EveryType => None,
+        }))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter_map(|name| {
+            let entity = match entity_named(db, client, name).as_ref().ok()?.keyword {
+                EntityKeyword::Entity => GraphEntity::Entity,
+                EntityKeyword::Struct => GraphEntity::Struct,
+                EntityKeyword::Enum => GraphEntity::Enum(variants(db, client, name).collect()),
+            };
+            (name, entity).wrap_some()
+        })
+        .collect();
+    ProjectGraph {
+        entry_points,
+        fields,
+        entities,
+    }
+}
+
+fn selected_fields(selections: &LiteralSelections) -> impl Iterator<Item = SelectableKey> {
+    selections.fields.iter().map(|(_, key)| key.dereference())
+}
+
+fn entry_point<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> Option<EntryPoint<'_>> {
+    let source = literal_item(db, literal)?;
+    let IsoLiteralItem::Loadable(loadable) = source.item else {
+        return None;
+    };
+    let selected = loadable
+        .selection
+        .as_ref()
+        .ok()
+        .and_then(|selection| selection.item.selected_field())
+        .map(|selection| selection.name.item.0.unchecked_conversion());
+    EntryPoint {
+        location: name_location(db, literal, loadable.keyword.location)?,
+        selected,
+        selections: loadable_selections(
+            db,
+            literal.client,
+            source.literal.iso_literal_text.clone(),
+        ),
+    }
+    .wrap_some()
+}
+
+fn graph_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> GraphField<'_> {
+    GraphField {
+        type_: field_target(db, client, key)
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref),
+        selections: field_selections(db, client, key),
+    }
+}
+
+fn variants<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> impl Iterator<Item = VariantName> {
+    variants_for_entity(db, client, entity)
+        .iter()
+        .map(|variant| variant.name)
+}
+
+/// What a top-level `fn` selects.
+#[memo]
+fn loadable_selections<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    iso_literal_text: String,
+) -> LiteralSelections {
+    literal_selections(db, client, parsed_iso_literal(db, iso_literal_text))
+}
+
+/// What the declaration of `field` selects.
+#[memo]
+fn field_selections<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> LiteralSelections {
+    field_literal(db, client, field).map_or_default(|source| {
+        let text = source.literal.iso_literal_text.clone();
+        literal_selections(db, client, parsed_iso_literal(db, text))
+    })
+}
+
+fn literal_selections<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parsed: &ParsedIsoLiteral,
+) -> LiteralSelections {
+    let mut literal = LiteralSelections::default();
+    let mut insert_variant = |selector, record: SelectionParent, variant| {
+        if let Some(entity) = record.entity_name()
+            && variants(db, client, entity).any(|declared| declared == variant)
+        {
+            literal.variants.insert((selector, (entity, variant)));
+        }
+    };
+    for_each_path_with_records(parsed, |path, records| match path.item {
+        Node::LoadableDeclaration(loadable) => {
+            if let LoadableDeclarationParent::Selection(parent) = loadable.parent.reference() {
+                let name = match parent {
+                    SelectionItemParent::AliasedSelection(selection) => {
+                        selection.inner.response_name().map(|name| name.item.0)
+                    }
+                    SelectionItemParent::Loadable(_) => None,
+                };
+                let nested = NestedLoadable {
+                    selector: selector_of_item(parent),
+                    name,
+                };
+                let keyword = LiteralSpan(loadable.inner.keyword.location);
+                literal.loadables.insert(keyword, nested);
+            }
+        }
+        Node::Selection(selection) => {
+            let parent = selection.parent.reference();
+            let name = selection.inner.name.item.0.unchecked_conversion();
+            if let Ok(SelectionParent::Typed(record)) = records.item_context(db, client, parent)
+                && let Some((field, _)) = selected_field(db, client, record.reference(), name)
+            {
+                literal.fields.insert((selector_of_item(parent), field));
+            }
+        }
+        Node::VariantSelection(selection) => {
+            let parent = selection.parent.reference();
+            if let Ok(record) = records.item_context(db, client, parent) {
+                insert_variant(
+                    selector_of_item(parent),
+                    record,
+                    selection.inner.name.item.0,
+                );
+            }
+        }
+        Node::MatchArm(arm) => {
+            let matched = arm.parent.parent.parent.reference();
+            if let ArmPattern::Variant(name) = arm.inner.pattern.item.reference()
+                && let Ok(record) = records.body_context(db, client, matched)
+            {
+                let selector = selector(|visit| declarations_around_body(matched, visit));
+                insert_variant(selector, record, name.0);
+            }
+        }
+        _ => {}
+    });
+    literal
+}
+
+fn selector_of_item(parent: &SelectionItemParent<'_>) -> Selector {
+    selector(|visit| declarations_around_item(parent, visit))
+}
+
+/// `visit_declarations` passes the innermost declaration first. The last one is
+/// the declaration of the literal.
+fn selector<'a>(
+    visit_declarations: impl FnOnce(&mut dyn FnMut(SelectingDeclaration<'a>)),
+) -> Selector {
+    let mut declarations = Vec::new();
+    visit_declarations(&mut |declaration| declarations.push(declaration));
+    match declarations.as_slice() {
+        [SelectingDeclaration::Loadable(loadable), _, ..] => {
+            Selector::Loadable(LiteralSpan(loadable.keyword.location))
+        }
+        _ => Selector::Literal,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use intern::string_key::Intern;
+    use prelude::Postfix;
+    use span::Span;
+
+    use super::{GraphEntity, ProjectGraph, Selector, project_graph};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, file, key};
+    use crate::{IsographDb, LiteralSpan};
+
+    fn project(literals: &[&str]) -> IsographDb<TestProfile> {
+        db_with(&[("src/a.ts", file(literals).as_str())])
+    }
+
+    fn field_names(graph: &ProjectGraph<'_>) -> Vec<String> {
+        graph
+            .fields
+            .keys()
+            .map(|key| format!("{}.{}", key.entity(), key.selectable))
+            .collect()
+    }
+
+    #[test]
+    fn the_graph_has_the_fields_that_a_fn_reaches_and_resolve() {
+        let db = project(&[
+            "entity User",
+            "field User.name to String",
+            "field User.unused",
+            "field Root.user to User",
+            "field Root.Page { user { name, missing } }",
+            "fn() => Page",
+        ]);
+        assert_eq!(
+            field_names(project_graph(db.reference(), CLIENT).reference()),
+            ["Root.Page", "Root.user", "User.name"]
+        );
+    }
+
+    #[test]
+    fn a_nested_fn_selects_what_is_in_it() {
+        let db = project(&[
+            "field Root.a",
+            "field Root.b",
+            "fn() => { a, load: fn() => b }",
+        ]);
+        let nested = Selector::Loadable(LiteralSpan(Span::new(19, 21)));
+        assert_eq!(
+            project_graph(db.reference(), CLIENT).entry_points[0]
+                .selections
+                .fields,
+            [
+                (Selector::Literal, key("Root", "a")),
+                (nested, key("Root", "b"))
+            ]
+            .into()
+        );
+    }
+
+    #[test]
+    fn a_field_that_selects_itself_is_in_the_graph_once() {
+        let db = project(&[
+            "field Root.next to Option<Root>",
+            "field Root.Lineage { next { when Some { Lineage } } }",
+            "fn() => Lineage",
+        ]);
+        assert_eq!(
+            field_names(project_graph(db.reference(), CLIENT).reference()),
+            ["Root.Lineage", "Root.next"]
+        );
+    }
+
+    #[test]
+    fn a_project_without_a_fn_has_an_empty_graph() {
+        let db = project(&["field Root.a"]);
+        assert_eq!(
+            project_graph(db.reference(), CLIENT),
+            ProjectGraph {
+                entry_points: Vec::new(),
+                fields: [].into(),
+                entities: [].into(),
+            }
+        );
+    }
+
+    #[test]
+    fn only_a_variant_that_the_enum_has_is_selected() {
+        let db = project(&[
+            "enum End { Now, Later }",
+            "field Root.end to End",
+            "fn() => { when Nope {}, end { when Later {}, when Never {} } }",
+        ]);
+        let graph = project_graph(db.reference(), CLIENT);
+        let end = "End".intern().to();
+        let later = (end, "Later".intern().to());
+        assert_eq!(
+            graph.entry_points[0].selections.variants,
+            [(Selector::Literal, later)].into()
+        );
+        assert_eq!(
+            graph.entities[end.reference()],
+            GraphEntity::Enum([later.1, "Now".intern().to()].into())
+        );
+    }
+}
