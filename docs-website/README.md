@@ -26,7 +26,7 @@ This command generates static content into the `build` directory and can be serv
 
 ### Deployment
 
-Done as part of GitHub actions. For a push to `i2`, the build runs with `DOCS_SITE_URL=https://i2.isograph.dev/`, which sets the site's `url` and turns on `noIndex`, and the `Deploy i2 website` job force-pushes the output to the `main` branch of `isographlabs/i2-site`. GitHub Pages serves that branch at https://i2.isograph.dev/.
+Done as part of GitHub actions. Except on `main` and for tags, the build runs with `DOCS_SITE_URL=https://i2.isograph.dev/`, which sets the site's `url` and turns on `noIndex`. For a push to `i2`, the `Deploy i2 website` job force-pushes the output to the `main` branch of `isographlabs/i2-site`. GitHub Pages serves that branch at https://i2.isograph.dev/.
 
 ### Pico demos
 
