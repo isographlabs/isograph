@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use pico::MemoRef;
+use prelude::Postfix;
 
 use crate::field_declaration::{PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet};
 use crate::{CompilationProfile, IsographDb};
@@ -33,14 +34,10 @@ impl RecordPlanKey {
         Self(
             readers
                 .into_iter()
-                .map(|reader| match reader {
-                    None => RecordPlanReader::WholeRecord,
-                    Some(ReaderBody::Fields(fields)) => {
-                        RecordPlanReader::Fields(pico::intern_ref(db, fields))
-                    }
-                    Some(ReaderBody::Match(matched)) => {
-                        RecordPlanReader::Match(pico::intern_ref(db, matched))
-                    }
+                .map(|reader| {
+                    reader.map_or(RecordPlanReader::WholeRecord, |reader| {
+                        RecordPlanReader::new(db, reader)
+                    })
                 })
                 .collect(),
         )
@@ -48,5 +45,29 @@ impl RecordPlanKey {
 
     pub fn readers(&self) -> &[RecordPlanReader] {
         self.0.as_slice()
+    }
+}
+
+impl RecordPlanReader {
+    pub(crate) fn new<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        reader: Reader<'_>,
+    ) -> Self {
+        match reader {
+            ReaderBody::Fields(fields) => Self::Fields(pico::intern_ref(db, fields)),
+            ReaderBody::Match(matched) => Self::Match(pico::intern_ref(db, matched)),
+        }
+    }
+
+    /// `None` is the reader of the whole record.
+    pub(crate) fn lookup<'db, TProfile: CompilationProfile>(
+        &self,
+        db: &'db IsographDb<TProfile>,
+    ) -> Option<Reader<'db>> {
+        match self {
+            Self::WholeRecord => None,
+            Self::Fields(fields) => ReaderBody::Fields(fields.lookup(db)).wrap_some(),
+            Self::Match(matched) => ReaderBody::Match(matched.lookup(db)).wrap_some(),
+        }
     }
 }

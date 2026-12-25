@@ -563,11 +563,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     let readers = key
         .readers()
         .iter()
-        .map(|entry| match entry {
-            RecordPlanReader::WholeRecord => None,
-            RecordPlanReader::Fields(fields) => ReaderBody::Fields(fields.lookup(db)).wrap_some(),
-            RecordPlanReader::Match(matched) => ReaderBody::Match(matched.lookup(db)).wrap_some(),
-        })
+        .map(|reader| reader.lookup(db))
         .collect::<Vec<_>>();
     let mut step_order = StepOrder::default();
     readers

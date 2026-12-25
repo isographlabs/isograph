@@ -233,16 +233,22 @@ fn text_for_hash<TProfile: CompilationProfile>(
 ) -> String {
     let mut text = String::new();
     key.readers().iter().for_each(|reader| {
-        match reader {
-            RecordPlanReader::WholeRecord => text.push_str("whole record"),
-            RecordPlanReader::Fields(fields) => {
-                push_selection_set_text(&mut text, fields.lookup(db));
-            }
-            RecordPlanReader::Match(matched) => push_match_text(&mut text, matched.lookup(db)),
-        }
+        push_reader_text(db, &mut text, reader);
         text.push('\n');
     });
     text
+}
+
+fn push_reader_text<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    text: &mut String,
+    reader: &RecordPlanReader,
+) {
+    match reader {
+        RecordPlanReader::WholeRecord => text.push_str("whole record"),
+        RecordPlanReader::Fields(fields) => push_selection_set_text(text, fields.lookup(db)),
+        RecordPlanReader::Match(matched) => push_match_text(text, matched.lookup(db)),
+    }
 }
 
 fn push_nested_text(
@@ -310,8 +316,11 @@ fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()
     }
 }
 
-fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
-    let key = selection.name;
+fn push_field_text(
+    text: &mut String,
+    key: SelectableKey,
+    arguments: &[ArgumentValue<PlanVariable>],
+) {
     let name = format!(
         "{}.{}{}",
         key.entity(),
@@ -319,11 +328,15 @@ fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariab
         arguments_suffix(specialized_arguments(key))
     );
     text.push_str(name.as_str());
-    if !selection.arguments.is_empty() {
+    if !arguments.is_empty() {
         text.push('(');
-        push_separated(text, selection.arguments.iter(), push_argument_value_text);
+        push_separated(text, arguments.iter(), push_argument_value_text);
         text.push(')');
     }
+}
+
+fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
+    push_field_text(text, selection.name, selection.arguments.as_slice());
     match selection.selection_set.as_ref() {
         Some(Ok(nested)) => push_nested_text(text, nested),
         Some(Err(())) => text.push('!'),
