@@ -44,6 +44,17 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     literal_item(db, literal)?.selectable(field.selectable)
 }
 
+/// The first definition with the key `field`.
+pub(crate) fn field_definition<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<SelectableDefinition<'_>> {
+    field_literal(db, client, field)
+        .map(|literal| literal.item)
+        .ok_or_else(|| field_declaration_diagnostic(field))
+}
+
 pub fn field_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -99,9 +110,8 @@ pub fn field_header<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<String> {
-    let literal =
-        field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
-    literal.item.header().wrap_ok()
+    let definition = field_definition(db, client, key)?;
+    definition.header().wrap_ok()
 }
 
 pub fn field_value_parameters<TProfile: CompilationProfile>(
@@ -120,8 +130,7 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<FieldTypeParameters> {
-    let literal =
-        field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
+    let definition = field_definition(db, client, key)?;
     let names = |list: Option<Result<&TypeParameterList, ()>>| {
         let Some(list) = list else {
             return Vec::new().wrap_ok();
@@ -131,14 +140,14 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
             .map(|parameters| parameters.into_iter().map(|p| p.item.0).collect())
             .ok_or_else(|| {
                 Diagnostic::new(
-                    format!("A type parameter list of `{}` did not parse.", literal.item),
+                    format!("A type parameter list of `{definition}` did not parse."),
                     None,
                 )
             })
     };
     FieldTypeParameters {
-        parent: names(literal.item.parent_type_parameters())?,
-        own: names(literal.item.type_parameters())?,
+        parent: names(definition.parent_type_parameters())?,
+        own: names(definition.type_parameters())?,
     }
     .wrap_ok()
 }
@@ -263,16 +272,15 @@ pub fn field_target<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Option<IsoType>> {
-    let literal =
-        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let Some(target) = literal.item.target_type() else {
+    let definition = field_definition(db, client, field)?;
+    let Some(target) = definition.target_type() else {
         return None.wrap_ok();
     };
     let annotation = target.map_err(|()| unparsed_type())?;
     record_type(
         db,
         client,
-        field_parameters(literal.item).as_slice(),
+        field_parameters(definition).as_slice(),
         annotation,
     )
     .map(Some)
@@ -370,15 +378,14 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
-    let literal =
-        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let definition = field_definition(db, client, field)?;
     argument_definitions(
         db,
         client,
-        field_parameters(literal.item).as_slice(),
-        literal.item.variable_definitions(),
+        field_parameters(definition).as_slice(),
+        definition.variable_definitions(),
     )
-    .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(literal.item)))
+    .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(definition)))
 }
 
 /// The parameters of `declaration`, and the variables that its selection can
@@ -439,11 +446,10 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Vec<VariableName>> {
-    let literal =
-        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let lists = literal.item.variable_definitions().into_iter();
+    let definition = field_definition(db, client, field)?;
+    let lists = definition.variable_definitions().into_iter();
     every_item(lists.flat_map(|list| list.item.0.iter()))
-        .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(literal.item)))?
+        .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(definition)))?
         .into_iter()
         .map(|definition| definition.item.name.item.0)
         .collect::<Vec<_>>()
@@ -470,17 +476,16 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
-    let literal =
-        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let Some(selection_set) = literal.item.selection_set() else {
+    let definition = field_definition(db, client, field)?;
+    let Some(selection_set) = definition.selection_set() else {
         return None.wrap_ok();
     };
     let parent = field_parent(db, client, field)
         .as_ref()
         .map_err(Clone::clone)?;
-    let parameters = field_parameters(literal.item);
+    let parameters = field_parameters(definition);
     let scope = Scope {
-        owner: SelectionOwner::Field(literal.item),
+        owner: SelectionOwner::Field(definition),
         type_parameters: parameters.as_slice(),
         variables: field_argument_definitions(db, client, field)
             .as_deref()

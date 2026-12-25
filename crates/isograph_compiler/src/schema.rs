@@ -26,7 +26,7 @@ use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
-use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
+use crate::field_declaration::{field_definition, field_target};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
 };
@@ -420,9 +420,7 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<Selectable> {
-    field_literal(db, client, key)
-        .map(|source| selectable_of_declaration(key, source.item))
-        .ok_or_else(|| field_declaration_diagnostic(key))
+    field_definition(db, client, key).map(|definition| selectable_of_declaration(key, definition))
 }
 
 #[memo]
@@ -828,9 +826,8 @@ mod tests {
     fn selection_set_target_of(selectable: &str) -> DiagnosticResult<EntityName> {
         let db = db_with(&[("src/a.ts", KINDS)]);
         let key = key("Root", selectable);
-        let literal = crate::field_declaration::field_literal(db.reference(), CLIENT, key)
-            .ok_or_else(|| crate::field_declaration::field_declaration_diagnostic(key))?;
-        crate::selectable_for_path::selectable_target(literal.item)
+        let definition = crate::field_declaration::field_definition(db.reference(), CLIENT, key)?;
+        crate::selectable_for_path::selectable_target(definition)
             .map(|annotation| annotation.item.name.item.0)
     }
 

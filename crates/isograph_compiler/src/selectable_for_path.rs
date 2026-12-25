@@ -14,7 +14,9 @@ use span::WithSpan;
 
 use crate::WrittenFieldName;
 use crate::declaration::{invalid_type, unparsed_type};
-use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_parameters};
+use crate::field_declaration::{
+    field_declaration_diagnostic, field_definition, field_literal, field_parameters,
+};
 use crate::resolve_selection::{
     SelectedField, SelectionDetails, TypeArguments, field_key, selected_field, selection_details,
     wildcard_payload,
@@ -212,9 +214,7 @@ impl SelectionLookup {
         {
             return SelectionParent::Typed(target).wrap_ok();
         }
-        let literal =
-            field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
-        let definition = literal.item;
+        let definition = field_definition(db, client, key)?;
         let annotation = selectable_target(definition)?;
         let target = annotation.item.name.item.0;
         if field_parameters(definition).contains(
