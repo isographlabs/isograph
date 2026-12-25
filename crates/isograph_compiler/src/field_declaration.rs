@@ -17,7 +17,7 @@ use iso_value_check::Variables;
 use isograph_parser::{
     ArmPattern, ListItems, LoadableDeclaration, MatchArm, ParsedList, SelectableDeclaration,
     Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList,
-    VariableDeclarationList,
+    UnparsedChunkItems, VariableDeclarationList,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -298,14 +298,56 @@ pub fn selected_target<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
-    ty.name.item.0 == parameter.unchecked_conversion::<EntityName>()
-        || ty
-            .arguments
+/// Whether the type does not name the parameter. A type argument that did not
+/// parse can name it.
+fn leaves_out(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
+    let has_other_name = ty.name.item.0 != parameter.unchecked_conversion::<EntityName>();
+    has_other_name
+        && ty.arguments.as_ref().is_none_or(|arguments| {
+            arguments
+                .as_ref()
+                .ok()
+                .and_then(|arguments| arguments.item.complete())
+                .is_some_and(|arguments| {
+                    arguments
+                        .iter()
+                        .all(|argument| leaves_out(argument.item.reference(), parameter))
+                })
+        })
+}
+
+/// Whether no type in the list names the type parameter. A part of the list
+/// that did not parse can name it.
+pub(crate) fn variables_leave_out(
+    list: &VariableDeclarationList,
+    parameter: TypeParameterName,
+) -> bool {
+    list.complete().is_some_and(|variables| {
+        variables
             .iter()
-            .flatten()
-            .flat_map(|args| args.item.items())
-            .any(|item| mentions(item.item.reference(), parameter))
+            .all(|variable| leaves_out(variable.item.type_.item.reference(), parameter))
+    })
+}
+
+/// Whether neither a parameter type nor the type after `to` names the type
+/// parameter. Text that did not parse there can name it. `extra` is the text
+/// after the declaration. Without a selection set, it can be a part of the
+/// header.
+fn header_leaves_out(
+    declaration: &SelectableDeclaration,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    parameter: TypeParameterName,
+) -> bool {
+    let every_parameter_parsed = declaration
+        .variable_definitions
+        .as_ref()
+        .is_none_or(|list| list.item.complete().is_some());
+    let target_parsed = declaration.target_type.as_ref().is_none_or(Result::is_ok);
+    let header_parsed = extra.is_none() || declaration.selection_set.is_some();
+    every_parameter_parsed
+        && target_parsed
+        && header_parsed
+        && header_types(declaration).all(|ty| leaves_out(ty.item.reference(), parameter))
 }
 
 fn header_types(
@@ -331,7 +373,7 @@ fn check_parent_type_parameters<TProfile: CompilationProfile>(
     let annotation = declaration.parent_type.reference();
     parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
-        if !mentions(annotation.item.reference(), parameter.item.0) {
+        if leaves_out(annotation.item.reference(), parameter.item.0) {
             report(Diagnostic::new(
                 format!(
                     "The type parameter `{}` is declared after `field` and is not in the parent.",
@@ -347,12 +389,13 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
     scope: &mut IndexSet<TypeParameterName>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
-        if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
+        if header_leaves_out(declaration, extra, parameter.item.0) {
             report(Diagnostic::new(
                 format!(
                     "The type parameter `{}` is declared after the name and is in no parameter type and not after `to`.",
@@ -364,17 +407,19 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
     });
 }
 
+/// `extra` is the text after the declaration that did not parse.
 pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
+    extra: Option<&WithSpan<UnparsedChunkItems>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();
     check_parent_type_parameters(db, client, declaration, &mut scope, report);
     let parent = resolve_type_with(db, client, scope.as_slice(), annotation, report).ok();
-    check_own_type_parameters(db, client, declaration, &mut scope, report);
+    check_own_type_parameters(db, client, declaration, extra, &mut scope, report);
     header_types(declaration).for_each(|annotation| {
         let _ = resolve_type_with(db, client, scope.as_slice(), annotation, report);
     });
