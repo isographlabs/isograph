@@ -1016,18 +1016,25 @@ mod tests {
     }
 
     #[test]
-    fn a_block_string_is_not_a_value() {
+    fn text_between_triple_quotes_is_three_strings() {
         let text = "\"\"\"hi\"\"\"";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, text)]);
-        assert!(items[0].item.is_err());
-        assert!(errors.iter().any(|error| {
-            error.item
-                == expected(
-                    Expectation::Value,
-                    Found::Token(NonBracketTokenKind::BlockStringLiteral),
-                )
-                && error.location == span_of(text, text)
-        }));
+        let (_, errors) = parsed_values(
+            text,
+            &[
+                (IsographSemanticToken::String, "\"\""),
+                (IsographSemanticToken::String, "\"hi\""),
+                (IsographSemanticToken::String, "\"\""),
+            ],
+        );
+        assert_eq!(
+            errors,
+            expected(
+                Expectation::Separator(BracketKind::Parenthesis),
+                Found::Token(NonBracketTokenKind::StringLiteral),
+            )
+            .with_span(span_of(text, "\"hi\""))
+            .wrap_vec()
+        );
     }
 
     #[test]

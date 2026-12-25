@@ -8,7 +8,6 @@ pub enum NonBracketTokenKind {
     Error,
     ErrorUnterminatedString,
     ErrorUnsupportedStringCharacter,
-    ErrorUnterminatedBlockString,
     At,
     Colon,
     Arrow,
@@ -21,7 +20,6 @@ pub enum NonBracketTokenKind {
     Period,
     Comma,
     StringLiteral,
-    BlockStringLiteral,
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -99,9 +97,6 @@ impl From<IsographLangTokenKind> for SplitToken {
             IsographLangTokenKind::ErrorUnsupportedStringCharacter => {
                 SplitToken::NonBracket(NonBracketTokenKind::ErrorUnsupportedStringCharacter)
             }
-            IsographLangTokenKind::ErrorUnterminatedBlockString => {
-                SplitToken::NonBracket(NonBracketTokenKind::ErrorUnterminatedBlockString)
-            }
             IsographLangTokenKind::At => SplitToken::NonBracket(NonBracketTokenKind::At),
             IsographLangTokenKind::Colon => SplitToken::NonBracket(NonBracketTokenKind::Colon),
             IsographLangTokenKind::Arrow => SplitToken::NonBracket(NonBracketTokenKind::Arrow),
@@ -128,9 +123,6 @@ impl From<IsographLangTokenKind> for SplitToken {
             IsographLangTokenKind::StringLiteral => {
                 SplitToken::NonBracket(NonBracketTokenKind::StringLiteral)
             }
-            IsographLangTokenKind::BlockStringLiteral => {
-                SplitToken::NonBracket(NonBracketTokenKind::BlockStringLiteral)
-            }
         }
     }
 }
@@ -144,9 +136,6 @@ impl From<NonBracketTokenKind> for IsographLangTokenKind {
             }
             NonBracketTokenKind::ErrorUnsupportedStringCharacter => {
                 IsographLangTokenKind::ErrorUnsupportedStringCharacter
-            }
-            NonBracketTokenKind::ErrorUnterminatedBlockString => {
-                IsographLangTokenKind::ErrorUnterminatedBlockString
             }
             NonBracketTokenKind::At => IsographLangTokenKind::At,
             NonBracketTokenKind::Colon => IsographLangTokenKind::Colon,
@@ -166,7 +155,6 @@ impl From<NonBracketTokenKind> for IsographLangTokenKind {
             NonBracketTokenKind::Period => IsographLangTokenKind::Period,
             NonBracketTokenKind::Comma => IsographLangTokenKind::Comma,
             NonBracketTokenKind::StringLiteral => IsographLangTokenKind::StringLiteral,
-            NonBracketTokenKind::BlockStringLiteral => IsographLangTokenKind::BlockStringLiteral,
         }
     }
 }

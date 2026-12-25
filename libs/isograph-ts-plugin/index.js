@@ -143,22 +143,12 @@ module.exports = ({ typescript: ts }) => {
       const start = scanner.getTokenStart();
       if (start > offset || kind === ts.SyntaxKind.EndOfFileToken) return;
 
-      // Iso includes the sign in a number and allows triple-quoted strings.
+      // Iso includes the sign in a number.
       if (
         kind === ts.SyntaxKind.MinusToken &&
         /[0-9]/u.test(text.charAt(start + 1))
       ) {
         scanner.scan();
-      } else if (
-        kind === ts.SyntaxKind.StringLiteral &&
-        text.startsWith('"""', start)
-      ) {
-        const quotes = /\\"""|"""/gu;
-        quotes.lastIndex = start + 3;
-        let match = quotes.exec(text);
-        while (match != null && match[0].startsWith('\\'))
-          match = quotes.exec(text);
-        scanner.resetTokenState(match == null ? text.length : quotes.lastIndex);
       }
       if (scanner.getTokenEnd() > offset && kind !== ts.SyntaxKind.CommaToken) {
         return { start: first + start, length: scanner.getTokenEnd() - start };

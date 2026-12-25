@@ -90,7 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn a_string_and_a_block_string_are_their_kinds() {
+    fn a_string_is_its_kind() {
         assert_eq!(
             tokenized("\"hi\"")[0].item,
             IsographLangTokenKind::StringLiteral
@@ -98,10 +98,6 @@ mod tests {
         assert_eq!(
             tokenized("\"\"")[0].item,
             IsographLangTokenKind::StringLiteral
-        );
-        assert_eq!(
-            tokenized("\"\"\"hi\"\"\"")[0].item,
-            IsographLangTokenKind::BlockStringLiteral
         );
     }
 
@@ -170,13 +166,6 @@ mod tests {
             IsographLangTokenKind::ErrorUnterminatedString
         );
         assert_eq!(unterminated[0].location, Span::new(0, 13));
-        let block = tokenized("\"\"\"unterminated");
-        assert_eq!(block.len(), 1);
-        assert_eq!(
-            block[0].item,
-            IsographLangTokenKind::ErrorUnterminatedBlockString
-        );
-        assert_eq!(block[0].location, Span::new(0, 15));
         let unsupported = tokenized("\"\\x\"");
         assert_eq!(unsupported.len(), 1);
         assert_eq!(
@@ -233,25 +222,8 @@ mod tests {
 
     #[test]
     fn a_string_can_contain_the_start_of_a_comment() {
-        for text in ["\"// /*\"", "\"\"\"\n// /*\n\"\"\""] {
-            assert_eq!(tokenized(text).len(), 1, "{text:?}");
-            assert_eq!(comments(text), []);
-        }
-    }
-
-    #[test]
-    fn a_control_character_in_a_block_string_does_not_panic() {
-        let terminated = tokenized("\"\"\"\u{0000}\"\"\"");
-        assert_eq!(terminated.len(), 1);
-        assert_eq!(
-            terminated[0].item,
-            IsographLangTokenKind::BlockStringLiteral
-        );
-        let unterminated = tokenized("\"\"\"\u{0000}");
-        assert_eq!(unterminated.len(), 1);
-        assert_eq!(
-            unterminated[0].item,
-            IsographLangTokenKind::ErrorUnterminatedBlockString
-        );
+        let text = "\"// /*\"";
+        assert_eq!(tokenized(text).len(), 1);
+        assert_eq!(comments(text), []);
     }
 }

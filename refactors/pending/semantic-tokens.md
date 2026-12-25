@@ -49,7 +49,7 @@ Call sites, by variant:
 - `Variable`: `$` and the variable identifier the grammar consumes.
 - `Argument`: an argument name.
 - `Integer`: an integer literal the grammar consumes. Leftover fill-in reuses this for an unparsed integer.
-- `String`: a string or block string the grammar consumes, including the argument of `@description`. Leftover fill-in reuses this for an unparsed string.
+- `String`: a string the grammar consumes, including the argument of `@description`. Leftover fill-in reuses this for an unparsed string.
 - `BooleanOrNull`: `true` / `false` / `null`.
 - `Period`: `.` in `Type.fieldName`.
 - `Colon`: alias, argument, type-annotation, and object-entry colons the grammar consumes.
@@ -132,7 +132,7 @@ Delta from that extract:
 
 - `ItemCursor::peek` does not take a `SemanticToken`. `CursorPeek::commit` takes the `SemanticToken` and records. `CursorPeek::advance` commits the item without recording. `require_token` / `consume_token_if` take the kind and the token and pass the token to `commit`. `require_group` / `consume_group_if` take the `BracketKind`, the token, and `parse_inside`.
 - Open and close share one token. Upstream splits `ST_OPEN_PAREN` / `ST_CLOSE_PAREN` (and the brace pair) for formatter metadata.
-- One variant per role. Upstream's `ST_DIRECTIVE_AT` / `ST_DIRECTIVE` are both `DirectiveName`; `ST_VARIABLE_DOLLAR_DECLARATION` / `ST_VARIABLE_DOLLAR_USAGE` / `ST_VARIABLE` are `Variable`; `ST_KEYWORD_USE` / `ST_KEYWORD_DECLARATION` / `ST_TO` are `Keyword`; `ST_SERVER_OBJECT_TYPE` is `Type`; `ST_TYPE_ANNOTATION` is `GraphQLTypeName`; `!` is not a semantic token; `ST_CLIENT_SELECTABLE_NAME` / `ST_SELECTION_NAME_OR_ALIAS` / `ST_SELECTION_NAME_OR_ALIAS_POST_COLON` are `FieldName`; `ST_OBJECT_LITERAL_KEY` is `ObjectKey`; `ST_STRING_LITERAL` covers string and block string.
+- One variant per role. Upstream's `ST_DIRECTIVE_AT` / `ST_DIRECTIVE` are both `DirectiveName`; `ST_VARIABLE_DOLLAR_DECLARATION` / `ST_VARIABLE_DOLLAR_USAGE` / `ST_VARIABLE` are `Variable`; `ST_KEYWORD_USE` / `ST_KEYWORD_DECLARATION` / `ST_TO` are `Keyword`; `ST_SERVER_OBJECT_TYPE` is `Type`; `ST_TYPE_ANNOTATION` is `GraphQLTypeName`; `!` is not a semantic token; `ST_CLIENT_SELECTABLE_NAME` / `ST_SELECTION_NAME_OR_ALIAS` / `ST_SELECTION_NAME_OR_ALIAS_POST_COLON` are `FieldName`; `ST_OBJECT_LITERAL_KEY` is `ObjectKey`; `ST_STRING_LITERAL` is `String`.
 - The constructor does not push a dummy token and pop it. Upstream `PeekableLexer::new` does `parse_token(ST_COMMENT)` then `semantic_tokens.pop()`.
 - A failed `require_token` records nothing. A successful consume that a later `?` discards stays recorded. There is no corrective pop.
 - The declaration types do not grow a `semantic_tokens` field.
@@ -363,7 +363,7 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<SemanticToken> {
             SemanticToken::Integer.wrap_some()
         }
         SplitToken::NonBracket(
-            NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
+            NonBracketTokenKind::StringLiteral,
         ) => SemanticToken::String.wrap_some(),
         SplitToken::NonBracket(NonBracketTokenKind::Error) => SemanticToken::Error.wrap_some(),
         SplitToken::NonBracket(NonBracketTokenKind::LineBreak | NonBracketTokenKind::EndOfFile) => {
@@ -380,7 +380,7 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<SemanticToken> {
 Facts:
 
 - `leftover_token` on `Identifier`, `At`, `Exclamation`, `Dollar`, `Period`, `Colon`, `Equals`, and `Comma` is `Content`.
-- `leftover_token` on `IntegerLiteral` is `Integer`. On `StringLiteral` and `BlockStringLiteral` is `String`. On `Error` is `Error`.
+- `leftover_token` on `IntegerLiteral` is `Integer`. On `StringLiteral` is `String`. On `Error` is `Error`.
 - `leftover_token` on each `BracketToken` is `Bracket`.
 - `leftover_token` on `LineBreak` and `EndOfFile` is `None`.
 - extra / extra_chunks after-fill-in facts are leftover-semantic-tokens.md.

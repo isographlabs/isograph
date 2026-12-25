@@ -36,7 +36,7 @@ parses as one argument `a: b` with two comments, `errors` empty, and formats wit
 
 A comment token is always the last token of its line, then `LineBreak` or EOF. A mixed chunk that contains a comment contains grammar tokens, then one comment. A mixed chunk cannot start with a comment: that would require a non-comment token after `#` on the same line.
 
-`# a # b` is one token. `# c,` is one token; the comma is not `SeparatorToken::Comma`. `#` in `"..."` and `"""..."""` is string text. `foo#bar` is identifier `foo` then comment `#bar`. `#` at EOF with no line break is a comment. `# foo\r\n` is comment `# foo` then `LineBreak` `\r\n`.
+`# a # b` is one token. `# c,` is one token; the comma is not `SeparatorToken::Comma`. `#` in `"..."` is string text. `foo#bar` is identifier `foo` then comment `#bar`. `#` at EOF with no line break is a comment. `# foo\r\n` is comment `# foo` then `LineBreak` `\r\n`.
 
 These are unclosed groups, not comments-inside-groups:
 
@@ -141,7 +141,7 @@ Every strategy adds `NonBracketTokenKind::SingleLineComment` and both `From` arm
 
 `NoSemanticTokens::record` ignores comments. The compile path does not highlight.
 
-Tests: `tokenize("# asdf\nx")` is `SingleLineComment`, `LineBreak`, `Identifier`. `tokenize("#")` is one `SingleLineComment`. `tokenize("\"#\"")` is one `StringLiteral`. `tokenize("\"\"\"#\"\"\"")` is one `BlockStringLiteral`. `tokenize("# a # b")` is one `SingleLineComment`. `tokenize("foo(# { bar })")` is `Identifier`, `OpenParenthesis`, `SingleLineComment` (the rest of the line, including `)`). `tokenize("foo(# { bar }\n)")` has `CloseParenthesis`.
+Tests: `tokenize("# asdf\nx")` is `SingleLineComment`, `LineBreak`, `Identifier`. `tokenize("#")` is one `SingleLineComment`. `tokenize("\"#\"")` is one `StringLiteral`. `tokenize("# a # b")` is one `SingleLineComment`. `tokenize("foo(# { bar })")` is `Identifier`, `OpenParenthesis`, `SingleLineComment` (the rest of the line, including `)`). `tokenize("foo(# { bar }\n)")` has `CloseParenthesis`.
 
 ## Recording and format
 

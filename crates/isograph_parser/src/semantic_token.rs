@@ -121,14 +121,13 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
         SplitToken::NonBracket(NonBracketTokenKind::NumberLiteral) => {
             IsographSemanticToken::Number.wrap_some()
         }
-        SplitToken::NonBracket(
-            NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
-        ) => IsographSemanticToken::String.wrap_some(),
+        SplitToken::NonBracket(NonBracketTokenKind::StringLiteral) => {
+            IsographSemanticToken::String.wrap_some()
+        }
         SplitToken::NonBracket(
             NonBracketTokenKind::Error
             | NonBracketTokenKind::ErrorUnterminatedString
             | NonBracketTokenKind::ErrorUnsupportedStringCharacter
-            | NonBracketTokenKind::ErrorUnterminatedBlockString
             | NonBracketTokenKind::ErrorNumberLiteralLeadingZero
             | NonBracketTokenKind::ErrorNumberLiteralTrailingInvalid
             | NonBracketTokenKind::ErrorFloatLiteralMissingZero,
@@ -186,14 +185,6 @@ mod tests {
         assert_leftover_is_error(
             "\"\\x\"",
             IsographLangTokenKind::ErrorUnsupportedStringCharacter,
-        );
-    }
-
-    #[test]
-    fn a_leftover_unterminated_block_string_is_an_error_token() {
-        assert_leftover_is_error(
-            "\"\"\"unterminated",
-            IsographLangTokenKind::ErrorUnterminatedBlockString,
         );
     }
 

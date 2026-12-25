@@ -174,9 +174,6 @@ fn fits<'a>(
             Gap::Inline(separator) => column += separator.len(),
             Gap::Line | Gap::BlankLine => break groups.len() == depth,
         }
-        if let Some((prefix, _)) = text.split_once(['\r', '\n']) {
-            break groups.len() == depth && column + line_width(prefix) <= width;
-        }
         column += line_width(text);
         if column > width {
             break false;

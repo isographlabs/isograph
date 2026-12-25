@@ -148,7 +148,7 @@ Zed 1.33 defaults to indentation and syntax folding. This setting enables langua
 }
 ```
 
-The same setting works under the language name `Isograph` for standalone files. The server offers folds for multiline groups and block descriptions. When the TypeScript call and an iso group start on the same line, Zed can choose the outer call. Placing the declaration on the next line gives the group its own fold.
+The same setting works under the language name `Isograph` for standalone files. The server offers folds for multiline groups. When the TypeScript call and an iso group start on the same line, Zed can choose the outer call. Placing the declaration on the next line gives the group its own fold.
 
 ## Logs
 

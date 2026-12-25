@@ -30,8 +30,6 @@ pub(crate) enum IsographLangTokenKind {
     ErrorUnterminatedString,
     #[display("unsupported character in string")]
     ErrorUnsupportedStringCharacter,
-    #[display("unterminated block string")]
-    ErrorUnterminatedBlockString,
 
     #[token("@")]
     #[display("at symbol ('@')")]
@@ -92,10 +90,6 @@ pub(crate) enum IsographLangTokenKind {
     #[token("\"", lex_string)]
     #[display("string literal (e.g. '\"...\"')")]
     StringLiteral,
-
-    #[token("\"\"\"", lex_block_string)]
-    #[display("block string (e.g. '\"\"\"hi\"\"\"')")]
-    BlockStringLiteral,
 }
 
 #[derive(Logos, Debug)]
@@ -127,21 +121,6 @@ pub(crate) enum StringToken {
 
     #[regex(r#"[\u0009\u0020\u0021\u0023-\u005B\u005D-\u{10FFFF}]+"#)]
     StringCharacters,
-}
-
-#[derive(Logos, Copy, Clone, Debug, Eq, PartialEq)]
-pub(crate) enum BlockStringToken {
-    #[error]
-    Error,
-
-    #[token("\\\"\"\"")]
-    EscapedTripleQuote,
-
-    #[token("\"\"\"")]
-    TripleQuote,
-
-    #[regex(r#"[\u0009\u000A\u000D\u0020-\u{10FFFF}]"#)]
-    Other,
 }
 
 fn lex_string(lexer: &mut Lexer<'_, IsographLangTokenKind>) -> bool {
@@ -210,25 +189,4 @@ fn skip_comment(lexer: &mut Lexer<'_, IsographLangTokenKind>, comment: Comment) 
     let comment = comment.with_span(lexer.span().to());
     lexer.extras.comments.push(comment);
     Skip
-}
-
-fn lex_block_string(lexer: &mut Lexer<'_, IsographLangTokenKind>) -> bool {
-    let remainder = lexer.remainder();
-    let mut string_lexer = BlockStringToken::lexer(remainder);
-    while let Some(string_token) = string_lexer.next() {
-        match string_token {
-            BlockStringToken::TripleQuote => {
-                lexer.bump(string_lexer.span().end);
-                return true;
-            }
-            BlockStringToken::EscapedTripleQuote
-            | BlockStringToken::Other
-            | BlockStringToken::Error => {}
-        }
-    }
-    fail_with(
-        lexer,
-        lexer.remainder().len(),
-        IsographLangTokenKind::ErrorUnterminatedBlockString,
-    )
 }
