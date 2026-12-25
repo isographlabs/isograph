@@ -103,40 +103,21 @@ impl IsoType {
         }
     }
 
-    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Self {
-        self.substitute_with(&|name| substitution.get(name))
-    }
-
     /// `None` when `substitution` has no type for a type parameter of the type.
-    pub fn substitute_all(
-        &self,
-        substitution: &BTreeMap<TypeParameterName, IsoType>,
-    ) -> Option<Self> {
+    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Option<Self> {
         match self {
             Self::Parameter(name) => substitution.get(name).cloned(),
             Self::Entity(entity) => {
                 let arguments = entity
                     .arguments
                     .iter()
-                    .map(|argument| argument.substitute_all(substitution))
+                    .map(|argument| argument.substitute(substitution))
                     .collect::<Option<_>>()?;
                 Self::Entity(EntityType {
                     name: entity.name,
                     arguments,
                 })
                 .wrap_some()
-            }
-        }
-    }
-
-    pub(crate) fn substitute_with<'a>(
-        &self,
-        lookup: &impl Fn(&TypeParameterName) -> Option<&'a IsoType>,
-    ) -> Self {
-        match self {
-            Self::Parameter(name) => lookup(name).unwrap_or(self).clone(),
-            Self::Entity(entity) => {
-                Self::Entity(entity.map_arguments(|argument| argument.substitute_with(lookup)))
             }
         }
     }
@@ -230,21 +211,19 @@ mod tests {
     }
 
     #[test]
-    fn substitution_replaces_only_bound_parameters_and_does_so_simultaneously() {
+    fn substitution_is_simultaneous_and_needs_a_type_for_every_parameter() {
         let substitutions = BTreeMap::from([
             (type_parameter("T"), parameter("U")),
             (type_parameter("U"), number()),
         ]);
-        let ty = entity(
-            "Triple",
-            vec![array(parameter("T")), parameter("U"), parameter("V")],
-        );
+        let ty = entity("Pair", vec![array(parameter("T")), parameter("U")]);
         assert_eq!(
             ty.substitute(substitutions.reference()),
-            entity(
-                "Triple",
-                vec![array(parameter("U")), number(), parameter("V")]
-            )
+            entity("Pair", vec![array(parameter("U")), number()]).wrap_some()
+        );
+        assert_eq!(
+            array(parameter("V")).substitute(substitutions.reference()),
+            None
         );
     }
 }

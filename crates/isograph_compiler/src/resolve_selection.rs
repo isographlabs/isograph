@@ -12,7 +12,9 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
-use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
+use crate::declaration::{
+    constructor_shape, invalid_type, resolve_type_arguments, resolve_type_with,
+};
 use crate::declaration_index::{literals_defining, owners_defining};
 use crate::field_declaration::{selected_target, selected_type};
 use crate::schema::{literal_item, selectable_name_locations};
@@ -99,7 +101,7 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
         return None;
     };
     let bindings = match_parent(IsoType::Entity(declared.clone()).reference(), parent.type_)?;
-    (entity, payload.substitute(bindings.reference())).wrap_some()
+    (entity, payload.substitute(bindings.reference())?).wrap_some()
 }
 
 /// The parent type of each definition of `name` on `owner` or on a type
@@ -126,6 +128,15 @@ pub(crate) struct SelectedField {
     pub field: SelectableKey,
     /// The type parameters of `field` whose types are known.
     pub bindings: BTreeMap<TypeParameterName, IsoType>,
+}
+
+impl SelectedField {
+    /// An error also when `ty` contains a type parameter that has no binding.
+    pub(crate) fn substitute(&self, ty: &DiagnosticResult<IsoType>) -> DiagnosticResult<IsoType> {
+        ty.clone_err()?
+            .substitute(self.bindings.reference())
+            .ok_or_else(invalid_type)
+    }
 }
 
 /// The field called `name` that a selection on `record` reads: the first
@@ -553,7 +564,6 @@ fn resolved_selection<TProfile: CompilationProfile>(
     applied: Instantiation,
 ) -> ResolvedSelection {
     let field = applied.selected.field;
-    let substitute = |ty: &IsoType| ty.substitute(applied.selected.bindings.reference());
     let parameters = field_argument_definitions(db, client, field)
         .as_ref()
         .ok()
@@ -562,7 +572,7 @@ fn resolved_selection<TProfile: CompilationProfile>(
                 .iter()
                 .map(|definition| ArgumentDefinition {
                     name: definition.name,
-                    type_: definition.type_.clone_err().map(substitute),
+                    type_: applied.selected.substitute(definition.type_.reference()),
                 })
                 .collect()
         });

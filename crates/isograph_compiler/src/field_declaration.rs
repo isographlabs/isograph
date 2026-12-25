@@ -19,13 +19,13 @@ use isograph_parser::{
     every_item, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 use span::WithSpan;
 
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
-use crate::declaration::{check_type_parameter, invalid_type, resolve_type_with, unparsed_type};
+use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type};
 use crate::resolve_selection::{
     SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
     resolve_selection, resolve_variant,
@@ -323,7 +323,8 @@ pub(crate) fn selected_target<TProfile: CompilationProfile>(
     client: ClientId,
     selected: &SelectedField,
 ) -> Option<DiagnosticResult<IsoType>> {
-    with_bindings(field_target(db, client, selected.field).as_ref(), selected)
+    let target = field_target(db, client, selected.field).as_ref()?;
+    selected.substitute(target).wrap_some()
 }
 
 /// `field_type` with the bindings applied, as in `selected_target`.
@@ -332,19 +333,8 @@ pub(crate) fn selected_type<TProfile: CompilationProfile>(
     client: ClientId,
     selected: &SelectedField,
 ) -> Option<DiagnosticResult<IsoType>> {
-    with_bindings(field_type(db, client, selected.field).as_ref(), selected)
-}
-
-fn with_bindings(
-    ty: Option<&DiagnosticResult<IsoType>>,
-    selected: &SelectedField,
-) -> Option<DiagnosticResult<IsoType>> {
-    ty?.clone_err()
-        .and_then(|ty| {
-            ty.substitute_all(selected.bindings.reference())
-                .ok_or_else(invalid_type)
-        })
-        .wrap_some()
+    let ty = field_type(db, client, selected.field).as_ref()?;
+    selected.substitute(ty).wrap_some()
 }
 
 fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {

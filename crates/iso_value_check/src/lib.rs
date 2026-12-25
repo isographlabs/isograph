@@ -18,7 +18,6 @@ use isograph_parser::{
 pub use number::{FiniteNumber, finite_number};
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 pub use value_error::{ValueError, WrittenValueType};
@@ -260,7 +259,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                         written,
                         wrapped,
                         payload.location,
-                        applied.as_deref(),
+                        applied.as_ref(),
                         emit,
                         report,
                         check,
@@ -287,7 +286,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                             let applied = key
                                 .and_then(|key| member_type(MemberName::Key(key)))
                                 .and_then(|ty| payload_type(named, ty, arguments));
-                            let value = check(child, applied.as_deref(), report);
+                            let value = check(child, applied.as_ref(), report);
                             applied.and(value)
                         },
                     )?;
@@ -351,7 +350,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     format_args!("{written}.{member}"),
                     wrapped.item.reference(),
                     wrapped.location,
-                    applied.as_deref(),
+                    applied.as_ref(),
                     emit,
                     report,
                     check,
@@ -390,25 +389,16 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     .wrap_some()
 }
 
-fn payload_type<'a>(
+/// `None` when the type depends on type arguments that are not known.
+fn payload_type(
     named: &NamedEntity<ConstructorShape>,
-    declared: &'a IsoType,
+    declared: &IsoType,
     arguments: &[IsoType],
-) -> Option<Cow<'a, IsoType>> {
-    fn concrete(ty: &IsoType) -> Option<()> {
-        match ty {
-            IsoType::Entity(entity) => entity.arguments().iter().try_for_each(concrete),
-            IsoType::Parameter(_) => None,
-        }
-    }
-
+) -> Option<IsoType> {
     if arguments.is_empty() {
-        if !named.type_parameters.is_empty() {
-            concrete(declared)?;
-        }
-        Cow::Borrowed(declared).wrap_some()
+        declared.substitute(BTreeMap::new().reference())
     } else {
-        named.applied_type(declared, arguments).map(Cow::Owned)
+        named.applied_type(declared, arguments)
     }
 }
 

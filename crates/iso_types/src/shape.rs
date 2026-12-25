@@ -31,45 +31,41 @@ pub enum MemberName {
 }
 
 impl<S> NamedEntity<S> {
-    fn substitution<'a>(
-        &'a self,
-        arguments: &'a [IsoType],
-    ) -> Option<impl Fn(&IsoType) -> IsoType + 'a> {
+    /// `None` when the number of `arguments` is wrong.
+    fn bindings(&self, arguments: &[IsoType]) -> Option<BTreeMap<TypeParameterName, IsoType>> {
         if arguments.len() != self.type_parameters.len() {
             return None;
         }
-        let substitute = move |ty: &IsoType| {
-            ty.substitute_with(&|name| {
-                self.type_parameters
-                    .iter()
-                    .position(|p| p == name)
-                    .and_then(|i| arguments.get(i))
-            })
-        };
-        substitute.wrap_some()
+        self.type_parameters
+            .iter()
+            .copied()
+            .zip(arguments.iter().cloned())
+            .collect::<BTreeMap<_, _>>()
+            .wrap_some()
     }
 
     pub fn applied_type(&self, ty: &IsoType, arguments: &[IsoType]) -> Option<IsoType> {
-        self.substitution(arguments)?(ty).wrap_some()
+        ty.substitute(self.bindings(arguments)?.reference())
     }
 }
 
 impl NamedEntity {
     pub fn applied_shape(&self, arguments: &[IsoType]) -> Option<Shape> {
-        let substitute = self.substitution(arguments)?;
+        let bindings = self.bindings(arguments)?;
+        let substitute = |ty: &IsoType| ty.substitute(bindings.reference());
         match self.shape.reference() {
             Shape::Opaque => Shape::Opaque,
-            Shape::Struct(Payload::Wrapper(ty)) => Shape::Struct(Payload::Wrapper(substitute(ty))),
+            Shape::Struct(Payload::Wrapper(ty)) => Shape::Struct(Payload::Wrapper(substitute(ty)?)),
             Shape::Struct(Payload::Record(keys)) => Shape::Struct(Payload::Record(
                 keys.iter()
-                    .map(|(key, ty)| (key.dereference(), substitute(ty)))
-                    .collect(),
+                    .map(|(key, ty)| (key.dereference(), substitute(ty)?).wrap_some())
+                    .collect::<Option<_>>()?,
             )),
             Shape::Enum(variants) => Shape::Enum(
                 variants
                     .iter()
-                    .map(|(name, ty)| (name.dereference(), substitute(ty)))
-                    .collect(),
+                    .map(|(name, ty)| (name.dereference(), substitute(ty)?).wrap_some())
+                    .collect::<Option<_>>()?,
             ),
         }
         .wrap_some()
