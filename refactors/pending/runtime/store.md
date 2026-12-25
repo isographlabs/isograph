@@ -20,6 +20,9 @@ export const Header = iso(`
 - A member of the type `Array<X>` applies its selection set to each item.
 - The function of a field runs once for a record and its arguments. It receives `{ self, data, parameters }`, and nothing runs it again.
 - `self` is the ID of the record, which is the value of its `@id` key. A record without an ID is its own `self`: a `String`, a wrapper struct, a list, an enum value or a struct without `@id`. The `self` of `Root` is `null`.
+- The function of `field<T> T.foo` receives no `self`, because `T` can be any type. It receives `{ data, parameters }`.
+- No argument holds the whole record. A function selects the members that it needs and reads them from `data`.
+- The parent that the declaration writes decides which of these a function receives, so the compiler knows it for each field.
 - `self` never changes. Everything that can change is in `data`.
 - `data` is one cell for the whole selection set of the field. The object in it is plain and contains no cell of the framework.
 - Whoever wants to hear about a change subscribes: a component with `useCell(data)`, an effect in its constructor.
