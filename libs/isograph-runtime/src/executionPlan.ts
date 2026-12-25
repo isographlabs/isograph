@@ -28,6 +28,7 @@ type ExecutionPlanStep =
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn<never, never>;
+  readonly name: StepName;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: () => NestedPlan;
@@ -40,6 +41,7 @@ type ConstructFieldStep = {
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
   readonly field: DisposableFieldFn<never, never>;
+  readonly name: StepName;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: () => NestedPlan;
@@ -52,6 +54,7 @@ type ConstructDisposableFieldStep = {
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
   readonly field: OpaqueFieldFn<never>;
+  readonly name: StepName;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -63,6 +66,7 @@ type ConstructOpaqueFieldStep = {
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
   readonly field: DisposableOpaqueFieldFn<never>;
+  readonly name: StepName;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -103,6 +107,13 @@ export type NestedPlan = {
 
 declare const selectionNameBrand: unique symbol;
 export type SelectionName = string & { readonly [selectionNameBrand]: true };
+
+/**
+ * The parent and the name of the field that the step constructs, such as
+ * `'President.portrait'`. The parent of `field<T> T.zoom` is `every_type`.
+ * `null` when the step calls a function of the runtime.
+ */
+type StepName = string | null;
 
 /** One value for each argument definition of the step's field, in order. */
 type Args = ReadonlyArray<ArgumentValue>;
@@ -295,14 +306,14 @@ export type Store = {
 
 /**
  * Returns the result of `create`, or a result that the store kept for an equal
- * `record`, `key` and `args`. `key` is the function of a field and `args` are
- * its parameters, or `key` is a plan and `args` are its variables. `create`
- * adds the cleanups of its result to the value that it receives. The caller
- * runs only those in `mutableCleanups`.
+ * `record`, `key` and `args`. `key` is the name of a field and `args` are its
+ * parameters, or `key` is a plan and `args` are its variables. `create` adds
+ * the cleanups of its result to the value that it receives. The caller runs
+ * only those in `mutableCleanups`.
  */
 export type Construct = <T>(
   record: unknown,
-  key: object,
+  key: string | ExecutionPlan,
   args: ReadonlyArray<unknown>,
   mutableCleanups: PlanCleanups,
   create: (mutableCleanups: PlanCleanups) => T,
@@ -440,12 +451,10 @@ function runSteps(
         },
         mutableCleanups,
       );
-    // Every selection set has the function `returnData`, so it does not
-    // identify a field.
     const constructed =
-      step.field === returnData
+      step.name == null
         ? create(mutableCleanups)
-        : construct(record, step.field, parameters, mutableCleanups, create);
+        : construct(record, step.name, parameters, mutableCleanups, create);
     switch (step.kind) {
       case 'ConstructField':
       case 'ConstructDisposableField':

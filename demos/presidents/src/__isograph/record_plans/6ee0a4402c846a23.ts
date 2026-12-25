@@ -11,6 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Resignation__effectiveDate__resolver,
+      name: 'Resignation.effectiveDate',
       args: [],
       data: null,
       nested: wholeRecord,
@@ -18,6 +19,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Resignation__letterUrl__resolver,
+      name: 'Resignation.letterUrl',
       args: [],
       data: null,
       nested: wholeRecord,

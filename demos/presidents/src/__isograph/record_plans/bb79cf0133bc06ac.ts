@@ -8,6 +8,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Assassination__assassin__resolver,
+      name: 'Assassination.assassin',
       args: [],
       data: null,
       nested: wholeRecord,

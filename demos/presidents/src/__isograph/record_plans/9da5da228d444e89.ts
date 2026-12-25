@@ -16,12 +16,14 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
+      name: 'President.isFavorite',
       args: [],
       data: null,
     },
     {
       kind: 'ConstructField',
       field: President__name__resolver,
+      name: 'President.name',
       args: [],
       data: null,
       nested: wholeRecord,
@@ -29,6 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: President__portraitCredit__resolver,
+      name: 'President.portraitCredit',
       args: [],
       data: null,
       nested: wholeRecord,
@@ -36,6 +39,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: President__portraitUrl__resolver,
+      name: 'President.portraitUrl',
       args: [],
       data: null,
       nested: wholeRecord,
@@ -43,6 +47,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: returnData,
+      name: null,
       args: [],
       data: [
         {
@@ -58,6 +63,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__Portrait__resolver,
+      name: 'President.Portrait',
       args: [],
       data: [
         {
@@ -77,6 +83,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__facts__resolver,
+      name: 'President.facts',
       args: [
         {
           kind: 'Literal',

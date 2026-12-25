@@ -9,6 +9,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectVariant('DeathReason.Assassination'),
+      name: null,
       args: [],
       data: null,
       nested: record_plan__bb79cf0133bc06ac,
@@ -16,6 +17,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectVariant('DeathReason.Medical'),
+      name: null,
       args: [],
       data: null,
       nested: record_plan__7e0de27ad5abed92,

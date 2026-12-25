@@ -8,6 +8,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Medical__reason__resolver,
+      name: 'Medical.reason',
       args: [],
       data: null,
       nested: wholeRecord,

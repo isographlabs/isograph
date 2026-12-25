@@ -225,18 +225,21 @@ describe('createNoopStore', () => {
     const threeSteps = (): ExecutionPlan => [
       {
         kind: 'ConstructOpaqueField',
+        name: 'Root.field',
         field: opaque('a', () => 'a'),
         args: [],
         data: null,
       },
       {
         kind: 'ConstructOpaqueField',
+        name: 'Root.field',
         field: opaque('b', () => 'b'),
         args: [],
         data: null,
       },
       {
         kind: 'ConstructOpaqueField',
+        name: 'Root.field',
         field: opaque('c', () => 'c'),
         args: [],
         data: null,
@@ -257,18 +260,21 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('a', () => 1),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('b', () => 2),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('c', selected),
           args: [],
           data: [select('first', 0), select('second', 1)],
@@ -282,6 +288,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('a', ({ data }) => data),
           args: [],
           data: [],
@@ -296,24 +303,28 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('name', () => 'Grace'),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructOpaqueField',
+          name: null,
           field: returnData,
           args: [],
           data: [select('fullName', 0)],
         },
         {
           kind: 'ConstructOpaqueField',
+          name: null,
           field: returnData,
           args: [],
           data: [],
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('details', 1), select('empty', 2)],
@@ -330,6 +341,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('a', ({ data }) => data),
           args: [],
           data: null,
@@ -344,6 +356,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('a', ({ self }) => self),
           args: [],
           data: null,
@@ -357,6 +370,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('a', ({ parameters }) => parameters),
           args: [
             { kind: 'Variable', index: 1 },
@@ -380,6 +394,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('a', ({ parameters }) => parameters),
           args: [],
           data: null,
@@ -411,6 +426,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: null,
           field: selectVariant('Option.None'),
           args: [],
           data: null,
@@ -418,6 +434,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('child', ({ self }) => ({ self })),
                 args: [],
                 data: null,
@@ -437,6 +454,7 @@ describe('createNoopStore', () => {
     const some: ExecutionPlan = [
       {
         kind: 'ConstructField',
+        name: null,
         field: selectVariant('Option.Some'),
         args: [],
         data: null,
@@ -444,6 +462,7 @@ describe('createNoopStore', () => {
           steps: [
             {
               kind: 'ConstructDisposableOpaqueField',
+              name: 'Root.field',
               field: disposableOpaque('child', ({ self }) => self),
               args: [],
               data: null,
@@ -457,6 +476,7 @@ describe('createNoopStore', () => {
       },
       {
         kind: 'ConstructOpaqueField',
+        name: 'Root.field',
         field: selected,
         args: [],
         data: [select('first', 0), select('second', 1)],
@@ -498,6 +518,7 @@ describe('createNoopStore', () => {
     const optionSteps = (some: () => NestedPlan): ExecutionPlan => [
       {
         kind: 'ConstructField',
+        name: null,
         field: selectVariant('Option.None'),
         args: [],
         data: null,
@@ -505,6 +526,7 @@ describe('createNoopStore', () => {
       },
       {
         kind: 'ConstructField',
+        name: null,
         field: selectVariant('Option.Some'),
         args: [],
         data: null,
@@ -516,6 +538,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: list('options', [
             { kind: 'Option.Some', value: 0 },
             { kind: 'Option.None', value: null },
@@ -527,6 +550,7 @@ describe('createNoopStore', () => {
               steps: [
                 {
                   kind: 'ConstructDisposableOpaqueField',
+                  name: 'Root.field',
                   field: disposableOpaque('child', ({ self }) => self),
                   args: [],
                   data: null,
@@ -539,6 +563,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: selected,
           args: [],
           data: [select('matched', 0), select('optional', 1)],
@@ -564,6 +589,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: ({ self }: Input) => applyDirectly(self),
           args: [],
           data: null,
@@ -602,6 +628,7 @@ describe('createNoopStore', () => {
     const userWithName = (): ExecutionPlan => [
       {
         kind: 'ConstructField',
+        name: 'Root.field',
         field: direct('user', () => userRecord),
         args: [],
         data: null,
@@ -609,6 +636,7 @@ describe('createNoopStore', () => {
           steps: [
             {
               kind: 'ConstructOpaqueField',
+              name: 'Root.field',
               field: opaque('name', ({ self }) => {
                 nameSelf = self;
                 return self;
@@ -627,6 +655,7 @@ describe('createNoopStore', () => {
         ...userWithName(),
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('reader', selected),
           args: [],
           data: [select('user', 0)],
@@ -642,6 +671,7 @@ describe('createNoopStore', () => {
         ...userWithName(),
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('after', () => 'after'),
           args: [],
           data: null,
@@ -659,6 +689,7 @@ describe('createNoopStore', () => {
     const twoSelectionSets = (): ExecutionPlan => [
       {
         kind: 'ConstructField',
+        name: 'Root.field',
         field: direct('user', () => record),
         args: [],
         data: null,
@@ -666,12 +697,14 @@ describe('createNoopStore', () => {
           steps: [
             {
               kind: 'ConstructOpaqueField',
+              name: 'Root.field',
               field: opaque('a', () => 'a'),
               args: [],
               data: null,
             },
             {
               kind: 'ConstructOpaqueField',
+              name: 'Root.field',
               field: opaque('b', () => 'b'),
               args: [],
               data: null,
@@ -686,6 +719,7 @@ describe('createNoopStore', () => {
       },
       {
         kind: 'ConstructOpaqueField',
+        name: 'Root.field',
         field: opaque('reader', selected),
         args: [],
         data: [select('bare', 0), select('first', 1), select('second', 2)],
@@ -712,6 +746,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
@@ -719,6 +754,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructField',
+                name: 'Root.field',
                 field: direct('name', () => 'name record'),
                 args: [],
                 data: null,
@@ -726,6 +762,7 @@ describe('createNoopStore', () => {
                   steps: [
                     {
                       kind: 'ConstructOpaqueField',
+                      name: 'Root.field',
                       field: opaque('upper', ({ self }) =>
                         (self as string).toUpperCase(),
                       ),
@@ -742,6 +779,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('reader', selected),
           args: [],
           data: [select('user', 0)],
@@ -761,6 +799,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: () => applyDirectly('user'),
           args: [],
           data: null,
@@ -768,6 +807,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: ({ parameters }: Input) => parameters[0],
                 args: [{ kind: 'Variable', index: 0 }],
                 data: null,
@@ -786,12 +826,14 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('outer', () => 'outer value'),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
@@ -799,12 +841,14 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('id', () => 'inner id'),
                 args: [],
                 data: null,
               },
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('friend', (input) => {
                   friendData = selected(input);
                   return friendData;
@@ -828,6 +872,7 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaque('name', ({ self }) => self),
             args: [],
             data: null,
@@ -838,6 +883,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('first', () => first),
           args: [],
           data: null,
@@ -845,6 +891,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('second', () => second),
           args: [],
           data: null,
@@ -852,6 +899,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('reader', selected),
           args: [],
           data: [select('first', 0), select('second', 1)],
@@ -880,6 +928,7 @@ describe('createNoopStore', () => {
           // value 0: `foo` under `bestFriend` and `foo` in the braces of `Card`
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: foo,
             args: [],
             data: null,
@@ -887,6 +936,7 @@ describe('createNoopStore', () => {
           // value 1
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaque('Card', selected),
             args: [],
             data: [select('foo', 0)],
@@ -900,6 +950,7 @@ describe('createNoopStore', () => {
           // value 0
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: foo,
             args: [],
             data: null,
@@ -907,6 +958,7 @@ describe('createNoopStore', () => {
           // value 1: the braces { Card foo } under `bestFriend`
           {
             kind: 'ConstructField',
+            name: 'Root.field',
             field: direct('bestFriend', () => mia),
             args: [],
             data: null,
@@ -921,6 +973,7 @@ describe('createNoopStore', () => {
         // value 0: the braces { foo bestFriend { Card foo } } under `user`
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('user', () => sam),
           args: [],
           data: null,
@@ -929,6 +982,7 @@ describe('createNoopStore', () => {
         // value 1
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('user', 0)],
@@ -949,6 +1003,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('user', () => 'user record'),
           args: [],
           data: null,
@@ -956,6 +1011,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('reader', selected),
           args: [],
           data: [select('user', 0)],
@@ -974,6 +1030,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: promised('user', user.promise),
           args: [],
           data: null,
@@ -991,6 +1048,7 @@ describe('createNoopStore', () => {
         // value 0: the braces { name } under `user`
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: promised('user', user.promise),
           args: [],
           data: null,
@@ -999,6 +1057,7 @@ describe('createNoopStore', () => {
               // value 0
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque(
                   'name',
                   ({ self }) => (self as { name: string }).name,
@@ -1013,6 +1072,7 @@ describe('createNoopStore', () => {
         // value 1
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('user', 0)],
@@ -1040,6 +1100,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: promised('user', user.promise),
           args: [],
           data: null,
@@ -1047,12 +1108,14 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('a', ({ self }) => `a of ${String(self)}`),
                 args: [],
                 data: null,
               },
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('b', ({ self }) => `b of ${String(self)}`),
                 args: [],
                 data: null,
@@ -1066,12 +1129,14 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('first', selected),
           args: [],
           data: [select('user', 0)],
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('second', selected),
           args: [],
           data: [select('user', 1), select('first', 2)],
@@ -1100,6 +1165,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: promised('user', user.promise),
           args: [],
           data: null,
@@ -1107,6 +1173,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructField',
+                name: 'Root.field',
                 field: promised('bestFriend', bestFriend.promise),
                 args: [],
                 data: null,
@@ -1114,6 +1181,7 @@ describe('createNoopStore', () => {
                   steps: [
                     {
                       kind: 'ConstructOpaqueField',
+                      name: 'Root.field',
                       field: opaque('name', ({ self }) => self),
                       args: [],
                       data: null,
@@ -1128,6 +1196,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('reader', selected),
           args: [],
           data: [select('user', 0)],
@@ -1166,6 +1235,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: promised('first', first.promise),
           args: [],
           data: null,
@@ -1173,6 +1243,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('under first', ({ self }) => self),
                 args: [],
                 data: null,
@@ -1183,6 +1254,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: promised('second', second.promise),
           args: [],
           data: null,
@@ -1190,6 +1262,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('under second', ({ self }) => self),
                 args: [],
                 data: null,
@@ -1200,6 +1273,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('reader', selected),
           args: [],
           data: [select('first', 0), select('second', 1)],
@@ -1230,6 +1304,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: nullable('user', user.promise),
           args: [],
           data: null,
@@ -1237,6 +1312,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('name', ({ self }) => self),
                 args: [],
                 data: null,
@@ -1247,6 +1323,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('reader', selected),
           args: [],
           data: [select('user', 0)],
@@ -1268,6 +1345,7 @@ describe('createNoopStore', () => {
     ): ExecutionPlan => [
       {
         kind: 'ConstructField',
+        name: 'Root.field',
         field: list('friends', records),
         args: [],
         data: null,
@@ -1275,6 +1353,7 @@ describe('createNoopStore', () => {
           steps: [
             {
               kind: 'ConstructOpaqueField',
+              name: 'Root.field',
               field: opaque('name', name),
               args: [],
               data: null,
@@ -1293,6 +1372,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: list('friends', [r1, r2]),
           args: [],
           data: null,
@@ -1356,6 +1436,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: listOfPromised('friends', [first.promise, second.promise]),
           args: [],
           data: null,
@@ -1363,6 +1444,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructOpaqueField',
+                name: 'Root.field',
                 field: opaque('name', ({ self }) => self),
                 args: [],
                 data: null,
@@ -1415,6 +1497,7 @@ describe('createNoopStore', () => {
           // value 0
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaque('name', ({ self }) => (self as R).name),
             args: [],
             data: null,
@@ -1422,6 +1505,7 @@ describe('createNoopStore', () => {
           // value 1: the braces { Card } under `friend`
           {
             kind: 'ConstructField',
+            name: 'Root.field',
             field: directOrNull('friend', ({ self }) => friend(self as R)),
             args: [],
             data: null,
@@ -1430,6 +1514,7 @@ describe('createNoopStore', () => {
           // value 2
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaqueOn('Card', selected),
             args: [],
             data: [select('name', 0), select('friend', 1)],
@@ -1441,6 +1526,7 @@ describe('createNoopStore', () => {
         // value 0: the braces { Card } under `me`
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('me', () => me),
           args: [],
           data: null,
@@ -1449,6 +1535,7 @@ describe('createNoopStore', () => {
         // value 1
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('me', 0)],
@@ -1500,12 +1587,14 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaque('name', ({ self }) => (self as Folder).name),
             args: [],
             data: null,
           },
           {
             kind: 'ConstructField',
+            name: 'Root.field',
             field: ({ self }: Input) =>
               list('children', (self as Folder).children)(),
             args: [],
@@ -1514,6 +1603,7 @@ describe('createNoopStore', () => {
           },
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaqueOn('Tree', selected),
             args: [],
             data: [select('name', 0), select('children', 1)],
@@ -1524,6 +1614,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('root', () => root),
           args: [],
           data: null,
@@ -1531,6 +1622,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('root', 0)],
@@ -1581,12 +1673,14 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaque('name', ({ self }) => (self as Later).name),
             args: [],
             data: null,
           },
           {
             kind: 'ConstructField',
+            name: 'Root.field',
             field: ({ self }: Input) =>
               nullable('friend', (self as Later).friend)(),
             args: [],
@@ -1595,6 +1689,7 @@ describe('createNoopStore', () => {
           },
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaqueOn('Card', selected),
             args: [],
             data: [select('name', 0), select('friend', 1)],
@@ -1605,6 +1700,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('me', () => laterAlice),
           args: [],
           data: null,
@@ -1612,6 +1708,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('me', 0)],
@@ -1659,12 +1756,14 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaque('name', ({ self }) => (self as Person).name),
             args: [],
             data: null,
           },
           {
             kind: 'ConstructField',
+            name: 'Root.field',
             field: directOrNull(
               'friend',
               ({ self }) => (self as Person).friend,
@@ -1675,6 +1774,7 @@ describe('createNoopStore', () => {
           },
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaqueOn('A', selected),
             args: [],
             data: [select('name', 0), select('friend', 1)],
@@ -1686,12 +1786,14 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaque('name', ({ self }) => (self as Person).name),
             args: [],
             data: null,
           },
           {
             kind: 'ConstructField',
+            name: 'Root.field',
             field: directOrNull(
               'friend',
               ({ self }) => (self as Person).friend,
@@ -1702,6 +1804,7 @@ describe('createNoopStore', () => {
           },
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: opaqueOn('B', selected),
             args: [],
             data: [select('name', 0), select('friend', 1)],
@@ -1712,6 +1815,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('me', () => alice),
           args: [],
           data: null,
@@ -1719,6 +1823,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('me', 0)],
@@ -1762,6 +1867,7 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructDisposableField',
+            name: 'Root.field',
             field: disposableOn(
               'friend',
               directOrNull('friend', ({ self }) => (self as Person).friend),
@@ -1772,6 +1878,7 @@ describe('createNoopStore', () => {
           },
           {
             kind: 'ConstructDisposableOpaqueField',
+            name: 'Root.field',
             field: disposableOn('Card', opaqueOn('Card', selected)),
             args: [],
             data: [select('friend', 0)],
@@ -1782,6 +1889,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('me', () => alice),
           args: [],
           data: null,
@@ -1857,6 +1965,7 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructDisposableOpaqueField',
+            name: 'Root.field',
             field,
             args: args.map((index) => ({ kind: 'Variable', index })),
             data: null,
@@ -1870,6 +1979,7 @@ describe('createNoopStore', () => {
     /** The step of a field whose value is its name. */
     const constant = (name: string): ExecutionPlan[number] => ({
       kind: 'ConstructOpaqueField',
+      name: 'Root.field',
       field: opaque(name, () => name),
       args: [],
       data: null,
@@ -1879,6 +1989,7 @@ describe('createNoopStore', () => {
       aliases: Record<string, number>,
     ): ExecutionPlan[number] => ({
       kind: 'ConstructOpaqueField',
+      name: null,
       field: returnData,
       args: [],
       data: Object.entries(aliases).map(([alias, index]) =>
@@ -1900,6 +2011,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructDisposableField',
+          name: 'Root.field',
           field: () => [
             applyDirectly('user record'),
             () => log.push('dispose user'),
@@ -1926,6 +2038,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('Page', selected),
           args: [],
           data: [select('one', 0), select('two', 1)],
@@ -1971,6 +2084,7 @@ describe('createNoopStore', () => {
           call('c'),
           {
             kind: 'ConstructDisposableOpaqueField',
+            name: 'Root.field',
             field: disposableOpaque('Page', selected),
             args: [],
             data: [select('b', 0), select('c', 1)],
@@ -1999,6 +2113,7 @@ describe('createNoopStore', () => {
           capturing([constant('name')], []),
           {
             kind: 'ConstructDisposableOpaqueField',
+            name: 'Root.field',
             field: (input: Input) => {
               const later = selected(input)['later'] as Later;
               return [later, () => later()];
@@ -2090,6 +2205,7 @@ describe('createNoopStore', () => {
           capturing([], [0]),
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: (input: Input) => (selected(input)['later'] as Later)()[0],
             args: [],
             data: [select('later', 1)],
@@ -2106,6 +2222,7 @@ describe('createNoopStore', () => {
         [
           {
             kind: 'ConstructDisposableOpaqueField',
+            name: 'Root.field',
             field: disposableOpaque('name', () => 'name'),
             args: [],
             data: null,
@@ -2129,6 +2246,7 @@ describe('createNoopStore', () => {
         steps: [
           {
             kind: 'ConstructDisposableField',
+            name: 'Root.field',
             field: disposable('user', () => {
               requests++;
               return promised('user', Promise.resolve(`record ${requests}`))();
@@ -2139,6 +2257,7 @@ describe('createNoopStore', () => {
               steps: [
                 {
                   kind: 'ConstructDisposableOpaqueField',
+                  name: 'Root.field',
                   field: disposableOpaque('name', ({ self }) => self),
                   args: [],
                   data: null,
@@ -2188,6 +2307,7 @@ describe('createNoopStore', () => {
           },
           {
             kind: 'ConstructOpaqueField',
+            name: 'Root.field',
             field: (input: Input) => ({
               page: input.parameters[0],
               nextPage: selected(input)['nextPage'],
@@ -2215,18 +2335,21 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructDisposableOpaqueField',
+          name: 'Root.field',
           field: disposableOpaque('a', () => 'a'),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructDisposableOpaqueField',
+          name: 'Root.field',
           field: disposableOpaque('b', () => 'b'),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructDisposableOpaqueField',
+          name: 'Root.field',
           field: disposableOpaque('c', () => 'c'),
           args: [],
           data: null,
@@ -2241,6 +2364,7 @@ describe('createNoopStore', () => {
       const release = () => log.push('release');
       const step: ExecutionPlan[number] = {
         kind: 'ConstructDisposableOpaqueField',
+        name: 'Root.field',
         field: () => ['value', release],
         args: [],
         data: null,
@@ -2254,18 +2378,21 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('a', () => 'a'),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('b', () => 'b'),
           args: [],
           data: null,
         },
         {
           kind: 'ConstructOpaqueField',
+          name: 'Root.field',
           field: opaque('c', () => 'c'),
           args: [],
           data: null,
@@ -2281,6 +2408,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructDisposableField',
+          name: 'Root.field',
           field: disposable(
             'user',
             direct('user', () => 'user record'),
@@ -2291,6 +2419,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructDisposableOpaqueField',
+                name: 'Root.field',
                 field: disposableOpaque('name', ({ self }) => self),
                 args: [],
                 data: null,
@@ -2301,6 +2430,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructDisposableOpaqueField',
+          name: 'Root.field',
           field: disposableOpaque('after', () => 'after'),
           args: [],
           data: null,
@@ -2327,6 +2457,7 @@ describe('createNoopStore', () => {
         const plan: ExecutionPlan = [
           {
             kind: 'ConstructField',
+            name: 'Root.field',
             field: () => ({
               ...applyDirectly('user record'),
               mergedSelectionSet: <C>(
@@ -2353,6 +2484,7 @@ describe('createNoopStore', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: list('friends', [{ id: '1' }, { id: '2' }]),
           args: [],
           data: null,
@@ -2360,6 +2492,7 @@ describe('createNoopStore', () => {
             steps: [
               {
                 kind: 'ConstructDisposableOpaqueField',
+                name: 'Root.field',
                 field: disposableOpaque('name', ({ self }) => self),
                 args: [],
                 data: null,
@@ -2377,6 +2510,7 @@ describe('createNoopStore', () => {
     const userWithDisposableName = (user: Promise<string>): ExecutionPlan => [
       {
         kind: 'ConstructField',
+        name: 'Root.field',
         field: promised('user', user),
         args: [],
         data: null,
@@ -2384,6 +2518,7 @@ describe('createNoopStore', () => {
           steps: [
             {
               kind: 'ConstructDisposableOpaqueField',
+              name: 'Root.field',
               field: disposableOpaque('name', ({ self }) => self),
               args: [],
               data: null,
@@ -2463,6 +2598,7 @@ describe('createNoopStore', () => {
       steps: [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('uppercase', ({ self }) =>
             (self as string).toUpperCase(),
           ),
@@ -2477,6 +2613,7 @@ describe('createNoopStore', () => {
       steps: [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct('asString', ({ self }) => self),
           args: [],
           data: null,
@@ -2489,6 +2626,7 @@ describe('createNoopStore', () => {
       steps: [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: nameField,
           args: [],
           data: null,
@@ -2501,6 +2639,7 @@ describe('createNoopStore', () => {
       steps: [
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct(
             'yearsInOffice',
             ({ self }) => (self as PresidentRecord).yearsInOffice,
@@ -2511,6 +2650,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: nameField,
           args: [],
           data: null,
@@ -2518,6 +2658,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructField',
+          name: 'Root.field',
           field: direct(
             'number',
             ({ self }) => (self as PresidentRecord).number,
@@ -2528,6 +2669,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructDisposableField',
+          name: 'Root.field',
           field: disposable(
             'predecessor',
             promised('predecessor', predecessor.promise),
@@ -2538,6 +2680,7 @@ describe('createNoopStore', () => {
         },
         {
           kind: 'ConstructDisposableField',
+          name: 'Root.field',
           field: disposable(
             'othersOnMountRushmore',
             listOfPromised('othersOnMountRushmore', [
@@ -2562,6 +2705,7 @@ describe('createNoopStore', () => {
     const plan: ExecutionPlan = [
       {
         kind: 'ConstructDisposableField',
+        name: 'Root.field',
         field: disposable(
           'featuredPresident',
           promised('featuredPresident', featuredPresident.promise),
@@ -2572,12 +2716,14 @@ describe('createNoopStore', () => {
       },
       {
         kind: 'ConstructDisposableOpaqueField',
+        name: 'Root.field',
         field: disposableOpaque('Header', selected),
         args: [],
         data: [select('featuredPresident', 0)],
       },
       {
         kind: 'ConstructOpaqueField',
+        name: 'Root.field',
         field: opaque('HomePage', selected),
         args: [],
         data: [select('Header', 2), select('featuredPresident', 1)],

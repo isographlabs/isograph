@@ -331,18 +331,23 @@ fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()
     }
 }
 
+/// Two fields of one project have different texts. It has no names of type
+/// parameters, because two declarations of one field can name them differently.
+pub(crate) fn field_text(key: SelectableKey) -> String {
+    format!(
+        "{}.{}{}",
+        key.entity(),
+        key.selectable,
+        arguments_suffix(specialized_arguments(key))
+    )
+}
+
 fn push_field_text(
     text: &mut String,
     key: SelectableKey,
     arguments: &[ArgumentValue<PlanVariable>],
 ) {
-    let name = format!(
-        "{}.{}{}",
-        key.entity(),
-        key.selectable,
-        arguments_suffix(specialized_arguments(key))
-    );
-    text.push_str(name.as_str());
+    text.push_str(field_text(key).as_str());
     if !arguments.is_empty() {
         text.push('(');
         push_separated(text, arguments.iter(), push_argument_value_text);

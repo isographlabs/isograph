@@ -9,6 +9,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__terms__resolver,
+      name: 'Root.terms',
       args: [
         {
           kind: 'Variable',
@@ -21,6 +22,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: returnData,
+      name: null,
       args: [],
       data: [
         {

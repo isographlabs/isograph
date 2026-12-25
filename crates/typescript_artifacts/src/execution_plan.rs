@@ -18,7 +18,7 @@ use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
     ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{GeneratedModule, RECORD_PLAN, record_plan_hash, variant_tag};
+use crate::names::{GeneratedModule, RECORD_PLAN, field_text, record_plan_hash, variant_tag};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
@@ -125,6 +125,7 @@ fn variant_step_expression<TProfile: CompilationProfile>(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         field,
+        Expression::Null,
         Vec::new(),
         Expression::Null,
         nested_plan_expression(db, variant.nested.reference(), imports)?.wrap_some(),
@@ -138,6 +139,7 @@ fn selection_set_step_expression(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
+        Expression::Null,
         Vec::new(),
         selection_set_expression(selection_set, imports)?,
         None,
@@ -188,12 +190,14 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::Opaque => None,
         ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
     };
-    step_object(step.directive_set, field, args, data, nested)
+    let name = Expression::String(field_text(step.field));
+    step_object(step.directive_set, field, name, args, data, nested)
 }
 
 fn step_object(
     directive_set: SelectableDeclarationDirectiveSet,
     field: Expression,
+    name: Expression,
     args: Vec<Expression>,
     data: Expression,
     nested: Option<Expression>,
@@ -209,6 +213,7 @@ fn step_object(
     let common = [
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
+        property("name", name)?,
         property("args", Expression::Array(args))?,
         property("data", data)?,
     ];

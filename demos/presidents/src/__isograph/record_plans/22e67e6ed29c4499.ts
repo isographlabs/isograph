@@ -11,6 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: PageInfo__endCursor__resolver,
+      name: 'PageInfo.endCursor',
       args: [],
       data: null,
       nested: wholeRecord,
@@ -18,6 +19,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: PageInfo__hasNextPage__resolver,
+      name: 'PageInfo.hasNextPage',
       args: [],
       data: null,
       nested: wholeRecord,
