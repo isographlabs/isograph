@@ -28,7 +28,7 @@ const UNEXPECTED_INVOCATION: &str = "iso: Unexpected invocation at runtime. Eith
     transform was not set up, or it failed to identify this call site. Make sure it is being \
     used verbatim as `iso`.";
 
-#[memo]
+#[memo(raw)]
 pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

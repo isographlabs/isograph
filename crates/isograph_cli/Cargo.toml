@@ -25,6 +25,7 @@ isograph_parser = { path = "../isograph_parser" }
 lsp-server = { workspace = true }
 lsp-types = { workspace = true }
 pico = { path = "../pico" }
+pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
@@ -42,7 +43,6 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation"] }
 dunce = { workspace = true }
 isograph_config = { path = "../isograph_config" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
-pico_macros = { path = "../pico_macros" }
 span = { path = "../span" }
 tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "test-util"] }
 

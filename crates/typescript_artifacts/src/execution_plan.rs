@@ -21,7 +21,7 @@ use crate::module::{
 use crate::names::{GeneratedModule, RECORD_PLAN, record_plan_hash, variant_tag};
 use crate::{TypeScriptLiteralContext, printed};
 
-#[memo]
+#[memo(raw)]
 pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

@@ -16,7 +16,7 @@ use crate::module::{
 use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule};
 use crate::{TypeScriptLiteralContext, printed};
 
-#[memo]
+#[memo(raw)]
 pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

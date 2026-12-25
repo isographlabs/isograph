@@ -13,7 +13,7 @@ use crate::module::TypeScriptModule;
 use crate::names::GeneratedModule;
 use crate::{TypeScriptLiteralContext, printed};
 
-#[memo]
+#[memo(raw)]
 pub(crate) fn types_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

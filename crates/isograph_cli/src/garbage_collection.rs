@@ -15,13 +15,16 @@ pub(crate) fn arm_garbage_collection<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use isograph_compiler::{ClientId, IsographDb, file_contents};
+    use pico::Database;
     use pico_macros::memo;
     use prelude::Postfix;
 
+    use crate::compile::compile;
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, Presence};
@@ -116,5 +119,71 @@ mod tests {
             length(state.db.reference(), "old".to_owned());
             assert_eq!(CALLS.load(Ordering::Relaxed), calls + 1);
         }
+    }
+
+    thread_local! {
+        static NEW_RESULTS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Adds the results that Pico stores for the first time to the
+    /// `NEW_RESULTS` of the thread that computes them.
+    struct CountNewResults;
+
+    impl tracing::Subscriber for CountNewResults {
+        fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+            metadata.name() == "creating_new_derived_node"
+        }
+
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            NEW_RESULTS.set(NEW_RESULTS.get() + 1);
+            tracing::span::Id::from_u64(1)
+        }
+
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, _: &tracing::Event<'_>) {}
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    fn new_results_of_compile(state: &mut IsographState<TestProfile>) -> usize {
+        NEW_RESULTS.set(0);
+        compile(state);
+        NEW_RESULTS.get()
+    }
+
+    #[memo]
+    fn number(_db: &IsographDb<TestProfile>, number: usize) -> usize {
+        number
+    }
+
+    #[test]
+    fn a_collection_keeps_the_results_of_a_compile_of_many_files() {
+        // Pico keeps the results of the last 10_000 calls. After the other
+        // calls here, 10 of them are calls of the compile.
+        const OTHER_CALLS: usize = 9_990;
+        // A subscriber of one thread misses the spans that another thread
+        // reached first.
+        tracing::subscriber::set_global_default(CountNewResults)
+            .expect("no other test sets the subscriber of the process");
+        tracing::callsite::rebuild_interest_cache();
+        let new_results_after_a_collection = ["", " { undefined }"].map(|selections| {
+            let mut state = IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "src");
+            for name in 'a'..='j' {
+                state.db.insert_disk_file(
+                    source_path(format!("src/{name}.ts").as_str()),
+                    format!(
+                        "export const {name} = iso(`field Root.{name}{selections}`)(() => null)"
+                    ),
+                );
+            }
+            assert_ne!(new_results_of_compile(&mut state), 0);
+            (0..OTHER_CALLS).for_each(|call| {
+                number(state.db.reference(), call);
+            });
+            state.db.run_garbage_collection();
+            new_results_of_compile(&mut state)
+        });
+        assert_eq!(new_results_after_a_collection, [0, 0]);
     }
 }

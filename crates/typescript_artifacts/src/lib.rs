@@ -20,6 +20,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
     loadable_literals, record_plan_keys,
 };
+use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -45,21 +46,49 @@ pub fn generate_artifacts<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
+    artifacts(db, client)
+        .clone_err()?
+        .iter()
+        .filter_map(|artifact| artifact.lookup(db))
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Artifact {
+    File(MemoRef<DiagnosticResult<(ArtifactPath, String)>>),
+    /// The result is `None` when the project does not need the file.
+    OptionalFile(MemoRef<DiagnosticResult<Option<(ArtifactPath, String)>>>),
+}
+
+impl Artifact {
+    fn lookup<TProfile: CompilationProfile>(
+        self,
+        db: &IsographDb<TProfile>,
+    ) -> Option<DiagnosticResult<&(ArtifactPath, String)>> {
+        match self {
+            Self::File(file) => file.try_lookup_tracked(db).wrap_some(),
+            Self::OptionalFile(file) => file.try_lookup_tracked(db).map(Option::as_ref).transpose(),
+        }
+    }
+}
+
+/// The files of the artifact folder. This function is a memo because Pico keeps
+/// only a limited number of the results that no memo reads.
+#[memo]
+fn artifacts<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> DiagnosticResult<Vec<Artifact>>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
     let fields = declared_field_keys(db, client).iter().flat_map(|key| {
+        let key = key.dereference();
         [
-            param_type::param_type_artifact(db, client, key.dereference())
-                .clone_err()
-                .wrap_some(),
-            parameters_type::parameters_type_artifact(db, client, key.dereference())
-                .clone_err()
-                .map(Option::as_ref)
-                .transpose(),
-            output_type::output_type_artifact(db, client, key.dereference())
-                .clone_err()
-                .wrap_some(),
+            Artifact::File(param_type::param_type_artifact(db, client, key)),
+            Artifact::OptionalFile(parameters_type::parameters_type_artifact(db, client, key)),
+            Artifact::File(output_type::output_type_artifact(db, client, key)),
         ]
-        .into_iter()
-        .flatten()
     });
     let loadables = loadable_literals(db, client)
         .iter()
@@ -70,19 +99,18 @@ where
         .iter()
         .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
     [
-        iso::iso_artifact(db, client).clone_err(),
-        types::types_artifact(db, client).clone_err(),
+        Artifact::File(iso::iso_artifact(db, client)),
+        Artifact::File(types::types_artifact(db, client)),
     ]
     .into_iter()
     .chain(fields)
-    .chain(loadables.chain(record_plans).map(ErrClone::clone_err))
-    .chain(std::iter::once(tsconfig_artifact(db).clone_err()))
-    .collect()
+    .chain(loadables.chain(record_plans).map(Artifact::File))
+    .chain(std::iter::once(Artifact::File(tsconfig_artifact(db))))
+    .collect::<Vec<_>>()
+    .wrap_ok()
 }
 
-/// This function is a memo so that its result can be borrowed from the database
-/// like every other artifact.
-#[memo]
+#[memo(raw)]
 fn tsconfig_artifact<TProfile: CompilationProfile>(
     _db: &IsographDb<TProfile>,
 ) -> DiagnosticResult<(ArtifactPath, String)> {

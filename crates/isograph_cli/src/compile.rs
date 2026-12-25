@@ -11,7 +11,8 @@ use isograph_compiler::{
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use lsp_types::notification::{Notification, ShowMessage};
-use pico::Database;
+use pico::{Database, MemoRef};
+use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::adapter::MissingWorkingDirectory;
@@ -411,22 +412,11 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
     let mut reports = Vec::new();
-    source_file_paths(input.db, input.client)
+    source_files_with_errors(input.db, input.client)
         .iter()
-        .copied()
-        .try_for_each(|path| {
-            match compiler_errors_in_file(input.db, input.client, path)
-                .as_ref()
-                .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?
-            {
-                Ok(errors) => file_reports(input.db, input.client, path, errors, &mut reports),
-                Err(error) => {
-                    let path = crate::adapter::absolute_path(input.db, path)
-                        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
-                    reports.push(CompilerErrorReport::without_location(path, error));
-                    ().wrap_ok()
-                }
-            }
+        .try_for_each(|file| {
+            reports.extend_from_slice(file.try_lookup_tracked(input.db)?);
+            ().wrap_ok()
         })?;
     let start = |report: &CompilerErrorReport| {
         report
@@ -478,37 +468,67 @@ fn config_location<TProfile: CompilationProfile>(
     ErrorLocation::new(text, LineIndex::new(text).reference(), span)
 }
 
+/// The reports of each source file that has errors. This function is a memo
+/// because Pico keeps only a limited number of the results that no memo reads.
+#[memo]
+fn source_files_with_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<MemoRef<Result<Vec<CompilerErrorReport>, ProjectErrorsError>>> {
+    source_file_paths(db, client)
+        .iter()
+        .copied()
+        .filter(|path| {
+            !matches!(
+                compiler_errors_in_file(db, client, path.dereference()),
+                Some(Ok(errors)) if errors.is_empty()
+            )
+        })
+        .map(|path| file_reports(db, client, path))
+        .collect()
+}
+
+#[memo(raw)]
 fn file_reports<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-    errors: &[Diagnostic<FileSpan>],
-    reports: &mut Vec<CompilerErrorReport>,
-) -> Result<(), ProjectErrorsError> {
-    if errors.is_empty() {
-        return ().wrap_ok();
-    }
+) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
+    let absolute = crate::adapter::absolute_path(db, path)
+        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
+    let errors = match compiler_errors_in_file(db, client, path)
+        .as_ref()
+        .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?
+    {
+        Ok(errors) => errors,
+        Err(error) => {
+            return CompilerErrorReport::without_location(absolute, error)
+                .wrap_vec()
+                .wrap_ok();
+        }
+    };
     let text = isograph_compiler::file_contents(db, client, path)
         .as_deref()
         .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
     let line_index = LineIndex::new(text);
-    let absolute = crate::adapter::absolute_path(db, path)
-        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
-    errors.iter().try_for_each(|error| {
-        reports.push(CompilerErrorReport {
-            path: absolute.clone(),
-            message: error.message.to_string(),
-            location: ErrorLocation::new(text, line_index.reference(), error.location)
-                .ok_or(ProjectErrorsError::SpanOutsideText(path))?
-                .wrap_some(),
-            related_information: error
-                .related_information
-                .iter()
-                .filter_map(|related| related_report(db, related))
-                .collect(),
-        });
-        ().wrap_ok()
-    })
+    errors
+        .iter()
+        .map(|error| {
+            CompilerErrorReport {
+                path: absolute.clone(),
+                message: error.message.to_string(),
+                location: ErrorLocation::new(text, line_index.reference(), error.location)
+                    .ok_or(ProjectErrorsError::SpanOutsideText(path))?
+                    .wrap_some(),
+                related_information: error
+                    .related_information
+                    .iter()
+                    .filter_map(|related| related_report(db, related))
+                    .collect(),
+            }
+            .wrap_ok()
+        })
+        .collect()
 }
 
 fn related_report<TProfile: CompilationProfile>(

@@ -14,7 +14,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 /// `None` when the field declares no argument.
-#[memo]
+#[memo(raw)]
 pub(crate) fn parameters_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

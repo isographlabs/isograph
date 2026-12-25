@@ -21,7 +21,7 @@ use crate::{TypeScriptLiteralContext, printed, swc};
 const PARAMETERS: &str = "parameters";
 const ENVIRONMENT: &str = "environment";
 
-#[memo]
+#[memo(raw)]
 pub(crate) fn loadable_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
