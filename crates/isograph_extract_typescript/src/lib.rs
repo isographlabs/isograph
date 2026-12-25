@@ -2,7 +2,7 @@ mod formatting;
 
 use std::path::Path;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, SelectionName, VariableName};
 use formatting::IsoImports;
 use intern::Lookup;
 use isograph_compiler::{
@@ -103,12 +103,9 @@ impl HostLanguage for TypeScriptHostLanguage {
         parsed.for_each_path(|path| {
             if let Node::AliasedSelection(selection) = path.item
                 && let Some(name) = selection.inner.response_name()
-                && name.item.0.lookup() == "__proto__"
+                && let Some(message) = output_name_error(name.item.0)
             {
-                errors.push(Diagnostic::new(
-                    "TypeScript selections cannot use `__proto__` as an output name. Use a different alias.",
-                    LiteralSpan(name.location),
-                ));
+                errors.push(Diagnostic::new(message, LiteralSpan(name.location)));
             }
         });
         let Some(context) = literal.context else {
@@ -153,6 +150,20 @@ impl HostLanguage for TypeScriptHostLanguage {
             Ok(IsoLiteralItem::Loadable(_)) | Err(_) => {}
         }
         errors
+    }
+}
+
+fn output_name_error(name: SelectionName) -> Option<&'static str> {
+    match name.lookup() {
+        "__proto__" => {
+            "TypeScript selections cannot use `__proto__` as an output name. Use a different alias."
+                .wrap_some()
+        }
+        "then" => {
+            "TypeScript selections cannot use `then` as an output name. When a promise resolves to an object with a function named `then`, JavaScript calls that function, and the promise may never resolve. Use a different alias."
+                .wrap_some()
+        }
+        _ => None,
     }
 }
 
@@ -662,6 +673,7 @@ mod memo_tests {
         "Isograph literals must be immediately called, and passed a function";
     const RESERVED_SELECTION_NAME: &str =
         "TypeScript selections cannot use `__proto__` as an output name. Use a different alias.";
+    const THEN_OUTPUT_NAME: &str = "TypeScript selections cannot use `then` as an output name. When a promise resolves to an object with a function named `then`, JavaScript calls that function, and the promise may never resolve. Use a different alias.";
 
     struct TestProfile;
 
@@ -978,6 +990,35 @@ iso(`fn() => HomeRoute`)";
             matches!(errors.as_slice(), [error] if error.message == RESERVED_SELECTION_NAME),
             "{errors:?}"
         );
+    }
+
+    #[test]
+    fn a_literal_in_an_iso_file_cannot_use_then_as_an_output_name() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let path = intern_path("src/model.iso");
+        intern_file(&mut db, path, "field Root.Page { me { then } }");
+        let errors = iso_literal_host_errors_in_file(&db, client(), path)
+            .clone()
+            .expect("the test interned this path");
+        assert!(
+            matches!(errors.as_slice(), [error] if error.message == THEN_OUTPUT_NAME),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn no_literal_can_use_then_as_an_output_name() {
+        for text in ["fn() => { then: pet }", "fn() => pet { then }"] {
+            let (_, _, literal, parsed) = one_literal(format!("iso(`{text}`)").as_str());
+            assert_eq!(
+                TypeScriptHostLanguage::literal_errors(&literal, &parsed),
+                [Diagnostic::new(
+                    THEN_OUTPUT_NAME,
+                    name_span(&literal, "then")
+                )],
+                "{text}"
+            );
+        }
     }
 
     #[test]
