@@ -20,17 +20,9 @@ on:
 jobs:
   build:
     name: Build and test ${{ inputs.artifact-name }}
-    timeout-minutes: 15
+    # Intel macOS needs 14 minutes even with a part of the Rust cache.
+    timeout-minutes: ${{ contains(inputs.target, 'apple-darwin') && 30 || 15 }}
     runs-on: ${{ inputs.os }}
-    # The environment actions-rust-lang/setup-rust-toolchain set. These jobs do
-    # not use that action because on macOS it runs `brew install bash`, which
-    # builds from source on Intel runners.
-    env:
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_TERM_COLOR: always
-      RUST_BACKTRACE: short
-      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
       # A rename can change an import without changing any file contents.
@@ -50,16 +42,11 @@ jobs:
           key: passed-isograph-bin-test-${{ inputs.target }}-${{ steps.inputs.outputs.key }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          rustup toolchain install stable --profile minimal --target ${{ inputs.target }} --no-self-update
-          rustup override set stable
-      - name: Cache Rust build
-        if: steps.passed.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
+          toolchain: stable
+          target: ${{ inputs.target }}
+          cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - name: Enable longer pathnames for git
         if: steps.passed.outputs.cache-hit != 'true' && inputs.longpaths
         run: git config --system core.longpaths true
