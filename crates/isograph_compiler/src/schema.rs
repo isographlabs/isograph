@@ -108,7 +108,7 @@ pub fn entity_definition_locations<TProfile: CompilationProfile>(
     built_in(name).map(|_| None).into_iter().chain(
         std::iter::once_with(move || source_entity_definitions(db, client, name))
             .flatten()
-            .map(move |(literal, source)| name_location(db, literal, source.item.name.location)),
+            .map(move |source| name_location(db, source.id, source.item.name.location)),
     )
 }
 
@@ -117,9 +117,8 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    source_selectable_definitions(db, client, key).filter_map(move |(literal, source)| {
-        name_location(db, literal, source.item.name().location)
-    })
+    source_selectable_definitions(db, client, key)
+        .filter_map(move |source| name_location(db, source.id, source.item.name().location))
 }
 
 /// The location of the name that `literal` declares, when `literal` declares a
@@ -146,6 +145,8 @@ pub(crate) enum MemberType {
     Variant((VariantName, Option<IsoType>)),
 }
 
+/// The definitions of the key `name` of `entity`, whose keys are those of its
+/// first definition. A built-in key has no location.
 pub fn value_key_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -156,15 +157,17 @@ pub fn value_key_definitions<TProfile: CompilationProfile>(
         .and_then(|entry| provided_member(entry.entity.shape.reference(), MemberName::Key(name)))
         .map(|_| None);
     provided.into_iter().chain(
-        std::iter::once_with(move || source_entity_definitions(db, client, entity))
+        std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
             .flatten()
-            .flat_map(move |(literal, source)| {
+            .flat_map(move |source| {
                 record_keys(source.item, name)
-                    .map(move |entry| name_location(db, literal, entry.key.location))
+                    .map(move |entry| name_location(db, source.id, entry.key.location))
             }),
     )
 }
 
+/// The definitions of the variant `name` of `entity`, whose variants are those
+/// of its first definition. A built-in variant has no location.
 pub fn variant_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -177,11 +180,11 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
         })
         .map(|_| None);
     provided.into_iter().chain(
-        std::iter::once_with(move || source_entity_definitions(db, client, entity))
+        std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
             .flatten()
-            .flat_map(move |(literal, source)| {
+            .flat_map(move |source| {
                 variants(source.item, name)
-                    .map(move |variant| name_location(db, literal, variant.name.location))
+                    .map(move |variant| name_location(db, source.id, variant.name.location))
             }),
     )
 }
@@ -479,7 +482,6 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
         .iter()
         .filter_map(|name| {
             let source = source_entity_definitions(db, client, name.dereference())
-                .map(|(_, source)| source)
                 .find(|source| source.literal.context.is_some())?;
             (name.dereference(), keyword_of(source.item)).wrap_some()
         })
@@ -511,7 +513,9 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
     entity_literal(db, client, name)
         .map(|source| {
-            source.and_then(|literal| (literal.path, literal.literal.context.as_ref()?).wrap_some())
+            source.and_then(|literal| {
+                (literal.id.path, literal.literal.context.as_ref()?).wrap_some()
+            })
         })
         .map_err(|_| unknown_entity_diagnostic(name))
 }
@@ -634,22 +638,17 @@ pub(crate) fn first_entity_literal<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<EntityLiteral<'_, TProfile::HostLanguage>> {
-    source_entity_definitions(db, client, name)
-        .next()
-        .map(|(_, source)| source)
+    source_entity_definitions(db, client, name).next()
 }
 
 pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = (LiteralId, EntityLiteral<'_, TProfile::HostLanguage>)> {
+) -> impl Iterator<Item = EntityLiteral<'_, TProfile::HostLanguage>> {
     literals_declaring(db, client, DeclaredName::Entity(name))
         .iter()
-        .filter_map(move |literal| {
-            let source = literal_item(db, literal.dereference())?.entity()?;
-            (literal.dereference(), source).wrap_some()
-        })
+        .filter_map(move |literal| literal_item(db, literal.dereference())?.entity())
 }
 
 /// The definitions of the field of `key`, the first one first. A definition
@@ -658,7 +657,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> impl Iterator<Item = (LiteralId, SelectableLiteral<'_, TProfile::HostLanguage>)> {
+) -> impl Iterator<Item = SelectableLiteral<'_, TProfile::HostLanguage>> {
     let first = fields_named(db, client, key.selectable)
         .iter()
         .position(|parent| parent.as_ref().is_ok_and(|candidate| candidate.key == key));
@@ -674,13 +673,12 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
                     .iter()
                     .find(|overlap| overlap.earlier == first)?;
             }
-            let source = literal_item(db, literal)?.selectable()?;
-            (literal, source).wrap_some()
+            literal_item(db, literal)?.selectable()
         })
 }
 
 pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = &'db IsoLiteralItem> {
-    pub path: RelativePathToSourceFile,
+    pub id: LiteralId,
     pub literal: &'db IsoLiteral<THost::LiteralContext>,
     pub item: TItem,
 }
@@ -694,7 +692,7 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
             return None;
         };
         SourceIsoLiteralItem {
-            path: self.path,
+            id: self.id,
             literal: self.literal,
             item,
         }
@@ -703,7 +701,7 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
 
     pub(crate) fn selectable(self) -> Option<SelectableLiteral<'db, THost>> {
         SourceIsoLiteralItem {
-            path: self.path,
+            id: self.id,
             literal: self.literal,
             item: SelectableDefinition::of_item(self.item)?,
         }
@@ -719,7 +717,7 @@ pub(crate) fn literal_item<TProfile: CompilationProfile>(
     let source = iso_literal(db, literal).as_ref()?;
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
     SourceIsoLiteralItem {
-        path: literal.path,
+        id: literal,
         literal: source,
         item: source.declaration(parsed).ok()??,
     }

@@ -17,8 +17,8 @@ pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
 ) -> Option<QuickFix> {
     let list = selection.arguments.as_ref()?;
     complete(list.item.0.reference())?;
-    let (declaration, source) = unique_declaration(db, client, field)?;
-    if let Some(parameters) = source.item.variable_definitions() {
+    let declaration = unique_declaration(db, client, field)?;
+    if let Some(parameters) = declaration.item.variable_definitions() {
         complete(parameters.item.0.reference())?;
     }
     let arguments = list.item.0.as_slice();
@@ -27,7 +27,7 @@ pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
         None => list.location,
     };
     removal(
-        declaration,
+        declaration.id,
         span,
         format!("Remove extra arguments from `{}`", field.selectable).intern(),
     )

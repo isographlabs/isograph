@@ -22,7 +22,7 @@ pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
         return None;
     };
     complete(selections.0.reference())?;
-    let (declaration, _) = unique_declaration(db, client, field)?;
+    let declaration = unique_declaration(db, client, field)?;
     let previous = if let Some(directives) = selection.directive_set.as_ref() {
         directives.location
     } else if let Some(arguments) = selection.arguments.as_ref() {
@@ -34,7 +34,7 @@ pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
     };
     let span = Span::new(previous.end, nested.location.end);
     removal(
-        declaration,
+        declaration.id,
         span,
         format!("Remove the selection set from `{}`", field.selectable).intern(),
     )

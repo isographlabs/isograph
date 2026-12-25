@@ -141,13 +141,13 @@ fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<(LiteralId, SelectableLiteral<'_, TProfile::HostLanguage>)> {
+) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
     let mut declarations = source_selectable_definitions(db, client, field);
-    let (literal, source) = declarations.next()?;
+    let source = declarations.next()?;
     let parsed = parsed_iso_literal(db, source.literal.iso_literal_text.clone());
     (declarations.next().is_none() && parsed.extra().is_none())
         .to_option()
-        .map(|()| (literal, source))
+        .map(|()| source)
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
@@ -370,12 +370,11 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     let related_information = if built_in(name.item.0).is_some() {
         Vec::new()
     } else {
-        let (earlier, source) =
-            source_entity_definitions(db, literal.client, name.item.0).next()?;
-        if earlier == literal {
+        let earlier = source_entity_definitions(db, literal.client, name.item.0).next()?;
+        if earlier.id == literal {
             return None;
         }
-        earlier_declaration(earlier, source.item.name.location).wrap_vec()
+        earlier_declaration(earlier.id, earlier.item.name.location).wrap_vec()
     };
     Diagnostic {
         related_information,

@@ -5,7 +5,11 @@ use isograph_compiler::{
     selectable_for_selectable_name_path, type_parameter_for_path, value_key_definitions,
     variable_for_path, variant_definitions,
 };
-use isograph_parser::{IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent};
+use isograph_parser::{
+    IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent,
+    ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariantNameWrapperParent,
+    VariantNameWrapperPath,
+};
 use prelude::Postfix;
 
 use crate::hover::{file_span_of_literal_span, resolved_position_at_lsp_position};
@@ -58,10 +62,12 @@ fn definitions_of_name<TProfile: CompilationProfile>(
             }
         }
         Node::ValueKeyNameWrapper(name) => {
-            value_key_definitions(db, client, entity_of_value_key(name), name.inner.0)
-                .flatten()
-                .collect::<Vec<_>>()
-                .wrap_some()
+            let mut definitions =
+                value_key_definitions(db, client, entity_of_value_key(name), name.inner.0)
+                    .flatten()
+                    .collect::<Vec<_>>();
+            add_declaration(&mut definitions, declared_value_key(db, literal, name));
+            definitions.wrap_some()
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
@@ -79,8 +85,55 @@ fn definitions_of_name<TProfile: CompilationProfile>(
                 }
             }
         },
-        Node::VariantNameWrapper(name) => references()?.variant(name).map(of_variant),
+        Node::VariantNameWrapper(name) => {
+            let mut definitions = references()?.variant(name).map(of_variant)?;
+            add_declaration(&mut definitions, declared_variant(db, literal, name));
+            definitions.wrap_some()
+        }
         _ => None,
+    }
+}
+
+/// Adds the declaration of a member. A later definition of a type can have a
+/// member that the type does not have.
+pub(crate) fn add_declaration(
+    definitions: &mut Vec<DefinitionLocation>,
+    declaration: Option<DefinitionLocation>,
+) {
+    if let Some(declaration) = declaration
+        && !definitions.contains(declaration.reference())
+    {
+        definitions.push(declaration);
+    }
+}
+
+/// `None` for the use of a key.
+pub(crate) fn declared_value_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: &ValueKeyNameWrapperPath<'_>,
+) -> Option<DefinitionLocation> {
+    match name.parent.reference() {
+        ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+            definition_in_literal(db, literal, LiteralSpan(key.inner.key.location))
+        }
+        ValueKeyNameWrapperParent::ObjectEntry(_) => None,
+    }
+}
+
+/// `None` for the use of a variant.
+pub(crate) fn declared_variant<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: &VariantNameWrapperPath<'_>,
+) -> Option<DefinitionLocation> {
+    match name.parent.reference() {
+        VariantNameWrapperParent::Declaration(variant) => {
+            definition_in_literal(db, literal, LiteralSpan(variant.inner.name.location))
+        }
+        VariantNameWrapperParent::Value(_)
+        | VariantNameWrapperParent::MatchArm(_)
+        | VariantNameWrapperParent::Selection(_) => None,
     }
 }
 
@@ -363,6 +416,51 @@ mod tests {
             hover_text(db.reference(), "src/x.ts", at).as_deref(),
             "field **Root.name**: **String**".wrap_some()
         );
+    }
+
+    #[test]
+    fn a_member_of_a_later_definition_is_found_only_from_its_declaration() {
+        let first = "iso(`struct A { x: Number }`) iso(`enum E { P }`)";
+        let later = "iso(`struct A { x: String, y: Number }`) iso(`enum E { P, Q }`)";
+        let usage = "iso(`field Root.g { f(A { x: 1, y: 1 }, E.P, E.Q) }`)";
+        let db = db_with(&[
+            ("src/a.ts", first),
+            ("src/b.ts", later),
+            ("src/x.ts", usage),
+        ]);
+        for (name, defined) in [("x:", true), ("P", true), ("y", false), ("Q", false)] {
+            let member = &name[..1];
+            let located_in = |file, text: &str| {
+                let start = text.find(name).expect("the fixture contains the name");
+                DefinitionLocation {
+                    path: path(file),
+                    span: FileSpan(Span::from_usize(start, start + member.len())),
+                }
+            };
+            let mut expected = Vec::new();
+            if defined {
+                expected.push(located_in("src/a.ts", first));
+            }
+            assert_eq!(
+                definition(&db, "src/x.ts", position_of(usage, name)),
+                expected,
+                "{member}"
+            );
+            expected.push(located_in("src/b.ts", later));
+            let declaration = position_of(later, name);
+            assert_eq!(
+                definition(&db, "src/b.ts", declaration),
+                expected,
+                "{member}"
+            );
+            let Some(ReferencesUnderCursor::Target(found)) =
+                references_at_lsp_position(&db, client(), path("src/b.ts"), declaration)
+            else {
+                panic!("the declaration of {member} finds itself")
+            };
+            assert_eq!(found.declarations, expected, "{member}");
+            assert_eq!(!found.references.is_empty(), defined, "{member}");
+        }
     }
 
     #[test]
