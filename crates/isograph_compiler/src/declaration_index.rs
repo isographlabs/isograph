@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
 use intern::Lookup;
-use intern::string_key::Intern;
+use intern::string_key::{Intern, StringKey};
 use isograph_parser::IsoLiteralItem;
 use pico_macros::memo;
 use prelude::Postfix;
@@ -17,19 +17,6 @@ pub(crate) enum DeclaredName {
     Entity(EntityName),
     Selectable(SelectableName),
     Loadable,
-}
-
-impl DeclaredName {
-    /// The grammar allows only ASCII characters in a name, so two names with
-    /// the same lowercase form are one name to a file system that ignores case.
-    fn lowercase(self) -> Self {
-        let lowercase = |name: &str| name.to_ascii_lowercase().intern();
-        match self {
-            Self::Entity(name) => Self::Entity(lowercase(name.lookup()).to()),
-            Self::Selectable(name) => Self::Selectable(lowercase(name.lookup()).to()),
-            Self::Loadable => Self::Loadable,
-        }
-    }
 }
 
 /// Each name with the literal that declares it, in path order and then in the
@@ -65,52 +52,88 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     index
 }
 
-/// The declarations of the names that the project writes in more than one case,
-/// by the lowercase name.
-#[memo]
-fn declarations_in_several_cases<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> BTreeMap<DeclaredName, Vec<(DeclaredName, LiteralId)>> {
+/// The grammar allows only ASCII characters in a name, so two names with the
+/// same lowercase form are one name to a file system that ignores case.
+fn lowercase<TName: Lookup + From<StringKey>>(name: TName) -> TName {
+    name.lookup().to_ascii_lowercase().intern().to()
+}
+
+fn by_lowercase_name<TName: Copy + Ord + Lookup + From<StringKey>>(
+    declarations: impl Iterator<Item = (TName, LiteralId)>,
+) -> BTreeMap<TName, Vec<(TName, LiteralId)>> {
     let mut index = BTreeMap::<_, Vec<_>>::new();
-    declarations(db, client).for_each(|(name, literal)| {
+    declarations.for_each(|(name, literal)| {
         index
-            .entry(name.lowercase())
+            .entry(lowercase(name))
             .or_default()
             .push((name, literal));
-    });
-    index.retain(|_, declarations| {
-        declarations
-            .windows(2)
-            .any(|pair| matches!(pair, [(first, _), (second, _)] if first != second))
     });
     index
 }
 
-#[memo]
-fn declarations_ignoring_case<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    lowercase_name: DeclaredName,
-) -> Vec<(DeclaredName, LiteralId)> {
-    declarations_in_several_cases(db, client)
-        .get(lowercase_name.reference())
+fn ignoring_case<TName: Copy + Ord + Lookup + From<StringKey>>(
+    index: &BTreeMap<TName, Vec<(TName, LiteralId)>>,
+    name: TName,
+) -> Vec<(TName, LiteralId)> {
+    index
+        .get(lowercase(name).reference())
+        .filter(|declarations| {
+            declarations
+                .iter()
+                .any(|(other, _)| other.dereference() != name)
+        })
         .cloned()
         .unwrap_or_default()
 }
 
-/// The declarations before the one of `name` in `literal` whose names differ
-/// from `name` only in case.
-pub(crate) fn earlier_declarations_in_another_case<TProfile: CompilationProfile>(
+#[memo]
+fn entities_by_lowercase_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    name: DeclaredName,
-) -> impl Iterator<Item = (DeclaredName, LiteralId)> {
-    declarations_ignoring_case(db, literal.client, name.lowercase())
-        .iter()
-        .copied()
-        .take_while(move |declaration| declaration.dereference() != (name, literal))
-        .filter(move |(other, _)| other.dereference() != name)
+    client: ClientId,
+) -> BTreeMap<EntityName, Vec<(EntityName, LiteralId)>> {
+    by_lowercase_name(
+        declarations(db, client).filter_map(|(name, literal)| match name {
+            DeclaredName::Entity(name) => (name, literal).wrap_some(),
+            DeclaredName::Selectable(_) | DeclaredName::Loadable => None,
+        }),
+    )
+}
+
+/// The declarations of entities whose names are `name` when case is ignored, in
+/// the order of `declarations`. Empty when none of them differs from `name`, so
+/// that another declaration of `name` does not change the result.
+#[memo]
+pub(crate) fn entity_declarations_ignoring_case<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Vec<(EntityName, LiteralId)> {
+    ignoring_case(entities_by_lowercase_name(db, client), name)
+}
+
+#[memo]
+fn fields_by_lowercase_name<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<SelectableName, Vec<(SelectableName, LiteralId)>> {
+    by_lowercase_name(
+        declarations(db, client).filter_map(|(name, literal)| match name {
+            DeclaredName::Selectable(name) => (name, literal).wrap_some(),
+            DeclaredName::Entity(_) | DeclaredName::Loadable => None,
+        }),
+    )
+}
+
+/// The declarations of fields whose names are `name` when case is ignored, in
+/// the order of `declarations`. Empty when none of them differs from `name`, so
+/// that another declaration of `name` does not change the result.
+#[memo]
+pub(crate) fn field_declarations_ignoring_case<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: SelectableName,
+) -> Vec<(SelectableName, LiteralId)> {
+    ignoring_case(fields_by_lowercase_name(db, client), name)
 }
 
 #[memo]

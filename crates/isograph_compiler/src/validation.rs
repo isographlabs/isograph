@@ -14,8 +14,8 @@ use opaque_selection::selection_set_removal;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, RelatedInformation, RelativePathToSourceFile, SelectableName, VariableName,
-    VariantName,
+    Diagnostic, EntityName, RelatedInformation, RelativePathToSourceFile, SelectableName,
+    VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -35,8 +35,11 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
-use crate::declaration_index::{DeclaredName, earlier_declarations_in_another_case};
+use crate::declaration_index::{
+    entity_declarations_ignoring_case, field_declarations_ignoring_case,
+};
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
+use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
     KeyedField, enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
@@ -384,6 +387,44 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
+/// The definitions of entities whose names are `name` when case is ignored, in
+/// the order of the project. A built-in entity has no literal and is first. The
+/// declarations are left out when none of them differs from `name`.
+fn entities_ignoring_case<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> impl Iterator<Item = (EntityName, Option<LiteralId>)> {
+    let built_in = BUILT_INS
+        .iter()
+        .map(|entry| entry.name)
+        .filter(move |built_in| built_in.lookup().eq_ignore_ascii_case(name.lookup()))
+        .map(|built_in| (built_in, None));
+    let declared = entity_declarations_ignoring_case(db, client, name)
+        .iter()
+        .map(|(name, literal)| (name.dereference(), literal.dereference().wrap_some()));
+    built_in.chain(declared)
+}
+
+/// The definitions of fields on `entity` whose names are `name` when case is
+/// ignored, in the order of the project. Empty when the project writes `name`
+/// in no other case. A field whose parent does not resolve is left out.
+fn fields_ignoring_case<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: FieldOwner,
+    name: SelectableName,
+) -> impl Iterator<Item = (SelectableKey, LiteralId)> {
+    field_declarations_ignoring_case(db, client, name)
+        .iter()
+        .filter_map(move |(name, literal)| {
+            let key = declared_field(db, literal.dereference(), name.dereference())?.key;
+            (key.entity() == entity)
+                .to_option()
+                .map(|()| (key, literal.dereference()))
+        })
+}
+
 /// The error of a declaration whose name differs only in case from the name of
 /// an earlier definition.
 fn entity_case_error<TProfile: CompilationProfile>(
@@ -392,20 +433,15 @@ fn entity_case_error<TProfile: CompilationProfile>(
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<Diagnostic<LiteralSpan>> {
     let own = name.item.0;
-    let built_in = BUILT_INS
-        .iter()
-        .map(|entry| entry.name)
-        .find(|built_in| built_in.lookup().eq_ignore_ascii_case(own.lookup()));
-    let (other, related_information) = if let Some(built_in) = built_in {
-        (built_in, Vec::new())
-    } else {
-        let (_, earlier) =
-            earlier_declarations_in_another_case(db, literal, DeclaredName::Entity(own)).next()?;
-        let other = literal_item(db, earlier)?.entity()?.item.name;
-        (
-            other.item.0,
-            earlier_declaration(earlier, other.location).wrap_vec(),
-        )
+    let (other, earlier) = entities_ignoring_case(db, literal.client, own)
+        .take_while(|definition| definition.dereference() != (own, literal.wrap_some()))
+        .find(|(other, _)| other.dereference() != own)?;
+    let related_information = match earlier {
+        Some(earlier) => {
+            let source = literal_item(db, earlier)?.entity()?;
+            earlier_declaration(earlier, source.item.name.location).wrap_vec()
+        }
+        None => Vec::new(),
     };
     Diagnostic {
         related_information,
@@ -441,30 +477,21 @@ fn field_case_error<TProfile: CompilationProfile>(
     if !field.overlaps.is_empty() {
         return None;
     }
-    earlier_declarations_in_another_case(db, literal, DeclaredName::Selectable(name.item)).find_map(
-        |(other, earlier)| {
-            let DeclaredName::Selectable(other) = other else {
-                return None;
-            };
-            let other = declared_field(db, earlier, other)?;
-            if other.key.entity() != field.key.entity() {
-                return None;
-            }
-            let source = literal_item(db, earlier)?.selectable()?;
-            Diagnostic {
-                related_information: earlier_declaration(earlier, source.item.name().location)
-                    .wrap_vec(),
-                ..Diagnostic::new(
-                    format!(
-                        "The names of the fields `{}` and `{}` differ only in case.",
-                        field.key, other.key
-                    ),
-                    LiteralSpan(name.location),
-                )
-            }
-            .wrap_some()
-        },
-    )
+    let (other, earlier) = fields_ignoring_case(db, literal.client, field.key.entity(), name.item)
+        .take_while(|(_, earlier)| earlier.dereference() != literal)
+        .find(|(other, _)| other.selectable != name.item)?;
+    let source = literal_item(db, earlier)?.selectable()?;
+    Diagnostic {
+        related_information: earlier_declaration(earlier, source.item.name().location).wrap_vec(),
+        ..Diagnostic::new(
+            format!(
+                "The names of the fields `{}` and `{other}` differ only in case.",
+                field.key
+            ),
+            LiteralSpan(name.location),
+        )
+    }
+    .wrap_some()
 }
 
 /// `name` is the span of the name that `literal` declares.
