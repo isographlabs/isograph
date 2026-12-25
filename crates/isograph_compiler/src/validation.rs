@@ -489,13 +489,16 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
         .iter()
         .copied()
         .flat_map(|name| {
-            let definitions = definitions_on(db, client, entity, name);
-            definitions.map(move |(literal, parent)| (literal, field_key(name, parent)))
+            definitions_on(db, client, entity, name).filter_map(move |(literal, parent)| {
+                let definition = literal_item(db, literal)?.selectable(name)?.item;
+                let start = definition.name().location.start;
+                ((literal, start), field_key(name, parent)).wrap_some()
+            })
         })
         .filter(|(_, key)| key.entity() == entity)
         .collect::<BTreeMap<_, _>>()
         .into_iter()
-        .map(|(literal, key)| (key, literal))
+        .map(|((literal, _), key)| (key, literal))
 }
 
 /// The error of a declaration whose name differs only in case from the name of
@@ -537,6 +540,7 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     let Ok(parent) = definition.parent(db, literal.client) else {
         return Vec::new();
     };
+    let key = field_key(name.item, parent.reference());
     let error = |message: String, earlier: &SelectableLiteral<'_, TProfile::HostLanguage>| {
         let related = earlier_declaration(earlier.id, earlier.item.name().location);
         Diagnostic {
@@ -546,7 +550,7 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     };
     let duplicates = earlier_definitions(db, literal, parent.reference(), name.item)
         .filter_map(|(earlier, record)| {
-            let earlier = literal_item(db, earlier)?.selectable()?;
+            let earlier = literal_item(db, earlier)?.selectable(name.item)?;
             let record = common_record_text(record.as_ref());
             let message = format!("Field `{definition}` is defined more than once{record}.");
             error(message, earlier.reference()).wrap_some()
@@ -555,10 +559,10 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     if !duplicates.is_empty() {
         return duplicates;
     }
-    fields_ignoring_case(db, literal.client, parent.reference().to(), name.item)
-        .take_while(|(_, earlier)| earlier.dereference() != literal)
+    fields_ignoring_case(db, literal.client, key.entity(), name.item)
+        .take_while(|definition| definition.dereference() != (key, literal))
         .find(|(other, _)| other.selectable != name.item)
-        .and_then(|(_, earlier)| literal_item(db, earlier)?.selectable())
+        .and_then(|(other, earlier)| literal_item(db, earlier)?.selectable(other.selectable))
         .map(|earlier| {
             let message = format!(
                 "The names of the fields `{definition}` and `{}` differ only in case.",

@@ -30,7 +30,7 @@ use crate::field_declaration::{field_declaration_diagnostic, field_literal, fiel
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
 };
-use crate::selectable_definition::SelectableDefinition;
+use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FieldOwner, FileSpan, HostLanguage, IsoLiteral,
@@ -124,18 +124,23 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    source_selectable_definitions(db, client, key)
-        .filter_map(move |source| name_location(db, source.id, source.item.name().location))
+    literals_of_field(db, client, key)
+        .into_iter()
+        .flat_map(move |literal| selectable_name_locations(db, literal, key.selectable))
 }
 
-/// The location of the name that `literal` declares, when `literal` declares a
-/// selectable.
-pub(crate) fn selectable_name_location<TProfile: CompilationProfile>(
+/// The locations of `name` where `literal` defines a selectable with this name.
+pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-) -> Option<DefinitionLocation> {
-    let source = literal_item(db, literal)?.selectable()?;
-    name_location(db, literal, source.item.name().location)
+    name: SelectableName,
+) -> impl Iterator<Item = DefinitionLocation> {
+    literal_item(db, literal)
+        .into_iter()
+        .flat_map(|source| definitions_in_item(source.item))
+        .map(SelectableDefinition::name)
+        .filter(move |defined| defined.item == name)
+        .filter_map(move |defined| name_location(db, literal, defined.location))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -716,7 +721,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = SelectableLiteral<'_, TProfile::HostLanguage>> {
     literals_of_field(db, client, key)
         .into_iter()
-        .filter_map(move |literal| literal_item(db, literal)?.selectable())
+        .filter_map(move |literal| literal_item(db, literal)?.selectable(key.selectable))
 }
 
 pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = &'db IsoLiteralItem> {
@@ -741,11 +746,12 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
         .wrap_some()
     }
 
-    pub(crate) fn selectable(self) -> Option<SelectableLiteral<'db, THost>> {
+    pub(crate) fn selectable(self, name: SelectableName) -> Option<SelectableLiteral<'db, THost>> {
         SourceIsoLiteralItem {
             id: self.id,
             literal: self.literal,
-            item: SelectableDefinition::of_item(self.item)?,
+            item: definitions_in_item(self.item)
+                .find(|definition| definition.name().item == name)?,
         }
         .wrap_some()
     }

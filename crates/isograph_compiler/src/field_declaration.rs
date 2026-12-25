@@ -40,7 +40,8 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
-    literal_item(db, literal_with_key(db, client, field)?)?.selectable()
+    let literal = literal_with_key(db, client, field)?;
+    literal_item(db, literal)?.selectable(field.selectable)
 }
 
 pub fn field_literal_context<TProfile: CompilationProfile>(

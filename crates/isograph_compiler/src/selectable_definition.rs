@@ -21,14 +21,18 @@ pub enum SelectableDefinition<'db> {
     Field(&'db SelectableDeclaration),
 }
 
-impl<'db> SelectableDefinition<'db> {
-    pub(crate) fn of_item(item: &'db IsoLiteralItem) -> Option<Self> {
-        match item {
-            IsoLiteralItem::Selectable(declaration) => Self::Field(declaration).wrap_some(),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Loadable(_) => None,
-        }
+/// The definitions in a literal, in its order.
+pub(crate) fn definitions_in_item(
+    item: &IsoLiteralItem,
+) -> impl Iterator<Item = SelectableDefinition<'_>> {
+    match item {
+        IsoLiteralItem::Selectable(field) => SelectableDefinition::Field(field).wrap_some(),
+        IsoLiteralItem::Entity(_) | IsoLiteralItem::Loadable(_) => None,
     }
+    .into_iter()
+}
 
+impl<'db> SelectableDefinition<'db> {
     pub fn name(self) -> WithSpan<SelectableName> {
         let Self::Field(field) = self;
         field.name.item.0.with_span(field.name.location)

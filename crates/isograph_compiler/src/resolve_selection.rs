@@ -12,7 +12,7 @@ use span::WithSpan;
 
 use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
 use crate::declaration_index::{literals_defining, owners_defining};
-use crate::schema::{literal_item, selectable_name_location};
+use crate::schema::{literal_item, selectable_name_locations};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
     field_to_create, selections_in_other_fields,
@@ -111,7 +111,7 @@ pub(crate) fn field_parents<TProfile: CompilationProfile>(
     literals_defining(db, client, owner, name)
         .iter()
         .map(|literal| {
-            let source = literal_item(db, literal.dereference())?.selectable()?;
+            let source = literal_item(db, literal.dereference())?.selectable(name)?;
             source.item.parent(db, client).ok()
         })
         .collect()
@@ -310,7 +310,7 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     field_parent(db, client, key)
         .iter()
         .flat_map(move |parent| overlapping_definitions(db, client, parent, name))
-        .filter_map(move |(literal, _)| selectable_name_location(db, literal))
+        .flat_map(move |(literal, _)| selectable_name_locations(db, literal, name))
 }
 
 pub(crate) fn record_type<TProfile: CompilationProfile>(
