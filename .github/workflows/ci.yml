@@ -179,7 +179,7 @@ jobs:
   deploy-website:
     name: Deploy website
     needs: [all-checks-passed, build-website]
-    if: github.event_name == 'push' && github.repository == 'isographlabs/isograph' && github.ref == 'refs/heads/main' || github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    if: github.event_name == 'push' && github.repository == 'isographlabs/isograph' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     uses: ./.github/workflows/deploy-website.yml
 
   deploy-i2-website:
