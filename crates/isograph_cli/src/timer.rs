@@ -10,7 +10,10 @@ use crate::effect::{IsographEffect, no_effects};
 /// What to do when the timer fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TimerPayload {
+    /// Sends the errors of the open files.
     DiagnosticsDebounce,
+    /// Sends the errors of every source file.
+    ProjectDiagnosticsDebounce,
     CompileDebounce,
     /// Runs only while no client is connected.
     IdleShutdown,
@@ -29,6 +32,10 @@ impl TimerPayload {
         match self {
             Self::DiagnosticsDebounce | Self::CompileDebounce => TimerDelay {
                 inactivity: Duration::from_millis(100),
+                limit: None,
+            },
+            Self::ProjectDiagnosticsDebounce => TimerDelay {
+                inactivity: Duration::from_secs(1),
                 limit: None,
             },
             Self::IdleShutdown => TimerDelay {

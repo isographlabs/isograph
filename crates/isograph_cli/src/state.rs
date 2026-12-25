@@ -9,6 +9,7 @@ use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, ar
 use pico::Database;
 use prelude::Postfix;
 
+use crate::diagnostics::{DiagnosticsScope, arm_diagnostics};
 use crate::discover::ConfigPath;
 use crate::effect::{CompareArtifactsEffect, IsographEffect, no_effects};
 use crate::event::{
@@ -134,14 +135,21 @@ fn handle_client_connection<TProfile: CompilationProfile>(
         ClientConnectionEvent::Started(started) => {
             let client = state.client_ids.mint();
             state.timers.cancel(TimerPayload::IdleShutdown);
+            let accepts_diagnostics = crate::diagnostics::diagnostics_capabilities(
+                started.session.capabilities.reference(),
+            )
+            .is_some();
             state.live_sessions.0.insert(client, started.session);
             let assign = IsographEffect::AssignClientId(crate::effect::AssignClientIdEffect {
                 assign: started.assign,
                 client,
             });
-            std::iter::once(assign)
-                .chain(state.timers.arm(TimerPayload::DiagnosticsDebounce))
-                .collect()
+            let timers = if accepts_diagnostics {
+                arm_diagnostics(&mut state.timers)
+            } else {
+                no_effects()
+            };
+            std::iter::once(assign).chain(timers).collect()
         }
         ClientConnectionEvent::Gone(client) => end_session(state, client),
     }
@@ -355,7 +363,12 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
         return no_effects();
     };
     let mut effects = match payload {
-        TimerPayload::DiagnosticsDebounce => crate::diagnostics::publish_diagnostics(state),
+        TimerPayload::DiagnosticsDebounce => {
+            crate::diagnostics::publish_diagnostics(state, DiagnosticsScope::OpenFiles)
+        }
+        TimerPayload::ProjectDiagnosticsDebounce => {
+            crate::diagnostics::publish_diagnostics(state, DiagnosticsScope::Project)
+        }
         TimerPayload::CompileDebounce => crate::compile::compile(state),
         TimerPayload::IdleShutdown => {
             tracing::info!("no client and no source change for the idle period: quitting");
@@ -540,7 +553,7 @@ fn handle_project_read<TProfile: CompilationProfile>(
     match request {
         ProjectRequest::Compile(request) => {
             state.version.0 += 1;
-            let mut effects = state.timers.arm(TimerPayload::DiagnosticsDebounce);
+            let mut effects = arm_diagnostics(&mut state.timers);
             effects.extend(crate::compile::compile_for_request(state, request));
             effects
         }
@@ -563,7 +576,7 @@ fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
     state.version.0 += 1;
-    let mut effects = state.timers.arm(TimerPayload::DiagnosticsDebounce);
+    let mut effects = arm_diagnostics(&mut state.timers);
     effects.extend(state.timers.arm(TimerPayload::CompileDebounce));
     effects.extend(state.timers.rearm(TimerPayload::IdleShutdown));
     effects
@@ -615,7 +628,10 @@ mod tests {
     use lsp_types::request::Request;
     use prelude::Postfix;
 
-    use crate::test_profile::{TestProfile, armed_timer, assigned_client, fire_timer, source_path};
+    use crate::test_profile::{
+        TestProfile, armed_timer, assert_diagnostics_timers, assigned_client,
+        diagnostics_capabilities, fire_timer, source_path,
+    };
     use crate::timer::TimerPayload;
 
     use super::{IsographState, handle};
@@ -1371,10 +1387,7 @@ mod tests {
         let mut state = with_disk_x();
         let client_1 = started(&mut state);
         let effects = handle(&mut state, did_open(client_1, X_URI, "open"));
-        armed_timer(
-            effects.as_slice(),
-            state.timers.guard(TimerPayload::DiagnosticsDebounce),
-        );
+        assert_diagnostics_timers(state.reference(), effects.as_slice());
         assert_eq!(
             read(state.reference(), client_1, "src/x.ts"),
             "open".to_owned().wrap_some()
@@ -1394,10 +1407,7 @@ mod tests {
             &mut state,
             did_change(client_1, X_URI, serde_json::json!([{ "text": "changed" }])),
         );
-        armed_timer(
-            effects.as_slice(),
-            state.timers.guard(TimerPayload::DiagnosticsDebounce),
-        );
+        assert_diagnostics_timers(state.reference(), effects.as_slice());
         assert_eq!(
             read(state.reference(), client_1, "src/x.ts"),
             "changed".to_owned().wrap_some()
@@ -1441,10 +1451,7 @@ mod tests {
             "open".to_owned().wrap_some()
         );
         let effects = handle(&mut state, did_close(client_1, X_URI));
-        armed_timer(
-            effects.as_slice(),
-            state.timers.guard(TimerPayload::DiagnosticsDebounce),
-        );
+        assert_diagnostics_timers(state.reference(), effects.as_slice());
         assert_eq!(
             read(state.reference(), client_1, "src/x.ts"),
             "disk".to_owned().wrap_some()
@@ -3340,18 +3347,6 @@ mod tests {
         assert!(rx.try_recv().is_err());
     }
 
-    fn diagnostics_capabilities() -> lsp_types::ClientCapabilities {
-        lsp_types::ClientCapabilities {
-            text_document: lsp_types::TextDocumentClientCapabilities {
-                publish_diagnostics: lsp_types::PublishDiagnosticsClientCapabilities::default()
-                    .wrap_some(),
-                ..Default::default()
-            }
-            .wrap_some(),
-            ..Default::default()
-        }
-    }
-
     fn start_with_capabilities(
         state: &mut IsographState<TestProfile>,
         capabilities: lsp_types::ClientCapabilities,
@@ -3368,10 +3363,7 @@ mod tests {
     }
 
     fn assert_disk_changed_timers(state: &IsographState<TestProfile>, effects: &[IsographEffect]) {
-        armed_timer(
-            effects,
-            state.timers.guard(TimerPayload::DiagnosticsDebounce),
-        );
+        assert_diagnostics_timers(state, effects);
         armed_timer(effects, state.timers.guard(TimerPayload::CompileDebounce));
     }
 
@@ -3384,6 +3376,16 @@ mod tests {
             state.timers.guard(TimerPayload::DiagnosticsDebounce),
         )
         .event;
+        fire_timer(state, timer)
+    }
+
+    /// Fires the timer of the diagnostics of the whole project.
+    fn fire_project(
+        state: &mut IsographState<TestProfile>,
+        effects: Vec<IsographEffect>,
+    ) -> Vec<IsographEffect> {
+        let guard = state.timers.guard(TimerPayload::ProjectDiagnosticsDebounce);
+        let timer = armed_timer(effects.as_slice(), guard).event;
         fire_timer(state, timer)
     }
 
@@ -3469,7 +3471,7 @@ mod tests {
             files: (interned("src/x.ts"), error.wrap_err()).wrap_vec(),
         };
         let armed = handle(&mut state, scan.to());
-        let sent = published(fire(&mut state, armed), rx.reference());
+        let sent = published(fire_project(&mut state, armed), rx.reference());
         let [diagnostic] = sent[X_URI].as_slice() else {
             panic!("the file has one error");
         };
@@ -3709,8 +3711,15 @@ mod tests {
     }
 
     #[test]
-    fn closing_a_published_file_publishes_an_empty_list() {
-        for disk in [None, CLEAN.wrap_some(), BROKEN.wrap_some()] {
+    fn closing_a_file_replaces_its_errors_only_with_those_of_the_whole_project() {
+        for (disk, expected) in [
+            (None, Vec::new()),
+            (CLEAN.wrap_some(), Vec::new()),
+            (
+                EMPTY_LITERAL.wrap_some(),
+                empty_literal_message().wrap_vec(),
+            ),
+        ] {
             let mut state = with_config();
             if let Some(disk) = disk {
                 state
@@ -3718,7 +3727,7 @@ mod tests {
                     .insert_disk_file(interned("src/x.ts"), disk.to_owned());
             }
             let (client_1, rx) = diagnostics_client(&mut state);
-            let armed = handle(&mut state, did_open(client_1, X_URI, EMPTY_LITERAL));
+            let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
             let effects = fire(&mut state, armed);
             assert_eq!(
                 uris(published(effects, rx.reference()).reference()),
@@ -3726,30 +3735,125 @@ mod tests {
                 "{disk:?}"
             );
             let armed = handle(&mut state, did_close(client_1, X_URI));
-            let effects = fire(&mut state, armed);
+            let short = armed_timer(
+                armed.as_slice(),
+                state.timers.guard(TimerPayload::DiagnosticsDebounce),
+            )
+            .event;
+            assert!(fire_timer(&mut state, short).is_empty());
+            let effects = fire_project(&mut state, armed);
+            let sent = published(effects, rx.reference());
+            assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
             assert_eq!(
-                published(effects, rx.reference()),
-                HashMap::from([(X_URI.to_owned(), Vec::new())]),
+                sent[X_URI]
+                    .iter()
+                    .map(|diagnostic| diagnostic.message.clone())
+                    .collect::<Vec<_>>(),
+                expected,
                 "{disk:?}"
             );
         }
     }
 
-    #[test]
-    fn a_broken_disk_only_file_publishes_nothing() {
+    const UNOPENED_URI: &str = "file:///tmp/proj/src/y.ts";
+
+    /// A project in which `src/y.ts` is not open and selects a field that
+    /// `src/x.ts`, which is open, no longer declares.
+    fn renamed_in_an_editor() -> (IsographState<TestProfile>, TestClient, Vec<IsographEffect>) {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/y.ts"),
-                presence: Presence::Present(BROKEN.to_owned()),
-            }))
-            .to(),
-        );
-        assert!(fire(&mut state, effects).is_empty());
-        let armed = handle(&mut state, did_open(client_1, X_URI, CLEAN));
+        let y = "export const b = iso(`field Root.b { a }`)(() => null)";
+        disk_changed(&mut state, "/tmp/proj/src/y.ts", y);
+        let (client, rx) = diagnostics_client(&mut state);
+        handle(&mut state, did_open(client, X_URI, DECLARATION));
+        let armed = handle(&mut state, change(client, X_URI, RENAMED));
+        (state, TestClient { client, rx }, armed)
+    }
+
+    const DECLARATION: &str = "export const a = iso(`field Root.a`)(() => null)";
+    const RENAMED: &str = "export const c = iso(`field Root.c`)(() => null)";
+
+    #[test]
+    fn the_short_timer_publishes_nothing_for_a_file_that_is_not_open() {
+        let (mut state, _client, armed) = renamed_in_an_editor();
         assert!(fire(&mut state, armed).is_empty());
+    }
+
+    #[test]
+    fn the_long_timer_publishes_the_errors_of_a_compile_for_a_file_that_is_not_open() {
+        let (mut state, TestClient { rx, .. }, armed) = renamed_in_an_editor();
+        let effects = fire_project(&mut state, armed);
+        let sent = published(effects, rx.reference());
+        assert_eq!(uris(sent.reference()), HashSet::from([UNOPENED_URI]));
+
+        disk_changed(&mut state, "/tmp/proj/src/x.ts", RENAMED);
+        let compiled = crate::compile::project_errors(state.compile_input().reference())
+            .expect("the config directory is set");
+        assert_eq!(
+            sent[UNOPENED_URI]
+                .iter()
+                .map(|diagnostic| (diagnostic.range.wrap_some(), diagnostic.message.as_str()))
+                .collect::<Vec<_>>(),
+            compiled
+                .iter()
+                .map(|report| {
+                    let range = report.location.as_ref().map(|location| location.range);
+                    (range, report.message.as_str())
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_change_replaces_the_long_timer() {
+        let (mut state, TestClient { client, .. }, armed) = renamed_in_an_editor();
+        let guard = state.timers.guard(TimerPayload::ProjectDiagnosticsDebounce);
+        let first = armed_timer(armed.as_slice(), guard).event;
+        handle(&mut state, change(client, X_URI, RENAMED));
+        assert!(handle(&mut state, first.to()).is_empty());
+        assert!(
+            state
+                .timers
+                .guard(TimerPayload::ProjectDiagnosticsDebounce)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn the_short_timer_keeps_the_errors_of_a_file_that_is_not_open() {
+        let (mut state, TestClient { client, rx }, armed) = renamed_in_an_editor();
+        let effects = fire_project(&mut state, armed);
+        published(effects, rx.reference());
+        let armed = handle(&mut state, change(client, X_URI, BROKEN));
+        let effects = fire(&mut state, armed);
+        assert_eq!(
+            uris(published(effects, rx.reference()).reference()),
+            HashSet::from([X_URI])
+        );
+        let armed = handle(&mut state, change(client, X_URI, DECLARATION));
+        let effects = fire_project(&mut state, armed);
+        assert_eq!(
+            published(effects, rx.reference()),
+            HashMap::from([
+                (X_URI.to_owned(), Vec::new()),
+                (UNOPENED_URI.to_owned(), Vec::new())
+            ])
+        );
+    }
+
+    #[test]
+    fn deleting_a_file_that_is_not_open_clears_its_errors() {
+        let (mut state, TestClient { rx, .. }, armed) = renamed_in_an_editor();
+        let effects = fire_project(&mut state, armed);
+        published(effects, rx.reference());
+        let deleted = handle(
+            &mut state,
+            disk_file_changed("/tmp/proj/src/y.ts", Presence::Absent),
+        );
+        let effects = fire_project(&mut state, deleted);
+        assert_eq!(
+            published(effects, rx.reference()),
+            HashMap::from([(UNOPENED_URI.to_owned(), Vec::new())])
+        );
     }
 
     fn present(path: &str, contents: &str) -> IsographEvent {
@@ -3881,6 +3985,37 @@ mod tests {
     }
 
     #[test]
+    fn a_client_without_an_open_document_receives_the_errors_of_the_project() {
+        let mut state = with_config();
+        disk_changed(&mut state, "/tmp/proj/src/x.ts", BROKEN);
+        let (tx, rx) = crossbeam::channel::unbounded();
+        let armed = handle(&mut state, started_event(tx, diagnostics_capabilities()));
+        let effects = fire_project(&mut state, armed);
+        assert_eq!(
+            uris(published(effects, rx.reference()).reference()),
+            HashSet::from([X_URI])
+        );
+    }
+
+    #[test]
+    fn a_client_that_does_not_accept_diagnostics_starts_no_timer() {
+        let mut state = with_config();
+        started(&mut state);
+        assert!(
+            state
+                .timers
+                .guard(TimerPayload::DiagnosticsDebounce)
+                .is_none()
+        );
+        assert!(
+            state
+                .timers
+                .guard(TimerPayload::ProjectDiagnosticsDebounce)
+                .is_none()
+        );
+    }
+
+    #[test]
     fn a_client_that_connects_receives_the_read_errors() {
         let mut state = with_config();
         let error = Diagnostic::new("The file could not be read.", None);
@@ -3889,7 +4024,7 @@ mod tests {
             .set_disk_file(interned("src/x.ts"), error.wrap_err());
         let (tx, rx) = crossbeam::channel::unbounded();
         let armed = handle(&mut state, started_event(tx, diagnostics_capabilities()));
-        let sent = published(fire(&mut state, armed), rx.reference());
+        let sent = published(fire_project(&mut state, armed), rx.reference());
         assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
     }
 

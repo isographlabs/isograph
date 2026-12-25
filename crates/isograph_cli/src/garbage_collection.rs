@@ -25,11 +25,15 @@ mod tests {
     use prelude::Postfix;
 
     use crate::compile::compile;
+    use crate::diagnostics::{DiagnosticsScope, publish_diagnostics};
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
-    use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, Presence};
+    use crate::event::{
+        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
+        LiveSession, Presence,
+    };
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, armed_timer, source_path};
+    use crate::test_profile::{TestProfile, armed_timer, diagnostics_capabilities, source_path};
     use crate::timer::{TimerPayload, Timers};
 
     fn state() -> IsographState<TestProfile> {
@@ -146,9 +150,10 @@ mod tests {
         fn exit(&self, _: &tracing::span::Id) {}
     }
 
-    fn new_results_of_compile(state: &mut IsographState<TestProfile>) -> usize {
+    fn new_results(state: &mut IsographState<TestProfile>) -> usize {
         NEW_RESULTS.set(0);
         compile(state);
+        publish_diagnostics(state, DiagnosticsScope::Project);
         NEW_RESULTS.get()
     }
 
@@ -158,10 +163,10 @@ mod tests {
     }
 
     #[test]
-    fn a_collection_keeps_the_results_of_a_compile_of_many_files() {
+    fn a_collection_keeps_the_results_of_a_check_of_many_files() {
         // Pico keeps the results of the last 10_000 calls. After the other
-        // calls here, 10 of them are calls of the compile.
-        const OTHER_CALLS: usize = 9_990;
+        // calls here, 15 of them are calls of the compile and the diagnostics.
+        const OTHER_CALLS: usize = 9_985;
         // A subscriber of one thread misses the spans that another thread
         // reached first.
         tracing::subscriber::set_global_default(CountNewResults)
@@ -177,12 +182,25 @@ mod tests {
                     ),
                 );
             }
-            assert_ne!(new_results_of_compile(&mut state), 0);
+            let (sender, _messages) = crossbeam::channel::unbounded();
+            let (assign, _assigned) = crossbeam::channel::bounded(1);
+            let session = LiveSession {
+                sender,
+                capabilities: diagnostics_capabilities(),
+                errors_subscription: None,
+                published_diagnostics: Default::default(),
+                outstanding: Default::default(),
+            };
+            handle(
+                &mut state,
+                ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
+            );
+            assert_ne!(new_results(&mut state), 0);
             (0..OTHER_CALLS).for_each(|call| {
                 number(state.db.reference(), call);
             });
             state.db.run_garbage_collection();
-            new_results_of_compile(&mut state)
+            new_results(&mut state)
         });
         assert_eq!(new_results_after_a_collection, [0, 0]);
     }

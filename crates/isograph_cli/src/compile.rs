@@ -1012,7 +1012,8 @@ mod generation_tests {
     };
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
-        TestProfile, armed_timer, assigned_client, fire_timer, source_path, written,
+        TestProfile, armed_timer, assert_diagnostics_timers, assigned_client, fire_timer,
+        source_path, written,
     };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
@@ -1322,13 +1323,10 @@ mod generation_tests {
     }
 
     #[test]
-    fn a_compile_request_arms_the_diagnostics_debounce() {
+    fn a_compile_request_arms_the_diagnostics_debounces() {
         let mut state = state();
         let (effects, _messages) = request_compile(&mut state, "src", HOME_ROUTE);
-        armed_timer(
-            effects.as_slice(),
-            state.timers.guard(TimerPayload::DiagnosticsDebounce),
-        );
+        assert_diagnostics_timers(state.reference(), effects.as_slice());
     }
 
     #[test]

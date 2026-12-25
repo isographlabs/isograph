@@ -15,9 +15,9 @@ use pico::Database;
 use prelude::Postfix;
 use tracing::warn;
 
+use crate::diagnostics::arm_diagnostics;
 use crate::effect::{IsographEffect, no_effects};
 use crate::state::IsographState;
-use crate::timer::TimerPayload;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum UriPathError {
@@ -287,7 +287,7 @@ pub(crate) fn on_did_open<TProfile: CompilationProfile>(
             warn!(%error, "didOpen");
             no_effects()
         },
-        |()| state.timers.arm(TimerPayload::DiagnosticsDebounce),
+        |()| arm_diagnostics(&mut state.timers),
     )
 }
 
@@ -301,7 +301,7 @@ pub(crate) fn on_did_change<TProfile: CompilationProfile>(
             warn!(%error, "didChange");
             no_effects()
         },
-        |()| state.timers.arm(TimerPayload::DiagnosticsDebounce),
+        |()| arm_diagnostics(&mut state.timers),
     )
 }
 
@@ -315,7 +315,7 @@ pub(crate) fn on_did_close<TProfile: CompilationProfile>(
             warn!(%error, "didClose");
             no_effects()
         },
-        |()| state.timers.arm(TimerPayload::DiagnosticsDebounce),
+        |()| arm_diagnostics(&mut state.timers),
     )
 }
 

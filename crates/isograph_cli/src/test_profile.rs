@@ -33,6 +33,32 @@ pub(crate) fn armed_timer<'a>(
         .expect("the effects contain the timer of the guard")
 }
 
+pub(crate) fn assert_diagnostics_timers(
+    state: &IsographState<TestProfile>,
+    effects: &[IsographEffect],
+) {
+    armed_timer(
+        effects,
+        state.timers.guard(TimerPayload::DiagnosticsDebounce),
+    );
+    armed_timer(
+        effects,
+        state.timers.guard(TimerPayload::ProjectDiagnosticsDebounce),
+    );
+}
+
+pub(crate) fn diagnostics_capabilities() -> lsp_types::ClientCapabilities {
+    lsp_types::ClientCapabilities {
+        text_document: lsp_types::TextDocumentClientCapabilities {
+            publish_diagnostics: lsp_types::PublishDiagnosticsClientCapabilities::default()
+                .wrap_some(),
+            ..Default::default()
+        }
+        .wrap_some(),
+        ..Default::default()
+    }
+}
+
 pub(crate) fn assigned_client(effects: &[IsographEffect]) -> ClientId {
     effects
         .iter()

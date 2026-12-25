@@ -7,9 +7,13 @@ use prelude::Postfix;
 use serde_json::{Value, json};
 
 use super::{
-    did_open_with_language, document_notification, fire, handle, lsp_request, only_response,
-    perform_all, start_with_capabilities, with_config,
+    did_open_with_language, document_notification, fire_project, handle, lsp_request,
+    only_response, perform_all, start_with_capabilities, with_config,
 };
+use crate::effect::IsographEffect;
+use crate::state::IsographState;
+use crate::test_profile::{TestProfile, armed_timer, fire_timer};
+use crate::timer::TimerPayload;
 
 #[test]
 fn lsp_fixtures() -> std::fmt::Result {
@@ -79,8 +83,13 @@ fn responses(case: &Path) -> Result<String, std::fmt::Error> {
         .reduce(|_, last| last)
         .expect("each fixture has a document");
     let mut output = String::new();
-    let diagnostics = |state: &mut _, armed, output: &mut String| {
-        perform_all(fire(state, armed));
+    let diagnostics = |state: &mut IsographState<TestProfile>,
+                       armed: Vec<IsographEffect>,
+                       output: &mut String| {
+        let guard = state.timers.guard(TimerPayload::DiagnosticsDebounce);
+        let open_files = armed_timer(armed.as_slice(), guard).event;
+        perform_all(fire_timer(state, open_files));
+        perform_all(fire_project(state, armed));
         rx.try_iter()
             .try_for_each(|message| record(output, message))
     };

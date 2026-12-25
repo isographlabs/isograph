@@ -1,16 +1,29 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, IsographDb, document_language,
-    unreadable_source_files,
+    source_file_paths,
 };
+use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::compile::{CompilerErrorReport, config_report};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::LiveSession;
 use crate::state::IsographState;
+use crate::timer::{TimerPayload, Timers};
+
+/// The files whose diagnostics are computed and sent. The error of the config
+/// is sent with both.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum DiagnosticsScope {
+    /// The files that the client has open. What was sent for other files
+    /// stays.
+    OpenFiles,
+    /// Every source file, and the open Markdown documents.
+    Project,
+}
 
 /// The diagnostics last sent to one client. The map holds only the paths whose
 /// last notification had a non-empty list.
@@ -25,43 +38,79 @@ enum PublishDiagnosticsError {
     Serialize(#[from] serde_json::Error),
 }
 
+/// Restarts the timers of both scopes.
+pub(crate) fn arm_diagnostics(timers: &mut Timers) -> Vec<IsographEffect> {
+    let mut effects = timers.arm(TimerPayload::DiagnosticsDebounce);
+    effects.extend(timers.arm(TimerPayload::ProjectDiagnosticsDebounce));
+    effects
+}
+
+/// `None` when the client does not accept diagnostics.
+pub(crate) fn diagnostics_capabilities(
+    capabilities: &lsp_types::ClientCapabilities,
+) -> Option<&lsp_types::PublishDiagnosticsClientCapabilities> {
+    capabilities
+        .text_document
+        .as_ref()?
+        .publish_diagnostics
+        .as_ref()
+}
+
 /// Returns one effect for each live client that accepts diagnostics, with the
 /// diagnostics that changed for that client.
 pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
+    scope: DiagnosticsScope,
 ) -> Vec<IsographEffect> {
     let db = state.db.reference();
+    let config_path = state.config_path.path();
     let config_error = config_report(db, state.config_path.reference());
     state
         .live_sessions
         .0
         .iter_mut()
         .filter_map(|(client, session)| {
-            publish_to_client(db, client.dereference(), session, config_error.as_ref())
+            let client = client.dereference();
+            let capabilities = diagnostics_capabilities(session.capabilities.reference())?;
+            let mut current = client_diagnostics(db, client, capabilities, scope);
+            if let DiagnosticsScope::OpenFiles = scope {
+                let open = open_paths(db, client);
+                let not_open = session
+                    .published_diagnostics
+                    .0
+                    .iter()
+                    .filter(|(path, _)| *path != config_path && !open.contains(*path))
+                    .map(|(path, sent)| (path.clone(), sent.clone()));
+                current.extend(not_open);
+            }
+            if let Some(error) = config_error.as_ref() {
+                // A pattern of the config can include the config itself.
+                current
+                    .entry(error.path.clone())
+                    .or_default()
+                    .push(config_diagnostic(error));
+            }
+            publish_to_client(session, current)
         })
         .collect()
 }
 
-fn publish_to_client<TProfile: CompilationProfile>(
+fn open_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+) -> BTreeSet<AbsolutePath> {
+    db.all_editor_buffer_paths_of_client(client)
+        .into_iter()
+        .filter_map(|path| crate::adapter::absolute_path(db, path).ok())
+        .collect()
+}
+
+/// Sends the lists of `current` that differ from what was sent before.
+fn publish_to_client(
     session: &mut LiveSession,
-    config_error: Option<&CompilerErrorReport>,
+    mut current: BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>,
 ) -> Option<IsographEffect> {
-    let capabilities = session
-        .capabilities
-        .text_document
-        .as_ref()
-        .and_then(|text_document| text_document.publish_diagnostics.as_ref())?;
     let previous = std::mem::take(&mut session.published_diagnostics);
-    let mut current = client_diagnostics(db, client, capabilities);
-    if let Some(error) = config_error {
-        // A pattern of the config can include the config itself.
-        current
-            .entry(error.path.clone())
-            .or_default()
-            .push(config_diagnostic(error));
-    }
     let outcomes = changed_diagnostics(previous.reference(), current.reference())
         .map(|(path, diagnostics)| {
             let notification = publish_notification(path.reference(), diagnostics);
@@ -105,14 +154,27 @@ fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
     isograph_lsp::diagnostic(range, error.message.clone())
 }
 
-/// Returns the diagnostics of each source file and each Markdown document that
-/// `client` has open, and of each source file that cannot be read, leaving out
-/// the files that have no diagnostics.
+/// Returns the diagnostics of the source files in `scope` and of each Markdown
+/// document that `client` has open, leaving out the files that have no
+/// diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     capabilities: &lsp_types::PublishDiagnosticsClientCapabilities,
+    scope: DiagnosticsScope,
 ) -> BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>> {
+    let errors_of = |path| (path, document_diagnostics(db, client, path)?).wrap_some();
+    let mut errors = match scope {
+        DiagnosticsScope::OpenFiles => db
+            .editor_buffer_paths_of_client(client)
+            .into_iter()
+            .filter_map(errors_of)
+            .collect::<Vec<_>>(),
+        DiagnosticsScope::Project => source_file_errors(db, client)
+            .iter()
+            .map(|(path, errors)| (path.dereference(), errors.as_slice()))
+            .collect(),
+    };
     let markdown_paths = db
         .all_editor_buffer_paths_of_client(client)
         .into_iter()
@@ -120,6 +182,7 @@ fn client_diagnostics<TProfile: CompilationProfile>(
             document_language(db, client, path.dereference()).dereference()
                 == DocumentLanguage::Markdown
         });
+    errors.extend(markdown_paths.filter_map(errors_of));
     let location = |definition| {
         if !matches!(capabilities.related_information, Some(true)) {
             return None;
@@ -128,15 +191,10 @@ fn client_diagnostics<TProfile: CompilationProfile>(
             .inspect_err(|error| tracing::warn!(?error, "related definition"))
             .ok()
     };
-    db.editor_buffer_paths_of_client(client)
+    errors
         .into_iter()
-        .chain(markdown_paths)
-        .chain(unreadable_source_files(db, client).iter().copied())
-        .filter_map(|path| {
-            let errors = document_diagnostics(db, client, path)?;
-            if errors.is_empty() {
-                return None;
-            }
+        .filter(|(_, errors)| !errors.is_empty())
+        .filter_map(|(path, errors)| {
             let diagnostics = errors
                 .iter()
                 .cloned()
@@ -147,6 +205,24 @@ fn client_diagnostics<TProfile: CompilationProfile>(
                 .ok()?;
             (path, diagnostics).wrap_some()
         })
+        .collect()
+}
+
+/// The errors of each source file that has errors. This function is a memo
+/// because Pico keeps only a limited number of the results that no memo reads.
+#[memo]
+fn source_file_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<(RelativePathToSourceFile, Vec<isograph_lsp::FileDiagnostic>)> {
+    source_file_paths(db, client)
+        .iter()
+        .copied()
+        .filter_map(|path| {
+            let errors = document_diagnostics(db, client, path)?;
+            (path, errors.to_vec()).wrap_some()
+        })
+        .filter(|(_, errors)| !errors.is_empty())
         .collect()
 }
 
