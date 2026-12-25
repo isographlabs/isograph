@@ -140,7 +140,7 @@ mod tests {
     use isograph_compiler::ClientId;
 
     fn state() -> IsographState<TestProfile> {
-        IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], None)
+        IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], ".")
     }
 
     fn connect(state: &mut IsographState<TestProfile>) -> ClientId {

@@ -5,9 +5,7 @@ use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
-use isograph_compiler::{
-    ArtifactFolder, ArtifactPath, ClientId, CompilationProfile, DiskFile, artifact_folder,
-};
+use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, artifact_folder};
 use pico::Database;
 use prelude::Postfix;
 
@@ -79,7 +77,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
     pub(crate) fn for_test(
         directory: &std::path::Path,
         source_files: &[&str],
-        output_directory: Option<&std::path::Path>,
+        output_directory: &str,
     ) -> Self {
         let mut state = Self::new(crate::discover::config_path_for_test(directory));
         state.db.set(crate::discover::config_for_test(
@@ -87,11 +85,6 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             output_directory,
         ));
         state
-    }
-
-    /// `None` when the config is not valid or has no `output_directory`.
-    pub(crate) fn artifact_folder(&self) -> Option<ArtifactFolder> {
-        artifact_folder(self.db.reference()).as_ref().ok().cloned()
     }
 
     pub(crate) fn compile_input(&self) -> crate::compile::CompileInput<'_, TProfile> {
@@ -505,8 +498,10 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     // The watcher does not report changes in the folder of a previous config,
     // and this config can name that folder again. This event also follows lost
     // file events.
-    let compare = state
-        .artifact_folder()
+    let compare = artifact_folder(state.db.reference())
+        .as_ref()
+        .ok()
+        .cloned()
         .map(crate::compile::compare_whole_artifact_folder);
     let scheduled = match result {
         DiskScanResult::Unchanged => no_effects(),
@@ -649,7 +644,7 @@ mod tests {
     }
 
     fn with_config() -> IsographState<TestProfile> {
-        IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], None)
+        IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], ".")
     }
 
     fn contents(
@@ -2103,11 +2098,7 @@ mod tests {
     #[test]
     fn hover_on_a_loadable_links_to_its_generated_file() {
         let text = "export const a = iso(`field Root.a`)(f); iso(`fn() => a`);";
-        let mut state = IsographState::for_test(
-            Path::new("/tmp/proj"),
-            &["src/**"],
-            Path::new("./src").wrap_some(),
-        );
+        let mut state = IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "./src");
         disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
         let one = live_client(&mut state);
         let hover = hover_text(&mut state, &one, X_URI, 0, column(text, "fn"))
@@ -4394,11 +4385,7 @@ mod tests {
         const CLEAN: &str = "export const x = iso(`field Root.x`)(() => null)";
 
         fn state() -> IsographState<TestProfile> {
-            IsographState::for_test(
-                Path::new("/tmp/proj"),
-                &["src/**"],
-                Path::new("one").wrap_some(),
-            )
+            IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "one")
         }
 
         fn valid(
@@ -4406,7 +4393,6 @@ mod tests {
             output_directory: &str,
             scan: DiskScanEvent,
         ) -> IsographEvent {
-            let output_directory = Path::new(output_directory).wrap_some();
             let config = crate::discover::config_for_test(source_files, output_directory);
             ConfigChangedEvent { config, scan }.to()
         }

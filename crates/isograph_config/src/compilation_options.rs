@@ -20,18 +20,17 @@ pub struct IsographProjectConfig {
     /// folder.
     pub source_files: Vec<String>,
     /// The directory, relative to the config file's directory, whose
-    /// `__isograph` folder holds the generated artifacts. If this is not set, the
-    /// compiler writes no artifacts, and the Babel and SWC plugins look for
-    /// `__isograph` in the config file's directory.
+    /// `__isograph` folder holds the generated artifacts. If this is not set,
+    /// it is the config file's directory.
     ///
     /// Each config needs a directory of its own. The compiler deletes every file
     /// in the `__isograph` folder that it did not generate from this config.
     ///
     /// `.` and `..` are resolved from the text of the path. `link/../gen` is
     /// `gen` next to `link`, also if `link` is a link to another directory.
-    #[serde(rename = "output_directory")]
-    #[schemars(with = "Option<PathBuf>", default = "Option::<PathBuf>::default")]
-    pub artifact_folder: Option<RelativePathToArtifactFolder>,
+    #[serde(default, rename = "output_directory")]
+    #[schemars(with = "PathBuf")]
+    pub artifact_folder: RelativePathToArtifactFolder,
 }
 
 /// The path of the `__isograph` folder relative to the config file's directory.
@@ -63,6 +62,13 @@ impl TryFrom<PathBuf> for RelativePathToArtifactFolder {
             output_directory.join(ISOGRAPH_FOLDER).as_path(),
         ))
         .wrap_ok()
+    }
+}
+
+/// The folder in the config file's directory.
+impl Default for RelativePathToArtifactFolder {
+    fn default() -> Self {
+        RelativePathToArtifactFolder(PathBuf::from(ISOGRAPH_FOLDER))
     }
 }
 
@@ -145,10 +151,18 @@ mod tests {
     }
 
     #[test]
-    fn a_config_without_an_output_directory_has_none() {
+    fn without_an_output_directory_the_artifact_folder_is_next_to_the_config() {
         let config = serde_json::from_str::<IsographProjectConfig>(r#"{"source_files":[]}"#)
             .expect("the config is valid");
-        assert_eq!(config.artifact_folder, None);
+        assert_eq!(config.artifact_folder.as_path(), Path::new("__isograph"));
+    }
+
+    #[test]
+    fn a_null_output_directory_is_an_error() {
+        serde_json::from_str::<IsographProjectConfig>(
+            r#"{"source_files":[],"output_directory":null}"#,
+        )
+        .expect_err("a missing key is the only way to ask for the default");
     }
 
     #[test]

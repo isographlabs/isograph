@@ -95,20 +95,17 @@ pub fn project_globs<TProfile: CompilationProfile>(
     ProjectGlobs::new(compiler_config(db).clone_err()?)
 }
 
-/// Fails if the config is not valid or has no `output_directory`.
+/// Fails if the config is not valid.
 #[memo]
 pub fn artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> DiagnosticResult<ArtifactFolder> {
-    let folder = compiler_config(db)
+    let config = compiler_config(db)
         .clone_err()
-        .map_err(|error| error.map_location(|_| None))?
-        .artifact_folder
-        .as_ref()
-        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.", None))?;
+        .map_err(|error| error.map_location(|_| None))?;
     db.get_singleton::<CurrentWorkingDirectory>()
         .ok_or_else(|| Diagnostic::new("The database has no config directory.", None))?
-        .join_artifact_folder(folder)
+        .join_artifact_folder(config.artifact_folder.reference())
         .wrap_ok()
 }
 
@@ -247,17 +244,6 @@ mod tests {
         assert_eq!(
             error_message(artifact_folder(db.reference())),
             "The database has no config.".wrap_some()
-        );
-    }
-
-    #[test]
-    fn artifact_folder_of_a_config_without_an_output_directory_is_an_error() {
-        let db = db_with_config(ConfigFile::Readable(ConfigText::Json(
-            r#"{"source_files":[]}"#.to_owned(),
-        )));
-        assert_eq!(
-            error_message(artifact_folder(db.reference())),
-            "The config has no `output_directory`.".wrap_some()
         );
     }
 

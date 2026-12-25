@@ -473,7 +473,7 @@ mod tests {
             let state = IsographState::<TestProfile>::for_test(
                 std::path::Path::new("/tmp/proj"),
                 &["src/**"],
-                None,
+                ".",
             );
             runtime.block_on(async {
                 tokio::select! {

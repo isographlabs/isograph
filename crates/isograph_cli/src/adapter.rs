@@ -391,8 +391,8 @@ pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
     file_uri(absolute.reference())
 }
 
-/// `None` when the config is not valid or has no `output_directory`, or when
-/// the path of the file is not a valid URI.
+/// `None` when the config is not valid, or when the path of the file is not a
+/// valid URI.
 fn artifact_uri<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: ArtifactPath,

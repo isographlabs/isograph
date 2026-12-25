@@ -1192,7 +1192,7 @@ fn a_field_literal_that_is_not_exported_is_an_error() {
 }
 
 #[test]
-fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
+fn a_database_without_a_config_is_an_error() {
     let files = [(
         HOME_PAGE,
         "
@@ -1200,15 +1200,8 @@ fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
             iso(`fn() => Only`);
         ",
     )];
-    let mut db = sources(files.as_slice());
+    let db = sources(files.as_slice());
     assert_eq!(error_message(db.reference()), "The database has no config.");
-    db.set(ConfigFile::Readable(ConfigText::Json(
-        r#"{"source_files":["src/**"]}"#.to_owned(),
-    )));
-    assert_eq!(
-        error_message(db.reference()),
-        "The config has no `output_directory`."
-    );
 }
 
 #[test]

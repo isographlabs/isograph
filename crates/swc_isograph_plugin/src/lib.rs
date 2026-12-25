@@ -1,9 +1,7 @@
 use iso_calls::{
     IsoLiteral, IsoMistake, IsoValue, iso_context, iso_declaration, iso_literal, visit_iso_calls,
 };
-use isograph_config::{
-    ISOGRAPH_FOLDER, IsographProjectConfig, RelativePathToArtifactFolder, normalize_lexically,
-};
+use isograph_config::{IsographProjectConfig, normalize_lexically};
 use prelude::Postfix;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -250,11 +248,7 @@ impl LoadableLiteral {
         let real_filepath = with_slashes(real_filepath);
         let folder = real_filepath.parent().ok_or(ArtifactPathUnavailable)?;
 
-        let relative_folder = config.artifact_folder.as_ref().map_or(
-            Path::new(ISOGRAPH_FOLDER),
-            RelativePathToArtifactFolder::as_path,
-        );
-        let artifact_folder = join_directory(root_dir, relative_folder);
+        let artifact_folder = join_directory(root_dir, config.artifact_folder.as_path());
         let artifact_folder = with_slashes(artifact_folder.reference());
 
         let file_root = root(real_filepath.reference()).ok_or(ArtifactPathUnavailable)?;

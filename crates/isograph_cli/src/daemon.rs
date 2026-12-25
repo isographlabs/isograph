@@ -455,7 +455,7 @@ mod tests {
     use tokio::sync::mpsc::unbounded_channel;
 
     fn empty_state() -> IsographState<TestProfile> {
-        IsographState::for_test(std::path::Path::new("/tmp/proj"), &["src/**"], None)
+        IsographState::for_test(std::path::Path::new("/tmp/proj"), &["src/**"], ".")
     }
 
     #[tokio::test]
@@ -558,7 +558,7 @@ mod tests {
             disk_rx,
             event_tx,
             config_path_for_test(directory.reference()),
-            crate::discover::globs_for_test(&["old.iso"], None).wrap_some(),
+            crate::discover::globs_for_test(&["old.iso"], ".").wrap_some(),
         )
         .await;
         assert!(matches!(
@@ -593,8 +593,7 @@ mod tests {
             disk_rx,
             event_tx,
             config_path_for_test(project),
-            crate::discover::globs_for_test(&["**"], std::path::Path::new(".").wrap_some())
-                .wrap_some(),
+            crate::discover::globs_for_test(&["**"], ".").wrap_some(),
         )
         .await;
         let Some(IsographEvent::ArtifactsChanged(changed)) = event_rx.recv().await else {
@@ -631,8 +630,7 @@ mod tests {
             disk_rx,
             event_tx,
             config_path_for_test(project),
-            crate::discover::globs_for_test(&["**"], std::path::Path::new(".").wrap_some())
-                .wrap_some(),
+            crate::discover::globs_for_test(&["**"], ".").wrap_some(),
         )
         .await;
         assert!(matches!(
@@ -666,8 +664,7 @@ mod tests {
 
         fn start(dir: tempfile::TempDir, root: std::path::PathBuf, output_directory: &str) -> Self {
             let config_path = config_path_for_test(root.join("config").as_path());
-            let output_directory = std::path::Path::new(output_directory);
-            let globs = crate::discover::globs_for_test(&["*.iso"], output_directory.wrap_some());
+            let globs = crate::discover::globs_for_test(&["*.iso"], output_directory);
             let (disk_tx, disk_rx) = unbounded_channel();
             let (event_tx, event_rx) = unbounded_channel();
             let mut watcher = crate::watch::start_if_watching(
@@ -827,8 +824,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a test can create a temporary directory");
         let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
         create_folder(root.join("config").as_path());
-        let globs =
-            crate::discover::globs_for_test(&[], std::path::Path::new("../generated").wrap_some());
+        let globs = crate::discover::globs_for_test(&[], "../generated");
         let mut watcher = crate::watch::start_if_watching(
             crate::Filesystem::Watch,
             unbounded_channel().0,

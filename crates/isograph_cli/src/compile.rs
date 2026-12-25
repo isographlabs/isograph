@@ -5,14 +5,14 @@ use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePath
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
-    FileSpan, HostLanguage, IsographDb, RelatedInformation, compiler_errors_in_file, name_location,
-    project_globs, source_file_paths,
+    FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder,
+    compiler_errors_in_file, name_location, project_globs, source_file_paths,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use lsp_types::notification::{Notification, ShowMessage};
 use pico::Database;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 
 use crate::adapter::MissingWorkingDirectory;
 use crate::discover::ConfigPath;
@@ -347,11 +347,8 @@ fn artifacts_for_request<TProfile: CompilationProfile>(
     if !reports.is_empty() {
         return ControlFlow::Break(reports_body(reports));
     }
-    let Some(folder) = state.artifact_folder() else {
-        return ControlFlow::Break(reports_body(reports));
-    };
     match generated_files(state.compile_input().reference()) {
-        Ok(files) => ControlFlow::Continue((folder, files)),
+        Ok(generated) => ControlFlow::Continue(generated),
         Err(error) => ControlFlow::Break(failed_body(error.message)),
     }
 }
@@ -387,8 +384,7 @@ fn failed_body(error: impl std::fmt::Display) -> ResponseBody {
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
-    let folder = state.artifact_folder()?;
-    let files = generated_files(state.compile_input().reference())
+    let (folder, files) = generated_files(state.compile_input().reference())
         .map_err(|error| tracing::error!(error = %error.message, "artifacts not written"))
         .ok()?;
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
@@ -400,11 +396,13 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
+/// The folder of the generated files, and all of these files.
 fn generated_files<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
-) -> DiagnosticResult<ArtifactFiles> {
+) -> DiagnosticResult<(ArtifactFolder, ArtifactFiles)> {
+    let folder = artifact_folder(input.db).clone_err()?.clone();
     let files = TProfile::HostLanguage::generate_artifacts(input.db, input.client)?;
-    ArtifactFiles(files.into_iter().cloned().collect()).wrap_ok()
+    (folder, ArtifactFiles(files.into_iter().cloned().collect())).wrap_ok()
 }
 
 /// The error of the config is first, then the error of a generated file. The
@@ -555,7 +553,7 @@ mod tests {
     const UNDEFINED_FIELD: &str = "export const x = iso(`field Root.x { nope }`)(() => null)";
 
     fn state_with(source_files: &[&str]) -> IsographState<TestProfile> {
-        IsographState::for_test(Path::new("/tmp/proj"), source_files, None)
+        IsographState::for_test(Path::new("/tmp/proj"), source_files, ".")
     }
 
     fn state() -> IsographState<TestProfile> {
@@ -714,7 +712,15 @@ mod tests {
 
         present(&mut state, "/tmp/proj/src/a.ts", CLEAN);
         assert_errors_changed(&mut state, &[subscriber], serde_json::json!([]));
-        assert!(compile(&mut state).is_empty());
+        assert!(notifications(&mut state).is_empty());
+    }
+
+    /// Compiles and returns the effects that notify a client.
+    fn notifications(state: &mut IsographState<TestProfile>) -> Vec<IsographEffect> {
+        compile(state)
+            .into_iter()
+            .filter(|effect| matches!(effect, IsographEffect::PublishDiagnostics(_)))
+            .collect()
     }
 
     fn assert_errors_changed(
@@ -722,7 +728,7 @@ mod tests {
         subscribers: &[ClientId],
         expected: serde_json::Value,
     ) {
-        let effects = compile(state);
+        let effects = notifications(state);
         assert_eq!(effects.len(), subscribers.len());
         for client in subscribers {
             let sender = state.live_sessions.0[client].sender.reference();
@@ -970,8 +976,11 @@ mod generation_tests {
     use std::path::Path;
 
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ArtifactFolder, ArtifactPath, ClientId, CompilationProfile};
+    use isograph_compiler::{
+        ArtifactFolder, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
+    };
     use lsp_server::Message;
+    use pico::Database;
     use prelude::Postfix;
 
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
@@ -1008,11 +1017,7 @@ mod generation_tests {
     }
 
     fn state() -> IsographState<TestProfile> {
-        IsographState::for_test(
-            Path::new("/tmp/proj"),
-            &["src/**"],
-            Path::new("src").wrap_some(),
-        )
+        IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "src")
     }
 
     fn disk_changed<TProfile: CompilationProfile>(
@@ -1098,11 +1103,15 @@ mod generation_tests {
     }
 
     #[test]
-    fn without_an_artifact_folder_the_fire_writes_nothing() {
-        let mut state =
-            IsographState::<TestProfile>::for_test(Path::new("/tmp/proj"), &["src/**"], None);
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        assert!(fire(&mut state).is_empty());
+    fn without_an_output_directory_the_fire_writes_next_to_the_config() {
+        let mut state = state();
+        state.db.set(ConfigFile::Readable(ConfigText::Json(
+            r#"{"source_files":["src/**"]}"#.to_owned(),
+        )));
+        assert_eq!(
+            written(fire(&mut state)).folder,
+            artifact_folder_for_test(Path::new("/tmp/proj"), ".")
+        );
     }
 
     #[test]
@@ -1229,10 +1238,7 @@ mod generation_tests {
             panic!("the request reads the project");
         };
         let read = ConfigChangedEvent {
-            config: crate::discover::config_for_test(
-                &["src/**"],
-                Path::new(output_directory).wrap_some(),
-            ),
+            config: crate::discover::config_for_test(&["src/**"], output_directory),
             scan: DiskScanEvent {
                 complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
                 files: (source_path("src/Home.ts"), text.to_owned().wrap_ok()).wrap_vec(),
@@ -1347,10 +1353,7 @@ mod generation_tests {
 
     fn config_changed(output_directory: &str) -> IsographEvent {
         ConfigChangedEvent {
-            config: crate::discover::config_for_test(
-                &["src/**"],
-                Path::new(output_directory).wrap_some(),
-            ),
+            config: crate::discover::config_for_test(&["src/**"], output_directory),
             scan: DiskScanEvent::default(),
         }
         .to()

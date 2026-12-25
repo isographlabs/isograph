@@ -5,7 +5,7 @@ use common_lang_types::{
 };
 use globset::{Glob, GlobBuilder, GlobMatcher};
 use intern::Lookup;
-use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig, RelativePathToArtifactFolder};
+use isograph_config::{IsographProjectConfig, RelativePathToArtifactFolder};
 use prelude::Postfix;
 
 use crate::{CompilationProfile, ConfigResult, HostLanguage, IncludeFile, IsoSourceKind};
@@ -13,8 +13,7 @@ use crate::{CompilationProfile, ConfigResult, HostLanguage, IncludeFile, IsoSour
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
     source_files: Globs,
-    /// `None` when the config has no `output_directory`.
-    artifact_folder: Option<RelativePathToArtifactFolder>,
+    artifact_folder: RelativePathToArtifactFolder,
 }
 
 impl ProjectGlobs {
@@ -26,14 +25,11 @@ impl ProjectGlobs {
         .wrap_ok()
     }
 
-    /// `None` when the config has no `output_directory`.
     pub fn absolute_artifact_folder(
         &self,
         config_directory: CurrentWorkingDirectory,
-    ) -> Option<ArtifactFolder> {
-        self.artifact_folder
-            .as_ref()
-            .map(|folder| config_directory.join_artifact_folder(folder))
+    ) -> ArtifactFolder {
+        config_directory.join_artifact_folder(self.artifact_folder.reference())
     }
 
     pub fn is_in_artifact_folder(
@@ -41,12 +37,8 @@ impl ProjectGlobs {
         path: &AbsolutePath,
         config_directory: CurrentWorkingDirectory,
     ) -> bool {
-        match self.absolute_artifact_folder(config_directory) {
-            Some(folder) => path.as_path().starts_with(folder.as_path()),
-            None => path
-                .as_path()
-                .starts_with(config_directory.as_path().join(ISOGRAPH_FOLDER)),
-        }
+        path.as_path()
+            .starts_with(self.absolute_artifact_folder(config_directory).as_path())
     }
 
     pub fn directory_walk(

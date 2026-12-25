@@ -30,7 +30,7 @@ mod tests {
     use crate::timer::{TimerPayload, Timers};
 
     fn state() -> IsographState<TestProfile> {
-        IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], None)
+        IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], ".")
     }
 
     /// Saves `src/a.ts`, fires the diagnostics timer, and returns the effects,

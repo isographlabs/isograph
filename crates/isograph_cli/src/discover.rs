@@ -161,10 +161,7 @@ pub(crate) fn artifact_folder_for_test(
 }
 
 #[cfg(test)]
-pub(crate) fn config_for_test(
-    source_files: &[&str],
-    output_directory: Option<&Path>,
-) -> ConfigFile {
+pub(crate) fn config_for_test(source_files: &[&str], output_directory: &str) -> ConfigFile {
     ConfigFile::Readable(ConfigText::Json(
         serde_json::json!({
             "source_files": source_files,
@@ -175,10 +172,7 @@ pub(crate) fn config_for_test(
 }
 
 #[cfg(test)]
-pub(crate) fn globs_for_test(
-    source_files: &[&str],
-    output_directory: Option<&Path>,
-) -> ProjectGlobs {
+pub(crate) fn globs_for_test(source_files: &[&str], output_directory: &str) -> ProjectGlobs {
     config_globs(config_for_test(source_files, output_directory).reference())
         .expect("the fixture has valid source globs")
 }
@@ -210,7 +204,7 @@ pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
 
 /// Fails if the artifact folder of the config holds the config itself.
 fn checked_config(config_path: &ConfigPath, text: ConfigText) -> ConfigFile {
-    let Ok(Some(folder)) = text.parse().map(|config| config.artifact_folder) else {
+    let Ok(folder) = text.parse().map(|config| config.artifact_folder) else {
         return ConfigFile::Readable(text);
     };
     match DeletableFolder::new(

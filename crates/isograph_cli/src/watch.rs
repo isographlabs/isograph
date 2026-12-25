@@ -103,7 +103,7 @@ impl Watcher {
         events: &[DebouncedEvent],
     ) -> Option<ArtifactsChangedEvent> {
         let folder = globs.absolute_artifact_folder(self.config_directory);
-        let output_directory = folder.as_ref().and_then(|folder| folder.as_path().parent());
+        let output_directory = folder.as_path().parent();
         let find = || OutsideFolder::find(self.config_directory, output_directory?);
         let mut outside = find();
         if outside == self.outside
@@ -132,7 +132,7 @@ impl Watcher {
             }
             let _ = self.debouncer.unwatch(wanted.path);
         }
-        folder.map(whole_artifact_folder)
+        whole_artifact_folder(folder).wrap_some()
     }
 }
 
@@ -382,7 +382,7 @@ pub(crate) fn changed_artifacts(
     globs: &ProjectGlobs,
     config_path: &ConfigPath,
 ) -> Option<ArtifactsChangedEvent> {
-    let folder = globs.absolute_artifact_folder(config_path.directory())?;
+    let folder = globs.absolute_artifact_folder(config_path.directory());
     let in_folder = |path: &Path| {
         // A folder that is moved is the only path in its event.
         if folder.as_path().starts_with(path) {
@@ -830,10 +830,10 @@ mod tests {
 
     impl Harness {
         fn new(source_files: &[&str]) -> Self {
-            Self::with_output(source_files, None)
+            Self::with_output(source_files, ".")
         }
 
-        fn with_output(source_files: &[&str], output_directory: Option<&Path>) -> Self {
+        fn with_output(source_files: &[&str], output_directory: &str) -> Self {
             let dir = tempfile::tempdir().expect("a test can create a temp directory");
             let config_path = dir.path().join("isograph.config.json");
             std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
@@ -912,7 +912,7 @@ mod tests {
 
     #[test]
     fn folder_src_under_the_config_directory_is_a_source_folder() {
-        let globs = crate::discover::globs_for_test(&["src/**/*.in"], None);
+        let globs = crate::discover::globs_for_test(&["src/**/*.in"], ".");
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let config_path = config_path_for_test(dir.path());
         std::fs::write(config_path.path().as_path(), "{}\n").expect("a test can write a config");
@@ -1188,7 +1188,7 @@ mod tests {
 
     #[test]
     fn the_output_directorys_isograph_folder_is_out_of_scope_and_the_root_one_is_not() {
-        let mut h = Harness::with_output(&["**/*.in"], Path::new("src").wrap_some());
+        let mut h = Harness::with_output(&["**/*.in"], "src");
         h.write("src/__isograph/a.in", "skip");
         h.write(&format!("{ISOGRAPH_FOLDER}/b.in"), "keep");
         h.ingest(BTreeMap::from([(
@@ -1208,7 +1208,7 @@ mod tests {
 
     #[test]
     fn the_scan_of_the_project_skips_the_output_directorys_isograph_folder() {
-        let h = Harness::with_output(&["**/*.in"], Path::new("src").wrap_some());
+        let h = Harness::with_output(&["**/*.in"], "src");
         h.write("src/__isograph/a.in", "skip");
         h.write("src/b.in", "keep");
         assert_eq!(
@@ -1359,7 +1359,7 @@ mod tests {
 
     #[test]
     fn a_change_in_the_artifact_folder_names_its_path() {
-        let h = Harness::with_output(&["src/**"], Path::new("src").wrap_some());
+        let h = Harness::with_output(&["src/**"], "src");
         let event = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
             .add_path(h.abs("src/a.in"))
             .add_path(h.abs("src/__isograph/Root/a.ts"));
@@ -1373,7 +1373,7 @@ mod tests {
 
     #[test]
     fn a_moved_parent_of_the_artifact_folder_names_the_whole_folder() {
-        let h = Harness::with_output(&["src/**"], Path::new("src").wrap_some());
+        let h = Harness::with_output(&["src/**"], "src");
         let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::From)))
             .add_path(h.abs("src"));
         assert_eq!(
@@ -1384,7 +1384,7 @@ mod tests {
 
     #[test]
     fn a_folder_that_only_contains_a_change_is_not_named() {
-        let h = Harness::with_output(&[], Path::new(".").wrap_some());
+        let h = Harness::with_output(&[], ".");
         h.write("__isograph/a.ts", "a");
         let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(h.abs(ISOGRAPH_FOLDER));
         assert_eq!(changed_artifacts_of(h.reference(), event), BTreeSet::new());

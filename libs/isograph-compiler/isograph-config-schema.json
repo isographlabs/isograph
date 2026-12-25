@@ -15,12 +15,8 @@
       ]
     },
     "output_directory": {
-      "description": "The directory, relative to the config file's directory, whose `__isograph` folder holds the generated artifacts. If this is not set, the compiler writes no artifacts, and the Babel and SWC plugins look for `__isograph` in the config file's directory.\n\nEach config needs a directory of its own. The compiler deletes every file in the `__isograph` folder that it did not generate from this config.\n\n`.` and `..` are resolved from the text of the path. `link/../gen` is `gen` next to `link`, also if `link` is a link to another directory.",
-      "default": null,
-      "type": [
-        "string",
-        "null"
-      ]
+      "description": "The directory, relative to the config file's directory, whose `__isograph` folder holds the generated artifacts. If this is not set, it is the config file's directory.\n\nEach config needs a directory of its own. The compiler deletes every file in the `__isograph` folder that it did not generate from this config.\n\n`.` and `..` are resolved from the text of the path. `link/../gen` is `gen` next to `link`, also if `link` is a link to another directory.",
+      "type": "string"
     },
     "source_files": {
       "description": "Glob patterns relative to the config file's directory. `*` and `?` do not match a `/`. `**` as a whole path segment, as in `src/**/*.ts`, matches any number of folders. Any other `**` is an error. A pattern cannot start with `./` or `/`, and `..` cannot come after the name of a folder.",
