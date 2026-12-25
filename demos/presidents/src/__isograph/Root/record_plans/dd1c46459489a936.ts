@@ -40,7 +40,7 @@ export default (): NestedPlan => (recordPlan ??= {
       nested: Connection__record_plan__ce71b9801ec7b29d,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructDisposableOpaqueField',
       field: loadable(Root__record_plan__8ba09f178b7662ed),
       args: [],
       data: null,

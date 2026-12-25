@@ -1858,7 +1858,7 @@ describe('createNoopStore', () => {
       return () => plan;
     };
 
-    test('each call constructs the field on the record that the function was read from, and its cleanup is separate from the cleanup of the page', () => {
+    test('each call constructs the field on the record that the function was read from, and its cleanup still works after the cleanup of the page', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructDisposableField',
@@ -1871,7 +1871,7 @@ describe('createNoopStore', () => {
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
+                kind: 'ConstructDisposableOpaqueField',
                 field: loadable(
                   planOf(
                     disposableOpaque('foo', ({ self }) => ({ self })),
@@ -1901,28 +1901,47 @@ describe('createNoopStore', () => {
         readonly two: { readonly later: Later };
       };
       expect(log).toEqual(['construct Page']);
-      disposePage();
       const [first, disposeFirst] = one.foo();
       const [second, disposeSecond] = two.later();
       expect(first).toEqual({ self: 'user record' });
       expect(second).toEqual({ self: 'user record' });
       expect(second).not.toBe(first);
+      disposePage();
       disposeFirst();
       expect(log).toEqual([
         'construct Page',
+        'construct foo',
+        'construct foo',
         'dispose user',
-        'construct foo',
-        'construct foo',
         'dispose foo',
       ]);
       disposeSecond();
       expect(log.slice(5)).toEqual(['dispose foo']);
     });
 
+    test('a call after the cleanup of the plan that constructed the function throws', () => {
+      const [later, dispose] = execute(
+        [
+          {
+            kind: 'ConstructDisposableOpaqueField',
+            field: loadable(() => ({ steps: [], selectionSets: [] })),
+            args: [],
+            data: null,
+          },
+        ],
+        [],
+        null,
+      );
+      dispose();
+      expect(() => (later as Later)()).toThrow(
+        'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
+      );
+    });
+
     test('the variables of the plan are the arguments of the step and then those of the call, and the field does not receive an extra argument', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructOpaqueField',
+          kind: 'ConstructDisposableOpaqueField',
           field: loadable(
             planOf(
               disposableOpaque('termsAfter', ({ parameters }) => parameters),
@@ -1970,7 +1989,7 @@ describe('createNoopStore', () => {
       const [later] = execute(
         [
           {
-            kind: 'ConstructOpaqueField',
+            kind: 'ConstructDisposableOpaqueField',
             field: loadable(() => user),
             args: [],
             data: null,
@@ -1998,7 +2017,7 @@ describe('createNoopStore', () => {
       const results: NestedPlan = {
         steps: [
           {
-            kind: 'ConstructOpaqueField',
+            kind: 'ConstructDisposableOpaqueField',
             field: loadable(() => results),
             args: [],
             data: null,

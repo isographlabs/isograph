@@ -22,7 +22,7 @@ use crate::field_declaration::{
 use crate::schema::loadable_literals;
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, NestedSelectionSet,
+    ClientId, CompilationProfile, DisposableDirectiveSet, IsographDb, NestedSelectionSet,
     SelectableDeclarationDirectiveSet,
 };
 
@@ -439,7 +439,9 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         StepKey::Loadable(_) => (
             DeclaredField {
                 target: DeclaredFieldTarget::Opaque,
-                directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+                directive_set: SelectableDeclarationDirectiveSet::Disposable(
+                    DisposableDirectiveSet::default(),
+                ),
             },
             None,
         ),

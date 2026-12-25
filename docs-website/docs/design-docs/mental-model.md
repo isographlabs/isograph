@@ -518,7 +518,7 @@ field Root.Page {
 }
 ```
 
-The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call lets that store construct the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function captures the variables of the field that the selection uses. It can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
+The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call lets that store construct the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function can be called until the values of the enclosing selection set are cleaned up. A later call, for example in a promise callback, throws an error. The cleanup that an earlier call returned still works then. The function captures the variables of the field that the selection uses. It can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
 
 In a selection, `fn` is the keyword only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise it is the name of a field.
 

@@ -218,12 +218,32 @@ export const returnData = <D>({
 /**
  * The function of the step of a `fn` in a selection set. The value of the step
  * is a function that runs `plan` on the record of the step. The variables of
- * `plan` are the arguments of the step, then the arguments of the call.
+ * `plan` are the arguments of the step, then the arguments of the call. After
+ * the cleanup of the step, the function throws. The cleanups that it returned
+ * before are still the caller's to run.
  */
 export function loadable(plan: () => NestedPlan) {
-  return ({ self, parameters }: Omit<FieldInput, 'data'>) =>
-    (...rest: ReadonlyArray<unknown>): ItemCleanupPair<unknown> =>
-      execute(plan().steps, [...parameters, ...rest], self);
+  return ({
+    self,
+    parameters,
+  }: Omit<FieldInput, 'data'>): ItemCleanupPair<
+    (...rest: ReadonlyArray<unknown>) => ItemCleanupPair<unknown>
+  > => {
+    let isCleanedUp = false;
+    return [
+      (...rest) => {
+        if (isCleanedUp) {
+          throw new Error(
+            'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
+          );
+        }
+        return execute(plan().steps, [...parameters, ...rest], self);
+      },
+      () => {
+        isCleanedUp = true;
+      },
+    ];
+  };
 }
 
 type MatchArm = {

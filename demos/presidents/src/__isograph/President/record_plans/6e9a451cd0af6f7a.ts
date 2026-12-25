@@ -86,7 +86,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: null,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructDisposableOpaqueField',
       field: loadable(President__record_plan__630c58d73be1b2cf),
       args: [],
       data: null,
