@@ -20,7 +20,7 @@ use tracing::{debug, info, warn};
 
 use crate::Filesystem;
 use crate::discover::ConfigPath;
-use crate::event::{ConfigChangedEvent, DiskScanEvent, ProjectRequest};
+use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent, ProjectRequest};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
@@ -267,16 +267,13 @@ pub(crate) fn categorize_and_filter_events(
     }
 }
 
-/// Returns the paths where something changed in the artifact folder. A change of
-/// the whole folder has the path of the folder itself.
+/// Returns `None` if nothing changed in the artifact folder.
 pub(crate) fn changed_artifacts(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &ConfigPath,
-) -> BTreeSet<AbsolutePath> {
-    let Some(folder) = globs.absolute_artifact_folder(config_path.directory()) else {
-        return BTreeSet::new();
-    };
+) -> Option<ArtifactsChangedEvent> {
+    let folder = globs.absolute_artifact_folder(config_path.directory())?;
     let in_folder = |path: &Path| {
         // A folder that is moved is the only path in its event.
         if folder.as_path().starts_with(path) {
@@ -287,7 +284,7 @@ pub(crate) fn changed_artifacts(
             None
         }
     };
-    events
+    let paths = events
         .iter()
         .flat_map(|event| event.paths.iter().map(move |path| (event.kind, path)))
         .filter_map(|(kind, path)| {
@@ -303,7 +300,12 @@ pub(crate) fn changed_artifacts(
                 | EventKind::Modify(_) => changed.wrap_some(),
             }
         })
-        .collect()
+        .collect::<BTreeSet<_>>();
+    if paths.is_empty() {
+        None
+    } else {
+        ArtifactsChangedEvent { folder, paths }.wrap_some()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1243,6 +1245,7 @@ mod tests {
             h.globs.reference(),
             h.config_path.reference(),
         )
+        .map_or_else(BTreeSet::new, |changed| changed.paths)
     }
 
     #[test]

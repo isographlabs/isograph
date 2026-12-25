@@ -16,13 +16,16 @@ use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
 use crate::discover::ConfigPath;
-use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects};
+use crate::effect::{
+    CompareArtifactsEffect, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect,
+    no_effects,
+};
 use crate::event::{AfterCompute, ArtifactsReplacedEvent, ProjectRequest};
 use crate::excerpt::Excerpt;
 use crate::lsp_request_dispatch::{
     ResponseBody, request_params, response_value, runtime_error_body,
 };
-use crate::state::{ArtifactFiles, IsographState, WriteCause, send_lsp_response};
+use crate::state::{ArtifactFiles, IsographState, send_lsp_response};
 use crate::timer::TimerPayload;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -215,7 +218,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
         Ok(reports) => {
             tracing::info!(errors = reports.len(), "compiled");
             let write = if reports.is_empty() {
-                generate_artifacts(state, WriteCause::Compile)
+                generate_artifacts(state)
             } else {
                 None
             };
@@ -227,48 +230,11 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
     }
 }
 
-/// Output of an earlier state must not replace files that, for example, a
-/// `git checkout` brought in, so a project with errors writes nothing. The
-/// next write then carries the changed paths.
-pub(crate) fn correct_artifacts<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-) -> Vec<IsographEffect> {
-    match project_errors(state.compile_input().reference()) {
-        Err(error) => {
-            tracing::error!(%error, "correcting the artifacts");
-            no_effects()
-        }
-        Ok(reports) if reports.is_empty() => generate_artifacts(state, WriteCause::FolderChange)
-            .into_iter()
-            .collect(),
-        Ok(_) => no_effects(),
-    }
-}
-
-/// Returns no paths while the artifact folder still changes. A folder outside
-/// the config directory is not watched, so everything in it can have changed at
-/// any time.
-fn take_changed_artifacts<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    folder: &ArtifactFolder,
-) -> BTreeSet<AbsolutePath> {
-    let watched = if state
-        .timers
-        .guard(TimerPayload::ArtifactsDebounce)
-        .is_some()
-    {
-        BTreeSet::new()
-    } else {
-        std::mem::take(&mut state.changed_artifacts)
-    };
-    if folder
-        .as_path()
-        .starts_with(folder.config_directory().as_path())
-    {
-        watched
-    } else {
-        BTreeSet::from([folder.as_absolute_path().clone()])
-    }
+pub(crate) fn compare_whole_artifact_folder(folder: ArtifactFolder) -> IsographEffect {
+    IsographEffect::CompareArtifacts(CompareArtifactsEffect {
+        paths: BTreeSet::from([folder.as_absolute_path().clone()]),
+        folder,
+    })
 }
 
 fn notify_subscribers<'a, TProfile: CompilationProfile>(
@@ -309,7 +275,7 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
             effects.push(IsographEffect::WriteArtifacts(WriteArtifactsEffect {
                 folder,
                 files,
-                cause: WriteCause::Request(request),
+                request: request.wrap_some(),
             }));
         }
         ControlFlow::Break(body) => {
@@ -371,17 +337,16 @@ fn failed_body(error: impl std::fmt::Display) -> ResponseBody {
 }
 
 fn generate_artifacts<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    cause: fn(BTreeSet<AbsolutePath>) -> WriteCause,
+    state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
     let folder = state.artifact_folder()?;
     let files = generated_files(state.compile_input().reference())
         .map_err(|error| tracing::error!(error = %error.message, "artifacts not written"))
         .ok()?;
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
-        cause: cause(take_changed_artifacts(state, folder.reference())),
         folder,
         files,
+        request: None,
     })
     .wrap_some()
 }
@@ -948,8 +913,7 @@ mod generation_tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
-    use freddie_timer::TimerFired;
+    use common_lang_types::RelativePathToSourceFile;
     use isograph_compiler::{ArtifactFolder, ArtifactPath, CompilationProfile};
     use lsp_server::Message;
     use prelude::Postfix;
@@ -957,11 +921,11 @@ mod generation_tests {
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::effect::IsographEffect;
     use crate::event::{
-        ArtifactsChangedEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
-        ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
-        LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
+        ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent, ConfigChangedEvent,
+        DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent, IsographEvent, LiveSession,
+        LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
-    use crate::state::{ArtifactFiles, IsographState, WriteCause, handle};
+    use crate::state::{ArtifactFiles, IsographState, handle};
     use crate::test_profile::{
         TestProfile, armed_timer, assigned_client, fire_timer, source_path, written,
     };
@@ -1095,77 +1059,25 @@ mod generation_tests {
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
 
-    fn artifact(path: &str) -> AbsolutePath {
-        folder().join(ArtifactPath::try_from(path.to_owned()).expect("the test path is valid"))
-    }
-
-    fn change_artifact(
-        state: &mut IsographState<TestProfile>,
-        path: &str,
-    ) -> TimerFired<TimerPayload> {
-        let changed = ArtifactsChangedEvent(BTreeSet::from([artifact(path)]));
-        let effects = handle(state, changed.to());
-        armed_timer(
-            effects.as_slice(),
-            state.timers.guard(TimerPayload::ArtifactsDebounce),
-        )
-        .event
-    }
-
     #[test]
-    fn artifacts_are_corrected_once_when_no_more_of_them_change() {
+    fn a_write_waits_until_nobody_changes_the_artifact_folder() {
         let mut state = state();
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let first = change_artifact(&mut state, "iso.ts");
-        let second = change_artifact(&mut state, "types.ts");
-        assert!(handle(&mut state, first.to()).is_empty());
-        let write = written(fire_timer(&mut state, second));
-        assert_eq!(paths(write.files.reference()), ARTIFACT_FILES);
-        assert_eq!(
-            write.cause,
-            WriteCause::FolderChange(["iso.ts", "types.ts"].map(artifact).to())
-        );
-    }
-
-    #[test]
-    fn an_artifact_that_changed_while_the_project_had_errors_is_corrected_after_the_fix() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Broken.ts", BROKEN);
-        let timer = change_artifact(&mut state, "iso.ts");
-        assert!(fire_timer(&mut state, timer).is_empty());
-        present(&mut state, "/tmp/proj/src/Broken.ts", "");
-        let write = written(fire(&mut state));
-        assert_eq!(
-            write.cause,
-            WriteCause::Compile(BTreeSet::from([artifact("iso.ts")]))
-        );
-    }
-
-    #[test]
-    fn a_save_compares_the_whole_folder_outside_the_config_directory() {
-        let directory = Path::new("/tmp/proj");
-        let mut state = IsographState::<TestProfile>::for_test(
-            directory,
-            &["src/**"],
-            Path::new("../generated").wrap_some(),
-        );
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let folder = artifact_folder_for_test(directory, "../generated");
-        assert_eq!(
-            written(fire(&mut state)).cause,
-            WriteCause::Compile(BTreeSet::from([folder.as_absolute_path().clone()]))
-        );
-    }
-
-    #[test]
-    fn a_save_does_not_correct_artifacts_that_still_change() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        change_artifact(&mut state, "iso.ts");
-        assert_eq!(
-            written(fire(&mut state)).cause,
-            WriteCause::Compile(BTreeSet::new())
-        );
+        let changed = InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
+            path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
+            presence: Presence::Present(HOME_ROUTE.to_owned()),
+        }));
+        let timers = [
+            changed.to(),
+            IsographEvent::ArtifactsDiffer,
+            IsographEvent::ArtifactsDiffer,
+        ]
+        .map(|event| {
+            let effects = handle(&mut state, event);
+            let guard = state.timers.guard(TimerPayload::CompileDebounce);
+            armed_timer(effects.as_slice(), guard).event
+        });
+        let writes = timers.map(|timer| fire_timer(&mut state, timer).len());
+        assert_eq!(writes, [0, 0, 1]);
     }
 
     #[test]
@@ -1272,9 +1184,9 @@ mod generation_tests {
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
         let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
-        let WriteCause::Request(request) = written(effects).cause else {
-            panic!("the write is for the request");
-        };
+        let request = written(effects)
+            .request
+            .expect("the write is for the request");
         let replaced = ArtifactsReplacedEvent {
             request,
             result: ().wrap_ok(),
@@ -1313,9 +1225,9 @@ mod generation_tests {
     fn a_failed_write_fails_the_request() {
         let mut state = state();
         let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
-        let WriteCause::Request(request) = written(effects).cause else {
-            panic!("the write is for the request");
-        };
+        let request = written(effects)
+            .request
+            .expect("the write is for the request");
         let error = PathError {
             path: "/tmp/proj/src/__isograph/iso.ts".to_owned().to(),
             source: std::io::Error::other("the disk is full"),

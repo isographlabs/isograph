@@ -12,10 +12,10 @@ use pico::Database;
 use prelude::Postfix;
 
 use crate::discover::ConfigPath;
-use crate::effect::{IsographEffect, no_effects};
+use crate::effect::{CompareArtifactsEffect, IsographEffect, no_effects};
 use crate::event::{
-    ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
-    IsographEvent, LiveSessions, Presence, ProjectReadEvent, ProjectRequest,
+    ArtifactsChangedEvent, ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent,
+    InternalEvent, IsographEvent, LiveSessions, Presence, ProjectReadEvent, ProjectRequest,
 };
 use crate::timer::{TimerPayload, Timers};
 
@@ -37,25 +37,10 @@ impl ClientIdSource {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
-/// What asks for a write. The paths are those that can have changed in the
-/// artifact folder since the last write. The path of the folder stands for
-/// everything in it.
-#[derive(Debug, PartialEq, Eq)]
-pub enum WriteCause {
-    /// A save or an edit of the config.
-    Compile(std::collections::BTreeSet<AbsolutePath>),
-    /// Waits for the files. Any path can have changed.
-    Request(crate::event::AfterCompute),
-    /// Only the folder changed.
-    FolderChange(std::collections::BTreeSet<AbsolutePath>),
-}
-
 pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
     pub(crate) timers: Timers,
-    /// The paths for the next `WriteCause`.
-    pub(crate) changed_artifacts: std::collections::BTreeSet<AbsolutePath>,
     client_ids: ClientIdSource,
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
@@ -73,7 +58,6 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             db,
             live_sessions: LiveSessions::default(),
             timers: Timers::default(),
-            changed_artifacts: std::collections::BTreeSet::new(),
             client_ids,
             compiler_client,
             config_path,
@@ -130,10 +114,12 @@ pub fn handle<TProfile: CompilationProfile>(
         IsographEvent::ArtifactsReplaced(replaced) => {
             crate::compile::finish_compile_request(state, replaced)
         }
-        IsographEvent::ArtifactsChanged(changed) => {
-            state.changed_artifacts.extend(changed.0);
-            state.timers.arm(TimerPayload::ArtifactsDebounce)
+        IsographEvent::ArtifactsChanged(ArtifactsChangedEvent { folder, paths }) => {
+            IsographEffect::CompareArtifacts(CompareArtifactsEffect { folder, paths }).wrap_vec()
         }
+        // Waits until the folder is quiet. A file that is written while
+        // somebody deletes the folder can be deleted without an event.
+        IsographEvent::ArtifactsDiffer => state.timers.arm(TimerPayload::CompileDebounce),
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
     }
@@ -370,7 +356,6 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
     let mut effects = match payload {
         TimerPayload::DiagnosticsDebounce => crate::diagnostics::publish_diagnostics(state),
         TimerPayload::CompileDebounce => crate::compile::compile(state),
-        TimerPayload::ArtifactsDebounce => crate::compile::correct_artifacts(state),
         TimerPayload::IdleShutdown => {
             tracing::info!("no client and no source change for the idle period: quitting");
             return IsographEffect::Kill.wrap_vec();
@@ -512,14 +497,14 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     // The watcher does not report changes in the folder of a previous config,
     // and this config can name that folder again. This event also follows lost
     // file events.
-    let folder = state.artifact_folder();
-    state
-        .changed_artifacts
-        .extend(folder.map(|folder| folder.as_absolute_path().clone()));
-    match result {
-        DiskScanResult::Unchanged => state.timers.arm(TimerPayload::ArtifactsDebounce),
+    let compare = state
+        .artifact_folder()
+        .map(crate::compile::compare_whole_artifact_folder);
+    let scheduled = match result {
+        DiskScanResult::Unchanged => no_effects(),
         DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
-    }
+    };
+    compare.into_iter().chain(scheduled).collect()
 }
 
 fn apply_project<TProfile: CompilationProfile>(
@@ -4392,8 +4377,7 @@ mod tests {
         use super::*;
         use crate::compile::{CompilerErrorReport, ErrorLocation, compile, project_errors};
         use crate::discover::absolute_path_for_test;
-        use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent};
-        use crate::state::WriteCause;
+        use crate::event::ConfigChangedEvent;
         use crate::test_profile::written;
 
         const CLEAN: &str = "export const x = iso(`field Root.x`)(() => null)";
@@ -4509,6 +4493,18 @@ mod tests {
             );
         }
 
+        fn compared(effects: &[IsographEffect]) -> &BTreeSet<AbsolutePath> {
+            effects
+                .iter()
+                .find_map(|effect| match effect {
+                    IsographEffect::CompareArtifacts(compare) => {
+                        compare.paths.reference().wrap_some()
+                    }
+                    _ => None,
+                })
+                .expect("the effects compare the artifacts")
+        }
+
         fn artifact_path(path: &str) -> AbsolutePath {
             absolute_path_for_test(Path::new("/tmp/proj").join(path).as_path())
         }
@@ -4516,34 +4512,13 @@ mod tests {
         #[test]
         fn an_edit_of_the_config_compares_the_whole_artifact_folder() {
             let mut state = state();
-            handle(
+            let effects = handle(
                 &mut state,
                 valid(&["src/**"], "two", DiskScanEvent::default()),
             );
             assert_eq!(
-                written(compile(&mut state)).cause,
-                WriteCause::Compile(BTreeSet::from([artifact_path("two/__isograph")]))
-            );
-        }
-
-        #[test]
-        fn a_reported_change_does_not_replace_the_comparison_of_the_whole_folder() {
-            let mut state = state();
-            handle(
-                &mut state,
-                valid(&["src/**"], "two", DiskScanEvent::default()),
-            );
-            let file = artifact_path("two/__isograph/iso.ts");
-            let reported = ArtifactsChangedEvent(BTreeSet::from([file.clone()]));
-            let armed = handle(&mut state, reported.to());
-            let timer = armed_timer(
-                armed.as_slice(),
-                state.timers.guard(TimerPayload::ArtifactsDebounce),
-            )
-            .event;
-            assert_eq!(
-                written(fire_timer(&mut state, timer)).cause,
-                WriteCause::FolderChange(BTreeSet::from([artifact_path("two/__isograph"), file]))
+                compared(effects.as_slice()),
+                BTreeSet::from([artifact_path("two/__isograph")]).reference()
             );
         }
 
@@ -4552,16 +4527,11 @@ mod tests {
         fn a_config_changed_without_a_change_only_compares_the_artifact_folder() {
             let mut state = state();
             let unchanged = valid(&["src/**"], "one", DiskScanEvent::default());
-            let armed = handle(&mut state, unchanged);
-            assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
-            let timer = armed_timer(
-                armed.as_slice(),
-                state.timers.guard(TimerPayload::ArtifactsDebounce),
-            )
-            .event;
+            let effects = handle(&mut state, unchanged);
+            assert_eq!(effects.len(), 1);
             assert_eq!(
-                written(fire_timer(&mut state, timer)).cause,
-                WriteCause::FolderChange(BTreeSet::from([artifact_path("one/__isograph")]))
+                compared(effects.as_slice()),
+                BTreeSet::from([artifact_path("one/__isograph")]).reference()
             );
         }
 

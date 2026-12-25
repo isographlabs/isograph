@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{AbsolutePath, DiagnosticResult, RelativePathToSourceFile};
-use isograph_compiler::ClientId;
+use isograph_compiler::{ArtifactFolder, ClientId};
 use prelude::Postfix;
 
 use crate::timer::TimerPayload;
@@ -156,10 +156,13 @@ pub(crate) struct ArtifactsReplacedEvent {
     pub result: Result<(), crate::write_artifacts::WriteArtifactsError>,
 }
 
-/// The paths where something changed in the artifact folder. A change of the
-/// whole folder has the path of the folder itself.
+/// From the watcher, which reports the writes of the daemon too.
 #[derive(Debug)]
-pub struct ArtifactsChangedEvent(pub BTreeSet<AbsolutePath>);
+pub struct ArtifactsChangedEvent {
+    pub folder: ArtifactFolder,
+    /// The path of the folder stands for everything in it.
+    pub paths: BTreeSet<AbsolutePath>,
+}
 
 #[derive(Debug, derive_more::From)]
 #[expect(clippy::large_enum_variant)]
@@ -178,6 +181,8 @@ pub enum IsographEvent {
     ArtifactsReplaced(ArtifactsReplacedEvent),
     #[from]
     ArtifactsChanged(ArtifactsChangedEvent),
+    /// The artifact folder is not as the last write left it.
+    ArtifactsDiffer,
     #[from]
     ClientConnection(ClientConnectionEvent),
     #[from]

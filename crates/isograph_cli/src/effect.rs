@@ -38,9 +38,19 @@ pub enum IsographEffect {
     PublishDiagnostics(Box<PublishDiagnosticsEffect>),
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
+    CompareArtifacts(CompareArtifactsEffect),
     WriteArtifacts(WriteArtifactsEffect),
     /// Reads the config and the source files.
     ReadProject(crate::event::ProjectRequest),
+}
+
+/// Posts `ArtifactsDiffer` if something at or below `paths` is not as the last
+/// write left it.
+#[derive(Debug)]
+pub struct CompareArtifactsEffect {
+    pub folder: isograph_compiler::ArtifactFolder,
+    /// The path of the folder stands for everything in it.
+    pub paths: std::collections::BTreeSet<common_lang_types::AbsolutePath>,
 }
 
 /// Makes the folder hold exactly `files`.
@@ -48,7 +58,8 @@ pub enum IsographEffect {
 pub struct WriteArtifactsEffect {
     pub folder: isograph_compiler::ArtifactFolder,
     pub files: crate::state::ArtifactFiles,
-    pub cause: crate::state::WriteCause,
+    /// Waits for the files. Its write first compares the whole folder.
+    pub request: Option<crate::event::AfterCompute>,
 }
 
 #[derive(Debug)]

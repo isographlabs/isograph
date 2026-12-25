@@ -12,9 +12,6 @@ use crate::effect::{IsographEffect, no_effects};
 pub enum TimerPayload {
     DiagnosticsDebounce,
     CompileDebounce,
-    /// Waits until the artifact folder is quiet. A file that is written while
-    /// somebody deletes the folder can be deleted without an event.
-    ArtifactsDebounce,
     /// Runs only while no client is connected.
     IdleShutdown,
     GarbageCollection,
@@ -30,12 +27,10 @@ pub(crate) struct TimerDelay {
 impl TimerPayload {
     pub(crate) const fn delay(self) -> TimerDelay {
         match self {
-            Self::DiagnosticsDebounce | Self::CompileDebounce | Self::ArtifactsDebounce => {
-                TimerDelay {
-                    inactivity: Duration::from_millis(100),
-                    limit: None,
-                }
-            }
+            Self::DiagnosticsDebounce | Self::CompileDebounce => TimerDelay {
+                inactivity: Duration::from_millis(100),
+                limit: None,
+            },
             Self::IdleShutdown => TimerDelay {
                 inactivity: Duration::from_hours(1),
                 limit: None,
@@ -114,7 +109,7 @@ impl Timers {
         payload.wrap_some()
     }
 
-    /// `None` if the timer does not run.
+    #[cfg(test)]
     pub(crate) fn guard(&self, payload: TimerPayload) -> Option<&TimerGuard> {
         self.0
             .get(payload.reference())

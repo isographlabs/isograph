@@ -9,13 +9,11 @@ use tokio::sync::oneshot::error::TryRecvError;
 use crate::Filesystem;
 use crate::discover::{ConfigPath, PortFilePath};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
-use crate::event::{
-    ArtifactsChangedEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest,
-};
-use crate::state::{IsographState, WriteCause, handle};
+use crate::event::{ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest};
+use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError};
-use crate::write_artifacts::ArtifactWriter;
+use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts};
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: ConfigPath,
@@ -252,11 +250,10 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 let _ = event_tx.send(scan.to());
             }
         }
-        // `handle` compares the artifacts with the output of the new sources.
-        let changed =
-            crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference());
-        if !changed.is_empty() {
-            let _ = event_tx.send(ArtifactsChangedEvent(changed).to());
+        if let Some(changed) =
+            crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference())
+        {
+            let _ = event_tx.send(changed.to());
         }
     }
 }
@@ -328,23 +325,36 @@ pub(crate) fn perform(
             let _ = assign.assign.send(assign.client);
             ControlFlow::Continue(())
         }
+        IsographEffect::CompareArtifacts(compare) => {
+            match writer.compare(compare.folder.reference(), compare.paths.reference()) {
+                ComparedArtifacts::AsWritten => {}
+                ComparedArtifacts::Differ => {
+                    let _ = event_tx.send(IsographEvent::ArtifactsDiffer);
+                }
+            }
+            ControlFlow::Continue(())
+        }
         IsographEffect::WriteArtifacts(write) => {
             let WriteArtifactsEffect {
                 folder,
                 files,
-                cause,
+                request,
             } = write;
             tracing::debug!(
                 folder = %folder.as_path().display(),
                 files = files.0.len(),
                 "writing artifacts"
             );
-            let result = writer.write(folder, files, cause.reference());
-            match cause {
-                WriteCause::Request(request) => {
+            if request.is_some() {
+                // This write corrects a difference, so no other compile has to.
+                let _ = writer.compare_whole_folder(folder.reference());
+            }
+            let result = writer.write(folder, files);
+            match request {
+                Some(request) => {
                     let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
                 }
-                WriteCause::Compile(_) | WriteCause::FolderChange(_) => {
+                None => {
                     result.unwrap_or_else(|error| {
                         tracing::error!(%error, "could not write the artifacts");
                     });
@@ -562,7 +572,7 @@ mod tests {
             panic!("the change is posted");
         };
         assert_eq!(
-            changed.0,
+            changed.paths,
             std::iter::once(absolute_path_for_test(
                 project.join("__isograph/iso.ts").as_path()
             ))
@@ -606,32 +616,78 @@ mod tests {
     }
 
     #[test]
-    fn a_compile_request_makes_the_writer_compare_the_whole_folder() {
-        use crate::state::WriteCause;
-
+    fn only_a_change_by_somebody_else_posts_that_the_artifacts_differ() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
-        let folder = crate::discover::artifact_folder_for_test(project.path(), ".");
+        let folder = artifact_folder_for_test(project.path(), ".");
         let path = isograph_compiler::ArtifactPath::try_from("iso.ts".to_owned())
             .expect("the path has one segment");
-        let files =
-            crate::state::ArtifactFiles(std::iter::once((path, "iso".to_owned())).collect());
         let mut writer = crate::write_artifacts::ArtifactWriter::default();
-        let first = WriteCause::Compile(std::collections::BTreeSet::new());
-        writer
-            .write(folder.clone(), files.clone(), first.reference())
-            .expect("the test folder is writable");
+        let (event_tx, mut event_rx) = unbounded_channel();
+        let mut perform = |effect| {
+            let _ = perform(
+                &crate::effect::SideEffectToken::mint(),
+                effect,
+                &mut writer,
+                event_tx.reference(),
+                unbounded_channel().0.reference(),
+            );
+        };
+        perform(IsographEffect::WriteArtifacts(
+            crate::effect::WriteArtifactsEffect {
+                folder: folder.clone(),
+                files: crate::state::ArtifactFiles(
+                    std::iter::once((path, "iso".to_owned())).collect(),
+                ),
+                request: None,
+            },
+        ));
+        let compare = || crate::compile::compare_whole_artifact_folder(folder.clone());
+        perform(compare());
+        assert!(event_rx.try_recv().is_err());
         std::fs::write(folder.as_path().join("iso.ts"), "edited").expect("the write created it");
-        writer
-            .write(
-                folder.clone(),
-                files,
-                WriteCause::Request(compile_request()).reference(),
-            )
-            .expect("the test folder is writable");
+        perform(compare());
+        assert!(matches!(
+            event_rx.try_recv(),
+            Ok(IsographEvent::ArtifactsDiffer)
+        ));
+    }
+
+    #[tokio::test]
+    async fn the_write_of_a_request_corrects_a_change_without_another_compile() {
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let folder = artifact_folder_for_test(project.path(), ".");
+        let path = isograph_compiler::ArtifactPath::try_from("iso.ts".to_owned())
+            .expect("the path has one segment");
+        let mut writer = crate::write_artifacts::ArtifactWriter::default();
+        let (event_tx, mut event_rx) = unbounded_channel();
+        let mut write = |request| {
+            let _ = perform(
+                &crate::effect::SideEffectToken::mint(),
+                IsographEffect::WriteArtifacts(crate::effect::WriteArtifactsEffect {
+                    folder: folder.clone(),
+                    files: crate::state::ArtifactFiles(
+                        std::iter::once((path, "iso".to_owned())).collect(),
+                    ),
+                    request,
+                }),
+                &mut writer,
+                event_tx.reference(),
+                unbounded_channel().0.reference(),
+            );
+        };
+        let file = folder.as_path().join("iso.ts");
+        write(None);
+        std::fs::write(file.as_path(), "edited").expect("the write created it");
+        write(compile_request().wrap_some());
         assert_eq!(
-            std::fs::read_to_string(folder.as_path().join("iso.ts")).expect("the write created it"),
+            std::fs::read_to_string(file).expect("the write created it"),
             "iso"
         );
+        assert!(matches!(
+            event_rx.try_recv(),
+            Ok(IsographEvent::ArtifactsReplaced(_))
+        ));
+        assert!(event_rx.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -647,7 +703,7 @@ mod tests {
                 files: crate::state::ArtifactFiles(
                     std::iter::once((too_long, String::new())).collect(),
                 ),
-                cause: crate::state::WriteCause::Request(compile_request()),
+                request: compile_request().wrap_some(),
             }),
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
