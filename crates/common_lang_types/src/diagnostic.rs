@@ -16,8 +16,6 @@ pub struct QuickFix {
     pub title: StringKey,
     pub span: LiteralSpan,
     pub replacement: StringKey,
-    /// The declaration that the edit relies on.
-    pub declaration: LiteralId,
 }
 
 /// Another place that explains the error.

@@ -14,22 +14,13 @@ pub fn editable_span<TProfile: CompilationProfile>(
     literal: LiteralId,
     fix: &QuickFix,
 ) -> Option<FileSpan> {
-    [literal, fix.declaration]
-        .into_iter()
-        .try_for_each(|literal| {
-            let span = iso_literal(db, literal)
-                .as_ref()?
-                .span()
-                .in_file(iso_literal_start(db, literal)?);
-            editable_calls(db, literal.client, literal.path)
-                .as_ref()?
-                .binary_search_by_key(span.0.reference(), |range| range.0)
-                .ok()
-                .map(|_| ())
-        })?;
-    fix.span
-        .in_file(iso_literal_start(db, literal)?)
-        .wrap_some()
+    let start = iso_literal_start(db, literal)?;
+    let span = iso_literal(db, literal).as_ref()?.span().in_file(start);
+    editable_calls(db, literal.client, literal.path)
+        .as_ref()?
+        .binary_search_by_key(span.0.reference(), |range| range.0)
+        .ok()?;
+    fix.span.in_file(start).wrap_some()
 }
 
 #[memo]

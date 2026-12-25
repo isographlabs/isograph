@@ -223,7 +223,7 @@ fn invalid_typescript_prevents_edits_to_a_guessed_literal() {
 }
 
 #[test]
-fn a_valid_call_site_cannot_be_edited_based_on_a_recovered_declaration() {
+fn invalid_typescript_in_the_file_of_the_declaration_keeps_the_edit() {
     let mut state = with_config();
     let (client, rx) = diagnostics_client(&mut state);
     let declaration = "export const name = iso(`field String.name`)(read); const broken = ;";
@@ -245,7 +245,7 @@ fn a_valid_call_site_cannot_be_edited_based_on_a_recovered_declaration() {
             "context": { "diagnostics": [problem] }
         }),
     );
-    assert_eq!(result, json!([]));
+    assert_eq!(result[0]["title"], "Remove extra arguments from `name`");
 }
 
 #[test]

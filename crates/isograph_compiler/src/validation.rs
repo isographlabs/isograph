@@ -113,12 +113,11 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
 
 type ValidationErrors<'a> = Box<dyn Iterator<Item = Diagnostic<LiteralSpan>> + 'a>;
 
-fn removal(declaration: LiteralId, span: Span, title: StringKey) -> QuickFix {
+fn removal(span: Span, title: StringKey) -> QuickFix {
     QuickFix {
         title,
         span: LiteralSpan(span),
         replacement: "".intern(),
-        declaration,
     }
 }
 
@@ -138,13 +137,13 @@ fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<(LiteralId, SelectableLiteral<'_, TProfile::HostLanguage>)> {
+) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
     let mut declarations = source_selectable_definitions(db, client, field);
-    let (literal, source) = declarations.next()?;
+    let (_, source) = declarations.next()?;
     let parsed = parsed_iso_literal(db, source.literal.iso_literal_text.clone());
     (declarations.next().is_none() && parsed.extra().is_none())
         .to_option()
-        .map(|()| (literal, source))
+        .map(|()| source)
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
