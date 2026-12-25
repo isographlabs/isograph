@@ -15,6 +15,7 @@ use crate::{CompilationProfile, IsographDb};
 pub struct LoadableStep {
     /// It has one selection set with one item.
     pub selection: RecordPlanKey,
+    pub parameter_count: usize,
     pub captured_variables: Vec<PlanVariable>,
     /// Each value once, in the order of `FieldValue`, with its position in the
     /// plan of the step.
@@ -45,11 +46,13 @@ impl LoadableStep {
     pub(crate) fn new<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         selection: RecordPlanKey,
+        parameter_count: usize,
         captured_variables: Vec<PlanVariable>,
         captured_values: BTreeMap<FieldValue<'_>, ValueIndex>,
     ) -> Self {
         Self {
             selection,
+            parameter_count,
             captured_variables,
             captured_values: captured_values
                 .into_iter()

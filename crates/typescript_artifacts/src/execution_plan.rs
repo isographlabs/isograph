@@ -165,6 +165,7 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
     Expression::Object(vec![
         property("kind", Expression::String("Loadable".to_owned()))?,
         property("plan", plan)?,
+        property("parameterCount", Expression::Number(step.parameter_count))?,
         property("capturedVariables", Expression::Array(captured_variables))?,
         property("capturedValues", Expression::Array(captured_values))?,
     ])

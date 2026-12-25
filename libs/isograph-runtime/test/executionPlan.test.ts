@@ -17,7 +17,7 @@ import {
   type ReadonlyCell,
   type SelectionName,
 } from '../src/index';
-import type { ExecutionPlan } from '../src/executionPlan';
+import { createStore, type ExecutionPlan } from '../src/executionPlan';
 
 const { execute } = createNoopStore();
 
@@ -2003,6 +2003,7 @@ describe('createNoopStore', () => {
     ): ExecutionPlan[number] => ({
       kind: 'Loadable',
       plan: () => ({ steps, selectionSets: [] }),
+      parameterCount: 0,
       capturedVariables: [],
       capturedValues,
     });
@@ -2026,6 +2027,7 @@ describe('createNoopStore', () => {
                   disposableOpaque('foo', ({ self }) => ({ self })),
                   [],
                 ),
+                parameterCount: 0,
                 capturedVariables: [],
                 capturedValues: [],
               },
@@ -2075,6 +2077,7 @@ describe('createNoopStore', () => {
           disposableOpaque(name, () => name),
           [],
         ),
+        parameterCount: 0,
         capturedVariables: [],
         capturedValues: [],
       });
@@ -2135,6 +2138,7 @@ describe('createNoopStore', () => {
           {
             kind: 'Loadable',
             plan: () => ({ steps: [], selectionSets: [] }),
+            parameterCount: 0,
             capturedVariables: [],
             capturedValues: [],
           },
@@ -2148,7 +2152,7 @@ describe('createNoopStore', () => {
       );
     });
 
-    test('the variables of the plan are the captured ones and then the arguments of the call, and the field does not receive an extra argument', () => {
+    test('the variables of the plan are the captured ones and then the arguments of the call', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'Loadable',
@@ -2156,15 +2160,27 @@ describe('createNoopStore', () => {
             disposableOpaque('termsAfter', ({ parameters }) => parameters),
             [1, 0],
           ),
+          parameterCount: 1,
           capturedVariables: [1],
           capturedValues: [],
         },
       ];
       const [firstPage] = execute(plan, ['other', 20], null);
-      expect((firstPage as Later)('cursor', 'event')[0]).toEqual([
-        'cursor',
-        20,
-      ]);
+      expect((firstPage as Later)('cursor')[0]).toEqual(['cursor', 20]);
+    });
+
+    test('a call ignores the arguments beyond the parameters of the function', () => {
+      const variables: Array<ReadonlyArray<unknown>> = [];
+      const { execute } = createStore(
+        (_record, _key, args, cleanups, create) => {
+          variables.push(args);
+          return create(cleanups);
+        },
+      );
+      const [later] = execute([capturing([], [])], [], null);
+      variables.length = 0;
+      (later as Later)('event');
+      expect(variables).toEqual([[]]);
     });
 
     test('the first values of the plan are the captured ones, in the order of the step', () => {
@@ -2274,6 +2290,7 @@ describe('createNoopStore', () => {
           {
             kind: 'Loadable',
             plan: () => user,
+            parameterCount: 0,
             capturedVariables: [],
             capturedValues: [],
           },
@@ -2302,6 +2319,7 @@ describe('createNoopStore', () => {
           {
             kind: 'Loadable',
             plan: () => results,
+            parameterCount: 1,
             capturedVariables: [],
             capturedValues: [],
           },

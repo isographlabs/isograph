@@ -75,16 +75,17 @@ type ConstructDisposableOpaqueFieldStep = {
  * The step of a `fn` in a selection set. Its value is a function that runs the
  * steps of `plan` on the record of this step. `capturedVariables` holds indices
  * into the variables with which this step runs. The variables of `plan` are the
- * variables at these indices, then the arguments of the call. `capturedValues`
- * holds indices into the values of the steps before this step. The values at
- * these indices are the first values of `plan`. The function throws after the
- * cleanup of the plan of this step has started. That cleanup also runs the
- * cleanup of each call that the caller has not run yet. Running such a cleanup
- * again does nothing.
+ * variables at these indices, then the first `parameterCount` arguments of the
+ * call. `capturedValues` holds indices into the values of the steps before this
+ * step. The values at these indices are the first values of `plan`. The
+ * function throws after the cleanup of the plan of this step has started. That
+ * cleanup also runs the cleanup of each call that the caller has not run yet.
+ * Running such a cleanup again does nothing.
  */
 type LoadableStep = {
   readonly kind: 'Loadable';
   readonly plan: () => NestedPlan;
+  readonly parameterCount: number;
   readonly capturedVariables: ReadonlyArray<number>;
   readonly capturedValues: ReadonlyArray<number>;
 };
@@ -553,7 +554,7 @@ function constructLoadable(
     const [value, dispose] = execute(
       construct,
       step.plan().steps,
-      [...capturedVariables, ...parameters],
+      [...capturedVariables, ...parameters.slice(0, step.parameterCount)],
       record,
       capturedValues,
     );

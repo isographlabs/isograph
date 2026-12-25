@@ -705,6 +705,7 @@ fn steps<'db, TProfile: CompilationProfile>(
                 PlanStep::Loadable(LoadableStep::new(
                     db,
                     loadable_plan(db, loadable),
+                    loadable.parameters.len(),
                     captured_variables,
                     captured_values,
                 ))
