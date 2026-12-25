@@ -240,8 +240,14 @@ fn text_for_hash<TProfile: CompilationProfile>(
     key.captured_values().iter().for_each(|value| {
         text.push_str("captured ");
         push_field_text(&mut text, value.field, value.arguments.as_slice());
-        if let Some(reader) = value.reader.as_ref() {
-            push_reader_text(db, &mut text, reader);
+        match value.reader.as_ref() {
+            None | Some(RecordPlanReader::WholeRecord) => {}
+            Some(RecordPlanReader::Fields(fields)) => {
+                push_selection_set_text(&mut text, fields.lookup(db));
+            }
+            Some(RecordPlanReader::Match(matched)) => {
+                push_match_text(&mut text, matched.lookup(db));
+            }
         }
         text.push('\n');
     });
