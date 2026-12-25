@@ -151,8 +151,8 @@ fn resolver_return_type(
     };
     let returned = crate::param_type::return_type(result, imports)?;
     let value = match directive_set {
-        SelectableDeclarationDirectiveSet::None(_) => returned,
-        SelectableDeclarationDirectiveSet::Disposable(_) => TypeScriptType::IndexedAccess(
+        SelectableDeclarationDirectiveSet::None => returned,
+        SelectableDeclarationDirectiveSet::Disposable => TypeScriptType::IndexedAccess(
             IndexedAccess {
                 object: returned,
                 index: 0,

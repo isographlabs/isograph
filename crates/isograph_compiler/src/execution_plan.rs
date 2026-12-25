@@ -20,8 +20,7 @@ use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
 use crate::schema::loadable_literals;
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, DisposableDirectiveSet, IsographDb, NestedSelectionSet,
-    SelectableDeclarationDirectiveSet,
+    ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -399,9 +398,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         StepKey::Loadable(_) => (
             DeclaredField {
                 target: DeclaredFieldTarget::Opaque,
-                directive_set: SelectableDeclarationDirectiveSet::Disposable(
-                    DisposableDirectiveSet::default(),
-                ),
+                directive_set: SelectableDeclarationDirectiveSet::Disposable,
             },
             None,
         ),
@@ -760,20 +757,14 @@ mod tests {
     use crate::schema::loadable_text;
     use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path};
     use crate::validation::SelectableKey;
-    use crate::{
-        ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-        IsographDb, SelectableDeclarationDirectiveSet,
-    };
+    use crate::{ClientId, IsographDb, SelectableDeclarationDirectiveSet};
 
     const CLIENT: ClientId = ClientId(1);
 
-    const NO_DIRECTIVE: SelectableDeclarationDirectiveSet =
-        SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {});
+    const NO_DIRECTIVE: SelectableDeclarationDirectiveSet = SelectableDeclarationDirectiveSet::None;
 
     const DISPOSABLE: SelectableDeclarationDirectiveSet =
-        SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet {
-            disposable: DisposableDirectiveParameters {},
-        });
+        SelectableDeclarationDirectiveSet::Disposable;
 
     const PAGE: &str = "fn() => Page";
 
