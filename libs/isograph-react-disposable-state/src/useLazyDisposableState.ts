@@ -7,7 +7,7 @@ import { type UnassignedState } from './useUpdatableDisposableState';
 
 /**
  * useLazyDisposableState<T>
- * - Takes a mutable parent cache and a factory function
+ * - Takes a mutable parent cache
  * - Returns { state: T }
  *
  * This lazily loads the disposable item using

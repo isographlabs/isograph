@@ -34,9 +34,9 @@ export class ParentCache<T> {
   }
 
   /**
-   * This is called from useCachedResponsivePrecommitValue, when the parent
-   * cache is populated and a previous temporary retain has been disposed. This
-   * can occur in scenarios like:
+   * Returns null if the parent cache is empty. The parent cache can be
+   * populated although a previous temporary retain has been disposed. This can
+   * occur in scenarios like:
    * - temporary retain A is created by component B rendering
    * - temporary retain A expires, emptying the parent cache
    * - another component renders, sharing the same parent cache, filling
