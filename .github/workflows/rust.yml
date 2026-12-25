@@ -122,6 +122,56 @@ jobs:
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
 
+  unused-dependencies:
+    name: Unused dependencies
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-unused-dependencies-${{ hashFiles('crates/**', 'relay-crates/**', 'zed-extension/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', '.github/workflows/rust.yml') }}
+      # cargo udeps needs a nightly compiler. The empty `rustflags` keep a new
+      # warning of that compiler from failing the job.
+      - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: nightly
+          rustflags: ''
+          cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
+      - name: Install cargo-udeps
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-udeps
+      # cargo udeps checks each crate's dependencies, not the
+      # [workspace.dependencies] table. Cargo fetch warns about an unused
+      # entry there.
+      - name: Load the workspace without warnings
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          cargo fetch --locked --color never > /dev/null 2> manifest-warnings.txt
+          cat manifest-warnings.txt
+          ! grep -q '^warning' manifest-warnings.txt
+      - name: Run cargo udeps
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo udeps --locked --workspace --all-targets
+      - name: Run cargo udeps on the SWC plugin
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo udeps --locked --manifest-path crates/swc_isograph_plugin/Cargo.toml --all-targets
+      - name: Run cargo udeps on the Zed extension
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo udeps --locked --manifest-path zed-extension/Cargo.toml --all-targets
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
+
   swc-plugin:
     name: SWC plugin
     runs-on: ubuntu-latest
