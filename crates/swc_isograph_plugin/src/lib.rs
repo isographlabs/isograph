@@ -3,6 +3,7 @@ use prelude::Postfix;
 use regex::Regex;
 use serde::Deserialize;
 use std::{
+    borrow::Cow,
     fmt,
     path::{Path, PathBuf},
     sync::LazyLock,
@@ -296,24 +297,29 @@ impl ValidIsographTemplateLiteral {
         config: &IsographProjectConfig,
         root_dir: &Path,
     ) -> Result<PathBuf, IsographTransformError> {
+        let real_filepath = with_slashes(real_filepath);
         let folder = real_filepath
             .parent()
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
-        let cwd = PathBuf::from(root_dir);
 
-        let artifact_directory = cwd
-            .join(
-                config
-                    .artifact_directory
-                    .as_ref()
-                    .unwrap_or(&config.project_root),
-            )
-            .join(ISOGRAPH_FOLDER);
-        let artifact_directory = artifact_directory.as_path();
+        let artifact_directory = join_directory(
+            root_dir,
+            config
+                .artifact_directory
+                .as_ref()
+                .unwrap_or(&config.project_root),
+        )
+        .join(ISOGRAPH_FOLDER);
+        let artifact_directory = with_slashes(artifact_directory.as_path());
 
         debug!("artifact_directory: {:#?}", artifact_directory);
 
-        // diff_paths returns the absolute path unchanged when `folder` is relative.
+        let file_root = root(real_filepath.reference())
+            .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
+        if root(artifact_directory.reference()) != file_root.wrap_some() {
+            return IsographTransformError::ArtifactPathUnavailable.wrap_err();
+        }
+
         let file_to_artifact_dir = pathdiff::diff_paths(artifact_directory, folder)
             .filter(|path| path.is_relative())
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
@@ -339,6 +345,55 @@ impl ValidIsographTemplateLiteral {
         };
 
         Ok(file_to_artifact)
+    }
+}
+
+/// Replaces each `\` in an absolute Windows path, and writes its drive in
+/// upper case. The plugin runs as WebAssembly, where `Path` splits only at
+/// `/` and compares `c:` with `C:` as two names, also when SWC runs on Windows.
+fn with_slashes(path: &Path) -> Cow<'_, Path> {
+    match path.as_os_str().as_encoded_bytes() {
+        [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic() => {
+            let mut path = path.to_string_lossy().replace('\\', "/");
+            path[..1].make_ascii_uppercase();
+            PathBuf::from(path).to()
+        }
+        [b'\\', b'\\', ..] => PathBuf::from(path.to_string_lossy().replace('\\', "/")).to(),
+        _ => path.to(),
+    }
+}
+
+/// `Path::join`, which in WebAssembly does not know that a directory such as
+/// `D:\gen` is absolute.
+fn join_directory(root_dir: &Path, directory: &Path) -> PathBuf {
+    let directory = with_slashes(directory);
+    match root(directory.reference()) {
+        Some(_) => directory.into_owned(),
+        None => root_dir.join(directory),
+    }
+}
+
+/// Where an absolute path starts, after `with_slashes`.
+#[derive(PartialEq)]
+enum Root<'a> {
+    Slash,
+    Drive(u8),
+    /// The names of the server and the share in `//server/share`.
+    Share([Option<&'a [u8]>; 2]),
+}
+
+/// A relative path has no root, whatever `Path::is_absolute` says about it.
+fn root(path: &Path) -> Option<Root<'_>> {
+    match path.as_os_str().as_encoded_bytes() {
+        [b'/', b'/', names @ ..] => {
+            let mut names = names.split(|byte| *byte == b'/');
+            Root::Share([names.next(), names.next()]).wrap_some()
+        }
+        [b'/', ..] => Root::Slash.wrap_some(),
+        [drive, b':', b'/', ..] if drive.is_ascii_alphabetic() => {
+            Root::Drive(drive.to_ascii_uppercase()).wrap_some()
+        }
+        _ => None,
     }
 }
 
@@ -585,5 +640,105 @@ fn a_spread_template_is_not_a_literal_argument() {
     assert!(matches!(
         IsoLiteralCompilerVisitor::parse_iso_template_literal(argument.reference()),
         Err(IsographTransformError::OnlyAllowedTemplateLiteral)
+    ));
+}
+
+#[test]
+fn windows_paths_give_an_import_with_slashes() {
+    let config = serde_json::from_str::<IsographProjectConfig>(
+        r#"{"project_root":"src\\components","artifact_directory":"src\\gen","schema":"schema.graphql"}"#,
+    )
+    .expect("the config is valid");
+    let entrypoint = ValidIsographTemplateLiteral {
+        field_type: "Query".to_owned(),
+        field_name: "HomeRoute".to_owned(),
+        artifact_type: ArtifactType::Entrypoint,
+    };
+    assert_eq!(
+        entrypoint
+            .path_for_artifact(
+                Path::new(r"C:\project\src\pages\Home.tsx"),
+                config.reference(),
+                Path::new("C:/project"),
+            )
+            .expect("both paths are absolute"),
+        Path::new("../gen/__isograph/Query/HomeRoute/entrypoint.ts")
+    );
+}
+
+#[cfg(test)]
+fn path_for_home_route(
+    real_filepath: &str,
+    root_dir: &str,
+) -> Result<PathBuf, IsographTransformError> {
+    let config = serde_json::from_str::<IsographProjectConfig>(
+        r#"{"project_root":"src\\components","artifact_directory":"src\\gen","schema":"schema.graphql"}"#,
+    )
+    .expect("the config is valid");
+    ValidIsographTemplateLiteral {
+        field_type: "Query".to_owned(),
+        field_name: "HomeRoute".to_owned(),
+        artifact_type: ArtifactType::Entrypoint,
+    }
+    .path_for_artifact(
+        Path::new(real_filepath),
+        config.reference(),
+        Path::new(root_dir),
+    )
+}
+
+#[test]
+fn a_drive_in_another_letter_case_is_the_same_drive() {
+    assert_eq!(
+        path_for_home_route(r"c:\project\src\pages\Home.tsx", r"C:\project")
+            .expect("both paths are absolute"),
+        Path::new("../gen/__isograph/Query/HomeRoute/entrypoint.ts")
+    );
+}
+
+#[test]
+fn a_file_on_another_drive_cannot_reach_the_artifact() {
+    assert!(matches!(
+        path_for_home_route(r"D:\work\pages\Home.tsx", r"C:\project"),
+        Err(IsographTransformError::ArtifactPathUnavailable)
+    ));
+}
+
+#[test]
+fn a_file_on_another_server_cannot_reach_the_artifact() {
+    assert!(matches!(
+        path_for_home_route(r"\\two\share\pages\Home.tsx", r"\\one\share"),
+        Err(IsographTransformError::ArtifactPathUnavailable)
+    ));
+}
+
+#[test]
+fn an_absolute_windows_artifact_directory_is_not_below_the_root_dir() {
+    let config = serde_json::from_str::<IsographProjectConfig>(
+        r#"{"project_root":"src","artifact_directory":"C:\\gen","schema":"schema.graphql"}"#,
+    )
+    .expect("the config is valid");
+    let entrypoint = ValidIsographTemplateLiteral {
+        field_type: "Query".to_owned(),
+        field_name: "HomeRoute".to_owned(),
+        artifact_type: ArtifactType::Entrypoint,
+    };
+    assert_eq!(
+        entrypoint
+            .path_for_artifact(
+                Path::new(r"C:\project\src\Home.tsx"),
+                config.reference(),
+                Path::new(r"C:\project"),
+            )
+            .expect("both paths are absolute"),
+        Path::new("../../gen/__isograph/Query/HomeRoute/entrypoint.ts")
+    );
+}
+
+#[test]
+fn a_relative_windows_file_name_cannot_reach_the_artifact() {
+    assert!(matches!(
+        path_for_home_route(r"src\pages\Home.tsx", r"C:\project"),
+        Err(IsographTransformError::ArtifactPathUnavailable)
     ));
 }
