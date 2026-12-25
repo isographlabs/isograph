@@ -204,6 +204,7 @@ h4 {
  * hover glow (::before), shadow (::after), letter (the logo image). */
 .navbar__logo {
   position: relative;
+  isolation: isolate;
   width: 2rem;
   background: url('/img/logo/background-light.svg') center / contain no-repeat;
 }
