@@ -2,13 +2,13 @@ use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use common_lang_types::{Diagnostic, DiagnosticResult};
+use common_lang_types::Diagnostic;
 use intern::string_key::Intern;
 use iso_calls::CallForm;
 use isograph_compiler::FileSpan;
 use prelude::Postfix;
 use span::Span;
-use swc_common::{BytePos, GLOBALS, Globals, Mark, SyntaxContext};
+use swc_common::{BytePos, GLOBALS, Globals, Mark, Spanned, SyntaxContext};
 use swc_ecma_ast::{Module, Program};
 use swc_ecma_parser::{Lexer, Parser, StringInput, Syntax, TsSyntax, error::Error, input::Tokens};
 use swc_ecma_transforms_base::resolver;
@@ -19,31 +19,67 @@ pub(super) fn visit_iso_calls(
     path: &Path,
     contents: &str,
     visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
-) -> DiagnosticResult<()> {
-    if !contents.contains('`') {
+) -> Result<(), Diagnostic<FileSpan>> {
+    if !contents.contains("iso") {
         return ().wrap_ok();
     }
-    let diagnostic = |error: Error| Diagnostic::new(error.kind().msg().into_owned(), None);
-    let mut parser = Parser::new(syntax(path), input(contents)?, None);
-    let program = catch_swc_panic(path, || parser.parse_program())?.map_err(diagnostic)?;
-    // SWC can omit whole declarations when it recovers a partial tree.
-    if let Some(error) = parser.take_errors().into_iter().next() {
-        return diagnostic(error).wrap_err();
+    match (parse(path, contents), iso_before_backtick(contents)) {
+        (Ok(program), _) => {
+            visit_program(program, visit);
+            ().wrap_ok()
+        }
+        (Err(error), Some(iso)) => error.map_location(|span| span.unwrap_or(iso)).wrap_err(),
+        (Err(_), None) => ().wrap_ok(),
     }
-    visit_program(program, visit);
-    ().wrap_ok()
+}
+
+/// The error has no location if SWC gives none.
+fn parse(path: &Path, contents: &str) -> Result<Program, Diagnostic<Option<FileSpan>>> {
+    let diagnostic = |error: Error| {
+        // SWC can report a position after the end of the text.
+        let position = |position: BytePos| contents.floor_char_boundary(position.0 as usize);
+        let span = error.span();
+        let span = FileSpan(Span::from_usize(position(span.lo), position(span.hi)));
+        Diagnostic::new(error.kind().msg().into_owned(), span.wrap_some())
+    };
+    let input = input(contents)
+        .ok_or_else(|| Diagnostic::new("File exceeds the TypeScript parser's size limit", None))?;
+    let mut parser = Parser::new(syntax(path), input, None);
+    let program = catch_swc_panic(path, || parser.parse_program())
+        .ok_or_else(|| {
+            Diagnostic::new(
+                "The TypeScript parser panicked. The file probably has a syntax error.",
+                None,
+            )
+        })?
+        .map_err(diagnostic)?;
+    // SWC can omit whole declarations when it recovers a partial tree.
+    match parser.take_errors().into_iter().next() {
+        Some(error) => diagnostic(error).wrap_err(),
+        None => program.wrap_ok(),
+    }
+}
+
+/// The first word `iso` that has a backtick somewhere after it. A text without
+/// this word has no iso literal.
+fn iso_before_backtick(contents: &str) -> Option<FileSpan> {
+    let before = &contents[..contents.rfind('`')?];
+    let in_name = |character: char| character.is_alphanumeric() || matches!(character, '_' | '$');
+    before
+        .match_indices("iso")
+        .map(|(start, iso)| start..start + iso.len())
+        .find(|iso| {
+            !before[..iso.start].ends_with(in_name) && !before[iso.end..].starts_with(in_name)
+        })
+        .map(|iso| FileSpan(Span::from_usize(iso.start, iso.end)))
 }
 
 /// SWC panics on some text that does not parse. A parser that `parse` borrows
 /// cannot be used after a panic, because its state is not consistent.
-fn catch_swc_panic<T>(path: &Path, parse: impl FnOnce() -> T) -> DiagnosticResult<T> {
-    catch_unwind(AssertUnwindSafe(parse)).map_err(|_| {
-        tracing::warn!(path = %path.display(), "SWC panicked while parsing");
-        Diagnostic::new(
-            "The TypeScript parser panicked. The file probably has a syntax error.",
-            None,
-        )
-    })
+fn catch_swc_panic<T>(path: &Path, parse: impl FnOnce() -> T) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(parse))
+        .inspect_err(|_| tracing::warn!(path = %path.display(), "SWC panicked while parsing"))
+        .ok()
 }
 
 fn visit_program(program: Program, mut visit: impl FnMut(FileSpan, TypeScriptLiteralContext)) {
@@ -78,14 +114,22 @@ fn syntax(path: &Path) -> Syntax {
             Some("tsx" | "jsx" | "js" | "mjs" | "cjs")
         ),
         decorators: true,
+        dts: path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                [".d.ts", ".d.mts", ".d.cts"]
+                    .iter()
+                    .any(|ending| name.ends_with(ending))
+            }),
         ..Default::default()
     })
 }
 
-fn input(contents: &str) -> DiagnosticResult<StringInput<'_>> {
-    let end = u32::try_from(contents.len())
-        .map_err(|_| Diagnostic::new("File exceeds the TypeScript parser's size limit", None))?;
-    StringInput::new(contents, BytePos(0), BytePos(end)).wrap_ok()
+/// Returns `None` if the text is too long for a position of SWC.
+fn input(contents: &str) -> Option<StringInput<'_>> {
+    let end = u32::try_from(contents.len()).ok()?;
+    StringInput::new(contents, BytePos(0), BytePos(end)).wrap_some()
 }
 
 // An unfinished statement can prevent SWC from building the whole tree.
@@ -95,7 +139,7 @@ pub(super) fn recover_iso_calls(
     contents: &str,
     mut visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
 ) {
-    let Ok(input) = input(contents) else {
+    let Some(input) = input(contents) else {
         return;
     };
     let syntax = syntax(path);
@@ -103,7 +147,7 @@ pub(super) fn recover_iso_calls(
     let mut body = Vec::new();
     while !parser.input().cur_string().is_empty() {
         let start = parser.cur_pos();
-        let Ok(item) = catch_swc_panic(path, || parser.parse_module_item()) else {
+        let Some(item) = catch_swc_panic(path, || parser.parse_module_item()) else {
             // The parser cannot be used after a panic, and the end of the
             // statement is not known.
             let end = BytePos(contents.len() as u32);

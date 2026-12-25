@@ -10,7 +10,8 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::host_language::{
-    CompilationProfile, HostLanguage, IsoLiteral, IsoLiteralExtraction, IsoSourceKind,
+    CompilationProfile, ExtractedIsoLiterals, HostLanguage, IsoLiteral, IsoLiteralExtraction,
+    IsoSourceKind,
 };
 use crate::{
     ClientId, DocumentLanguage, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralContextOf,
@@ -30,22 +31,25 @@ fn extract_iso_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<IsoLiteralExtraction<TProfile::HostLanguage>>> {
+) -> Option<ExtractedIsoLiterals<TProfile::HostLanguage>> {
     let contents = file_contents(db, client, path).as_ref()?;
     let path = Path::new(path.lookup());
     match IsoSourceKind::of_path(path) {
         IsoSourceKind::Embedded => {
             TProfile::HostLanguage::extract_iso_literals_from_text(path, contents)
         }
-        IsoSourceKind::Standalone => standalone_declarations(contents)
-            .map(|range| IsoLiteralExtraction {
-                iso_literal_start_index: IsoLiteralStartIndex(range.start),
-                literal: IsoLiteral {
-                    iso_literal_text: contents[range].to_owned(),
-                    context: None,
-                },
-            })
-            .collect(),
+        IsoSourceKind::Standalone => {
+            let literals = standalone_declarations(contents)
+                .map(|range| IsoLiteralExtraction {
+                    iso_literal_start_index: IsoLiteralStartIndex(range.start),
+                    literal: IsoLiteral {
+                        iso_literal_text: contents[range].to_owned(),
+                        context: None,
+                    },
+                })
+                .collect();
+            (literals, Vec::new())
+        }
     }
     .wrap_some()
 }
@@ -66,6 +70,7 @@ pub fn editable_calls<TProfile: CompilationProfile>(
     match IsoSourceKind::of_path(file) {
         IsoSourceKind::Standalone => extract_iso_literals(db, client, path)
             .as_ref()?
+            .0
             .iter()
             .map(IsoLiteralExtraction::span)
             .collect::<Vec<_>>()
@@ -123,6 +128,7 @@ pub fn iso_literals_in_file<TProfile: CompilationProfile>(
 ) -> Option<Vec<IsoLiteral<LiteralContextOf<TProfile>>>> {
     extract_iso_literals(db, client, path)
         .as_ref()?
+        .0
         .iter()
         .map(|extraction| extraction.literal.clone())
         .collect::<Vec<_>>()
@@ -138,10 +144,22 @@ pub fn iso_literal_starts_in_file<TProfile: CompilationProfile>(
 ) -> Option<Vec<IsoLiteralStartIndex>> {
     extract_iso_literals(db, client, path)
         .as_ref()?
+        .0
         .iter()
         .map(|extraction| extraction.iso_literal_start_index)
         .collect::<Vec<_>>()
         .wrap_some()
+}
+
+/// The errors of the text around the literals, such as a syntax error.
+#[memo]
+pub(crate) fn errors_around_iso_literals_in_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<Vec<Diagnostic<FileSpan>>> {
+    let (_, errors) = extract_iso_literals(db, client, path).as_ref()?;
+    errors.clone().wrap_some()
 }
 
 #[memo]

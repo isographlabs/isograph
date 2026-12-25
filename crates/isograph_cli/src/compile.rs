@@ -1116,6 +1116,27 @@ mod generation_tests {
     }
 
     #[test]
+    fn a_syntax_error_that_hides_a_literal_writes_nothing() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
+        present(
+            &mut state,
+            "/tmp/proj/src/Home.ts",
+            format!("/* {HOME_ROUTE}").as_str(),
+        );
+        assert!(fire(&mut state).is_empty());
+    }
+
+    #[test]
+    fn a_syntax_error_in_a_file_without_iso_does_not_stop_the_compile() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        present(&mut state, "/tmp/proj/src/other.ts", "const isolate = ;");
+        assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
+    }
+
+    #[test]
     fn a_write_waits_until_nobody_changes_the_artifact_folder() {
         let mut state = state();
         let changed = InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {

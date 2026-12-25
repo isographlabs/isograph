@@ -2,13 +2,13 @@ use common_lang_types::RelativePathToSourceFile;
 use intern::string_key::StringKey;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
-    name_location, parsed_iso_literal,
+    file_contents, name_location, parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::iso_literal_line_index;
 use crate::markdown::document_iso_literals;
+use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
 
@@ -76,7 +76,9 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     if errors.is_empty() {
         return Vec::new().wrap_some();
     }
-    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
+    // An error can be after the last literal, where `iso_literal_line_index`
+    // ends.
+    let line_index = LineIndex::new(file_contents(db, client, path).as_ref()?);
     errors
         .iter()
         .map(|error| FileDiagnostic {
@@ -165,7 +167,7 @@ mod tests {
         let page = intern_path("src/b.ts");
         db.insert_disk_file(
             schema,
-            "export const User = iso(`entity User`) export const user = iso(`field Root.user(id: String) to User`)(() => null) iso(`fn() => Page`)".to_owned(),
+            "export const User = iso(`entity User`)(); export const user = iso(`field Root.user(id: String) to User`)(() => null); iso(`fn() => Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
@@ -230,7 +232,7 @@ mod tests {
     #[test]
     fn a_stray_close_parenthesis_is_reported_as_unexpected_close_parenthesis() {
         let diagnostics = diagnostics_of(
-            "export const x = iso(`field Pet.x { id ) }`)(() => 1) export const Pet = iso(`entity Pet`) export const id = iso(`field Pet.id`)(() => 1)",
+            "export const x = iso(`field Pet.x { id ) }`)(() => 1); export const Pet = iso(`entity Pet`)(); export const id = iso(`field Pet.id`)(() => 1)",
         );
         assert_eq!(
             diagnostics
@@ -249,8 +251,24 @@ mod tests {
     }
 
     #[test]
+    fn an_error_after_the_last_literal_is_on_its_line() {
+        let diagnostics = diagnostics_of("iso(`struct X(String)`);\n/*");
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.range)
+                .collect::<Vec<_>>(),
+            lsp_types::Range::new(
+                lsp_types::Position::new(1, 2),
+                lsp_types::Position::new(1, 2)
+            )
+            .wrap_vec()
+        );
+    }
+
+    #[test]
     fn an_unknown_directive_is_reported_on_its_directive_list() {
-        let contents = "export const Pet = iso(`entity Pet`) export const id = iso(`field Pet.id`)(() => 1) export const f = iso(`field Pet.f @component { id }`)(() => 1)";
+        let contents = "export const Pet = iso(`entity Pet`)(); export const id = iso(`field Pet.id`)(() => 1); export const f = iso(`field Pet.f @component { id }`)(() => 1)";
         let diagnostics = diagnostics_of(contents);
         assert_eq!(diagnostics.len(), 1);
         let start = contents
@@ -281,8 +299,8 @@ mod tests {
 
     #[test]
     fn a_surrogate_pair_before_the_literal_adds_two_to_the_start_character() {
-        let plain = diagnostics_of("iso(`fn`)");
-        let wide = diagnostics_of("😀iso(`fn`)");
+        let plain = diagnostics_of("'';iso(`fn`)");
+        let wide = diagnostics_of("'😀';iso(`fn`)");
         assert!(!plain.is_empty());
         assert_eq!(
             wide.iter()

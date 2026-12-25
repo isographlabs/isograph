@@ -1,4 +1,6 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Expression expected","range":{"end":{"character":0,"line":4},"start":{"character":0,"line":4}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
 {"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **String.page**"},"range":{"end":{"character":60,"line":1},"start":{"character":59,"line":1}}}}
 {"id":2,"jsonrpc":"2.0","result":null}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///tmp/proj/src/main.ts"}}
 {"id":3,"jsonrpc":"2.0","result":null}
 {"id":4,"jsonrpc":"2.0","result":[{"newText":"\n  field String.page\n","range":{"end":{"character":63,"line":1},"start":{"character":44,"line":1}}}]}

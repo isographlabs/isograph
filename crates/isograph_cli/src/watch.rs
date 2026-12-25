@@ -724,7 +724,7 @@ mod tests {
 
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use isograph_compiler::{
-        CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, ProjectGlobs,
+        CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, ProjectGlobs,
     };
     use isograph_config::ISOGRAPH_FOLDER;
     use notify::{
@@ -754,8 +754,8 @@ mod tests {
         fn extract_iso_literals_from_text(
             _path: &Path,
             _contents: &str,
-        ) -> Vec<IsoLiteralExtraction<Self>> {
-            Vec::new()
+        ) -> ExtractedIsoLiterals<Self> {
+            (Vec::new(), Vec::new())
         }
 
         fn extract_iso_literals_for_formatting(
