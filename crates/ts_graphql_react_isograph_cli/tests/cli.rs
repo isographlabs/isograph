@@ -1904,28 +1904,24 @@ impl ProjectChanges {
         }
     }
 
-    fn next_change(&self) -> notify::Event {
-        self.changes
-            .recv_timeout(DEADLINE)
-            .expect("the project changes until the condition holds")
-            .expect("the watcher reports the change")
+    fn wait_for_change(&self) {
+        std::iter::from_fn(|| self.changes.recv_timeout(DEADLINE).ok())
+            .map(|change| change.expect("the watcher reports the change"))
+            // On Linux, reading a file is reported too.
+            .find(|change| !change.kind.is_access())
+            .expect("the project changes until the condition holds");
     }
+}
 
-    /// Checks the condition again after each change in the project.
-    fn wait_until(&self, condition: impl Fn() -> bool) {
-        while !condition() {
-            self.next_change();
+/// Watches the project anew before each check. On Linux, a watcher does not
+/// report the files that a new folder already has when the watch of it starts.
+fn wait_until(daemon: &Daemon, condition: impl Fn() -> bool) {
+    loop {
+        let project = ProjectChanges::new(daemon);
+        if condition() {
+            return;
         }
-    }
-
-    /// Reads the file only after a change of it. On Windows, the daemon cannot
-    /// replace a file while a test has it open.
-    fn wait_until_file_contains(&self, file: &Path, text: &str) {
-        let is_written = |path: &PathBuf| {
-            path.ends_with(file)
-                && std::fs::read_to_string(path).is_ok_and(|written| written.contains(text))
-        };
-        while !self.next_change().paths.iter().any(is_written) {}
+        project.wait_for_change();
     }
 }
 
@@ -1947,24 +1943,29 @@ fn generated_files(daemon: &Daemon) -> BTreeMap<PathBuf, String> {
     files
 }
 
+fn wait_until_types_contain(daemon: &Daemon, name: &str) {
+    let types = daemon.0.path().join("__isograph/types.ts");
+    wait_until(daemon, || {
+        std::fs::read_to_string(types.reference()).is_ok_and(|text| text.contains(name))
+    });
+}
+
 /// Edits a generated file, and returns when the daemon has corrected it.
 fn edit_and_wait(daemon: &Daemon) {
     let generated = generated_files(daemon);
-    let project = ProjectChanges::new(daemon);
     write_project_file(daemon, "__isograph/iso.ts", "edited");
-    project.wait_until(|| generated_files(daemon) == generated);
+    wait_until(daemon, || generated_files(daemon) == generated);
 }
 
 /// Adds a type to the model, and returns when the daemon has written it.
 fn save_and_wait(daemon: &Daemon, name: &str) {
-    let project = ProjectChanges::new(daemon);
     let model = read_project_file(daemon, "model.iso");
     write_project_file(
         daemon,
         "model.iso",
         format!("{model}\nstruct {name}(String)").as_str(),
     );
-    project.wait_until_file_contains("__isograph/types.ts".as_ref(), name);
+    wait_until_types_contain(daemon, name);
 }
 
 #[test]
@@ -1998,9 +1999,10 @@ fn a_deleted_generated_folder_comes_back_without_a_save() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());
     let generated = generated_files(daemon.reference());
-    let project = ProjectChanges::new(daemon.reference());
     std::fs::remove_dir_all(daemon.0.path().join("__isograph")).expect("compile wrote the folder");
-    project.wait_until(|| generated_files(daemon.reference()) == generated);
+    wait_until(daemon.reference(), || {
+        generated_files(daemon.reference()) == generated
+    });
 }
 
 #[test]
@@ -2008,11 +2010,12 @@ fn the_types_of_a_new_source_folder_go_away_with_it() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());
     let generated = generated_files(daemon.reference());
-    let project = ProjectChanges::new(daemon.reference());
     write_project_file(daemon.reference(), "new/post.iso", "struct PostId(String)");
-    project.wait_until_file_contains("__isograph/types.ts".as_ref(), "PostId");
+    wait_until_types_contain(daemon.reference(), "PostId");
     std::fs::remove_dir_all(daemon.0.path().join("new")).expect("the test wrote the folder");
-    project.wait_until(|| generated_files(daemon.reference()) == generated);
+    wait_until(daemon.reference(), || {
+        generated_files(daemon.reference()) == generated
+    });
 }
 
 #[test]
