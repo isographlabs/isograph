@@ -89,20 +89,35 @@ impl ReaderVariant<PlanVariable, ()> {
 #[derive(Default)]
 struct StepOrder<'db> {
     variants: BTreeMap<VariantKey, BTreeSet<Reader<'db>>>,
-    fields: IndexMap<StepKey<'db>, StepField<'db>>,
+    fields: IndexMap<StepKey<'db>, OrderedStep<'db>>,
 }
 
-/// The identity of a step in the plan of one record: the function to call and
-/// its arguments, borrowed from the composed selection set that selects it.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-enum StepKey<'db> {
-    Field((SelectableKey, &'db [ArgumentValue<PlanVariable>])),
+enum OrderedStep<'db> {
+    Field(StepField<'db>),
     Loadable(&'db ReaderLoadable<PlanVariable, ()>),
 }
 
-impl<'db> StepKey<'db> {
-    fn of_field(selection: &'db ReaderSelection<PlanVariable, ()>) -> Self {
-        Self::Field((selection.name, selection.arguments.as_slice()))
+type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
+
+/// The value of a field for one reader. `None` is the reader of a selection
+/// without a selection set.
+type FieldValue<'db> = (FieldKey<'db>, Option<Reader<'db>>);
+
+/// The identity of a step in the plan of one record: the field and its
+/// arguments, or the `fn`, borrowed from the composed selection set that
+/// selects it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum StepKey<'db> {
+    Field(FieldKey<'db>),
+    Loadable(&'db ReaderLoadable<PlanVariable, ()>),
+}
+
+impl ReaderSelection<PlanVariable, ()> {
+    fn value(&self) -> FieldValue<'_> {
+        (
+            (self.name, self.arguments.as_slice()),
+            self.nested_for_plan().map(ReaderBody::as_ref),
+        )
     }
 }
 
@@ -373,49 +388,41 @@ fn compose_loadable(
     }
 }
 
-/// Inserts `key` into `step_order` after the fields that its declaration
-/// selection set selects, so that their steps run first. When `step_order`
-/// already has `key`, adds this selection to its entry. The recursion ends
-/// only in a project without errors, where no field selects itself on the same
-/// record.
+/// Inserts the field of `selection` into `step_order` after the fields that its
+/// declaration selection set selects, so that their steps run first. When
+/// `step_order` already has the field with these arguments, adds this selection
+/// to its entry. The recursion ends only in a project without errors, where no
+/// field selects itself on the same record.
 fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut StepOrder<'db>,
-    key: StepKey<'db>,
-    nested_selection_set: Option<Reader<'db>>,
+    selection: &'db ReaderSelection<PlanVariable, ()>,
 ) -> DiagnosticResult<()> {
-    if let Some(field) = step_order.fields.get_mut(key.reference()) {
-        field.readers.insert(nested_selection_set);
+    let (field_key, reader) = selection.value();
+    let key = StepKey::Field(field_key);
+    if let Some(OrderedStep::Field(field)) = step_order.fields.get_mut(key.reference()) {
+        field.readers.insert(reader);
         return ().wrap_ok();
     }
-    let (declared, declaration_selection_set) = match key {
-        StepKey::Field((field, arguments)) => (
-            declared_field(db, client, field).clone_err()?.dereference(),
-            composed_selection_set(db, client, field, arguments.to_vec())
-                .clone_err()?
-                .as_ref(),
-        ),
-        StepKey::Loadable(_) => (
-            DeclaredField {
-                target: DeclaredFieldTarget::Opaque,
-                directive_set: SelectableDeclarationDirectiveSet::Disposable(
-                    DisposableDirectiveSet::default(),
-                ),
-            },
-            None,
-        ),
-    };
+    let declared = declared_field(db, client, selection.name)
+        .clone_err()?
+        .dereference();
+    let declaration_selection_set =
+        composed_selection_set(db, client, selection.name, selection.arguments.clone())
+            .clone_err()?
+            .as_ref();
     if let Some(declaration_selection_set) = declaration_selection_set {
         insert_selection_set(db, client, step_order, declaration_selection_set)?;
     }
     step_order.fields.insert(
         key,
-        StepField {
+        OrderedStep::Field(StepField {
+            key: field_key,
             declared,
             declaration_selection_set,
-            readers: BTreeSet::from([nested_selection_set]),
-        },
+            readers: BTreeSet::from([reader]),
+        }),
     );
     ().wrap_ok()
 }
@@ -449,25 +456,24 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     step_order: &mut StepOrder<'db>,
     selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
 ) -> DiagnosticResult<()> {
-    selection_set.0.values().try_for_each(|item| {
-        let (key, nested) = match item {
-            ReaderSelectionItem::Field(field) => {
-                (StepKey::of_field(field), field.nested_for_plan())
-            }
-            ReaderSelectionItem::Loadable(loadable) => (StepKey::Loadable(loadable), None),
-            ReaderSelectionItem::Variant(variant) => {
-                step_order
-                    .variants
-                    .entry(variant.key())
-                    .or_default()
-                    .insert(ReaderBody::Fields(variant.selection_set.reference()));
-                return ().wrap_ok();
-            }
-            ReaderSelectionItem::SelectionSet(set) => {
-                return insert_selection_set(db, client, step_order, set);
-            }
-        };
-        insert_selection(db, client, step_order, key, nested.map(ReaderBody::as_ref))
+    selection_set.0.values().try_for_each(|item| match item {
+        ReaderSelectionItem::Field(field) => insert_selection(db, client, step_order, field),
+        ReaderSelectionItem::Loadable(loadable) => {
+            step_order
+                .fields
+                .entry(StepKey::Loadable(loadable))
+                .or_insert(OrderedStep::Loadable(loadable));
+            ().wrap_ok()
+        }
+        ReaderSelectionItem::Variant(variant) => {
+            step_order
+                .variants
+                .entry(variant.key())
+                .or_default()
+                .insert(ReaderBody::Fields(variant.selection_set.reference()));
+            ().wrap_ok()
+        }
+        ReaderSelectionItem::SelectionSet(set) => insert_selection_set(db, client, step_order, set),
     })
 }
 
@@ -488,42 +494,52 @@ fn steps<'db, TProfile: CompilationProfile>(
             nested: RecordPlanKey::new(db, sets.into_iter().map(Some).collect()),
         })
     }));
-    step_order.fields.into_iter().for_each(|(key, field)| {
-        let data = field
-            .declaration_selection_set
-            .map(|set| positions.plan_selection_set(set, &mut steps));
-        let (function, arguments) = match key {
-            StepKey::Field((field, arguments)) => (StepFunction::Field(field), arguments.to_vec()),
-            StepKey::Loadable(loadable) => (
-                StepFunction::Loadable(loadable_plan(db, loadable)),
-                loadable
-                    .captured
-                    .iter()
-                    .copied()
-                    .map(ArgumentValue::Variable)
-                    .collect(),
-            ),
-        };
-        steps.push(PlanStep::Field(ExecutionPlanStep {
-            function,
-            arguments,
-            directive_set: field.declared.directive_set,
-            data,
-            target: match field.declared.target {
-                DeclaredFieldTarget::Opaque => {
-                    positions.push(ReaderItem::Field((key, None)));
-                    ExecutionPlanStepTarget::Opaque
-                }
-                DeclaredFieldTarget::To => {
-                    field
-                        .readers
+    step_order.fields.into_values().for_each(|step| {
+        let step = match step {
+            OrderedStep::Field(field) => {
+                let data = field
+                    .declaration_selection_set
+                    .map(|set| positions.plan_selection_set(set, &mut steps));
+                let target = match field.declared.target {
+                    DeclaredFieldTarget::Opaque => {
+                        positions.push(ReaderItem::Field((field.key, None)));
+                        ExecutionPlanStepTarget::Opaque
+                    }
+                    DeclaredFieldTarget::To => {
+                        field.readers.iter().copied().for_each(|reader| {
+                            positions.push(ReaderItem::Field((field.key, reader)));
+                        });
+                        ExecutionPlanStepTarget::To(RecordPlanKey::new(db, field.readers))
+                    }
+                };
+                let (name, arguments) = field.key;
+                PlanStep::Field(ExecutionPlanStep {
+                    function: StepFunction::Field(name),
+                    arguments: arguments.to_vec(),
+                    directive_set: field.declared.directive_set,
+                    data,
+                    target,
+                })
+            }
+            OrderedStep::Loadable(loadable) => {
+                positions.push(ReaderItem::Loadable(loadable));
+                PlanStep::Field(ExecutionPlanStep {
+                    function: StepFunction::Loadable(loadable_plan(db, loadable)),
+                    arguments: loadable
+                        .captured
                         .iter()
                         .copied()
-                        .for_each(|reader| positions.push(ReaderItem::Field((key, reader))));
-                    ExecutionPlanStepTarget::To(RecordPlanKey::new(db, field.readers))
-                }
-            },
-        }));
+                        .map(ArgumentValue::Variable)
+                        .collect(),
+                    directive_set: SelectableDeclarationDirectiveSet::Disposable(
+                        DisposableDirectiveSet::default(),
+                    ),
+                    data: None,
+                    target: ExecutionPlanStepTarget::Opaque,
+                })
+            }
+        };
+        steps.push(step);
     });
     (ExecutionPlan(steps), positions)
 }
@@ -643,6 +659,7 @@ impl ExecutionPlan {
 }
 
 struct StepField<'db> {
+    key: FieldKey<'db>,
     declared: DeclaredField,
     declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
     /// `None` is the reader of a selection without a selection set.
@@ -651,7 +668,8 @@ struct StepField<'db> {
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum ReaderItem<'db> {
-    Field((StepKey<'db>, Option<Reader<'db>>)),
+    Field(FieldValue<'db>),
+    Loadable(&'db ReaderLoadable<PlanVariable, ()>),
     Variant((VariantKey, Reader<'db>)),
     SelectionSet(&'db ReaderSelectionSet<PlanVariable, ()>),
 }
@@ -661,18 +679,13 @@ fn reader_fields(
 ) -> impl Iterator<Item = (SelectionName, ReaderItem<'_>)> {
     set.0.iter().map(|(alias, item)| {
         let reader = match item {
-            ReaderSelectionItem::Field(field) => ReaderItem::Field((
-                StepKey::of_field(field),
-                field.nested_for_plan().map(ReaderBody::as_ref),
-            )),
+            ReaderSelectionItem::Field(field) => ReaderItem::Field(field.value()),
             ReaderSelectionItem::Variant(variant) => ReaderItem::Variant((
                 variant.key(),
                 ReaderBody::Fields(variant.selection_set.reference()),
             )),
             ReaderSelectionItem::SelectionSet(set) => ReaderItem::SelectionSet(set),
-            ReaderSelectionItem::Loadable(loadable) => {
-                ReaderItem::Field((StepKey::Loadable(loadable), None))
-            }
+            ReaderSelectionItem::Loadable(loadable) => ReaderItem::Loadable(loadable),
         };
         (alias.dereference(), reader)
     })
@@ -692,9 +705,10 @@ impl<'db> ValuePositions<'db> {
             ReaderItem::Field((key, Some(_))) => self.0.get(item).copied().unwrap_or_else(|| {
                 self.0[ReaderItem::Field((key.dereference(), None)).reference()]
             }),
-            ReaderItem::Field((_, None)) | ReaderItem::Variant(_) | ReaderItem::SelectionSet(_) => {
-                self.0[item]
-            }
+            ReaderItem::Field((_, None))
+            | ReaderItem::Loadable(_)
+            | ReaderItem::Variant(_)
+            | ReaderItem::SelectionSet(_) => self.0[item],
         }
     }
 
