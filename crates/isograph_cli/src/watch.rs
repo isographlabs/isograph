@@ -9,8 +9,8 @@ use common_lang_types::{
 use isograph_compiler::{
     ArtifactFolder, CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
 };
-use notify::event::{MetadataKind, ModifyKind};
-use notify::{EventKind, RecommendedWatcher, RecursiveMode};
+use notify::event::{EventAttributes, MetadataKind, ModifyKind};
+use notify::{Event, EventHandler, EventKind, RecommendedWatcher, RecursiveMode, WatcherKind};
 use notify_debouncer_full::{
     Config, DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
 };
@@ -52,8 +52,41 @@ pub(crate) enum DiskRequest {
     ReadProject(ProjectRequest),
 }
 
+/// Reports the old and the new path of a move without the tracker that connects
+/// them. The debouncer uses the tracker to merge the creation of a path with a
+/// move that follows within `DEBOUNCE`, and then never reports the old path. A
+/// scan of the folder can already have read the old path.
+struct UntrackedMoves(RecommendedWatcher);
+
+impl notify::Watcher for UntrackedMoves {
+    fn new<F: EventHandler>(mut event_handler: F, config: notify::Config) -> notify::Result<Self> {
+        let without_tracker = move |event: notify::Result<Event>| {
+            event_handler.handle_event(event.map(|event| match event.kind {
+                EventKind::Modify(ModifyKind::Name(_)) => Event {
+                    attrs: EventAttributes::default(),
+                    ..event
+                },
+                _ => event,
+            }));
+        };
+        RecommendedWatcher::new(without_tracker, config).map(Self)
+    }
+
+    fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> notify::Result<()> {
+        self.0.watch(path, recursive_mode)
+    }
+
+    fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
+        self.0.unwatch(path)
+    }
+
+    fn kind() -> WatcherKind {
+        RecommendedWatcher::kind()
+    }
+}
+
 pub struct Watcher {
-    debouncer: Debouncer<RecommendedWatcher, NoCache>,
+    debouncer: Debouncer<UntrackedMoves, NoCache>,
     config_directory: CurrentWorkingDirectory,
     outside: Option<OutsideFolder>,
 }
@@ -164,7 +197,7 @@ fn start(
 ) -> Result<Watcher, WatchError> {
     // On macOS, a cache of file IDs loses the old path of a folder that is
     // moved shortly after its creation.
-    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, _>(
+    let mut debouncer = new_debouncer_opt::<_, UntrackedMoves, _>(
         Config::default().with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| match result {
             Ok(events) => {
@@ -1549,6 +1582,20 @@ mod tests {
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
         );
+    }
+
+    #[test]
+    fn a_new_file_that_is_read_and_then_moved_is_gone_from_its_old_path() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
+        let (disk_tx, mut disk_rx) = unbounded_channel();
+        let _watcher = start(disk_tx, h.config_path.directory()).expect("the watcher starts");
+        h.write("src/old.in", "a");
+        let scan = h.scan_project();
+        handle(&mut h.state, scan.to());
+        std::fs::rename(h.abs("src/old.in"), h.abs("src/new.in")).expect("the file exists");
+        write_and_ingest(&mut h, &mut disk_rx, "src/later.in");
+        assert_eq!(contents(h.state.reference(), "src/old.in"), None);
     }
 
     /// macOS reports the creation of the folder again together with the move.
