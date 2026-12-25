@@ -535,7 +535,25 @@ field Root.Page {
 }
 ```
 
-The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call lets that store construct the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function can be called until the values of the enclosing selection set are cleaned up. A later call, for example in a promise callback, throws an error. The cleanup of the enclosing selection set also cleans up the calls that are still open. It cleans up its values and these calls in reverse order of construction. If the caller then runs the cleanup of such a call, nothing happens. The function captures the variables of the field that the selection uses. It can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
+The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call lets that store construct the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function can be called until the values of the enclosing selection set are cleaned up. A later call, for example in a promise callback, throws an error. The cleanup of the enclosing selection set also cleans up the calls that are still open. It cleans up its values and these calls in reverse order of construction. If the caller then runs the cleanup of such a call, nothing happens. The function can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
+
+The function captures the variables of the field that the selection uses. It also captures the value of each field that it selects, if a step before that of the function constructs the same value: that of the same field, with equal arguments and an equal selection set. The steps are in the order of the aliases, but each field follows the fields that its declaration selects. A call reads the captured values and constructs the others.
+
+```iso
+field President.FunFact {
+  name
+  reloadFunFact: fn() => {
+    name
+    funFact
+  }
+}
+```
+
+A call of `reloadFunFact` constructs only `funFact`. The cleanup that the call returns does not clean up `name`, because `name` belongs to the enclosing selection set. The result of a call contains values of the enclosing selection set, so it can be used only until those values are cleaned up.
+
+A call does not construct a field again that an earlier step constructs with equal arguments and an equal selection set, also if its request failed. A component that sends a request again therefore passes the number of the attempt, as in `facts(0)` and `loadFacts: fn(attempt: Number) => facts(attempt)`.
+
+If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `when` are not captured. A value that only a `fn` inside the `fn` needs is not captured either, so each call of the inner `fn` constructs it.
 
 In a selection, `fn` is the keyword only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise it is the name of a field.
 
