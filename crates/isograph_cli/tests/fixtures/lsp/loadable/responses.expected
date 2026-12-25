@@ -23,10 +23,10 @@
 {"id":23,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/main.ts":[{"newText":"userId","range":{"end":{"character":35,"line":7},"start":{"character":33,"line":7}}},{"newText":"userId","range":{"end":{"character":15,"line":7},"start":{"character":13,"line":7}}}]}}}
 {"id":24,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/main.ts":[{"newText":"after","range":{"end":{"character":35,"line":7},"start":{"character":33,"line":7}}},{"newText":"after","range":{"end":{"character":15,"line":7},"start":{"character":13,"line":7}}}]}}}
 {"error":{"code":-32803,"message":"Renaming to `size` would conflict with another name in this scope."},"id":25,"jsonrpc":"2.0"}
-{"id":26,"jsonrpc":"2.0","result":[{"kind":5,"label":"Both"},{"kind":5,"label":"posts"}]}
-{"id":27,"jsonrpc":"2.0","result":[{"kind":5,"label":"Both"},{"kind":5,"label":"posts"}]}
-{"id":28,"jsonrpc":"2.0","result":[{"kind":5,"label":"Both"},{"detail":"String","kind":5,"label":"avatar"}]}
-{"id":29,"jsonrpc":"2.0","result":[{"kind":5,"label":"Later"},{"kind":5,"label":"Page"}]}
+{"id":26,"jsonrpc":"2.0","result":[{"kind":5,"label":"Both"},{"detail":"String","kind":5,"label":"avatar"},{"kind":5,"label":"posts"}]}
+{"id":27,"jsonrpc":"2.0","result":[{"kind":5,"label":"Both"},{"detail":"String","kind":5,"label":"avatar"},{"kind":5,"label":"posts"}]}
+{"id":28,"jsonrpc":"2.0","result":[{"kind":5,"label":"Both"},{"detail":"String","kind":5,"label":"avatar"},{"kind":5,"label":"posts"}]}
+{"id":29,"jsonrpc":"2.0","result":[{"kind":5,"label":"Later"},{"kind":5,"label":"Page"},{"detail":"User","kind":5,"label":"user"}]}
 {"id":30,"jsonrpc":"2.0","result":[{"range":{"end":{"character":9,"line":17},"start":{"character":8,"line":17}},"uri":"file:///tmp/proj/src/main.ts"}]}
 {"id":31,"jsonrpc":"2.0","result":[{"range":{"end":{"character":9,"line":17},"start":{"character":8,"line":17}},"uri":"file:///tmp/proj/src/main.ts"}]}
 {"id":32,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"`field User.posts(after: Number, size: Number)`"},"range":{"end":{"character":42,"line":23},"start":{"character":41,"line":23}}}}

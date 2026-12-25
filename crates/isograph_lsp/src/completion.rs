@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{RelativePathToSourceFile, SelectableName, SelectionName};
+use common_lang_types::{RelativePathToSourceFile, SelectionName};
 use isograph_compiler::{
     ClientId, CompilationProfile, CompletionCandidate, IsographDb, SelectionParent,
     entity_for_match_arms_path, item_context, selectables_for_record, variants_for_entity,
@@ -132,6 +132,19 @@ fn completion_items<TProfile: CompilationProfile>(
     }
 }
 
+/// The names that the selection cannot have, because other selections of its
+/// set have them. The name after an alias can be any name.
+fn taken_names(parent: &SelectionItemParent<'_>) -> BTreeSet<SelectionName> {
+    parent
+        .enclosing_item()
+        .into_iter()
+        .filter(|selection| selection.inner.reader_alias.is_none())
+        .flat_map(|selection| items_that_parsed(selection.parent.parent.inner.0.reference()))
+        .filter_map(|selection| selection.item.response_name())
+        .map(|name| name.item.0)
+        .collect::<BTreeSet<_>>()
+}
+
 fn field_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -140,16 +153,10 @@ fn field_items<TProfile: CompilationProfile>(
     let SelectionParent::Typed(record) = item_context(db, client, parent).ok()? else {
         return None;
     };
-    let selected = parent
-        .enclosing_item()
-        .into_iter()
-        .flat_map(|selection| items_that_parsed(selection.parent.parent.inner.0.reference()))
-        .filter_map(|selection| selection.item.item.item.default_name())
-        .map(|name| name.item.0.unchecked_conversion())
-        .collect::<BTreeSet<SelectableName>>();
+    let taken = taken_names(parent);
     selectables_for_record(db, client, record)
         .iter()
-        .filter(|selectable| !selected.contains(&selectable.name))
+        .filter(|candidate| !taken.contains(&candidate.name.unchecked_conversion()))
         .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::FIELD))
         .collect::<Vec<_>>()
         .wrap_some()
@@ -189,24 +196,10 @@ fn variant_items<TProfile: CompilationProfile>(
     parent: &SelectionItemParent<'_>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let record = item_context(db, client, parent).ok()?.entity_name()?;
-    let current = parent.enclosing_item().ok()?;
-    let taken = match current.inner.reader_alias {
-        Some(_) => BTreeSet::new(),
-        None => items_that_parsed(current.parent.parent.inner.0.reference())
-            .filter_map(|item| item.item.response_name())
-            .map(|name| name.item.0)
-            .collect::<BTreeSet<_>>(),
-    };
+    let taken = taken_names(parent);
     variants_for_entity(db, client, record)
         .iter()
-        .filter(|candidate| {
-            !taken.contains(
-                candidate
-                    .name
-                    .unchecked_conversion::<SelectionName>()
-                    .reference(),
-            )
-        })
+        .filter(|candidate| !taken.contains(&candidate.name.unchecked_conversion()))
         .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::ENUM_MEMBER))
         .collect::<Vec<_>>()
         .wrap_some()
@@ -441,14 +434,14 @@ mod tests {
     }
 
     #[test]
-    fn fields_already_selected_are_excluded_by_field_name() {
+    fn a_name_that_another_selection_has_is_not_offered() {
         assert_eq!(
             labels_at("iso(`field Pet.card { name, | }`)"),
             labels(&["card", "owner", "plain"])
         );
         assert_eq!(
-            labels_at("iso(`field Pet.card { n: name, | }`)"),
-            labels(&["card", "owner", "plain"])
+            labels_at("iso(`field Pet.card { plain: name, | }`)"),
+            labels(&["card", "name", "owner"])
         );
         assert_eq!(
             labels_at("iso(`field Pet.card { owner { name }, | }`)"),
@@ -487,9 +480,9 @@ mod tests {
     }
 
     #[test]
-    fn a_field_can_follow_an_alias_with_or_without_a_space() {
-        for alias in ["a:|", "a: |"] {
-            let marked = format!("iso(`field Pet.card {{ {alias} }}`)");
+    fn every_field_can_follow_an_alias() {
+        for alias in ["a:|", "a: |", "a: fn() => |"] {
+            let marked = format!("iso(`field Pet.card {{ name, {alias} }}`)");
             assert_eq!(
                 labels_at(marked.as_str()),
                 labels(&["card", "name", "owner", "plain"]),
