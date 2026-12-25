@@ -1,0 +1,33 @@
+// Isograph generated this file. Do not edit it, because Isograph replaces it.
+// These are the entities that every project has without a declaration.
+
+entity Array<T> @description("The built-in list of items of type `T`.")
+
+entity Boolean @description("The built-in type of `true` and `false`.")
+
+enum Never @description(
+  "The built-in enum without variants, which has no values."
+) {
+}
+
+entity Number @description("The built-in number type, an IEEE double.")
+
+enum Option<T> @description("The built-in enum of `Some(T)` and `None`.") {
+  None
+  Some(T)
+}
+
+enum Result<T, E> @description("The built-in enum of `Ok(T)` and `Err(E)`.") {
+  Err(E)
+  Ok(T)
+}
+
+entity Root @description(
+  "The built-in entity where an application starts. Each `fn` literal loads a field of `Root`."
+)
+
+entity String @description("The built-in type of text.")
+
+entity Unit @description(
+  "The built-in type with one value, the payload of a variant that declares none."
+)

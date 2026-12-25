@@ -1,4 +1,5 @@
 mod anonymous_field;
+mod built_ins_file;
 mod check_value;
 mod compiler_errors;
 mod database;
@@ -31,6 +32,7 @@ mod type_parameter_for_path;
 mod validation;
 
 pub use anonymous_field::anonymous_field;
+pub use built_ins_file::built_ins_file;
 pub use common_lang_types::{
     ArtifactFolder, ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, LiteralId, LiteralSpan,
     QuickFix, RelatedInformation,

@@ -399,11 +399,7 @@ pub fn entity_named<TProfile: CompilationProfile>(
     if let Some(entry) = built_in(entity_name) {
         return Entity {
             name: entity_name,
-            keyword: match entry.entity.shape {
-                Shape::Opaque => EntityKeyword::Entity,
-                Shape::Struct(_) => EntityKeyword::Struct,
-                Shape::Enum(_) => EntityKeyword::Enum,
-            },
+            keyword: keyword_of_shape(entry.entity.shape.reference()),
             description: entry.description.wrap_some(),
         }
         .wrap_ok();
@@ -549,6 +545,14 @@ pub enum EntityKeyword {
     Entity,
     Struct,
     Enum,
+}
+
+pub(crate) fn keyword_of_shape(shape: &Shape) -> EntityKeyword {
+    match shape {
+        Shape::Opaque => EntityKeyword::Entity,
+        Shape::Struct(_) => EntityKeyword::Struct,
+        Shape::Enum(_) => EntityKeyword::Enum,
+    }
 }
 
 pub(crate) fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {

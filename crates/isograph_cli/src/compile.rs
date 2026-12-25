@@ -5,7 +5,7 @@ use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePath
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
-    FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder,
+    FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
     compiler_errors_in_file, name_location, project_globs, source_file_paths,
 };
 use isograph_lsp::LineIndex;
@@ -397,13 +397,16 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The folder of the generated files, and all of these files.
+/// The artifact folder and all of its files.
 fn generated_files<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> DiagnosticResult<(ArtifactFolder, ArtifactFiles)> {
     let folder = artifact_folder(input.db).clone_err()?.clone();
-    let files = TProfile::HostLanguage::generate_artifacts(input.db, input.client)?;
-    (folder, ArtifactFiles(files.into_iter().cloned().collect())).wrap_ok()
+    let files = TProfile::HostLanguage::generate_artifacts(input.db, input.client)?
+        .into_iter()
+        .cloned()
+        .chain(std::iter::once(built_ins_file()?));
+    (folder, ArtifactFiles(files.collect())).wrap_ok()
 }
 
 /// The error of the config is first, then the error of a generated file. The
@@ -1021,7 +1024,8 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`fn() => HomeRoute`)\n";
     const BROKEN: &str = "iso(`fn`)";
 
-    const ARTIFACT_FILES: [&str; 9] = [
+    const ARTIFACT_FILES: [&str; 10] = [
+        "built_ins.iso",
         "entities/Root/fields/HomeRoute/output_type.ts",
         "entities/Root/fields/HomeRoute/param_type.ts",
         "entities/Root/fields/id/output_type.ts",
