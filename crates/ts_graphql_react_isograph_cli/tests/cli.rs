@@ -1616,7 +1616,11 @@ fn a_crash_of_the_daemon_ends_the_proxy() {
 
     let status = poll(|| child.try_wait().expect("the proxy is a child"));
     assert!(!status.success());
-    assert!(!daemon.isograph(["status"].reference()).status.success());
+    // The connections of a dying process can close before its lock is free.
+    poll(|| {
+        let status = daemon.isograph(["status"].reference()).status;
+        (!status.success()).to_option()
+    });
 }
 
 fn write_project_file(daemon: &Daemon, relative: &str, contents: &str) {
