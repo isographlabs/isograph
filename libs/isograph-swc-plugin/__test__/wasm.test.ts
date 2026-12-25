@@ -2,6 +2,7 @@ import path from 'node:path';
 import url from 'node:url';
 import { transform } from '@swc/core';
 import { describe, expect, test } from 'vitest';
+import isoCalls from '../../../crates/iso_calls/tests/fixtures/iso_calls.json';
 import loadableFolders from '../../../crates/typescript_artifacts/tests/fixtures/loadable_folders.json';
 
 const pluginPath = path.join(
@@ -55,6 +56,25 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
       });
 
       expect(code).toContain(`/__isograph/loadables/${folder}/loadable.ts"`);
+    },
+  );
+
+  // SWC removes the TypeScript syntax before it runs the plugin.
+  test.each(isoCalls)(
+    'the example $source is replaced or has its mistake',
+    async ({ source, ignored, mistakes }) => {
+      const result = transformWithPlugin(
+        source,
+        { root_dir: rootDir, config },
+        '/project/src/components/HomeRoute.ts',
+        'typescript',
+      );
+      if (mistakes.length > 0) {
+        await expect(result).rejects.toThrow(mistakes[0]);
+        return;
+      }
+      const templates = (await result).code.matchAll(/`([^`]*)`/g);
+      expect(Array.from(templates, ([, text]) => text)).toEqual(ignored);
     },
   );
 

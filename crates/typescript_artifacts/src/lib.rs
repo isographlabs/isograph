@@ -33,19 +33,12 @@ const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLo
 pub struct TypeScriptLiteralContext {
     pub const_export_name: Option<ConstExportName>,
     pub call: IsoCall,
-    pub associated_js_function: AssociatedJsFunction,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum IsoCall {
     FunctionCall,
     TaggedTemplate,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum AssociatedJsFunction {
-    Present,
-    Absent,
 }
 
 pub fn generate_artifacts<TProfile: CompilationProfile>(

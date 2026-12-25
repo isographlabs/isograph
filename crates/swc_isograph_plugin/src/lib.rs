@@ -1,14 +1,13 @@
-use iso_calls::{CallForm, iso_context, iso_literal};
+use iso_calls::{
+    CallForm, IsoLiteral, IsoMistake, IsoValue, iso_context, iso_declaration, iso_literal,
+    visit_iso_calls,
+};
 use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
 use prelude::Postfix;
-use regex::Regex;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::{
-    borrow::Cow,
-    path::{Path, PathBuf},
-    sync::LazyLock,
-};
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 use swc_core::{
     atoms::Atom,
     common::{
@@ -23,21 +22,6 @@ use swc_core::{
     plugin::{plugin_transform, proxies::TransformPluginProgramMetadata},
 };
 use thiserror::Error;
-
-static LOADABLE_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^fn\b").expect("LOADABLE_REGEX is a valid regex"));
-
-static FIELD_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(concat!(
-        r"^field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+)",
-        r"[A-Za-z_][A-Za-z0-9_]*\s*(?:<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*[A-Za-z_]",
-    ))
-    .expect("FIELD_REGEX is a valid regex")
-});
-
-static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(entity|struct|enum)\s+\S").expect("ENTITY_REGEX is a valid regex")
-});
 
 /// The plugin options: `[["@isograph/plugin-swc", { root_dir, config }]]`.
 #[derive(Deserialize)]
@@ -135,6 +119,30 @@ impl Fold for IsoLiteralPass<'_> {
     noop_fold_type!();
 
     fn fold_program(&mut self, program: Program) -> Program {
+        let mut mistakes = Vec::new();
+        visit_iso_calls(
+            program.reference(),
+            self.unresolved_ctxt,
+            |call| match call {
+                Ok((literal, _)) => {
+                    if let CallForm::FunctionCall = literal.form
+                        && literal.value().is_none()
+                    {
+                        mistakes.push(IsoMistake {
+                            span: literal.span,
+                            message: UNKNOWN_KEYWORD,
+                        });
+                    }
+                }
+                Err(mistake) => mistakes.push(mistake),
+            },
+        );
+        if !mistakes.is_empty() {
+            for mistake in mistakes {
+                show_error(mistake.span, mistake.message);
+            }
+            return program;
+        }
         let artifact_reference = if program.is_module() {
             ArtifactReference::Import(vec![])
         } else {
@@ -159,32 +167,14 @@ enum ArtifactReference {
     Require(SyntaxContext),
 }
 
-#[derive(Error, Clone, Debug, Eq, PartialEq)]
-enum IsographTransformError {
-    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.")]
-    InvalidIsoKeyword,
-    #[error(
-        "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
-    )]
-    StructNotStatement,
-    #[error(
-        "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name {{ A, B }}`);"
-    )]
-    EnumNotStatement,
+const UNKNOWN_KEYWORD: &str =
+    "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.";
 
-    #[error(
-        "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
-    )]
-    EntityLiteralNotCalledWithNoArguments,
-
-    #[error("Invalid iso tag usage. The iso function should be passed exactly one argument.")]
-    IsoFnCallRequiresOneArg,
-
-    #[error(
-        "Cannot compute the path from this file to the artifact of the function. root_dir and the file name must both be absolute."
-    )]
-    ArtifactPathUnavailable,
-}
+#[derive(Error, Debug)]
+#[error(
+    "Cannot compute the path from this file to the artifact of the function. root_dir and the file name must both be absolute."
+)]
+struct ArtifactPathUnavailable;
 
 fn show_error(span: Span, message: &str) {
     HANDLER.with(|handler| handler.struct_span_err(span, message).emit());
@@ -210,51 +200,6 @@ impl IsographImport {
             with: None,
             phase: Default::default(),
         }))
-    }
-}
-
-/// An `iso` literal, by keyword.
-#[derive(Debug, Clone)]
-enum IsoLiteral {
-    /// `entity Owner`: its call, `iso(...)<BackingType>()`, is replaced with `undefined`.
-    Entity,
-    Declaration(Declaration),
-    /// `field Type.name`: its call is replaced with the call's argument.
-    Field,
-    /// `fn`: replaced with a reference to its artifact. A call
-    /// of it stays.
-    Loadable(LoadableLiteral),
-}
-
-#[derive(Debug, Clone)]
-enum Declaration {
-    Struct,
-    Enum,
-}
-
-impl IsoLiteral {
-    fn parse(raw: &str) -> Option<IsoLiteral> {
-        let text = if raw.contains('\u{feff}') {
-            Cow::Owned(raw.replace('\u{feff}', " "))
-        } else {
-            Cow::Borrowed(raw)
-        };
-        let text = text.trim();
-        if let Some(captures) = ENTITY_REGEX.captures(text) {
-            return match &captures[1] {
-                "entity" => IsoLiteral::Entity.wrap_some(),
-                "struct" => IsoLiteral::Declaration(Declaration::Struct).wrap_some(),
-                "enum" => IsoLiteral::Declaration(Declaration::Enum).wrap_some(),
-                _ => None,
-            };
-        }
-        if LOADABLE_REGEX.is_match(text) {
-            IsoLiteral::Loadable(LoadableLiteral::new(raw)).wrap_some()
-        } else if FIELD_REGEX.is_match(text) {
-            IsoLiteral::Field.wrap_some()
-        } else {
-            None
-        }
     }
 }
 
@@ -302,11 +247,9 @@ impl LoadableLiteral {
         real_filepath: &Path,
         config: &IsographProjectConfig,
         root_dir: &Path,
-    ) -> Result<PathBuf, IsographTransformError> {
+    ) -> Result<PathBuf, ArtifactPathUnavailable> {
         let real_filepath = with_slashes(real_filepath);
-        let folder = real_filepath
-            .parent()
-            .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
+        let folder = real_filepath.parent().ok_or(ArtifactPathUnavailable)?;
 
         let artifact_directory = match config.output_directory.as_ref() {
             Some(output_directory) => join_directory(root_dir, output_directory),
@@ -315,15 +258,14 @@ impl LoadableLiteral {
         .join(ISOGRAPH_FOLDER);
         let artifact_directory = with_slashes(artifact_directory.reference());
 
-        let file_root = root(real_filepath.reference())
-            .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
+        let file_root = root(real_filepath.reference()).ok_or(ArtifactPathUnavailable)?;
         if root(artifact_directory.reference()) != file_root.wrap_some() {
-            return IsographTransformError::ArtifactPathUnavailable.wrap_err();
+            return ArtifactPathUnavailable.wrap_err();
         }
 
         let file_to_artifact_dir = pathdiff::diff_paths(artifact_directory, folder)
             .filter(|path| path.is_relative())
-            .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
+            .ok_or(ArtifactPathUnavailable)?;
 
         let file_to_artifact = PathBuf::from(format!(
             "{}/loadables/{}/loadable.ts",
@@ -409,7 +351,7 @@ impl IsoLiteralCompilerVisitor<'_> {
     fn handle_valid_isograph_loadable_literal(
         &mut self,
         iso_template_literal: LoadableLiteral,
-    ) -> Result<Expr, IsographTransformError> {
+    ) -> Result<Expr, ArtifactPathUnavailable> {
         let file_to_artifact =
             iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir)?;
 
@@ -442,61 +384,32 @@ impl IsoLiteralCompilerVisitor<'_> {
     /// What replaces the call of `iso` and its outer call.
     fn compile_iso_call_statement(
         &mut self,
-        text: &str,
-        outer_call: Option<&CallExpr>,
-    ) -> Result<Expr, IsographTransformError> {
-        let replace_iso = |reference: Expr| match outer_call {
-            Some(call) => Expr::Call(CallExpr {
-                callee: reference.as_callee(),
-                ..call.clone()
-            }),
-            None => reference,
-        };
-        match IsoLiteral::parse(text).ok_or(IsographTransformError::InvalidIsoKeyword)? {
-            IsoLiteral::Declaration(declaration) => match declaration {
-                Declaration::Struct => IsographTransformError::StructNotStatement.wrap_err(),
-                Declaration::Enum => IsographTransformError::EnumNotStatement.wrap_err(),
-            },
-            IsoLiteral::Entity => match outer_call.map(|call| call.args.as_slice()) {
-                // iso(...)()
-                Some([]) => (*Expr::undefined(DUMMY_SP)).wrap_ok(),
-                // iso(...) or iso(...)(first_arg)
-                None | Some([_, ..]) => {
-                    IsographTransformError::EntityLiteralNotCalledWithNoArguments.wrap_err()
-                }
-            },
-            IsoLiteral::Loadable(iso_template_literal) => {
-                let reference =
-                    self.handle_valid_isograph_loadable_literal(iso_template_literal)?;
-                replace_iso(reference).wrap_ok()
+        literal: &IsoLiteral<'_>,
+        value: IsoValue<'_>,
+    ) -> Result<Expr, ArtifactPathUnavailable> {
+        match value {
+            IsoValue::Entity => *Expr::undefined(DUMMY_SP),
+            IsoValue::Field(function) if function.spread.is_none() => {
+                function.expr.as_ref().clone()
             }
-            IsoLiteral::Field => match outer_call.map(|call| call.args.as_slice()) {
-                Some([first]) if first.spread.is_none() => first.expr.as_ref().clone().wrap_ok(),
-                Some([] | [_, _, ..]) => IsographTransformError::IsoFnCallRequiresOneArg.wrap_err(),
-                None | Some([_]) => replace_iso(build_arrow_identity_expr()).wrap_ok(),
-            },
+            IsoValue::Field(spread) => {
+                build_arrow_identity_expr().as_call(literal.span, spread.clone().wrap_vec())
+            }
+            IsoValue::Fn(outer_call) => {
+                let loadable = self.handle_valid_isograph_loadable_literal(
+                    LoadableLiteral::new(literal.text.raw.as_str()),
+                )?;
+                match outer_call {
+                    Some(call) => Expr::Call(CallExpr {
+                        callee: loadable.as_callee(),
+                        ..call.clone()
+                    }),
+                    None => loadable,
+                }
+            }
         }
+        .wrap_ok()
     }
-}
-
-fn declaration_statement(statement: &Stmt, iso_ctxt: SyntaxContext) -> Option<()> {
-    let Stmt::Expr(statement) = statement else {
-        return None;
-    };
-    let iso_calls::IsoLiteral {
-        text,
-        form: CallForm::FunctionCall,
-        outer_call: None,
-        ..
-    } = iso_literal(statement.expr.reference(), iso_ctxt)?.ok()?
-    else {
-        return None;
-    };
-    matches!(
-        IsoLiteral::parse(text.raw.as_str()),
-        Some(IsoLiteral::Declaration(_))
-    )
-    .to_option()
 }
 
 fn erase_declarations<T: StmtLike>(items: &mut Vec<T>, iso_ctxt: SyntaxContext) {
@@ -504,7 +417,8 @@ fn erase_declarations<T: StmtLike>(items: &mut Vec<T>, iso_ctxt: SyntaxContext) 
     let prologue = items.iter().take_while(|item| directive(item)).count();
     items.retain(|item| {
         item.as_stmt()
-            .and_then(|stmt| declaration_statement(stmt, iso_ctxt))
+            .and_then(Stmt::as_expr)
+            .and_then(|statement| iso_declaration(statement, iso_ctxt))
             .is_none()
     });
     if items.get(prologue).is_some_and(directive) {
@@ -524,37 +438,30 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
     }
 
     fn fold_stmt(&mut self, statement: Stmt) -> Stmt {
-        if declaration_statement(statement.reference(), self.iso_ctxt).is_some() {
+        if let Stmt::Expr(expression) = statement.reference()
+            && iso_declaration(expression, self.iso_ctxt).is_some()
+        {
             return Stmt::Block(BlockStmt::default());
         }
         statement.fold_children_with(self)
     }
 
     fn fold_expr(&mut self, expr: Expr) -> Expr {
-        match iso_literal(expr.reference(), self.iso_ctxt) {
-            Some(Ok(iso_calls::IsoLiteral {
-                span,
-                text,
-                form: CallForm::FunctionCall,
-                outer_call,
-            })) => match self.compile_iso_call_statement(text.raw.as_str(), outer_call) {
+        if let Some(Ok(literal)) = iso_literal(expr.reference(), self.iso_ctxt)
+            && let CallForm::FunctionCall = literal.form
+            && let Some(Ok(value)) = literal.value()
+        {
+            return match self.compile_iso_call_statement(literal.reference(), value) {
                 Ok(build_expr) => build_expr.fold_with(self),
                 Err(err) => {
-                    show_error(span, err.to_string().as_str());
+                    show_error(literal.span, err.to_string().as_str());
                     // On error, we keep the same expression and fail showing the error
                     expr
                 }
-            },
-            Some(Err(mistake)) => {
-                show_error(mistake.span, mistake.message);
-                expr
-            }
-            Some(Ok(iso_calls::IsoLiteral {
-                form: CallForm::TaggedTemplate,
-                ..
-            }))
-            | None => expr.fold_children_with(self),
+            };
         }
+
+        expr.fold_children_with(self)
     }
 
     fn fold_module_items(&mut self, mut items: Vec<ModuleItem>) -> Vec<ModuleItem> {

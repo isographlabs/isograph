@@ -1,0 +1,300 @@
+[
+  {
+    "source": "import { iso } from './__isograph/iso'; export const x = iso(`field Root.x`)(f);",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "export const x = iso(`field Root.x`)(f);",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "export const x = iso(`field Root.x`)(...fields);",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "export const x = iso(`field Root.x`)(() => iso(`fn() => y`)(a, b));",
+    "literals": [
+      "field Root.x",
+      "fn() => y"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "export const X = iso(`entity X`)<{ id: string }>();",
+    "literals": [
+      "entity X"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "iso(`struct X(String)`);",
+    "literals": [
+      "struct X(String)"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "if (a) iso(`enum X { A }`);",
+    "literals": [
+      "enum X { A }"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "import { iso } from './__isograph/iso'; function other(iso) { iso(`entity X`); } iso(`struct Y(String)`);",
+    "literals": [
+      "struct Y(String)"
+    ],
+    "ignored": [
+      "entity X"
+    ],
+    "mistakes": []
+  },
+  {
+    "source": "import iso from './__isograph/iso'; iso(`entity X`);",
+    "literals": [],
+    "ignored": [
+      "entity X"
+    ],
+    "mistakes": []
+  },
+  {
+    "source": "import { other as iso } from './__isograph/iso'; iso(`entity X`);",
+    "literals": [],
+    "ignored": [
+      "entity X"
+    ],
+    "mistakes": []
+  },
+  {
+    "source": "import type { iso } from './__isograph/iso'; iso(`entity X`);",
+    "literals": [],
+    "ignored": [
+      "entity X"
+    ],
+    "mistakes": []
+  },
+  {
+    "source": "const iso = f; iso(`entity X`);",
+    "literals": [],
+    "ignored": [
+      "entity X"
+    ],
+    "mistakes": []
+  },
+  {
+    "source": "other.iso(`entity X`);",
+    "literals": [],
+    "ignored": [
+      "entity X"
+    ],
+    "mistakes": []
+  },
+  {
+    "source": "export const X = iso(`entity X`);",
+    "literals": [
+      "entity X"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
+    ]
+  },
+  {
+    "source": "export const X = iso(`entity X`)(f);",
+    "literals": [
+      "entity X"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
+    ]
+  },
+  {
+    "source": "export const X = iso(`struct X { a: Number }`);",
+    "literals": [
+      "struct X { a: Number }"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
+    ]
+  },
+  {
+    "source": "iso(`struct X { a: Number }`)();",
+    "literals": [
+      "struct X { a: Number }"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
+    ]
+  },
+  {
+    "source": "export const f = () => iso(`enum X { A }`);",
+    "literals": [
+      "enum X { A }"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);"
+    ]
+  },
+  {
+    "source": "export const x = iso(`field Root.x`);",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Isograph literals must be immediately called, and passed a function"
+    ]
+  },
+  {
+    "source": "export const x = iso(`field Root.x`)();",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. The iso function should be passed exactly one argument."
+    ]
+  },
+  {
+    "source": "export const x = iso(`field Root.x`)(f, g);",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. The iso function should be passed exactly one argument."
+    ]
+  },
+  {
+    "source": "iso();",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Iso invocation require one parameter."
+    ]
+  },
+  {
+    "source": "iso(`fn() => x`, options);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Iso invocation require one parameter."
+    ]
+  },
+  {
+    "source": "iso(`fn() => x`, { user: iso(`field Root.user`)(f) })(g);",
+    "literals": [
+      "field Root.user"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Iso invocation require one parameter."
+    ]
+  },
+  {
+    "source": "iso(`fn() => x`, iso())(g);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Iso invocation require one parameter.",
+      "Iso invocation require one parameter."
+    ]
+  },
+  {
+    "source": "export const x = iso('field Root.x')(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Only template literals are allowed in iso fragments."
+    ]
+  },
+  {
+    "source": "iso(...`fn() => x`);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Only template literals are allowed in iso fragments."
+    ]
+  },
+  {
+    "source": "export const x = iso(`field Root.${name}`)(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Substitutions are not allowed in iso fragments."
+    ]
+  },
+  {
+    "source": "iso(` \n `)(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Expected a declaration. An isograph literal cannot be empty."
+    ]
+  },
+  {
+    "source": "iso(``)(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Expected a declaration. An isograph literal cannot be empty."
+    ]
+  },
+  {
+    "source": "export const x = (iso(`field Root.x`))(f);",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Isograph literals must be immediately called, and passed a function"
+    ]
+  },
+  {
+    "source": "export const x = iso((`field Root.x`))(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "Only template literals are allowed in iso fragments."
+    ]
+  },
+  {
+    "source": "(iso(`struct X(String)`));",
+    "literals": [
+      "struct X(String)"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
+    ]
+  },
+  {
+    "source": "(iso)(`entity X`);",
+    "literals": [],
+    "ignored": [
+      "entity X"
+    ],
+    "mistakes": []
+  }
+]

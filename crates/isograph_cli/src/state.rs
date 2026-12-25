@@ -3450,7 +3450,7 @@ mod tests {
 
     const BROKEN: &str = "iso(`fn`)";
     const EMPTY_LITERAL: &str = "iso(` `)";
-    const CLEAN: &str = "export const User = iso(`entity User`)";
+    const CLEAN: &str = "export const User = iso(`entity User`)()";
 
     fn empty_literal_message() -> String {
         "Expected a declaration. An isograph literal cannot be empty.".to_owned()

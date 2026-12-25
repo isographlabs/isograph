@@ -8,6 +8,7 @@ license = { workspace = true }
 # SWC crates equal to those in crates/swc_isograph_plugin/Cargo.lock.
 [dependencies]
 prelude = { path = "../prelude" }
+regex = { workspace = true }
 swc_common = { version = "=27.0.0", default-features = false }
 swc_ecma_ast = { version = "=30.0.2", default-features = false }
 swc_ecma_visit = "=30.0.0"

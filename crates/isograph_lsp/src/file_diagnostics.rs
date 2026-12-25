@@ -1240,11 +1240,11 @@ mod validation_tests {
         let files = [
             (
                 "src/Owner.ts",
-                "export const Owner = iso(`entity Owner`)\nexport const displayName = iso(`field Owner.displayName \"How the owner signs.\"`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
+                "export const Owner = iso(`entity Owner`)()\nexport const displayName = iso(`field Owner.displayName \"How the owner signs.\"`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
             ),
             (
                 "src/Pet.ts",
-                "export const Pet = iso(`entity Pet`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
+                "export const Pet = iso(`entity Pet`)()\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
             ),
             (
                 "src/Card.ts",
@@ -1281,7 +1281,7 @@ mod validation_tests {
 
     #[test]
     fn a_declaration_that_does_not_parse_has_no_validation_errors() {
-        for contents in ["iso(`field Ownr.`)", "iso(`fn`)", "iso(`  `)"] {
+        for contents in ["iso(`field Ownr.`)", "iso(`fn`)"] {
             assert_eq!(errors_in(contents, &[]), Vec::new(), "{contents:?}");
             let db = db_with(&[("src/a.ts", contents)]);
             assert!(
