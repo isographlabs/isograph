@@ -9,7 +9,7 @@ use iso_types::{BUILT_INS, EntityType, IsoType, Shape};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
+    VariantDeclaration, canonical_entity_name, canonical_type, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -17,7 +17,7 @@ use span::Span;
 
 use crate::declaration::unknown_entity_message;
 use crate::declaration_index::{declaration_index, field_names, field_owners};
-use crate::directive_set::written_description;
+use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
 use crate::entity_definition::{
     EntitySource, PayloadSource, declared_body, declared_type, entity_definitions, variant_payload,
 };
@@ -286,6 +286,53 @@ pub fn key_signature_of_declaration(
         type_: canonical_type(key.type_.item.reference()),
         description: written_description(key.directive_set.as_ref()),
     }
+}
+
+/// The key of `entity` that has `@id`. `None` when no key has it. `Err` when no
+/// key has it and a part that could declare it did not parse.
+#[memo]
+pub(crate) fn id_member<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> DiagnosticResult<Option<SelectableKey>> {
+    let definition = entity_definitions(db, client, entity)
+        .next()
+        .ok_or_else(|| unknown_entity_diagnostic(entity))?;
+    let Some(literal) = definition.literal else {
+        return None.wrap_ok();
+    };
+    id_key(literal.item)?
+        .map(|key| member_key(db, client, entity, key.key.item.0.unchecked_conversion()))
+        .wrap_ok()
+}
+
+fn id_key(declaration: &EntityDeclaration) -> DiagnosticResult<Option<&RecordKeyDeclaration>> {
+    let unparsed = || {
+        Diagnostic::new(
+            format!("A key of `{}` did not parse.", declaration.name.item.0),
+            None,
+        )
+    };
+    let record = match declaration.body.as_ref() {
+        None | Some(Err(MissingBody::Enum)) => return None.wrap_ok(),
+        Some(Err(MissingBody::Struct)) => return unparsed().wrap_err(),
+        Some(Ok(body)) => match body.item.reference() {
+            EntityBody::Record(record) => record,
+            EntityBody::Wrapper(_) | EntityBody::Enum(_) => return None.wrap_ok(),
+        },
+    };
+    let id = items_that_parsed(record.0.reference())
+        .map(|key| key.item.reference())
+        .find(|key| matches!(record_key_directive_set(key), Ok(RecordKeyDirectiveSet::Id)));
+    if id.is_some() {
+        return id.wrap_ok();
+    }
+    every_item(record.0.reference())
+        .ok_or_else(unparsed)?
+        .into_iter()
+        .try_for_each(|key| record_key_directive_set(key.item.reference()).map(|_| ()))?;
+    None.wrap_ok()
 }
 
 /// The key of the member `name` of the struct `entity`, which may not declare
@@ -667,7 +714,7 @@ mod tests {
 
     use super::{
         EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
-        entity_definition_locations, loadable_literals, loadable_text,
+        entity_definition_locations, id_member, loadable_literals, loadable_text,
         selectable_definition_locations, selectable_kind,
     };
     use crate::entity_definition::named_type_head;
@@ -988,5 +1035,33 @@ mod tests {
         db.insert_disk_file(source_path("src/a.ts"), "\niso(`entity User`)".to_owned());
         entity_exists(db.reference(), CLIENT, name);
         assert_eq!(ENTITY_READS.load(Ordering::SeqCst), 1);
+    }
+
+    static ID_READS: AtomicUsize = AtomicUsize::new(0);
+
+    #[memo]
+    fn has_id<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        entity: EntityName,
+    ) -> bool {
+        ID_READS.fetch_add(1, Ordering::SeqCst);
+        matches!(id_member(db, client, entity), Ok(Some(_)))
+    }
+
+    #[test]
+    fn a_reader_of_the_id_does_not_run_after_another_key_changes() {
+        let user = "User".intern().to::<EntityName>();
+        let mut db = db_with(&[(
+            "src/a.ts",
+            "iso(`struct User { id: Number @id, age: Number }`)",
+        )]);
+        assert!(has_id(db.reference(), CLIENT, user));
+        db.insert_disk_file(
+            source_path("src/a.ts"),
+            "iso(`struct User { id: Number @id, name: String }`)".to_owned(),
+        );
+        assert!(has_id(db.reference(), CLIENT, user));
+        assert_eq!(ID_READS.load(Ordering::SeqCst), 1);
     }
 }

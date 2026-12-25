@@ -12,14 +12,14 @@ use common_lang_types::{
 };
 use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
-use iso_types::{IsoType, TypeParameterName};
+use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
     SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclarationList,
     every_item, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::check_value::{
@@ -32,7 +32,7 @@ use crate::resolve_selection::{
     SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
     resolve_selection, resolve_variant,
 };
-use crate::schema::{LiteralContextOf, SelectableLiteral, literal_item};
+use crate::schema::{LiteralContextOf, SelectableLiteral, id_member, literal_item};
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction};
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
@@ -314,6 +314,49 @@ pub fn field_function<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<SelectableFunction> {
     field_definition(db, client, field)?.function().wrap_ok()
+}
+
+/// What the function of a field receives as `self`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldSelf<'db> {
+    /// The record itself, which has this type.
+    Record(&'db EntityType),
+    /// The record itself. Its type is unknown, because the parent is a type
+    /// parameter, as in `field<T> T.foo`.
+    UnknownRecord,
+    Id(RecordId<'db>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecordId<'db> {
+    /// The key with `@id`.
+    pub member: SelectableKey,
+    /// The type of the record that has the key.
+    pub record: &'db EntityType,
+}
+
+pub fn field_self<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<FieldSelf<'_>> {
+    let IsoType::Entity(record) = field_parent(db, client, field).clone_err()? else {
+        return FieldSelf::UnknownRecord.wrap_ok();
+    };
+    match field_function(db, client, field).clone_err()? {
+        SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
+            return FieldSelf::Record(record).wrap_ok();
+        }
+        SelectableFunction::Attached => {}
+    }
+    match id_member(db, client, record.name())
+        .clone_err()?
+        .dereference()
+    {
+        None => FieldSelf::Record(record),
+        Some(member) => FieldSelf::Id(RecordId { member, record }),
+    }
+    .wrap_ok()
 }
 
 /// `field_target` with the bindings applied. `Some(Err(_))` also when the

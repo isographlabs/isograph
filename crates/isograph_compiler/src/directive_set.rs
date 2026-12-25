@@ -105,7 +105,6 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn record_key_directive_set(
     key: &RecordKeyDeclaration,
 ) -> DiagnosticResult<RecordKeyDirectiveSet> {

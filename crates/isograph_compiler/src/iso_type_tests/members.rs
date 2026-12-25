@@ -1,5 +1,8 @@
 use super::{db_with_fixture, error, fixture_errors};
-use crate::test_profile::file;
+use crate::schema::id_member;
+use crate::test_profile::{CLIENT, file, key};
+use crate::{FieldSelf, declared_field_keys, field_self, written_field_name};
+use intern::string_key::Intern;
 use prelude::Postfix;
 
 const SCHEMA: [&str; 8] = [
@@ -279,4 +282,83 @@ fn a_field_can_select_itself_through_a_member() {
             "`Node.Card` selects itself on the same record: `Node.Card` selects `Node.Card`."
         )]
     );
+}
+
+#[test]
+fn the_parent_of_a_field_decides_what_its_function_receives_as_self() {
+    for (field, expected) in [
+        ("field User.Card", "`User.id` of `User`"),
+        ("field<T> Row<T>.Label", "`Row<T>.key` of `Row<T>`"),
+        ("field Row<Number>.Label", "`Row<T>.key` of `Row<Number>`"),
+        ("field Root.Page", "Root"),
+        ("field Name.asString", "Name"),
+        ("field Edge<Term>.Card", "Edge<Term>"),
+        ("field Option<Term>.Card", "Option<Term>"),
+        ("field<T> Array<T>.first", "Array<T>"),
+        ("field<T> T.foo", "a record of an unknown type"),
+        ("field Broken.Card", "`Broken.id` of `Broken`"),
+    ] {
+        let literals = [
+            SCHEMA.as_slice(),
+            &[
+                "struct User { name: String, id: Number @id }",
+                "struct Row<T> { key: T @id, value: String }",
+                "struct Broken { id: Missing @id }",
+                field,
+            ],
+        ]
+        .concat();
+        let db = db_with_fixture(file(literals.as_slice()).as_str());
+        let declared = declared_field_keys(db.reference(), CLIENT)
+            .iter()
+            .find(|declared| **declared != key("Root", "terms"))
+            .expect("the fixture declares one more field")
+            .dereference();
+        let received = match field_self(db.reference(), CLIENT, declared)
+            .expect("the parent of the field resolves")
+        {
+            FieldSelf::Record(record) => record.to_string(),
+            FieldSelf::UnknownRecord => "a record of an unknown type".to_owned(),
+            FieldSelf::Id(id) => {
+                let member = written_field_name(db.reference(), CLIENT, id.member);
+                format!("`{member}` of `{}`", id.record)
+            }
+        };
+        assert_eq!(received, expected, "{field}");
+    }
+}
+
+#[test]
+fn a_member_reads_the_record_also_when_the_struct_has_an_id() {
+    let db = db_with_fixture(file(&["struct User { id: Number @id, name: String }"]).as_str());
+    let received = field_self(db.reference(), CLIENT, key("User", "name"));
+    assert!(matches!(received, Ok(FieldSelf::Record(_))), "{received:?}");
+}
+
+#[test]
+fn the_id_of_a_struct_is_unknown_when_a_part_that_could_declare_it_did_not_parse() {
+    for (declaration, expected) in [
+        (
+            "struct A { a: Number, id: Number @id, 5 }",
+            Ok(Some(key("A", "id"))),
+        ),
+        ("struct A { a: Number }", Ok(None)),
+        (
+            "struct A { a: Number @ }",
+            Err("A directive name did not parse."),
+        ),
+        (
+            "struct A { a: Number, 5 }",
+            Err("A key of `A` did not parse."),
+        ),
+        ("struct A", Err("A key of `A` did not parse.")),
+    ] {
+        let db = db_with_fixture(file(&[declaration]).as_str());
+        let id = id_member(db.reference(), CLIENT, "A".intern().to());
+        assert_eq!(
+            id.clone().map_err(|error| error.message.to_string()),
+            expected.map_err(str::to_owned),
+            "{declaration}"
+        );
+    }
 }
