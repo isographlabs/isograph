@@ -167,8 +167,18 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
     pub parameter_types: TTypeArguments,
     /// The variables of the enclosing field that `selection` uses, each once,
     /// in the order of first use.
-    pub captured: Vec<TVariable>,
+    pub captured: Vec<CapturedVariable<TVariable>>,
     pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments>>,
+}
+
+/// A declaration has the same name `outside` and `inside`. A plan numbers its
+/// variables, so the two numbers can differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CapturedVariable<TVariable> {
+    /// The variable of the enclosing field or plan.
+    pub outside: TVariable,
+    /// The variable in the selection of the function.
+    pub inside: TVariable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -738,7 +748,13 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         type_parameters: own_type_parameters.into_iter().collect(),
         parameters,
         parameter_types,
-        captured: captured.into_iter().collect(),
+        captured: captured
+            .into_iter()
+            .map(|name| CapturedVariable {
+                outside: name,
+                inside: name,
+            })
+            .collect(),
         selection: selection.boxed(),
     }
     .wrap_ok()
