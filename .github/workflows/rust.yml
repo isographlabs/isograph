@@ -164,6 +164,10 @@ jobs:
         with:
           toolchain: nightly
           build-warnings: warn
+          cache-workspaces: |
+            .
+            crates/swc_isograph_plugin
+            zed-extension
           cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - name: Install cargo-udeps
         if: steps.passed.outputs.cache-hit != 'true'
@@ -213,6 +217,7 @@ jobs:
           toolchain: stable
           target: wasm32-wasip1
           components: rustfmt, clippy
+          cache-workspaces: crates/swc_isograph_plugin
           cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-js
         if: steps.passed.outputs.cache-hit != 'true'

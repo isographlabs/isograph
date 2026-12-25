@@ -135,6 +135,7 @@ jobs:
           toolchain: stable
           target: wasm32-wasip2
           components: rustfmt, clippy
+          cache-workspaces: zed-extension
           cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - name: Run cargo fmt --check
         if: steps.passed.outputs.cache-hit != 'true'
