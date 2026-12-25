@@ -16,18 +16,16 @@ use crate::WrittenFieldName;
 use crate::declaration::{invalid_type, unparsed_type};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_definition, field_literal, field_parameters,
+    selected_target,
 };
 use crate::resolve_selection::{
-    SelectedField, SelectionDetails, TypeArguments, field_key, selected_field, selection_details,
-    wildcard_payload,
+    SelectedField, SelectionDetails, TypeArguments, bind_written_arguments, field_key,
+    selected_field, selection_details, wildcard_payload,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::type_parameters_in_scope;
 use crate::validation::{ParentType, SelectableKey, no_target_message};
-use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, field_parent, field_target,
-    selectable_named,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, Selectable, field_parent, selectable_named};
 
 /// An unresolved annotation still supplies an outer name for navigation.
 #[derive(Clone)]
@@ -205,14 +203,17 @@ impl SelectionLookup {
         selection: &SelectionPath<'_>,
     ) -> DiagnosticResult<SelectionParent> {
         let key = self.key();
-        if let Some(details) = self.details(
-            db,
-            client,
-            type_parameters_in_scope(selection.parent.reference()).as_slice(),
-            selection.inner.type_arguments.as_ref(),
-        ) && let Some(target) = details.target
-        {
-            return SelectionParent::Typed(target).wrap_ok();
+        if let Self::Matched(selected) = self {
+            let selected = bind_written_arguments(
+                db,
+                client,
+                type_parameters_in_scope(selection.parent.reference()).as_slice(),
+                selected,
+                selection.inner.type_arguments.as_ref(),
+            );
+            if let Some(Ok(target)) = selected_target(db, client, selected.reference()) {
+                return SelectionParent::Typed(target).wrap_ok();
+            }
         }
         let definition = field_definition(db, client, key)?;
         let annotation = selectable_target(definition)?;
@@ -223,11 +224,6 @@ impl SelectionLookup {
                 .reference(),
         ) {
             return invalid_type().wrap_err();
-        }
-        if let Some(Ok(ty)) = field_target(db, client, key)
-            && let Some(record) = concrete_record(ty)
-        {
-            return record.wrap_ok();
         }
         SelectionParent::Written(target).wrap_ok()
     }

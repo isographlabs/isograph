@@ -1167,6 +1167,23 @@ mod tests {
     }
 
     #[test]
+    fn a_type_argument_with_an_error_does_not_hide_the_fields_of_a_target_without_it() {
+        let items = items_at(concat!(
+            "iso(`entity Dog`) iso(`field Option<Dog>.name`) ",
+            "iso(`field Root.get<A, B> to Option<B>`) ",
+            "iso(`field Root.page { get<Missing, Dog> { | } }`)",
+        ))
+        .expect("the caret is in a literal");
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.label.as_str())
+                .collect::<Vec<_>>(),
+            ["name"]
+        );
+    }
+
+    #[test]
     fn a_member_is_offered_with_its_type_and_its_description() {
         let items = items_at(
             r#"iso(`struct Edge<T> { all: Array<T> @description("In order."), node: T }`) iso(`field Edge<Pet>.card { node, | }`)"#,

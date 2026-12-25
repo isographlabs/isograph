@@ -11,3 +11,23 @@ export const view = iso(`
     }
   }
 `)(read);
+export const get = iso(`
+  field String.get<A, B>(key: A) to Option<B>
+`)(find);
+export const half = iso(`
+  field Option<Number>.half
+`)(divide);
+export const known = iso(`
+  field String.known {
+    get<Missing, Number>(1) {
+      half
+    }
+  }
+`)(read);
+export const unknown = iso(`
+  field String.unknown {
+    get<Number, Missing>(1) {
+      half
+    }
+  }
+`)(read);

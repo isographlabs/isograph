@@ -380,6 +380,36 @@ fn written_arguments<TProfile: CompilationProfile>(
     .ok()
 }
 
+/// `selected` with the type arguments of the selection. One that has an error
+/// is not bound, and none is bound when their number is wrong.
+pub(crate) fn bind_written_arguments<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: &Slice<TypeParameterName>,
+    mut selected: SelectedField,
+    written: Option<&TypeArguments>,
+) -> SelectedField {
+    let slots = written
+        .and_then(|list| list.as_ref().ok())
+        .map(|list| list.item.0.reference());
+    if let Ok(types) = field_type_parameters(db, client, selected.field)
+        && let Some(slots) = slots
+        && slots.len() == types.own.len()
+    {
+        types.own.iter().zip(slots.iter()).for_each(|(name, slot)| {
+            if let Ok(item) = slot.item.as_ref()
+                && let Ok(argument) = record_type(db, client, scope, item.item.reference())
+            {
+                selected
+                    .bindings
+                    .entry(name.dereference())
+                    .or_insert(argument);
+            }
+        });
+    }
+    selected
+}
+
 struct Instantiation {
     type_arguments: Vec<IsoType>,
     selected: SelectedField,
@@ -437,8 +467,6 @@ pub struct SelectionDetails {
     pub type_arguments: Vec<IsoType>,
     /// The type of the field.
     pub type_: Option<IsoType>,
-    /// The type of the records that a nested selection reads.
-    pub target: Option<IsoType>,
 }
 
 pub(crate) fn selection_details<TProfile: CompilationProfile>(
@@ -452,7 +480,6 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     let applied = instantiate(db, client, selected, own, &mut |_| {})?;
     SelectionDetails {
         type_: selected_type(db, client, applied.selected.reference()).and_then(Result::ok),
-        target: selected_target(db, client, applied.selected.reference()).and_then(Result::ok),
         type_arguments: applied.type_arguments,
     }
     .wrap_some()
