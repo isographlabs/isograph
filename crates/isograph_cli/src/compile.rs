@@ -70,7 +70,40 @@ impl lsp_types::request::Request for IsographErrorsRequest {
     const METHOD: &'static str = "isograph/errors";
 }
 
-pub(crate) fn errors_response<TProfile: CompilationProfile>(
+pub(crate) fn errors<TProfile: CompilationProfile>(
+    state: &IsographState<TProfile>,
+    client: ClientId,
+    params: serde_json::Value,
+) -> ResponseBody {
+    request_params::<IsographErrorsRequest>(params)?;
+    let input = CompileInput {
+        client: client_with_same_files(state, client),
+        ..state.compile_input()
+    };
+    errors_response(input.reference())
+        .and_then(|reports| response_value::<IsographErrorsRequest>(reports.reference()))
+        .map_or_else(runtime_error_body, serde_json::Value::wrap_ok)
+}
+
+/// A client without an editor buffer reads the same files as the compiler.
+/// Results are stored for each `ClientId`, so the `ClientId` of the compiler
+/// lets such a client use the results that a compile stored.
+fn client_with_same_files<TProfile: CompilationProfile>(
+    state: &IsographState<TProfile>,
+    client: ClientId,
+) -> ClientId {
+    if state
+        .db
+        .all_editor_buffer_paths_of_client(client)
+        .is_empty()
+    {
+        state.compile_input().client
+    } else {
+        client
+    }
+}
+
+fn errors_response<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> LSPRuntimeResult<Vec<CompilerErrorReport>> {
     project_errors(input).map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))
@@ -463,8 +496,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        CompileInput, CompilerErrorReport, ErrorLocation, ProjectErrorsError, compile,
-        errors_response, project_errors, watch_errors,
+        CompilerErrorReport, ErrorLocation, ProjectErrorsError, client_with_same_files, compile,
+        project_errors, watch_errors,
     };
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
@@ -593,17 +626,23 @@ mod tests {
         let disk = errors(state.reference());
         assert!(!disk.is_empty());
         assert_eq!(initial, serde_json::json!(disk));
-        assert!(
-            errors_response(
-                CompileInput {
-                    client,
-                    ..state.compile_input()
-                }
-                .reference()
-            )
-            .expect("the config directory is set")
-            .is_empty()
+        assert_eq!(
+            super::errors(state.reference(), client, serde_json::Value::Null)
+                .expect("the errors request has unit parameters and a config directory"),
+            serde_json::json!([])
         );
+    }
+
+    #[test]
+    fn only_a_client_without_an_editor_buffer_shares_the_results_of_the_compiler() {
+        let mut state = state();
+        let client = started(&mut state);
+        let compiler = state.compile_input().client;
+        assert_eq!(client_with_same_files(state.reference(), client), compiler);
+        state
+            .db
+            .set_editor_buffer(client, path("src/a.ts"), CLEAN.to_owned());
+        assert_eq!(client_with_same_files(state.reference(), client), client);
     }
 
     #[test]
@@ -887,7 +926,7 @@ mod generation_tests {
         LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, IsographState, WriteCause, handle};
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{TestProfile, fire_timer, source_path};
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
@@ -1001,7 +1040,7 @@ mod generation_tests {
             panic!("DiskChanged returns the diagnostics timer and the compile timer");
         };
         assert!(matches!(
-            handle(&mut state, compile.event.to()).as_slice(),
+            fire_timer(&mut state, compile.event).as_slice(),
             [IsographEffect::WriteArtifacts(_)]
         ));
     }
@@ -1058,7 +1097,7 @@ mod generation_tests {
         let first = change_artifact(&mut state, "iso.ts");
         let second = change_artifact(&mut state, "types.ts");
         assert!(handle(&mut state, first.event.to()).is_empty());
-        let write = written(handle(&mut state, second.event.to()));
+        let write = written(fire_timer(&mut state, second.event));
         assert_eq!(paths(write.files.reference()), ARTIFACT_FILES);
         assert_eq!(
             write.cause,
@@ -1071,7 +1110,7 @@ mod generation_tests {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Broken.ts", BROKEN);
         let timer = change_artifact(&mut state, "iso.ts");
-        assert!(handle(&mut state, timer.event.to()).is_empty());
+        assert!(fire_timer(&mut state, timer.event).is_empty());
         present(&mut state, "/tmp/proj/src/Broken.ts", "");
         let write = written(fire(&mut state));
         assert_eq!(

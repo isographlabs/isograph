@@ -17,6 +17,7 @@ use crate::event::{
     ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
     IsographEvent, LiveSessions, Presence, ProjectReadEvent,
 };
+use crate::garbage_collection::GarbageCollectionTimers;
 use crate::timer::TimerPayload;
 
 pub use isograph_compiler::IsographDb;
@@ -60,6 +61,8 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub(crate) changed_artifacts: std::collections::BTreeSet<AbsolutePath>,
     /// `None` while a client is connected.
     pub(crate) idle_shutdown: Option<freddie_timer::TimerGuard>,
+    /// `None` when no collection is scheduled.
+    pub(crate) garbage_collection: Option<GarbageCollectionTimers>,
     client_ids: ClientIdSource,
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
@@ -81,6 +84,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             artifacts_debounce: None,
             changed_artifacts: std::collections::BTreeSet::new(),
             idle_shutdown: None,
+            garbage_collection: None,
             client_ids,
             compiler_client,
             config_path,
@@ -221,12 +225,18 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
         == <crate::compile::WatchErrorsRequest as lsp_types::request::Request>::METHOD
     {
         let body = crate::compile::watch_errors(state, after.client(), incoming.request.params);
-        return send_lsp_response(&mut state.live_sessions, after, body);
+        return send_errors(state, after, body);
     }
     if incoming.request.method
         == <crate::compile::CompileRequest as lsp_types::request::Request>::METHOD
     {
         return crate::compile::start_compile_request(state, after, incoming.request.params);
+    }
+    if incoming.request.method
+        == <crate::compile::IsographErrorsRequest as lsp_types::request::Request>::METHOD
+    {
+        let body = crate::compile::errors(state, after.client(), incoming.request.params);
+        return send_errors(state, after, body);
     }
     let get_response = || {
         let request = crate::lsp_request_dispatch::LSPRequestDispatch::new(incoming, &state.db)
@@ -266,16 +276,6 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .on_request_sync::<lsp_types::request::References>(
                 crate::adapter::references_response::<TProfile>,
             )?
-            .on_request_sync::<crate::compile::IsographErrorsRequest>(|db, client, ()| {
-                crate::compile::errors_response(
-                    crate::compile::CompileInput {
-                        db,
-                        client,
-                        config_path: state.config_path.reference(),
-                    }
-                    .reference(),
-                )
-            })?
             .on_request_sync::<lsp_types::request::PrepareRenameRequest>(
                 crate::adapter::prepare_rename_response::<TProfile>,
             )?
@@ -291,6 +291,17 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             method_not_found(&mut state.live_sessions, after, request)
         }
     }
+}
+
+/// Sends the errors of the project and schedules a garbage collection.
+fn send_errors<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    after: crate::event::AfterCompute,
+    body: crate::lsp_request_dispatch::ResponseBody,
+) -> Vec<IsographEffect> {
+    let mut effects = send_lsp_response(&mut state.live_sessions, after, body);
+    effects.extend(crate::garbage_collection::arm_garbage_collection(state));
+    effects
 }
 
 pub(crate) fn send_lsp_response(
@@ -353,12 +364,17 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     fired: freddie_timer::TimerFired<TimerPayload>,
 ) -> Vec<IsographEffect> {
+    let collection = state.garbage_collection.as_ref();
     let payload = fired
         .trigger_if_matching(state.diagnostics_debounce.as_ref())
         .or_else(|| fired.trigger_if_matching(state.compile_debounce.as_ref()))
         .or_else(|| fired.trigger_if_matching(state.artifacts_debounce.as_ref()))
-        .or_else(|| fired.trigger_if_matching(state.idle_shutdown.as_ref()));
-    match payload {
+        .or_else(|| fired.trigger_if_matching(state.idle_shutdown.as_ref()))
+        .or_else(|| {
+            fired.trigger_if_matching(collection.map(|timers| timers.inactivity.reference()))
+        })
+        .or_else(|| fired.trigger_if_matching(collection.map(|timers| timers.limit.reference())));
+    let mut effects = match payload {
         Some(&TimerPayload::DiagnosticsDebounce) => {
             state.diagnostics_debounce = None;
             crate::diagnostics::publish_diagnostics(state)
@@ -373,10 +389,17 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
         }
         Some(&TimerPayload::IdleShutdown) => {
             tracing::info!("no client and no source change for the idle period: quitting");
-            IsographEffect::Kill.wrap_vec()
+            return IsographEffect::Kill.wrap_vec();
         }
-        None => no_effects(),
-    }
+        Some(&TimerPayload::GarbageCollection) => {
+            state.garbage_collection = None;
+            state.db.run_garbage_collection();
+            return no_effects();
+        }
+        None => return no_effects(),
+    };
+    effects.extend(crate::garbage_collection::arm_garbage_collection(state));
+    effects
 }
 
 fn dispatch_lsp_notification<TProfile: CompilationProfile>(
@@ -593,7 +616,7 @@ mod tests {
     use lsp_types::request::Request;
     use prelude::Postfix;
 
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{TestProfile, fire_timer, source_path};
 
     use super::{IsographState, handle};
     use crate::diagnostics::PublishedDiagnostics;
@@ -3375,7 +3398,7 @@ mod tests {
         state: &mut IsographState<TestProfile>,
         effects: Vec<IsographEffect>,
     ) -> Vec<IsographEffect> {
-        handle(state, IsographEvent::Timer(only_timer(effects).event))
+        fire_timer(state, only_timer(effects).event)
     }
 
     /// Performs every effect and returns every notification that `rx` received,
@@ -3665,10 +3688,7 @@ mod tests {
         let mut state = with_config();
         let (client_1, _rx) = diagnostics_client(&mut state);
         let timer = only_timer(handle(&mut state, did_open(client_1, X_URI, BROKEN)));
-        assert_eq!(
-            handle(&mut state, IsographEvent::Timer(timer.event)).len(),
-            1
-        );
+        assert_eq!(fire_timer(&mut state, timer.event).len(), 1);
         assert!(handle(&mut state, IsographEvent::Timer(timer.event)).is_empty());
     }
 
@@ -3712,7 +3732,7 @@ mod tests {
             .to(),
         );
         let timers = disk_changed_timers(effects);
-        assert!(handle(&mut state, timers.diagnostics.event.to()).is_empty());
+        assert!(fire_timer(&mut state, timers.diagnostics.event).is_empty());
         let armed = handle(&mut state, did_open(client_1, X_URI, CLEAN));
         assert!(fire(&mut state, armed).is_empty());
     }
@@ -3824,7 +3844,7 @@ mod tests {
         let mut state = with_config();
         let timer =
             disk_changed_timers(handle(&mut state, present("/tmp/proj/src/a.ts", BROKEN))).compile;
-        assert!(handle(&mut state, timer.event.to()).is_empty());
+        assert!(fire_timer(&mut state, timer.event).is_empty());
         assert!(state.compile_debounce.is_none());
     }
 
@@ -3859,6 +3879,24 @@ mod tests {
         let diagnostics = only_timer(handle(&mut state, did_open(client_1, X_URI, BROKEN)));
         handle(&mut state, diagnostics.event.to());
         assert!(state.compile_debounce.is_some());
+    }
+
+    #[test]
+    fn the_errors_requests_schedule_a_collection() {
+        for method in ["isograph/errors", "isograph/watchErrors"] {
+            let mut state = with_config();
+            let client = started(&mut state);
+            handle(
+                &mut state,
+                lsp_request(
+                    client,
+                    lsp_server::RequestId::from(1),
+                    method,
+                    serde_json::Value::Null,
+                ),
+            );
+            assert!(state.garbage_collection.is_some(), "{method}");
+        }
     }
 
     #[test]
@@ -4456,7 +4494,7 @@ mod tests {
             else {
                 panic!("expected a timer");
             };
-            handle(state, timer.event.to())
+            fire_timer(state, timer.event)
         }
 
         #[test]

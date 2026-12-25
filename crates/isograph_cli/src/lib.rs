@@ -19,6 +19,7 @@ mod errors;
 mod event;
 mod excerpt;
 mod format;
+mod garbage_collection;
 mod idle_shutdown;
 mod lsp_client;
 mod lsp_frame;
