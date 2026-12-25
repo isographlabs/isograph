@@ -2036,6 +2036,69 @@ fn a_corrected_folder_is_not_written_again() {
 }
 
 #[test]
+fn a_formatter_of_the_generated_files_stops_the_writes_until_the_next_save() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    let generated = generated_files(daemon.reference());
+
+    let mut watch = daemon.spawn(["errors", "--watch"].reference());
+    let output = BufReader::new(watch.stdout.take().expect("the test pipes stdout"));
+    let (sender, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        output
+            .lines()
+            .map_while(Result::ok)
+            .try_for_each(|line| sender.send(line))
+    });
+    assert_eq!(
+        lines.recv_timeout(DEADLINE).expect("the initial report"),
+        "0 errors"
+    );
+
+    for _ in 0..2 {
+        write_project_file(daemon.reference(), "__isograph/iso.ts", "formatted");
+        wait_until(daemon.reference(), || {
+            generated_files(daemon.reference()) == generated
+        });
+    }
+    write_project_file(daemon.reference(), "__isograph/iso.ts", "formatted");
+    std::iter::from_fn(|| lines.recv_timeout(DEADLINE).ok())
+        .find(|line| line.contains("iso.ts: another program changed this file"))
+        .expect("the daemon stops and reports the file");
+
+    let errors = errors_text(daemon.reference());
+    assert!(errors.contains("iso.ts: another program"), "{errors}");
+    assert_eq!(
+        read_project_file(daemon.reference(), "__isograph/iso.ts"),
+        "formatted"
+    );
+    save_and_wait(daemon.reference(), "PostId");
+    assert_eq!(
+        read_project_file(daemon.reference(), "__isograph/iso.ts"),
+        generated[daemon.0.path().join("__isograph/iso.ts").reference()]
+    );
+
+    watch.kill().expect("the test owns the process");
+    watch.wait().expect("the process ends");
+}
+
+/// `git checkout` brings back the same old text of a generated file each time.
+#[test]
+fn switches_between_branches_with_different_sources_do_not_stop_the_writes() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    let generated = read_project_file(daemon.reference(), "__isograph/iso.ts");
+    for name in ["One", "Two", "Three", "Four"] {
+        write_project_file(daemon.reference(), "__isograph/iso.ts", "formatted");
+        save_and_wait(daemon.reference(), name);
+        assert_eq!(
+            read_project_file(daemon.reference(), "__isograph/iso.ts"),
+            generated
+        );
+    }
+}
+
+#[test]
 fn format_replaces_a_file_that_is_open_for_reading() {
     let daemon = new_model_project("struct  UserId(String)");
     let _reader = std::fs::File::open(daemon.0.path().join("model.iso")).expect("the file exists");

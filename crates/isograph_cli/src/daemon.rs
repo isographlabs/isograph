@@ -9,11 +9,13 @@ use tokio::sync::oneshot::error::TryRecvError;
 use crate::Filesystem;
 use crate::discover::{ConfigPath, PortFilePath};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
-use crate::event::{ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest};
+use crate::event::{
+    ArtifactCycleEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest,
+};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError, Watcher};
-use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts};
+use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts, WriteArtifactsError};
 
 pub fn run<TProfile: CompilationProfile>(
     config_path: ConfigPath,
@@ -358,6 +360,7 @@ pub(crate) fn perform(
             let WriteArtifactsEffect {
                 folder,
                 files,
+                version,
                 request,
             } = write;
             tracing::debug!(
@@ -369,7 +372,11 @@ pub(crate) fn perform(
                 // This write corrects a difference, so no other compile has to.
                 let _ = writer.compare_whole_folder(folder.reference());
             }
-            let result = writer.write(folder, files);
+            let result = writer.write(folder, files, version);
+            if let Err(WriteArtifactsError::ChangedAfterEachWrite(path)) = result.as_ref() {
+                let path = path.clone();
+                let _ = event_tx.send(ArtifactCycleEvent { path, version }.to());
+            }
             match request {
                 Some(request) => {
                     let _ = event_tx.send(ArtifactsReplacedEvent { request, result }.to());
@@ -911,6 +918,7 @@ mod tests {
                 files: crate::state::ArtifactFiles(
                     std::iter::once((path, "iso".to_owned())).collect(),
                 ),
+                version: crate::state::ProjectVersion::default(),
                 request: None,
             },
         ));
@@ -941,6 +949,7 @@ mod tests {
                     files: crate::state::ArtifactFiles(
                         std::iter::once((path, "iso".to_owned())).collect(),
                     ),
+                    version: crate::state::ProjectVersion::default(),
                     request,
                 }),
                 &mut writer,
@@ -976,6 +985,7 @@ mod tests {
                 files: crate::state::ArtifactFiles(
                     std::iter::once((too_long, String::new())).collect(),
                 ),
+                version: crate::state::ProjectVersion::default(),
                 request: compile_request().wrap_some(),
             }),
             &mut crate::write_artifacts::ArtifactWriter::default(),

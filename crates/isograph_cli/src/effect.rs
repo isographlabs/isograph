@@ -58,6 +58,7 @@ pub struct CompareArtifactsEffect {
 pub struct WriteArtifactsEffect {
     pub folder: isograph_compiler::ArtifactFolder,
     pub files: crate::state::ArtifactFiles,
+    pub version: crate::state::ProjectVersion,
     /// Waits for the files. Its write first compares the whole folder.
     pub request: Option<crate::event::AfterCompute>,
 }

@@ -14,8 +14,9 @@ use prelude::Postfix;
 use crate::discover::ConfigPath;
 use crate::effect::{CompareArtifactsEffect, IsographEffect, no_effects};
 use crate::event::{
-    ArtifactsChangedEvent, ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent,
-    InternalEvent, IsographEvent, LiveSessions, Presence, ProjectReadEvent, ProjectRequest,
+    ArtifactCycleEvent, ArtifactsChangedEvent, ClientConnectionEvent, ConfigChangedEvent,
+    DiskChanged, DiskScanEvent, InternalEvent, IsographEvent, LiveSessions, Presence,
+    ProjectReadEvent, ProjectRequest,
 };
 use crate::timer::{TimerPayload, Timers};
 
@@ -33,6 +34,11 @@ impl ClientIdSource {
     }
 }
 
+/// Increases with each change of a source file on disk or of the config, and
+/// with each compile request.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProjectVersion(pub(crate) u64);
+
 /// The files of the artifact folder and their text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
@@ -46,6 +52,9 @@ pub struct IsographState<TProfile: CompilationProfile> {
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
     pub(crate) config_path: ConfigPath,
+    pub(crate) version: ProjectVersion,
+    /// An error of the project while it has the version of the refused write.
+    pub(crate) artifact_cycle: Option<ArtifactCycleEvent>,
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
@@ -61,6 +70,8 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             client_ids,
             compiler_client,
             config_path,
+            version: ProjectVersion::default(),
+            artifact_cycle: None,
         }
     }
 
@@ -87,6 +98,11 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             db: self.db.reference(),
             client: self.compiler_client,
             config_path: self.config_path.reference(),
+            artifact_cycle: self
+                .artifact_cycle
+                .as_ref()
+                .filter(|cycle| cycle.version == self.version)
+                .map(|cycle| cycle.path.reference()),
         }
     }
 }
@@ -120,6 +136,7 @@ pub fn handle<TProfile: CompilationProfile>(
         // Waits until the folder is quiet. A file that is written while
         // somebody deletes the folder can be deleted without an event.
         IsographEvent::ArtifactsDiffer => state.timers.arm(TimerPayload::CompileDebounce),
+        IsographEvent::ArtifactCycle(cycle) => crate::compile::stop_writing(state, cycle),
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
     }
@@ -536,6 +553,7 @@ fn handle_project_read<TProfile: CompilationProfile>(
     let result = apply_project(&mut state.db, project);
     match request {
         ProjectRequest::Compile(request) => {
+            state.version.0 += 1;
             let mut effects = state.timers.arm(TimerPayload::DiagnosticsDebounce);
             effects.extend(crate::compile::compile_for_request(state, request));
             effects
@@ -554,9 +572,11 @@ fn handle_project_read<TProfile: CompilationProfile>(
     }
 }
 
+/// Follows each change of a source file on disk or of the config.
 fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
+    state.version.0 += 1;
     let mut effects = state.timers.arm(TimerPayload::DiagnosticsDebounce);
     effects.extend(state.timers.arm(TimerPayload::CompileDebounce));
     effects.extend(state.timers.rearm(TimerPayload::IdleShutdown));

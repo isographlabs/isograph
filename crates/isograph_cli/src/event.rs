@@ -164,6 +164,15 @@ pub struct ArtifactsChangedEvent {
     pub paths: BTreeSet<AbsolutePath>,
 }
 
+/// Another program changed this generated file in the same way after each of
+/// the last writes, so the writer stopped.
+#[derive(Debug)]
+pub struct ArtifactCycleEvent {
+    pub path: AbsolutePath,
+    /// The version of the refused write.
+    pub version: crate::state::ProjectVersion,
+}
+
 #[derive(Debug, derive_more::From)]
 #[expect(clippy::large_enum_variant)]
 pub enum IsographEvent {
@@ -183,6 +192,8 @@ pub enum IsographEvent {
     ArtifactsChanged(ArtifactsChangedEvent),
     /// The artifact folder is not as the last write left it.
     ArtifactsDiffer,
+    #[from]
+    ArtifactCycle(ArtifactCycleEvent),
     #[from]
     ClientConnection(ClientConnectionEvent),
     #[from]

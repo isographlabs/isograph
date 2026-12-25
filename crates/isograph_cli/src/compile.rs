@@ -10,7 +10,7 @@ use isograph_compiler::{
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
-use lsp_types::notification::Notification;
+use lsp_types::notification::{Notification, ShowMessage};
 use pico::Database;
 use prelude::Postfix;
 
@@ -20,21 +20,24 @@ use crate::effect::{
     CompareArtifactsEffect, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect,
     no_effects,
 };
-use crate::event::{AfterCompute, ArtifactsReplacedEvent, ProjectRequest};
+use crate::event::{
+    AfterCompute, ArtifactCycleEvent, ArtifactsReplacedEvent, LiveSessions, ProjectRequest,
+};
 use crate::excerpt::Excerpt;
 use crate::lsp_request_dispatch::{
     ResponseBody, request_params, response_value, runtime_error_body,
 };
 use crate::state::{ArtifactFiles, IsographState, send_lsp_response};
 use crate::timer::TimerPayload;
+use crate::write_artifacts::{WriteArtifactsError, changed_after_each_write};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompilerErrorReport {
     /// The path of a source file is the config directory joined with it.
     pub path: AbsolutePath,
     pub message: String,
-    /// `None` for an error of the config without a known position, and for a
-    /// file that could not be read.
+    /// `None` for an error of the config without a known position, of a file that
+    /// could not be read, and of a generated file.
     pub location: Option<ErrorLocation>,
     pub related_information: Vec<RelatedReport>,
 }
@@ -195,6 +198,7 @@ pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
     pub db: &'a IsographDb<TProfile>,
     pub client: ClientId,
     pub config_path: &'a ConfigPath,
+    pub artifact_cycle: Option<&'a AbsolutePath>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -228,6 +232,49 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
                 .collect()
         }
     }
+}
+
+/// The scheduled compile finds the new error, so it writes nothing and reports
+/// the error to the subscribers.
+pub(crate) fn stop_writing<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    cycle: ArtifactCycleEvent,
+) -> Vec<IsographEffect> {
+    if cycle.version != state.version {
+        return no_effects();
+    }
+    let message = WriteArtifactsError::ChangedAfterEachWrite(cycle.path.clone()).to_string();
+    state.artifact_cycle = cycle.wrap_some();
+    let mut effects = show_error(state.live_sessions.reference(), message);
+    effects.extend(state.timers.arm(TimerPayload::CompileDebounce));
+    effects
+}
+
+/// Shows `message` in each connected editor.
+fn show_error(sessions: &LiveSessions, message: String) -> Vec<IsographEffect> {
+    let params = lsp_types::ShowMessageParams {
+        typ: lsp_types::MessageType::ERROR,
+        message,
+    };
+    serde_json::to_value(params)
+        .map_err(|error| tracing::warn!(%error, "showMessage"))
+        .into_iter()
+        .flat_map(|params| {
+            sessions.0.values().map(move |session| {
+                IsographEffect::PublishDiagnostics(
+                    PublishDiagnosticsEffect {
+                        sender: session.sender.clone(),
+                        notifications: lsp_server::Notification {
+                            method: ShowMessage::METHOD.to_owned(),
+                            params: params.clone(),
+                        }
+                        .wrap_vec(),
+                    }
+                    .boxed(),
+                )
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn compare_whole_artifact_folder(folder: ArtifactFolder) -> IsographEffect {
@@ -275,6 +322,7 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
             effects.push(IsographEffect::WriteArtifacts(WriteArtifactsEffect {
                 folder,
                 files,
+                version: state.version,
                 request: request.wrap_some(),
             }));
         }
@@ -346,6 +394,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     IsographEffect::WriteArtifacts(WriteArtifactsEffect {
         folder,
         files,
+        version: state.version,
         request: None,
     })
     .wrap_some()
@@ -358,8 +407,8 @@ fn generated_files<TProfile: CompilationProfile>(
     ArtifactFiles(files.into_iter().cloned().collect()).wrap_ok()
 }
 
-/// The error of the config is first. The errors of the source files are sorted
-/// by path, then by start position.
+/// The error of the config is first, then the error of a generated file. The
+/// errors of the source files are sorted by path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -392,8 +441,15 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
             .cmp(b.path.reference())
             .then_with(|| start(a).cmp(start(b).reference()))
     });
+    let artifact_cycle = input.artifact_cycle.map(|path| CompilerErrorReport {
+        path: path.clone(),
+        message: changed_after_each_write(),
+        location: None,
+        related_information: Vec::new(),
+    });
     config_report(input.db, input.config_path)
         .into_iter()
+        .chain(artifact_cycle)
         .chain(reports)
         .collect::<Vec<_>>()
         .wrap_ok()
@@ -914,18 +970,18 @@ mod generation_tests {
     use std::path::Path;
 
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ArtifactFolder, ArtifactPath, CompilationProfile};
+    use isograph_compiler::{ArtifactFolder, ArtifactPath, ClientId, CompilationProfile};
     use lsp_server::Message;
     use prelude::Postfix;
 
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::effect::IsographEffect;
     use crate::event::{
-        ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent, ConfigChangedEvent,
-        DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent, IsographEvent, LiveSession,
-        LspEvent, LspRequest, Presence, ProjectReadEvent,
+        ArtifactCycleEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
+        ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
+        IsographEvent, LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
-    use crate::state::{ArtifactFiles, IsographState, handle};
+    use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
         TestProfile, armed_timer, assigned_client, fire_timer, source_path, written,
     };
@@ -1102,6 +1158,25 @@ mod generation_tests {
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
 
+    fn connect(
+        state: &mut IsographState<TestProfile>,
+    ) -> (ClientId, crossbeam::channel::Receiver<Message>) {
+        let (sender, messages) = crossbeam::channel::unbounded();
+        let (assign, _assigned) = crossbeam::channel::bounded(1);
+        let session = LiveSession {
+            sender,
+            capabilities: lsp_types::ClientCapabilities::default(),
+            errors_subscription: None,
+            published_diagnostics: Default::default(),
+            outstanding: Default::default(),
+        };
+        let started = handle(
+            state,
+            ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
+        );
+        (assigned_client(started.as_slice()), messages)
+    }
+
     fn request_compile(
         state: &mut IsographState<TestProfile>,
         output_directory: &str,
@@ -1117,21 +1192,9 @@ mod generation_tests {
         output_directory: &str,
         text: &str,
     ) -> (Vec<IsographEffect>, crossbeam::channel::Receiver<Message>) {
-        let (sender, messages) = crossbeam::channel::unbounded();
-        let (assign, _assigned) = crossbeam::channel::bounded(1);
-        let session = LiveSession {
-            sender,
-            capabilities: lsp_types::ClientCapabilities::default(),
-            errors_subscription: None,
-            published_diagnostics: Default::default(),
-            outstanding: Default::default(),
-        };
-        let started = handle(
-            state,
-            ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
-        );
+        let (client, messages) = connect(state);
         let request = LspRequest {
-            client: assigned_client(started.as_slice()),
+            client,
             request: lsp_server::Request {
                 id: 1.to(),
                 method: method.to_owned(),
@@ -1252,6 +1315,152 @@ mod generation_tests {
         let response = response(effects, messages.reference());
         let reports = response.result.expect("source errors are a result");
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
+    }
+
+    fn scan(text: &str) -> DiskScanEvent {
+        DiskScanEvent {
+            complete_subtrees: BTreeSet::new(),
+            files: (source_path("src/Home.ts"), text.to_owned().wrap_ok()).wrap_vec(),
+        }
+    }
+
+    fn config_changed(output_directory: &str) -> IsographEvent {
+        ConfigChangedEvent {
+            config: crate::discover::config_for_test(
+                &["src/**"],
+                Path::new(output_directory).wrap_some(),
+            ),
+            scan: DiskScanEvent::default(),
+        }
+        .to()
+    }
+
+    fn artifact_cycle(version: ProjectVersion) -> IsographEvent {
+        ArtifactCycleEvent {
+            path: absolute_path_for_test("/tmp/proj/src/__isograph/iso.ts"),
+            version,
+        }
+        .to()
+    }
+
+    /// Returns a clean project whose writer stopped.
+    fn stopped_state() -> IsographState<TestProfile> {
+        let mut state = state();
+        handle(&mut state, scan(HOME_ROUTE).to());
+        let version = state.version;
+        handle(&mut state, artifact_cycle(version));
+        state
+    }
+
+    #[test]
+    fn a_stopped_writer_is_an_error_that_the_scheduled_compile_reports() {
+        let mut state = state();
+        handle(&mut state, scan(HOME_ROUTE).to());
+        let (client, _messages) = connect(&mut state);
+        crate::compile::watch_errors(&mut state, client, serde_json::Value::Null)
+            .expect("the watch request has unit parameters and a config directory");
+        let version = state.version;
+        let effects = handle(&mut state, artifact_cycle(version));
+        let compile = armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::CompileDebounce),
+        )
+        .event;
+        let effects = fire_timer(&mut state, compile);
+        let [IsographEffect::PublishDiagnostics(publish)] = effects.as_slice() else {
+            panic!("the compile writes nothing and notifies the subscriber");
+        };
+        let report = publish.notifications[0].params[0].reference();
+        assert_eq!(report["path"], "/tmp/proj/src/__isograph/iso.ts");
+        assert_eq!(
+            report["message"],
+            "another program changed this file after each of the last 3 writes, so Isograph \
+             stopped writing the generated files. Exclude this folder from that program. Isograph \
+             writes again after the next change of a source file or of the config, or after \
+             `isograph compile`."
+        );
+    }
+
+    #[test]
+    fn a_stopped_writer_is_shown_in_each_session() {
+        let mut state = state();
+        let _sessions = [connect(&mut state), connect(&mut state)];
+        let version = state.version;
+        let effects = handle(&mut state, artifact_cycle(version));
+        let shown = effects
+            .iter()
+            .filter_map(|effect| match effect {
+                IsographEffect::PublishDiagnostics(publish) => {
+                    publish.notifications.as_slice().wrap_some()
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(shown.len(), 2);
+        for notifications in shown {
+            assert_eq!(notifications.len(), 1);
+            assert_eq!(notifications[0].method, "window/showMessage");
+            assert!(
+                notifications[0].params["message"]
+                    .as_str()
+                    .is_some_and(|message| message.starts_with("/tmp/proj/src/__isograph/iso.ts: "))
+            );
+        }
+    }
+
+    #[test]
+    fn a_stopped_writer_does_not_write_without_a_changed_source_or_config() {
+        for event in [
+            IsographEvent::ArtifactsDiffer,
+            scan(HOME_ROUTE).to(),
+            config_changed("src"),
+        ] {
+            let mut state = stopped_state();
+            handle(&mut state, event);
+            assert!(fire(&mut state).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_changed_source_or_config_makes_a_stopped_writer_write_again() {
+        for event in [
+            scan(format!("{HOME_ROUTE}\n").as_str()).to(),
+            config_changed("generated"),
+        ] {
+            let mut state = stopped_state();
+            handle(&mut state, event);
+            written(fire(&mut state));
+        }
+    }
+
+    #[test]
+    fn a_compile_request_makes_a_stopped_writer_write_again() {
+        let (effects, _messages) = request_compile(&mut stopped_state(), "src", HOME_ROUTE);
+        written(effects);
+    }
+
+    #[test]
+    fn a_refused_write_of_an_earlier_version_does_not_stop_the_writer() {
+        let changes: [fn(&mut IsographState<TestProfile>); 3] = [
+            |state| {
+                handle(state, scan(format!("{HOME_ROUTE}\n").as_str()).to());
+            },
+            |state| {
+                handle(state, config_changed("generated"));
+            },
+            |state| {
+                request_compile(state, "src", HOME_ROUTE);
+            },
+        ];
+        for change in changes {
+            let mut state = state();
+            handle(&mut state, scan(HOME_ROUTE).to());
+            let refused = written(fire(&mut state));
+            change(&mut state);
+            assert!(handle(&mut state, artifact_cycle(refused.version)).is_empty());
+            handle(&mut state, IsographEvent::ArtifactsDiffer);
+            written(fire(&mut state));
+        }
     }
 
     const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer { Inner }`)(() => null);\niso(`fn() => Outer`)\n";
