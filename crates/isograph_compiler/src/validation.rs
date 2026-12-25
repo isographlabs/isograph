@@ -41,7 +41,7 @@ use crate::resolve_selection::{
     wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_item, source_entity_definitions,
+    EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_entity_definitions,
     source_selectable_definitions,
 };
 use crate::self_selection::self_selection_errors;
@@ -136,10 +136,7 @@ fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<(
-    LiteralId,
-    SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>,
-)> {
+) -> Option<(LiteralId, SelectableLiteral<'_, TProfile::HostLanguage>)> {
     let mut declarations = source_selectable_definitions(db, client, field);
     let (literal, source) = declarations.next()?;
     let parsed = parsed_iso_literal(db, source.literal.iso_literal_text.clone());
@@ -436,7 +433,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                 .nth(overlap.earlier)
                 .and_then(|(earlier, _)| {
                     let source = literal_item(db, earlier)?.selectable()?;
-                    earlier_declaration(earlier, source.item.name.location).wrap_some()
+                    earlier_declaration(earlier, source.item.name().location).wrap_some()
                 });
             Diagnostic {
                 related_information: earlier.into_iter().collect(),

@@ -18,6 +18,7 @@ mod project_config;
 mod project_globs;
 mod resolve_selection;
 mod schema;
+mod selectable_definition;
 mod selectable_for_path;
 mod selectable_kinds;
 mod self_selection;
@@ -82,6 +83,7 @@ pub use schema::{
     variant_signature, variant_signature_of_declaration, variants_for_entity,
 };
 use schema::{MemberType, member_type};
+pub use selectable_definition::SelectableDefinition;
 pub use selectable_for_path::{
     LiteralRecords, RecordStep, SelectionParent, entity_for_match_arms_path,
     entity_for_selection_set_path, for_each_path_with_records, item_context, item_context_with,

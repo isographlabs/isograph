@@ -27,7 +27,8 @@ use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type}
 use crate::resolve_selection::{
     enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
 };
-use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_selectable_definitions};
+use crate::schema::{LiteralContextOf, SelectableLiteral, source_selectable_definitions};
+use crate::selectable_definition::SelectableDefinition;
 use crate::validation::{
     EnumSelection, ParentType, SelectableKey, TypeSource, unit_variant_message,
 };
@@ -37,7 +38,7 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
+) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
     source_selectable_definitions(db, client, field)
         .next()
         .map(|(_, source)| source)
@@ -62,20 +63,26 @@ pub struct FieldTypeParameters {
     pub own: Vec<TypeParameterName>,
 }
 
-type ParameterList = Result<WithSpan<Box<TypeParameterList>>, ()>;
-
-pub(crate) fn parent_parameters(
-    declaration: &SelectableDeclaration,
-) -> IndexSet<TypeParameterName> {
-    parameters(declaration.parent_type_parameters.as_ref())
-        .map(|p| p.item.0)
-        .collect()
+fn parameter_names(
+    list: Option<Result<&TypeParameterList, ()>>,
+) -> impl Iterator<Item = TypeParameterName> {
+    list.into_iter()
+        .flatten()
+        .flat_map(|list| items_that_parsed(list.0.reference()))
+        .map(|parameter| parameter.item.0)
 }
 
-pub(crate) fn field_parameters(declaration: &SelectableDeclaration) -> IndexSet<TypeParameterName> {
-    parameters(declaration.parent_type_parameters.as_ref())
-        .chain(parameters(declaration.type_parameters.as_ref()))
-        .map(|p| p.item.0)
+pub(crate) fn parent_parameters(
+    definition: SelectableDefinition<'_>,
+) -> IndexSet<TypeParameterName> {
+    parameter_names(definition.parent_type_parameters()).collect()
+}
+
+pub(crate) fn field_parameters(
+    definition: SelectableDefinition<'_>,
+) -> IndexSet<TypeParameterName> {
+    parameter_names(definition.parent_type_parameters())
+        .chain(parameter_names(definition.type_parameters()))
         .collect()
 }
 
@@ -87,7 +94,7 @@ pub fn field_header<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<String> {
     let literal =
         field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
-    isograph_parser::canonical_header(literal.item).wrap_ok()
+    literal.item.header().wrap_ok()
 }
 
 pub fn field_value_parameters<TProfile: CompilationProfile>(
@@ -96,7 +103,7 @@ pub fn field_value_parameters<TProfile: CompilationProfile>(
     key: SelectableKey,
 ) -> Option<&VariableDeclarationList> {
     let literal = field_literal(db, client, key)?;
-    let list = literal.item.variable_definitions.as_ref()?;
+    let list = literal.item.variable_definitions()?;
     list.item.reference().wrap_some()
 }
 
@@ -108,13 +115,12 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<FieldTypeParameters> {
     let literal =
         field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
-    let names = |list: Option<&ParameterList>| {
+    let names = |list: Option<Result<&TypeParameterList, ()>>| {
         let Some(list) = list else {
             return Vec::new().wrap_ok();
         };
-        list.as_ref()
-            .ok()
-            .and_then(|list| every_item(list.item.0.reference()).ok())
+        list.ok()
+            .and_then(|list| every_item(list.0.reference()).ok())
             .map(|parameters| parameters.into_iter().map(|p| p.item.0).collect())
             .ok_or_else(|| {
                 Diagnostic::new(
@@ -124,8 +130,8 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
             })
     };
     FieldTypeParameters {
-        parent: names(literal.item.parent_type_parameters.as_ref())?,
-        own: names(literal.item.type_parameters.as_ref())?,
+        parent: names(literal.item.parent_type_parameters())?,
+        own: names(literal.item.type_parameters())?,
     }
     .wrap_ok()
 }
@@ -220,12 +226,12 @@ pub struct PlanVariable(pub usize);
 pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    declaration: &SelectableDeclaration,
+    definition: SelectableDefinition<'_>,
 ) -> Option<String> {
-    let target = declaration.target_type.as_ref()?.as_ref().ok()?;
+    let target = definition.target_type()?.ok()?;
     if let Some(Ok(_)) = target.item.arguments.as_ref()
         && let Ok(resolved) =
-            record_type(db, client, field_parameters(declaration).as_slice(), target)
+            record_type(db, client, field_parameters(definition).as_slice(), target)
     {
         return resolved.to_string().wrap_some();
     }
@@ -240,10 +246,10 @@ pub fn field_target<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<IsoType>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let Some(target) = literal.item.target_type.as_ref() else {
+    let Some(target) = literal.item.target_type() else {
         return None.wrap_ok();
     };
-    let annotation = target.as_ref().map_err(|()| unparsed_type())?;
+    let annotation = target.map_err(|()| unparsed_type())?;
     record_type(
         db,
         client,
@@ -376,7 +382,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         db,
         client,
         field_parameters(literal.item).as_slice(),
-        literal.item.variable_definitions.as_ref(),
+        literal.item.variable_definitions(),
     )
     .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(field)))
 }
@@ -442,7 +448,7 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<VariableName>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let lists = literal.item.variable_definitions.iter();
+    let lists = literal.item.variable_definitions().into_iter();
     every_item(lists.flat_map(|list| list.item.0.iter()))
         .map_err(|_| unparsed_argument_definition(SelectionOwner::Field(field)))?
         .into_iter()
@@ -470,7 +476,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let Some(selection_set) = literal.item.selection_set.as_ref() else {
+    let Some(selection_set) = literal.item.selection_set() else {
         return None.wrap_ok();
     };
     let parent = field_parent(db, client, field)

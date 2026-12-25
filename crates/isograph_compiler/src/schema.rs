@@ -11,8 +11,7 @@ use iso_types::{
 };
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    SelectableDeclaration, TypeAnnotation, VariantDeclaration, canonical_entity_name,
-    canonical_type, items_that_parsed,
+    TypeAnnotation, VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -26,6 +25,7 @@ use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_target, target_detail_of_declaration,
 };
 use crate::resolve_selection::{fields_with_literals, selected_field};
+use crate::selectable_definition::SelectableDefinition;
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
@@ -119,8 +119,9 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    source_selectable_definitions(db, client, key)
-        .filter_map(move |(literal, source)| name_location(db, literal, source.item.name.location))
+    source_selectable_definitions(db, client, key).filter_map(move |(literal, source)| {
+        name_location(db, literal, source.item.name().location)
+    })
 }
 
 /// The location of the name that `literal` declares, when `literal` declares a
@@ -130,7 +131,7 @@ pub(crate) fn selectable_name_location<TProfile: CompilationProfile>(
     literal: LiteralId,
 ) -> Option<DefinitionLocation> {
     let source = literal_item(db, literal)?.selectable()?;
-    name_location(db, literal, source.item.name.location)
+    name_location(db, literal, source.item.name().location)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -585,18 +586,16 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         .filter(|(name, _)| matches!(name, DeclaredName::Selectable(_)))
         .flat_map(|(_, literals)| literals)
         .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
-        .filter(|source| source.item.parent_name().item.0 == entity_name)
+        .filter(|source| source.item.parent_name() == entity_name)
         .for_each(|source| {
-            let declaration = source.item;
-            let name = declaration.name.item.0;
+            let definition = source.item;
+            let name = definition.name().item;
             candidates
                 .entry(name)
                 .or_insert_with(|| CompletionCandidate {
                     name,
-                    description: declaration
-                        .description
-                        .map(|description| description.item.0),
-                    detail: target_detail_of_declaration(db, client, declaration),
+                    description: definition.description(),
+                    detail: target_detail_of_declaration(db, client, definition),
                 });
         });
     candidates.into_values().collect()
@@ -630,7 +629,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
         .collect()
 }
 
-type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, EntityDeclaration>;
+type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, &'db EntityDeclaration>;
 
 pub(crate) fn entity_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -690,7 +689,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
                 _ => {}
             }
             let source = literal_item(db, literal)?.selectable()?;
-            let declaration = source.item;
+            let SelectableDefinition::Field(declaration) = source.item;
             if first.is_none()
                 && (declaration.parent_type.item.arguments.is_some()
                     || declaration.parent_type_parameters.is_some()
@@ -702,13 +701,14 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
         })
 }
 
-pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLiteralItem> {
+pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = &'db IsoLiteralItem> {
     pub path: RelativePathToSourceFile,
     pub literal: &'db IsoLiteral<THost::LiteralContext>,
-    pub item: &'db TItem,
+    pub item: TItem,
 }
 
-type SelectableLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, SelectableDeclaration>;
+pub(crate) type SelectableLiteral<'db, THost> =
+    SourceIsoLiteralItem<'db, THost, SelectableDefinition<'db>>;
 
 impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
     fn entity(self) -> Option<EntityLiteral<'db, THost>> {
@@ -724,13 +724,10 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
     }
 
     pub(crate) fn selectable(self) -> Option<SelectableLiteral<'db, THost>> {
-        let IsoLiteralItem::Selectable(item) = self.item else {
-            return None;
-        };
         SourceIsoLiteralItem {
             path: self.path,
             literal: self.literal,
-            item,
+            item: SelectableDefinition::of_item(self.item)?,
         }
         .wrap_some()
     }
@@ -753,30 +750,24 @@ pub(crate) fn literal_item<TProfile: CompilationProfile>(
 
 fn selectable_of_declaration(
     key: SelectableKey,
-    declaration: &SelectableDeclaration,
+    definition: SelectableDefinition<'_>,
 ) -> Selectable {
-    let parent_entity = declaration.parent_name().item.0;
     Selectable {
         key,
-        parent_entity,
-        description: declaration
-            .description
-            .map(|description| description.item.0),
-        kind: selectable_kind_of_declaration(declaration),
+        parent_entity: definition.parent_name(),
+        description: definition.description(),
+        kind: selectable_kind_of_declaration(definition),
     }
 }
 
 pub(crate) fn selectable_kind_of_declaration(
-    declaration: &SelectableDeclaration,
+    definition: SelectableDefinition<'_>,
 ) -> SelectableKind {
-    match declaration.target_type.as_ref() {
+    match definition.target_type() {
         None => SelectableKind::Opaque,
-        Some(target) => SelectableKind::To(
-            target
-                .as_ref()
-                .ok()
-                .map(|annotation| annotation.item.name.item.0),
-        ),
+        Some(target) => {
+            SelectableKind::To(target.ok().map(|annotation| annotation.item.name.item.0))
+        }
     }
 }
 

@@ -73,7 +73,7 @@ fn fields_selected_on_record<TProfile: CompilationProfile>(
 ) -> BTreeSet<SelectableKey> {
     let mut selected = BTreeSet::new();
     if let Some(literal) = field_literal(db, client, field)
-        && let Some(selection_set) = literal.item.selection_set.as_ref()
+        && let Some(selection_set) = literal.item.selection_set()
         && let Some(declared) = field_of_key(db, client, field)
     {
         for_each_field_on_record(

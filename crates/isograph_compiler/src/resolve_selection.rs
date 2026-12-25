@@ -150,24 +150,20 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
         .iter()
         .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
         .for_each(|source| {
-            let declaration = source.item;
-            let parameters = parent_parameters(declaration);
-            let parent = record_type(
-                db,
-                client,
-                parameters.as_slice(),
-                declaration.parent_type.reference(),
-            )
-            .map(|parent| keyed_field(name, parent, fields.as_slice()))
-            .map_err(|_| {
-                let entity = declaration.parent_name().item.0;
-                let parameter = entity.unchecked_conversion::<TypeParameterName>();
-                UnresolvedParent(if parameters.contains(parameter.reference()) {
-                    None
-                } else {
-                    entity.wrap_some()
-                })
-            });
+            let definition = source.item;
+            let parameters = parent_parameters(definition);
+            let parent = definition
+                .parent(db, client)
+                .map(|parent| keyed_field(name, parent, fields.as_slice()))
+                .map_err(|_| {
+                    let entity = definition.parent_name();
+                    let parameter = entity.unchecked_conversion::<TypeParameterName>();
+                    UnresolvedParent(if parameters.contains(parameter.reference()) {
+                        None
+                    } else {
+                        entity.wrap_some()
+                    })
+                });
             fields.push(parent);
         });
     fields

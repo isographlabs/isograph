@@ -6,11 +6,11 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
     FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
-    Selectable, SelectionDetails, anonymous_field, document_language, entity_named, field_header,
-    field_target, field_type_parameters, field_value_parameters, item_context, key_signature,
-    key_signature_of_declaration, loadable_literals, loadable_text, parameter_for_argument,
-    selection_hover, target_detail_of_declaration, variable_for_path, variant_signature,
-    variant_signature_of_declaration,
+    Selectable, SelectableDefinition, SelectionDetails, anonymous_field, document_language,
+    entity_named, field_header, field_target, field_type_parameters, field_value_parameters,
+    item_context, key_signature, key_signature_of_declaration, loadable_literals, loadable_text,
+    parameter_for_argument, selection_hover, target_detail_of_declaration, variable_for_path,
+    variant_signature, variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -307,7 +307,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
     name: &SelectableNameWrapperPath<'_>,
 ) -> Option<String> {
     let field = name.parent.inner;
-    let target = target_detail_of_declaration(db, client, field);
+    let target = target_detail_of_declaration(db, client, SelectableDefinition::Field(field));
     let description = field.description.map(|description| description.item.0);
     let parameters = field
         .variable_definitions
@@ -374,8 +374,8 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
     match parameter_for_argument(db, client, argument) {
         Some((_, field, parameter)) => format!(
             "{value}\n\nparameter of `{}.{}`: {}",
-            canonical_type(field.parent_type.item.reference()),
-            field.name.item.0,
+            field.parent_text(),
+            field.name().item,
             parameter_hover_markdown(parameter)
         ),
         None => value,
