@@ -482,7 +482,7 @@ fn common_record_text(record: Option<&iso_types::CommonRecord>) -> impl std::fmt
             f,
             ", and a record of type `{record}` matches this declaration and the earlier one"
         ),
-        Some(iso_types::CommonRecord::Large) => {
+        Some(iso_types::CommonRecord::Large | iso_types::CommonRecord::SharedName) => {
             f.write_str(", and the same record can match this declaration and the earlier one")
         }
     })

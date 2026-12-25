@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use indexmap::IndexSet;
 use intern::intern_struct;
-use intern::string_key::Intern;
 use prelude::Postfix;
 
 use crate::{EntityName, EntityType, IsoType, TypeParameterName, type_arguments_text};
@@ -53,6 +52,8 @@ fn matching_arguments<'a>(
 pub enum CommonRecord {
     Exact(IsoType),
     Large,
+    /// Two of its type parameters have the same name, one in each parent.
+    SharedName,
 }
 
 pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<CommonRecord> {
@@ -63,10 +64,20 @@ pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<CommonRecord>
     // Repeated parameters can make a finite witness exponentially larger
     // than its two parents. The bound applies only to the diagnostic.
     let mut remaining = 1024;
-    if unifier.fits(left, &mut remaining).is_none() {
+    let mut free = BTreeSet::new();
+    if unifier.fits(left, &mut remaining, &mut free).is_none() {
         return CommonRecord::Large.wrap_some();
     }
-    CommonRecord::Exact(unifier.applied(left, &mut BTreeMap::new())).wrap_some()
+    let names = free
+        .iter()
+        .map(|parameter| parameter.1)
+        .collect::<BTreeSet<_>>();
+    if names.len() == free.len() {
+        CommonRecord::Exact(unifier.applied(left))
+    } else {
+        CommonRecord::SharedName
+    }
+    .wrap_some()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -81,11 +92,13 @@ enum Term<'a> {
     Position(usize),
 }
 
+type WrittenParameter = (Parent, TypeParameterName);
+
 type Application<'a> = (&'a EntityType, Parent);
 
 #[derive(Default)]
 struct Unifier<'a> {
-    positions: IndexSet<(Parent, TypeParameterName)>,
+    positions: IndexSet<WrittenParameter>,
     bindings: BTreeMap<usize, Term<'a>>,
     compared: BTreeSet<(Application<'a>, Application<'a>)>,
 }
@@ -168,33 +181,32 @@ impl<'a> Unifier<'a> {
         }
     }
 
-    fn fits(&mut self, term: Term<'a>, remaining: &mut usize) -> Option<()> {
+    /// Adds each type parameter that is left in `term` to `free`.
+    fn fits(
+        &mut self,
+        term: Term<'a>,
+        remaining: &mut usize,
+        free: &mut BTreeSet<WrittenParameter>,
+    ) -> Option<()> {
         *remaining = remaining.checked_sub(1)?;
         match self.bound(term) {
-            Term::Position(_) => ().wrap_some(),
+            Term::Position(position) => {
+                free.insert(self.positions[position]);
+                ().wrap_some()
+            }
             Term::Entity((entity, parent)) => entity.arguments().iter().try_for_each(|argument| {
                 let child = self.term(parent, argument);
-                self.fits(child, remaining)
+                self.fits(child, remaining, free)
             }),
         }
     }
 
-    fn applied(
-        &mut self,
-        term: Term<'a>,
-        names: &mut BTreeMap<usize, TypeParameterName>,
-    ) -> IsoType {
+    fn applied(&mut self, term: Term<'a>) -> IsoType {
         match self.bound(term) {
-            Term::Position(position) => {
-                let next = names.len();
-                let name = names
-                    .entry(position)
-                    .or_insert_with(|| format!("T{next}").intern().to());
-                IsoType::Parameter(name.dereference())
-            }
+            Term::Position(position) => IsoType::Parameter(self.positions[position].1),
             Term::Entity((entity, parent)) => IsoType::Entity(entity.map_arguments(|argument| {
                 let child = self.term(parent, argument);
-                self.applied(child, names)
+                self.applied(child)
             })),
         }
     }
@@ -453,7 +465,7 @@ mod tests {
                 result(parameter("T"), parameter("T")).reference(),
                 result(parameter("U"), parameter("U")).reference()
             ),
-            CommonRecord::Exact(result(parameter("T0"), parameter("T0"))).wrap_some()
+            CommonRecord::Exact(result(parameter("T"), parameter("T"))).wrap_some()
         );
     }
 
@@ -464,20 +476,17 @@ mod tests {
                 option(array(parameter("T"))).reference(),
                 option(parameter("T")).reference()
             ),
-            CommonRecord::Exact(option(array(parameter("T0")))).wrap_some()
+            CommonRecord::Exact(option(array(parameter("T")))).wrap_some()
         );
     }
 
     #[test]
-    fn same_named_parameters_in_different_parents_can_remain_distinct() {
+    fn a_common_record_with_two_parameters_of_one_name_is_not_written() {
         let record = common_record(
             result(parameter("T"), parameter("U")).reference(),
             result(parameter("V"), option(parameter("T"))).reference(),
         );
-        assert_eq!(
-            record,
-            CommonRecord::Exact(result(parameter("T0"), option(parameter("T1")))).wrap_some()
-        );
+        assert_eq!(record, CommonRecord::SharedName.wrap_some());
     }
 
     #[test]
@@ -494,9 +503,9 @@ mod tests {
                 .reference()
             ),
             CommonRecord::Exact(triple(vec![
-                parameter("T0"),
-                option(parameter("T0")),
-                option(parameter("T0"))
+                parameter("T"),
+                option(parameter("T")),
+                option(parameter("T"))
             ]))
             .wrap_some()
         );
