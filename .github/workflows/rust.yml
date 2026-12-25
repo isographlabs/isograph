@@ -87,6 +87,7 @@ jobs:
 
   cargo-test:
     name: Run cargo test (excluding relay tests)
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
