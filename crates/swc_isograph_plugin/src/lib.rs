@@ -1,10 +1,10 @@
 use iso_calls::{
-    IsoLiteral, IsoMistake, IsoValue, iso_context, iso_declaration, iso_literal, visit_iso_calls,
+    ArtifactPathUnavailable, IsoLiteral, IsoMistake, IsoValue, LoadableHash, UNKNOWN_KEYWORD,
+    iso_context, iso_declaration, iso_literal, visit_iso_calls,
 };
-use isograph_config::{IsographProjectConfig, normalize_lexically};
+use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use swc_core::{
@@ -164,15 +164,6 @@ enum ArtifactReference {
     Require(SyntaxContext),
 }
 
-const UNKNOWN_KEYWORD: &str =
-    "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.";
-
-#[derive(Error, Debug)]
-#[error(
-    "Cannot compute the path from this file to the artifact of the function. root_dir and the file name must both be absolute."
-)]
-struct ArtifactPathUnavailable;
-
 fn show_error(span: Span, message: &str) {
     HANDLER.with(|handler| handler.struct_span_err(span, message).emit());
 }
@@ -200,137 +191,28 @@ impl IsographImport {
     }
 }
 
-/// The name of the folder that the compiler writes for a loadable.
-#[derive(Debug, Clone)]
-struct LoadableLiteral(String);
-
-impl LoadableLiteral {
-    fn new(raw: &str) -> Self {
-        let text = raw.replace("\r\n", "\n").replace('\r', "\n");
-        let hash = Sha256::digest(text)
-            .iter()
-            .take(8)
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        Self(hash)
-    }
-
-    fn build_require_expr_from_path(path: &str, unresolved_ctxt: SyntaxContext) -> Expr {
-        Expr::Member(MemberExpr {
+fn build_require_expr_from_path(path: &str, unresolved_ctxt: SyntaxContext) -> Expr {
+    Expr::Member(MemberExpr {
+        span: DUMMY_SP,
+        obj: Expr::Call(CallExpr {
             span: DUMMY_SP,
-            obj: Expr::Call(CallExpr {
-                span: DUMMY_SP,
-                callee: quote_ident!(unresolved_ctxt, "require").as_callee(),
-                args: Lit::Str(Str {
-                    span: Default::default(),
-                    value: path.to(),
-                    raw: None,
-                })
-                .as_arg()
-                .wrap_vec(),
-                type_args: None,
-                ctxt: SyntaxContext::empty(),
+            callee: quote_ident!(unresolved_ctxt, "require").as_callee(),
+            args: Lit::Str(Str {
+                span: Default::default(),
+                value: path.to(),
+                raw: None,
             })
-            .boxed(),
-            prop: MemberProp::Ident(IdentName {
-                sym: "default".to(),
-                span: DUMMY_SP,
-            }),
+            .as_arg()
+            .wrap_vec(),
+            type_args: None,
+            ctxt: SyntaxContext::empty(),
         })
-    }
-
-    fn path_for_artifact(
-        &self,
-        real_filepath: &Path,
-        config: &IsographProjectConfig,
-        root_dir: &Path,
-    ) -> Result<PathBuf, ArtifactPathUnavailable> {
-        let real_filepath = with_slashes(real_filepath);
-        let folder = real_filepath.parent().ok_or(ArtifactPathUnavailable)?;
-
-        let artifact_folder = join_directory(root_dir, config.artifact_folder.as_path());
-        let artifact_folder = with_slashes(artifact_folder.reference());
-
-        let file_root = root(real_filepath.reference()).ok_or(ArtifactPathUnavailable)?;
-        if root(artifact_folder.reference()) != file_root.wrap_some() {
-            return ArtifactPathUnavailable.wrap_err();
-        }
-
-        let artifact_folder = normalize_lexically(artifact_folder.reference());
-        let file_to_artifact_dir = pathdiff::diff_paths(artifact_folder, folder)
-            .filter(|path| path.is_relative())
-            .ok_or(ArtifactPathUnavailable)?;
-
-        let file_to_artifact = PathBuf::from(format!(
-            "{}/loadables/{}/loadable.ts",
-            file_to_artifact_dir.display(),
-            self.0,
-        ));
-
-        let file_to_artifact = if cfg!(target_os = "windows") {
-            PathBuf::from(format!("{}", file_to_artifact.display()).replace('\\', "/"))
-        } else {
-            file_to_artifact
-        };
-
-        // A path that does not start with `../` would be a bare specifier.
-        let file_to_artifact = if file_to_artifact.starts_with("..") {
-            file_to_artifact
-        } else {
-            PathBuf::from(format!("./{}", file_to_artifact.display()))
-        };
-
-        file_to_artifact.wrap_ok()
-    }
-}
-
-/// Replaces each `\` in an absolute Windows path, and writes its drive in
-/// upper case. The plugin runs as WebAssembly, where `Path` splits only at
-/// `/` and compares `c:` with `C:` as two names, also when SWC runs on Windows.
-fn with_slashes(path: &Path) -> Cow<'_, Path> {
-    match path.as_os_str().as_encoded_bytes() {
-        [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic() => {
-            let mut path = path.to_string_lossy().replace('\\', "/");
-            path[..1].make_ascii_uppercase();
-            PathBuf::from(path).to()
-        }
-        [b'\\', b'\\', ..] => PathBuf::from(path.to_string_lossy().replace('\\', "/")).to(),
-        _ => path.to(),
-    }
-}
-
-/// `Path::join`, which in WebAssembly does not know that a directory such as
-/// `D:\gen` is absolute.
-fn join_directory(root_dir: &Path, directory: &Path) -> PathBuf {
-    let directory = with_slashes(directory);
-    match root(directory.reference()) {
-        Some(_) => directory.into_owned(),
-        None => root_dir.join(directory),
-    }
-}
-
-/// Where an absolute path starts, after `with_slashes`.
-#[derive(PartialEq)]
-enum Root<'a> {
-    Slash,
-    Drive(u8),
-    /// The names of the server and the share in `//server/share`.
-    Share([Option<&'a [u8]>; 2]),
-}
-
-/// A relative path has no root, whatever `Path::is_absolute` says about it.
-fn root(path: &Path) -> Option<Root<'_>> {
-    match path.as_os_str().as_encoded_bytes() {
-        [b'/', b'/', names @ ..] => {
-            let mut names = names.split(|byte| *byte == b'/');
-            Root::Share([names.next(), names.next()]).wrap_some()
-        }
-        [b'/', ..] => Root::Slash.wrap_some(),
-        [drive, b':', b'/', ..] if drive.is_ascii_alphabetic() => {
-            Root::Drive(drive.to_ascii_uppercase()).wrap_some()
-        }
-        _ => None,
-    }
+        .boxed(),
+        prop: MemberProp::Ident(IdentName {
+            sym: "default".to(),
+            span: DUMMY_SP,
+        }),
+    })
 }
 
 struct IsoLiteralCompilerVisitor<'a> {
@@ -344,24 +226,21 @@ struct IsoLiteralCompilerVisitor<'a> {
 impl IsoLiteralCompilerVisitor<'_> {
     fn handle_valid_isograph_loadable_literal(
         &mut self,
-        iso_template_literal: LoadableLiteral,
+        hash: LoadableHash,
     ) -> Result<Expr, ArtifactPathUnavailable> {
-        let file_to_artifact =
-            iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir)?;
+        let file_to_artifact = hash.import_path(self.filepath, self.config, self.root_dir)?;
 
         match &mut self.artifact_reference {
-            ArtifactReference::Require(unresolved_ctxt) => {
-                LoadableLiteral::build_require_expr_from_path(
-                    file_to_artifact.display().to_string().reference(),
-                    unresolved_ctxt.dereference(),
-                )
-            }
+            ArtifactReference::Require(unresolved_ctxt) => build_require_expr_from_path(
+                file_to_artifact.display().to_string().reference(),
+                unresolved_ctxt.dereference(),
+            ),
             ArtifactReference::Import(imports) => {
                 let path: Atom = file_to_artifact.display().to_string().to();
                 let item = if let Some(import) = imports.iter().find(|import| import.path == path) {
                     import.item.clone()
                 } else {
-                    let ident_name = format!("_loadable__{}", iso_template_literal.0);
+                    let ident_name = format!("_loadable__{}", hash.0);
                     let item = Ident::new_private(ident_name.to(), DUMMY_SP);
                     imports.push(IsographImport {
                         path,
@@ -390,9 +269,9 @@ impl IsoLiteralCompilerVisitor<'_> {
                 build_arrow_identity_expr().as_call(literal.span, spread.clone().wrap_vec())
             }
             IsoValue::Fn(outer_call) => {
-                let loadable = self.handle_valid_isograph_loadable_literal(
-                    LoadableLiteral::new(literal.text.raw.as_str()),
-                )?;
+                let loadable = self.handle_valid_isograph_loadable_literal(LoadableHash::of(
+                    literal.text.raw.as_str(),
+                ))?;
                 match outer_call {
                     Some(call) => Expr::Call(CallExpr {
                         callee: loadable.as_callee(),

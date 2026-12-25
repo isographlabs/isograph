@@ -2,6 +2,7 @@
 //! in them.
 
 mod keyword;
+mod loadable;
 mod parse;
 
 use std::borrow::Cow;
@@ -15,6 +16,7 @@ use swc_ecma_ast::{
 use swc_ecma_visit::{Visit, VisitWith};
 
 use keyword::Keyword;
+pub use loadable::{ArtifactPathUnavailable, LoadableHash};
 pub use parse::{input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls};
 
 /// A literal in a call of `iso`, such as ``iso(`field Root.x`)(f)``.
@@ -40,6 +42,10 @@ pub struct IsoMistake {
     pub span: Span,
     pub message: Cow<'static, str>,
 }
+
+/// The message for a literal whose `value` is `None`.
+pub const UNKNOWN_KEYWORD: &str =
+    "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.";
 
 /// Calls `visit` with each literal and each mistake of a program that SWC's
 /// `resolver` marked. A literal comes with the exported constant that holds the
@@ -107,7 +113,7 @@ fn renamed_iso_imports(module: &Module) -> impl Iterator<Item = IsoMistake> + '_
             !import.type_only
                 && (source == "@iso"
                     || matches!(path.next(), Some("iso" | "iso.ts" | "iso.js"))
-                        && path.next() == Some("__isograph"))
+                        && path.next() == "__isograph".wrap_some())
         })
         .flat_map(|import| import.specifiers.iter())
         .filter_map(|specifier| specifier.as_named())

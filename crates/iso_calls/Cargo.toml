@@ -7,13 +7,17 @@ license = { workspace = true }
 # The SWC plugin is compiled to WASM with this crate. Keep the versions of the
 # SWC crates equal to those in crates/swc_isograph_plugin/Cargo.lock.
 [dependencies]
+isograph_config = { path = "../isograph_config" }
+pathdiff = { workspace = true }
 prelude = { path = "../prelude" }
 regex = { workspace = true }
+sha2 = { workspace = true }
 swc_common = { version = "=27.0.0", default-features = false }
 swc_ecma_ast = { version = "=30.0.2", default-features = false }
 swc_ecma_parser = "=47.1.0"
 swc_ecma_transforms_base = "=51.0.3"
 swc_ecma_visit = "=30.0.0"
+thiserror = { workspace = true }
 
 [lints]
 workspace = true

@@ -19,6 +19,7 @@ enum CtorCheck {
 const RUST_ROOTS: &[&str] = &[
     "crates/common_lang_types",
     "crates/graphql_schema_parser",
+    "crates/iso_calls",
     "crates/iso_types",
     "crates/iso_value_check",
     "crates/isograph_cli",
