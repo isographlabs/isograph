@@ -26,8 +26,6 @@ const sidebars: SidebarsConfig = {
     'mutations',
     'pagination',
     'data-driven-dependencies',
-    'conditional-fetching',
-    'abstract-types',
     'faq',
     { type: 'link', label: 'Pico', href: '/pico/' },
     'presidents-demo',
@@ -57,11 +55,6 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Miscellaneous',
       items: ['isograph-rules', 'development-workflow', 'troubleshooting'],
-    },
-    {
-      type: 'category',
-      label: 'Deprecated features',
-      items: ['expose-field-directives'],
     },
   ],
 };
