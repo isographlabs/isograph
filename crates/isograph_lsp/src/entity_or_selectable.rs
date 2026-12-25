@@ -11,6 +11,8 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 
+use crate::reference_index::entity_of_value_key;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ReferenceTarget {
     Entity(EntityName),
@@ -222,16 +224,8 @@ pub(crate) fn entity_of_selection_set<TProfile: CompilationProfile>(
 }
 
 fn key_member(path: &ValueKeyNameWrapperPath<'_>) -> EntityMember {
-    let entity = match path.parent.reference() {
-        ValueKeyNameWrapperParent::ObjectEntry(entry) => {
-            entry.parent.parent.parent.inner.entity.item.name.item.0
-        }
-        ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
-            key.parent.parent.parent.inner.name.item.0
-        }
-    };
     EntityMember {
-        entity,
+        entity: entity_of_value_key(path),
         member: MemberName::Key(path.inner.0),
     }
 }
