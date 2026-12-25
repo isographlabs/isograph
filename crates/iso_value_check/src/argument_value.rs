@@ -1,17 +1,16 @@
 use common_lang_types::DiagnosticResult;
-use iso_types::{
-    EntityName, IsoType, NumberLiteralText, StringLiteralValue, ValueKeyName, VariableName,
-    VariantName,
-};
+use iso_types::{EntityName, IsoType, StringLiteralValue, ValueKeyName, VariableName, VariantName};
 use isograph_parser::Boolean;
 use std::collections::BTreeMap;
+
+use crate::number::FiniteNumber;
 
 /// A value that a selection passes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ArgumentValue<TVariable> {
     Variable(TVariable),
     String(StringLiteralValue),
-    Number(NumberLiteralText),
+    Number(FiniteNumber),
     Boolean(Boolean),
     Object(ObjectArgumentValue<TVariable>),
     List(Vec<ArgumentValue<TVariable>>),

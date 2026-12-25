@@ -356,7 +356,7 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
             text.extend(string.lookup().escape_debug());
             text.push('"');
         }
-        ArgumentValue::Number(number) => text.push_str(number.lookup()),
+        ArgumentValue::Number(number) => text.push_str(number.text().lookup()),
         ArgumentValue::Boolean(Boolean::True) => text.push_str("true"),
         ArgumentValue::Boolean(Boolean::False) => text.push_str("false"),
         ArgumentValue::Object(record) => {

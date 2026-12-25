@@ -450,8 +450,7 @@ fn number(value: usize) -> Number {
     }
 }
 
-/// A number literal that prints as `text`, which `raw` holds, so that an
-/// integer above 2^53 prints with the digits that the literal wrote.
+/// A number literal that prints as `text`, which `raw` holds.
 fn number_text(text: &str) -> Number {
     Number {
         span: DUMMY_SP,

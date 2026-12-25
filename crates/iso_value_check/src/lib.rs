@@ -15,7 +15,7 @@ use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
     WrappedValue, every_item, items_that_parsed,
 };
-use number::finite_number;
+pub use number::{FiniteNumber, finite_number};
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 use std::borrow::Cow;
@@ -208,14 +208,15 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             if expected.is_some() {
                 literal("Number".intern().to())?;
             }
-            if let Err(error) = finite_number(number.dereference()) {
-                emit(
-                    report,
-                    ValueError::Message(error).with_span(value.location),
-                );
-                return None;
-            }
-            ArgumentValue::Number(number.0)
+            finite_number(number.dereference())
+                .map_err(|error| {
+                    emit(
+                        report,
+                        ValueError::Message(error).with_span(value.location),
+                    );
+                })
+                .ok()
+                .map(ArgumentValue::Number)?
         }
         NonConstantValue::Boolean(boolean) => {
             literal("Boolean".intern().to())?;

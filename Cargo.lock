@@ -2816,6 +2816,7 @@ dependencies = [
  "indexmap",
  "intern",
  "iso_types",
+ "iso_value_check",
  "isograph_compiler",
  "isograph_extract_typescript",
  "isograph_parser",
