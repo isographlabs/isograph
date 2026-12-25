@@ -867,6 +867,7 @@ fn validate_body<TProfile: CompilationProfile>(
         }
         SelectionBody::Match(arms) => arms,
     };
+    arm_errors(arms, report);
     let Some(variants) = enum_variants(
         db,
         client,
@@ -884,12 +885,7 @@ fn validate_body<TProfile: CompilationProfile>(
         let ArmPattern::Variant(name) = pattern.item.reference() else {
             return;
         };
-        if !seen.insert(name.0) {
-            report(Diagnostic::new(
-                format!("This match already has an arm for `{}`.", name.0),
-                LiteralSpan(pattern.location),
-            ));
-        }
+        seen.insert(name.0);
         let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |message| {
             report(Diagnostic::new(message, LiteralSpan(pattern.location)));
         }) else {
@@ -930,6 +926,33 @@ fn validate_body<TProfile: CompilationProfile>(
     }
 }
 
+/// Reports each arm that repeats a variant and each wildcard in front of
+/// another arm.
+fn arm_errors(arms: &MatchArms, report: &mut impl FnMut(Diagnostic<LiteralSpan>)) {
+    let mut seen = BTreeSet::new();
+    items_that_parsed(arms.0.reference()).for_each(|arm| {
+        let pattern = arm.item.pattern.reference();
+        if let ArmPattern::Variant(name) = pattern.item.reference()
+            && let Err(DuplicateKey(variant)) = insert_into_set_if_unique(&mut seen, name.0)
+        {
+            report(Diagnostic::new(
+                format!("This match already has an arm for `{variant}`."),
+                LiteralSpan(pattern.location),
+            ));
+        }
+    });
+    let slots = arms.0.as_slice();
+    let (prefix, _) = slots.split_at(slots.len().saturating_sub(1));
+    items_that_parsed(prefix)
+        .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
+        .for_each(|arm| {
+            report(Diagnostic::new(
+                "The wildcard must be the last arm of the match.",
+                LiteralSpan(arm.item.pattern.location),
+            ));
+        });
+}
+
 fn validate_unit_arm(
     variant: VariantName,
     nested: &WithSpan<SelectionBody>,
@@ -952,14 +975,7 @@ fn check_coverage<'a>(
     let slots = arms.item.0.as_slice();
     let (prefix, last) = slots.split_at(slots.len().saturating_sub(1));
     let misplaced = items_that_parsed(prefix)
-        .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
-        .inspect(|arm| {
-            report(Diagnostic::new(
-                "The wildcard must be the last arm of the match.",
-                LiteralSpan(arm.item.pattern.location),
-            ));
-        })
-        .count();
+        .find(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)));
     let wildcard = items_that_parsed(last)
         .find(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)));
     let MemberNames::Complete(names) = variants else {
@@ -969,7 +985,7 @@ fn check_coverage<'a>(
         return None;
     }
     let Some(arm) = wildcard else {
-        if misplaced != 0 {
+        if misplaced.is_some() {
             return None;
         }
         names

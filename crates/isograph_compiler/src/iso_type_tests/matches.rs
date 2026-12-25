@@ -217,3 +217,30 @@ fn wildcard_payloads_do_not_shadow_declared_parameters() {
         ]
     );
 }
+
+#[test]
+fn a_field_that_is_not_an_enum_does_not_hide_a_mistake_in_the_arms() {
+    let not_an_enum = error(
+        "pet",
+        "`pet` has type `Pet`, and `Pet` is an opaque entity, so it has no variants to match.",
+    );
+    for (arms, mistake) in [
+        (
+            "A => {}, A => {}",
+            error("A", "This match already has an arm for `A`."),
+        ),
+        (
+            "_ => {}, A => {}",
+            error("_", "The wildcard must be the last arm of the match."),
+        ),
+    ] {
+        let page = format!("iso(`field Root.page {{ match pet {{ {arms} }} }}`)");
+        let db = db_with_fixture(
+            format!("iso(`entity Pet`) iso(`field Root.pet to Pet`) {page}").as_str(),
+        );
+        assert_eq!(
+            fixture_errors(db.reference()),
+            [mistake, not_an_enum.clone()]
+        );
+    }
+}
