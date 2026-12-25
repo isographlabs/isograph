@@ -2,7 +2,10 @@ export const head = iso(`field<T> Array<T>.head to Option<T>`)(first);
 export const size = iso(`field Option<Number>.size`)(measure);
 export const text = iso(`field Option<String>.text`)(read);
 export const view = iso(`field Array<String>.view { head {} }`)(render);
+export const zip = iso(`field<A> Option<A>.with<T>(value: T) to Result<A, T>`)(pair);
+export const other = iso(`field<T> Option<T>.other { }`)(render);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":58}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":52}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":52}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":52}}}

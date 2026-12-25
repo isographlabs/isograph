@@ -12,3 +12,9 @@ export const view = iso(`
     head {}
   }
 `)(render);
+export const zip = iso(`
+  field<A> Option<A>.with<T>(value: T) to Result<A, T>
+`)(pair);
+export const other = iso(`
+  field<T> Option<T>.other {}
+`)(render);

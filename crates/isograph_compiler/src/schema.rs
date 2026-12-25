@@ -26,7 +26,7 @@ use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
-use crate::field_declaration::{field_definition, field_function, field_type};
+use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
 };
@@ -676,11 +676,13 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
     fields_of_record(db, client, record.reference())
         .filter_map(|selected| {
             let selectable = selectable_named(db, client, selected.field).as_ref().ok()?;
-            // A type parameter after the name has no type yet, and stays.
-            let detail = field_type(db, client, selected.field)
-                .as_ref()
-                .and_then(|ty| ty.as_ref().ok())
-                .map(|ty| ty.substitute(selected.bindings.reference()).to_string())
+            let declared = || field_type(db, client, selected.field).clone()?.ok();
+            // The declared type when it depends on type arguments that the
+            // selection has to write.
+            let detail = selected_type(db, client, selected.reference())
+                .and_then(Result::ok)
+                .or_else(declared)
+                .map(|ty| ty.to_string())
                 .or_else(|| selectable.target_entity().map(|name| name.to_string()));
             CompletionCandidate {
                 name: selected.field.selectable,
