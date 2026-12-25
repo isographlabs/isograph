@@ -850,6 +850,7 @@ fn reader_selection<TProfile: CompilationProfile>(
         scope.type_parameters,
         parent,
         selection,
+        None,
         &mut |error| {
             problem.get_or_insert_with(|| error.message.to_string());
         },

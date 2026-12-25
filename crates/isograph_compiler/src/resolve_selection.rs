@@ -14,7 +14,10 @@ use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};
-use crate::validation::{EnumSelection, NonEnumType, ParentType, expected_enum_message};
+use crate::validation::{
+    EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
+    selections_in_other_fields,
+};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId,
     LiteralSpan, SelectableKey, field_argument_definitions, field_target, field_type_parameters,
@@ -383,13 +386,22 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     client: ClientId,
     record: &IsoType,
     name: WithSpan<SelectableName>,
+    replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
         && let Some(message) = unmatched(db, client, record, name.item)
     {
-        report(Diagnostic::new(message, LiteralSpan(name.location)));
+        report(Diagnostic {
+            code_actions: replaceable
+                .into_iter()
+                .flat_map(|selection| {
+                    selections_in_other_fields(db, client, record, name.item, selection)
+                })
+                .collect(),
+            ..Diagnostic::new(message, LiteralSpan(name.location))
+        });
     }
     selected
 }
@@ -404,17 +416,19 @@ pub(crate) struct ResolvedSelection {
 
 /// `None` when `record` has no such field. The resolved selection is `None`
 /// when the type arguments or the type parameters of the field have an error.
+/// `replaceable` is `selection` when a quick fix may replace it.
 pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: &Slice<TypeParameterName>,
     record: &IsoType,
     selection: &Selection,
+    replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<(SelectableKey, Option<ResolvedSelection>)> {
     let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
-    let (field, bindings) = resolve_on_record(db, client, record, name, report)?;
+    let (field, bindings) = resolve_on_record(db, client, record, name, replaceable, report)?;
     let applied = own.and_then(|own| {
         instantiate(db, client, field, bindings, own, &mut |message| {
             report(Diagnostic::new(message, LiteralSpan(name.location)));

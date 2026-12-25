@@ -1,6 +1,7 @@
 mod directives;
 mod expected_enum;
 mod extra_arguments;
+mod missing_field;
 mod opaque_selection;
 
 pub(crate) use directives::check_directives;
@@ -8,6 +9,8 @@ pub(crate) use expected_enum::{
     EnumSelection, NonEnumType, ParentType, TypeSource, expected_enum_message,
 };
 pub(crate) use extra_arguments::extra_argument_removal;
+use missing_field::closed_selection;
+pub(crate) use missing_field::{ReplaceableSelection, selections_in_other_fields};
 pub use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
 
@@ -116,7 +119,10 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
     match source.declaration(parsed) {
         Err(error) => error.wrap_vec(),
         Ok(None) => Vec::new(),
-        Ok(Some(item)) => item_validation_errors(db, literal, item, parsed).collect(),
+        Ok(Some(item)) => {
+            let text = source.iso_literal_text.as_str();
+            item_validation_errors(db, literal, text, item, parsed).collect()
+        }
     }
 }
 
@@ -158,6 +164,7 @@ fn unique_declaration<TProfile: CompilationProfile>(
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     literal: LiteralId,
+    text: &'a str,
     item: &'a IsoLiteralItem,
     parsed: &'a ParsedIsoLiteral,
 ) -> ValidationErrors<'a> {
@@ -191,12 +198,12 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                     &mut |error| errors.push(error),
                 );
             }
-            selectable_declaration_errors(db, literal, declaration, parsed)
+            selectable_declaration_errors(db, literal, text, declaration, parsed)
                 .chain(errors)
                 .boxed()
         }
         IsoLiteralItem::Loadable(declaration) => {
-            loadable_errors(db, client, declaration, parsed).boxed()
+            loadable_errors(db, client, text, declaration, parsed).boxed()
         }
     }
 }
@@ -204,6 +211,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
 fn loadable_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    text: &str,
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + use<TProfile> {
@@ -230,7 +238,11 @@ fn loadable_errors<TProfile: CompilationProfile>(
             type_source: None,
         },
         declaration,
-        parsed.extra(),
+        Surroundings {
+            text,
+            set: None,
+            extra: parsed.extra(),
+        },
         &mut |error| problems.push(error),
     );
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
@@ -251,14 +263,25 @@ fn loadable_errors<TProfile: CompilationProfile>(
     problems.into_iter()
 }
 
-/// `extra` holds the items that did not parse after the selection.
+/// The text around a selection, which decides how a quick fix may edit it.
+#[derive(Clone, Copy)]
+struct Surroundings<'a> {
+    /// The text of the literal.
+    text: &'a str,
+    /// The set whose names a new selection cannot have. `None` for a selection
+    /// with an alias and for the `fn` of a literal.
+    set: Option<&'a SelectionSet>,
+    /// The items that did not parse after the selection.
+    extra: Option<&'a WithSpan<UnparsedChunkItems>>,
+}
+
 fn validate_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
     loadable: &LoadableDeclaration,
-    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let mut type_parameters = scope
@@ -304,8 +327,8 @@ fn validate_loadable<TProfile: CompilationProfile>(
             ..scope
         },
         parent,
-        selection.item.reference(),
-        extra,
+        selection.as_ref().map(Box::as_ref),
+        surroundings,
         report,
     );
 }
@@ -563,6 +586,7 @@ fn earlier_names_text(names: &[TypeParameterName]) -> impl std::fmt::Display + '
 fn selectable_declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
+    text: &str,
     declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
@@ -634,6 +658,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                 type_: parent.reference(),
                 type_source: None,
             },
+            text,
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
@@ -818,6 +843,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     client: ClientId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
+    text: &str,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
@@ -827,37 +853,47 @@ fn validate_selection_set<TProfile: CompilationProfile>(
         .iter()
         .filter_map(|slot| slot.item.as_ref().ok());
     parsed.for_each(|slot| {
+        let selection = slot.item.item.reference();
         validate_item(
             db,
             client,
             scope,
             parent,
-            slot.item.item.item.item.reference(),
-            slot.extra.as_ref(),
+            selection.item.as_ref(),
+            Surroundings {
+                text,
+                set: selection
+                    .reader_alias
+                    .is_none()
+                    .to_option()
+                    .map(|()| selection_set),
+                extra: slot.extra.as_ref(),
+            },
             report,
         );
     });
 }
 
-/// `extra` holds the items that did not parse after the selection.
 fn validate_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
-    item: &SelectionItem,
-    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    item: WithSpan<&SelectionItem>,
+    surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    match item {
+    let text = surroundings.text;
+    match item.item {
         SelectionItem::Field(field) => {
-            validate_selection(db, client, scope, parent, field, extra, report);
+            let field = field.with_span(item.location);
+            validate_selection(db, client, scope, parent, field, surroundings, report);
         }
         SelectionItem::SelectionSet(set) => {
-            validate_selection_set(db, client, scope, parent, set, report);
+            validate_selection_set(db, client, scope, parent, text, set, report);
         }
         SelectionItem::Loadable(loadable) => {
-            validate_loadable(db, client, scope, parent, loadable, extra, report);
+            validate_loadable(db, client, scope, parent, loadable, surroundings, report);
         }
         SelectionItem::Variant(variant) => {
             let name = variant.name;
@@ -880,6 +916,7 @@ fn validate_item<TProfile: CompilationProfile>(
                         type_: target.reference(),
                         type_source: TypeSource::Payload(name.item.0).wrap_some(),
                     },
+                    text,
                     nested.item.reference(),
                     report,
                 ),
@@ -893,22 +930,33 @@ fn validate_item<TProfile: CompilationProfile>(
     }
 }
 
-/// `extra` holds the items that did not parse after the selection.
 fn validate_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
-    selection: &Selection,
-    extra: Option<&WithSpan<UnparsedChunkItems>>,
+    selection: WithSpan<&Selection>,
+    surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
+    let span = selection.location;
+    let selection = selection.item;
+    let declared = match (scope.owner, parent.type_source) {
+        (SelectionOwner::Field(definition), None) => definition.name().item.wrap_some(),
+        _ => None,
+    };
+    let replaceable = closed_selection(selection).map(|()| ReplaceableSelection {
+        text: (&surroundings.text[span.as_usize_range()]).with_span(span),
+        set: surroundings.set,
+        declared,
+    });
     let Some((field, resolved)) = resolve_selection(
         db,
         client,
         scope.type_parameters,
         parent.type_,
         selection,
+        replaceable,
         report,
     ) else {
         return;
@@ -919,7 +967,7 @@ fn validate_selection<TProfile: CompilationProfile>(
     let Some(resolved) = resolved else {
         return;
     };
-    let complete_selection = extra.is_none().to_option().map(|()| selection);
+    let complete_selection = surroundings.extra.is_none().to_option().map(|()| selection);
     check_arguments(
         db,
         client,
@@ -958,6 +1006,7 @@ fn validate_selection<TProfile: CompilationProfile>(
                         type_: target.reference(),
                         type_source: TypeSource::Field(name.0).wrap_some(),
                     }),
+                    surroundings.text,
                     nested,
                     report,
                 );
@@ -971,12 +1020,13 @@ fn validate_body<TProfile: CompilationProfile>(
     client: ClientId,
     scope: Scope<'_>,
     parent: WithSpan<ParentType<'_>>,
+    text: &str,
     body: &WithSpan<SelectionBody>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let arms = match body.item.reference() {
         SelectionBody::Fields(set) => {
-            return validate_selection_set(db, client, scope, parent.item, set, report);
+            return validate_selection_set(db, client, scope, parent.item, text, set, report);
         }
         SelectionBody::Match(arms) => arms,
     };
@@ -1018,6 +1068,7 @@ fn validate_body<TProfile: CompilationProfile>(
                         type_source: TypeSource::Payload(name.0).wrap_some(),
                     }
                     .with_span(pattern.location),
+                    text,
                     nested,
                     report,
                 );
@@ -1035,7 +1086,7 @@ fn validate_body<TProfile: CompilationProfile>(
             type_,
             type_source: None,
         });
-        validate_body(db, client, scope, target, nested, report);
+        validate_body(db, client, scope, target, text, nested, report);
     }
 }
 

@@ -600,17 +600,26 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
     candidates.into_values().collect()
 }
 
+/// The fields that a selection on `record` can name, by name, each with the
+/// types that `record` gives to the type parameters of its parent.
+pub(crate) fn fields_of_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &IsoType,
+) -> impl Iterator<Item = (SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+    field_names(db, client)
+        .iter()
+        .filter_map(move |name| selected_field(db, client, record, name.dereference()))
+}
+
 #[memo]
 pub fn selectables_for_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: IsoType,
 ) -> Vec<CompletionCandidate> {
-    field_names(db, client)
-        .iter()
-        .filter_map(|name| {
-            let (key, bindings) =
-                selected_field(db, client, record.reference(), name.dereference())?;
+    fields_of_record(db, client, record.reference())
+        .filter_map(|(key, bindings)| {
             let selectable = selectable_named(db, client, key).as_ref().ok()?;
             let detail = field_target(db, client, key)
                 .as_ref()
