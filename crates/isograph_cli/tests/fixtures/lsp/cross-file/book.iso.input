@@ -1,2 +1,2 @@
 struct Book @description("The publisher supplies the title.")
-{ title: String }
+{ isbn: Number }
