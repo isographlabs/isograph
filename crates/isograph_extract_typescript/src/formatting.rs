@@ -4,26 +4,20 @@ use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use intern::string_key::Intern;
-use iso_calls::{CallForm, iso_import};
+use iso_calls::CallForm;
 use isograph_compiler::FileSpan;
 use prelude::Postfix;
 use span::Span;
 use swc_common::{BytePos, GLOBALS, Globals, Mark, SyntaxContext};
-use swc_ecma_ast::{Module, Program, Str};
+use swc_ecma_ast::{Module, Program};
 use swc_ecma_parser::{Lexer, Parser, StringInput, Syntax, TsSyntax, error::Error, input::Tokens};
 use swc_ecma_transforms_base::resolver;
 
 use crate::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
-pub(super) enum IsoImports {
-    AnySource,
-    GeneratedOnly,
-}
-
 pub(super) fn visit_iso_calls(
     path: &Path,
     contents: &str,
-    imports: IsoImports,
     visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
 ) -> DiagnosticResult<()> {
     if !contents.contains('`') {
@@ -36,7 +30,7 @@ pub(super) fn visit_iso_calls(
     if let Some(error) = parser.take_errors().into_iter().next() {
         return diagnostic(error).wrap_err();
     }
-    visit_program(program, imports, visit);
+    visit_program(program, visit);
     ().wrap_ok()
 }
 
@@ -52,18 +46,7 @@ fn catch_swc_panic<T>(path: &Path, parse: impl FnOnce() -> T) -> DiagnosticResul
     })
 }
 
-fn visit_program(
-    program: Program,
-    imports: IsoImports,
-    mut visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
-) {
-    // A re-export may refer to an unrelated function named iso.
-    if let IsoImports::GeneratedOnly = imports
-        && let Some(import) = program.as_module().and_then(iso_import)
-        && let ImportSource::Other = ImportSource::of(import.source)
-    {
-        return;
-    }
+fn visit_program(program: Program, mut visit: impl FnMut(FileSpan, TypeScriptLiteralContext)) {
     GLOBALS.set(&Globals::new(), || {
         let unresolved = Mark::new();
         let program = program.apply(resolver(unresolved, Mark::new(), true));
@@ -86,26 +69,6 @@ fn visit_program(
             );
         });
     });
-}
-
-enum ImportSource {
-    Generated,
-    Other,
-}
-
-impl ImportSource {
-    fn of(source: &Str) -> Self {
-        let source = source.value.as_str().unwrap_or_default();
-        let mut path = source.rsplit('/');
-        if source == "@iso"
-            || matches!(path.next(), Some("iso" | "iso.ts" | "iso.js"))
-                && path.next() == Some("__isograph")
-        {
-            Self::Generated
-        } else {
-            Self::Other
-        }
-    }
 }
 
 fn syntax(path: &Path) -> Syntax {
@@ -185,7 +148,7 @@ pub(super) fn recover_iso_calls(
         body,
         ..Default::default()
     });
-    visit_program(program, IsoImports::AnySource, visit);
+    visit_program(program, visit);
 }
 
 fn recover_tokens(

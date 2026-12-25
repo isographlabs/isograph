@@ -94,7 +94,6 @@ fn a_standalone_type_parameter_has_an_editable_declaration_and_use() {
 fn a_parameter_requires_a_unique_declaration_in_an_editable_literal() {
     for text in [
         "iso(`field String.page(arg: String, arg: Number)`)",
-        "import { iso } from 'other'; iso(`field String.page(arg: Number)`)",
         "function other(iso) { iso(`field String.page(arg: Number)`);",
     ] {
         let db = db_with(&[(FIELD, text)]);
@@ -328,10 +327,7 @@ fn a_variant_rename_requires_a_verified_parent_field() {
     let page = "iso(`field String.page { next { when Item {} } }`)";
     let db = db_with(&[
         ("src/model.iso", "enum Choice { Item }"),
-        (
-            "src/other.ts",
-            "import { iso } from 'other'; iso(`field String.next to Choice`)",
-        ),
+        ("src/other.ts", "iso(`field String.next to Choice`); const"),
         (FIELD, page),
     ]);
     let cursor = occurrence(page, "Item", 0).start;
@@ -379,10 +375,6 @@ fn aliases_builtins_and_ambiguous_declarations_have_no_rename_target() {
             "label",
         ),
         ("iso(`field String.page`); iso(`field String.page`)", "page"),
-        (
-            "import { iso } from 'other'; iso(`field String.page`)",
-            "page",
-        ),
     ] {
         let db = db_with(&[(FIELD, text)]);
         let cursor = occurrence(text, name, 0).start;
@@ -541,17 +533,13 @@ fn a_nested_selection_cannot_be_renamed_through_an_unverified_parent() {
     let direct = "iso(`field String.page { next { name } }`)";
     let indirect =
         "iso(`field String.page { next { friend { name } } }`); iso(`field User.friend to User`)";
-    let foreign = "import { iso } from 'other'; iso(`field String.next to User`)";
+    let broken = "iso(`field String.next to User`); const";
     for (page, untrusted) in [
-        (direct, foreign),
-        (indirect, foreign),
+        (direct, broken),
+        (indirect, broken),
         (
             "iso(`field String.page { next { when Some { name } } }`)",
-            "import { iso } from 'other'; iso(`field String.next to Option<User>`)",
-        ),
-        (
-            direct,
-            "function other(iso) { iso(`field String.next to User`);",
+            "iso(`field String.next to Option<User>`); const",
         ),
     ] {
         let cursor = occurrence(page, "name", 0).start;
@@ -598,13 +586,7 @@ fn a_field_rename_requires_a_unique_parent_type() {
 #[test]
 fn a_field_on_a_generic_parent_requires_verified_type_arguments() {
     let text = "iso(`field Option<User>.name`)";
-    let db = db_with(&[
-        (FIELD, text),
-        (
-            "src/other.ts",
-            "import { iso } from 'other'; iso(`entity User`)",
-        ),
-    ]);
+    let db = db_with(&[(FIELD, text), ("src/other.ts", "iso(`entity User`); const")]);
     let cursor = occurrence(text, "name", 0).start;
     assert_eq!(
         prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
@@ -639,8 +621,8 @@ fn a_conflicting_root_does_not_block_a_rename_in_a_set_of_a_function() {
 #[test]
 fn a_place_that_cannot_be_edited_is_reported_before_an_invalid_name() {
     let text = "iso(`field String.name`)";
-    let foreign = "import { iso } from 'other'; iso(`field String.page { name }`)";
-    let db = db_with(&[(FIELD, text), ("src/other.ts", foreign)]);
+    let broken = "iso(`field String.page { name }`); const";
+    let db = db_with(&[(FIELD, text), ("src/other.ts", broken)]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
         rename(db.reference(), CLIENT, path(FIELD), cursor, "bad.name"),
@@ -653,10 +635,7 @@ fn an_unrelated_unverified_literal_does_not_block_a_schema_rename() {
     let text = "struct Box(Number)";
     let db = db_with(&[
         ("src/box.iso", text),
-        (
-            "src/other.ts",
-            "import { iso } from 'other'; iso(`entity Unrelated`)",
-        ),
+        ("src/other.ts", "iso(`entity Unrelated`); const"),
     ]);
     let model = path("src/box.iso");
     let name = occurrence(text, "Box", 0);

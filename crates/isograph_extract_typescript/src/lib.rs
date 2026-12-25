@@ -3,7 +3,6 @@ mod formatting;
 use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, SelectionName, VariableName};
-use formatting::IsoImports;
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile, IsoLiteral,
@@ -40,8 +39,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                 });
             }
         };
-        if formatting::visit_iso_calls(path, contents, IsoImports::AnySource, &mut collect).is_err()
-        {
+        if formatting::visit_iso_calls(path, contents, &mut collect).is_err() {
             formatting::recover_iso_calls(path, contents, collect);
         }
         literals.sort_unstable_by_key(|literal| literal.iso_literal_start_index.0);
@@ -53,16 +51,11 @@ impl HostLanguage for TypeScriptHostLanguage {
         contents: &str,
     ) -> DiagnosticResult<Vec<FileSpan>> {
         let mut spans = Vec::new();
-        formatting::visit_iso_calls(
-            path,
-            contents,
-            IsoImports::GeneratedOnly,
-            |span, context| {
-                if let IsoCall::FunctionCall = context.call {
-                    spans.push(span);
-                }
-            },
-        )?;
+        formatting::visit_iso_calls(path, contents, |span, context| {
+            if let IsoCall::FunctionCall = context.call {
+                spans.push(span);
+            }
+        })?;
         spans.sort_unstable_by_key(|span| span.0.start);
         spans.wrap_ok()
     }
@@ -319,12 +312,11 @@ mod tests {
     }
 
     #[test]
-    fn an_iso_import_from_an_unrelated_package_is_discovered_but_never_edited() {
-        let source = "import { iso } from 'another-package'; iso(`entity Pet`);";
+    fn a_call_of_iso_from_any_module_is_found_and_edited() {
+        let source = "import { iso } from './iso-of-this-project'; iso(`entity Pet`);";
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
-        assert_eq!(literals[0].literal.iso_literal_text, "entity Pet");
-        assert!(editable(source).is_empty());
+        assert_eq!(editable(source), [literals[0].span()]);
     }
 
     #[test]

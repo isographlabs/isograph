@@ -4,42 +4,9 @@ use prelude::Postfix;
 use swc_common::{Span, SyntaxContext};
 use swc_ecma_ast::{
     CallExpr, Callee, Decl, Expr, ExprOrSpread, Ident, Module, ModuleDecl, ModuleItem, Program,
-    Str, TplElement, VarDeclKind,
+    TplElement, VarDeclKind,
 };
 use swc_ecma_visit::{Visit, VisitWith};
-
-pub struct IsoImport<'a> {
-    pub source: &'a Str,
-    pub context: SyntaxContext,
-}
-
-/// The import of a value named `iso`.
-pub fn iso_import(module: &Module) -> Option<IsoImport<'_>> {
-    module.body.iter().find_map(|item| {
-        let import = item.as_module_decl()?.as_import()?;
-        if import.type_only {
-            return None;
-        }
-        import.specifiers.iter().find_map(|specifier| {
-            let named = specifier.as_named()?;
-            if !named.is_type_only
-                && named.local.sym == "iso"
-                && named
-                    .imported
-                    .as_ref()
-                    .is_none_or(|name| name.atom().as_ref() == "iso")
-            {
-                IsoImport {
-                    source: import.src.as_ref(),
-                    context: named.local.ctxt,
-                }
-                .wrap_some()
-            } else {
-                None
-            }
-        })
-    })
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallForm {
@@ -80,14 +47,39 @@ pub fn visit_iso_calls(
     });
 }
 
-/// The context of the name `iso` where it is the generated function.
-/// `unresolved` is the context of a name that no scope of the file defines.
+/// The context of the name `iso` where it is the generated function. That is an
+/// import of a value named `iso` from any module, because the generated file can
+/// have an alias or be exported again by another file. `unresolved` is the
+/// context of a name that no scope of the file defines.
 pub fn iso_context(program: &Program, unresolved: SyntaxContext) -> SyntaxContext {
     // A buffer can contain an iso call before its import is written.
     program
         .as_module()
         .and_then(iso_import)
-        .map_or(unresolved, |import| import.context)
+        .unwrap_or(unresolved)
+}
+
+fn iso_import(module: &Module) -> Option<SyntaxContext> {
+    module.body.iter().find_map(|item| {
+        let import = item.as_module_decl()?.as_import()?;
+        if import.type_only {
+            return None;
+        }
+        import.specifiers.iter().find_map(|specifier| {
+            let named = specifier.as_named()?;
+            if !named.is_type_only
+                && named.local.sym == "iso"
+                && named
+                    .imported
+                    .as_ref()
+                    .is_none_or(|name| name.atom().as_ref() == "iso")
+            {
+                named.local.ctxt.wrap_some()
+            } else {
+                None
+            }
+        })
+    })
 }
 
 struct IsoCalls<F> {
