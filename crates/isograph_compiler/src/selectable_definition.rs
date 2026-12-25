@@ -100,12 +100,18 @@ impl<'db> SelectableDefinition<'db> {
     }
 
     /// The type after `to`. `Err` when it did not parse.
-    pub(crate) fn target_type(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
+    pub(crate) fn type_(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
         let Self::Field(field) = self;
         field
             .target_type
             .as_ref()
             .map(|target| target.as_ref().ok().ok_or(()))
+    }
+
+    /// The type of the records that a nested selection reads. `Err` when it did
+    /// not parse.
+    pub(crate) fn target_type(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
+        self.type_()
     }
 
     pub(crate) fn directive_set(self) -> Option<&'db WithSpan<IsographFieldDirectiveList>> {

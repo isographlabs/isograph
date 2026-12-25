@@ -20,7 +20,7 @@ use crate::validation::{
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, FieldOwner, IsographDb,
     LiteralId, LiteralSpan, QuickFix, SelectableKey, field_argument_definitions, field_parent,
-    field_target, field_type_parameters,
+    field_target, field_type, field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -419,6 +419,9 @@ fn instantiate<TProfile: CompilationProfile>(
 
 pub struct SelectionDetails {
     pub type_arguments: Vec<IsoType>,
+    /// The type of the field.
+    pub type_: Option<IsoType>,
+    /// The type of the records that a nested selection reads.
     pub target: Option<IsoType>,
 }
 
@@ -432,14 +435,14 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
     let field = selected.field;
     let applied = instantiate(db, client, selected, own, &mut |_| {})?;
-    let target = field_target(db, client, field)
-        .as_ref()
-        .ok()
-        .and_then(Option::as_ref)
-        .map(|target| target.substitute(applied.bindings.reference()));
+    let substitute = |ty: &DiagnosticResult<Option<IsoType>>| {
+        let ty = ty.as_ref().ok()?.as_ref()?;
+        ty.substitute(applied.bindings.reference()).wrap_some()
+    };
     SelectionDetails {
+        type_: substitute(field_type(db, client, field)),
+        target: substitute(field_target(db, client, field)),
         type_arguments: applied.type_arguments,
-        target,
     }
     .wrap_some()
 }

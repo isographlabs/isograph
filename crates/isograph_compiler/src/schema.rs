@@ -26,7 +26,7 @@ use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
-use crate::field_declaration::{field_definition, field_target};
+use crate::field_declaration::{field_definition, field_type};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
 };
@@ -663,7 +663,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
     fields_of_record(db, client, record.reference())
         .filter_map(|SelectedField { field, bindings }| {
             let selectable = selectable_named(db, client, field).as_ref().ok()?;
-            let detail = field_target(db, client, field)
+            let detail = field_type(db, client, field)
                 .as_ref()
                 .ok()
                 .and_then(Option::as_ref)
@@ -785,7 +785,7 @@ fn selectable_of_declaration(
 pub(crate) fn selectable_kind_of_declaration(
     definition: SelectableDefinition<'_>,
 ) -> SelectableKind {
-    match definition.target_type() {
+    match definition.type_() {
         None => SelectableKind::Opaque,
         Some(target) => {
             SelectableKind::To(target.ok().map(|annotation| annotation.item.name.item.0))

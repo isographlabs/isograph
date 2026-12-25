@@ -256,7 +256,7 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     definition: SelectableDefinition<'_>,
 ) -> Option<String> {
-    let target = definition.target_type()?.ok()?;
+    let target = definition.type_()?.ok()?;
     if let Some(Ok(_)) = target.item.arguments.as_ref()
         && let Ok(resolved) =
             record_type(db, client, field_parameters(definition).as_slice(), target)
@@ -266,6 +266,8 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     target.item.name.item.0.to_string().wrap_some()
 }
 
+/// The type of the records that a selection under `field` reads. `None` when
+/// it has no target.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -273,17 +275,32 @@ pub fn field_target<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<Option<IsoType>> {
     let definition = field_definition(db, client, field)?;
-    let Some(target) = definition.target_type() else {
+    resolve_field_type(db, client, definition, definition.target_type())
+}
+
+/// The type after `to`.
+#[memo]
+pub fn field_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<Option<IsoType>> {
+    let definition = field_definition(db, client, field)?;
+    resolve_field_type(db, client, definition, definition.type_())
+}
+
+fn resolve_field_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    definition: SelectableDefinition<'_>,
+    annotation: Option<Result<&WithSpan<TypeAnnotation>, ()>>,
+) -> DiagnosticResult<Option<IsoType>> {
+    let Some(annotation) = annotation else {
         return None.wrap_ok();
     };
-    let annotation = target.map_err(|()| unparsed_type())?;
-    record_type(
-        db,
-        client,
-        field_parameters(definition).as_slice(),
-        annotation,
-    )
-    .map(Some)
+    let annotation = annotation.map_err(|()| unparsed_type())?;
+    let parameters = field_parameters(definition);
+    record_type(db, client, parameters.as_slice(), annotation).map(Some)
 }
 
 fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {

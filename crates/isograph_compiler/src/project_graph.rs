@@ -19,7 +19,7 @@ use crate::type_parameter_for_path::{
 };
 use crate::{
     ClientId, CompilationProfile, DefinitionLocation, EntityKeyword, FieldOwner, IsographDb,
-    LiteralId, LiteralSpan, SelectableKey, SelectionParent, entity_named, field_target,
+    LiteralId, LiteralSpan, SelectableKey, SelectionParent, entity_named, field_type,
     for_each_path_with_records, name_location, parsed_iso_literal, variants_for_entity,
 };
 
@@ -173,7 +173,7 @@ fn graph_field<TProfile: CompilationProfile>(
     key: SelectableKey,
 ) -> GraphField<'_> {
     GraphField {
-        type_: field_target(db, client, key)
+        type_: field_type(db, client, key)
             .as_ref()
             .ok()
             .and_then(Option::as_ref),
