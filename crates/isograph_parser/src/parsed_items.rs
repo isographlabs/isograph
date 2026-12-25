@@ -6,8 +6,8 @@ use crate::assert_semantic_tokens::assert_semantic_tokens;
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
     AliasedSelection, BracketKind, ChunkedGroup, CloseBracket, CommaWithoutItem, Expectation,
-    ExpectedFound, Found, IsographSemanticToken, OpenBracket, Selection, SelectionItem, Slot,
-    UnparsedChunkItems, chunk_level, match_brackets, tokenize,
+    ExpectedFound, Found, IsographSemanticToken, OpenBracket, ParsedList, Selection, SelectionItem,
+    Slot, UnparsedChunkItems, chunk_level, match_brackets, tokenize,
 };
 
 pub(crate) type ParsedItems<P> = (
@@ -50,7 +50,7 @@ pub(crate) fn parsed_items<P>(
     let mut errors = Vec::new();
     let mut tokens = Vec::new();
     let mut parent = ChunkStream::new(&[], text, &mut tokens, &mut errors);
-    let items = group.parse_each_chunk(parent.cursor(), leftover, parse_item);
+    let ParsedList(items, _) = group.parse_each_chunk(parent.cursor(), leftover, parse_item);
     assert_semantic_tokens(text, &tokens, expected_tokens);
     (items, error_texts(errors.reference()), comma_errors)
 }

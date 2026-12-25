@@ -49,7 +49,9 @@ pub enum IsographResolutionNode<'a> {
     ArgumentSlot(ArgumentSlotPath<'a>),
     #[from]
     ObjectEntrySlot(ObjectEntrySlotPath<'a>),
+    #[from]
     ArgumentList(ArgumentListPath<'a>),
+    #[from]
     ObjectLiteral(ObjectLiteralPath<'a>),
     Argument(ArgumentPath<'a>),
     ObjectEntry(ObjectEntryPath<'a>),
@@ -57,6 +59,7 @@ pub enum IsographResolutionNode<'a> {
     VariableNameWrapper(VariableNameWrapperPath<'a>),
     #[from]
     VariableDeclarationSlot(VariableDeclarationSlotPath<'a>),
+    #[from]
     VariableDeclarationList(VariableDeclarationListPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),
     StringLiteralValueWrapper(StringLiteralValueWrapperPath<'a>),
@@ -64,7 +67,9 @@ pub enum IsographResolutionNode<'a> {
     BooleanValue(BooleanValuePath<'a>),
     #[from]
     SelectionSlot(SelectionSlotPath<'a>),
+    #[from]
     SelectionSet(SelectionSetPath<'a>),
+    #[from]
     MatchArms(MatchArmsPath<'a>),
     #[from]
     MatchArmSlot(MatchArmSlotPath<'a>),
@@ -79,31 +84,38 @@ pub enum IsographResolutionNode<'a> {
     IsographDirectiveNameWrapper(IsographDirectiveNameWrapperPath<'a>),
     EntityValue(EntityValuePath<'a>),
     VariantValue(VariantValuePath<'a>),
+    #[from]
     WrappedValue(WrappedValuePath<'a>),
     PayloadValue(PayloadValuePath<'a>),
     #[from]
     PayloadValueSlot(PayloadValueSlotPath<'a>),
+    #[from]
     ListLiteral(ListLiteralPath<'a>),
     ListLiteralValue(ListLiteralValuePath<'a>),
     #[from]
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
     UnclosedAngle(UnclosedAnglePath<'a>),
+    #[from]
     TypeParameterList(TypeParameterListPath<'a>),
     #[from]
     TypeParameterSlot(TypeParameterSlotPath<'a>),
     TypeParameterNameWrapper(TypeParameterNameWrapperPath<'a>),
+    #[from]
     TypeArgumentList(TypeArgumentListPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
+    #[from]
     WrappedType(WrappedTypePath<'a>),
     #[from]
     WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
     WrappedTypeItem(WrappedTypeItemPath<'a>),
+    #[from]
     RecordDeclaration(RecordDeclarationPath<'a>),
     #[from]
     RecordKeyDeclarationSlot(RecordKeyDeclarationSlotPath<'a>),
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
+    #[from]
     VariantList(VariantListPath<'a>),
     #[from]
     VariantDeclarationSlot(VariantDeclarationSlotPath<'a>),

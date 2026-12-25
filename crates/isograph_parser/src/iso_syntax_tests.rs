@@ -1184,7 +1184,7 @@ fn type_arguments_without_a_separator_are_an_error() {
         .expect("the fixture's type writes type arguments")
         .as_ref()
         .expect("the fixture has a nonempty list");
-    let slot = as_parsed(arguments.item.0.first().item.reference());
+    let slot = as_parsed(arguments.item.0[0].item.reference());
     assert_eq!(slot.item, type_named("Number", span_of(literal, "Number")));
     assert_eq!(
         slot.extra.as_ref().map(|extra| extra.location),
