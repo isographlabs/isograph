@@ -1,5 +1,7 @@
-use common_lang_types::{Diagnostic, DiagnosticResult, FileSpan, RelativePathToArtifactFolder};
-use isograph_config::IsographProjectConfig;
+use common_lang_types::{
+    ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
+};
+use isograph_config::{IsographProjectConfig, RelativePathToArtifactFolder};
 use pico_macros::{Singleton, memo};
 use prelude::{ErrClone, Postfix};
 use span::Span;
@@ -122,22 +124,29 @@ pub fn project_globs<TProfile: CompilationProfile>(
     ProjectGlobs::new(compiler_config(db).clone_err()?)
 }
 
+/// Fails if the config is not valid or has no `output_directory`.
 #[memo]
 pub fn artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-) -> DiagnosticResult<RelativePathToArtifactFolder> {
-    compiler_config(db)
+) -> DiagnosticResult<ArtifactFolder> {
+    let folder = compiler_config(db)
         .clone_err()
         .map_err(|error| error.map_location(|_| None))?
         .artifact_folder
-        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.", None))
+        .as_ref()
+        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.", None))?;
+    db.get_singleton::<CurrentWorkingDirectory>()
+        .ok_or_else(|| Diagnostic::new("The database has no config directory.", None))?
+        .join_artifact_folder(folder)
+        .wrap_ok()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::Diagnostic;
+    use common_lang_types::{ArtifactFolder, Diagnostic};
     use intern::Lookup;
     use pico::Database;
     use pico_macros::memo;
@@ -147,10 +156,11 @@ mod tests {
         CompilerConfig, ConfigFile, ConfigText, artifact_folder, compiler_config, project_globs,
     };
     use crate::IsographDb;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, config_directory};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
+        db.set(config_directory());
         db.set(config);
         db
     }
@@ -288,9 +298,9 @@ mod tests {
             assert_eq!(
                 artifact_folder(db.reference())
                     .as_ref()
-                    .map(|folder| folder.lookup())
+                    .map(ArtifactFolder::as_path)
                     .ok(),
-                "src/__isograph".wrap_some(),
+                Path::new("/tmp/proj/src/__isograph").wrap_some(),
                 "{directory}"
             );
         }

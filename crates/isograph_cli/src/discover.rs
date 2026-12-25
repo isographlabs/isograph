@@ -152,13 +152,13 @@ pub(crate) fn artifact_folder_for_test(
     directory: &Path,
     output_directory: &str,
 ) -> isograph_compiler::ArtifactFolder {
-    let folder = common_lang_types::RelativePathToArtifactFolder::in_output_directory(Path::new(
+    let folder = isograph_config::RelativePathToArtifactFolder::in_output_directory(Path::new(
         output_directory,
     ))
     .expect("the test folder is relative");
     config_path_for_test(directory)
         .directory()
-        .join_artifact_folder(folder)
+        .join_artifact_folder(folder.reference())
 }
 
 #[cfg(test)]
@@ -216,7 +216,11 @@ fn checked_config(config_path: &ConfigPath, text: ConfigText) -> ConfigFile {
     else {
         return ConfigFile::Readable(text);
     };
-    match DeletableFolder::new(config_path.directory().join_artifact_folder(folder)) {
+    match DeletableFolder::new(
+        config_path
+            .directory()
+            .join_artifact_folder(folder.reference()),
+    ) {
         Ok(_) => ConfigFile::Readable(text),
         Err(error) => ConfigFile::Unreadable(format!("The config is not valid: {error}")),
     }

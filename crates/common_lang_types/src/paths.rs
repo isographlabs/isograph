@@ -1,11 +1,11 @@
 use std::borrow::Cow;
 use std::fs::DirEntry;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::{fmt, io};
 
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use isograph_config::ISOGRAPH_FOLDER;
+use isograph_config::{RelativePathToArtifactFolder, normalize_lexically};
 use pico::{Key, Singleton, Source};
 use prelude::Postfix;
 
@@ -101,19 +101,18 @@ impl CurrentWorkingDirectory {
     }
 
     pub fn join(self, path: RelativePathToSourceFile) -> AbsolutePath {
-        self.join_text(path.0)
+        self.join_relative(Path::new(path.lookup()))
     }
 
-    pub fn join_artifact_folder(self, folder: RelativePathToArtifactFolder) -> ArtifactFolder {
+    pub fn join_artifact_folder(self, folder: &RelativePathToArtifactFolder) -> ArtifactFolder {
         ArtifactFolder {
-            path: self.join_text(folder.0),
+            path: self.join_relative(folder.as_path()),
             config_directory: self,
         }
     }
 
-    fn join_text(self, relative: StringKey) -> AbsolutePath {
-        let joined = self.as_path().join(relative.lookup());
-        AbsolutePath(normalize_lexically(joined.as_path()))
+    fn join_relative(self, relative: &Path) -> AbsolutePath {
+        AbsolutePath(normalize_lexically(self.as_path().join(relative).as_path()))
     }
 }
 
@@ -129,46 +128,6 @@ impl Singleton for CurrentWorkingDirectory {
 impl Source for CurrentWorkingDirectory {
     fn get_key(&self) -> Key {
         CurrentWorkingDirectory::get_singleton_key()
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum InvalidRelativePathError {
-    #[error("the path has a root or a drive letter")]
-    NotRelative,
-    #[error("the path is not UTF-8")]
-    NotUtf8,
-}
-
-/// The path of the `__isograph` folder relative to the config directory. It has
-/// no `.`, and `..` only at the start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct RelativePathToArtifactFolder(StringKey);
-
-impl RelativePathToArtifactFolder {
-    /// The `__isograph` folder in `output_directory`.
-    pub fn in_output_directory(output_directory: &Path) -> Result<Self, InvalidRelativePathError> {
-        if output_directory
-            .components()
-            .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
-        {
-            return InvalidRelativePathError::NotRelative.wrap_err();
-        }
-        interned(output_directory.join(ISOGRAPH_FOLDER).as_path())
-            .map(RelativePathToArtifactFolder)
-            .ok_or(InvalidRelativePathError::NotUtf8)
-    }
-}
-
-impl Lookup for RelativePathToArtifactFolder {
-    fn lookup(self) -> &'static str {
-        self.0.lookup()
-    }
-}
-
-impl fmt::Display for RelativePathToArtifactFolder {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.lookup())
     }
 }
 
@@ -309,38 +268,16 @@ fn interned(path: &Path) -> Option<StringKey> {
     normalize_lexically(path).to_str().map(Intern::intern)
 }
 
-/// A `..` at the start of a relative path stays.
-fn normalize_lexically(path: &Path) -> PathBuf {
-    path.components()
-        .fold(PathBuf::new(), |mut normalized, component| {
-            match component {
-                Component::CurDir => {}
-                Component::ParentDir => match normalized.components().next_back() {
-                    Some(Component::Normal(_)) => {
-                        normalized.pop();
-                    }
-                    Some(Component::ParentDir) | None => normalized.push(component),
-                    // The root is its own parent.
-                    Some(Component::RootDir | Component::Prefix(_) | Component::CurDir) => {}
-                },
-                Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
-                    normalized.push(component);
-                }
-            }
-            normalized
-        })
-}
-
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use intern::Lookup;
     use prelude::Postfix;
 
     use super::{
-        AbsolutePath, ArtifactPath, CurrentWorkingDirectory, InvalidRelativePathError,
-        RelativePathToArtifactFolder, relative_path_from_absolute_and_working_directory,
+        AbsolutePath, ArtifactPath, CurrentWorkingDirectory,
+        relative_path_from_absolute_and_working_directory,
     };
     use crate::Diagnostic;
 
@@ -351,18 +288,6 @@ mod tests {
     fn cwd(path: &str) -> CurrentWorkingDirectory {
         CurrentWorkingDirectory::try_from(absolute(path).reference())
             .expect("the test path is UTF-8")
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn the_path_of_the_artifact_folder_is_normalized() {
-        let text = |path: &str| {
-            RelativePathToArtifactFolder::in_output_directory(Path::new(path)).map(Lookup::lookup)
-        };
-        assert_eq!(text("./src/./a"), "src/a/__isograph".wrap_ok());
-        assert_eq!(text("src/../gen"), "gen/__isograph".wrap_ok());
-        assert_eq!(text("a/../../gen"), "../gen/__isograph".wrap_ok());
-        assert_eq!(text(""), "__isograph".wrap_ok());
     }
 
     #[cfg(not(windows))]
@@ -436,22 +361,6 @@ mod tests {
             ),
             super::RelativePathError::NotUtf8.wrap_err()
         );
-    }
-
-    #[test]
-    fn an_output_directory_with_a_root_or_a_drive_is_an_error() {
-        let directories: &[&str] = if cfg!(windows) {
-            &[r"C:\out", "C:out", r"\out"]
-        } else {
-            &["/out"]
-        };
-        for directory in directories {
-            assert_eq!(
-                RelativePathToArtifactFolder::in_output_directory(Path::new(directory)),
-                InvalidRelativePathError::NotRelative.wrap_err(),
-                "{directory}"
-            );
-        }
     }
 
     #[test]

@@ -1,5 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
+use prelude::Postfix;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -32,17 +33,104 @@ pub struct IsographProjectConfig {
     pub output_directory: Option<PathBuf>,
 }
 
+/// The path of the `__isograph` folder relative to the config file's directory.
+/// It has no `.`, and `..` only at the start.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RelativePathToArtifactFolder(PathBuf);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("the path has a root or a drive letter")]
+pub struct NotRelativeError;
+
+impl RelativePathToArtifactFolder {
+    /// The `__isograph` folder in `output_directory`.
+    pub fn in_output_directory(output_directory: &Path) -> Result<Self, NotRelativeError> {
+        if output_directory
+            .components()
+            .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+        {
+            return NotRelativeError.wrap_err();
+        }
+        RelativePathToArtifactFolder(normalize_lexically(
+            output_directory.join(ISOGRAPH_FOLDER).as_path(),
+        ))
+        .wrap_ok()
+    }
+
+    pub fn as_path(&self) -> &Path {
+        self.0.as_path()
+    }
+}
+
+/// Resolves `.` and `..` from the text of the path, without the disk. A `..` at
+/// the start of a relative path stays.
+pub fn normalize_lexically(path: &Path) -> PathBuf {
+    path.components()
+        .fold(PathBuf::new(), |mut normalized, component| {
+            match component {
+                Component::CurDir => {}
+                Component::ParentDir => match normalized.components().next_back() {
+                    Some(Component::Normal(_)) => {
+                        normalized.pop();
+                    }
+                    Some(Component::ParentDir) | None => normalized.push(component),
+                    // The root is its own parent.
+                    Some(Component::RootDir | Component::Prefix(_) | Component::CurDir) => {}
+                },
+                Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                    normalized.push(component);
+                }
+            }
+            normalized
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use prelude::Postfix;
 
-    use super::{ISOGRAPH_FOLDER, IsographProjectConfig};
+    use super::{
+        ISOGRAPH_FOLDER, IsographProjectConfig, NotRelativeError, RelativePathToArtifactFolder,
+    };
 
     #[test]
     fn isograph_folder_is_the_generated_directory_name() {
         assert_eq!(ISOGRAPH_FOLDER, "__isograph");
+    }
+
+    #[test]
+    fn the_path_of_the_artifact_folder_is_normalized() {
+        for (directory, folder) in [
+            ("./src/./a", "src/a/__isograph"),
+            ("src/../gen", "gen/__isograph"),
+            ("a/../../gen", "../gen/__isograph"),
+            ("", "__isograph"),
+        ] {
+            assert_eq!(
+                RelativePathToArtifactFolder::in_output_directory(Path::new(directory))
+                    .as_ref()
+                    .map(RelativePathToArtifactFolder::as_path),
+                Path::new(folder).wrap_ok()
+            );
+        }
+    }
+
+    #[test]
+    fn an_output_directory_with_a_root_or_a_drive_is_an_error() {
+        let directories: &[&str] = if cfg!(windows) {
+            &[r"C:\out", "C:out", r"\out"]
+        } else {
+            &["/out"]
+        };
+        for directory in directories {
+            assert_eq!(
+                RelativePathToArtifactFolder::in_output_directory(Path::new(directory)),
+                NotRelativeError.wrap_err(),
+                "{directory}"
+            );
+        }
     }
 
     #[test]

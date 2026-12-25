@@ -1,6 +1,5 @@
 use common_lang_types::{
-    ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName,
-    RelativePathToSourceFile,
+    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
 };
 use isograph_compiler::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey, artifact_folder,
@@ -70,18 +69,17 @@ pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: RelativePathToSourceFile,
 ) -> DiagnosticResult<String> {
-    let artifact_folder = artifact_folder(db).clone_err()?.dereference();
-    let directory = db
-        .get_singleton::<CurrentWorkingDirectory>()
-        .ok_or_else(|| Diagnostic::new("The database has no config directory.".to_owned(), None))?;
-    directory
+    let folder = artifact_folder(db).clone_err()?;
+    folder
+        .config_directory()
         .join(path)
-        .relative_to(directory.join_artifact_folder(artifact_folder).as_absolute_path())
+        .relative_to(folder.as_absolute_path())
         .map(|relative| relative.to_string_lossy().replace('\\', "/"))
         .map_err(|error| {
             Diagnostic::new(
                 format!(
-                    "The source file `{path}` has no relative path from the artifact folder `{artifact_folder}`: {error}."
+                    "The source file `{path}` has no relative path from the artifact folder `{}`: {error}.",
+                    folder.as_path().display()
                 ),
                 None,
             )

@@ -8,7 +8,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage,
-    IsoSourceKind, IsographDb,
+    IsoSourceKind, IsographDb, artifact_folder,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
@@ -16,7 +16,7 @@ use prelude::Postfix;
 use tracing::warn;
 
 use crate::effect::{IsographEffect, no_effects};
-use crate::state::{IsographState, artifact_folder};
+use crate::state::IsographState;
 use crate::timer::TimerPayload;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -397,7 +397,8 @@ fn artifact_uri<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: ArtifactPath,
 ) -> Option<lsp_types::Uri> {
-    file_uri(artifact_folder(db)?.join(path).reference()).ok()
+    let folder = artifact_folder(db).as_ref().ok()?;
+    file_uri(folder.join(path).reference()).ok()
 }
 
 pub(crate) fn file_uri(absolute: &AbsolutePath) -> Result<lsp_types::Uri, PathUriError> {

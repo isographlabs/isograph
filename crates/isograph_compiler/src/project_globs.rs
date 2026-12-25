@@ -1,12 +1,11 @@
 use std::path::{Component, Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic,
-    RelativePathToArtifactFolder, RelativePathToSourceFile,
+    AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic, RelativePathToSourceFile,
 };
 use globset::{Glob, GlobBuilder, GlobMatcher};
 use intern::Lookup;
-use isograph_config::ISOGRAPH_FOLDER;
+use isograph_config::{ISOGRAPH_FOLDER, RelativePathToArtifactFolder};
 use prelude::Postfix;
 
 use crate::{
@@ -24,7 +23,7 @@ impl ProjectGlobs {
     pub fn new(config: &CompilerConfig) -> ConfigResult<Self> {
         ProjectGlobs {
             source_files: Globs::parse(config.source_files.as_slice())?,
-            artifact_folder: config.artifact_folder,
+            artifact_folder: config.artifact_folder.clone(),
         }
         .wrap_ok()
     }
@@ -35,6 +34,7 @@ impl ProjectGlobs {
         config_directory: CurrentWorkingDirectory,
     ) -> Option<ArtifactFolder> {
         self.artifact_folder
+            .as_ref()
             .map(|folder| config_directory.join_artifact_folder(folder))
     }
 
