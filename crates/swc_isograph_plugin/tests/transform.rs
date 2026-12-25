@@ -367,6 +367,17 @@ fn a_called_entity_literal_with_a_backing_type_becomes_undefined() {
 }
 
 #[test]
+fn parentheses_around_an_entity_literal_do_not_hide_its_call() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "export const Owner = (iso(`entity Owner`))();",
+        "export const Owner = void 0;",
+    );
+}
+
+#[test]
 fn a_called_entity_literal_in_a_script_becomes_undefined() {
     assert_transform(
         no_output_directory().reference(),

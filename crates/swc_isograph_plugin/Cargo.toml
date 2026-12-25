@@ -33,6 +33,7 @@ single_char_pattern = "deny"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+iso_calls = { path = "../iso_calls" }
 isograph_config = { path = "../isograph_config" }
 pathdiff = "0.2.1"
 prelude = { path = "../prelude" }
