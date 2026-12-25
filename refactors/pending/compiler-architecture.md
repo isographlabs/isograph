@@ -19,6 +19,11 @@ Each layer calls only the layers above it in this list.
 
 rust-analyzer has the same structure. Its `InferenceResult` (`crates/hir-ty/src/infer.rs`) holds the types, the resolved fields and the diagnostics of one body, and both its checks and its editor features read it. Upstream Isograph has three walks, as i2 does today: `validate_selection_sets.rs:68`, `create_merged_selection_set.rs:557` and `parent_and_selectable_for_path.rs:149`.
 
+Two rules hold in every layer:
+
+- One function finds the definition for each kind of name. Each fact that has its own readers is a memo over that function. The resolution of a type reads only the number of type parameters, so a new key in `struct User` does not run it again for each field `to User`.
+- A question that follows selections from field to field is a loop in a plain function over a memo of one field, as in `self_selection.rs`. It is never a memo that calls itself, because a field can legally select itself after `fn`, and Pico panics on a cycle.
+
 The signatures below leave out `db: &IsographDb<TProfile>` and `client: ClientId`, which every function of layers 2 to 4 takes.
 
 ## Definitions: entities
@@ -46,18 +51,26 @@ pub enum ConstructorShape {
 #[memo]
 pub fn entity_definition(name: EntityName) -> Option<EntityDefinition>;
 
-/// The type in the parentheses of `struct Cursor(String)`.
+/// The number of type parameters. The resolution of a type reads only this.
 #[memo]
-pub fn wrapper_payload(entity: EntityName) -> DiagnosticResult<IsoType>;
+pub fn named_type_head(name: EntityName) -> Option<NamedTypeHead>;
+
+/// The type in the parentheses of `struct Cursor(String)`, with the type
+/// arguments of `record`.
+pub fn wrapper_payload(record: &EntityType) -> DiagnosticResult<IsoType>;
 
 /// `Ok(None)` for a variant without a payload.
+pub fn variant_payload(record: &EntityType, variant: VariantName) -> DiagnosticResult<Option<IsoType>>;
+
+/// The type of the value of a key, as it is declared: `Array<Term>`.
 #[memo]
-pub fn variant_payload(entity: EntityName, variant: VariantName) -> DiagnosticResult<Option<IsoType>>;
+pub fn key_type(entity: EntityName, key: ValueKeyName) -> DiagnosticResult<IsoType>;
 ```
 
 - `entity_definition` is the only function that knows about built-in entities. For `Option` it returns the same struct as for a declared `enum`. Today eleven places in `isograph_compiler` ask whether a name is built in.
+- The payload functions take the record, so the payload of `Some` on `Option<Pet>` is `Pet`. The memos by name, which contain `T`, are private to `schema.rs`.
 - The type of a member is a separate question, for two reasons. A mistake in one member does not hide the others. And `struct A { b: B }` with `struct B { a: A }` would be a cycle in Pico if the definition contained the types.
-- The key of a struct is a field, so its type is `field_target` below. No type has a variant for "a key or a variant".
+- The key of a struct is a field. `field_target` below is the record that a selection on the key reads, and `key_type` is the type of its value. The two differ for `terms: Array<Term>`, where a selection reads `Term`. No type has a variant for "a key or a variant".
 
 ## Definitions: fields
 
@@ -84,8 +97,9 @@ The other questions take the key:
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs
-/// `None` when the field has no `to`. `Some(Err(_))` when the type after `to`
-/// has an error.
+/// The record that a selection set on the field reads. `None` when the field
+/// has no `to`. `Some(Err(_))` when the type after `to` has an error. For a key
+/// of the type `Array<X>` this is `X`.
 #[memo]
 pub fn field_target(field: SelectableKey) -> Option<DiagnosticResult<IsoType>>;
 
@@ -95,13 +109,19 @@ pub fn field_type_parameters(field: SelectableKey) -> DiagnosticResult<FieldType
 pub fn field_argument_definitions(field: SelectableKey) -> DiagnosticResult<Vec<ArgumentDefinition>>;
 #[memo]
 pub fn field_directive_set(field: SelectableKey) -> DiagnosticResult<SelectableDeclarationDirectiveSet>;
+#[memo]
+pub fn field_parent(field: SelectableKey) -> DiagnosticResult<IsoType>;
+/// What a step of `field` calls: the function of the project, `selectMember`
+/// or `selectListMember`.
+#[memo]
+pub fn field_function(field: SelectableKey) -> DiagnosticResult<SelectableFunction>;
 
 /// `field_target` with the bindings applied. `Some(Err(_))` also when the
 /// target contains a type parameter that has no binding.
 pub fn selected_target(selected: &SelectedField) -> Option<DiagnosticResult<IsoType>>;
 ```
 
-- `field User.name to String` and the key `name` of `struct User { name: String }` answer these questions in the same way. Only the functions in this section know which of the two a definition is.
+- `field User.name to String` and the key `name` of `struct User { name: String }` answer these questions in the same way. `SelectableDefinition` (`selectable_definition.rs`) is the only type that knows which of the two a definition is. The functions in this section find the definition and call its methods, and none of them has a branch of its own. A field that a plugin provides is then one more variant of `SelectableDefinition`.
 - `selected_target` depends on one binding at a time. In `get<Missing>` the type argument has no answer, but the target of `field Root.get<T>(key: T) to User` is still `User`.
 
 ## Selections: one pass over a literal
@@ -118,9 +138,13 @@ pub struct ResolvedSelections<T> {
 pub struct SelectionFacts {
     /// The field of each selection, by the location of its name.
     pub fields: BTreeMap<LiteralSpan, SelectedField>,
-    /// The record that each body reads, by the location of the body. A body is
-    /// the selection set of a declaration, a field, a `when` or an arm.
+    /// The record that a selection reads, by the location of the selection set
+    /// that contains it, or by its own location when it follows `fn() =>`.
     pub records: BTreeMap<LiteralSpan, IsoType>,
+    /// The names in `fields` whose selections read the record of the
+    /// declaration itself when the declaration runs. A selection below a `fn`
+    /// runs later and is not included.
+    pub own_record: BTreeSet<LiteralSpan>,
     pub errors: Vec<Diagnostic<LiteralSpan>>,
 }
 
@@ -171,12 +195,29 @@ A selection set on a field without `to` cannot be written in this type. The pass
 
 Each error belongs to the first group that has the facts to find it. A later group that misses the same fact returns no answer and reports nothing, so each mistake is reported once.
 
-1. **The text alone**: syntax, a repeated alias, parameter, key or arm, a missing alias, an undeclared variable, an unused parameter, a number that is not finite.
-2. **The names in the literal**: an unknown type, a wrong number of type arguments, an unknown key or variant of a value such as `Range { from: 1 }`.
-3. **The selections**: `errors` of `resolved_field` and `resolved_loadable`. These are an unknown field or variant, a wrong number of arguments, an argument of the wrong type, a missing arm, and a selection set on a field without `to`.
-4. **Several literals**: a second definition of a name, names that differ only in case, a field that selects itself on the same record, an argument that grows.
+1. **The text alone**: syntax, an undeclared variable, an unused parameter, a repeated parameter or key in the header, an unknown directive, a directive in the wrong place, a wrong argument of a directive, and an arm after `_`.
+2. **The names in the header**: an unknown type, and a wrong number of type arguments.
+3. **The selections**: `errors` of `resolved_field` and `resolved_loadable`. These are every other mistake in a selection set, such as an unknown field or variant, a repeated or missing alias, a wrong argument, a missing arm, and a selection set on a field without `to`.
+4. **Several literals**: a second definition of a name, names that differ only in case, a field that selects itself on the same record, an argument that grows. The last two read `own_record` and `fields`, and walk no selection set.
 
-Groups 1 and 2 do not depend on types, so an unknown field no longer hides an undeclared variable inside its arguments. `compiler_errors_in_file` collects the four groups, and `project_errors` collects the files.
+Variables are checked in the whole literal. Nothing else is checked below a field that cannot be resolved:
+
+```text
+field Root.page(id: String) {
+  missing(id: $nope) { nada(id: $id) }
+}
+```
+
+The errors are the unknown field `missing` and the undeclared variable `$nope`. `nada` has no error, because its record is not known, and `$id` counts as used.
+
+The function of the first group has no `db`, so it cannot read a type:
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+fn text_errors(parsed: &ParsedIsoLiteral, report: &mut impl FnMut(Diagnostic<LiteralSpan>));
+```
+
+`compiler_errors_in_file` collects the four groups, and `project_errors` collects the files.
 
 ## Results: the plan and the generated files
 
@@ -187,21 +228,14 @@ Groups 1 and 2 do not depend on types, so an unknown field no longer hides an un
 pub fn selectable_reader_selection_set(field: SelectableKey) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>>;
 ```
 
-This memo has no positions in its result, so a new line inside a literal runs `resolved_field` again but not the plan. The plan substitutes the variables, orders the steps and merges the readers. It resolves no name and checks nothing. `DeclaredField` and `DeclaredFieldTarget` go away, because `SelectedTarget` states whether the field has a target.
+The result is `Ok(None)` for a definition without a selection set, which includes every key. This memo has no positions in its result, so a new line inside a literal runs `resolved_field` again but not the plan. The plan substitutes the variables, orders the steps and merges the readers. It resolves no name and checks nothing. `DeclaredField` and `DeclaredFieldTarget` go away, because `SelectedTarget` states whether the field has a target.
 
 ## Results: the editor
 
-```rust
-// from crates/isograph_compiler/src/selectable_for_path.rs
-/// The record that the selections of `set` read: the entry in `records` for the
-/// body that contains `set`.
-pub fn record_of_selection_set(facts: &SelectionFacts, set: &SelectionSetPath<'_>) -> Option<IsoType>;
-```
-
 - Hover, go to definition and semantic tokens on a selection read `fields` at the location of the name.
-- On a variant, they read the record of the enclosing body. The record is an enum, and the entity of the variant is the entity of that enum.
+- On a variant, they read the entry in `records` for the body around the variant. The record is an enum, and the entity of the variant is the entity of that enum.
 - References use the record and the name, because they also list the uses of a field that nobody has declared yet.
-- Completion inside braces calls `record_of_selection_set` and then `fields_on`.
+- Completion inside braces reads the entry in `records` for the selection set and then calls `fields_on`.
 - Each feature matches once on the kind of node under the caret and then has an `EntityName`, a `SelectableKey` or a variant. There is no `ReferenceTarget`.
 - Rename needs one definition, places that it can edit and a free name. It does not check the selections around a reference. The errors do that after the edit.
 
@@ -210,12 +244,13 @@ pub fn record_of_selection_set(facts: &SelectionFacts, set: &SelectionSetPath<'_
 - The walks `validate_selection_set`, `validate_item`, `validate_selection`, `validate_body` and `validate_loadable`, and the walks `reader_selection_set`, `reader_item`, `reader_selection`, `reader_body` and `reader_loadable`. One walk replaces both groups.
 - In `selectable_for_path.rs`: `SelectionParent`, `SelectionLookup`, `LiteralRecords`, `RecordStep` and the walks that use them.
 - `SelectionDetails`, `Instantiation`, `ResolvedSelection`, `DeclaredField`, `DeclaredFieldTarget`, `selectable_target`, and `Option<Result<NestedSelectionSet, ()>>`.
-- `resolved_declaration`, `constructor_shape`, `named_type_head`, `entity_named`, `member_type`, and the types `EntityMember`, `MemberName` and `MemberType`.
+- `resolved_declaration`, `constructor_shape`, `entity_named`, `member_type`, and the types `EntityMember`, `MemberName` and `MemberType`.
 - `KeyedField`, `FieldOverlap` and `UnresolvedParent`.
+- `for_each_field_on_record` in `self_selection.rs`, and the lookup of a field in `growing_argument.rs`.
 
 ## What the user sees
 
-- More mistakes at once, because an unknown name no longer hides the mistakes inside it. In `match o { _ => { nada }, None => {} }` only the position of `_` is an error today, and afterwards the unknown field `nada` is one too. In `g(1, true) { nada }` with a missing type argument, `true` and `nada` are also reported.
+- An undeclared variable is reported also when it is below an unknown field. When a field is known and one of its arguments is wrong, the mistakes in its selection set are reported too, because its record is known.
 - When the parent type of a field has an error, as in `field Missing.Page { a }`, the selections in it have no hover, completion or go to definition until the parent is fixed. Today the editor guesses from the name.
 - The duplicate check compares each field with every earlier field of the same name that can be on the same record. Today it skips earlier fields that are themselves duplicates. With three definitions, where the second overlaps both others, the third is now also an error until the second is removed.
 
