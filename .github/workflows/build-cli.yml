@@ -40,6 +40,8 @@ jobs:
         run: |
           key=$(git ls-tree HEAD -- crates relay-crates Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml .github/workflows/ci.yml .github/workflows/build-cli.yml | git hash-object --stdin)
           echo "key=$key" >> "$GITHUB_OUTPUT"
+      # A branch reads its own caches and those of i2, the default branch, so a
+      # pass with the debug binary never skips a test of the release binary.
       - name: Check for a previous pass
         id: passed
         uses: actions/cache@v4
@@ -61,13 +63,15 @@ jobs:
       - name: Enable longer pathnames for git
         if: steps.passed.outputs.cache-hit != 'true' && inputs.longpaths
         run: git config --system core.longpaths true
-      - name: 'Build isograph (${{inputs.target}})'
-        if: steps.passed.outputs.cache-hit != 'true'
-        run: cargo build --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --release --target ${{ inputs.target }}
+      # Without ISOGRAPH_BIN, the tests run the debug binary.
+      - name: 'Build the release binary (${{inputs.target}})'
+        if: steps.passed.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+        shell: bash
+        run: |
+          cargo build --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --release --target ${{ inputs.target }}
+          echo "ISOGRAPH_BIN=${{ github.workspace }}/target/${{ inputs.target }}/release/${{ inputs.build-name }}" >> "$GITHUB_ENV"
       - name: 'Test isograph (${{inputs.target}})'
         if: steps.passed.outputs.cache-hit != 'true'
-        env:
-          ISOGRAPH_BIN: ${{ github.workspace }}/target/${{ inputs.target }}/release/${{ inputs.build-name }}
         run: cargo test --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --tests
       - name: Test the path types on Windows
         if: steps.passed.outputs.cache-hit != 'true' && runner.os == 'Windows'

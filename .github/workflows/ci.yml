@@ -33,6 +33,8 @@ jobs:
       site-url: ${{ github.ref == 'refs/heads/i2' && 'https://i2.isograph.dev/' || '' }}
 
   cli-linux-x64:
+    # On other branches, `cargo test` in rust.yml runs the same tests.
+    if: github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     uses: ./.github/workflows/build-cli.yml
     with:
       target: x86_64-unknown-linux-gnu
