@@ -3,10 +3,9 @@ use std::collections::BTreeSet;
 use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterName};
 use isograph_compiler::{
     BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb,
-    SelectionParent, annotation_that_can_name_a_type_parameter, directives_to_add,
-    entity_for_match_arms_path, entity_named, entity_names, item_context, keys_for_entity,
-    selectables_for_record, type_parameters_for_annotation, variables_in_scope,
-    variants_for_entity, written_description,
+    annotation_that_can_name_a_type_parameter, directives_to_add, entity_for_match_arms_path,
+    entity_named, entity_names, item_context, keys_for_entity, selectables_for_record,
+    type_parameters_for_annotation, variables_in_scope, variants_for_entity, written_description,
 };
 use isograph_parser::{
     ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath,
@@ -194,9 +193,7 @@ fn field_items<TProfile: CompilationProfile>(
     client: ClientId,
     parent: &SelectionItemParent<'_>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let SelectionParent::Typed(record) = item_context(db, client, parent).ok()? else {
-        return None;
-    };
+    let record = item_context(db, client, parent).ok()?;
     let taken = taken_names(parent);
     selectables_for_record(db, client, record)
         .iter()
@@ -1127,6 +1124,14 @@ mod tests {
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked}");
         }
+    }
+
+    #[test]
+    fn a_record_whose_type_does_not_resolve_has_no_variants() {
+        assert_eq!(
+            labels_at("iso(`field Option<Nope>.card { when Some| {} }`)"),
+            labels(&[])
+        );
     }
 
     #[test]

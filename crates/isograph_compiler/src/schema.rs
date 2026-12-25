@@ -836,14 +836,6 @@ mod tests {
         selectable_kind(db.reference(), CLIENT, key).clone()
     }
 
-    fn selection_set_target_of(selectable: &str) -> DiagnosticResult<EntityName> {
-        let db = db_with(&[("src/a.ts", KINDS)]);
-        let key = key("Root", selectable);
-        let definition = crate::field_declaration::field_definition(db.reference(), CLIENT, key)?;
-        crate::selectable_for_path::selectable_target(definition)
-            .map(|annotation| annotation.item.name.item.0)
-    }
-
     fn error(message: &str) -> Diagnostic {
         Diagnostic::new(message, None)
     }
@@ -857,22 +849,6 @@ mod tests {
         );
         assert_eq!(
             kind_of("missing"),
-            error("Field `Root.missing` is not defined.").wrap_err()
-        );
-    }
-
-    #[test]
-    fn the_selection_set_target_is_the_entity_or_why_there_is_none() {
-        assert_eq!(
-            selection_set_target_of("user"),
-            "User".intern().to::<EntityName>().wrap_ok()
-        );
-        assert_eq!(
-            selection_set_target_of("plain"),
-            error("Field `Root.plain` has no target to select into.").wrap_err()
-        );
-        assert_eq!(
-            selection_set_target_of("missing"),
             error("Field `Root.missing` is not defined.").wrap_err()
         );
     }

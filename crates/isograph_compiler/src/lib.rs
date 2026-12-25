@@ -76,7 +76,7 @@ pub use iso_literals::{
     standalone_declaration_error,
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
-pub use iso_types::{BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING};
+pub use iso_types::{BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type};
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use project_config::{ConfigFile, ConfigResult, ConfigText, artifact_folder, project_globs};
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
@@ -99,10 +99,10 @@ pub use schema::{
 use schema::{EntityMember, MemberName, MemberType, member_type};
 pub use selectable_definition::{SelectableDefinition, SelectableFunction};
 pub use selectable_for_path::{
-    LiteralRecords, RecordStep, SelectionParent, entity_for_match_arms_path,
-    entity_for_selection_set_path, for_each_path_with_records, item_context, item_context_with,
-    parameter_for_argument, selectable_for_selectable_name_path, selection_body_context_with,
-    selection_hover,
+    LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,
+    for_each_path_with_records, item_context, item_context_with, parameter_for_argument,
+    selectable_for_selectable_name_path, selection_body_context_with, selection_hover,
+    selection_key,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{

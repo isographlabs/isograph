@@ -19,8 +19,8 @@ use crate::type_parameter_for_path::{
 };
 use crate::{
     ClientId, CompilationProfile, DefinitionLocation, EntityKeyword, FieldOwner, IsographDb,
-    LiteralId, LiteralSpan, SelectableKey, SelectionParent, entity_named, field_type,
-    for_each_path_with_records, name_location, parsed_iso_literal, variants_for_entity,
+    LiteralId, LiteralSpan, SelectableKey, entity_named, field_type, for_each_path_with_records,
+    name_location, parsed_iso_literal, variants_for_entity,
 };
 
 /// The top-level `fn`s of a project, the fields that they reach, and the
@@ -219,7 +219,7 @@ fn literal_selections<TProfile: CompilationProfile>(
     parsed: &ParsedIsoLiteral,
 ) -> LiteralSelections {
     let mut literal = LiteralSelections::default();
-    let mut insert_variant = |selector, record: SelectionParent, variant| {
+    let mut insert_variant = |selector, record: IsoType, variant| {
         if let Some(entity) = record.entity_name()
             && variants(db, client, entity).any(|declared| declared == variant)
         {
@@ -246,7 +246,7 @@ fn literal_selections<TProfile: CompilationProfile>(
         Node::Selection(selection) => {
             let parent = selection.parent.reference();
             let name = selection.inner.name.item.0.unchecked_conversion();
-            if let Ok(SelectionParent::Typed(record)) = records.item_context(db, client, parent)
+            if let Ok(record) = records.item_context(db, client, parent)
                 && let Some(selected) = selected_field(db, client, record.reference(), name)
             {
                 literal

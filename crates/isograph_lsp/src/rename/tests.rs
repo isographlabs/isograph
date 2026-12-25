@@ -303,8 +303,8 @@ fn a_rename_leaves_a_use_under_a_parent_that_does_not_resolve() {
 }
 
 #[test]
-fn an_incomplete_parent_cannot_hide_an_ambiguous_enum() {
-    let page = "iso(`field Choice<Number>.page { when Item { name } }`)";
+fn an_enum_that_is_defined_twice_blocks_a_rename_under_its_variant() {
+    let page = "iso(`field Choice.page { when Item { name } }`)";
     let db = db_with(&[
         ("src/model.iso", "enum Choice { Item(String) }"),
         ("src/other.iso", "enum Choice { Other }"),

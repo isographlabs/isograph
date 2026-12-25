@@ -5,7 +5,7 @@ use isograph_compiler::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     LiteralRecords, LiteralSpan, SelectableKey, for_each_path_with_records,
     iso_literal_starts_in_file, iso_literals_in_file, member_key, parsed_iso_literal,
-    source_file_paths, type_parameter_for_path, variable_for_path,
+    selection_key, source_file_paths, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, Selection, SelectionNameWrapperParent,
@@ -92,9 +92,10 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
             }
             Node::SelectionNameWrapper(name) => {
                 if let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
-                    && let Ok(parent) =
+                    && let Ok(record) =
                         records.item_context(db, client, selection.parent.reference())
-                    && let Ok(key) = parent.key(db, client, name.inner.0.unchecked_conversion())
+                    && let name = name.inner.0.unchecked_conversion()
+                    && let Ok(key) = selection_key(db, client, record.reference(), name)
                 {
                     selectables.insert(location, key);
                 }

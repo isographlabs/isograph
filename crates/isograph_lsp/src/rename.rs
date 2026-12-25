@@ -7,14 +7,14 @@ use common_lang_types::{
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
-    LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent,
-    annotation_that_can_name_a_type_parameter, editable_calls, entities_ignoring_case,
-    entity_definition_locations, entity_name_error, field_parent, fields_ignoring_case,
-    iso_literals_in_file, item_context, item_context_with, member_key,
-    overlapping_field_definitions, parsed_iso_literal, selectable_for_selectable_name_path,
-    selectable_named, selection_body_context_with, source_file_paths, type_parameter_for_path,
-    type_parameter_name_error, unreadable_source_files, variable_for_path, variable_name_error,
-    variant_definitions, variant_name_error, written_field_name,
+    LiteralId, LiteralSpan, RecordStep, SelectableKey, annotation_that_can_name_a_type_parameter,
+    editable_calls, entities_ignoring_case, entity_definition_locations, entity_name_error,
+    field_parent, fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
+    member_key, overlapping_field_definitions, parsed_iso_literal, root_type,
+    selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
+    selection_key, source_file_paths, type_parameter_for_path, type_parameter_name_error,
+    unreadable_source_files, variable_for_path, variable_name_error, variant_definitions,
+    variant_name_error, written_field_name,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
@@ -791,7 +791,7 @@ fn check_selection<TProfile: CompilationProfile>(
         None => {
             let item = selection_item(node.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
             if item.enclosing_item().is_err() {
-                return check_parent(db, client, SelectionParent::root().reference());
+                return check_parent_type(db, client, root_type().reference());
             }
             item_context_with(db, client, item, &mut check)
         }
@@ -806,7 +806,7 @@ fn check_step<TProfile: CompilationProfile>(
     step: RecordStep<'_>,
 ) -> LSPRuntimeResult<()> {
     match step {
-        RecordStep::Record(record) => check_parent(db, client, record),
+        RecordStep::Record(record) => check_parent_type(db, client, record),
         RecordStep::Field(key) => {
             let definition = unique_field_definition(db, client, key).ok_or_else(|| {
                 LSPRuntimeError::RequestFailed(format!(
@@ -817,19 +817,6 @@ fn check_step<TProfile: CompilationProfile>(
             check_edit(db, client, definition.path, definition.span)
         }
         RecordStep::Variant((entity, name)) => check_variant(db, client, entity, name),
-    }
-}
-
-fn check_parent<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parent: &SelectionParent,
-) -> LSPRuntimeResult<()> {
-    match parent {
-        SelectionParent::Typed(record) => check_parent_type(db, client, record),
-        SelectionParent::Written(name) => {
-            check_parent_entity(db, client, name.dereference()).clone()
-        }
     }
 }
 
@@ -913,10 +900,10 @@ fn selected_key<TProfile: CompilationProfile>(
         Node::ValueKeyNameWrapper(key) => {
             member_key(db, client, entity_of_value_key(key), name).wrap_some()
         }
-        node => item_context(db, client, selection_item(node)?)
-            .ok()?
-            .key(db, client, name)
-            .ok(),
+        node => {
+            let record = item_context(db, client, selection_item(node)?).ok()?;
+            selection_key(db, client, record.reference(), name).ok()
+        }
     }
 }
 
