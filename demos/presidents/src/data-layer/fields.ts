@@ -6,6 +6,7 @@ import { favorite } from '../storage';
 import { createCell } from './cell';
 import { fetchWithCache } from './fetchCache';
 import { promisedRecord, promisedRecords } from './promisedRecord';
+import { sendRequest } from './request';
 
 export const isFavorite = iso(`
   field President.isFavorite
@@ -144,11 +145,11 @@ export const funFact = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).funFact`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<string>(
+  const [request, cancel] = sendRequest<string>(
     `/fun-fact?${new URLSearchParams({ id: self.id })}`,
   );
   return [
-    wrapper,
+    request,
     function cleanup() {
       log('destroying', subject);
       cancel();
@@ -162,11 +163,11 @@ export const birthplace = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).birthplace`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<string>(
+  const [request, cancel] = sendRequest<string>(
     `/birthplace?${new URLSearchParams({ id: self.id })}`,
   );
   return [
-    wrapper,
+    request,
     function cleanup() {
       log('destroying', subject);
       cancel();
@@ -182,11 +183,11 @@ export const facts = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).facts`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<Facts>(
+  const [request, cancel] = sendRequest<Facts>(
     `/facts?${new URLSearchParams({ id: self.id })}`,
   );
   return [
-    wrapper,
+    request,
     function cleanup() {
       log('destroying', subject);
       cancel();

@@ -8,7 +8,6 @@ import {
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__482763a48d545d19 from './482763a48d545d19';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -80,12 +79,6 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
     },
-    {
-      kind: 'Loadable',
-      plan: record_plan__482763a48d545d19,
-      capturedVariables: [],
-      capturedValues: [],
-    },
   ],
   selectionSets: [
     readFields([
@@ -102,10 +95,6 @@ export default (): NestedPlan => (recordPlan ??= {
       {
         alias: 'facts' as SelectionName,
         valueIndex: 6 as ValueIndex,
-      },
-      {
-        alias: 'loadFacts' as SelectionName,
-        valueIndex: 7 as ValueIndex,
       },
     ]),
   ],

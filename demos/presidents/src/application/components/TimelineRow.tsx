@@ -1,13 +1,9 @@
 import { useCell } from '@isograph/react';
-import {
-  UNASSIGNED_STATE,
-  useUpdatableDisposableState,
-} from '@isograph/react-disposable-state';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+import { ReadRequest } from '../ReadRequest';
 import { ErrorBoundary } from './ErrorBoundary';
 
 export const TimelineRow = iso(`
@@ -17,15 +13,15 @@ export const TimelineRow = iso(`
     Card
     president {
       facts
-      loadFacts: fn() => facts
     }
   }
 `)(({ data, self }) => {
   log('constructing', `Term(${self.number}).TimelineRow`);
   return function TimelineRowComponent({ onSelect }: SelectProps) {
-    const { Card, president } = useCell(data);
-    const { facts, loadFacts } = president;
-    const { state, setState } = useUpdatableDisposableState<typeof facts>();
+    const {
+      Card,
+      president: { facts },
+    } = useCell(data);
     return (
       <div className="timeline-row">
         <Card onSelect={onSelect} />
@@ -38,7 +34,7 @@ export const TimelineRow = iso(`
                   type="button"
                   className="step"
                   onClick={() => {
-                    setState(loadFacts());
+                    facts.retry();
                     reset();
                   }}
                 >
@@ -48,9 +44,7 @@ export const TimelineRow = iso(`
             )}
           >
             <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-              <ReadPromiseWrapper
-                wrapper={state === UNASSIGNED_STATE ? facts : state}
-              >
+              <ReadRequest request={facts}>
                 {({ birthplace, funFact }) => (
                   <dl>
                     <dt>Born in</dt>
@@ -59,7 +53,7 @@ export const TimelineRow = iso(`
                     <dd>{funFact}</dd>
                   </dl>
                 )}
-              </ReadPromiseWrapper>
+              </ReadRequest>
             </Suspense>
           </ErrorBoundary>
         </div>
