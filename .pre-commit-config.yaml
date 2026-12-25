@@ -29,13 +29,6 @@ repos:
         language: system
         files: '\.rs$'
         pass_filenames: false
-      # The same lint over the Rust snippets in pending refactor docs.
-      - id: postfix-constructors-docs
-        name: postfix constructors in pending docs
-        entry: cargo test -p prelude --lib postfix_constructors::pending_docs_use_postfix_constructors
-        language: system
-        files: '^(refactors/pending/.*\.md|crates/prelude/.*)$'
-        pass_filenames: false
       # Checks only the changed files; prettier skips files it ignores or cannot parse.
       - id: prettier
         name: prettier

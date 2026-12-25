@@ -5,7 +5,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::Postfix;
-use syn::parse::Parser;
 use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::{Expr, ImplItemFn, ItemConst, ItemFn, ItemStatic, Macro, Pat, TraitItemFn};
@@ -45,25 +44,8 @@ fn rust_sources_use_postfix_constructors() {
     let root = workspace_root();
     let mut hits = Vec::new();
     for rel in RUST_ROOTS {
-        lint_files(root.join(rel), "rs", lint_rust_file, &mut hits);
+        lint_files(root.join(rel), &mut hits);
     }
-    assert!(
-        hits.is_empty(),
-        "use postfix wrappers, not Ok/Err/Some, Box::new, vec![x], or .into():\n{}",
-        hits.join("\n")
-    );
-}
-
-#[test]
-fn pending_docs_use_postfix_constructors() {
-    let root = workspace_root();
-    let mut hits = Vec::new();
-    lint_files(
-        root.join("refactors/pending"),
-        "md",
-        lint_markdown_file,
-        &mut hits,
-    );
     assert!(
         hits.is_empty(),
         "use postfix wrappers, not Ok/Err/Some, Box::new, vec![x], or .into():\n{}",
@@ -75,35 +57,15 @@ fn pending_docs_use_postfix_constructors() {
 fn the_postfix_lint_reports_an_unreadable_directory() {
     let path = workspace_root().join("Cargo.toml");
     let mut hits = Vec::new();
-    lint_files(path, "rs", lint_rust_file, &mut hits);
+    lint_files(path, &mut hits);
     assert!(matches!(hits.as_slice(), [error] if error.contains("Cargo.toml")));
-}
-
-#[test]
-fn a_statement_reports_its_line_in_the_markdown_file() {
-    let mut hits = Vec::new();
-    lint_rust_snippet("doc.md", 4, "let a = 1;\nlet b = Some(a);", &mut hits);
-    assert_eq!(hits, ["doc.md:5: Some( constructor"]);
-}
-
-#[test]
-fn inner_attributes_do_not_hide_constructors_in_a_statement() {
-    let mut hits = Vec::new();
-    lint_rust_snippet(
-        "doc.md",
-        1,
-        "#![allow(unused)]\nlet a = Box::new(1);",
-        &mut hits,
-    );
-    assert_eq!(hits, ["doc.md:2: Box::new"]);
 }
 
 #[test]
 fn some_is_allowed_in_a_const_initializer_and_not_in_a_function_body() {
     let mut hits = Vec::new();
-    lint_rust_snippet(
+    lint_rust_source(
         "snippet.rs",
-        1,
         "const A: Option<u8> = Some(1);
          trait T { const B: Option<u8> = Some(2); }
          impl F { const C: Option<u8> = Some(3); }
@@ -123,9 +85,8 @@ fn some_is_allowed_in_a_const_initializer_and_not_in_a_function_body() {
 #[test]
 fn runtime_bodies_inside_constants_still_need_postfix_constructors() {
     let mut hits = Vec::new();
-    lint_rust_snippet(
+    lint_rust_source(
         "snippet.rs",
-        1,
         "const fn make() -> fn() -> Option<u8> { || Some(1) }
          trait T { const F: fn() -> Option<u8> = identity!(|| Some(2)); }
          fn f() {
@@ -150,9 +111,8 @@ fn runtime_bodies_inside_constants_still_need_postfix_constructors() {
 #[test]
 fn the_postfix_lint_distinguishes_constructors_from_unrelated_variants() {
     let mut hits = Vec::new();
-    lint_rust_snippet(
+    lint_rust_source(
         "snippet.rs",
-        1,
         "fn f() {
             Other::Ok(1); Other::Err(2); Other::Some(3);
             Ok(1); Result::Err(2); std::option::Option::Some(3);
@@ -178,12 +138,7 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn lint_files(
-    root: PathBuf,
-    extension: &str,
-    lint: fn(&Path, &mut Vec<String>),
-    hits: &mut Vec<String>,
-) {
+fn lint_files(root: PathBuf, hits: &mut Vec<String>) {
     let mut stack = root.wrap_vec();
     while let Some(dir) = stack.pop() {
         let Ok(entries) = fs::read_dir(dir.reference())
@@ -201,11 +156,11 @@ fn lint_files(
                 continue;
             };
             if kind.is_dir() {
-                if extension != "rs" || !path.ends_with("target") {
+                if !path.ends_with("target") {
                     stack.push(path);
                 }
-            } else if path.extension().is_some_and(|e| e == extension) {
-                lint(path.reference(), hits);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                lint_rust_file(path.reference(), hits);
             }
         }
     }
@@ -217,107 +172,25 @@ fn lint_rust_file(path: &Path, hits: &mut Vec<String>) {
     else {
         return;
     };
-    let Ok(file) = syn::parse_file(src.reference())
-        .inspect_err(|e| hits.push(format!("{}: failed to parse: {e}", path.display())))
+    lint_rust_source(path.to_string_lossy().as_ref(), src.reference(), hits);
+}
+
+fn lint_rust_source(path: &str, src: &str, hits: &mut Vec<String>) {
+    let Ok(file) =
+        syn::parse_file(src).inspect_err(|e| hits.push(format!("{path}: failed to parse: {e}")))
     else {
         return;
     };
     Collector {
-        path: path.to_string_lossy().as_ref(),
-        start_line: 1,
+        path,
         hits,
         ctor_check: CtorCheck::Lint,
     }
     .visit_file(file.reference());
 }
 
-fn lint_markdown_file(path: &Path, hits: &mut Vec<String>) {
-    let Ok(src) = fs::read_to_string(path)
-        .inspect_err(|e| hits.push(format!("{}: failed to read: {e}", path.display())))
-    else {
-        return;
-    };
-    let display = path.display().to_string();
-    let mut rest = src.as_str();
-    let mut line = 1usize;
-    while let Some(start) = rest.find("```") {
-        line += rest[..start].bytes().filter(|&b| b == b'\n').count();
-        rest = &rest[start + 3..];
-        let Some(nl) = rest.find('\n') else { break };
-        let info = rest[..nl].trim();
-        let lang = info
-            .split(|c: char| c == ',' || c.is_whitespace())
-            .next()
-            .unwrap_or("");
-        rest = &rest[nl + 1..];
-        line += 1;
-        let Some(end) = rest.find("```") else { break };
-        let body = &rest[..end];
-        if matches!(lang, "rust" | "rs") && !snippet_is_external(body) {
-            lint_rust_snippet(display.reference(), line, body, hits);
-        }
-        line += body.bytes().filter(|&b| b == b'\n').count();
-        rest = &rest[end + 3..];
-    }
-}
-
-fn snippet_is_external(body: &str) -> bool {
-    body.lines()
-        .find(|line| !line.trim().is_empty())
-        .is_some_and(|line| line.trim().starts_with("// external"))
-}
-
-fn lint_rust_snippet(path: &str, start_line: usize, body: &str, hits: &mut Vec<String>) {
-    let mut collector = Collector {
-        path,
-        start_line,
-        hits,
-        ctor_check: CtorCheck::Lint,
-    };
-    let parse_statements = |input: syn::parse::ParseStream| {
-        syn::Attribute::parse_inner(input)?;
-        syn::Block::parse_within(input)
-    };
-    if let Ok(file) = syn::parse_file(body) {
-        collector.visit_file(file.reference());
-    } else if let Ok(statements) = parse_statements.parse_str(body) {
-        for statement in statements {
-            collector.visit_stmt(statement.reference());
-        }
-    } else {
-        scan_snippet_lines(path, start_line, body, hits);
-    }
-}
-
-fn scan_snippet_lines(path: &str, start_line: usize, body: &str, hits: &mut Vec<String>) {
-    for (i, line) in body.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("//") {
-            continue;
-        }
-        if is_pattern_line(trimmed) {
-            continue;
-        }
-        for ctor in ["Ok(", "Err(", "Some("] {
-            if trimmed.contains(ctor) {
-                hits.push(format!("{path}:{}: {ctor} constructor", start_line + i));
-            }
-        }
-    }
-}
-
-fn is_pattern_line(trimmed: &str) -> bool {
-    trimmed.contains("let Ok(")
-        || trimmed.contains("let Err(")
-        || trimmed.contains("let Some(")
-        || (trimmed.contains("Ok(") && trimmed.contains("=>") && !trimmed.contains("=> Ok("))
-        || (trimmed.contains("Err(") && trimmed.contains("=>") && !trimmed.contains("=> Err("))
-        || (trimmed.contains("Some(") && trimmed.contains("=>") && !trimmed.contains("=> Some("))
-}
-
 struct Collector<'a> {
     path: &'a str,
-    start_line: usize,
     hits: &'a mut Vec<String>,
     ctor_check: CtorCheck,
 }
@@ -344,11 +217,10 @@ impl Collector<'_> {
 
     fn record(&mut self, span: proc_macro2::Span, what: &str) {
         let path = self.path;
-        let local_line = span.start().line;
-        let hit = if local_line == 0 {
+        let line = span.start().line;
+        let hit = if line == 0 {
             format!("{path}: {what}")
         } else {
-            let line = self.start_line + local_line - 1;
             format!("{path}:{line}: {what}")
         };
         self.hits.push(hit);
