@@ -109,7 +109,7 @@ fn a_retained_projection_survives_collection_of_its_parent() {
     let field = parent.lookup(&db).0.reference();
     let witness = Rc::downgrade(field);
     let handle = db.intern_ref(field);
-    let retained = retain(&db, handle);
+    let retained = retain(&db, handle).expect("the result is stored");
 
     db.run_garbage_collection();
     clear_retain(&db, retained);
