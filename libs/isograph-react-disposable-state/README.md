@@ -78,17 +78,21 @@ The hooks in this library enable the following behavior:
 
 A hook that:
 
-- Takes a mutable parent cache and a loader function, and returns a `{ state: T }`.
+- Takes a `ParentCache`, and returns a `{ state: T }`.
 - The returned `T` is guaranteed to not be disposed during the tick of the render.
-- If this hook commits, the returned `T` will not be disposed until the component unmounts.
+- If this hook commits, the returned `T` will not be disposed until the component unmounts or commits with another `ParentCache`. When `Activity` hides the component, the item is disposed too, and the hook returns the item of the cache again when the component is shown.
 
 ```typescript
-const { state }: { state: T } = useLazyDisposableState<T>(
-  parentCache,
-  factory,
-  options,
-);
+const { state }: { state: T } = useLazyDisposableState<T>(parentCache);
 ```
+
+`ParentCache` is a class of `@isograph/disposable-types`. The cache creates the item with its factory. Create the cache outside of the component, and pass the same cache in each render:
+
+```typescript
+const parentCache = new ParentCache<T>(() => [item, disposeItem]);
+```
+
+An item that a render created is disposed after 5 seconds if the component does not commit. The second argument of `ParentCache` changes this time, for example `{ temporaryRetainTime: 10_000 }`.
 
 ### `useUpdatableDisposableState`
 
@@ -106,9 +110,9 @@ const {
   state,
   setState,
 }: {
-  state: T | null;
+  state: T | UnassignedState;
   setState: (pair: ItemCleanupPair<T>) => void;
-} = useUpdatableDisposableState<T>(options);
+} = useUpdatableDisposableState<T>();
 ```
 
 ### `useUpdatableDisposableClearableState`
@@ -181,7 +185,10 @@ function addItem(pair: ItemCleanupPair<Item>) {
 
 > This could properly be called `useLazyUpdatableDisposableState`, but that's quite long!
 
-A hook that combines the behavior of the previous two hooks:
+A hook that combines `useLazyDisposableState` and `useUpdatableDisposableState`:
+
+- `state` is the item of the `ParentCache` until the first `setState`, and then the item that `setState` received last. The item of the cache is disposed when the first item of `setState` commits.
+- Another `ParentCache` resets the hook. `state` is then the item of that cache, and the item of `setState` is disposed. Pass the same `ParentCache` object in each render. With a new one in each render, `setState` has no visible effect.
 
 ```typescript
 const {
@@ -190,7 +197,7 @@ const {
 }: {
   state: T;
   setState: (pair: ItemCleanupPair<T>) => void;
-} = useDisposableState<T>(parentCache, factory, options);
+} = useDisposableState<T>(parentCache);
 ```
 
 ## Miscellaneous notes
