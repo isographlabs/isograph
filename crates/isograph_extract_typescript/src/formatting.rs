@@ -4,16 +4,14 @@ use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use intern::string_key::Intern;
+use iso_calls::{CallForm, iso_import};
 use isograph_compiler::FileSpan;
 use prelude::Postfix;
 use span::Span;
 use swc_common::{BytePos, GLOBALS, Globals, Mark, SyntaxContext};
-use swc_ecma_ast::{
-    BindingIdent, Callee, Decl, Expr, Module, ModuleDecl, ModuleItem, Program, VarDeclKind,
-};
+use swc_ecma_ast::{Module, Program, Str};
 use swc_ecma_parser::{Lexer, Parser, StringInput, Syntax, TsSyntax, error::Error, input::Tokens};
 use swc_ecma_transforms_base::resolver;
-use swc_ecma_visit::{Visit, VisitWith};
 
 use crate::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
@@ -57,16 +55,57 @@ fn catch_swc_panic<T>(path: &Path, parse: impl FnOnce() -> T) -> DiagnosticResul
 fn visit_program(
     program: Program,
     imports: IsoImports,
-    visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
+    mut visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
 ) {
+    // A re-export may refer to an unrelated function named iso.
+    if let IsoImports::GeneratedOnly = imports
+        && let Some(import) = program.as_module().and_then(iso_import)
+        && let ImportSource::Other = ImportSource::of(import.source)
+    {
+        return;
+    }
     GLOBALS.set(&Globals::new(), || {
         let unresolved = Mark::new();
         let program = program.apply(resolver(unresolved, Mark::new(), true));
-        // A buffer can contain an iso call before its import is written.
-        let context = iso_import_context(program.reference(), imports)
-            .unwrap_or_else(|| SyntaxContext::empty().apply_mark(unresolved));
-        program.visit_with(&mut IsoCalls { context, visit });
+        let unresolved = SyntaxContext::empty().apply_mark(unresolved);
+        iso_calls::visit_iso_calls(program.reference(), unresolved, |literal, export| {
+            let span = literal.text.span;
+            visit(
+                FileSpan(Span::new(span.lo.0, span.hi.0)),
+                TypeScriptLiteralContext {
+                    const_export_name: export.map(|name| name.sym.as_ref().intern().to()),
+                    call: match literal.form {
+                        CallForm::FunctionCall => IsoCall::FunctionCall,
+                        CallForm::TaggedTemplate => IsoCall::TaggedTemplate,
+                    },
+                    associated_js_function: match literal.outer_call {
+                        Some(_) => AssociatedJsFunction::Present,
+                        None => AssociatedJsFunction::Absent,
+                    },
+                },
+            );
+        });
     });
+}
+
+enum ImportSource {
+    Generated,
+    Other,
+}
+
+impl ImportSource {
+    fn of(source: &Str) -> Self {
+        let source = source.value.as_str().unwrap_or_default();
+        let mut path = source.rsplit('/');
+        if source == "@iso"
+            || matches!(path.next(), Some("iso" | "iso.ts" | "iso.js"))
+                && path.next() == Some("__isograph")
+        {
+            Self::Generated
+        } else {
+            Self::Other
+        }
+    }
 }
 
 fn syntax(path: &Path) -> Syntax {
@@ -195,141 +234,4 @@ fn recover_tokens(
                 },
             );
         });
-}
-
-fn iso_import_context(program: &Program, imports: IsoImports) -> Option<SyntaxContext> {
-    program.as_module()?.body.iter().find_map(|item| {
-        let import = item.as_module_decl()?.as_import()?;
-        if import.type_only {
-            return None;
-        }
-        // A re-export may refer to an unrelated function named iso.
-        if let IsoImports::GeneratedOnly = imports {
-            let source = import.src.value.as_str()?;
-            let mut path = source.rsplit('/');
-            let generated = matches!(path.next(), Some("iso" | "iso.ts" | "iso.js"))
-                && path.next() == Some("__isograph");
-            if source != "@iso" && !generated {
-                return None;
-            }
-        }
-        import.specifiers.iter().find_map(|specifier| {
-            let named = specifier.as_named()?;
-            if !named.is_type_only
-                && named.local.sym == "iso"
-                && named
-                    .imported
-                    .as_ref()
-                    .is_none_or(|name| name.atom().as_ref() == "iso")
-            {
-                named.local.ctxt.wrap_some()
-            } else {
-                None
-            }
-        })
-    })
-}
-
-fn initializer_value(expr: &Expr) -> &Expr {
-    expr.unwrap_with(|node| match node {
-        Expr::Paren(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsAs(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsSatisfies(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsNonNull(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsTypeAssertion(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsConstAssertion(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsInstantiation(e) => e.expr.as_ref().wrap_some(),
-        _ => None,
-    })
-}
-
-struct IsoCalls<F> {
-    context: SyntaxContext,
-    visit: F,
-}
-
-impl<F: FnMut(FileSpan, TypeScriptLiteralContext)> Visit for IsoCalls<F> {
-    fn visit_module(&mut self, module: &Module) {
-        module.body.iter().for_each(|item| self.module_item(item));
-    }
-
-    fn visit_expr(&mut self, expr: &Expr) {
-        self.expression(expr, None);
-    }
-}
-
-impl<F: FnMut(FileSpan, TypeScriptLiteralContext)> IsoCalls<F> {
-    fn module_item(&mut self, item: &ModuleItem) {
-        if let ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) = item
-            && let Decl::Var(vars) = export.decl.reference()
-            && vars.kind == VarDeclKind::Const
-        {
-            vars.decls.iter().for_each(|decl| {
-                decl.name.visit_with(self);
-                if let Some(init) = decl.init.as_deref() {
-                    self.expression(initializer_value(init), decl.name.as_ident());
-                }
-            });
-        } else {
-            item.visit_with(self);
-        }
-    }
-
-    fn expression(&mut self, expr: &Expr, export: Option<&BindingIdent>) {
-        let (span, call, associated_js_function) = if let Expr::Call(outer) = expr.unwrap_parens()
-            && let Callee::Expr(callee) = outer.callee.reference()
-            && let Some((span, call)) = self.literal(callee)
-        {
-            outer.args.visit_with(self);
-            (span, call, AssociatedJsFunction::Present)
-        } else if let Some((span, call)) = self.literal(expr) {
-            (span, call, AssociatedJsFunction::Absent)
-        } else {
-            expr.visit_children_with(self);
-            return;
-        };
-        (self.visit)(
-            span,
-            TypeScriptLiteralContext {
-                const_export_name: export.map(|binding| binding.id.sym.as_ref().intern().to()),
-                call,
-                associated_js_function,
-            },
-        );
-    }
-
-    fn literal(&self, expr: &Expr) -> Option<(FileSpan, IsoCall)> {
-        let (callee, template, call) = match expr.unwrap_parens() {
-            Expr::Call(call) => {
-                let Callee::Expr(callee) = call.callee.reference() else {
-                    return None;
-                };
-                let [argument] = call.args.as_slice() else {
-                    return None;
-                };
-                if argument.spread.is_some() {
-                    return None;
-                }
-                (
-                    callee.as_ref(),
-                    argument.expr.as_tpl()?,
-                    IsoCall::FunctionCall,
-                )
-            }
-            Expr::TaggedTpl(tagged) => (
-                tagged.tag.as_ref(),
-                tagged.tpl.as_ref(),
-                IsoCall::TaggedTemplate,
-            ),
-            _ => return None,
-        };
-        let name = callee.as_ident()?;
-        let [part] = template.quasis.as_slice() else {
-            return None;
-        };
-        if name.sym != "iso" || name.ctxt != self.context {
-            return None;
-        }
-        (FileSpan(Span::new(part.span.lo.0, part.span.hi.0)), call).wrap_some()
-    }
 }

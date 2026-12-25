@@ -7,6 +7,7 @@ license = { workspace = true }
 [dependencies]
 common_lang_types = { path = "../common_lang_types" }
 intern = { path = "../../relay-crates/intern" }
+iso_calls = { path = "../iso_calls" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_parser = { path = "../isograph_parser" }
 prelude = { path = "../prelude" }
@@ -15,7 +16,6 @@ swc_common = { version = "=27.0.0", default-features = false }
 swc_ecma_ast = { version = "=30.0.2", default-features = false }
 swc_ecma_parser = "=47.1.0"
 swc_ecma_transforms_base = "=51.0.3"
-swc_ecma_visit = "=30.0.0"
 tracing = { workspace = true }
 typescript_artifacts = { path = "../typescript_artifacts" }
 
