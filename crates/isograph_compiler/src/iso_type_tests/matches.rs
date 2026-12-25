@@ -175,7 +175,7 @@ fn a_wildcard_requires_a_field_declared_on_every_type() {
         ),
         [error(
             "describe",
-            "`describe` is on `String` and `Number`, and this record's type is `the wildcard payload`."
+            "`describe` is on `String` and `Number`, and this record's type is `_`."
         )]
     );
 }
@@ -208,11 +208,11 @@ fn wildcard_payloads_do_not_shadow_declared_parameters() {
         [
             error(
                 "first",
-                "`T.accept` expects `the wildcard payload`, but `T.page` declares `first` as `T`."
+                "`T.accept` expects `_`, but `T.page` declares `first` as `T`."
             ),
             error(
                 "second",
-                "`T.accept` expects `the wildcard payload`, but `T.page` declares `second` as `T1`."
+                "`T.accept` expects `_`, but `T.page` declares `second` as `T1`."
             )
         ]
     );

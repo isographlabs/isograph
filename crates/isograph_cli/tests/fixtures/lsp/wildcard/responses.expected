@@ -1,4 +1,4 @@
-{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **T.describe**\n\n`T` is `the wildcard payload`"},"range":{"end":{"character":16,"line":7},"start":{"character":15,"line":7}}}}
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **T.describe**\n\n`T` is `_`"},"range":{"end":{"character":16,"line":7},"start":{"character":15,"line":7}}}}
 {"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":48,"line":1},"start":{"character":40,"line":1}},"uri":"file:///tmp/proj/src/view.ts"}]}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":48,"line":1},"start":{"character":40,"line":1}},"uri":"file:///tmp/proj/src/view.ts"},{"range":{"end":{"character":21,"line":7},"start":{"character":13,"line":7}},"uri":"file:///tmp/proj/src/view.ts"}]}
 {"id":4,"jsonrpc":"2.0","result":[{"kind":5,"label":"describe"}]}

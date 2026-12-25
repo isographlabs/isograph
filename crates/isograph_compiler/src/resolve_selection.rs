@@ -23,8 +23,10 @@ use crate::{
 
 pub(crate) use crate::field_key::field_key;
 
+/// The type of the payload of a `_` arm. The name of a declared type parameter
+/// starts with an uppercase letter, so no declaration has this name.
 fn wildcard_payload_parameter() -> TypeParameterName {
-    "the wildcard payload".intern().to()
+    "_".intern().to()
 }
 
 fn entity_type(parent: ParentType<'_>, selection: EnumSelection) -> Result<&EntityType, String> {

@@ -1353,22 +1353,16 @@ fn wildcard_arms_use_concrete_tags_and_generic_fields() {
         "entities/Root/fields/page/param_type.ts",
     ));
     assert!(
-        params.contains("readonlykind:'Event.Closed';readonlyvalue:null;"),
+        params.contains(
+            "readonlyevent:ReturnType<typeofRoot__event__read<\
+             {readonlykind:'Event.Assigned';\
+             readonlyvalue:{readonlydescribe:every_type__describe__output_type<string>;};}\
+             |{readonlykind:'Event.Closed';readonlyvalue:null;}\
+             |{readonlykind:'Event.Moved';\
+             readonlyvalue:{readonlydescribe:every_type__describe__output_type<number>;};}\
+             >>;"
+        ),
         "{params}"
-    );
-    for variant in ["Moved", "Assigned"] {
-        assert!(
-            params.contains(
-                format!("readonlykind:'Event.{variant}';readonlyvalue:{{readonlydescribe:")
-                    .as_str()
-            ),
-            "{params}"
-        );
-    }
-    assert!(
-        !artifacts
-            .iter()
-            .any(|(_, text)| text.contains("the wildcard payload"))
     );
 }
 
