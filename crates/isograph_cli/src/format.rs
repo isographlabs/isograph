@@ -176,29 +176,27 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
     }
     let mut declarations = standalone_declarations(contents).enumerate().peekable();
     while let Some((i, range)) = declarations.next() {
-        if i > 0 {
-            out.push_str(ending.as_str());
-        }
-        let start = IsoLiteralStartIndex(range.start);
+        let start = range.start;
         let text = &contents[range];
-        match parse(start, text) {
-            Some(parsed) => out.push_str(
-                format_standalone_declaration(text, parsed.borrow().tokens.as_slice(), ending)
-                    .as_str(),
-            ),
-            // A trailing newline would become part of an unterminated string.
-            None if declarations.peek().is_none() => {
-                if i == 0 {
-                    return None;
+        let formatted = parse(IsoLiteralStartIndex(start), text).map(|parsed| {
+            format_standalone_declaration(text, parsed.borrow().tokens.as_slice(), ending)
+        });
+        if declarations.peek().is_none() {
+            match formatted {
+                Some(formatted) => {
+                    out.push_str(formatted.as_str());
+                    out.push_str(ending.as_str());
                 }
-                out.push_str(&contents[start.0..]);
-                break;
+                None if i == 0 => return None,
+                // A trailing newline would become part of an unterminated
+                // string.
+                None => out.push_str(&contents[start..]),
             }
-            None => out.push_str(text),
+            break;
         }
-        if !out.ends_with(['\r', '\n']) {
-            out.push_str(ending.as_str());
-        }
+        out.push_str(formatted.as_deref().unwrap_or(text));
+        out.push_str(ending.as_str());
+        out.push_str(ending.as_str());
     }
     if out == contents {
         None

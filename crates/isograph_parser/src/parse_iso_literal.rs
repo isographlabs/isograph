@@ -303,27 +303,32 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
 }
 
 fn record_unmatched_closes(tokens: &mut Vec<RecordedToken>, errors: &[BracketError]) {
-    let mut closes = errors
-        .iter()
-        .filter_map(|error| match error {
-            BracketError::UnmatchedClose(close) => close.location.wrap_some(),
-            BracketError::UnmatchedOpen(_) => None,
-        })
-        .peekable();
-    if closes.peek().is_none() {
+    let closes = errors.iter().filter_map(|error| match error {
+        BracketError::UnmatchedClose(close) => {
+            RecordedToken::new(IsographSemanticToken::Bracket, close.location).wrap_some()
+        }
+        BracketError::UnmatchedOpen(_) => None,
+    });
+    insert_tokens(tokens, closes);
+}
+
+/// Adds tokens at their places in the source. Both lists are in source order.
+fn insert_tokens(tokens: &mut Vec<RecordedToken>, added: impl Iterator<Item = RecordedToken>) {
+    let start = |token: &RecordedToken| token.location.map(|location| location.start);
+    let mut added = added.peekable();
+    if added.peek().is_none() {
         return;
     }
-    let token = |span: Span| RecordedToken::new(IsographSemanticToken::Bracket, span);
-    let mut merged = Vec::with_capacity(tokens.len() + errors.len());
+    let mut merged = Vec::with_capacity(tokens.len());
     tokens.drain(..).for_each(|recorded| {
-        if let Some(location) = recorded.location {
-            while let Some(close) = closes.next_if(|close| close.start < location.start) {
-                merged.push(token(close));
+        if let Some(recorded) = start(recorded.reference()) {
+            while let Some(token) = added.next_if(|token| start(token) < recorded.wrap_some()) {
+                merged.push(token);
             }
         }
         merged.push(recorded);
     });
-    merged.extend(closes.map(token));
+    merged.extend(added);
     *tokens = merged;
 }
 
