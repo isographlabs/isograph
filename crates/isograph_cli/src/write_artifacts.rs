@@ -45,15 +45,15 @@ impl ArtifactWriter {
         };
         self.compare(folder.reference(), changed);
         let on_disk = match self.on_disk.replace((folder.clone(), None)) {
-            Some((_, Some(on_disk))) => on_disk,
-            Some((_, None)) => {
-                tracing::info!("deleting the artifact folder and writing every file");
-                delete_folder(deletable.reference()).map_err(WriteArtifactsError::Remove)?;
-                ArtifactFiles::default()
-            }
-            None => {
-                read_artifact_folder(deletable.reference()).map_err(WriteArtifactsError::Remove)?
-            }
+            Some((_, on_disk)) => on_disk,
+            None => read_artifact_folder(folder.reference()),
+        };
+        let on_disk = if let Some(on_disk) = on_disk {
+            on_disk
+        } else {
+            tracing::info!("deleting the artifact folder and writing every file");
+            delete_folder(deletable.reference()).map_err(WriteArtifactsError::Remove)?;
+            ArtifactFiles::default()
         };
         let files = self.retry.write(deletable.reference(), files, on_disk)?;
         self.on_disk = (folder, files.wrap_some()).wrap_some();
@@ -143,21 +143,16 @@ fn holds(
             .filter(|&(path, _)| is_changed(folder.join(path.dereference()).as_path())))
 }
 
-/// Deletes the folder if it holds anything that the daemon cannot have written,
+/// `None` if the folder holds anything that the daemon cannot have written,
 /// such as a link, or that the daemon cannot read. A missing folder has no
 /// files. A file that is not UTF-8 is listed with its lossy text, which matches
 /// no artifact, so a write replaces it.
-///
-/// Fails if it cannot delete the folder.
-fn read_artifact_folder(deletable: &DeletableFolder) -> Result<ArtifactFiles, PathError> {
-    let folder = deletable.folder();
+fn read_artifact_folder(folder: &ArtifactFolder) -> Option<ArtifactFiles> {
     let mut files = BTreeMap::new();
-    let Err(error) = read_path(folder, folder.as_absolute_path(), &mut files) else {
-        return ArtifactFiles(files).wrap_ok();
-    };
-    tracing::warn!(%error, "deleting the artifact folder");
-    delete_folder(deletable)?;
-    ArtifactFiles::default().wrap_ok()
+    read_path(folder, folder.as_absolute_path(), &mut files)
+        .inspect_err(|error| tracing::warn!(%error, "the artifact folder has unknown content"))
+        .ok()?;
+    ArtifactFiles(files).wrap_some()
 }
 
 /// Leaves an empty folder if only its content can be deleted, for example
@@ -343,14 +338,22 @@ mod tests {
     use prelude::Postfix;
 
     use super::{ArtifactWriter, WriteArtifactsError};
-    use crate::deletable_folder::{DeletableFolder, DeletableFolderError};
+    use crate::deletable_folder::DeletableFolderError;
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::state::{ArtifactFiles, WriteCause};
 
     fn read_artifact_folder(folder: &ArtifactFolder) -> ArtifactFiles {
-        let folder =
-            DeletableFolder::new(folder.clone()).expect("the folder does not hold the config");
-        super::read_artifact_folder(folder.reference()).expect("a test can delete the folder")
+        super::read_artifact_folder(folder).expect("the folder holds only files")
+    }
+
+    /// The first write of a writer replaces the folder.
+    fn assert_replaced(folder: &ArtifactFolder) {
+        assert_eq!(super::read_artifact_folder(folder), None);
+        let next = files([("iso.ts", "iso")]);
+        ArtifactWriter::default()
+            .write(folder.clone(), next.clone(), save().reference())
+            .expect("the test folder is writable");
+        assert_eq!(read_artifact_folder(folder), next);
     }
 
     #[cfg(unix)]
@@ -814,44 +817,42 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_link_deletes_the_folder_and_not_the_target() {
+    fn a_link_makes_the_writer_replace_the_folder_and_not_the_target() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         write(dir.path(), "src/__isograph/iso.ts", "iso");
         write(dir.path(), "src/important/notes.ts", "notes");
         std::os::unix::fs::symlink("../important", folder.as_path().join("link"))
             .expect("the test owns the folder");
-        assert_eq!(read_artifact_folder(&folder), files([]));
-        assert!(!folder.as_path().exists());
+        assert_replaced(&folder);
         assert!(dir.path().join("src/important/notes.ts").exists());
     }
 
     #[cfg(unix)]
     #[test]
-    fn a_folder_that_is_a_link_is_deleted_and_not_the_target() {
+    fn a_folder_that_is_a_link_is_replaced_and_not_the_target() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         write(dir.path(), "src/important/notes.ts", "notes");
         std::os::unix::fs::symlink("important", folder.as_path())
             .expect("the test owns the folder");
-        assert_eq!(read_artifact_folder(&folder), files([]));
+        assert_replaced(&folder);
         assert!(!folder.as_path().is_symlink());
         assert!(dir.path().join("src/important/notes.ts").exists());
     }
 
     #[test]
-    fn an_empty_folder_deletes_the_folder() {
+    fn an_empty_folder_makes_the_writer_replace_the_folder() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         write(dir.path(), "src/__isograph/tsconfig.json", "{}");
         std::fs::create_dir(folder.as_path().join("iso.ts")).expect("the test owns the folder");
-        assert_eq!(read_artifact_folder(&folder), files([]));
-        assert!(!folder.as_path().exists());
+        assert_replaced(&folder);
     }
 
     #[cfg(unix)]
     #[test]
-    fn an_unreadable_file_deletes_the_folder() {
+    fn an_unreadable_file_makes_the_writer_replace_the_folder() {
         use std::fs::{Permissions, set_permissions};
         use std::os::unix::fs::PermissionsExt;
 
@@ -863,7 +864,6 @@ mod tests {
             Permissions::from_mode(0o000),
         )
         .expect("the test owns the folder");
-        assert_eq!(read_artifact_folder(&folder), files([]));
-        assert!(!folder.as_path().exists());
+        assert_replaced(&folder);
     }
 }
