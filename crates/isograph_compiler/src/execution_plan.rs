@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectionName, VariantName,
@@ -78,20 +78,29 @@ impl ReaderVariant<PlanVariable, ()> {
 /// read them.
 #[derive(Default)]
 struct StepOrder<'db> {
+    /// The values that the plan receives, which no step constructs.
+    captured: Vec<FieldValue<'db>>,
     variants: BTreeMap<VariantKey, BTreeSet<Reader<'db>>>,
     fields: IndexMap<StepKey<'db>, OrderedStep<'db>>,
 }
 
 enum OrderedStep<'db> {
     Field(StepField<'db>),
-    Loadable(&'db ReaderLoadable<PlanVariable, ()>),
+    Loadable(StepLoadable<'db>),
 }
 
-type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
+struct StepLoadable<'db> {
+    loadable: &'db ReaderLoadable<PlanVariable, ()>,
+    /// The value in the plan of the step, and the selection of the same value
+    /// in the variables of the `fn`.
+    captured: BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>>,
+}
+
+pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
 
 /// The value of a field for one reader. `None` is the reader of a selection
 /// without a selection set.
-type FieldValue<'db> = (FieldKey<'db>, Option<Reader<'db>>);
+pub(crate) type FieldValue<'db> = (FieldKey<'db>, Option<Reader<'db>>);
 
 /// The identity of a step in the plan of one record: the field and its
 /// arguments, or the `fn`, borrowed from the composed selection set that
@@ -394,14 +403,18 @@ fn compose_loadable<V: Copy + Ord, A>(
 /// declaration selection set selects, so that their steps run first. When
 /// `step_order` already has the field with these arguments, adds this selection
 /// to its entry. The recursion ends only in a project without errors, where no
-/// field selects itself on the same record.
+/// field selects itself on the same record. A captured value needs no step.
 fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut StepOrder<'db>,
     selection: &'db ReaderSelection<PlanVariable, ()>,
 ) -> DiagnosticResult<()> {
-    let (field_key, reader) = selection.value();
+    let value = selection.value();
+    if step_order.captured.contains(value.reference()) {
+        return ().wrap_ok();
+    }
+    let (field_key, reader) = value;
     let key = StepKey::Field(field_key);
     if let Some(OrderedStep::Field(field)) = step_order.fields.get_mut(key.reference()) {
         field.readers.insert(reader);
@@ -464,7 +477,10 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             step_order
                 .fields
                 .entry(StepKey::Loadable(loadable))
-                .or_insert(OrderedStep::Loadable(loadable));
+                .or_insert(OrderedStep::Loadable(StepLoadable {
+                    loadable,
+                    captured: BTreeMap::new(),
+                }));
             ().wrap_ok()
         }
         ReaderSelectionItem::Variant(variant) => {
@@ -479,11 +495,107 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     })
 }
 
+impl<'db> StepOrder<'db> {
+    /// The value in the plan that is equal to `value`, if the plan receives
+    /// it or a step before the position `before` constructs it.
+    fn value(&self, value: FieldValue<'_>, before: usize) -> Option<FieldValue<'db>> {
+        let captured = self.captured.iter().find(|captured| **captured == value);
+        if let Some(captured) = captured {
+            return captured.dereference().wrap_some();
+        }
+        let (field_key, reader) = value;
+        let index = self
+            .fields
+            .get_index_of(StepKey::Field(field_key).reference())?;
+        if index >= before {
+            return None;
+        }
+        let (_, step) = self.fields.get_index(index)?;
+        let OrderedStep::Field(field) = step else {
+            return None;
+        };
+        field
+            .readers
+            .iter()
+            .find(|in_plan| **in_plan == reader)
+            .map(|in_plan| (field.key, in_plan.dereference()))
+    }
+}
+
+/// Decides which values each `fn` in `step_order` captures.
+fn capture_values(step_order: &mut StepOrder<'_>) {
+    let loadables = step_order
+        .fields
+        .values()
+        .enumerate()
+        .filter_map(|(position, step)| match step {
+            OrderedStep::Loadable(step) => (position, step.loadable).wrap_some(),
+            OrderedStep::Field(_) => None,
+        })
+        .collect::<Vec<_>>();
+    for (position, loadable) in loadables {
+        let captured = captured_values(step_order, position, loadable);
+        step_order.fields.insert(
+            StepKey::Loadable(loadable),
+            OrderedStep::Loadable(StepLoadable { loadable, captured }),
+        );
+    }
+}
+
+/// The values of `parent` that `loadable` captures: those of the fields that it
+/// selects, if a step before `position`, the position of `loadable`, constructs
+/// them.
+fn captured_values<'db>(
+    parent: &StepOrder<'db>,
+    position: usize,
+    loadable: &'db ReaderLoadable<PlanVariable, ()>,
+) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>> {
+    let mut captured = BTreeMap::new();
+    let mut needed = VecDeque::from([loadable.selection.as_ref()]);
+    while let Some(item) = needed.pop_front() {
+        match item {
+            ReaderSelectionItem::Field(selection) => {
+                let value = renumbered(selection, loadable.captured.as_slice())
+                    .and_then(|outside| parent.value(outside.value(), position));
+                if let Some(value) = value {
+                    captured.insert(value, selection);
+                }
+            }
+            ReaderSelectionItem::SelectionSet(set) => needed.extend(set.0.values()),
+            // The selections of a variant are on another record.
+            ReaderSelectionItem::Loadable(_) | ReaderSelectionItem::Variant(_) => {}
+        }
+    }
+    captured
+}
+
+/// `selection` with each variable of a `fn` replaced by the variable of the
+/// enclosing plan that it captures. `None` if `selection` uses a parameter of
+/// the `fn`.
+fn renumbered(
+    selection: &ReaderSelection<PlanVariable, ()>,
+    variables: &[CapturedVariable<PlanVariable>],
+) -> Option<ReaderSelection<PlanVariable, ()>> {
+    let values = variables
+        .iter()
+        .map(|variable| (variable.inside, ArgumentValue::Variable(variable.outside)))
+        .collect::<BTreeMap<_, _>>();
+    let received = values
+        .iter()
+        .map(|(variable, value)| (variable.dereference(), value))
+        .collect::<BTreeMap<_, _>>();
+    compose_selection(received.reference(), selection)
+}
+
 fn steps<'db, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     step_order: StepOrder<'db>,
 ) -> (ExecutionPlan, ValuePositions<'db>) {
     let mut positions = ValuePositions::default();
+    step_order
+        .captured
+        .into_iter()
+        .for_each(|value| positions.push(ReaderItem::Field(value)));
     let mut steps = Vec::with_capacity(step_order.variants.len() + step_order.fields.len());
     steps.extend(step_order.variants.into_iter().map(|(key, sets)| {
         sets.iter()
@@ -523,16 +635,26 @@ fn steps<'db, TProfile: CompilationProfile>(
                     target,
                 })
             }
-            OrderedStep::Loadable(loadable) => {
+            OrderedStep::Loadable(StepLoadable { loadable, captured }) => {
+                let captured_variables = loadable
+                    .captured
+                    .iter()
+                    .map(|variable| variable.outside)
+                    .collect();
+                let captured_values = captured
+                    .iter()
+                    .map(|(in_parent, inside)| {
+                        let item = ReaderItem::Field(in_parent.dereference());
+                        (inside.value(), positions.position(item.reference()))
+                    })
+                    .collect();
                 positions.push(ReaderItem::Loadable(loadable));
-                PlanStep::Loadable(LoadableStep {
-                    selection: loadable_plan(db, loadable),
-                    captured_variables: loadable
-                        .captured
-                        .iter()
-                        .map(|variable| variable.outside)
-                        .collect(),
-                })
+                PlanStep::Loadable(LoadableStep::new(
+                    db,
+                    loadable_plan(db, loadable),
+                    captured_variables,
+                    captured_values,
+                ))
             }
         };
         steps.push(step);
@@ -568,7 +690,14 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         .iter()
         .map(|reader| reader.lookup(db))
         .collect::<Vec<_>>();
-    let mut step_order = StepOrder::default();
+    let mut step_order = StepOrder {
+        captured: key
+            .captured_values()
+            .iter()
+            .map(|value| value.lookup(db))
+            .collect(),
+        ..StepOrder::default()
+    };
     readers
         .iter()
         .flatten()
@@ -585,6 +714,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                 ().wrap_ok()
             }
         })?;
+    capture_values(&mut step_order);
     let (mut steps, mut positions) = steps(db, step_order);
     let selection_sets = readers
         .into_iter()
@@ -1707,6 +1837,135 @@ mod tests {
             loadable_step(plan.reference()).captured_variables,
             [PlanVariable(0)]
         );
+    }
+
+    /// Each value that `step` captures, and its position in the plan of `step`.
+    fn captured(step: &LoadableStep) -> Vec<(SelectableKey, ValueIndex)> {
+        step.captured_values()
+            .iter()
+            .map(|(value, index)| (value.field, index.dereference()))
+            .collect()
+    }
+
+    fn plan_of_fn<'db>(
+        db: &'db IsographDb<TestProfile>,
+        step: &LoadableStep,
+    ) -> &'db ExecutionPlan {
+        nested_record_plan(db, CLIENT, step.plan_key())
+            .clone_err()
+            .expect("the plan of the fixture's `fn` derives")
+            .steps
+            .reference()
+    }
+
+    #[test]
+    fn a_fn_captures_the_value_of_a_field_and_constructs_the_others() {
+        let db = page_db(
+            "iso(`field Root.name`) iso(`field Root.funFact`) \
+             iso(`field Root.Page { name, reload: fn() => { name, funFact } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let reload = loadable_step(plan.reference());
+        assert_eq!(captured(reload), [(key("Root", "name"), ValueIndex(0))]);
+        assert_eq!(
+            step(plan.reference(), key("Root", "Page")).data,
+            selections(vec![select("name", 0), select("reload", 1)]).wrap_some()
+        );
+        assert_eq!(
+            plan_of_fn(db.reference(), reload).0,
+            [
+                PlanStep::Field(opaque(key("Root", "funFact"), NO_DIRECTIVE, None)),
+                PlanStep::SelectionSet(selections(vec![select("funFact", 1), select("name", 0)])),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_fn_captures_a_value_only_with_equal_arguments() {
+        let literal = "fn(a: Number, b: Number) => Page(a, b)";
+        let db = page_db(
+            format!(
+                "iso(`field Root.at(i: Number)`) \
+                 iso(`field Root.Page(a: Number, b: Number) {{ \
+                    a: at(a), b: at(b), c: at(1), \
+                    load: fn(p: Number) => {{ b: at(b), c: at(1), p: at(p), two: at(2) }} \
+                 }}`) iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        let load = loadable_step(plan.reference());
+        assert_eq!(load.captured_variables, [PlanVariable(1)]);
+        let at = key("Root", "at");
+        assert_eq!(captured(load), [(at, ValueIndex(1)), (at, ValueIndex(2))]);
+        assert_eq!(
+            fields_and_arguments(plan_of_fn(db.reference(), load)),
+            [
+                (at, ArgumentValue::Variable(PlanVariable(1)).wrap_vec()),
+                (at, number("2").wrap_vec()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_fn_captures_a_value_only_with_an_equal_selection_set() {
+        let literal = "fn(a: Number, b: Number) => Page(a, b)";
+        let db = page_db(
+            format!(
+                "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.at(i: Number)`) \
+                 iso(`field Root.Page(a: Number, b: Number) {{ \
+                    a: user {{ at(a) }}, b: user {{ at(b) }}, \
+                    load: fn(p: Number) => {{ b: user {{ at(b) }}, p: user {{ at(p) }}, user }} \
+                 }}`) iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        let load = loadable_step(plan.reference());
+        let user = key("Root", "user");
+        assert_eq!(captured(load), [(user, ValueIndex(1))]);
+        let inside = plan_of_fn(db.reference(), load);
+        assert_eq!(
+            nested_under(db.reference(), step(inside, user)).selection_sets,
+            [PlanReader::WholeRecord, field_reader(vec![select("at", 0)])]
+        );
+        assert_eq!(
+            inside.0.last(),
+            PlanStep::SelectionSet(selections(vec![
+                select("b", 0),
+                select("p", 2),
+                select("user", 1)
+            ]))
+            .reference()
+            .wrap_some()
+        );
+    }
+
+    #[test]
+    fn two_fns_share_a_plan_if_they_capture_the_same_at_different_positions() {
+        let db = page_db(
+            "iso(`entity User`) iso(`field User.email`) iso(`field User.name`) iso(`field User.zip`) \
+             iso(`field Root.a to User`) iso(`field Root.b to User`) iso(`field Root.c to User`) \
+             iso(`field Root.Page { \
+                a { name, x: fn() => { name, zip } }, \
+                b { email, name, x: fn() => { name, zip } }, \
+                c { x: fn() => { name, zip } } \
+             }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let [a, b, c] = ["a", "b", "c"].map(|field| {
+            loadable_step(
+                nested_under(db.reference(), step(plan.reference(), key("Root", field)))
+                    .steps
+                    .reference(),
+            )
+        });
+        let name = key("User", "name");
+        assert_eq!(captured(a), [(name, ValueIndex(0))]);
+        assert_eq!(captured(b), [(name, ValueIndex(1))]);
+        assert_eq!(a.plan_key(), b.plan_key());
+        assert_eq!(a.selection, c.selection);
+        assert_ne!(a.plan_key(), c.plan_key());
     }
 
     #[test]

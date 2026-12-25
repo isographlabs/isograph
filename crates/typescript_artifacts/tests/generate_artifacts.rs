@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use common_lang_types::{
@@ -587,6 +588,47 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     assert!(
         record_plan.contains("args:[{kind:'Variable',index:1,},{kind:'Variable',index:0,},]"),
         "{record_plan}"
+    );
+}
+
+#[test]
+fn the_step_of_a_fn_lists_the_positions_of_what_it_captures() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const id = iso(`field Root.id`)(get);
+            export const name = iso(`field Root.name`)(get);
+            export const Page = iso(`field Root.Page { id, name, reload: fn() => name }`)(read);
+            iso(`fn() => Page`);
+        ",
+    )]);
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
+    assert!(plan.contains("capturedValues:[1,],"), "{plan}");
+}
+
+#[test]
+fn fns_with_equal_selections_have_different_files_if_they_capture_different_values() {
+    let page = "
+        export const a = iso(`field Root.a to User`)(get);
+        export const b = iso(`field Root.b to User`)(get);
+        export const Page = iso(`
+            field Root.Page {
+                a { load: fn() => { x: friend { name }, y: friend {} }, friend { name } },
+                b { load: fn() => { x: friend { name }, y: friend {} }, friend {} }
+            }
+        `)(read);
+        iso(`fn() => Page`);
+    ";
+    let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
+    assert_eq!(
+        artifacts
+            .iter()
+            .map(|(path, _)| path.as_str())
+            .filter(|path| path.starts_with("record_plans/"))
+            .collect::<BTreeSet<_>>()
+            .len(),
+        7,
+        "`Page`, `a`, `b`, both selections of `friend` and each `fn` have a plan"
     );
 }
 

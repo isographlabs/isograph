@@ -155,11 +155,16 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
         .iter()
         .map(|variable| Expression::Number(variable.0))
         .collect();
+    let captured_values = step
+        .captured_values()
+        .iter()
+        .map(|(_, index)| Expression::Number(index.0))
+        .collect();
     Expression::Object(vec![
         property("kind", Expression::String("Loadable".to_owned()))?,
         property("plan", plan)?,
         property("capturedVariables", Expression::Array(captured_variables))?,
-        property("capturedValues", Expression::Array(Vec::new()))?,
+        property("capturedValues", Expression::Array(captured_values))?,
     ])
     .wrap_ok()
 }

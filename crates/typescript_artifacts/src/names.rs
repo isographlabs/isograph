@@ -225,8 +225,8 @@ fn hash_of_text(text: &str) -> u64 {
         .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
 }
 
-/// Each reader of `key` on its own line. Two keys that are not equal have
-/// different texts.
+/// Each reader and each captured value of `key` on its own line. Two keys that
+/// are not equal have different texts.
 fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &LoadablePlanKey,
@@ -234,6 +234,14 @@ fn text_for_hash<TProfile: CompilationProfile>(
     let mut text = String::new();
     key.selection.readers().iter().for_each(|reader| {
         push_reader_text(db, &mut text, reader);
+        text.push('\n');
+    });
+    key.captured_values().iter().for_each(|value| {
+        text.push_str("captured ");
+        push_field_text(&mut text, value.field, value.arguments.as_slice());
+        if let Some(reader) = value.reader.as_ref() {
+            push_reader_text(db, &mut text, reader);
+        }
         text.push('\n');
     });
     text
