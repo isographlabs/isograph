@@ -13,6 +13,7 @@ mod config_path;
 mod daemon;
 mod deletable_folder;
 mod diagnostics;
+mod diagram;
 mod discover;
 mod effect;
 mod errors;

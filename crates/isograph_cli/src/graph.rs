@@ -6,9 +6,10 @@ use prelude::Postfix;
 
 use crate::ConfigFlag;
 use crate::compile::client_with_same_files;
+use crate::diagram::{Diagram, diagram};
 use crate::lsp_client::{self, RequestError};
 use crate::lsp_request_dispatch::{ResponseBody, response_value, runtime_error_body};
-use crate::mermaid::{Diagram, mermaid};
+use crate::mermaid::{limit_warning, mermaid};
 use crate::state::IsographState;
 
 /// Returns a diagram of the files that are on disk when the request arrives.
@@ -25,7 +26,7 @@ pub(crate) fn graph<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
     client: ClientId,
 ) -> ResponseBody {
-    let diagram = mermaid(state.db.reference(), client_with_same_files(state, client));
+    let diagram = diagram(state.db.reference(), client_with_same_files(state, client));
     response_value::<GraphRequest>(diagram)
         .map_or_else(runtime_error_body, serde_json::Value::wrap_ok)
 }
@@ -43,8 +44,8 @@ enum GraphCommandError {
 #[expect(clippy::print_stderr)]
 pub(crate) fn run(id: &ConfigFlag) -> ExitCode {
     match print_graph(id) {
-        Ok(diagram) => {
-            if let Some(warning) = diagram.limit_warning() {
+        Ok(warning) => {
+            if let Some(warning) = warning {
                 eprintln!("{warning}");
             }
             ExitCode::SUCCESS
@@ -56,9 +57,11 @@ pub(crate) fn run(id: &ConfigFlag) -> ExitCode {
     }
 }
 
-fn print_graph(id: &ConfigFlag) -> Result<Diagram, GraphCommandError> {
+/// Returns a warning when Mermaid does not draw the graph by default.
+fn print_graph(id: &ConfigFlag) -> Result<Option<String>, GraphCommandError> {
     let (_, graph) = lsp_client::request::<GraphRequest>(id.config.as_deref())?;
     let diagram = serde_json::from_value::<Diagram>(graph)?;
-    io::stdout().write_all(diagram.text.as_bytes())?;
-    diagram.wrap_ok()
+    let text = mermaid(diagram.reference()).to_string();
+    io::stdout().write_all(text.as_bytes())?;
+    limit_warning(text.as_str(), diagram.arrows.len()).wrap_ok()
 }

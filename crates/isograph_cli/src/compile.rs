@@ -1329,7 +1329,7 @@ mod generation_tests {
         let (effects, messages) = request_project(&mut state, "isograph/graph", "src", text);
         let response = response(effects, messages.reference());
         let diagram = response.result.expect("the request succeeds");
-        assert_eq!(diagram["arrows"], 1);
+        assert_eq!(diagram["arrows"][0]["to"], "Root.a");
     }
 
     #[test]
