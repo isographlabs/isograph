@@ -142,6 +142,7 @@ export const returnParameter = ({
 
 - A `fn` no longer repeats a request that its parent sent. In `TimelineRow`, `loadFacts: fn() => facts` stands next to `facts`, and "Try again" calls it. After the spike the call returns the first result, which is the failure. The get-or-create store does the same.
 - The parent plan is merged, so whether a `fn` sends a request also depends on the other components that select fields on that record.
+- A `fn` lives shorter than the plan that constructed it. Every value that the parent constructed therefore still exists when the `fn` is called. A caller that calls the `fn` after the parent was cleaned up, for example in a promise callback, makes a mistake, and the runtime does not check for it.
 - What a `fn` returned is usable only until the parent is cleaned up.
 
 `facts` in `TimelineRow` is the only duplicate in the Presidents demo, so the spike needs an example of its own to show a gain.
