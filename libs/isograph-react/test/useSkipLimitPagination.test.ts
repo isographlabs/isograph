@@ -43,6 +43,12 @@ test('fetchMore of a pending page continues after that page', async () => {
   expect(result.current.results).toEqual(letters);
 });
 
+test('there is nothing to fetch after an empty first page', () => {
+  const emptyPage: ReadonlyArray<string> = [];
+  const { result } = renderHook(() => useSkipLimitPagination(load, emptyPage));
+  expect(readPromise(result.current.latest).fetchMore).toBeNull();
+});
+
 test('rendering again returns the same object', () => {
   const { result, rerender } = renderHook(() =>
     useSkipLimitPagination(load, firstPage),
