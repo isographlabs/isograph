@@ -10,6 +10,10 @@
     "babel-plugin"
   ],
   "license": "MIT",
+  "files": [
+    "*.js",
+    "!*.test.js"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/isographlabs/isograph.git",
