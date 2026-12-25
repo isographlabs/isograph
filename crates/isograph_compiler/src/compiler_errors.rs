@@ -6,7 +6,7 @@ use crate::database::file_read_error;
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, QuickFix, editable_calls,
     iso_literal, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-    iso_literal_start, iso_literal_validation_errors_in_file,
+    iso_literal_start, iso_literal_validation_errors_in_file, source_file_paths,
 };
 
 // Recovered host syntax can support diagnostics without being safe to edit.
@@ -45,6 +45,20 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .collect::<Vec<_>>()
         .wrap_ok()
         .wrap_some()
+}
+
+/// Returns the source files that `client` has no text of, because reading them
+/// from disk failed.
+#[memo]
+pub fn unreadable_source_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<RelativePathToSourceFile> {
+    source_file_paths(db, client)
+        .iter()
+        .copied()
+        .filter(|path| file_read_error(db, client, path.dereference()).is_some())
+        .collect()
 }
 
 #[cfg(test)]

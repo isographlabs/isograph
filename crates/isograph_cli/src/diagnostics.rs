@@ -4,6 +4,7 @@ use std::time::Duration;
 use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, IsographDb, document_language,
+    unreadable_source_files,
 };
 use prelude::Postfix;
 
@@ -122,7 +123,8 @@ fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
 }
 
 /// Returns the diagnostics of each source file and each Markdown document that
-/// `client` has open, leaving out the files that have no diagnostics.
+/// `client` has open, and of each source file that cannot be read, leaving out
+/// the files that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -146,6 +148,7 @@ fn client_diagnostics<TProfile: CompilationProfile>(
     db.editor_buffer_paths_of_client(client)
         .into_iter()
         .chain(markdown_paths)
+        .chain(unreadable_source_files(db, client).iter().copied())
         .filter_map(|path| {
             let errors = document_diagnostics(db, client, path)?;
             if errors.is_empty() {

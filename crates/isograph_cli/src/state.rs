@@ -159,11 +159,13 @@ fn handle_client_connection<TProfile: CompilationProfile>(
             let client = state.client_ids.mint();
             state.idle_shutdown = None;
             state.live_sessions.0.insert(client, started.session);
-            IsographEffect::AssignClientId(crate::effect::AssignClientIdEffect {
+            let assign = IsographEffect::AssignClientId(crate::effect::AssignClientIdEffect {
                 assign: started.assign,
                 client,
-            })
-            .wrap_vec()
+            });
+            std::iter::once(assign)
+                .chain(crate::diagnostics::arm_diagnostics_debounce(state))
+                .collect()
         }
         ClientConnectionEvent::Gone(client) => end_session(state, client),
     }
@@ -646,6 +648,7 @@ mod tests {
 
     use std::path::Path;
 
+    use common_lang_types::Diagnostic;
     use intern::Lookup;
     use lsp_types::notification::Notification;
     use lsp_types::request::Request;
@@ -658,9 +661,9 @@ mod tests {
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{
-        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, FolderRemoved,
-        InternalEvent, IsographEvent, LiveSession, LiveSessions, LspEvent, LspNotification,
-        LspResponse, Presence,
+        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, DiskScanEvent,
+        FolderRemoved, InternalEvent, IsographEvent, LiveSession, LiveSessions, LspEvent,
+        LspNotification, LspResponse, Presence,
     };
     use isograph_compiler::ClientId;
     use pico::Database;
@@ -3101,7 +3104,6 @@ mod tests {
             ),
         );
         assert!(effects.is_empty());
-        assert!(state.diagnostics_debounce.is_none());
     }
 
     fn dummy_session(
@@ -3200,7 +3202,11 @@ mod tests {
             .to(),
         );
         let client = assigned_client(effects.as_slice());
-        perform_all(effects);
+        let assign = effects
+            .into_iter()
+            .find(|effect| matches!(effect, IsographEffect::AssignClientId(_)))
+            .expect("the effects assign a client");
+        perform_send(assign);
         assert_eq!(assigned_rx.try_recv(), client.wrap_ok());
     }
 
@@ -3468,6 +3474,26 @@ mod tests {
                 && diagnostic.source == "isograph".to_owned().wrap_some()
                 && diagnostic.code.is_none()
         }));
+    }
+
+    #[test]
+    fn an_unreadable_file_has_a_diagnostic_until_the_editor_opens_it() {
+        let mut state = with_config();
+        let (client_1, rx) = diagnostics_client(&mut state);
+        let error = Diagnostic::new("The file could not be read.", None);
+        let scan = DiskScanEvent {
+            complete_subtrees: Default::default(),
+            files: (interned("src/x.ts"), error.wrap_err()).wrap_vec(),
+        };
+        let armed = handle(&mut state, scan.to());
+        let sent = published(fire(&mut state, armed), rx.reference());
+        let [diagnostic] = sent[X_URI].as_slice() else {
+            panic!("the file has one error");
+        };
+        assert_eq!(diagnostic.message, "The file could not be read.");
+        let armed = handle(&mut state, did_open(client_1, X_URI, CLEAN));
+        let sent = published(fire(&mut state, armed), rx.reference());
+        assert!(sent[X_URI].is_empty());
     }
 
     #[test]
@@ -3775,8 +3801,6 @@ mod tests {
             .to(),
         );
         assert!(effects.is_empty());
-        assert!(state.compile_debounce.is_none());
-        assert!(state.diagnostics_debounce.is_none());
     }
 
     #[test]
@@ -3844,10 +3868,16 @@ mod tests {
     }
 
     #[test]
-    fn started_does_not_arm_the_debounce() {
+    fn a_client_that_connects_receives_the_read_errors() {
         let mut state = with_config();
-        let (_, _rx) = diagnostics_client(&mut state);
-        assert!(state.diagnostics_debounce.is_none());
+        let error = Diagnostic::new("The file could not be read.", None);
+        state
+            .db
+            .set_disk_file(interned("src/x.ts"), error.wrap_err());
+        let (tx, rx) = crossbeam::channel::unbounded();
+        let armed = handle(&mut state, started_event(tx, diagnostics_capabilities()));
+        let sent = published(fire(&mut state, armed), rx.reference());
+        assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
     }
 
     #[test]
@@ -4048,7 +4078,6 @@ mod tests {
             handle(&mut state, did_open(ClientId(9), X_URI, BROKEN)),
         ];
         assert!(effects.iter().all(Vec::is_empty));
-        assert!(state.diagnostics_debounce.is_none());
     }
 
     const Y_URI: &str = "file:///tmp/proj/src/y.ts";
@@ -4337,7 +4366,7 @@ mod tests {
         use super::*;
         use crate::compile::{CompilerErrorReport, ErrorLocation, compile, project_errors};
         use crate::discover::absolute_path_for_test;
-        use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent};
+        use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent};
         use crate::state::WriteCause;
         use crate::test_profile::written;
 

@@ -33,7 +33,7 @@ pub use common_lang_types::{
     ArtifactFolder, ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, LiteralId, LiteralSpan,
     QuickFix, RelatedInformation,
 };
-pub use compiler_errors::{compiler_errors_in_file, editable_span};
+pub use compiler_errors::{compiler_errors_in_file, editable_span, unreadable_source_files};
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
     file_contents, source_file_paths,
