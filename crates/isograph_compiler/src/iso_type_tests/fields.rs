@@ -247,18 +247,30 @@ fn only_a_partial_overlap_reports_a_common_record() {
 }
 
 #[test]
-fn an_overlap_names_the_type_parameters_as_the_declarations_do() {
-    let db = db_with_fixture(
-        "iso(`field<T> Result<T, Number>.a`) iso(`field<U, V> Result<Option<U>, V>.a`)",
-    );
-    let errors = fixture_errors(db.reference());
-    let [(_, message)] = errors.as_slice() else {
-        panic!("the fixture has one error: {errors:?}")
-    };
-    assert!(
-        message.contains("a record of type `Result<Option<U>, Number>` matches"),
-        "{message}"
-    );
+fn an_overlap_says_which_type_parameters_are_from_the_earlier_declaration() {
+    for (literals, record) in [
+        (
+            "iso(`field<T> Result<T, Number>.a`) iso(`field<U, V> Result<Option<U>, V>.a`)",
+            "`Result<Option<U>, Number>`",
+        ),
+        (
+            "iso(`field<T, S> Result<T, Option<S>>.a`) iso(`field<U, V> Result<Option<U>, V>.a`)",
+            "`Result<Option<U>, Option<S>>` (`S` is from the earlier declaration)",
+        ),
+        (
+            "iso(`field<R, S> Result<Number, Result<R, S>>.a`) iso(`field<U, V> Result<U, V>.a`)",
+            "`Result<Number, Result<R, S>>` (`R`, `S` are from the earlier declaration)",
+        ),
+    ] {
+        let errors = fixture_errors(db_with_fixture(literals).reference());
+        let [(_, message)] = errors.as_slice() else {
+            panic!("the fixture has one error: {errors:?}")
+        };
+        assert!(
+            message.contains(format!("a record of type {record} matches").as_str()),
+            "{message}"
+        );
+    }
 }
 
 #[test]

@@ -50,10 +50,18 @@ fn matching_arguments<'a>(
 /// The most general finite record that matches both parents.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommonRecord {
-    Exact(IsoType),
+    Exact(ExactRecord),
     Large,
     /// Two of its type parameters have the same name, one in each parent.
     SharedName,
+}
+
+/// A type parameter that both parents name has its name in the later parent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExactRecord {
+    pub type_: IsoType,
+    /// The type parameters of `type_` that only the earlier parent names.
+    pub earlier_names: Vec<TypeParameterName>,
 }
 
 pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<CommonRecord> {
@@ -73,7 +81,14 @@ pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<CommonRecord>
         .map(|parameter| parameter.1)
         .collect::<BTreeSet<_>>();
     if names.len() == free.len() {
-        CommonRecord::Exact(unifier.applied(left))
+        CommonRecord::Exact(ExactRecord {
+            type_: unifier.applied(left),
+            earlier_names: free
+                .iter()
+                .filter(|(parent, _)| *parent == Parent::Earlier)
+                .map(|parameter| parameter.1)
+                .collect(),
+        })
     } else {
         CommonRecord::SharedName
     }
@@ -126,7 +141,12 @@ impl<'a> Unifier<'a> {
         match (self.bound(left), self.bound(right)) {
             (Term::Position(a), Term::Position(b)) => {
                 if a != b {
-                    self.bindings.insert(a.max(b), Term::Position(a.min(b)));
+                    let (kept, replaced) = if self.positions[a].0 == Parent::Later {
+                        (a, b)
+                    } else {
+                        (b, a)
+                    };
+                    self.bindings.insert(replaced, Term::Position(kept));
                 }
                 ().wrap_some()
             }
@@ -295,7 +315,9 @@ mod tests {
 
     use prelude::Postfix;
 
-    use super::{CommonRecord, ParentKeyKind, common_record, match_parent, parent_key};
+    use super::{
+        CommonRecord, ExactRecord, ParentKeyKind, common_record, match_parent, parent_key,
+    };
     use crate::IsoType;
     use crate::test_types::{
         array, entity, entity_name, number, parameter, string, type_parameter,
@@ -311,6 +333,14 @@ mod tests {
 
     fn result(ok: IsoType, err: IsoType) -> IsoType {
         entity("Result", vec![ok, err])
+    }
+
+    fn exact(type_: IsoType, earlier_names: &[&str]) -> Option<CommonRecord> {
+        CommonRecord::Exact(ExactRecord {
+            type_,
+            earlier_names: earlier_names.iter().copied().map(type_parameter).collect(),
+        })
+        .wrap_some()
     }
 
     #[test]
@@ -403,11 +433,11 @@ mod tests {
         let specific = option(cursor());
         assert_eq!(
             common_record(generic.reference(), specific.reference()),
-            CommonRecord::Exact(option(cursor())).wrap_some()
+            exact(option(cursor()), &[])
         );
         assert_eq!(
             common_record(specific.reference(), generic.reference()),
-            CommonRecord::Exact(option(cursor())).wrap_some()
+            exact(option(cursor()), &[])
         );
     }
 
@@ -429,7 +459,7 @@ mod tests {
                 result(parameter("T"), string()).reference(),
                 result(number(), parameter("U")).reference()
             ),
-            CommonRecord::Exact(result(number(), string())).wrap_some()
+            exact(result(number(), string()), &[])
         );
     }
 
@@ -451,18 +481,18 @@ mod tests {
                 parameter("T").reference(),
                 entity("User", Vec::new()).reference()
             ),
-            CommonRecord::Exact(entity("User", Vec::new())).wrap_some()
+            exact(entity("User", Vec::new()), &[])
         );
     }
 
     #[test]
-    fn equating_the_same_parameters_twice_leaves_one_free_parameter() {
+    fn a_parameter_of_both_parents_has_the_name_of_the_later_one() {
         assert_eq!(
             common_record(
                 result(parameter("T"), parameter("T")).reference(),
                 result(parameter("U"), parameter("U")).reference()
             ),
-            CommonRecord::Exact(result(parameter("T"), parameter("T"))).wrap_some()
+            exact(result(parameter("U"), parameter("U")), &[])
         );
     }
 
@@ -473,21 +503,21 @@ mod tests {
                 option(array(parameter("T"))).reference(),
                 option(parameter("T")).reference()
             ),
-            CommonRecord::Exact(option(array(parameter("T")))).wrap_some()
+            exact(option(array(parameter("T"))), &["T"])
         );
     }
 
     #[test]
     fn a_common_record_with_two_parameters_of_one_name_is_not_written() {
         let record = common_record(
-            result(parameter("T"), parameter("U")).reference(),
-            result(parameter("V"), option(parameter("T"))).reference(),
+            result(parameter("U"), option(parameter("T"))).reference(),
+            result(option(parameter("T")), parameter("V")).reference(),
         );
         assert_eq!(record, CommonRecord::SharedName.wrap_some());
     }
 
     #[test]
-    fn a_later_parameter_binds_to_an_earlier_one_even_through_another_binding() {
+    fn a_parameter_has_the_name_of_the_later_parent_even_through_another_binding() {
         let triple = |arguments| entity("Triple", arguments);
         assert_eq!(
             common_record(
@@ -499,12 +529,14 @@ mod tests {
                 ])
                 .reference()
             ),
-            CommonRecord::Exact(triple(vec![
-                parameter("T"),
-                option(parameter("T")),
-                option(parameter("T"))
-            ]))
-            .wrap_some()
+            exact(
+                triple(vec![
+                    parameter("X"),
+                    option(parameter("X")),
+                    option(parameter("X"))
+                ]),
+                &[]
+            )
         );
     }
 
