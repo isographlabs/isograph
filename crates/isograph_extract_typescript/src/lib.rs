@@ -85,7 +85,9 @@ impl HostLanguage for TypeScriptHostLanguage {
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile {
         match relative_path.extension().and_then(|e| e.to_str()) {
-            Some("ts" | "tsx" | "js" | "jsx") => IncludeFile::Include,
+            Some("ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "mjs" | "cjs") => {
+                IncludeFile::Include
+            }
             _ => IncludeFile::Skip,
         }
     }
@@ -416,6 +418,25 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// Extraction recovers from a syntax error, and formatting does not.
+    fn parses(path: &str, source: &str) -> bool {
+        TypeScriptHostLanguage::extract_iso_literals_for_formatting(Path::new(path), source).is_ok()
+    }
+
+    #[test]
+    fn mjs_and_cjs_files_contain_jsx() {
+        for path in ["source.mjs", "source.cjs"] {
+            assert!(parses(path, "<div />; iso(`entity Pet`);"), "{path}");
+        }
+    }
+
+    #[test]
+    fn mts_and_cts_files_contain_type_assertions_in_angle_brackets() {
+        for path in ["source.mts", "source.cts"] {
+            assert!(parses(path, "<Pet>value; iso(`entity Pet`);"), "{path}");
+        }
     }
 
     #[test]
@@ -1355,7 +1376,7 @@ iso(`fn() => HomeRoute`)";
     }
 
     #[test]
-    fn should_include_source_file_includes_ts_tsx_js_jsx() {
+    fn should_include_source_file_includes_typescript_and_javascript() {
         use std::path::Path;
 
         use isograph_compiler::IncludeFile;
@@ -1365,6 +1386,10 @@ iso(`fn() => HomeRoute`)";
             "src/a.tsx",
             "src/a.js",
             "src/a.jsx",
+            "src/a.mts",
+            "src/a.cts",
+            "src/a.mjs",
+            "src/a.cjs",
             "a.ts",
             "src/a.d.ts",
             "node_modules/pkg/index.ts",
@@ -1376,14 +1401,7 @@ iso(`fn() => HomeRoute`)";
                 "{path}"
             );
         }
-        for path in [
-            "src/a.rs",
-            "src/a.json",
-            "src/a.mjs",
-            "src/a.mts",
-            "src/a.graphql",
-            "",
-        ] {
+        for path in ["src/a.rs", "src/a.json", "src/a.graphql", ""] {
             assert_eq!(
                 TypeScriptHostLanguage::should_include_source_file(Path::new(path)),
                 IncludeFile::Skip,

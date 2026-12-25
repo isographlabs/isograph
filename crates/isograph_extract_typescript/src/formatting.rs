@@ -73,7 +73,7 @@ fn syntax(path: &Path) -> Syntax {
     Syntax::Typescript(TsSyntax {
         tsx: matches!(
             path.extension().and_then(|ext| ext.to_str()),
-            Some("tsx" | "jsx" | "js")
+            Some("tsx" | "jsx" | "js" | "mjs" | "cjs")
         ),
         decorators: true,
         ..Default::default()
