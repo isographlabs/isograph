@@ -9,6 +9,7 @@ on:
 jobs:
   deploy-i2-website:
     name: Deploy i2 website
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions: {}
     concurrency:

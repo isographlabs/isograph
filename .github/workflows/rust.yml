@@ -6,6 +6,7 @@ on:
 jobs:
   cargo-fmt:
     name: cargo fmt
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +34,7 @@ jobs:
 
   cargo-clippy:
     name: cargo clippy
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +62,7 @@ jobs:
 
   cargo-clippy-cli:
     name: cargo clippy isograph_cli
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -174,6 +177,7 @@ jobs:
 
   swc-plugin:
     name: SWC plugin
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

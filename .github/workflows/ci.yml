@@ -2,11 +2,12 @@ name: CI
 
 on: push
 
-# A push to a branch cancels the runs still in progress for the previous push to that branch.
-# `main` is exempt: the run id makes each of its runs its own group.
+# A push to a branch cancels the run of the previous push to that branch.
+# On `i2`, the run in progress finishes, and only the newest push waits for it.
+# On `main`, the run id puts each run in its own group, so every push runs.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/i2' }}
 
 permissions:
   contents: read
@@ -80,6 +81,7 @@ jobs:
 
   vscode-extension:
     name: vscode-extension typecheck
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -113,6 +115,7 @@ jobs:
 
   zed-extension:
     name: zed-extension wasm
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -149,6 +152,7 @@ jobs:
     name: All checks passed
     # A skipped job counts as passed.
     if: ${{ !failure() && !cancelled() }}
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     needs:
       [
