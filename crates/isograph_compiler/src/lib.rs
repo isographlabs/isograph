@@ -43,7 +43,10 @@ pub use declaration::{
     NameProblem, entity_host_shape, entity_name_error, type_parameter_name_error,
     variant_name_error,
 };
-pub use directive_set::{SelectableDeclarationDirectiveSet, field_directive_set};
+pub use directive_set::{
+    FieldDirective, RecordKeyDirective, SelectableDeclarationDirectiveSet, deserialize_directive,
+    field_directive_set,
+};
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
     MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, StepFunction, ValueIndex,

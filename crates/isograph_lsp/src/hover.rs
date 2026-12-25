@@ -1,20 +1,21 @@
 use common_lang_types::{
-    DescriptionValue, EntityName, IsographDirectiveName, RelativePathToSourceFile, SelectableName,
-    TypeParameterName, ValueKeyName, VariantName,
+    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
+    ValueKeyName, VariantName,
 };
-use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
-    FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
-    Selectable, SelectableDefinition, SelectionDetails, anonymous_field, document_language,
-    entity_named, entity_of_declaration, field_header, field_target, field_type_parameters,
-    field_value_parameters, key_signature, key_signature_of_declaration, loadable_literals,
-    loadable_text, parameter_for_argument, selection_hover, target_detail_of_declaration,
-    variable_for_path, variant_signature, variant_signature_of_declaration,
+    ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FieldDirective,
+    FileOffset, FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan,
+    ParentKeyKind, RecordKeyDirective, Selectable, SelectableDefinition, SelectionDetails,
+    anonymous_field, deserialize_directive, document_language, entity_named, entity_of_declaration,
+    field_header, field_target, field_type_parameters, field_value_parameters, key_signature,
+    key_signature_of_declaration, loadable_literals, loadable_text, parameter_for_argument,
+    selection_hover, target_detail_of_declaration, variable_for_path, variant_signature,
+    variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
-    EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, LoadableDeclaration,
+    EntityNameWrapperParent, EntityNameWrapperPath, IsographFieldDirectiveListParent,
+    IsographFieldDirectivePath, IsographResolutionNode, LoadableDeclaration,
     LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, ParsedList,
     SelectableNameWrapperPath, SelectionItem, SelectionNameWrapperParent, SelectionPath,
     TypeAnnotationParent, ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
@@ -165,7 +166,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 .wrap_some()
         }
         IsographResolutionNode::IsographDirectiveNameWrapper(name) => {
-            directive_hover_text(name.inner.0).map(str::to_owned)
+            directive_hover_text(name.parent.reference()).map(str::to_owned)
         }
         IsographResolutionNode::LoadableKeyword(keyword) => {
             let loadable = keyword.parent.inner;
@@ -235,11 +236,23 @@ fn hover_markdown<TProfile: CompilationProfile>(
     }
 }
 
-fn directive_hover_text(name: IsographDirectiveName) -> Option<&'static str> {
-    match name.lookup() {
-        "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function.",
-        "id" => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`.",
-        _ => return None,
+/// `None` when the directive is not a value of the enum for its place.
+fn directive_hover_text(directive: &IsographFieldDirectivePath<'_>) -> Option<&'static str> {
+    let written = directive.inner;
+    match directive.parent.parent.reference() {
+        IsographFieldDirectiveListParent::SelectableDeclaration(_) => {
+            match deserialize_directive(written).ok()? {
+                (FieldDirective::Disposable(_), _) => "The function of this field returns a pair of a value and a cleanup function. Isograph calls the cleanup function when the value is no longer used.",
+            }
+        }
+        IsographFieldDirectiveListParent::RecordKeyDeclaration(_) => {
+            match deserialize_directive(written).ok()? {
+                (RecordKeyDirective::Id(_), _) => "This key identifies the record. A struct can have only one key with `@id`.",
+            }
+        }
+        IsographFieldDirectiveListParent::EntityDeclaration(_)
+        | IsographFieldDirectiveListParent::Selection(_)
+        | IsographFieldDirectiveListParent::VariantSelection(_) => return None,
     }
     .wrap_some()
 }
