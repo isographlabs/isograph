@@ -31,7 +31,8 @@
         ],
         "extensions": [
           ".iso"
-        ]
+        ],
+        "configuration": "./language-configuration.json"
       }
     ],
     "configuration": {

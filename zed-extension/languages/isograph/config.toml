@@ -1,2 +1,4 @@
 name = "Isograph"
 path_suffixes = ["iso"]
+line_comments = ["// "]
+block_comment = { start = "/*", prefix = "* ", end = "*/", tab_size = 1 }
