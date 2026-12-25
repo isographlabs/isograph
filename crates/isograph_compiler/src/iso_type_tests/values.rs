@@ -89,18 +89,9 @@ fn a_broken_parameter_does_not_hide_a_mismatch_in_the_next_argument() {
 }
 
 #[test]
-fn a_broken_parameter_does_not_hide_the_known_parents_of_a_field() {
-    let errors = selection_errors(
-        "iso(`field Number.use(a: Missing)`) iso(`field Boolean.use`)",
-        "use",
-    );
-    assert_eq!(
-        errors,
-        [error(
-            "use",
-            "`use` is on `Number` and `Boolean`, and this record's type is `String`."
-        )]
-    );
+fn a_broken_field_of_another_type_does_not_hide_the_error() {
+    let errors = selection_errors("iso(`field Number.use(a: Missing)`)", "use");
+    assert_eq!(errors, [error("use", "Field `String.use` is not defined.")]);
 }
 
 #[test]

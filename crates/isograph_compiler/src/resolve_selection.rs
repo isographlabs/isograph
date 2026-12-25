@@ -6,7 +6,6 @@ use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
-use nonempty::NonEmpty;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
@@ -261,24 +260,6 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
     resolve_type_with(db, client, type_parameters, annotation, &mut |_| {})
 }
 
-fn parents_text(parents: &NonEmpty<IsoType>) -> impl std::fmt::Display + '_ {
-    std::fmt::from_fn(move |f| {
-        write!(f, "`{}`", parents.head)?;
-        parents
-            .tail
-            .iter()
-            .enumerate()
-            .try_for_each(|(index, parent)| {
-                let separator = if index + 1 == parents.tail.len() {
-                    " and "
-                } else {
-                    ", "
-                };
-                write!(f, "{separator}`{parent}`")
-            })
-    })
-}
-
 /// `None` when a declaration that can match the record has an error, which is
 /// reported where it is written.
 fn unmatched<TProfile: CompilationProfile>(
@@ -287,28 +268,16 @@ fn unmatched<TProfile: CompilationProfile>(
     record: &IsoType,
     field: SelectableName,
 ) -> Option<String> {
-    let candidates = fields_named(db, client, field);
-    if candidates.iter().any(|candidate| match candidate.as_ref() {
-        Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
-        Err(unresolved) => unresolved.0.is_none() || unresolved.0 == record.entity_name(),
-    }) {
+    if fields_named(db, client, field)
+        .iter()
+        .any(|candidate| match candidate.as_ref() {
+            Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
+            Err(unresolved) => unresolved.0.is_none() || unresolved.0 == record.entity_name(),
+        })
+    {
         return None;
     }
-    let parents = NonEmpty::collect(
-        candidates
-            .iter()
-            .filter_map(|candidate| candidate.as_ref().ok())
-            .filter(|candidate| candidate.overlaps.is_empty())
-            .map(|candidate| candidate.parent.clone()),
-    );
-    match parents {
-        None => format!("Field `{record}.{field}` is not defined."),
-        Some(parents) => format!(
-            "`{field}` is on {}, and this record's type is `{record}`.",
-            parents_text(parents.reference())
-        ),
-    }
-    .wrap_some()
+    format!("Field `{record}.{field}` is not defined.").wrap_some()
 }
 
 pub(crate) type TypeArguments = Result<WithSpan<Box<TypeArgumentList>>, ()>;

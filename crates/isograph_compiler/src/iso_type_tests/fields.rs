@@ -155,10 +155,7 @@ fn result_ok_rejects_a_field_of_the_error_type() {
     );
     assert_eq!(
         fixture_errors(db.reference()),
-        [error(
-            "message",
-            "`message` is on `Error`, and this record's type is `User`."
-        )]
+        [error("message", "Field `User.message` is not defined.")]
     );
 }
 
@@ -467,7 +464,7 @@ fn a_selection_is_an_error_unless_a_field_with_a_broken_parent_can_match_the_rec
         ),
         (
             "iso(`field Missing.name`) iso(`field User.name`)",
-            "`name` is on `User`, and this record's type is `Pet<String>`."
+            "Field `Pet<String>.name` is not defined."
                 .to_owned()
                 .wrap_some(),
         ),

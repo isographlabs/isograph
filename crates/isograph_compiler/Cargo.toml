@@ -12,7 +12,6 @@ indexmap = { workspace = true }
 intern = { path = "../../relay-crates/intern" }
 iso_types = { path = "../iso_types" }
 iso_value_check = { path = "../iso_value_check" }
-nonempty = { workspace = true }
 isograph_config = { path = "../isograph_config" }
 isograph_parser = { path = "../isograph_parser" }
 pico = { path = "../pico" }

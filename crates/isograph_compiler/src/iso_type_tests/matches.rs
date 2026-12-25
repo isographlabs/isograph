@@ -85,10 +85,7 @@ fn a_nested_match_uses_the_substituted_payload_type() {
             target,
             "Some => match { Ok => { message }, Err => {} }, None => {}"
         ),
-        [error(
-            "message",
-            "`message` is on `String`, and this record's type is `Number`."
-        )]
+        [error("message", "Field `Number.message` is not defined.")]
     );
 }
 
@@ -134,10 +131,7 @@ fn a_broken_arm_skips_coverage_but_leaves_other_arms_checkable() {
             "Option<String>",
             "5, Some => { amount }"
         ),
-        [error(
-            "amount",
-            "`amount` is on `Number`, and this record's type is `String`."
-        )]
+        [error("amount", "Field `String.amount` is not defined.")]
     );
 }
 
@@ -150,10 +144,7 @@ fn a_broken_variant_name_prevents_coverage_checks_but_preserves_known_payloads()
     );
     assert_eq!(
         problems,
-        [error(
-            "amount",
-            "`amount` is on `Number`, and this record's type is `String`."
-        )]
+        [error("amount", "Field `String.amount` is not defined.")]
     );
 }
 
@@ -173,10 +164,7 @@ fn a_wildcard_requires_a_field_declared_on_every_type() {
             "Result<String, Number>",
             "_ => { describe }",
         ),
-        [error(
-            "describe",
-            "`describe` is on `String` and `Number`, and this record's type is `_`."
-        )]
+        [error("describe", "Field `_.describe` is not defined.")]
     );
 }
 

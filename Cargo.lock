@@ -1189,7 +1189,6 @@ dependencies = [
  "iso_value_check",
  "isograph_config",
  "isograph_parser",
- "nonempty",
  "pico",
  "pico_macros",
  "prelude",
