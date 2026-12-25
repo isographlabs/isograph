@@ -10,7 +10,7 @@ use isograph_parser::{
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::declaration_index::{DeclaredName, literals_declaring};
+use crate::declaration_index::declaration_index;
 use crate::field_declaration::field_literal;
 use crate::resolve_selection::selected_field;
 use crate::schema::literal_item;
@@ -92,7 +92,8 @@ pub fn project_graph<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> ProjectGraph<'_> {
-    let entry_points = literals_declaring(db, client, DeclaredName::Loadable)
+    let entry_points = declaration_index(db, client)
+        .loadables
         .iter()
         .filter_map(|literal| entry_point(db, literal.dereference()))
         .collect::<Vec<_>>();

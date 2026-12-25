@@ -11,7 +11,7 @@ use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
-use crate::declaration_index::{DeclaredName, literals_declaring};
+use crate::declaration_index::literals_declaring_field;
 use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};
 use crate::validation::{
@@ -127,7 +127,7 @@ pub(crate) struct FieldOverlap {
 pub(crate) type FieldParent = Result<KeyedField, UnresolvedParent>;
 
 /// Has one item for each literal that declares `name`, in the order of
-/// `literals_declaring`.
+/// `literals_declaring_field`.
 #[memo]
 pub(crate) fn fields_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -135,7 +135,7 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> Vec<FieldParent> {
     let mut fields = Vec::new();
-    literals_declaring(db, client, DeclaredName::Selectable(name))
+    literals_declaring_field(db, client, name)
         .iter()
         .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
         .for_each(|source| {
@@ -164,7 +164,7 @@ pub(crate) fn fields_with_literals<TProfile: CompilationProfile>(
     client: ClientId,
     name: SelectableName,
 ) -> impl Iterator<Item = (LiteralId, &FieldParent)> {
-    literals_declaring(db, client, DeclaredName::Selectable(name))
+    literals_declaring_field(db, client, name)
         .iter()
         .copied()
         .zip(fields_named(db, client, name))

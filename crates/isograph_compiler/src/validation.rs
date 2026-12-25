@@ -43,7 +43,8 @@ use crate::check_value::{
 };
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{
-    entity_declarations_ignoring_case, field_declarations_ignoring_case,
+    entity_names_ignoring_case, field_names_ignoring_case, literals_declaring_entity,
+    literals_declaring_field,
 };
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::field_key::FieldOwner;
@@ -464,9 +465,15 @@ pub fn entities_ignoring_case<TProfile: CompilationProfile>(
         .map(|entry| entry.name)
         .filter(move |built_in| built_in.lookup().eq_ignore_ascii_case(name.lookup()))
         .map(|built_in| (built_in, None));
-    let declared = entity_declarations_ignoring_case(db, client, name)
+    let declared = entity_names_ignoring_case(db, client, name)
         .iter()
-        .map(|(name, literal)| (name.dereference(), literal.dereference().wrap_some()));
+        .flat_map(move |name| {
+            let literals = literals_declaring_entity(db, client, name.dereference());
+            literals.iter().map(move |literal| (literal, name))
+        })
+        .collect::<BTreeMap<_, _>>()
+        .into_iter()
+        .map(|(literal, name)| (name.dereference(), literal.dereference().wrap_some()));
     built_in.chain(declared)
 }
 
@@ -479,9 +486,15 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
     entity: FieldOwner,
     name: SelectableName,
 ) -> impl Iterator<Item = (SelectableKey, LiteralId)> {
-    field_declarations_ignoring_case(db, client, name)
+    field_names_ignoring_case(db, client, name)
         .iter()
-        .filter_map(move |(name, literal)| {
+        .flat_map(move |name| {
+            let literals = literals_declaring_field(db, client, name.dereference());
+            literals.iter().map(move |literal| (literal, name))
+        })
+        .collect::<BTreeMap<_, _>>()
+        .into_iter()
+        .filter_map(move |(literal, name)| {
             let key = declared_field(db, literal.dereference(), name.dereference())?.key;
             (key.entity() == entity)
                 .to_option()

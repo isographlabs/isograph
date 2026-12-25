@@ -6,7 +6,7 @@ use crate::RelativePathToSourceFile;
 pub struct ClientId(pub u64);
 
 /// A literal of a file. The index counts the literals of the file from 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LiteralId {
     pub client: ClientId,
     pub path: RelativePathToSourceFile,

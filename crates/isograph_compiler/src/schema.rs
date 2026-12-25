@@ -22,7 +22,7 @@ use crate::declaration::{
     resolve_payload, resolve_type_with, resolve_wrapper, resolved_type_parameters,
     unknown_entity_message,
 };
-use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
+use crate::declaration_index::{declaration_index, literals_declaring_entity};
 use crate::directive_set::written_description;
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
 use crate::resolve_selection::{fields_with_literals, selected_field};
@@ -433,7 +433,8 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<LoadableText> {
-    literals_declaring(db, client, DeclaredName::Loadable)
+    declaration_index(db, client)
+        .loadables
         .iter()
         .filter_map(|literal| literal_item(db, literal.dereference()))
         .map(|source| loadable_text(source.literal.iso_literal_text.as_str()))
@@ -468,11 +469,9 @@ fn field_names<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> BTreeSet<SelectableName> {
     declaration_index(db, client)
+        .fields
         .keys()
-        .filter_map(|name| match name {
-            DeclaredName::Selectable(name) => name.dereference().wrap_some(),
-            DeclaredName::Entity(_) | DeclaredName::Loadable => None,
-        })
+        .copied()
         .collect()
 }
 
@@ -496,16 +495,10 @@ pub fn entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<EntityName> {
-    let declared = declaration_index(db, client)
-        .keys()
-        .filter_map(|name| match name {
-            DeclaredName::Entity(name) => name.dereference().wrap_some(),
-            DeclaredName::Selectable(_) | DeclaredName::Loadable => None,
-        });
     BUILT_INS
         .iter()
         .map(|entry| entry.name)
-        .chain(declared)
+        .chain(declaration_index(db, client).entities.keys().copied())
         .collect()
 }
 
@@ -708,7 +701,7 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = EntityLiteral<'_, TProfile::HostLanguage>> {
-    literals_declaring(db, client, DeclaredName::Entity(name))
+    literals_declaring_entity(db, client, name)
         .iter()
         .filter_map(move |literal| literal_item(db, literal.dereference())?.entity())
 }
