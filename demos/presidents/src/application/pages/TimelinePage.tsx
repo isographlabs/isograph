@@ -2,6 +2,7 @@ import { useCell, useConnectionSpecPagination } from '@isograph/react';
 import { getPromiseState, readPromise } from '@isograph/runtime';
 import { Suspense, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
+import type { Cursor, Option } from '../../__isograph/types';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -11,7 +12,7 @@ export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number)
   "Cleveland appears twice, as the 22nd and the 24th president."
   {
-    firstPage: presidentsConnection(pageSize, Option.None) {
+    firstPage: presidentsConnection(pageSize, Option.None, 0) {
       edges {
         node {
           number
@@ -26,7 +27,8 @@ export const TimelinePage = iso(`
     loadMoreTerms: fn(
       first: Number
       after: Option<Cursor>
-    ) => presidentsConnection(first, after) {
+      attempt: Number
+    ) => presidentsConnection(first, after, attempt) {
       edges {
         node {
           number
@@ -42,10 +44,20 @@ export const TimelinePage = iso(`
 `)(({ data, parameters: [pageSize] }) => {
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
+  // The number of failed requests for the terms after a cursor. The field owns
+  // it, so it exists as long as the results of `loadMoreTerms` can be kept.
+  const failures = new Map<Cursor | null, number>();
+  function loadAfter(first: number, after: Option<Cursor>) {
+    const attempt = failures.get(after.value) ?? 0;
+    const page = data.getUnsafe().loadMoreTerms(first, after, attempt);
+    page[0].promise.catch(() => failures.set(after.value, attempt + 1));
+    return page;
+  }
+
   function TermList({ onSelect }: SelectProps) {
-    const { loadMoreTerms, firstPage } = useCell(data);
+    const { firstPage } = useCell(data);
     const { results, requestId, latest } = useConnectionSpecPagination(
-      loadMoreTerms,
+      loadAfter,
       readPromise(firstPage),
     );
     return (

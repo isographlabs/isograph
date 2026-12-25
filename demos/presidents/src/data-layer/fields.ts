@@ -235,6 +235,8 @@ export const presidentsConnection = iso(`
   field Root.presidentsConnection(
     first: Number
     after: Option<Cursor>
+    attempt: Number
+    "The function does not read it. Another number makes another call."
   ) to Connection<Term> @disposable
   "The terms after the cursor. None starts with Washington."
 `)(({ parameters: [first, after] }) => {

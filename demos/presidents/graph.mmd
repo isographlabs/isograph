@@ -85,7 +85,7 @@ flowchart LR
     n$Root.MountRushmorePage("MountRushmorePage"):::computed
     n$Root.Stepper("Stepper"):::computed
     n$Root.TimelinePage("TimelinePage"):::computed
-    n$Root.TimelinePage.fn$349{{"fn loadMoreTerms"}}:::fn
+    n$Root.TimelinePage.fn$352{{"fn loadMoreTerms"}}:::fn
     n$Root.neighbor("neighbor: Option#lt;Term>"):::computed
     n$Root.presidentsConnection("presidentsConnection: Connection#lt;Term>"):::computed
     n$Root.term("term: Option#lt;Term>"):::computed
@@ -155,7 +155,7 @@ flowchart LR
   n$Root.Stepper --> n$Root.neighbor
   n$Root.Stepper --> n$Term.number
   n$Root.Stepper --> n$Option.when.Some
-  n$Root.TimelinePage --> n$Root.TimelinePage.fn$349
+  n$Root.TimelinePage --> n$Root.TimelinePage.fn$352
   n$Root.TimelinePage --> n$Connection.edges
   n$Root.TimelinePage --> n$Connection.pageInfo
   n$Root.TimelinePage --> n$Edge.node
@@ -164,14 +164,14 @@ flowchart LR
   n$Root.TimelinePage --> n$Root.presidentsConnection
   n$Root.TimelinePage --> n$Term.TimelineRow
   n$Root.TimelinePage --> n$Term.number
-  n$Root.TimelinePage.fn$349 -.-> n$Connection.edges
-  n$Root.TimelinePage.fn$349 -.-> n$Connection.pageInfo
-  n$Root.TimelinePage.fn$349 -.-> n$Edge.node
-  n$Root.TimelinePage.fn$349 -.-> n$PageInfo.endCursor
-  n$Root.TimelinePage.fn$349 -.-> n$PageInfo.hasNextPage
-  n$Root.TimelinePage.fn$349 -.-> n$Root.presidentsConnection
-  n$Root.TimelinePage.fn$349 -.-> n$Term.TimelineRow
-  n$Root.TimelinePage.fn$349 -.-> n$Term.number
+  n$Root.TimelinePage.fn$352 -.-> n$Connection.edges
+  n$Root.TimelinePage.fn$352 -.-> n$Connection.pageInfo
+  n$Root.TimelinePage.fn$352 -.-> n$Edge.node
+  n$Root.TimelinePage.fn$352 -.-> n$PageInfo.endCursor
+  n$Root.TimelinePage.fn$352 -.-> n$PageInfo.hasNextPage
+  n$Root.TimelinePage.fn$352 -.-> n$Root.presidentsConnection
+  n$Root.TimelinePage.fn$352 -.-> n$Term.TimelineRow
+  n$Root.TimelinePage.fn$352 -.-> n$Term.number
   n$Term.Card --> n$President.Portrait
   n$Term.Card --> n$President.name
   n$Term.Card --> n$Term.number

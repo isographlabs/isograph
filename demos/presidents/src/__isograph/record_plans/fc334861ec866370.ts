@@ -19,6 +19,10 @@ export default (): NestedPlan => (recordPlan ??= {
           kind: 'Variable',
           index: 1,
         },
+        {
+          kind: 'Variable',
+          index: 2,
+        },
       ],
       data: null,
       nested: record_plan__b98a459fdf7d97b8,
