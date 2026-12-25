@@ -54,6 +54,11 @@ fn a_wildcard_must_come_last() {
 }
 
 #[test]
+fn a_wildcard_in_front_of_text_that_did_not_parse_is_the_last_arm() {
+    assert_eq!(errors("", "Option<String>", "_ => {}, 5"), []);
+}
+
+#[test]
 fn the_arm_of_a_variant_without_a_payload_selects_the_fields_of_unit() {
     assert_eq!(
         errors(
