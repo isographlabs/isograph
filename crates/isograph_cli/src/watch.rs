@@ -9,7 +9,7 @@ use common_lang_types::{
 use isograph_compiler::{
     CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
 };
-use notify::event::ModifyKind;
+use notify::event::{MetadataKind, ModifyKind};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
     Config, DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
@@ -227,7 +227,15 @@ pub(crate) fn categorize_and_filter_events(
             match event.kind {
                 EventKind::Access(_)
                 | EventKind::Other
-                | EventKind::Modify(ModifyKind::Metadata(_) | ModifyKind::Other) => continue,
+                | EventKind::Modify(
+                    ModifyKind::Metadata(
+                        MetadataKind::AccessTime
+                        | MetadataKind::WriteTime
+                        | MetadataKind::Extended
+                        | MetadataKind::Other,
+                    )
+                    | ModifyKind::Other,
+                ) => continue,
                 // A replacement can change a directory into a file even
                 // when the new file does not match a source glob.
                 EventKind::Any
@@ -236,7 +244,14 @@ pub(crate) fn categorize_and_filter_events(
                 | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => {
                     changes.insert(relative, SourceFileEvent::Rescan);
                 }
-                EventKind::Modify(ModifyKind::Data(_)) => {
+                // `Any` is what macOS and Linux report for new permissions,
+                // which can make a file readable.
+                EventKind::Modify(
+                    ModifyKind::Data(_)
+                    | ModifyKind::Metadata(
+                        MetadataKind::Any | MetadataKind::Permissions | MetadataKind::Ownership,
+                    ),
+                ) => {
                     if !globs.matches_source_files(path.reference(), directory) {
                         continue;
                     }
@@ -570,7 +585,7 @@ mod tests {
     use isograph_config::ISOGRAPH_FOLDER;
     use notify::{
         Event, EventKind,
-        event::{CreateKind, DataChange, ModifyKind, RemoveKind, RenameMode},
+        event::{CreateKind, DataChange, MetadataKind, ModifyKind, RemoveKind, RenameMode},
     };
     use notify_debouncer_full::DebouncedEvent;
     use prelude::Postfix;
@@ -1073,6 +1088,19 @@ mod tests {
         std::fs::remove_file(a).expect("the test wrote src/a.in");
         h.ingest_event(event);
         assert!(contents(h.state.reference(), "src/a.in").is_none());
+    }
+
+    #[test]
+    fn a_change_of_permissions_reads_the_file() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("src/a.in", "a");
+        let event = Event::new(EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)))
+            .add_path(h.abs("src/a.in"));
+        h.ingest_event(event);
+        assert_eq!(
+            contents(h.state.reference(), "src/a.in").as_deref(),
+            "a".wrap_some()
+        );
     }
 
     #[test]
