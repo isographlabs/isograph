@@ -149,29 +149,17 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     let plan = imports.record_plan(record_plan_hash(db, step.selection.reference()))?;
-    let field = Expression::Call(
-        CallExpression {
-            callee: imports.runtime_function(RuntimeFunctionName::Loadable)?,
-            args: plan.wrap_vec(),
-        }
-        .boxed(),
-    );
-    let args = step
+    let captured_variables = step
         .captured_variables
         .iter()
-        .copied()
-        .map(ArgumentValue::Variable)
-        .map(|variable| argument_value_expression(variable.reference()))
-        .collect::<Result<Vec<_>, _>>()?;
-    step_object(
-        SelectableDeclarationDirectiveSet::Disposable(
-            isograph_compiler::DisposableDirectiveSet::default(),
-        ),
-        field,
-        args,
-        Expression::Null,
-        None,
-    )
+        .map(|variable| Expression::Number(variable.0))
+        .collect();
+    Expression::Object(vec![
+        property("kind", Expression::String("Loadable".to_owned()))?,
+        property("plan", plan)?,
+        property("capturedVariables", Expression::Array(captured_variables))?,
+    ])
+    .wrap_ok()
 }
 
 fn step_expression<TProfile: CompilationProfile>(

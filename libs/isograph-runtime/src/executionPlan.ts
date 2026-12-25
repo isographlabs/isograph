@@ -11,7 +11,8 @@ type ExecutionPlanStep =
   | ConstructFieldStep
   | ConstructDisposableFieldStep
   | ConstructOpaqueFieldStep
-  | ConstructDisposableOpaqueFieldStep;
+  | ConstructDisposableOpaqueFieldStep
+  | LoadableStep;
 
 /**
  * Calls the function of a field declared with `to` and without `@disposable`.
@@ -63,6 +64,20 @@ type ConstructDisposableOpaqueFieldStep = {
   readonly field: DisposableOpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
+};
+
+/**
+ * The step of a `fn` in a selection set. Its value is a function that runs the
+ * steps of `plan` on the record of this step. `capturedVariables` holds indices
+ * into the variables with which this step runs. The variables of `plan` are the
+ * variables at these indices, then the arguments of the call. After the cleanup
+ * of this step, the function throws. The cleanups that it returned before are
+ * still the caller's to run.
+ */
+type LoadableStep = {
+  readonly kind: 'Loadable';
+  readonly plan: () => NestedPlan;
+  readonly capturedVariables: ReadonlyArray<number>;
 };
 
 /**
@@ -218,37 +233,6 @@ export const returnData = <D>({
   readonly data: ReadonlyCell<D>;
 }): D => data.getUnsafe();
 
-/**
- * The function of the step of a `fn` in a selection set. The value of the step
- * is a function that runs `plan` on the record of the step. The variables of
- * `plan` are the arguments of the step, then the arguments of the call. After
- * the cleanup of the step, the function throws. The cleanups that it returned
- * before are still the caller's to run.
- */
-export function loadable(plan: () => NestedPlan) {
-  return ({
-    self,
-    parameters,
-  }: Omit<FieldInput, 'data'>): ItemCleanupPair<
-    (...rest: ReadonlyArray<unknown>) => ItemCleanupPair<unknown>
-  > => {
-    let isCleanedUp = false;
-    return [
-      (...rest) => {
-        if (isCleanedUp) {
-          throw new Error(
-            'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
-          );
-        }
-        return execute(plan().steps, [...parameters, ...rest], self);
-      },
-      () => {
-        isCleanedUp = true;
-      },
-    ];
-  };
-}
-
 type MatchArm = {
   readonly kind: `${string}.${string}`;
   readonly valueIndex: number;
@@ -332,6 +316,12 @@ function runPlan(
   const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
+    if (step.kind === 'Loadable') {
+      const [call, cleanup] = constructLoadable(step, variables, record);
+      cleanups.push(cleanup);
+      values.push(call);
+      continue;
+    }
     const input: FieldInput = {
       data:
         step.data == null
@@ -401,6 +391,30 @@ function pushSelectionSetResults(
     mutableValues.push(constructedField.readerSelectionSet(constructed, read));
   }
   return dispose;
+}
+
+function constructLoadable(
+  step: LoadableStep,
+  variables: Variables,
+  record: unknown,
+): ItemCleanupPair<
+  (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown>
+> {
+  const captured = step.capturedVariables.map((index) => variables[index]);
+  let isCleanedUp = false;
+  return [
+    (...parameters) => {
+      if (isCleanedUp) {
+        throw new Error(
+          'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
+        );
+      }
+      return execute(step.plan().steps, [...captured, ...parameters], record);
+    },
+    () => {
+      isCleanedUp = true;
+    },
+  ];
 }
 
 /** The reader of a selection without a selection set. */
