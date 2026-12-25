@@ -9,16 +9,11 @@ use crate::string_value::intern_quoted_string;
 use crate::{
     BracketKind, ChunkContentItem, DeclarationOrReference, Expectation, IsographFieldDirectivePath,
     IsographResolutionNode, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
-    RecordKeyDeclarationPath, SelectionPath, Slot, TypeAnnotation, UnparsedChunkItems,
+    ParsedList, RecordKeyDeclarationPath, SelectionPath, Slot, TypeAnnotation, UnparsedChunkItems,
     VariableDeclarationPath, VariantNameWrapper, parse_type_annotation,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = ArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ArgumentList(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type ArgumentList = ParsedList<Argument>;
 
 #[derive(Debug)]
 pub enum ArgumentListParent<'a> {
@@ -32,19 +27,9 @@ pub enum ValueKeyNameWrapperParent<'a> {
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = EntityValuePath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ObjectLiteral(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type ObjectLiteral = ParsedList<ObjectEntry>;
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ListLiteral(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<ListLiteralValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type ListLiteral = ParsedList<ListLiteralValue>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ArgumentSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -104,12 +89,7 @@ pub enum ConstructorPayload {
     Record(ObjectLiteral),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = WrappedValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct WrappedValue(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<PayloadValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type WrappedValue = ParsedList<PayloadValue>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = PayloadValueSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -273,11 +253,11 @@ fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, Diagno
 
 pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<ArgumentList>> {
     cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
-        ArgumentList(group.parse_each_chunk(
+        group.parse_each_chunk(
             cursor,
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
-        ))
+        )
     })
 }
 
@@ -340,11 +320,11 @@ fn parse_constructed_value(
         .map(|wrapped| wrapped.map(ConstructorPayload::Wrapped))
         .or_else(|| {
             cursor.consume_group_if(GroupKind::Record, |cursor, group| {
-                ConstructorPayload::Record(ObjectLiteral(group.parse_each_chunk(
+                ConstructorPayload::Record(group.parse_each_chunk(
                     cursor,
                     Expectation::Separator(BracketKind::Brace),
                     parse_object_entry,
-                )))
+                ))
             })
         })
         .ok_or_else(|| cursor.expected(Expectation::Constructor))
@@ -354,11 +334,11 @@ fn parse_constructed_value(
 
 fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedValue>> {
     cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
-        WrappedValue(group.parse_each_chunk(
+        group.parse_each_chunk(
             cursor,
             Expectation::Separator(BracketKind::Parenthesis),
             |cursor| parse_non_constant_value(cursor).map(PayloadValue),
-        ))
+        )
     })
 }
 
@@ -400,11 +380,11 @@ fn parse_non_constant_value(
             };
         }
         if let Some(list) = cursor.consume_group_if(GroupKind::Bracket, |cursor, group| {
-            ListLiteral(group.parse_each_chunk(
+            group.parse_each_chunk(
                 cursor,
                 Expectation::Separator(BracketKind::Bracket),
                 parse_list_literal_value,
-            ))
+            )
         }) {
             return NonConstantValue::List(list.item).wrap_ok();
         }

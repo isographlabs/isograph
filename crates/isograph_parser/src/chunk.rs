@@ -13,10 +13,10 @@ use crate::{
     IsographResolutionNode, IsographSemanticToken, ListLiteralPath, ListLiteralValue,
     ListLiteralValueSlotPath, MatchArm, MatchArmSlotPath, MatchArmsPath, MatchedBrackets,
     NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath, ObjectLiteralPath,
-    OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath, RecordKeyDeclaration,
-    RecordKeyDeclarationSlotPath, RecordedToken, SelectionSetPath, SelectionSlotPath, SplitToken,
-    TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterListPath,
-    TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
+    OpenBracket, ParsedList, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath,
+    RecordKeyDeclaration, RecordKeyDeclarationSlotPath, RecordedToken, SelectionSetPath,
+    SelectionSlotPath, SplitToken, TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath,
+    TypeParameterListPath, TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
     VariableDeclarationListPath, VariableDeclarationSlotPath, VariantDeclaration,
     VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem, WrappedTypeItemSlotPath,
     WrappedTypePath, WrappedValuePath,
@@ -143,7 +143,7 @@ impl ChunkedGroup {
         parent: &mut ItemCursor<'_>,
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
-    ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
+    ) -> ParsedList<P> {
         self.parse_chunks_with_continuation(parent, leftover, parse_item, |_| false)
     }
 
@@ -153,7 +153,7 @@ impl ChunkedGroup {
         parent: &mut ItemCursor<'_>,
         bracket: BracketKind,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
-    ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
+    ) -> ParsedList<P> {
         self.parse_chunks_with_continuation(
             parent,
             Expectation::Separator(bracket),
@@ -168,7 +168,7 @@ impl ChunkedGroup {
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
         continues_line: impl Fn(&ChunkContentItem) -> bool,
-    ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
+    ) -> ParsedList<P> {
         let level = self.children.item.reference();
         let mut chunks = level.0.iter().peekable();
         let mut slots = Vec::with_capacity(level.0.len());
@@ -210,7 +210,7 @@ impl ChunkedGroup {
             }
             slots.push(slot);
         }
-        slots
+        ParsedList(slots, self.closing)
     }
 }
 

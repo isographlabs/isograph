@@ -1,5 +1,4 @@
 use common_lang_types::{Diagnostic, LiteralSpan, TypeParameterName, VariantName};
-use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
@@ -10,7 +9,7 @@ use crate::parse_iso_literal::consume_description;
 use crate::{
     BracketKind, ChunkContentItem, ChunkedGroup, DeclarationOrReference, Description,
     EntityDeclarationPath, EntityNameWrapper, Expectation, ExpectedFound, Found,
-    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, ParsedList,
     SelectableDeclarationPath, Slot, UnparsedChunkItems, ValueKeyNameWrapper,
     VariableDeclarationPath, consume_directives, parse_name_colon, require_interned_identifier,
 };
@@ -27,33 +26,16 @@ pub struct TypeAnnotation {
     pub arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = TypeArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct TypeArgumentList(
-    #[resolve_field]
-    pub  NonEmpty<WithSpan<Result<Slot<TypeAnnotation, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type TypeArgumentList = ParsedList<TypeAnnotation>;
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = TypeParameterListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct TypeParameterList(
-    #[resolve_field]
-    pub  NonEmpty<
-        WithSpan<Result<Slot<TypeParameterNameWrapper, UnparsedChunkItems>, UnparsedChunkItems>>,
-    >,
-);
+pub type TypeParameterList = ParsedList<TypeParameterNameWrapper>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = TypeParameterSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct TypeParameterNameWrapper(pub TypeParameterName);
 
 /// `(String)`
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = WrappedTypeParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct WrappedType(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<WrappedTypeItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type WrappedType = ParsedList<WrappedTypeItem>;
 
 /// The type in a `WrappedType`. It is a slot item of its own, as `Argument`
 /// and `ListLiteralValue` are, because the `ResolvePosition` derive of `Slot`
@@ -67,12 +49,7 @@ pub struct WrappedTypeItem(
 );
 
 /// `{ from: Number, to: Number }`
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct RecordDeclaration(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<RecordKeyDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type RecordDeclaration = ParsedList<RecordKeyDeclaration>;
 
 /// `from: Number "The first year."`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -93,12 +70,7 @@ pub struct RecordKeyDeclaration {
 }
 
 /// `{ Compact, Between(Range) }`
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct VariantList(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<VariantDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type VariantList = ParsedList<VariantDeclaration>;
 
 /// `Between(Range)` or `All`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -220,38 +192,28 @@ fn type_annotation(cursor: &mut ItemCursor<'_>) -> Result<TypeAnnotation, Diagno
 pub(crate) fn consume_type_argument_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<Result<WithSpan<Box<TypeArgumentList>>, ()>> {
-    consume_type_list(
-        cursor,
-        Expectation::TypeAnnotation,
-        type_annotation,
-        |slots| TypeArgumentList(slots).boxed(),
-    )
+    consume_type_list(cursor, Expectation::TypeAnnotation, type_annotation)
+        .map(|list| list.map(|list| list.map(ParsedList::boxed)))
 }
 
 pub(crate) fn consume_type_parameter_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<Result<WithSpan<TypeParameterList>, ()>> {
-    consume_type_list(
-        cursor,
-        Expectation::TypeParameter,
-        |cursor| {
-            require_interned_identifier(
-                cursor,
-                IsographSemanticToken::TypeParameter,
-                Expectation::TypeParameter,
-            )
-            .map(|name| TypeParameterNameWrapper(name.item))
-        },
-        TypeParameterList,
-    )
+    consume_type_list(cursor, Expectation::TypeParameter, |cursor| {
+        require_interned_identifier(
+            cursor,
+            IsographSemanticToken::TypeParameter,
+            Expectation::TypeParameter,
+        )
+        .map(|name| TypeParameterNameWrapper(name.item))
+    })
 }
 
-fn consume_type_list<T, L>(
+fn consume_type_list<T>(
     cursor: &mut ItemCursor<'_>,
     expected: Expectation,
     parse: impl Fn(&mut ItemCursor<'_>) -> Result<T, Diagnostic<LiteralSpan>>,
-    list: impl FnOnce(NonEmpty<WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>>) -> L,
-) -> Option<Result<WithSpan<L>, ()>> {
+) -> Option<Result<WithSpan<ParsedList<T>>, ()>> {
     if let Some(peek) = cursor.peek()
         && matches!(peek.view().item, ChunkContentItem::UnclosedAngle(_))
     {
@@ -259,14 +221,16 @@ fn consume_type_list<T, L>(
         return ().wrap_err().wrap_some();
     }
     let group = cursor.consume_group_if(GroupKind::Angle, |cursor, group| {
-        let slots =
+        let parsed =
             group.parse_each_chunk(cursor, Expectation::Separator(BracketKind::Angle), parse);
-        NonEmpty::from_vec(slots).map(list).ok_or_else(|| {
+        if parsed.0.is_empty() {
             cursor.report_error(Diagnostic::new(
                 ExpectedFound::new(expected, Found::EndOfChunk).to_string(),
                 LiteralSpan(group.children.location),
             ));
-        })
+            return ().wrap_err();
+        }
+        parsed.wrap_ok()
     })?;
     group
         .item
@@ -276,11 +240,11 @@ fn consume_type_list<T, L>(
 
 pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedType>> {
     cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
-        WrappedType(group.parse_each_chunk(
+        group.parse_each_chunk(
             cursor,
             Expectation::Separator(BracketKind::Parenthesis),
             |cursor| parse_type_annotation(cursor).map(WrappedTypeItem),
-        ))
+        )
     })
 }
 
@@ -288,11 +252,7 @@ pub(crate) fn parse_record_declaration(
     cursor: &mut ItemCursor<'_>,
     group: &ChunkedGroup,
 ) -> RecordDeclaration {
-    RecordDeclaration(group.parse_described_chunks(
-        cursor,
-        BracketKind::Brace,
-        parse_record_key_declaration,
-    ))
+    group.parse_described_chunks(cursor, BracketKind::Brace, parse_record_key_declaration)
 }
 
 fn parse_record_key_declaration(
@@ -321,7 +281,7 @@ fn parse_record_key_declaration(
 }
 
 pub(crate) fn parse_variant_list(cursor: &mut ItemCursor<'_>, group: &ChunkedGroup) -> VariantList {
-    VariantList(group.parse_described_chunks(cursor, BracketKind::Brace, parse_variant_declaration))
+    group.parse_described_chunks(cursor, BracketKind::Brace, parse_variant_declaration)
 }
 
 fn parse_variant_declaration(

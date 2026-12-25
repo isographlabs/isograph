@@ -10,22 +10,14 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::parse_fn;
 use crate::types::consume_type_argument_list;
 use crate::{
-    ArgumentList, BracketKind, ChunkContentItem, CloseBracket, DeclarationOrReference, Expectation,
+    ArgumentList, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, LoadableDeclaration,
     LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword, NonBracketToken,
-    NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper,
-    consume_argument_list, consume_directives, require_interned_identifier,
+    NonBracketTokenKind, ParsedList, Slot, TypeArgumentList, UnparsedChunkItems,
+    VariantNameWrapper, consume_argument_list, consume_directives, require_interned_identifier,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionSetParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct SelectionSet(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>>,
-    /// `None` when the set has no `}` of its own. It then ends where the
-    /// enclosing group or the literal ends.
-    pub Option<WithSpan<CloseBracket>>,
-);
+pub type SelectionSet = ParsedList<AliasedSelection>;
 
 /// A selection in a selection set, and the alias of its value there.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -142,14 +134,7 @@ pub enum SelectionBody {
     Match(MatchArms),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionBodyParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct MatchArms(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<MatchArm, UnparsedChunkItems>, UnparsedChunkItems>>>,
-    /// `None` when the match has no `}` of its own.
-    pub Option<WithSpan<CloseBracket>>,
-);
+pub type MatchArms = ParsedList<MatchArm>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = MatchArmSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -257,13 +242,10 @@ pub type SelectionNameWrapperPath<'a> =
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
     cursor.consume_group_if(GroupKind::SelectionSet, |cursor, group| {
-        SelectionSet(
-            group.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Brace),
-                parse_selection,
-            ),
-            group.closing,
+        group.parse_each_chunk(
+            cursor,
+            Expectation::Separator(BracketKind::Brace),
+            parse_selection,
         )
     })
 }
@@ -271,13 +253,10 @@ pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithS
 fn consume_match_arms(cursor: &mut ItemCursor<'_>) -> Result<WithSpan<SelectionBody>, ()> {
     cursor
         .require_group(GroupKind::Brace, |cursor, group| {
-            SelectionBody::Match(MatchArms(
-                group.parse_each_chunk(
-                    cursor,
-                    Expectation::Separator(BracketKind::Brace),
-                    parse_match_arm,
-                ),
-                group.closing,
+            SelectionBody::Match(group.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Brace),
+                parse_match_arm,
             ))
         })
         .map_err(|()| cursor.expected(Expectation::MatchArms))

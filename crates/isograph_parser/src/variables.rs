@@ -8,17 +8,12 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
     BracketKind, DeclarationOrReference, Description, Expectation, IsographResolutionNode,
-    IsographSemanticToken, LoadableDeclarationPath, SelectableDeclarationPath, Slot,
+    IsographSemanticToken, LoadableDeclarationPath, ParsedList, SelectableDeclarationPath, Slot,
     TypeAnnotation, UnparsedChunkItems, VariableNameWrapper, parse_name_colon,
     parse_type_annotation, require_interned_identifier,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = VariableDeclarationListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct VariableDeclarationList(
-    #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+pub type VariableDeclarationList = ParsedList<VariableDeclaration>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = VariableDeclarationSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -55,11 +50,7 @@ pub(crate) fn consume_variable_declaration_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<WithSpan<VariableDeclarationList>> {
     cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
-        VariableDeclarationList(group.parse_described_chunks(
-            cursor,
-            BracketKind::Parenthesis,
-            parse_variable_declaration,
-        ))
+        group.parse_described_chunks(cursor, BracketKind::Parenthesis, parse_variable_declaration)
     })
 }
 

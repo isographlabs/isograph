@@ -9,6 +9,7 @@ mod matched_brackets;
 mod non_bracket_token;
 mod parse_error;
 mod parse_iso_literal;
+mod parsed_list;
 mod selections;
 mod semantic_token;
 mod standalone;
@@ -67,6 +68,7 @@ pub use parse_iso_literal::{
     SelectableNameWrapper, SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal,
     resolve_offset,
 };
+pub use parsed_list::ParsedList;
 pub use selections::{
     AliasedSelection, AliasedSelectionPath, ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath,
     MatchArms, MatchArmsPath, Selection, SelectionBody, SelectionBodyParent, SelectionItem,
