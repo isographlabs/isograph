@@ -7,7 +7,7 @@ use isograph_parser::{
     SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath,
     TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
     VariableDeclarationList, VariableDeclarationListParent, VariableNameWrapperParent,
-    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, every_item,
+    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -55,13 +55,15 @@ fn declaration_of_used_variable<'a>(
 
 /// The variable that `path` uses in an argument of a selection, when no
 /// declaration around the selection has a parameter with that name or a
-/// parameter that did not parse.
+/// parameter that did not parse. A name in a list without its closing bracket
+/// can be a selection.
 pub(crate) fn undeclared_variable(path: &VariableNameWrapperPath<'_>) -> Option<VariableName> {
     let VariableNameWrapperParent::Usage(value) = path.parent.reference() else {
         return None;
     };
-    let argument = enclosing_argument(value);
-    let ArgumentListParent::Selection(selection) = argument.parent.parent.parent.reference() else {
+    let arguments = enclosing_argument(value).parent.parent.reference();
+    arguments.inner.own_items().next()?;
+    let ArgumentListParent::Selection(selection) = arguments.parent.reference() else {
         return None;
     };
     let mut undeclared = path.inner.0.wrap_some();
@@ -98,7 +100,7 @@ impl<'a> SelectingDeclaration<'a> {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
             Self::Loadable(loadable) => loadable.variable_definitions.as_ref().ok()?.wrap_some(),
         };
-        every_item(list.into_iter().flat_map(|list| list.item.slots().iter())).ok()
+        list.map_or_else(|| Vec::new().wrap_some(), |list| list.item.complete())
     }
 
     pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {

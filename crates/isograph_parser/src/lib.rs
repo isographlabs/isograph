@@ -44,7 +44,6 @@ pub use chunk::{
     ChunkedGroup, ChunkedGroupPath, ChunkedLevel, ChunkedLevelPath, ChunkedRoot, ChunkedRootPath,
     CloseBracketPath, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot, UnclosedAngle,
     UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent, UnparsedChunkItemsPath,
-    every_item, items_that_parsed,
 };
 pub use directives::{
     IsographDirectiveNameWrapper, IsographDirectiveNameWrapperPath, IsographFieldDirective,
@@ -68,6 +67,7 @@ pub use parse_iso_literal::{
     SelectableNameWrapper, SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal,
     resolve_offset,
 };
+pub(crate) use parsed_list::KnownItems;
 pub use parsed_list::{ListItems, ParsedList};
 pub use selections::{
     AliasedSelection, AliasedSelectionPath, ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath,

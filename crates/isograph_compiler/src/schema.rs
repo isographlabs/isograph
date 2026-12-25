@@ -4,11 +4,11 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
-use indexmap::{IndexSet, set::Slice};
+use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{
-    BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
-    written_payload,
+    BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterCount,
+    TypeParameterName, built_in, written_payload,
 };
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParsedList, RecordKeyDeclaration,
@@ -19,8 +19,8 @@ use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
 use crate::declaration::{
-    resolve_payload, resolve_type_with, resolve_wrapper, resolved_type_parameters,
-    unknown_entity_message,
+    declared_member_type, resolve_payload, resolve_wrapper, resolved_type_parameters,
+    type_parameter_names, unknown_entity_message,
 };
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
@@ -332,7 +332,9 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
     member: EntityMember,
 ) -> Option<(EntityType, MemberType)> {
     let parent = |parameters: &Slice<TypeParameterName>| {
-        EntityHead::resolve(member.entity, || parameters.wrap_some())?
+        named_type_head(db, client, member.entity)
+            .as_ref()
+            .ok()?
             .apply::<()>(
                 parameters
                     .iter()
@@ -354,7 +356,7 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
     };
     let parameters = resolved_type_parameters(literal.item).ok()?;
     let resolve = |annotation: &WithSpan<TypeAnnotation>| {
-        resolve_type_with(db, client, parameters.as_slice(), annotation, &mut |_| {}).ok()
+        declared_member_type(db, client, parameters.reference(), annotation)
     };
     let ty = match member.member {
         MemberName::Key(key) => {
@@ -367,7 +369,8 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
             MemberType::Variant((name, payload))
         }
     };
-    (parent(parameters.as_slice())?, ty).wrap_some()
+    let names = type_parameter_names(parameters.reference());
+    (parent(names.as_slice())?, ty).wrap_some()
 }
 
 #[memo]
@@ -555,8 +558,14 @@ pub fn named_type_head<TProfile: CompilationProfile>(
         .map_err(|()| NameProblem::UnknownEntity(name))?
         .map(|literal| resolved_type_parameters(literal.item))
         .transpose()?;
-    EntityHead::resolve(name, || parameters.as_ref().map(IndexSet::as_slice))
-        .ok_or(NameProblem::InvalidDeclaration(name))
+    let count = parameters.map(|parameters| {
+        let count = type_parameter_names(parameters.reference()).len();
+        match parameters.complete() {
+            Some(_) => TypeParameterCount::Exact(count),
+            None => TypeParameterCount::Incomplete(count),
+        }
+    });
+    EntityHead::resolve(name, || count).ok_or(NameProblem::InvalidDeclaration(name))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

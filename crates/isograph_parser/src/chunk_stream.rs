@@ -72,7 +72,7 @@ impl GroupKind {
             Self::Parenthesis => (BracketKind::Parenthesis, Token::Parenthesis, Group::Compact),
             Self::Bracket => (BracketKind::Bracket, Token::Bracket, Group::Compact),
             Self::Angle => (BracketKind::Angle, Token::AngleBracket, Group::Inline),
-            Self::SelectionSet if children.0.is_empty() => {
+            Self::SelectionSet if children.chunks.is_empty() => {
                 (BracketKind::Brace, Token::Brace, Group::Padded)
             }
             Self::Brace | Self::SelectionSet => (BracketKind::Brace, Token::Brace, Group::Block),
@@ -98,7 +98,7 @@ impl Previous<'_> {
 }
 
 /// An unclosed bracket has an error of its own.
-fn is_unclosed(item: &ChunkContentItem) -> Option<()> {
+pub(crate) fn is_unclosed(item: &ChunkContentItem) -> Option<()> {
     matches!(
         item,
         ChunkContentItem::Group(ChunkedGroup { closing: None, .. })

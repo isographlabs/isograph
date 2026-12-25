@@ -355,13 +355,9 @@ impl ModuleImports {
         field: SelectableKey,
         local: impl Fn(TypeParameterName) -> LocalName,
     ) -> DiagnosticResult<Vec<TypeParam>> {
-        let parameters = isograph_compiler::field_type_parameters(db, client, field).clone_err()?;
-        parameters
-            .parent
-            .iter()
-            .chain(parameters.own.iter())
+        isograph_compiler::every_field_type_parameter(db, client, field)?
             .map(|name| {
-                self.identifier(local(name.dereference()))
+                self.identifier(local(name))
                     .map(TypeParam::unconstrained)
                     .map_err(Diagnostic::from)
             })

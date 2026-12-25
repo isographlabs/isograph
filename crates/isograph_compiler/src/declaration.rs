@@ -8,8 +8,8 @@ use iso_types::{
 };
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, ParsedList, TypeAnnotation, TypeArgumentList,
-    TypeParameterNameWrapper, VariantDeclaration, WrappedType,
+    EntityBody, EntityDeclaration, ListItems, ParsedList, TypeAnnotation, TypeParameterNameWrapper,
+    VariantDeclaration, WrappedType,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -74,7 +74,9 @@ fn resolved_declaration<TProfile: CompilationProfile>(
 ) -> Result<NamedEntity, NameProblem> {
     let literal = first_entity_literal(db, client, name).ok_or(NameProblem::UnknownEntity(name))?;
     let invalid = NameProblem::InvalidDeclaration(name);
-    let type_parameters = resolved_type_parameters(literal.item)?;
+    let parameters = resolved_type_parameters(literal.item)?;
+    parameters.complete().ok_or(invalid)?;
+    let type_parameters = type_parameter_names(parameters.reference());
     let shape = match literal.item.body.as_ref() {
         None => Shape::Opaque,
         Some(body) => {
@@ -109,31 +111,23 @@ fn resolve_body(
         }
         EntityBody::Record(record) => {
             let mut fields = BTreeMap::new();
-            record
-                .every_item()
-                .ok()?
-                .into_iter()
-                .try_for_each(|member| {
-                    vacant_entry_if_unique(&mut fields, member.item.key.item.0)
-                        .ok()?
-                        .insert(resolve(member.item.type_.reference())?);
-                    ().wrap_some()
-                })?;
+            record.complete()?.into_iter().try_for_each(|member| {
+                vacant_entry_if_unique(&mut fields, member.item.key.item.0)
+                    .ok()?
+                    .insert(resolve(member.item.type_.reference())?);
+                ().wrap_some()
+            })?;
             Shape::Struct(Payload::Record(fields))
         }
         EntityBody::Enum(variants) => {
             let mut entries = BTreeMap::new();
-            variants
-                .every_item()
-                .ok()?
-                .into_iter()
-                .try_for_each(|variant| {
-                    let payload = resolve_payload(variant.item.reference(), resolve)?;
-                    vacant_entry_if_unique(&mut entries, variant.item.name.item.0)
-                        .ok()?
-                        .insert(payload);
-                    ().wrap_some()
-                })?;
+            variants.complete()?.into_iter().try_for_each(|variant| {
+                let payload = resolve_payload(variant.item.reference(), resolve)?;
+                vacant_entry_if_unique(&mut entries, variant.item.name.item.0)
+                    .ok()?
+                    .insert(payload);
+                ().wrap_some()
+            })?;
             Shape::Enum(entries)
         }
     }
@@ -151,15 +145,15 @@ pub(crate) fn resolve_payload(
     }
 }
 
-pub(crate) fn resolve_wrapper<T>(
+pub(crate) fn resolve_wrapper<T: Clone>(
     wrapped: &WrappedType,
     resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<T>,
 ) -> Option<T> {
-    let items = wrapped.every_item().ok()?;
-    let [item] = items.as_slice() else {
+    let items = wrapped.map(|item| resolve(item.item.0.reference()));
+    let [item] = items.for_declared(1)? else {
         return None;
     };
-    resolve(item.item.0.reference())
+    item.clone()
 }
 
 #[memo]
@@ -183,13 +177,7 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
         Some(Ok(body)) => match body.item.reference() {
             EntityBody::Wrapper(wrapper) => {
                 ConstructorShape::Wrapper(resolve_wrapper(wrapper, &|annotation| {
-                    crate::resolve_selection::record_type(
-                        db,
-                        client,
-                        parameters.as_slice(),
-                        annotation,
-                    )
-                    .ok()
+                    declared_member_type(db, client, parameters.reference(), annotation)
                 }))
             }
             EntityBody::Record(record) => {
@@ -203,7 +191,7 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
         },
     };
     NamedEntity {
-        type_parameters: parameters.into_boxed_slice(),
+        type_parameters: type_parameter_names(parameters.reference()).into_boxed_slice(),
         shape,
     }
     .wrap_ok()
@@ -218,7 +206,7 @@ fn member_names<T, K: Ord, V>(
         let (name, value) = member(item.item.reference());
         members.entry(name).or_insert(value);
     });
-    if list.every_item().is_ok() {
+    if list.complete().is_some() {
         MemberNames::Complete(members)
     } else {
         MemberNames::Incomplete(members)
@@ -227,19 +215,44 @@ fn member_names<T, K: Ord, V>(
 
 pub(crate) fn resolved_type_parameters(
     declaration: &EntityDeclaration,
-) -> Result<IndexSet<TypeParameterName>, NameProblem> {
+) -> Result<ListItems<TypeParameterName>, NameProblem> {
     let invalid = NameProblem::InvalidDeclaration(declaration.name.item.0);
     let Some(list) = declaration.type_parameters.as_ref() else {
-        return IndexSet::new().wrap_ok();
+        return ListItems::from(Vec::new()).wrap_ok();
     };
     let list = list.as_ref().map_err(|()| invalid)?;
-    list.item
-        .every_item()
-        .map_err(|_| invalid)?
-        .into_iter()
-        .map(|parameter| parameter.item.0)
-        .collect::<IndexSet<_>>()
-        .wrap_ok()
+    list.item.map(|parameter| parameter.item.0).wrap_ok()
+}
+
+pub(crate) fn type_parameter_names(
+    parameters: &ListItems<TypeParameterName>,
+) -> IndexSet<TypeParameterName> {
+    parameters.items().iter().copied().collect()
+}
+
+/// The type of a member of an entity with the type parameters `parameters`.
+/// `None` when the type has an error or names a type parameter whose position
+/// is not known, because no type argument can be assigned to that parameter.
+pub(crate) fn declared_member_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parameters: &ListItems<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+) -> Option<IsoType> {
+    let positioned = parameters
+        .positioned()
+        .iter()
+        .map(|name| (name.dereference(), IsoType::Parameter(name.dereference())))
+        .collect::<BTreeMap<_, _>>();
+    resolve_type_with(
+        db,
+        client,
+        type_parameter_names(parameters).as_slice(),
+        annotation,
+        &mut |_| {},
+    )
+    .ok()?
+    .substitute_all(positioned.reference())
 }
 
 fn type_parameters<TProfile: CompilationProfile>(
@@ -448,8 +461,8 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
                 format!("The type parameter `{parameter}` takes no type arguments."),
                 LiteralSpan(annotation.location),
             ));
-            let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
-                resolve_type_with(db, client, type_parameters, argument, report)
+            arguments.item.items().for_each(|argument| {
+                let _ = resolve_type_with(db, client, type_parameters, argument, report);
             });
             return invalid_type().wrap_err();
         }
@@ -477,30 +490,23 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
         ));
     }
     let arguments = match annotation.item.arguments.as_ref() {
-        None => Vec::new().wrap_ok(),
-        Some(Err(())) => unparsed_type().wrap_err(),
-        Some(Ok(arguments)) => resolve_type_arguments(arguments.item.as_ref(), |argument| {
-            resolve_type_with(db, client, type_parameters, argument, report)
-        }),
+        None => ListItems::from(Vec::new()),
+        Some(Err(())) => ListItems::unknown(),
+        Some(Ok(arguments)) => arguments
+            .item
+            .map(|argument| resolve_type_with(db, client, type_parameters, argument, report)),
     };
-    head.map_err(|_| invalid_type())?
-        .apply(arguments?)
-        .map_err(|error| {
+    let head = head.map_err(|_| invalid_type())?;
+    let arguments = arguments
+        .for_declared(head.parameters().parsed())
+        .ok_or_else(unparsed_type)?;
+    head.apply(arguments.to_vec()).map_err(|error| {
+        if let Some(error) = error {
             report(Diagnostic::new(
                 error.to_string(),
                 LiteralSpan(annotation.location),
             ));
-            invalid_type()
-        })?
-}
-
-/// `resolve` is called for each argument that parsed. `Err` when an argument
-/// did not parse.
-pub(crate) fn resolve_type_arguments(
-    arguments: &TypeArgumentList,
-    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> DiagnosticResult<IsoType>,
-) -> DiagnosticResult<Vec<DiagnosticResult<IsoType>>> {
-    let types = arguments.items().map(resolve).collect::<Vec<_>>();
-    arguments.every_item().map_err(|_| unparsed_type())?;
-    types.wrap_ok()
+        }
+        invalid_type()
+    })?
 }

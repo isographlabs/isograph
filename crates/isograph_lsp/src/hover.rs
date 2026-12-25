@@ -452,12 +452,12 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
     let mut text = if (arguments.is_some()
         || matches!(key.parent().kind(), ParentKeyKind::Specific(_))
         || (details.is_none()
-            && parameters.is_some_and(|p| !p.parent.is_empty() || !p.own.is_empty())))
+            && parameters.is_some_and(|p| !p.parent.is_empty() || !p.own.items().is_empty())))
         && let Ok(header) = field_header(db, client, key)
     {
         generic_field_hover_markdown(
             header,
-            parameters.into_iter().flat_map(|p| p.own.iter().copied()),
+            parameters.into_iter().flat_map(|p| p.own.items()).copied(),
             arguments.as_deref(),
             target,
             selectable.description,
@@ -475,7 +475,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
         parameters
             .parent
             .iter()
-            .chain(parameters.own.iter())
+            .chain(parameters.own.positioned())
             .zip(details.type_arguments)
             .for_each(|(name, argument)| {
                 text.push_str(format!("\n\n`{name}` is `{argument}`").as_str());

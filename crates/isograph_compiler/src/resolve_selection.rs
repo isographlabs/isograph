@@ -10,7 +10,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
-use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
+use crate::declaration::{constructor_shape, invalid_type, resolve_type_with};
 use crate::declaration_index::{DeclaredName, literals_declaring};
 use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};
@@ -275,21 +275,20 @@ fn written_arguments<TProfile: CompilationProfile>(
     scope: &Slice<TypeParameterName>,
     written: Option<&TypeArguments>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<Vec<IsoType>> {
+) -> Option<ListItems<DiagnosticResult<IsoType>>> {
     let Some(list) = written else {
-        return Vec::new().wrap_some();
+        return ListItems::from(Vec::new()).wrap_some();
     };
-    resolve_type_arguments(list.as_ref().ok()?.item.as_ref(), |annotation| {
-        resolve_type_with(db, client, scope, annotation, report)
-    })
-    .ok()?
-    .into_iter()
-    .collect::<Result<Vec<_>, _>>()
-    .ok()
+    list.as_ref()
+        .ok()?
+        .item
+        .map(|annotation| resolve_type_with(db, client, scope, annotation, report))
+        .wrap_some()
 }
 
 struct Instantiation {
     type_arguments: Vec<IsoType>,
+    /// Has no type parameter whose position is not known.
     bindings: BTreeMap<TypeParameterName, IsoType>,
 }
 
@@ -298,15 +297,21 @@ fn instantiate<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     mut bindings: BTreeMap<TypeParameterName, IsoType>,
-    own: Vec<IsoType>,
+    own: ListItems<DiagnosticResult<IsoType>>,
     report: &mut impl FnMut(String),
 ) -> Option<Instantiation> {
     let types = field_type_parameters(db, client, field).as_ref().ok()?;
-    if types.own.len() != own.len() {
+    let own = own
+        .for_declared(types.own.items().len())?
+        .iter()
+        .cloned()
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    if types.own.items().len() != own.len() {
+        let declared = types.own.complete()?.len();
         report(format!(
-            "Wrong number of type arguments: `{}` takes {}, and this selection passes {}.",
+            "Wrong number of type arguments: `{}` takes {declared}, and this selection passes {}.",
             field.selectable,
-            types.own.len(),
             own.len()
         ));
         return None;
@@ -321,6 +326,7 @@ fn instantiate<TProfile: CompilationProfile>(
         .collect::<Option<Vec<_>>>()?;
     types
         .own
+        .positioned()
         .iter()
         .copied()
         .zip(own.iter())
@@ -357,7 +363,7 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
         .as_ref()
         .ok()
         .and_then(Option::as_ref)
-        .map(|target| target.substitute(applied.bindings.reference()));
+        .and_then(|target| target.substitute_all(applied.bindings.reference()));
     SelectionDetails {
         type_arguments: applied.type_arguments,
         target,
@@ -427,18 +433,20 @@ fn resolved_selection<TProfile: CompilationProfile>(
     field: SelectableKey,
     applied: Instantiation,
 ) -> ResolvedSelection {
-    let substitute = |ty: &IsoType| ty.substitute(applied.bindings.reference());
+    let substitute = |ty: &IsoType| {
+        ty.substitute_all(applied.bindings.reference())
+            .ok_or_else(invalid_type)
+    };
     let parameters = match field_argument_definitions(db, client, field) {
         Ok(definitions) => definitions.map(|definition| ArgumentDefinition {
             name: definition.name,
-            type_: definition.type_.clone_err().map(substitute),
+            type_: definition.type_.clone_err().and_then(substitute),
         }),
         Err(_) => ListItems::unknown(),
     };
     let record = field_target(db, client, field)
-        .as_ref()
-        .map(|target| target.as_ref().map(substitute))
-        .map_err(Clone::clone);
+        .clone_err()
+        .and_then(|target| target.as_ref().map(substitute).transpose());
     ResolvedSelection {
         type_arguments: applied.type_arguments,
         parameters,

@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use indexmap::set::Slice;
 use prelude::Postfix;
 
 use crate::{EntityName, ROOT, TypeParameterName, UNIT, built_in};
@@ -24,7 +23,23 @@ pub struct EntityType {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntityHead {
     name: EntityName,
-    arity: usize,
+    parameters: TypeParameterCount,
+}
+
+/// How many type parameters an entity declares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypeParameterCount {
+    Exact(usize),
+    /// The number of those that parsed, next to text that did not parse.
+    Incomplete(usize),
+}
+
+impl TypeParameterCount {
+    pub fn parsed(self) -> usize {
+        match self {
+            Self::Exact(count) | Self::Incomplete(count) => count,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -38,31 +53,36 @@ pub struct TypeArgumentCountError {
 }
 
 impl EntityHead {
-    pub fn resolve<'a>(
+    pub fn resolve(
         name: EntityName,
-        declared: impl FnOnce() -> Option<&'a Slice<TypeParameterName>>,
+        declared: impl FnOnce() -> Option<TypeParameterCount>,
     ) -> Option<Self> {
         let parameters = built_in(name)
-            .map(|entry| entry.entity.type_parameters.as_ref())
+            .map(|entry| TypeParameterCount::Exact(entry.entity.type_parameters.len()))
             .or_else(declared)?;
-        Self {
-            name,
-            arity: parameters.len(),
-        }
-        .wrap_some()
+        Self { name, parameters }.wrap_some()
+    }
+
+    pub fn parameters(&self) -> TypeParameterCount {
+        self.parameters
     }
 
     /// `arguments` has one result for each argument, so that an argument with
-    /// an error counts too. The inner error is the first of these.
+    /// an error counts too. The inner error is the first of these. The outer
+    /// error is `None` when the number of type parameters is not known.
     pub fn apply<E>(
         self,
         arguments: Vec<Result<IsoType, E>>,
-    ) -> Result<Result<EntityType, E>, TypeArgumentCountError> {
-        if self.arity != arguments.len() {
-            return TypeArgumentCountError {
-                entity: self.name,
-                declared: self.arity,
-                passed: arguments.len(),
+    ) -> Result<Result<EntityType, E>, Option<TypeArgumentCountError>> {
+        if self.parameters.parsed() != arguments.len() {
+            return match self.parameters {
+                TypeParameterCount::Exact(declared) => TypeArgumentCountError {
+                    entity: self.name,
+                    declared,
+                    passed: arguments.len(),
+                }
+                .wrap_some(),
+                TypeParameterCount::Incomplete(_) => None,
             }
             .wrap_err();
         }
@@ -104,6 +124,25 @@ impl IsoType {
 
     pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Self {
         self.substitute_with(&|name| substitution.get(name))
+    }
+
+    /// `None` when the type names a parameter that `substitution` lacks.
+    pub fn substitute_all(
+        &self,
+        substitution: &BTreeMap<TypeParameterName, IsoType>,
+    ) -> Option<Self> {
+        match self {
+            Self::Parameter(name) => substitution.get(name).cloned(),
+            Self::Entity(entity) => Self::Entity(EntityType {
+                name: entity.name,
+                arguments: entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute_all(substitution))
+                    .collect::<Option<Vec<_>>>()?,
+            })
+            .wrap_some(),
+        }
     }
 
     pub(crate) fn substitute_with<'a>(
@@ -149,7 +188,7 @@ fn type_arguments_text(arguments: &[impl fmt::Display]) -> impl fmt::Display + '
 
 #[cfg(test)]
 mod tests {
-    use super::{EntityHead, TypeArgumentCountError};
+    use super::{EntityHead, TypeArgumentCountError, TypeParameterCount};
     use crate::test_types::{
         array, entity, entity_name, number, parameter, string, type_parameter,
     };
@@ -174,7 +213,7 @@ mod tests {
     #[test]
     fn applying_an_entity_checks_the_number_of_arguments() {
         let head = EntityHead::resolve(entity_name("Array"), || {
-            indexmap::set::Slice::new().wrap_some()
+            TypeParameterCount::Exact(0).wrap_some()
         })
         .expect("Array is built in");
         let mismatch = |passed| {
@@ -183,6 +222,7 @@ mod tests {
                 declared: 1,
                 passed,
             }
+            .wrap_some()
             .wrap_err()
         };
         assert_eq!(head.apply::<()>(Vec::new()), mismatch(0));
