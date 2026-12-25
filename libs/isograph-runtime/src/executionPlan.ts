@@ -340,9 +340,9 @@ function cleanUp(mutableCleanups: PlanCleanups): void {
 }
 
 /**
- * Runs each step of `plan` on `record`. The cleanup in the returned pair
- * disposes, in reverse order of construction, everything that the steps and the
- * calls of the plan's `fn`s constructed.
+ * Returns what the steps of `plan` constructed on `record`. The cleanup in the
+ * returned pair disposes, in reverse order of construction, everything that the
+ * steps and the calls of the plan's `fn`s constructed.
  */
 function runPlan(
   plan: ExecutionPlan,
@@ -350,63 +350,93 @@ function runPlan(
   record: unknown,
   capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<ConstructedRecord> {
-  const values = [...capturedValues];
   const cleanups = createPlanCleanups();
-  for (const step of plan) {
-    if (step.kind === 'Loadable') {
-      values.push(constructLoadable(step, variables, values, record, cleanups));
-      continue;
-    }
-    const input: FieldInput = {
-      data:
-        step.data == null
-          ? null
-          : createConstantCell(selectionData(step.data, values)),
-      parameters: substitute(step.args, variables),
-      self: record,
-    };
-    switch (step.kind) {
-      case 'ConstructField': {
-        const constructedField = (step.field as FieldFn<FieldInput, unknown>)(
-          input,
-        );
-        addCleanup(
-          cleanups,
-          pushSelectionSetResults(values, constructedField, step, variables),
-        );
-        break;
-      }
-      case 'ConstructDisposableField': {
-        const [constructedField, cleanup] = (
-          step.field as DisposableFieldFn<FieldInput, unknown>
-        )(input);
-        addCleanup(cleanups, cleanup);
-        addCleanup(
-          cleanups,
-          pushSelectionSetResults(values, constructedField, step, variables),
-        );
-        break;
-      }
-      case 'ConstructOpaqueField': {
-        values.push((step.field as OpaqueFieldFn<FieldInput>)(input));
-        break;
-      }
-      case 'ConstructDisposableOpaqueField': {
-        const [value, cleanup] = (
-          step.field as DisposableOpaqueFieldFn<FieldInput>
-        )(input);
-        addCleanup(cleanups, cleanup);
-        values.push(value);
-        break;
-      }
-    }
-  }
   return [
-    { values, record },
+    runSteps(plan, variables, record, capturedValues, cleanups),
     function dispose() {
       cleanUp(cleanups);
     },
   ];
+}
+
+function runSteps(
+  plan: ExecutionPlan,
+  variables: Variables,
+  record: unknown,
+  capturedValues: ReadonlyArray<unknown>,
+  mutableCleanups: PlanCleanups,
+): ConstructedRecord {
+  const values = [...capturedValues];
+  for (const step of plan) {
+    if (step.kind === 'Loadable') {
+      values.push(
+        constructLoadable(step, variables, values, record, mutableCleanups),
+      );
+      continue;
+    }
+    const constructed = callField(
+      step,
+      {
+        data:
+          step.data == null
+            ? null
+            : createConstantCell(selectionData(step.data, values)),
+        parameters: substitute(step.args, variables),
+        self: record,
+      },
+      mutableCleanups,
+    );
+    switch (step.kind) {
+      case 'ConstructField':
+      case 'ConstructDisposableField':
+        addCleanup(
+          mutableCleanups,
+          pushSelectionSetResults(
+            values,
+            constructed as ConstructedField<unknown, unknown>,
+            step,
+            variables,
+          ),
+        );
+        break;
+      case 'ConstructOpaqueField':
+      case 'ConstructDisposableOpaqueField':
+        values.push(constructed);
+        break;
+    }
+  }
+  return { values, record };
+}
+
+/**
+ * Returns the value of the field, without the cleanup of a `@disposable` one,
+ * which it adds to `mutableCleanups`.
+ */
+function callField(
+  step: Exclude<ExecutionPlanStep, LoadableStep>,
+  input: FieldInput,
+  mutableCleanups: PlanCleanups,
+): unknown {
+  switch (step.kind) {
+    case 'ConstructField':
+      return (step.field as FieldFn<FieldInput, unknown>)(input);
+    case 'ConstructOpaqueField':
+      return (step.field as OpaqueFieldFn<FieldInput>)(input);
+    case 'ConstructDisposableField': {
+      const [constructedField, cleanup] = (
+        step.field as DisposableFieldFn<FieldInput, unknown>
+      )(input);
+      addCleanup(mutableCleanups, cleanup);
+      return constructedField;
+    }
+    case 'ConstructDisposableOpaqueField': {
+      const [value, cleanup] = (
+        step.field as DisposableOpaqueFieldFn<FieldInput>
+      )(input);
+      addCleanup(mutableCleanups, cleanup);
+      return value;
+    }
+  }
 }
 
 /**
