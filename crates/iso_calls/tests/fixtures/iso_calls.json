@@ -312,5 +312,51 @@
     "mistakes": [
       "You must call the iso function with parentheses. \"iso`...`\" is not supported"
     ]
+  },
+  {
+    "source": "import { iso as graph } from './__isograph/iso'; export const x = graph(`field Root.x`)(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "The iso function cannot be renamed. Import it with `import { iso }`, because Isograph finds its calls by that name."
+    ]
+  },
+  {
+    "source": "import { iso as graph } from './__isograph/iso.ts'; export const x = graph(`field Root.x`)(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "The iso function cannot be renamed. Import it with `import { iso }`, because Isograph finds its calls by that name."
+    ]
+  },
+  {
+    "source": "import { iso as graph } from './__isograph/iso.js'; export const x = graph(`field Root.x`)(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "The iso function cannot be renamed. Import it with `import { iso }`, because Isograph finds its calls by that name."
+    ]
+  },
+  {
+    "source": "import { iso as graph } from '@iso'; export const x = graph(`field Root.x`)(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "The iso function cannot be renamed. Import it with `import { iso }`, because Isograph finds its calls by that name."
+    ]
+  },
+  {
+    "source": "import { iso as graph } from 'other'; export const x = graph(`field Root.x`)(f);",
+    "literals": [],
+    "ignored": [
+      "field Root.x"
+    ],
+    "mistakes": []
+  },
+  {
+    "source": "import { type iso as Iso } from './__isograph/iso';",
+    "literals": [],
+    "ignored": [],
+    "mistakes": []
   }
 ]

@@ -31,9 +31,8 @@ pub enum IsoValue<'a> {
     Fn(Option<&'a CallExpr>),
 }
 
-/// A call of `iso` that is not correct.
+/// A wrong call or import of `iso`.
 pub struct IsoMistake {
-    /// The call of `iso`, without the outer call.
     pub span: Span,
     pub message: &'static str,
 }
@@ -45,8 +44,11 @@ pub struct IsoMistake {
 pub fn visit_iso_calls(
     program: &Program,
     unresolved: SyntaxContext,
-    visit: impl FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>),
+    mut visit: impl FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>),
 ) {
+    if let Some(module) = program.as_module() {
+        renamed_iso_imports(module).for_each(|mistake| visit(mistake.wrap_err()));
+    }
     program.visit_with(&mut IsoCalls {
         context: iso_context(program, unresolved),
         visit,
@@ -86,6 +88,37 @@ fn iso_import(module: &Module) -> Option<SyntaxContext> {
             }
         })
     })
+}
+
+/// Another package can export an unrelated function named `iso`, so only an
+/// import from the generated file is a mistake.
+fn renamed_iso_imports(module: &Module) -> impl Iterator<Item = IsoMistake> + '_ {
+    module
+        .body
+        .iter()
+        .filter_map(|item| item.as_module_decl()?.as_import())
+        .filter(|import| {
+            let source = import.src.value.as_str().unwrap_or_default();
+            let mut path = source.rsplit('/');
+            !import.type_only
+                && (source == "@iso"
+                    || matches!(path.next(), Some("iso" | "iso.ts" | "iso.js"))
+                        && path.next() == Some("__isograph"))
+        })
+        .flat_map(|import| import.specifiers.iter())
+        .filter_map(|specifier| specifier.as_named())
+        .filter(|named| {
+            !named.is_type_only
+                && named.local.sym != "iso"
+                && named
+                    .imported
+                    .as_ref()
+                    .is_some_and(|name| name.atom().as_ref() == "iso")
+        })
+        .map(|named| IsoMistake {
+            span: named.span,
+            message: "The iso function cannot be renamed. Import it with `import { iso }`, because Isograph finds its calls by that name.",
+        })
 }
 
 struct IsoCalls<F> {
