@@ -1,4 +1,4 @@
-use isograph_config::ISOGRAPH_FOLDER;
+use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
 use prelude::Postfix;
 use regex::Regex;
 use serde::Deserialize;
@@ -38,13 +38,6 @@ static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(entity|struct|enum)\s+\S").expect("ENTITY_REGEX is a valid regex")
 });
 
-/// The subset of `isograph.config.json` the transform reads.
-#[derive(Deserialize, Debug)]
-pub struct ProjectConfig {
-    /// Relative to `root_dir`.
-    pub output_directory: Option<PathBuf>,
-}
-
 /// The plugin options: `[["@isograph/plugin-swc", { root_dir, config }]]`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -56,7 +49,7 @@ struct WasmConfig {
     /// `/cwd` alias won't expand to `real` path but only gives ACCESS to the cwd as
     /// mounted path, which we can't use in this case.
     root_dir: PathBuf,
-    config: ProjectConfig,
+    config: IsographProjectConfig,
 }
 
 #[plugin_transform]
@@ -116,7 +109,7 @@ enum PluginSetupError {
 }
 
 pub fn compile_iso_literal_visitor<'a>(
-    config: &'a ProjectConfig,
+    config: &'a IsographProjectConfig,
     filepath: &'a Path,
     root_dir: &'a Path,
     unresolved_ctxt: SyntaxContext,
@@ -132,7 +125,7 @@ pub fn compile_iso_literal_visitor<'a>(
 /// Picks the artifact reference from the program kind, then folds with a visitor.
 struct IsoLiteralPass<'a> {
     root_dir: &'a Path,
-    config: &'a ProjectConfig,
+    config: &'a IsographProjectConfig,
     filepath: &'a Path,
     unresolved_ctxt: SyntaxContext,
 }
@@ -354,7 +347,7 @@ impl LoadableLiteral {
     fn path_for_artifact(
         &self,
         real_filepath: &Path,
-        config: &ProjectConfig,
+        config: &IsographProjectConfig,
         root_dir: &Path,
     ) -> Result<PathBuf, IsographTransformError> {
         let folder = real_filepath
@@ -397,7 +390,7 @@ impl LoadableLiteral {
 
 struct IsoLiteralCompilerVisitor<'a> {
     root_dir: &'a Path,
-    config: &'a ProjectConfig,
+    config: &'a IsographProjectConfig,
     filepath: &'a Path,
     artifact_reference: ArtifactReference,
     iso_ctxt: SyntaxContext,

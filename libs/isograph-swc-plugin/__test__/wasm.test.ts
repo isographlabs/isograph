@@ -11,6 +11,7 @@ const pluginPath = path.join(
 );
 
 const rootDir = '/project';
+const config = { source_files: ['src/**'] };
 
 function transformWithPlugin(
   code: string,
@@ -33,7 +34,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
   test('a loadable becomes a hoisted import', async () => {
     const { code } = await transformWithPlugin(
       'export const a = iso(`fn() => HomeRoute`);',
-      { root_dir: rootDir, config: { source_files: ['src/**'] } },
+      { root_dir: rootDir, config },
     );
 
     expect(code).toBe(
@@ -50,7 +51,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
     async (text, folder) => {
       const { code } = await transformWithPlugin(`iso(\`${text}\`);`, {
         root_dir: rootDir,
-        config: {},
+        config,
       });
 
       expect(code).toContain(`/__isograph/loadables/${folder}/loadable.ts"`);
@@ -60,7 +61,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
   test('a called field literal becomes its argument', async () => {
     const { code } = await transformWithPlugin(
       'export const HomeRoute = iso(`field Root.HomeRoute { id }`)(f);',
-      { root_dir: rootDir, config: { output_directory: 'src' } },
+      { root_dir: rootDir, config: { ...config, output_directory: 'src' } },
     );
 
     expect(code).toBe('export const HomeRoute = f;\n');
@@ -69,7 +70,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
   test('a called entity literal becomes undefined', async () => {
     const { code } = await transformWithPlugin(
       'iso(`entity Owner`)();\nexport const a = iso(`entity Owner`)();',
-      { root_dir: rootDir, config: {} },
+      { root_dir: rootDir, config },
     );
 
     expect(code).toBe('void 0;\nexport const a = void 0;\n');
@@ -78,7 +79,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
   test('a called entity literal with a backing type becomes undefined', async () => {
     const { code } = await transformWithPlugin(
       'export const Owner = iso(`entity Owner`)<{ readonly id: string }>();',
-      { root_dir: rootDir, config: {} },
+      { root_dir: rootDir, config },
       '/project/src/components/HomeRoute.ts',
       'typescript',
     );
@@ -89,7 +90,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
   test('a called loadable stays a call of the import', async () => {
     const { code } = await transformWithPlugin(
       'export const a = iso(`fn() => HomeRoute`)(id);',
-      { root_dir: rootDir, config: {} },
+      { root_dir: rootDir, config },
     );
 
     expect(code).toBe(
@@ -105,7 +106,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
     await expect(
       transformWithPlugin('const a = iso(`entity Owner`);', {
         root_dir: rootDir,
-        config: {},
+        config,
       }),
     ).rejects.toThrow(
       'Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().',
@@ -114,15 +115,24 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
   test('invalid plugin options are an error', async () => {
     await expect(
-      transformWithPlugin('const a = 1;', { config: {} }),
+      transformWithPlugin('const a = 1;', { config }),
     ).rejects.toThrow('The Isograph SWC plugin options are invalid');
+  });
+
+  test('a misspelled key in the config is an error', async () => {
+    await expect(
+      transformWithPlugin('const a = 1;', {
+        root_dir: rootDir,
+        config: { ...config, output_dir: 'src' },
+      }),
+    ).rejects.toThrow('unknown field `output_dir`');
   });
 
   test('an invalid iso literal is an error', async () => {
     await expect(
       transformWithPlugin('const a = iso(`unknown Root.HomeRoute`);', {
         root_dir: rootDir,
-        config: {},
+        config,
       }),
     ).rejects.toThrow(
       "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.",

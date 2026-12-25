@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
 use swc_core::{
     common::{FileName, Mark, SyntaxContext, errors::HANDLER},
@@ -13,7 +14,7 @@ use swc_core::{
     },
     testing::Tester,
 };
-use swc_isograph_plugin::{ProjectConfig, compile_iso_literal_visitor};
+use swc_isograph_plugin::compile_iso_literal_visitor;
 
 const ROOT_DIR: &str = "/project";
 const FILE: &str = "/project/src/components/HomeRoute.tsx";
@@ -25,10 +26,16 @@ fn syntax() -> Syntax {
     })
 }
 
-fn no_output_directory() -> ProjectConfig {
-    ProjectConfig {
-        output_directory: None,
+fn config(output_directory: Option<PathBuf>) -> IsographProjectConfig {
+    IsographProjectConfig {
+        json_schema: None,
+        source_files: vec![],
+        output_directory,
     }
+}
+
+fn no_output_directory() -> IsographProjectConfig {
+    config(None)
 }
 
 enum SourceType {
@@ -37,7 +44,7 @@ enum SourceType {
 }
 
 fn assert_transform(
-    config: &ProjectConfig,
+    config: &IsographProjectConfig,
     file: &str,
     source_type: SourceType,
     input: &str,
@@ -48,7 +55,7 @@ fn assert_transform(
 
 fn assert_transform_with_syntax(
     syntax: Syntax,
-    config: &ProjectConfig,
+    config: &IsographProjectConfig,
     file: &str,
     source_type: SourceType,
     input: &str,
@@ -286,10 +293,7 @@ const b = _loadable__ec89c1d503b6a7b9;
 #[test]
 fn the_artifact_is_under_the_output_directory() {
     assert_transform(
-        ProjectConfig {
-            output_directory: PathBuf::from("src/generated").wrap_some(),
-        }
-        .reference(),
+        config(PathBuf::from("src/generated").wrap_some()).reference(),
         "/project/src/pages/Home.tsx",
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
@@ -319,10 +323,7 @@ const a = _loadable__ec89c1d503b6a7b9;
 #[test]
 fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
     assert_transform(
-        ProjectConfig {
-            output_directory: PathBuf::from("src/generated").wrap_some(),
-        }
-        .reference(),
+        config(PathBuf::from("src/generated").wrap_some()).reference(),
         "/project/File.tsx",
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
