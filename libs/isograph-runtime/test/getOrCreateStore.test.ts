@@ -114,6 +114,42 @@ test('a nested selection depends on variables that its field does not receive', 
   expect(term).toHaveBeenCalledOnce();
 });
 
+test.each([
+  {
+    name: 'lists',
+    equal: [
+      ['a', 'b'],
+      ['a', 'b'],
+    ],
+    other: ['b', 'a'],
+  },
+  {
+    name: 'enum values',
+    equal: [
+      { kind: 'Option.Some', value: 1 },
+      { value: 1, kind: 'Option.Some' },
+    ],
+    other: { kind: 'Option.Some', value: 2 },
+  },
+])('$name are equal arguments when their contents are', ({ equal, other }) => {
+  const { execute } = createGetOrCreateStore();
+  const plan = [opaque(() => ({}), [variable])];
+  const [first] = execute(plan, [equal[0]], null);
+  expect(execute(plan, [equal[1]], null)[0]).toBe(first);
+  expect(execute(plan, [other], null)[0]).not.toBe(first);
+});
+
+test('arrays with holes at other indexes are not equal', () => {
+  const { execute } = createGetOrCreateStore();
+  const plan = [opaque(() => ({}), [variable])];
+  const holeFirst = new Array<number>(2);
+  holeFirst[1] = 1;
+  const holeLast = new Array<number>(2);
+  holeLast[0] = 1;
+  const [first] = execute(plan, [holeFirst], null);
+  expect(execute(plan, [holeLast], null)[0]).not.toBe(first);
+});
+
 test('an argument that is an instance of a class is equal only to itself', () => {
   const { execute } = createGetOrCreateStore();
   const plan = [opaque(() => ({}), [variable])];

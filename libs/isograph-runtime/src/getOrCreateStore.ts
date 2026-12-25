@@ -3,15 +3,20 @@ import { createPlanCleanups, createStore, type Store } from './executionPlan';
 /**
  * Keeps the first result for a record, a field and its arguments, and for a
  * record, a plan and its variables. It releases nothing. Two records are equal
- * when they are the same object or the same primitive value, and so are two
- * arguments.
+ * when they are the same object or the same primitive value. Arguments that are
+ * arrays or plain objects are compared by content, so two mutable objects with
+ * equal contents are equal, and an object that contains itself overflows the
+ * stack.
  *
  * Contract: the function of a field does not throw.
  */
 export function createGetOrCreateStore(): Store {
   const root = emptyEntry();
   return createStore((record, key, args, _mutableCleanups, create) => {
-    const entry = args.reduce<Entry>(child, child(child(root, record), key));
+    const entry = args.reduce<Entry>(
+      childByContent,
+      child(child(root, record), key),
+    );
     switch (entry.state.kind) {
       case 'Constructed':
         // The path of an entry contains the name of the field or the plan,
@@ -55,4 +60,32 @@ function child(mutableEntry: Entry, key: unknown): Entry {
   const created = emptyEntry();
   mutableEntry.children.set(key, created);
   return created;
+}
+
+function childByContent(mutableEntry: Entry, value: unknown): Entry {
+  if (Array.isArray(value)) {
+    // `Array.from` turns a hole into `undefined`, which `reduce` would skip.
+    return Array.from<unknown>(value).reduce<Entry>(
+      childByContent,
+      child(child(mutableEntry, 'Array'), value.length),
+    );
+  }
+  if (isPlainObject(value)) {
+    const names = Object.keys(value).sort();
+    return names.reduce(
+      (entry, name) => childByContent(child(entry, name), value[name]),
+      child(child(mutableEntry, 'Object'), names.length),
+    );
+  }
+  return child(child(mutableEntry, 'Value'), value);
+}
+
+function isPlainObject(
+  value: unknown,
+): value is { readonly [name: string]: unknown } {
+  if (typeof value !== 'object' || value == null) {
+    return false;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype == null || prototype === Object.prototype;
 }
