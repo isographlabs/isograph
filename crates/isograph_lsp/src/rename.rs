@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use common_lang_types::{
@@ -30,16 +29,14 @@ use span::{Span, WithSpan};
 
 use crate::definition::definition_in_literal;
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
-use crate::hover::{
-    file_span_of_literal_span, iso_literal_at_file_offset, resolved_position_at_lsp_position,
-};
+use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position};
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{
     Place, entity_of_value_key, entity_uses, literal_references_by_id, project_references,
     selectable_uses, type_parameter_uses, value_key_uses, variable_uses, variant_uses,
 };
-use crate::references::ranges_by_file;
+use crate::references::{RangesByFile, ranges_by_file};
 
 pub fn prepare_rename<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -47,10 +44,10 @@ pub fn prepare_rename<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Option<lsp_types::Range> {
-    let (literal, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
+    let (literal, node, _) = resolved_position_at_lsp_position(db, client, path, position)?;
     check_literal(db, literal)?;
     let places = places_of_name(db, literal, node.reference())?.ok()?;
-    check_cursor(db, literal, cursor, places.as_slice())?;
+    check_cursor(path, position, places.reference())?;
     match token_range_at_lsp_position(db, client, path, position)? {
         TokenUnderCursor::Token(range) => range.wrap_some(),
         TokenUnderCursor::BetweenTokens => None,
@@ -63,27 +60,26 @@ pub fn rename<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
     new_name: &str,
-) -> LSPRuntimeResult<BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>> {
-    let (literal, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)
+) -> LSPRuntimeResult<RangesByFile> {
+    let (literal, node, _) = resolved_position_at_lsp_position(db, client, path, position)
         .ok_or(LSPRuntimeError::ExpectedError)?;
     check_literal(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
     let places = rename_name(db, literal, node.reference(), new_name)
         .ok_or(LSPRuntimeError::ExpectedError)??;
-    check_cursor(db, literal, cursor, places.as_slice()).ok_or(LSPRuntimeError::ExpectedError)?;
-    ranges_by_file(db, client, places.as_slice()).ok_or(LSPRuntimeError::ExpectedError)
+    check_cursor(path, position, places.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
+    places.wrap_ok()
 }
 
-/// `None` when none of `places` is the name at `cursor`.
-fn check_cursor<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    cursor: LiteralSpan,
-    places: &[Place],
+/// `None` when none of `places` contains the character after `position`.
+fn check_cursor(
+    path: RelativePathToSourceFile,
+    position: lsp_types::Position,
+    places: &RangesByFile,
 ) -> Option<()> {
-    let cursor = file_span_of_literal_span(db, literal, cursor)?;
     places
+        .get(path.reference())?
         .iter()
-        .any(|(path, span)| path.dereference() == literal.path && span.0.contains(cursor.0))
+        .any(|range| range.start <= position && position < range.end)
         .to_option()
 }
 
@@ -104,13 +100,13 @@ fn places_of_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     node: &Node<'_>,
-) -> Option<LSPRuntimeResult<Vec<Place>>> {
+) -> Option<LSPRuntimeResult<RangesByFile>> {
     let client = literal.client;
     let references = || literal_references_by_id(db, literal);
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
             Some(parameter) => type_parameter_places(db, literal, LiteralSpan(parameter.location)),
-            None => entity_places(db, client, name.inner.0),
+            None => entity_places(db, client, name.inner.0).clone(),
         },
         Node::TypeParameterNameWrapper(name) => {
             let parameter = LiteralSpan(name.parent.inner.item.location);
@@ -122,21 +118,21 @@ fn places_of_name<TProfile: CompilationProfile>(
         }
         Node::SelectableNameWrapper(name) => {
             let field = selectable_for_selectable_name_path(db, client, name).ok()?;
-            selectable_places(db, client, field)
+            selectable_places(db, client, field).clone()
         }
         Node::ValueKeyNameWrapper(name) => {
-            value_key_places(db, client, entity_of_value_key(name), name.inner.0)
+            value_key_places(db, client, entity_of_value_key(name), name.inner.0).clone()
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
                 let field = references()?.selected_field(selection.inner)?;
-                selectable_places(db, client, field)
+                selectable_places(db, client, field).clone()
             }
             SelectionNameWrapperParent::AliasedSelection(_) => return None,
         },
         Node::VariantNameWrapper(name) => {
             let (entity, name) = references()?.variant(name)?;
-            variant_places(db, client, entity, name)
+            variant_places(db, client, entity, name).clone()
         }
         _ => return None,
     }
@@ -150,7 +146,7 @@ fn rename_name<TProfile: CompilationProfile>(
     literal: LiteralId,
     node: &Node<'_>,
     new_name: &str,
-) -> Option<LSPRuntimeResult<Vec<Place>>> {
+) -> Option<LSPRuntimeResult<RangesByFile>> {
     let client = literal.client;
     let references = || literal_references_by_id(db, literal);
     match node {
@@ -201,9 +197,9 @@ fn rename_entity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
-    let places = entity_places(db, client, name)?;
-    check_entity_name(db, client, name, new_identifier(new_name)?.to())?;
+) -> LSPRuntimeResult<RangesByFile> {
+    let places = entity_places(db, client, name).clone()?;
+    check_entity_name(db, client, name, new_identifier(new_name)?.to()).clone()?;
     places.wrap_ok()
 }
 
@@ -212,9 +208,9 @@ fn rename_selectable<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
-    let places = selectable_places(db, client, field)?;
-    check_selectable_name(db, client, field, new_identifier(new_name)?.to())?;
+) -> LSPRuntimeResult<RangesByFile> {
+    let places = selectable_places(db, client, field).clone()?;
+    check_selectable_name(db, client, field, new_identifier(new_name)?.to()).clone()?;
     places.wrap_ok()
 }
 
@@ -224,8 +220,8 @@ fn rename_value_key<TProfile: CompilationProfile>(
     entity: EntityName,
     name: ValueKeyName,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
-    let places = value_key_places(db, client, entity, name)?;
+) -> LSPRuntimeResult<RangesByFile> {
+    let places = value_key_places(db, client, entity, name).clone()?;
     check_value_key_name(db, client, entity, new_identifier(new_name)?.to())?;
     places.wrap_ok()
 }
@@ -236,9 +232,9 @@ fn rename_variant<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
-    let places = variant_places(db, client, entity, name)?;
-    check_variant_name(db, client, entity, name, new_identifier(new_name)?.to())?;
+) -> LSPRuntimeResult<RangesByFile> {
+    let places = variant_places(db, client, entity, name).clone()?;
+    check_variant_name(db, client, entity, name, new_identifier(new_name)?.to()).clone()?;
     places.wrap_ok()
 }
 
@@ -247,7 +243,7 @@ fn rename_type_parameter<TProfile: CompilationProfile>(
     literal: LiteralId,
     parameter: LiteralSpan,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     let places = type_parameter_places(db, literal, parameter)?;
     check_type_parameter_name(db, literal, parameter, new_identifier(new_name)?.to())?;
     places.wrap_ok()
@@ -258,7 +254,7 @@ fn rename_variable<TProfile: CompilationProfile>(
     literal: LiteralId,
     variable: LiteralSpan,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     let places = variable_places(db, literal, variable)?;
     check_variable_name(db, literal, variable, new_identifier(new_name)?.to())?;
     places.wrap_ok()
@@ -270,21 +266,23 @@ fn new_identifier(new_name: &str) -> LSPRuntimeResult<StringKey> {
     })
 }
 
+#[memo]
 fn entity_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     let definition = unique(entity_definition_locations(db, client, name)).flatten();
     check_sources_readable(db, client)?;
     editable_places(db, client, definition, entity_uses(db, client, name))
 }
 
+#[memo]
 fn selectable_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     let definition = unique_field_definition(db, client, field).dereference();
     let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
@@ -294,15 +292,16 @@ fn selectable_places<TProfile: CompilationProfile>(
     check_parent_type(db, client, parent)?;
     let uses = selectable_uses(db, client, field);
     check_selections(db, client, uses)?;
-    uses_and_definition(uses, definition).wrap_ok()
+    uses_and_definition(db, client, uses, definition)
 }
 
+#[memo]
 fn value_key_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     name: ValueKeyName,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     unique(entity_definition_locations(db, client, entity))
         .ok_or(LSPRuntimeError::ExpectedError)?;
     let definition = unique(value_key_definitions(db, client, entity, name)).flatten();
@@ -311,12 +310,13 @@ fn value_key_places<TProfile: CompilationProfile>(
     editable_places(db, client, definition, uses)
 }
 
+#[memo]
 fn variant_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     name: VariantName,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     unique(entity_definition_locations(db, client, entity))
         .ok_or(LSPRuntimeError::ExpectedError)?;
     let definition = unique(variant_definitions(db, client, entity, name)).flatten();
@@ -324,14 +324,14 @@ fn variant_places<TProfile: CompilationProfile>(
     check_sources_readable(db, client)?;
     let uses = variant_uses(db, client, entity, name);
     check_selections(db, client, uses)?;
-    uses_and_definition(uses, definition).wrap_ok()
+    uses_and_definition(db, client, uses, definition)
 }
 
 fn type_parameter_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parameter: LiteralSpan,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     let parsed = parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
     check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
@@ -343,7 +343,7 @@ fn variable_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     variable: LiteralSpan,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     let parsed = parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
     check_one_parameter(variable_scopes(parsed).as_slice(), variable)?;
     let definition = definition_in_literal(db, literal, variable);
@@ -356,12 +356,12 @@ fn editable_places<TProfile: CompilationProfile>(
     client: ClientId,
     definition: Option<DefinitionLocation>,
     uses: &[Place],
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<RangesByFile> {
     let definition = editable_definition(db, client, definition)?;
     uses.iter().try_for_each(|(path, span)| {
         check_edit(db, client, path.dereference(), span.dereference())
     })?;
-    uses_and_definition(uses, definition).wrap_ok()
+    uses_and_definition(db, client, uses, definition)
 }
 
 fn editable_definition<TProfile: CompilationProfile>(
@@ -375,11 +375,15 @@ fn editable_definition<TProfile: CompilationProfile>(
         .ok_or(LSPRuntimeError::ExpectedError)
 }
 
-fn uses_and_definition(uses: &[Place], definition: DefinitionLocation) -> Vec<Place> {
-    uses.iter()
-        .copied()
-        .chain(std::iter::once((definition.path, definition.span)))
-        .collect::<Vec<_>>()
+fn uses_and_definition<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    uses: &[Place],
+    definition: DefinitionLocation,
+) -> LSPRuntimeResult<RangesByFile> {
+    let definition = (definition.path, definition.span);
+    let places = uses.iter().chain(std::iter::once(definition.reference()));
+    ranges_by_file(db, client, places).ok_or(LSPRuntimeError::ExpectedError)
 }
 
 fn check_sources_readable<TProfile: CompilationProfile>(
@@ -426,6 +430,7 @@ fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     items.next().is_none().to_option().map(|()| first)
 }
 
+#[memo]
 fn check_entity_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -447,6 +452,7 @@ fn check_entity_name<TProfile: CompilationProfile>(
     )
 }
 
+#[memo]
 fn check_selectable_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -488,6 +494,7 @@ fn check_value_key_name<TProfile: CompilationProfile>(
     )
 }
 
+#[memo]
 fn check_variant_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

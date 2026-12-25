@@ -24,6 +24,7 @@ mod tests {
     use pico_macros::memo;
     use prelude::Postfix;
 
+    use crate::adapter::{references_response, rename_response, uri_for_path};
     use crate::compile::compile;
     use crate::diagnostics::{DiagnosticsScope, publish_diagnostics};
     use crate::discover::absolute_path_for_test;
@@ -162,18 +163,57 @@ mod tests {
         number
     }
 
+    /// Finds the references of the field `shared` and renames it.
+    fn request_shared(state: &IsographState<TestProfile>) {
+        let uri = uri_for_path(state.db.reference(), source_path("src/shared.ts"))
+            .expect("the path is absolute");
+        let position = lsp_types::TextDocumentPositionParams {
+            text_document: lsp_types::TextDocumentIdentifier { uri },
+            position: lsp_types::Position::new(0, SHARED.rfind("shared").expect("the name") as u32),
+        };
+        let references = references_response(
+            state.db.reference(),
+            ClientId(1),
+            lsp_types::ReferenceParams {
+                text_document_position: position.clone(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+                context: lsp_types::ReferenceContext {
+                    include_declaration: true,
+                },
+            },
+        );
+        assert!(references.is_ok_and(|locations| locations.is_some()));
+        let edit = rename_response(
+            state.db.reference(),
+            ClientId(1),
+            lsp_types::RenameParams {
+                text_document_position: position,
+                new_name: "renamed".to_owned(),
+                work_done_progress_params: Default::default(),
+            },
+        );
+        assert!(edit.is_ok_and(|edit| edit.is_some()));
+    }
+
+    const SHARED: &str = "export const shared = iso(`field Root.shared`)(() => null)";
+
     #[test]
     fn a_collection_keeps_the_results_of_a_check_of_many_files() {
         // Pico keeps the results of the last 10_000 calls. After the other
-        // calls here, 15 of them are calls of the compile and the diagnostics.
+        // calls here, 15 of them are calls of the compile, the diagnostics and
+        // the two requests.
         const OTHER_CALLS: usize = 9_985;
         // A subscriber of one thread misses the spans that another thread
         // reached first.
         tracing::subscriber::set_global_default(CountNewResults)
             .expect("no other test sets the subscriber of the process");
         tracing::callsite::rebuild_interest_cache();
-        let new_results_after_a_collection = ["", " { undefined }"].map(|selections| {
+        let new_results_after_a_collection = [" { shared }", " { undefined }"].map(|selections| {
             let mut state = IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "src");
+            state
+                .db
+                .insert_disk_file(source_path("src/shared.ts"), SHARED.to_owned());
             for name in 'a'..='j' {
                 state.db.insert_disk_file(
                     source_path(format!("src/{name}.ts").as_str()),
@@ -199,6 +239,7 @@ mod tests {
             (0..OTHER_CALLS).for_each(|call| {
                 number(state.db.reference(), call);
             });
+            request_shared(state.reference());
             state.db.run_garbage_collection();
             new_results(&mut state)
         });

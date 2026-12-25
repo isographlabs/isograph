@@ -10,6 +10,7 @@ use isograph_compiler::{
 use isograph_parser::{
     IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent, resolve_offset,
 };
+use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::definition::{
@@ -22,6 +23,8 @@ use crate::reference_index::{
     type_parameter_uses, value_key_uses, variable_uses, variant_uses,
 };
 
+pub(crate) type RangesByFile = BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferencesUnderCursor {
     Target(References),
@@ -33,7 +36,7 @@ pub struct References {
     /// A built-in definition has no location and is not listed.
     pub declarations: Vec<DefinitionLocation>,
     /// A file with no reference has no entry.
-    pub references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>,
+    pub references: RangesByFile,
 }
 
 /// Returns `None` when `position` is not inside an iso literal.
@@ -66,7 +69,7 @@ fn references_of_name<TProfile: CompilationProfile>(
             Some(parameter) => {
                 type_parameter_references(db, literal, LiteralSpan(parameter.location))
             }
-            None => entity_references(db, client, name.inner.0),
+            None => entity_references(db, client, name.inner.0).clone(),
         },
         Node::TypeParameterNameWrapper(name) => {
             let parameter = LiteralSpan(name.parent.inner.item.location);
@@ -78,28 +81,28 @@ fn references_of_name<TProfile: CompilationProfile>(
         }
         Node::SelectableNameWrapper(name) => {
             let field = selectable_for_selectable_name_path(db, client, name).ok()?;
-            selectable_references(db, client, field)
+            selectable_references(db, client, field).clone()
         }
         Node::ValueKeyNameWrapper(name) => {
             let references =
                 value_key_references(db, client, entity_of_value_key(name), name.inner.0);
-            with_declaration(references, declared_value_key(db, literal, name))
+            with_declaration(references.clone(), declared_value_key(db, literal, name))
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
                 let field = references()?.selected_field(selection.inner)?;
-                selectable_references(db, client, field)
+                selectable_references(db, client, field).clone()
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 match selection.inner.item.item.reference() {
                     SelectionItem::SelectionSet(_) => None,
                     item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
                         let field = references()?.selected_field(item.selected_field()?)?;
-                        selectable_references(db, client, field)
+                        selectable_references(db, client, field).clone()
                     }
                     SelectionItem::Variant(variant) => {
                         let (entity, name) = references()?.selected_variant(variant)?;
-                        variant_references(db, client, entity, name)
+                        variant_references(db, client, entity, name).clone()
                     }
                 }
             }
@@ -107,7 +110,7 @@ fn references_of_name<TProfile: CompilationProfile>(
         Node::VariantNameWrapper(name) => {
             let (entity, variant) = references()?.variant(name)?;
             let references = variant_references(db, client, entity, variant);
-            with_declaration(references, declared_variant(db, literal, name))
+            with_declaration(references.clone(), declared_variant(db, literal, name))
         }
         _ => None,
     }
@@ -127,7 +130,8 @@ fn with_declaration(
     references.wrap_some()
 }
 
-pub(crate) fn entity_references<TProfile: CompilationProfile>(
+#[memo]
+fn entity_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
@@ -136,7 +140,8 @@ pub(crate) fn entity_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, entity_uses(db, client, name))
 }
 
-pub(crate) fn selectable_references<TProfile: CompilationProfile>(
+#[memo]
+fn selectable_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
@@ -146,7 +151,8 @@ pub(crate) fn selectable_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, uses)
 }
 
-pub(crate) fn value_key_references<TProfile: CompilationProfile>(
+#[memo]
+fn value_key_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
@@ -157,7 +163,8 @@ pub(crate) fn value_key_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, uses)
 }
 
-pub(crate) fn variant_references<TProfile: CompilationProfile>(
+#[memo]
+fn variant_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
@@ -168,7 +175,7 @@ pub(crate) fn variant_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, uses)
 }
 
-pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
+fn type_parameter_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parameter: LiteralSpan,
@@ -178,7 +185,7 @@ pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
     references_to(db, literal.client, definition.into_iter(), uses.as_slice())
 }
 
-pub(crate) fn variable_references<TProfile: CompilationProfile>(
+fn variable_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     variable: LiteralSpan,
@@ -200,19 +207,19 @@ fn references_to<TProfile: CompilationProfile>(
     definitions.peek()?;
     References {
         declarations: definitions.flatten().collect::<Vec<_>>(),
-        references: ranges_by_file(db, client, uses)?,
+        references: ranges_by_file(db, client, uses.iter())?,
     }
     .wrap_some()
 }
 
 /// `None` when one of the files has no text.
-pub(crate) fn ranges_by_file<TProfile: CompilationProfile>(
+pub(crate) fn ranges_by_file<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    places: &[Place],
-) -> Option<BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>> {
+    mut places: impl Iterator<Item = &'a Place>,
+) -> Option<RangesByFile> {
     let mut ranges = BTreeMap::<_, Vec<_>>::new();
-    places.iter().try_for_each(|(path, span)| {
+    places.try_for_each(|(path, span)| {
         let index = iso_literal_line_index(db, client, path.dereference()).as_ref()?;
         ranges
             .entry(path.dereference())
