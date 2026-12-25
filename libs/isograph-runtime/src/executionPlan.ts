@@ -416,37 +416,21 @@ function runPlan(
           : (record as { readonly [key: string]: unknown })[step.selfKey],
     };
     switch (step.kind) {
-      case 'ConstructField': {
-        const constructedField = (step.field as FieldFn<FieldInput, unknown>)(
-          input,
-        );
+      case 'ConstructField':
+      case 'ConstructDisposableField':
         addCleanup(
-          pushSelectionSetResults(values, constructedField, step, variables),
+          pushSelectionSetResults(
+            values,
+            callField(step, input, addCleanup),
+            step,
+            variables,
+          ),
         );
         break;
-      }
-      case 'ConstructDisposableField': {
-        const [constructedField, cleanup] = (
-          step.field as DisposableFieldFn<FieldInput, unknown>
-        )(input);
-        addCleanup(cleanup);
-        addCleanup(
-          pushSelectionSetResults(values, constructedField, step, variables),
-        );
+      case 'ConstructOpaqueField':
+      case 'ConstructDisposableOpaqueField':
+        values.push(callOpaqueField(step, input, addCleanup));
         break;
-      }
-      case 'ConstructOpaqueField': {
-        values.push((step.field as OpaqueFieldFn<FieldInput>)(input));
-        break;
-      }
-      case 'ConstructDisposableOpaqueField': {
-        const [value, cleanup] = (
-          step.field as DisposableOpaqueFieldFn<FieldInput>
-        )(input);
-        addCleanup(cleanup);
-        values.push(value);
-        break;
-      }
     }
   }
   return [
@@ -456,6 +440,50 @@ function runPlan(
       disposeInReverse([...cleanups]);
     },
   ];
+}
+
+/**
+ * Returns the `ConstructedField` of the field, without the cleanup of a
+ * `@disposable` one, which it passes to `addCleanup`.
+ */
+function callField(
+  step: ConstructFieldStep | ConstructDisposableFieldStep,
+  input: FieldInput,
+  addCleanup: (cleanup: CleanupFn) => void,
+): ConstructedField<unknown, unknown> {
+  switch (step.kind) {
+    case 'ConstructField':
+      return (step.field as FieldFn<FieldInput, unknown>)(input);
+    case 'ConstructDisposableField': {
+      const [constructedField, cleanup] = (
+        step.field as DisposableFieldFn<FieldInput, unknown>
+      )(input);
+      addCleanup(cleanup);
+      return constructedField;
+    }
+  }
+}
+
+/**
+ * Returns the value of a field declared without `to`, without the cleanup of a
+ * `@disposable` one, which it passes to `addCleanup`.
+ */
+function callOpaqueField(
+  step: ConstructOpaqueFieldStep | ConstructDisposableOpaqueFieldStep,
+  input: FieldInput,
+  addCleanup: (cleanup: CleanupFn) => void,
+): unknown {
+  switch (step.kind) {
+    case 'ConstructOpaqueField':
+      return (step.field as OpaqueFieldFn<FieldInput>)(input);
+    case 'ConstructDisposableOpaqueField': {
+      const [value, cleanup] = (
+        step.field as DisposableOpaqueFieldFn<FieldInput>
+      )(input);
+      addCleanup(cleanup);
+      return value;
+    }
+  }
 }
 
 /**
