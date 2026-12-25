@@ -1,22 +1,23 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{EntityName, RelativePathToSourceFile, ValueKeyName, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, EntityMember, IsographDb, LiteralId,
-    LiteralSpan, MemberName, entity_definition_locations, member_definitions,
-    selectable_definition_locations,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
+    SelectableKey, entity_definition_locations, selectable_definition_locations,
+    selectable_for_selectable_name_path, type_parameter_for_path, value_key_definitions,
+    variable_for_path, variant_definitions,
 };
-use isograph_parser::resolve_offset;
+use isograph_parser::{
+    IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent, resolve_offset,
+};
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{
-    NavigationTarget, ReferenceTarget, entity_or_selectable_of_node,
-};
-use crate::hover::iso_literal_at_lsp_position;
+use crate::definition::definition_in_literal;
+use crate::hover::ast_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
-use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{
-    Place, entity_uses, parameter_uses, selectable_uses, value_key_uses, variant_uses,
+    Place, entity_of_value_key, entity_uses, literal_references_by_id, selectable_uses,
+    type_parameter_uses, value_key_uses, variable_uses, variant_uses,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,106 +40,162 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Option<ReferencesUnderCursor> {
-    let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
-    match entity_or_selectable_at(db, client, literal_id, cursor) {
-        Some(NavigationTarget::Schema(target)) => {
-            let definition = match target {
-                ReferenceTarget::Entity(name) => {
-                    entity_definition_locations(db, client, name).next()
-                }
-                ReferenceTarget::Selectable(key) => {
-                    selectable_definition_locations(db, client, key)
-                        .next()
-                        .map(Some)
-                }
-                ReferenceTarget::Member(member) => member_definitions(db, client, member).next(),
-            };
-            match definition {
-                Some(declaration) => {
-                    ReferencesUnderCursor::Target(references_to(db, client, target, declaration)?)
-                }
-                None => ReferencesUnderCursor::NoTarget,
-            }
-        }
-        Some(NavigationTarget::Parameter(parameter)) => {
-            ReferencesUnderCursor::Target(type_parameter_references(db, literal_id, parameter)?)
-        }
-        None => ReferencesUnderCursor::NoTarget,
-    }
-    .wrap_some()
+    let (literal, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
+    resolve_offset(parsed, cursor.0)
+        .and_then(|node| references_of_name(db, literal, node.reference()))
+        .map_or(
+            ReferencesUnderCursor::NoTarget,
+            ReferencesUnderCursor::Target,
+        )
+        .wrap_some()
 }
 
-fn entity_or_selectable_at<TProfile: CompilationProfile>(
+/// `None` when the name has no definition.
+fn references_of_name<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    node: &Node<'_>,
+) -> Option<References> {
+    let client = literal.client;
+    let references = || literal_references_by_id(db, literal);
+    match node {
+        Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
+            Some(parameter) => {
+                type_parameter_references(db, literal, LiteralSpan(parameter.location))
+            }
+            None => entity_references(db, client, name.inner.0),
+        },
+        Node::TypeParameterNameWrapper(name) => {
+            let parameter = LiteralSpan(name.parent.inner.item.location);
+            type_parameter_references(db, literal, parameter)
+        }
+        Node::VariableNameWrapper(name) => {
+            let variable = LiteralSpan(variable_for_path(name)?.name.location);
+            variable_references(db, literal, variable)
+        }
+        Node::SelectableNameWrapper(name) => {
+            let field = selectable_for_selectable_name_path(db, client, name).ok()?;
+            selectable_references(db, client, field)
+        }
+        Node::ValueKeyNameWrapper(name) => {
+            value_key_references(db, client, entity_of_value_key(name), name.inner.0)
+        }
+        Node::SelectionNameWrapper(name) => match name.parent.reference() {
+            SelectionNameWrapperParent::Selection(selection) => {
+                let field = references()?.selected_field(selection.inner)?;
+                selectable_references(db, client, field)
+            }
+            SelectionNameWrapperParent::AliasedSelection(selection) => {
+                match selection.inner.item.item.reference() {
+                    SelectionItem::SelectionSet(_) => None,
+                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
+                        let field = references()?.selected_field(item.selected_field()?)?;
+                        selectable_references(db, client, field)
+                    }
+                    SelectionItem::Variant(variant) => {
+                        let (entity, name) = references()?.selected_variant(variant)?;
+                        variant_references(db, client, entity, name)
+                    }
+                }
+            }
+        },
+        Node::VariantNameWrapper(name) => {
+            let (entity, name) = references()?.variant(name)?;
+            variant_references(db, client, entity, name)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn entity_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    literal_id: LiteralId,
-    cursor: LiteralSpan,
-) -> Option<NavigationTarget> {
-    let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-    entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor.0)?.reference())
+    name: EntityName,
+) -> Option<References> {
+    let declaration = entity_definition_locations(db, client, name).next()?;
+    references_to(db, client, declaration, entity_uses(db, client, name))
+}
+
+pub(crate) fn selectable_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> Option<References> {
+    let declaration = selectable_definition_locations(db, client, field).next()?;
+    let uses = selectable_uses(db, client, field);
+    references_to(db, client, declaration.wrap_some(), uses)
+}
+
+pub(crate) fn value_key_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: ValueKeyName,
+) -> Option<References> {
+    let declaration = value_key_definitions(db, client, entity, name).next()?;
+    let uses = value_key_uses(db, client, entity, name);
+    references_to(db, client, declaration, uses)
+}
+
+pub(crate) fn variant_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: VariantName,
+) -> Option<References> {
+    let declaration = variant_definitions(db, client, entity, name).next()?;
+    let uses = variant_uses(db, client, entity, name);
+    references_to(db, client, declaration, uses)
 }
 
 pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal_id: LiteralId,
+    literal: LiteralId,
     parameter: LiteralSpan,
 ) -> Option<References> {
-    let start = document_iso_literal(db, literal_id)
-        .as_ref()?
-        .iso_literal_start_index;
-    let line_index = iso_literal_line_index(db, literal_id.client, literal_id.path).as_ref()?;
-    let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-    let mut ranges = Vec::new();
-    parameter_uses(parsed, parameter, |span| {
-        ranges.push(line_index.range(span.in_file(start)));
-    });
+    let declaration = definition_in_literal(db, literal, parameter)?;
+    let uses = type_parameter_uses(db, literal, parameter)?;
+    references_to(db, literal.client, declaration.wrap_some(), uses.as_slice())
+}
+
+pub(crate) fn variable_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    variable: LiteralSpan,
+) -> Option<References> {
+    let declaration = definition_in_literal(db, literal, variable)?;
+    let uses = variable_uses(db, literal, variable)?;
+    references_to(db, literal.client, declaration.wrap_some(), uses.as_slice())
+}
+
+/// `declaration` is `None` for a built-in definition.
+fn references_to<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: Option<DefinitionLocation>,
+    uses: &[Place],
+) -> Option<References> {
     References {
-        declaration: DefinitionLocation::of_name(literal_id.path, start, parameter.0).wrap_some(),
-        references: if ranges.is_empty() {
-            BTreeMap::new()
-        } else {
-            BTreeMap::from([(literal_id.path, ranges)])
-        },
+        declaration,
+        references: ranges_by_file(db, client, uses)?,
     }
     .wrap_some()
 }
 
 /// `None` when one of the files has no text.
-pub(crate) fn references_to<TProfile: CompilationProfile>(
+pub(crate) fn ranges_by_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    target: ReferenceTarget,
-    declaration: Option<DefinitionLocation>,
-) -> Option<References> {
-    let mut references = BTreeMap::<_, Vec<_>>::new();
-    uses_of(db, client, target)
-        .iter()
-        .try_for_each(|(path, span)| {
-            let line_index = iso_literal_line_index(db, client, path.dereference()).as_ref()?;
-            references
-                .entry(path.dereference())
-                .or_default()
-                .push(line_index.range(span.dereference()));
-            ().wrap_some()
-        })?;
-    References {
-        declaration,
-        references,
-    }
-    .wrap_some()
-}
-
-pub(crate) fn uses_of<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    target: ReferenceTarget,
-) -> &[Place] {
-    match target {
-        ReferenceTarget::Entity(name) => entity_uses(db, client, name),
-        ReferenceTarget::Selectable(field) => selectable_uses(db, client, field),
-        ReferenceTarget::Member(EntityMember { entity, member }) => match member {
-            MemberName::Key(name) => value_key_uses(db, client, entity, name),
-            MemberName::Variant(name) => variant_uses(db, client, entity, name),
-        },
-    }
+    places: &[Place],
+) -> Option<BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>> {
+    let mut ranges = BTreeMap::<_, Vec<_>>::new();
+    places.iter().try_for_each(|(path, span)| {
+        let index = iso_literal_line_index(db, client, path.dereference()).as_ref()?;
+        ranges
+            .entry(path.dereference())
+            .or_default()
+            .push(index.range(span.dereference()));
+        ().wrap_some()
+    })?;
+    ranges.wrap_some()
 }

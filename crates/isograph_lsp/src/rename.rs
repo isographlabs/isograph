@@ -32,11 +32,16 @@ use crate::line_index::iso_literal_line_index;
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::project_references;
-use crate::references::{References, references_to, type_parameter_references, uses_of};
+use crate::reference_index::{Place, entity_uses, selectable_uses, value_key_uses, variant_uses};
+use crate::references::{
+    References, entity_references, selectable_references, type_parameter_references,
+    value_key_references, variable_references, variant_references,
+};
 
 enum RenameTarget {
-    Schema((ReferenceTarget, DefinitionLocation)),
-    Parameter((LiteralId, LiteralSpan)),
+    Schema(ReferenceTarget),
+    TypeParameter((LiteralId, LiteralSpan)),
+    Variable((LiteralId, LiteralSpan)),
 }
 
 pub fn prepare_rename<TProfile: CompilationProfile>(
@@ -45,7 +50,7 @@ pub fn prepare_rename<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Option<lsp_types::Range> {
-    if let RenameTarget::Schema((target, _)) = rename_target(db, client, path, position)?
+    if let RenameTarget::Schema(target) = rename_target(db, client, path, position)?
         && check_sources(db, client, target).is_err()
     {
         return None;
@@ -72,23 +77,24 @@ pub fn rename<TProfile: CompilationProfile>(
             "Renaming to `{new_name}` would conflict with another name in this scope."
         ))
     };
+    let check_parameter = |literal, parameter| {
+        let parsed = parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
+        check_parameter(db, client, parsed, parameter, name).ok_or_else(conflict)
+    };
     let mut references = match target {
-        RenameTarget::Parameter((literal, parameter)) => {
-            let parsed =
-                parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
-            let declaration =
-                resolve_offset(parsed, parameter.0).ok_or(LSPRuntimeError::ExpectedError)?;
-            if let Node::TypeParameterNameWrapper(_) = declaration
-                && let Some(error) = type_parameter_name_error(name.to())
-            {
+        RenameTarget::TypeParameter((literal, parameter)) => {
+            if let Some(error) = type_parameter_name_error(name.to()) {
                 return LSPRuntimeError::RequestFailed(error).wrap_err();
             }
-            check_parameter(db, client, parsed, declaration.reference(), name)
-                .ok_or_else(conflict)?;
+            check_parameter(literal, parameter)?;
             type_parameter_references(db, literal, parameter)
                 .ok_or(LSPRuntimeError::ExpectedError)?
         }
-        RenameTarget::Schema((target, definition)) => {
+        RenameTarget::Variable((literal, variable)) => {
+            check_parameter(literal, variable)?;
+            variable_references(db, literal, variable).ok_or(LSPRuntimeError::ExpectedError)?
+        }
+        RenameTarget::Schema(target) => {
             let name_error = match target {
                 ReferenceTarget::Entity(_) => entity_name_error(name.to()),
                 ReferenceTarget::Member(member) => match member.member {
@@ -102,8 +108,8 @@ pub fn rename<TProfile: CompilationProfile>(
             }
             check_sources(db, client, target).clone()?;
             check_schema_name(db, client, target, name).ok_or_else(conflict)?;
-            let references = references_to(db, client, target, definition.wrap_some())
-                .ok_or(LSPRuntimeError::ExpectedError)?;
+            let references =
+                references_to(db, client, target).ok_or(LSPRuntimeError::ExpectedError)?;
             if let ReferenceTarget::Selectable(_)
             | ReferenceTarget::Member(EntityMember {
                 member: MemberName::Variant(_),
@@ -127,6 +133,36 @@ pub fn rename<TProfile: CompilationProfile>(
         .or_default()
         .push(index.range(definition.span));
     references.references.wrap_ok()
+}
+
+fn references_to<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    target: ReferenceTarget,
+) -> Option<References> {
+    match target {
+        ReferenceTarget::Entity(name) => entity_references(db, client, name),
+        ReferenceTarget::Selectable(field) => selectable_references(db, client, field),
+        ReferenceTarget::Member(EntityMember { entity, member }) => match member {
+            MemberName::Key(name) => value_key_references(db, client, entity, name),
+            MemberName::Variant(name) => variant_references(db, client, entity, name),
+        },
+    }
+}
+
+fn uses_of<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    target: ReferenceTarget,
+) -> &[Place] {
+    match target {
+        ReferenceTarget::Entity(name) => entity_uses(db, client, name),
+        ReferenceTarget::Selectable(field) => selectable_uses(db, client, field),
+        ReferenceTarget::Member(EntityMember { entity, member }) => match member {
+            MemberName::Key(name) => value_key_uses(db, client, entity, name),
+            MemberName::Variant(name) => variant_uses(db, client, entity, name),
+        },
+    }
 }
 
 #[memo]
@@ -353,32 +389,36 @@ fn rename_target<TProfile: CompilationProfile>(
         NavigationTarget::Parameter(parameter) => {
             let parsed = parsed_iso_literal_by_id(db, literal)?;
             let declaration = resolve_offset(parsed, parameter.0)?;
-            let count = match declaration.reference() {
+            let (count, target) = match declaration.reference() {
                 Node::TypeParameterNameWrapper(path) => {
                     let parameter = ParameterScope::of_type_parameter(path);
-                    count_paths(parsed, |node| {
+                    let count = count_paths(parsed, |node| {
                         matches!(node.item.reference(), Node::TypeParameterNameWrapper(candidate)
                             if candidate.inner == path.inner
                                 && parameter.overlaps(ParameterScope::of_type_parameter(candidate).reference()))
-                    })
+                    });
+                    let name = LiteralSpan(parameter.name);
+                    (count, RenameTarget::TypeParameter((literal, name)))
                 }
                 Node::VariableNameWrapper(VariableNameWrapperPath {
                     parent: VariableNameWrapperParent::Declaration(parameter),
                     inner: name,
                 }) => {
                     let parameter = ParameterScope::of_variable(parameter);
-                    count_paths(parsed, |node| {
+                    let count = count_paths(parsed, |node| {
                         matches!(node.item.reference(), Node::VariableNameWrapper(VariableNameWrapperPath {
                             parent: VariableNameWrapperParent::Declaration(candidate),
                             inner,
                         }) if inner == name
                             && parameter.overlaps(ParameterScope::of_variable(candidate).reference()))
-                    })
+                    });
+                    let name = LiteralSpan(parameter.name);
+                    (count, RenameTarget::Variable((literal, name)))
                 }
                 _ => return None,
             };
             (count == 1).to_option()?;
-            RenameTarget::Parameter((literal, parameter))
+            target
         }
         NavigationTarget::Schema(target) => {
             let definition = match target {
@@ -400,7 +440,7 @@ fn rename_target<TProfile: CompilationProfile>(
             {
                 return None;
             }
-            RenameTarget::Schema((target, definition))
+            RenameTarget::Schema(target)
         }
     }
     .wrap_some()
@@ -487,10 +527,10 @@ fn check_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parsed: &ParsedIsoLiteral,
-    declaration: &Node<'_>,
+    parameter: LiteralSpan,
     name: StringKey,
 ) -> Option<()> {
-    match declaration {
+    match resolve_offset(parsed, parameter.0)?.reference() {
         Node::TypeParameterNameWrapper(parameter) => {
             let entity = name.to::<EntityName>();
             entity_named(db, client, entity).is_err().to_option()?;
