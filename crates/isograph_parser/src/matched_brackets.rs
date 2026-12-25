@@ -75,10 +75,6 @@ pub(crate) fn match_brackets(
     literal_length: u32,
 ) -> (WithSpan<MatchedBrackets>, Vec<BracketError>) {
     let mut tokens = tokens.safe_peekable();
-    // The kinds of the groups that enclose the current level, innermost last. A
-    // close bracket that does not match the innermost group is unmatched only
-    // when no enclosing group has its kind. In `foo { bar ) }`, the `)` is
-    // unmatched and the `}` closes the brace group.
     let mut enclosing_stack = Stack::new();
     let mut errors = Vec::new();
     let items = parse_bracket_items(
@@ -95,6 +91,14 @@ pub(crate) fn match_brackets(
         MatchedBrackets(items).with_span(Span::new(0, literal_length)),
         errors,
     )
+}
+
+/// The index in `open` of the group that a close bracket of `kind` closes.
+/// `open` holds the kinds of the groups around the bracket, innermost last. The
+/// groups inside the closed one end without a close bracket. In
+/// `foo { bar ) }`, the `)` closes no group and the `}` closes the braces.
+pub(crate) fn group_closed_by(kind: BracketKind, open: &[BracketKind]) -> Option<usize> {
+    open.iter().rposition(|group| group == kind.reference())
 }
 
 fn parse_bracket_items(
@@ -123,7 +127,7 @@ fn parse_bracket_items(
                 }
             }
             SplitToken::Bracket(BracketToken::Close(kind)) => {
-                if enclosing_stack.all().contains(kind.reference()) {
+                if group_closed_by(kind, enclosing_stack.all()).is_some() {
                     break;
                 }
                 let token = peek.commit();
