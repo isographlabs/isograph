@@ -362,7 +362,7 @@ export type PlanCleanups = {
   state: 'Open' | 'CleanedUp';
 };
 
-const createPlanCleanups = (): PlanCleanups => ({
+export const createPlanCleanups = (): PlanCleanups => ({
   cleanups: new Set(),
   state: 'Open',
 });

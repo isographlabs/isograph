@@ -37,4 +37,5 @@ export {
   type Unbranded,
 } from './isoTypes';
 export type { Cell, ReadonlyCell } from './cell';
+export { createGetOrCreateStore } from './getOrCreateStore';
 export { createLocalStorage } from './storage';
