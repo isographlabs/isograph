@@ -316,7 +316,7 @@ The parse memo is keyed on the literal text, not on the file, not on the span in
 
 Callers of `iso_literal_at_lsp_position` pass `path` and a position. The first work is turning that pair into a `LiteralId`. Nothing is stored per position. `document_iso_literal` of that `LiteralId` is one derived node per literal in the file. Callers short-circuit at `parsed_iso_literal(text)`: same string, parse does not re-run.
 
-Work keyed by a position (finding the literal, hover, completion) is a plain function of the position, not a memo (Structuring functions and memos). It reads the `LiteralId`, then the literal and parse.
+Work keyed by a position (finding the literal, hover, completion) is a plain function of the position, not a memo (Structuring functions and memos). It reads the `LiteralId`, then the literal and parse. Completion reads the literal and parses a copy of its text with a name inserted at the position. The copy differs for each position, so its parse is not a memo.
 
 Inserting a newline at the top of a one-line file moves the literal to the next line. `iso_literal_line_index` re-invokes and is `!=`. The `LiteralId` at the new position has the same bits (`index: 0`). `document_iso_literal` of that id is the same intern. `parsed_iso_literal` of that text does not re-invoke.
 

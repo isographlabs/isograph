@@ -1,4 +1,4 @@
 {"id":1,"jsonrpc":"2.0","result":{"data":[0,23,5,0,0,0,6,6,1,0,0,6,1,8,0,0,1,2,2,16,1,23,5,0,0,0,6,6,1,0,0,6,1,8,0,0,1,2,2,16,1,26,5,0,0,0,6,6,1,0,0,6,1,8,0,0,1,5,2,16,0,6,1,8,0,0,2,2,2,0,0,4,2,2,0,0,3,1,8,0]}}
 {"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":38,"line":0},"start":{"character":36,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
 {"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **String.to**"},"range":{"end":{"character":52,"line":2},"start":{"character":51,"line":2}}}}
-{"id":4,"jsonrpc":"2.0","result":[{"kind":5,"label":"match"}]}
+{"id":4,"jsonrpc":"2.0","result":[{"kind":5,"label":"as"},{"kind":5,"label":"match"}]}

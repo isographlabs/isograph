@@ -1,23 +1,23 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectableName, SelectionName};
-use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralId, LiteralSpan,
-    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path,
-    selectables_for_record, variants_for_entity,
+    ClientId, CompilationProfile, CompletionCandidate, IsographDb, SelectionParent,
+    entity_for_match_arms_path, item_context, selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
-    AliasedSelection, ArmPattern, IsoLiteralItem, IsographResolutionNode,
-    LoadableDeclarationParent, MatchArmsPath, SelectionBodyParent, SelectionItem,
-    SelectionNameWrapperParent, SelectionSetParent, SelectionSetPath, VariantNameWrapperParent,
-    items_that_parsed, resolve_offset,
+    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItemParent,
+    SelectionNameWrapperParent, VariantNameWrapperParent, items_that_parsed, parse_iso_literal,
+    resolve_offset,
 };
 use prelude::Postfix;
-use span::WithSpan;
+use span::Span;
 
 use crate::line_index::byte_offset_at_lsp_position;
-use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
+use crate::markdown::document_iso_literals;
+
+/// Stands at the caret for the name that completion inserts.
+const MARKER: &str = "isographCompletionMarker";
 
 /// Returns `None` when `position` is outside every iso literal.
 pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
@@ -26,198 +26,42 @@ pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let (literal_id, before_caret) = iso_literal_before_lsp_position(db, client, path, position)?;
-    before_caret
-        .and_then(|span| {
-            let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-            let literal = document_iso_literal(db, literal_id).as_ref()?;
-            let before = literal
-                .iso_literal_text
-                .get(..span.0.as_usize_range().end)?;
-            completion_items(db, client, resolve_offset(parsed, span.0)?, before)
-        })
+    let offset = byte_offset_at_lsp_position(db, client, path, position)?;
+    let literals = document_iso_literals(db, client, path).as_ref()?;
+    let (before, after) = literals.iter().find_map(|literal| {
+        let caret = offset.in_literal(literal.iso_literal_start_index)?;
+        literal.iso_literal_text.split_at_checked(caret.0 as usize)
+    })?;
+    completion_items(db, client, before, after)
         .unwrap_or_default()
         .wrap_some()
 }
 
-/// Returns the literal whose interior contains the caret at `position`,
-/// counting the end of the interior, and the span of the char before the caret.
-/// The span is `None` when the caret is at the start of the interior.
-fn iso_literal_before_lsp_position<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-    position: lsp_types::Position,
-) -> Option<(LiteralId, Option<LiteralSpan>)> {
-    let offset = byte_offset_at_lsp_position(db, client, path, position)?;
-    let literals = document_iso_literals(db, client, path).as_ref()?;
-    literals.iter().enumerate().find_map(|(index, literal)| {
-        let character = offset
-            .in_literal(literal.iso_literal_start_index)?
-            .char_before(literal.iso_literal_text.as_str())?;
-        (
-            LiteralId {
-                client,
-                path,
-                index,
-            },
-            character,
-        )
-            .wrap_some()
-    })
-}
-
+/// The parser decides what a name at the caret is.
 fn completion_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    node: IsographResolutionNode<'_>,
     before: &str,
+    after: &str,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let trimmed = before.trim_end_matches([' ', '\t']);
-    let end = trimmed.len();
-    let after_when = |item: &WithSpan<AliasedSelection>| {
-        end < before.len()
-            && item.item.item.item.selected_field().is_some_and(|field| {
-                field.name.location.as_usize_range().end == end
-                    && field.name.item.0.lookup() == "when"
-            })
-    };
-    let (selection_set_path, under_caret) = match node.reference() {
-        IsographResolutionNode::SelectionSet(SelectionSetPath {
-            parent: SelectionSetParent::Selection(body),
-            ..
-        })
-        | IsographResolutionNode::MatchArms(MatchArmsPath { parent: body, .. })
-            if before.ends_with('}') =>
-        {
-            match body {
-                SelectionBodyParent::Field(field) => {
-                    let selection = field.parent.enclosing_item().ok()?;
-                    (selection.parent.parent.reference(), None)
-                }
-                SelectionBodyParent::MatchArm(arm) => {
-                    return match_items(db, client, arm.parent.parent.reference(), before.len());
-                }
+    let parsed = parse_iso_literal(format!("{before}{MARKER}{after}").as_str());
+    let marker = Span::from_usize(before.len(), before.len() + MARKER.len());
+    match resolve_offset(parsed.reference(), marker)? {
+        IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
+            SelectionNameWrapperParent::Selection(field) => {
+                field_items(db, client, field.parent.reference())
             }
-        }
-        IsographResolutionNode::SelectionSet(SelectionSetPath {
-            parent: SelectionSetParent::VariantSelection(variant),
-            ..
-        }) if before.ends_with('}') => (
-            variant
-                .parent
-                .enclosing_item()
-                .ok()?
-                .parent
-                .parent
-                .reference(),
-            None,
-        ),
-        IsographResolutionNode::SelectionSet(SelectionSetPath {
-            parent: SelectionSetParent::Item(item),
-            ..
-        }) if before.ends_with('}') => {
-            (item.enclosing_item().ok()?.parent.parent.reference(), None)
-        }
-        IsographResolutionNode::SelectionSet(SelectionSetPath {
-            parent: SelectionSetParent::SelectableDeclaration(_),
-            ..
-        }) if before.ends_with('}') => return None,
-        IsographResolutionNode::SelectionSet(set) => {
-            if end < before.len()
-                && let Some(item) =
-                    items_that_parsed(set.inner.0.reference()).find(|item| after_when(item))
-            {
-                return variant_items(db, client, set, item);
+            SelectionNameWrapperParent::AliasedSelection(_) => None,
+        },
+        IsographResolutionNode::VariantNameWrapper(name) => match name.parent.reference() {
+            VariantNameWrapperParent::MatchArm(arm) => {
+                match_items(db, client, arm.parent.parent.reference(), before.len())
             }
-            (set, None)
-        }
-        IsographResolutionNode::Selection(field) => {
-            let slot = field.parent.enclosing_item().ok()?.parent.reference();
-            let item = slot.inner.item.reference();
-            if after_when(item) {
-                return variant_items(db, client, slot.parent.reference(), item);
+            VariantNameWrapperParent::Selection(variant) => {
+                variant_items(db, client, variant.parent.reference())
             }
-            return None;
-        }
-        IsographResolutionNode::SelectionNameWrapper(name) => {
-            let selection = match name.parent.reference() {
-                SelectionNameWrapperParent::Selection(field) => match field.parent.enclosing_item()
-                {
-                    Ok(selection) => selection,
-                    Err(_) => return root_items(db, client).wrap_some(),
-                },
-                SelectionNameWrapperParent::AliasedSelection(selection) => selection,
-            };
-            let (SelectionItem::Field(_) | SelectionItem::Loadable(_)) =
-                selection.inner.item.item.reference()
-            else {
-                return None;
-            };
-            (
-                selection.parent.parent.reference(),
-                selection.inner.wrap_some(),
-            )
-        }
-        IsographResolutionNode::VariantNameWrapper(name) => {
-            return match name.parent.reference() {
-                VariantNameWrapperParent::MatchArm(arm) => {
-                    match_items(db, client, arm.parent.parent.reference(), before.len())
-                }
-                VariantNameWrapperParent::Selection(variant) => {
-                    let slot = variant.parent.enclosing_item().ok()?.parent.reference();
-                    variant_items(
-                        db,
-                        client,
-                        slot.parent.reference(),
-                        slot.inner.item.reference(),
-                    )
-                }
-                VariantNameWrapperParent::Declaration(_) | VariantNameWrapperParent::Value(_) => {
-                    None
-                }
-            };
-        }
-        IsographResolutionNode::MatchArms(arms) => {
-            return match_items(db, client, arms, before.len());
-        }
-        IsographResolutionNode::VariantSelection(variant) => {
-            if end == before.len()
-                || before.len() > variant.inner.name.location.as_usize_range().start
-                || !trimmed.ends_with("when")
-            {
-                return None;
-            }
-            let slot = variant.parent.enclosing_item().ok()?.parent.reference();
-            return variant_items(
-                db,
-                client,
-                slot.parent.reference(),
-                slot.inner.item.reference(),
-            );
-        }
-        IsographResolutionNode::LoadableDeclaration(loadable) if trimmed.ends_with("=>") => {
-            match loadable.parent.reference() {
-                LoadableDeclarationParent::Literal(_) => {
-                    return root_items(db, client).wrap_some();
-                }
-                LoadableDeclarationParent::Selection(parent) => {
-                    let Ok(selection) = parent.enclosing_item() else {
-                        return root_items(db, client).wrap_some();
-                    };
-                    (
-                        selection.parent.parent.reference(),
-                        selection.inner.wrap_some(),
-                    )
-                }
-            }
-        }
-        IsographResolutionNode::IsoLiteralSlot(literal)
-            if matches!(literal.inner.item.item, IsoLiteralItem::Loadable(_))
-                && trimmed.ends_with("=>") =>
-        {
-            return root_items(db, client).wrap_some();
-        }
+            VariantNameWrapperParent::Declaration(_) | VariantNameWrapperParent::Value(_) => None,
+        },
         IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::LoadableDeclaration(_)
@@ -280,48 +124,35 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::RecordKeyDeclaration(_)
         | IsographResolutionNode::VariantList(_)
         | IsographResolutionNode::VariantDeclarationSlot(_)
-        | IsographResolutionNode::VariantDeclaration(_) => return None,
-    };
-    let parent = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
-    let selected = items_that_parsed(selection_set_path.inner.0.reference())
-        .filter_map(|selection| match selection.item.item.item.reference() {
-            item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => under_caret
-                .is_none_or(|under_caret| selection.item.item.location != under_caret.item.location)
-                .to_option()
-                .and_then(|()| item.default_name())
-                .map(|name| name.item.0.unchecked_conversion()),
-            SelectionItem::Variant(_) => under_caret
-                .is_none_or(|under_caret| under_caret.reader_alias.is_none())
-                .to_option()
-                .and_then(|()| selection.item.response_name())
-                .map(|name| name.item.0.unchecked_conversion()),
-            SelectionItem::SelectionSet(_) => None,
-        })
-        .collect::<BTreeSet<SelectableName>>();
-    field_items(db, client, parent, selected.reference()).wrap_some()
-}
-
-fn root_items<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> Vec<lsp_types::CompletionItem> {
-    field_items(db, client, SelectionParent::root(), &BTreeSet::new())
+        | IsographResolutionNode::VariantDeclaration(_)
+        | IsographResolutionNode::SelectionSet(_)
+        | IsographResolutionNode::Selection(_)
+        | IsographResolutionNode::VariantSelection(_)
+        | IsographResolutionNode::MatchArms(_) => None,
+    }
 }
 
 fn field_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: SelectionParent,
-    selected: &BTreeSet<SelectableName>,
-) -> Vec<lsp_types::CompletionItem> {
-    let SelectionParent::Typed(record) = parent else {
-        return Vec::new();
+    parent: &SelectionItemParent<'_>,
+) -> Option<Vec<lsp_types::CompletionItem>> {
+    let SelectionParent::Typed(record) = item_context(db, client, parent).ok()? else {
+        return None;
     };
+    let selected = parent
+        .enclosing_item()
+        .into_iter()
+        .flat_map(|selection| items_that_parsed(selection.parent.parent.inner.0.reference()))
+        .filter_map(|selection| selection.item.item.item.default_name())
+        .map(|name| name.item.0.unchecked_conversion())
+        .collect::<BTreeSet<SelectableName>>();
     selectables_for_record(db, client, record)
         .iter()
         .filter(|selectable| !selected.contains(&selectable.name))
         .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::FIELD))
-        .collect()
+        .collect::<Vec<_>>()
+        .wrap_some()
 }
 
 fn match_items<TProfile: CompilationProfile>(
@@ -334,14 +165,13 @@ fn match_items<TProfile: CompilationProfile>(
     let mut taken = BTreeSet::new();
     for arm in items_that_parsed(arms.inner.0.reference()) {
         let pattern = arm.item.pattern.reference();
-        let range = pattern.location.as_usize_range();
         match pattern.item.reference() {
-            ArmPattern::Wildcard(_) if range.end < caret => return None,
+            ArmPattern::Wildcard(_) if pattern.location.as_usize_range().end < caret => {
+                return None;
+            }
             ArmPattern::Wildcard(_) => {}
             ArmPattern::Variant(name) => {
-                if caret <= range.start || caret > range.end {
-                    taken.insert(name.0);
-                }
+                taken.insert(name.0);
             }
         }
     }
@@ -356,21 +186,18 @@ fn match_items<TProfile: CompilationProfile>(
 fn variant_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    set: &SelectionSetPath<'_>,
-    current: &WithSpan<AliasedSelection>,
+    parent: &SelectionItemParent<'_>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let parent = entity_for_selection_set_path(db, client, set)
-        .ok()?
-        .entity_name()?;
-    let taken = match current.item.reader_alias {
+    let record = item_context(db, client, parent).ok()?.entity_name()?;
+    let current = parent.enclosing_item().ok()?;
+    let taken = match current.inner.reader_alias {
         Some(_) => BTreeSet::new(),
-        None => items_that_parsed(set.inner.0.reference())
-            .filter(|item| item.location != current.location)
+        None => items_that_parsed(current.parent.parent.inner.0.reference())
             .filter_map(|item| item.item.response_name())
             .map(|name| name.item.0)
             .collect::<BTreeSet<_>>(),
     };
-    variants_for_entity(db, client, parent)
+    variants_for_entity(db, client, record)
         .iter()
         .filter(|candidate| {
             !taken.contains(
@@ -464,7 +291,7 @@ mod tests {
 
     #[test]
     fn match_completion_excludes_other_named_arms() {
-        for arm in ["|", ", |", ", So|me => {}"] {
+        for arm in [", |", ", So|me => {}"] {
             let source = format!(
                 "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card {{ match result {{ None => {{}}{arm} }} }}`)"
             );
@@ -623,12 +450,51 @@ mod tests {
             labels_at("iso(`field Pet.card { n: name, | }`)"),
             labels(&["card", "owner", "plain"])
         );
-        for marked in [
-            "iso(`field Pet.card { owner { name }, | }`)",
-            "iso(`field Pet.card { owner { name }| }`)",
-            "iso(`field Pet.card { owner { name }|`)",
+        assert_eq!(
+            labels_at("iso(`field Pet.card { owner { name }, | }`)"),
+            labels(&["card", "name", "plain"])
+        );
+    }
+
+    #[test]
+    fn a_name_after_a_selection_on_the_same_line_is_not_offered() {
+        for selections in [
+            "owner |",
+            "owner { name }|",
+            "owner { name } |",
+            "match owner { Some => {}| }",
+            "a |: owner",
         ] {
-            assert_eq!(labels_at(marked), labels(&["card", "name", "plain"]));
+            let marked = format!("iso(`field Pet.card {{ {selections} }}`)");
+            assert_eq!(labels_at(marked.as_str()), labels(&[]), "{marked}");
+        }
+    }
+
+    #[test]
+    fn an_alias_is_a_new_name() {
+        assert_eq!(
+            labels_at("iso(`field Pet.card { nam|: owner }`)"),
+            labels(&[])
+        );
+    }
+
+    #[test]
+    fn a_name_in_front_of_a_selection_offers_every_field() {
+        assert_eq!(
+            labels_at("iso(`field Pet.card { | owner }`)"),
+            labels(&["card", "name", "owner", "plain"])
+        );
+    }
+
+    #[test]
+    fn a_field_can_follow_an_alias_with_or_without_a_space() {
+        for alias in ["a:|", "a: |"] {
+            let marked = format!("iso(`field Pet.card {{ {alias} }}`)");
+            assert_eq!(
+                labels_at(marked.as_str()),
+                labels(&["card", "name", "owner", "plain"]),
+                "{marked}"
+            );
         }
     }
 
@@ -661,15 +527,20 @@ mod tests {
     }
 
     #[test]
+    fn a_function_literal_without_its_arrow_offers_fields() {
+        for literal in ["fn() |", "fn |"] {
+            let marked = format!("iso(`field Root.page`) iso(`{literal}`)");
+            assert_eq!(labels_at(marked.as_str()), labels(&["page"]), "{marked}");
+        }
+    }
+
+    #[test]
     fn inside_a_literal_but_not_in_a_selection_set_is_empty() {
         for marked in [
             "iso(`field Root.page`) iso(`f|n() =>`)",
             "iso(`field Root.page`) iso(`fn(|) =>`)",
             "iso(`field Root.page`) iso(`fn|`)",
-            "iso(`field Root.page`) iso(`fn |`)",
             "iso(`field Root.page`) iso(`fn(|)`)",
-            "iso(`field Root.page`) iso(`fn() |`)",
-            "iso(`field Root.page`) iso(`fn() | => `)",
             "iso(`fi|eld Pet.card { }`)",
             "iso(`field Pet.card { name(1|) }`)",
             "iso(`|field Pet.card { }`)",

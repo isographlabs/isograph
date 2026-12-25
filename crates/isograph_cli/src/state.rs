@@ -2433,7 +2433,7 @@ mod tests {
                 lsp_types::request::Completion::METHOD,
                 hover_params(X_URI, 0, in_owner),
             )),
-            vec!["owner", "x"]
+            vec!["fullName", "owner", "x"]
         );
         assert_eq!(
             request_result(

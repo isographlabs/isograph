@@ -29,17 +29,4 @@ impl LiteralOffset {
         let character = literal_text.get(start..)?.chars().next()?;
         LiteralSpan(Span::from_usize(start, start + character.len_utf8())).wrap_some()
     }
-
-    /// Returns the span of the char of `literal_text` that ends at this offset.
-    /// Returns `None` when this offset is past the end of `literal_text` or
-    /// inside a char, and `Some(None)` when it is the start of `literal_text`.
-    pub fn char_before(self, literal_text: &str) -> Option<Option<LiteralSpan>> {
-        let end = self.0 as usize;
-        literal_text
-            .get(..end)?
-            .chars()
-            .next_back()
-            .map(|character| LiteralSpan(Span::from_usize(end - character.len_utf8(), end)))
-            .wrap_some()
-    }
 }
