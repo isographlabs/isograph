@@ -299,6 +299,15 @@ fn an_error_in_a_cycle_is_reported_once() {
 }
 
 #[test]
+fn a_second_type_in_a_payload_is_an_error_next_to_text_that_did_not_parse() {
+    let db = db_with_fixture("iso(`struct W(String, Number, 5)`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [wrong_payload_length("Number")]
+    );
+}
+
+#[test]
 fn a_field_can_target_never() {
     let db = db_with_fixture("iso(`field String.empty to Never`)");
     assert!(fixture_errors(db.reference()).is_empty());

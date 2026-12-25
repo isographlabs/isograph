@@ -403,10 +403,7 @@ fn check_wrapper(
     check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<Diagnostic<LiteralSpan>>),
     errors: &mut Vec<Diagnostic<LiteralSpan>>,
 ) {
-    if let Ok(items) = wrapped.every_item()
-        && items.len() != 1
-    {
-        let location = items.get(1).map_or(location, |second| second.location);
+    if let Some(location) = wrapped.not_one_item(location) {
         errors.push(Diagnostic::new(
             "A payload in parentheses holds exactly one type, as in `(String)`.",
             LiteralSpan(location),

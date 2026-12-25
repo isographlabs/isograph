@@ -1,6 +1,6 @@
 use prelude::Postfix;
 use resolve_position_macros::ResolvePosition;
-use span::WithSpan;
+use span::{Span, WithSpan};
 
 use crate::{
     AliasedSelection, Argument, ArgumentListParent, CloseBracket, EntityDeclarationPath,
@@ -73,6 +73,28 @@ impl<T> ParsedList<T> {
             })
             .next();
         items_that_parsed(known.into_iter().flatten())
+    }
+
+    /// The items that parsed after the first `count`. The list holds more than
+    /// `count` items if there is one, because text that did not parse can only
+    /// add items. Empty when the list has no closing bracket of its own,
+    /// because it then also holds the text after it.
+    pub fn surplus(&self, count: usize) -> impl Iterator<Item = &WithSpan<T>> {
+        self.closing
+            .into_iter()
+            .flat_map(move |_| self.items().skip(count))
+    }
+
+    /// Where a list at `location` that must hold one item holds none or more.
+    pub fn not_one_item(&self, location: Span) -> Option<Span> {
+        if let Some(second) = self.surplus(1).next() {
+            return second.location.wrap_some();
+        }
+        self.every_item()
+            .ok()?
+            .is_empty()
+            .to_option()
+            .map(|()| location)
     }
 
     /// The item of every slot in source order, or the unparsed items of the

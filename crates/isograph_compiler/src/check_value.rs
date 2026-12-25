@@ -202,3 +202,61 @@ fn value_diagnostic<TProfile: CompilationProfile>(
     };
     Diagnostic::new(message, location).wrap_some()
 }
+
+#[cfg(test)]
+mod tests {
+    use prelude::Postfix;
+
+    use crate::test_profile::{CLIENT, db_with, source_path};
+    use crate::{LiteralId, iso_literal_validation_errors};
+
+    /// The errors of `field Root.page { <selection> }`, without those of the
+    /// parser.
+    fn errors_of_page(declaration: &str, selection: &str) -> Vec<String> {
+        let page = format!("iso(`field Root.page {{ {selection}`)");
+        let db = db_with(&[
+            ("src/a.ts", format!("iso(`{declaration}`)").as_str()),
+            ("src/page.ts", page.as_str()),
+        ]);
+        let literal = LiteralId {
+            client: CLIENT,
+            path: source_path("src/page.ts"),
+            index: 0,
+        };
+        iso_literal_validation_errors(db.reference(), literal)
+            .iter()
+            .map(|error| error.message.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_surplus_item_is_an_error_in_a_list_that_is_not_complete() {
+        for (selection, errors) in [
+            (
+                "f(1, 2, : 3) }",
+                vec!["Too many arguments for `Root.f`. Expected 1, got 2."],
+            ),
+            (
+                "g(W(1, 2, : 3)) }",
+                vec!["`W` takes one value, so it is written `W(<value>)`."],
+            ),
+        ] {
+            assert_eq!(
+                errors_of_page(
+                    "struct W(Number)`) iso(`field Root.f(a: Number)`) iso(`field Root.g(w: W)",
+                    selection
+                ),
+                errors,
+                "{selection}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_list_without_its_closing_bracket_has_no_surplus_items() {
+        assert_eq!(
+            errors_of_page("field Root.f(a: Number)", "f(1\n2\n3 }"),
+            Vec::<String>::new()
+        );
+    }
+}
