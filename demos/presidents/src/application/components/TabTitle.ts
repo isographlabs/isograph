@@ -3,6 +3,13 @@ import { log } from '../../log';
 
 const almanackTitle = document.title;
 
+// The title of each field that exists, in the order in which they appeared.
+const titles = new Map<symbol, string>();
+
+function showLastTitle(): void {
+  document.title = [...titles.values()].at(-1) ?? almanackTitle;
+}
+
 // While the field exists, the browser tab's title starts with the
 // president's name.
 export const TabTitle = iso(`
@@ -14,8 +21,10 @@ export const TabTitle = iso(`
 `)(({ data, self }) => {
   const subject = `President(${self.name}).TabTitle`;
   log('constructing', subject);
+  const key = Symbol(subject);
   const showName = ({ name }: { readonly name: string }) => {
-    document.title = `${name} · ${almanackTitle}`;
+    titles.set(key, `${name} · ${almanackTitle}`);
+    showLastTitle();
   };
   const [selected, unsubscribe] = data.subscribe(showName);
   showName(selected);
@@ -24,7 +33,8 @@ export const TabTitle = iso(`
     function cleanup() {
       log('destroying', subject);
       unsubscribe();
-      document.title = almanackTitle;
+      titles.delete(key);
+      showLastTitle();
     },
   ];
 });
