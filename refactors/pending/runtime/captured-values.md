@@ -1,7 +1,5 @@
 # A nested `fn` captures what its parent constructed
 
-This doc plans a spike. Nothing is built.
-
 ```iso
 field President.FunFact {
   name
@@ -12,7 +10,7 @@ field President.FunFact {
 }
 ```
 
-Today `loadFunFact()` constructs `name` a second time. After the spike it reads the `name` of its parent and constructs only `funFact`.
+Today `loadFunFact()` constructs `name` a second time. After this change it reads the `name` of its parent and constructs only `funFact`.
 
 ## What gets captured
 
@@ -107,10 +105,7 @@ pub struct LoadablePlanKey {
 - The step of a `fn` comes after the fields that it captures.
 - If a field reads the `fn` that would capture it, as in `field President.Card { load: fn() => { Card } }`, the `fn` does not capture that field and constructs it.
 
-## When
+## The PRs
 
-The get-or-create store already returns the first construction of a field for a record and its arguments, so with it `loadFunFact()` does not construct `name` a second time. The spike waits for that store, and a measurement shows what it still saves.
-
-## A question
-
-"Try again" in `TimelineRow` calls `loadFacts: fn() => facts`, and the row also selects `facts`. After the spike the call returns the `facts` of the row, which is the request that failed. How does an author ask for a new one?
+1. A `fn` has its own step. It lists only the captured variables, and `capturedValues` is absent. `loadable` and `StepFunction` are removed. The behavior stays the same.
+2. The runtime and the planner add `capturedValues`.
