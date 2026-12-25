@@ -843,7 +843,7 @@ fn reader_selection<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<ReaderSelection<VariableName>> {
     let unchecked = || unchecked_arguments(scope.owner);
     let mut problem = None;
-    let resolved = resolve_selection(
+    let (field, resolved) = resolve_selection(
         db,
         client,
         scope.type_parameters,
@@ -853,6 +853,7 @@ fn reader_selection<TProfile: CompilationProfile>(
             problem.get_or_insert_with(|| error.message.to_string());
         },
     )
+    .and_then(|(field, resolved)| (field, resolved?).wrap_some())
     .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
     let record = resolved.record?;
     let arguments = check_arguments(
@@ -860,7 +861,7 @@ fn reader_selection<TProfile: CompilationProfile>(
         client,
         Callee::Field(FieldCallee {
             scope,
-            field: resolved.field,
+            field,
             editable: None,
         }),
         resolved.parameters.as_deref(),
@@ -870,7 +871,7 @@ fn reader_selection<TProfile: CompilationProfile>(
     )
     .ok_or_else(unchecked)?;
     ReaderSelection {
-        name: resolved.field,
+        name: field,
         type_arguments: resolved.type_arguments,
         arguments,
         selection_set: selection

@@ -7,7 +7,7 @@ use prelude::Postfix;
 #[test]
 fn each_match_arm_checks_its_own_aliases_and_directives() {
     let db = db_with_fixture(
-        "iso(`field String.page { match missing { A => match { B => { x, x } }, _ => { x @bad } } }`)",
+        "iso(`field String.x`) iso(`enum E { A(String), B(E) }`) iso(`field String.e to E`) iso(`field String.page { match e { B => match { A => { x, x } }, _ => { x @bad } } }`)",
     );
     let errors = fixture_errors(db.reference());
     assert!(errors.contains(&error(
@@ -479,5 +479,73 @@ fn a_selection_is_an_error_unless_a_field_with_a_broken_parent_can_match_the_rec
             expected.into_iter().collect::<Vec<_>>(),
             "{fields}"
         );
+    }
+}
+
+#[test]
+fn a_selection_set_below_a_name_that_is_not_defined_has_no_errors() {
+    for selection_set in ["{ e, e }", "{ { e } }", "{ e @first }"] {
+        for (literal, broken) in [
+            (
+                format!("field Root.page {{ missing {selection_set} }}"),
+                error("missing", "Field `Root.missing` is not defined."),
+            ),
+            (
+                format!("field Missing.page {selection_set}"),
+                error("Missing", "Entity `Missing` is not defined."),
+            ),
+        ] {
+            let source = format!("iso(`{literal}`)");
+            let db = db_with(&[
+                ("src/e.ts", "iso(`field Root.e`)"),
+                (FIXTURE, source.as_str()),
+            ]);
+            assert_eq!(fixture_errors(db.reference()), [broken], "{literal}");
+        }
+    }
+}
+
+#[test]
+fn a_repeated_name_is_an_error_below_each_field_that_is_defined() {
+    let definitions = [
+        "entity Pet",
+        "field Root.pet to Pet",
+        "field Root.opt to Option<Pet>",
+        "field Root.g<T>(a: T) to Pet",
+        "field Root.broken to Missing",
+        "enum Half { Off, On(Pet), ?? }",
+        "field Root.half to Half",
+        "field Root.n",
+    ]
+    .map(|literal| format!("iso(`{literal}`)"))
+    .join(" ");
+    for selection in [
+        "g<Missing>(1) { x, x }",
+        "g<Number, Number>(1) { x, x }",
+        "broken { x, x }",
+        "match half { Off => {}, _ => { x, x } }",
+        "match opt { _ => { x, x }, None => {} }",
+        "match opt { None => {}, ?? => {}, _ => { x, x } }",
+        "match opt { Nope => { x, x }, _ => {} }",
+        "match opt { None => { x, x }, Some => {} }",
+        "match pet { A => { x, x } }",
+        "opt { a: when Nope { x, x } }",
+        "n { x, x }",
+        "pet { a: { x, x } }",
+    ] {
+        let source = format!("iso(`field Root.page {{ {selection} }}`)");
+        let db = db_with(&[
+            ("src/definitions.ts", definitions.as_str()),
+            (FIXTURE, source.as_str()),
+        ]);
+        let repeated = error(
+            "x",
+            "A field with name or alias `x` has already been defined",
+        );
+        let count = fixture_errors(db.reference())
+            .iter()
+            .filter(|error| **error == repeated)
+            .count();
+        assert_eq!(count, 1, "{selection}");
     }
 }

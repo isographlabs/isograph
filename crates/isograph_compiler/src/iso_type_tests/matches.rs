@@ -244,3 +244,16 @@ fn a_field_that_is_not_an_enum_does_not_hide_a_mistake_in_the_arms() {
         );
     }
 }
+
+#[test]
+fn a_repeated_arm_is_an_error_below_each_field_that_is_defined() {
+    let definitions = "iso(`field Root.n`) iso(`field Root.broken to Missing`) \
+        iso(`field Root.g<T>(a: T) to Option<T>`)";
+    for field in ["n", "broken", "g<Missing>(1)"] {
+        let page = format!("iso(`field Root.page {{ match {field} {{ A => {{}}, A => {{}} }} }}`)");
+        let db = db_with_fixture(format!("{definitions} {page}").as_str());
+        let repeated = error("A", "This match already has an arm for `A`.");
+        let errors = fixture_errors(db.reference());
+        assert!(errors.contains(&repeated), "{field}: {errors:?}");
+    }
+}

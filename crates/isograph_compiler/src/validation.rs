@@ -24,10 +24,11 @@ use intern::string_key::{Intern, StringKey};
 use iso_types::{BUILT_INS, IsoType, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
-    ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographResolutionNode as Node,
-    LoadableDeclaration, MatchArms, ParsedIsoLiteral, SelectableDeclaration, Selection,
-    SelectionBody, SelectionItem, SelectionSet, Slot, TypeAnnotation, UnparsedChunkItems,
-    VariableDeclarationList, VariableNameWrapperParent, every_item, items_that_parsed,
+    AliasedSelection, ArmPattern, EntityNameWrapper, IsoLiteralItem,
+    IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
+    TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
+    every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -205,6 +206,11 @@ fn loadable_errors<TProfile: CompilationProfile>(
     undeclared_variable_errors(SelectionOwner::Loadable, parsed, &mut |error| {
         problems.push(error);
     });
+    if let Ok(selection) = declaration.selection.as_ref() {
+        check_names_in_item(db, client, selection.item.reference(), &mut |error| {
+            problems.push(error);
+        });
+    }
     validate_loadable(
         db,
         client,
@@ -222,7 +228,6 @@ fn loadable_errors<TProfile: CompilationProfile>(
         &mut |error| problems.push(error),
     );
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
-    selection_syntax_errors(db, client, parsed, &mut |error| problems.push(error));
     let directives = declaration
         .selection
         .as_ref()
@@ -565,7 +570,6 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
-    selection_syntax_errors(db, client, parsed, &mut |error| problems.push(error));
     undeclared_variable_errors(owner, parsed, &mut |error| problems.push(error));
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
     if let Some(parent) = parent {
@@ -575,6 +579,9 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             variables: variables.as_deref(),
             type_parameters: parameters.as_slice(),
         };
+        check_names_in_set(db, client, selection_set.item.reference(), &mut |error| {
+            problems.push(error);
+        });
         validate_selection_set(
             db,
             client,
@@ -651,51 +658,104 @@ pub(crate) fn unit_variant_message(variant: VariantName) -> String {
     format!("`{variant}` has no payload. Its selection set must be empty.")
 }
 
-fn selection_syntax_errors<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parsed: &ParsedIsoLiteral,
+fn repeated_name_errors(
+    selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    parsed.for_each_path(|path| match path.item {
-        Node::SelectionSet(set) => {
-            let mut seen = BTreeSet::new();
-            items_that_parsed(set.inner.0.reference()).for_each(|selection| {
-                if let Some(name) = selection.item.response_name()
-                    && let Err(DuplicateKey(response_name)) =
-                        insert_into_set_if_unique(&mut seen, name.item.0)
-                {
-                    report(Diagnostic::new(
-                        format!(
-                            "A field with name or alias `{response_name}` has already been defined"
-                        ),
-                        LiteralSpan(name.location),
-                    ));
-                }
-            });
-        }
-        Node::AliasedSelection(selection) => {
-            let item = selection.inner.item.reference();
-            if selected_set(item.item.reference()).is_some()
-                && selection.inner.reader_alias.is_none()
+    let mut seen = BTreeSet::new();
+    items_that_parsed(selection_set.0.reference())
+        .filter_map(|selection| selection.item.response_name())
+        .for_each(|name| {
+            if let Err(DuplicateKey(response_name)) =
+                insert_into_set_if_unique(&mut seen, name.item.0)
             {
                 report(Diagnostic::new(
-                    "This selection needs an alias, like `details: ...`.",
-                    LiteralSpan(item.location),
+                    format!(
+                        "A field with name or alias `{response_name}` has already been defined"
+                    ),
+                    LiteralSpan(name.location),
                 ));
             }
-            if let Some(list) = item.item.directive_set() {
-                check_directives(
-                    db,
-                    client,
-                    DirectiveTarget::Selection,
-                    list.item.reference(),
-                    report,
-                );
+        });
+}
+
+/// Checks the names, the aliases, the directives and the patterns of the arms
+/// in `body`, but not what a field in it selects.
+fn check_names_in_body<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    body: &SelectionBody,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    match body {
+        SelectionBody::Fields(set) => check_names_in_set(db, client, set, report),
+        SelectionBody::Match(arms) => {
+            arm_errors(arms, report);
+            items_that_parsed(arms.0.reference())
+                .filter_map(|arm| arm.item.body.as_ref().ok())
+                .for_each(|body| check_names_in_body(db, client, body.item.reference(), report));
+        }
+    }
+}
+
+fn check_names_in_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection_set: &SelectionSet,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    repeated_name_errors(selection_set, report);
+    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
+        check_alias_and_directives(db, client, selection.item.reference(), report);
+        check_names_in_item(db, client, selection.item.item.item.reference(), report);
+    });
+}
+
+fn check_names_in_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    item: &SelectionItem,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    match item {
+        SelectionItem::Field(_) => {}
+        SelectionItem::SelectionSet(set) => check_names_in_set(db, client, set, report),
+        SelectionItem::Variant(variant) => {
+            if let Ok(set) = variant.selection_set.as_ref() {
+                check_names_in_set(db, client, set.item.reference(), report);
             }
         }
-        _ => {}
-    });
+        SelectionItem::Loadable(loadable) => {
+            if let Ok(selection) = loadable.selection.as_ref() {
+                check_names_in_item(db, client, selection.item.reference(), report);
+            }
+        }
+    }
+}
+
+/// Checks the alias and the directives of `selection`, but not what it selects.
+fn check_alias_and_directives<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection: &AliasedSelection,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    let item = selection.item.reference();
+    if selected_set(item.item.reference()).is_some() && selection.reader_alias.is_none() {
+        report(Diagnostic::new(
+            "This selection needs an alias, like `details: ...`.",
+            LiteralSpan(item.location),
+        ));
+    }
+    if let Some(list) = item.item.directive_set() {
+        check_directives(
+            db,
+            client,
+            DirectiveTarget::Selection,
+            list.item.reference(),
+            report,
+        );
+    }
 }
 
 /// The set, with or without `fn` in front of it.
@@ -798,7 +858,7 @@ fn validate_selection<TProfile: CompilationProfile>(
     extra: Option<&WithSpan<UnparsedChunkItems>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let Some(resolved) = resolve_selection(
+    let Some((field, resolved)) = resolve_selection(
         db,
         client,
         scope.type_parameters,
@@ -808,13 +868,19 @@ fn validate_selection<TProfile: CompilationProfile>(
     ) else {
         return;
     };
+    if let Some(Ok(body)) = selection.selection_set.as_ref() {
+        check_names_in_body(db, client, body.item.reference(), report);
+    }
+    let Some(resolved) = resolved else {
+        return;
+    };
     let complete_selection = extra.is_none().to_option().map(|()| selection);
     check_arguments(
         db,
         client,
         Callee::Field(FieldCallee {
             scope,
-            field: resolved.field,
+            field,
             editable: complete_selection,
         }),
         resolved.parameters.as_deref(),
@@ -828,13 +894,11 @@ fn validate_selection<TProfile: CompilationProfile>(
         match record {
             None => report(Diagnostic {
                 code_actions: complete_selection
-                    .and_then(|selection| {
-                        selection_set_removal(db, client, resolved.field, selection)
-                    })
+                    .and_then(|selection| selection_set_removal(db, client, field, selection))
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(
-                    no_target_message(written_field_name(db, client, resolved.field).reference()),
+                    no_target_message(written_field_name(db, client, field).reference()),
                     LiteralSpan(nested.location),
                 )
             }),
@@ -869,7 +933,6 @@ fn validate_body<TProfile: CompilationProfile>(
         }
         SelectionBody::Match(arms) => arms,
     };
-    arm_errors(arms, report);
     let Some(variants) = enum_variants(
         db,
         client,

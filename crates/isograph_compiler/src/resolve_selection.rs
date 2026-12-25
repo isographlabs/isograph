@@ -423,14 +423,16 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     selected
 }
 
+/// What a field is where it is selected with type arguments.
 pub(crate) struct ResolvedSelection {
-    pub field: SelectableKey,
     pub type_arguments: Vec<IsoType>,
     /// `None` when an argument definition of the field did not parse.
     pub parameters: Option<Vec<ArgumentDefinition>>,
     pub record: DiagnosticResult<Option<IsoType>>,
 }
 
+/// `None` when `record` has no such field. The resolved selection is `None`
+/// when the type arguments or the type parameters of the field have an error.
 pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -438,13 +440,25 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     record: &IsoType,
     selection: &Selection,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<ResolvedSelection> {
+) -> Option<(SelectableKey, Option<ResolvedSelection>)> {
     let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
     let (field, bindings) = resolve_on_record(db, client, record, name, report)?;
-    let applied = instantiate(db, client, field, bindings, own?, &mut |message| {
-        report(Diagnostic::new(message, LiteralSpan(name.location)));
-    })?;
+    let applied = own.and_then(|own| {
+        instantiate(db, client, field, bindings, own, &mut |message| {
+            report(Diagnostic::new(message, LiteralSpan(name.location)));
+        })
+    });
+    let resolved = applied.map(|applied| resolved_selection(db, client, field, applied));
+    (field, resolved).wrap_some()
+}
+
+fn resolved_selection<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    applied: Instantiation,
+) -> ResolvedSelection {
     let substitute = |ty: &IsoType| ty.substitute(applied.bindings.reference());
     let parameters = field_argument_definitions(db, client, field)
         .as_ref()
@@ -463,12 +477,10 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
         .map(|target| target.as_ref().map(substitute))
         .map_err(Clone::clone);
     ResolvedSelection {
-        field,
         type_arguments: applied.type_arguments,
         parameters,
         record,
     }
-    .wrap_some()
 }
 
 #[cfg(test)]
