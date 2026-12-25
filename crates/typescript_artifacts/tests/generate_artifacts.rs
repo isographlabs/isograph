@@ -575,12 +575,12 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     let artifacts = generated(&[(HOME_PAGE, page.as_str())]);
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), literal));
     let hash = plan
-        .split("field:loadable(record_plan__")
+        .split("plan:record_plan__")
         .nth(1)
-        .and_then(|rest| rest.split(')').next())
+        .and_then(|rest| rest.split(',').next())
         .expect("the plan has a step for the `fn`");
     let step = format!(
-        "{{kind:'ConstructDisposableOpaqueField',field:loadable(record_plan__{hash}),args:[{{kind:'Variable',index:0asVariableIndex,}},],data:null,}}"
+        "{{kind:'Loadable',plan:record_plan__{hash},capturedVariables:[0asVariableIndex,],}}"
     );
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
