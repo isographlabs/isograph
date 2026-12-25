@@ -481,6 +481,36 @@ fn a_rename_can_change_the_case_of_its_own_name_and_not_match_another_name() {
 }
 
 #[test]
+fn a_rename_to_an_undefined_name_names_the_field_and_the_file_that_uses_it() {
+    let names = "iso(`entity User`); iso(`field User.name`)";
+    let db = db_with(&[
+        ("src/names.ts", names),
+        ("src/card.ts", "iso(`field User.Card { title }`)"),
+    ]);
+    let start = occurrence(names, "name", 0).start;
+    assert!(matches!(
+        rename(&db, CLIENT, path("src/names.ts"), start, "title"),
+        Err(LSPRuntimeError::RequestFailed(message))
+            if message.contains("`src/card.ts` uses `User.title`")
+    ));
+}
+
+#[test]
+fn a_rename_ignores_an_undefined_selection_on_a_type_where_the_old_name_is_ambiguous() {
+    let user = "iso(`entity User`); iso(`field User.sum`)";
+    let db = db_with(&[
+        ("src/user.ts", user),
+        (
+            "src/array.ts",
+            "iso(`field Array<String>.sum`); iso(`field<T> Array<T>.sum`)",
+        ),
+        ("src/card.ts", "iso(`field<T> Array<T>.Card { title }`)"),
+    ]);
+    let start = occurrence(user, "sum", 0).start;
+    assert!(rename(&db, CLIENT, path("src/user.ts"), start, "title").is_ok());
+}
+
+#[test]
 fn a_nested_selection_requires_a_unique_parent_field() {
     let page = "iso(`field String.page { next { name } }`)";
     let cursor = occurrence(page, "name", 0).start;
@@ -681,4 +711,12 @@ fn a_file_that_cannot_be_read_blocks_a_schema_rename() {
         rename(db.reference(), CLIENT, path(FIELD), cursor, "label"),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
     ));
+}
+
+#[test]
+fn the_undefined_head_of_a_value_does_not_block_a_type_parameter_rename() {
+    let text = "iso(`field String.page<T>(arg: T) { use(Item(1)) }`)";
+    let db = db_with(&[(FIELD, text)]);
+    let parameter = occurrence(text, "T", 0);
+    assert!(rename(db.reference(), CLIENT, path(FIELD), parameter.start, "Item").is_ok());
 }
