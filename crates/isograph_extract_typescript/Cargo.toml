@@ -15,7 +15,6 @@ span = { path = "../span" }
 swc_common = { version = "=27.0.0", default-features = false }
 swc_ecma_ast = { version = "=30.0.2", default-features = false }
 swc_ecma_parser = "=47.1.0"
-swc_ecma_transforms_base = "=51.0.3"
 tracing = { workspace = true }
 typescript_artifacts = { path = "../typescript_artifacts" }
 

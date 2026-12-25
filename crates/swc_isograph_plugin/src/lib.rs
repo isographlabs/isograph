@@ -127,7 +127,7 @@ impl Fold for IsoLiteralPass<'_> {
                     if literal.value().is_none() {
                         mistakes.push(IsoMistake {
                             span: literal.span,
-                            message: UNKNOWN_KEYWORD,
+                            message: Cow::Borrowed(UNKNOWN_KEYWORD),
                         });
                     }
                 }
@@ -136,7 +136,7 @@ impl Fold for IsoLiteralPass<'_> {
         );
         if !mistakes.is_empty() {
             for mistake in mistakes {
-                show_error(mistake.span, mistake.message);
+                show_error(mistake.span, mistake.message.as_ref());
             }
             return program;
         }

@@ -1,7 +1,10 @@
-//! Finds the calls of the generated `iso` function in a parsed file, and the
-//! mistakes in them.
+//! Finds the calls of the generated `iso` function in a file, and the mistakes
+//! in them.
 
 mod keyword;
+mod parse;
+
+use std::borrow::Cow;
 
 use prelude::Postfix;
 use swc_common::{Span, SyntaxContext};
@@ -12,6 +15,7 @@ use swc_ecma_ast::{
 use swc_ecma_visit::{Visit, VisitWith};
 
 use keyword::Keyword;
+pub use parse::{input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls};
 
 /// A literal in a call of `iso`, such as ``iso(`field Root.x`)(f)``.
 pub struct IsoLiteral<'a> {
@@ -34,7 +38,7 @@ pub enum IsoValue<'a> {
 /// A wrong call or import of `iso`.
 pub struct IsoMistake {
     pub span: Span,
-    pub message: &'static str,
+    pub message: Cow<'static, str>,
 }
 
 /// Calls `visit` with each literal and each mistake of a program that SWC's
@@ -117,7 +121,9 @@ fn renamed_iso_imports(module: &Module) -> impl Iterator<Item = IsoMistake> + '_
         })
         .map(|named| IsoMistake {
             span: named.span,
-            message: "The iso function cannot be renamed. Import it with `import { iso }`, because Isograph finds its calls by that name.",
+            message: Cow::Borrowed(
+                "The iso function cannot be renamed. Import it with `import { iso }`, because Isograph finds its calls by that name.",
+            ),
         })
 }
 
@@ -210,7 +216,7 @@ impl<'a> IsoLiteral<'a> {
         }
         .map_err(|message| IsoMistake {
             span: self.span,
-            message,
+            message: Cow::Borrowed(message),
         })
         .wrap_some()
     }
@@ -261,12 +267,17 @@ fn uncalled_iso_literal(
                     text,
                     outer_call: None,
                 })
-                .map_err(|message| IsoMistake { span, message })
+                .map_err(|message| IsoMistake {
+                    span,
+                    message: Cow::Borrowed(message),
+                })
                 .wrap_some()
         }
         Expr::TaggedTpl(tagged) if is_iso(tagged.tag.reference()) => IsoMistake {
             span: tagged.span,
-            message: "You must call the iso function with parentheses. \"iso`...`\" is not supported",
+            message: Cow::Borrowed(
+                "You must call the iso function with parentheses. \"iso`...`\" is not supported",
+            ),
         }
         .wrap_err()
         .wrap_some(),

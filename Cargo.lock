@@ -1105,6 +1105,8 @@ dependencies = [
  "regex 1.13.1",
  "swc_common",
  "swc_ecma_ast",
+ "swc_ecma_parser",
+ "swc_ecma_transforms_base",
  "swc_ecma_visit",
 ]
 
@@ -1226,7 +1228,6 @@ dependencies = [
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_parser",
- "swc_ecma_transforms_base",
  "tracing",
  "typescript_artifacts",
 ]
