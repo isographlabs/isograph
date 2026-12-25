@@ -196,6 +196,7 @@ mod tests {
         let name = "iso(`field User.name`)";
         let usage = "iso(`field Pet.x { owner { name } }`)";
         let db = db_with(&[
+            ("src/types.ts", "iso(`entity Pet`) iso(`entity User`)"),
             ("src/owner.ts", owner),
             ("src/name.ts", name),
             ("src/x.ts", usage),
@@ -215,6 +216,7 @@ mod tests {
         let plain = "iso(`field Pet.plain \"No target\"`)";
         let selecting = "iso(`field Pet.x { plain { id } }`)";
         let db = db_with(&[
+            ("src/Pet.ts", PET),
             ("src/id.ts", "iso(`field Pet.id`)"),
             ("src/plain.ts", plain),
             ("src/x.ts", selecting),
@@ -594,6 +596,18 @@ mod tests {
     }
 
     #[test]
+    fn a_field_whose_parent_does_not_resolve_goes_to_its_own_definition() {
+        for field in ["iso(`field Missing.x`)", "iso(`field Option<Missing>.x`)"] {
+            let db = db_with(&[("src/a.ts", field)]);
+            assert_eq!(
+                definition(db.reference(), "src/a.ts", position_of(field, "x`")),
+                located("src/a.ts", field, "x").wrap_vec(),
+                "{field}"
+            );
+        }
+    }
+
+    #[test]
     fn hover_for_an_unresolved_parent_keeps_the_field_header() {
         let field = "iso(`field Missing<String>.fetch to String`)";
         let db = db_with(&[("src/a.ts", field)]);
@@ -653,7 +667,11 @@ mod tests {
     fn hover_names_the_parameter_of_an_argument_only_before_text_that_did_not_parse() {
         let avatar = "iso(`field User.avatar(size: Number, shape: Shape)`)";
         let usage = "iso(`field User.page(x: Shape) { avatar(1 2, x) }`)";
-        let db = db_with(&[("src/a.ts", avatar), ("src/x.ts", usage)]);
+        let db = db_with(&[
+            ("src/User.ts", "iso(`entity User`)"),
+            ("src/a.ts", avatar),
+            ("src/x.ts", usage),
+        ]);
         let hover = |needle| hover_text(db.reference(), "src/x.ts", position_of(usage, needle));
         assert_eq!(
             hover("1").as_deref(),

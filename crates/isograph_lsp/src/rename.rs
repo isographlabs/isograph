@@ -273,7 +273,7 @@ fn check_parent<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<()> {
     match parent {
         SelectionParent::Typed(record) => check_parent_type(db, client, record),
-        SelectionParent::Written(name) | SelectionParent::Incomplete(name) => {
+        SelectionParent::Written(name) => {
             check_parent_entity(db, client, name.dereference()).clone()
         }
     }

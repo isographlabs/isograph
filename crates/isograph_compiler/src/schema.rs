@@ -21,9 +21,7 @@ use crate::declaration::{
     resolve_type_with, resolve_wrapper, resolved_type_parameters, unknown_entity_message,
 };
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
-use crate::field_declaration::{
-    field_declaration_diagnostic, field_literal, field_target, target_detail_of_declaration,
-};
+use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
 use crate::resolve_selection::{fields_with_literals, selected_field};
 use crate::selectable_definition::SelectableDefinition;
 use crate::validation::SelectableKey;
@@ -573,34 +571,6 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
     candidates.into_values().collect()
 }
 
-/// The first definition of each selectable name, in name order.
-#[memo]
-pub fn selectables_for_entity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity_name: EntityName,
-) -> Vec<CompletionCandidate> {
-    let mut candidates = BTreeMap::new();
-    declaration_index(db, client)
-        .iter()
-        .filter(|(name, _)| matches!(name, DeclaredName::Selectable(_)))
-        .flat_map(|(_, literals)| literals)
-        .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
-        .filter(|source| source.item.parent_name() == entity_name)
-        .for_each(|source| {
-            let definition = source.item;
-            let name = definition.name().item;
-            candidates
-                .entry(name)
-                .or_insert_with(|| CompletionCandidate {
-                    name,
-                    description: definition.description(),
-                    detail: target_detail_of_declaration(db, client, definition),
-                });
-        });
-    candidates.into_values().collect()
-}
-
 #[memo]
 pub fn selectables_for_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -689,12 +659,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
                 _ => {}
             }
             let source = literal_item(db, literal)?.selectable()?;
-            let SelectableDefinition::Field(declaration) = source.item;
-            if first.is_none()
-                && (declaration.parent_type.item.arguments.is_some()
-                    || declaration.parent_type_parameters.is_some()
-                    || key != SelectableKey::bare(declaration.parent_name().item.0, key.selectable))
-            {
+            if first.is_none() && source.item.key(None) != key {
                 return None;
             }
             (literal, source).wrap_some()

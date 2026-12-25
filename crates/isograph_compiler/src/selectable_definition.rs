@@ -8,8 +8,8 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::parent_parameters;
-use crate::resolve_selection::record_type;
-use crate::{ClientId, CompilationProfile, IsographDb};
+use crate::resolve_selection::{field_key, record_type};
+use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey};
 
 /// A definition of a selectable.
 #[derive(Clone, Copy, Debug)]
@@ -34,6 +34,17 @@ impl<'db> SelectableDefinition<'db> {
     pub fn parent_name(self) -> EntityName {
         let Self::Field(field) = self;
         field.parent_name().item.0
+    }
+
+    /// The key of the field whose definition this is. `parent` is the type of
+    /// the parent, or `None` when it does not resolve. The key then has the
+    /// name of the parent without type arguments.
+    pub(crate) fn key(self, parent: Option<&IsoType>) -> SelectableKey {
+        let name = self.name().item;
+        parent.map_or_else(
+            || SelectableKey::bare(self.parent_name(), name),
+            |parent| field_key(name, parent),
+        )
     }
 
     /// The type of the parent. Its type parameters stay parameters.

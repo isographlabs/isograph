@@ -5,7 +5,7 @@ use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralId, LiteralSpan,
     SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path,
-    selectables_for_entity, selectables_for_record, variants_for_entity,
+    selectables_for_record, variants_for_entity,
 };
 use isograph_parser::{
     AliasedSelection, ArmPattern, IsoLiteralItem, IsographResolutionNode,
@@ -314,16 +314,14 @@ fn field_items<TProfile: CompilationProfile>(
     parent: SelectionParent,
     selected: &BTreeSet<SelectableName>,
 ) -> Vec<lsp_types::CompletionItem> {
-    match parent {
-        SelectionParent::Typed(record) => selectables_for_record(db, client, record),
-        SelectionParent::Written(name) | SelectionParent::Incomplete(name) => {
-            selectables_for_entity(db, client, name)
-        }
-    }
-    .iter()
-    .filter(|selectable| !selected.contains(&selectable.name))
-    .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::FIELD))
-    .collect()
+    let SelectionParent::Typed(record) = parent else {
+        return Vec::new();
+    };
+    selectables_for_record(db, client, record)
+        .iter()
+        .filter(|selectable| !selected.contains(&selectable.name))
+        .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::FIELD))
+        .collect()
 }
 
 fn match_items<TProfile: CompilationProfile>(
@@ -593,6 +591,14 @@ mod tests {
     }
 
     #[test]
+    fn wrong_type_arguments_leave_the_fields_of_the_target_available() {
+        assert_eq!(
+            labels_at("iso(`field Pet.card { owner<Pet> { | } }`)"),
+            labels_at("iso(`field Pet.card { owner { | } }`)"),
+        );
+    }
+
+    #[test]
     fn nested_completion_offers_only_fields_matching_the_type_argument() {
         let marked = concat!(
             "iso(`field Option<Number>.negative`) ",
@@ -672,12 +678,14 @@ mod tests {
     }
 
     #[test]
-    fn completion_requires_a_parent_name_but_no_entity_declaration() {
-        assert_eq!(labels_at("iso(`field Nope.card { | }`)"), labels(&["card"]));
-        assert_eq!(
-            labels_at("iso(`field Pet.card { plain { | } }`)"),
-            labels(&[])
-        );
+    fn a_record_whose_type_does_not_resolve_has_no_fields() {
+        for marked in [
+            "iso(`field Nope.next`) iso(`field Nope.card { | }`)",
+            "iso(`field Option<Pet>.next`) iso(`field Option<Nope>.card { | }`)",
+            "iso(`field Pet.card { plain { | } }`)",
+        ] {
+            assert_eq!(labels_at(marked), labels(&[]), "{marked}");
+        }
     }
 
     #[test]

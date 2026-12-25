@@ -154,7 +154,13 @@ pub(crate) fn fields_named<TProfile: CompilationProfile>(
             let parameters = parent_parameters(definition);
             let parent = definition
                 .parent(db, client)
-                .map(|parent| keyed_field(name, parent, fields.as_slice()))
+                .map(|parent| {
+                    keyed_field(
+                        definition.key(parent.reference().wrap_some()),
+                        parent,
+                        fields.as_slice(),
+                    )
+                })
                 .map_err(|_| {
                     let entity = definition.parent_name();
                     let parameter = entity.unchecked_conversion::<TypeParameterName>();
@@ -181,8 +187,7 @@ pub(crate) fn fields_with_literals<TProfile: CompilationProfile>(
         .zip(fields_named(db, client, name))
 }
 
-fn keyed_field(name: SelectableName, parent: IsoType, earlier: &[FieldParent]) -> KeyedField {
-    let key = field_key(name, parent.reference());
+fn keyed_field(key: SelectableKey, parent: IsoType, earlier: &[FieldParent]) -> KeyedField {
     let overlaps = earlier
         .iter()
         .enumerate()

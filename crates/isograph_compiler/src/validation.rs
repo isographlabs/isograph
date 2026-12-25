@@ -37,13 +37,13 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
-    enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
-    wildcard_payload,
+    enum_variants, fields_with_literals, resolve_selection, resolve_variant, wildcard_payload,
 };
 use crate::schema::{
     EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_entity_definitions,
     source_selectable_definitions,
 };
+use crate::selectable_definition::SelectableDefinition;
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
@@ -415,10 +415,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         problems.push(error);
     });
     let name = declaration.name.item.0;
-    let key = parent.as_ref().map_or_else(
-        || SelectableKey::bare(declaration.parent_name().item.0, name),
-        |parent| field_key(name, parent),
-    );
+    let key = SelectableDefinition::Field(declaration).key(parent.as_ref());
     let candidate = fields_with_literals(db, client, name)
         .find(|(candidate, _)| candidate == literal.reference())
         .and_then(|(_, parent)| parent.as_ref().ok());

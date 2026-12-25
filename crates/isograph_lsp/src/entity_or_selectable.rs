@@ -99,12 +99,8 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             NavigationTarget::Parameter(LiteralSpan(variable.name.location)).wrap_some()
         }
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
-            NavigationTarget::Schema(
-                selectable_for_selectable_name_path(db, client, selectable_name_path)
-                    .map(ReferenceTarget::Selectable)
-                    .ok()?,
-            )
-            .wrap_some()
+            let key = selectable_for_selectable_name_path(db, client, selectable_name_path);
+            NavigationTarget::Schema(ReferenceTarget::Selectable(key)).wrap_some()
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
