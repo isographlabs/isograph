@@ -313,7 +313,7 @@ impl<'a> ItemCursor<'a> {
     pub(crate) fn consume_group_if<R>(
         &mut self,
         kind: GroupKind,
-        parse_inside: impl FnOnce(&mut Self, &'a WithSpan<ChunkedLevel>) -> R,
+        parse_inside: impl FnOnce(&mut Self, &'a ChunkedGroup) -> R,
     ) -> Option<WithSpan<R>> {
         let peek = self.peek()?;
         let item = peek.view();
@@ -325,14 +325,13 @@ impl<'a> ItemCursor<'a> {
             return None;
         }
         let location = item.location;
-        let children = group.children.reference();
         peek.advance();
         self.tokens.push(RecordedToken::with_layout(
             token,
             group.opening.location,
             Layout::Open(style),
         ));
-        let inside = parse_inside(self, children);
+        let inside = parse_inside(self, group);
         if let Some(closing) = group.closing {
             self.tokens.push(RecordedToken::with_layout(
                 token,
@@ -428,7 +427,7 @@ impl<'a> ItemCursor<'a> {
     pub(crate) fn require_group<R>(
         &mut self,
         kind: GroupKind,
-        parse_inside: impl FnOnce(&mut Self, &'a WithSpan<ChunkedLevel>) -> R,
+        parse_inside: impl FnOnce(&mut Self, &'a ChunkedGroup) -> R,
     ) -> Result<WithSpan<R>, ()> {
         self.consume_group_if(kind, parse_inside).ok_or(())
     }

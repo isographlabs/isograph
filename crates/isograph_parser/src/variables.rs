@@ -54,8 +54,8 @@ pub type VariableDeclarationPath<'a> =
 pub(crate) fn consume_variable_declaration_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<WithSpan<VariableDeclarationList>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        VariableDeclarationList(children.item.parse_described_chunks(
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
+        VariableDeclarationList(group.parse_described_chunks(
             cursor,
             BracketKind::Parenthesis,
             parse_variable_declaration,

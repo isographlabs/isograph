@@ -256,37 +256,28 @@ pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
-    let closing = closing_of_next_group(cursor);
-    cursor.consume_group_if(GroupKind::SelectionSet, |cursor, children| {
+    cursor.consume_group_if(GroupKind::SelectionSet, |cursor, group| {
         SelectionSet(
-            children.item.parse_each_chunk(
+            group.parse_each_chunk(
                 cursor,
                 Expectation::Separator(BracketKind::Brace),
                 parse_selection,
             ),
-            closing,
+            group.closing,
         )
     })
 }
 
-fn closing_of_next_group(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<CloseBracket>> {
-    match cursor.peek()?.view().item.reference() {
-        ChunkContentItem::Group(group) => group.closing,
-        _ => None,
-    }
-}
-
 fn consume_match_arms(cursor: &mut ItemCursor<'_>) -> Result<WithSpan<SelectionBody>, ()> {
-    let closing = closing_of_next_group(cursor);
     cursor
-        .require_group(GroupKind::Brace, |cursor, children| {
+        .require_group(GroupKind::Brace, |cursor, group| {
             SelectionBody::Match(MatchArms(
-                children.item.parse_each_chunk(
+                group.parse_each_chunk(
                     cursor,
                     Expectation::Separator(BracketKind::Brace),
                     parse_match_arm,
                 ),
-                closing,
+                group.closing,
             ))
         })
         .map_err(|()| cursor.expected(Expectation::MatchArms))

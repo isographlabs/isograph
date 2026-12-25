@@ -137,7 +137,7 @@ pub type CloseBracketPath<'a> = PositionResolutionPath<&'a CloseBracket, Chunked
 
 type LevelItems<'a> = SafePeekable<std::slice::Iter<'a, WithSpan<BracketItem>>>;
 
-impl ChunkedLevel {
+impl ChunkedGroup {
     pub(crate) fn parse_each_chunk<P>(
         &self,
         parent: &mut ItemCursor<'_>,
@@ -169,8 +169,9 @@ impl ChunkedLevel {
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, Diagnostic<LiteralSpan>>,
         continues_line: impl Fn(&ChunkContentItem) -> bool,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
-        let mut chunks = self.0.iter().peekable();
-        let mut slots = Vec::with_capacity(self.0.len());
+        let level = self.children.item.reference();
+        let mut chunks = level.0.iter().peekable();
+        let mut slots = Vec::with_capacity(level.0.len());
         while let Some(chunk) = chunks.next() {
             let chunk = chunk.item.reference();
             let next_line = chunks
