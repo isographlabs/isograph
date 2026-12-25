@@ -267,6 +267,17 @@ pub(crate) fn type_parameters_in_scope(
     names
 }
 
+/// The type parameters that a type in a value at `parent` can name.
+pub(crate) fn type_parameters_around_value(
+    parent: &NonConstantValueParent<'_>,
+) -> IndexSet<TypeParameterName> {
+    let mut names = IndexSet::new();
+    declarations_around_value(parent, &mut |declaration| {
+        names.extend(declaration.type_parameters());
+    });
+    names
+}
+
 fn entity_type_parameters(
     entity: &EntityDeclaration,
 ) -> impl Iterator<Item = &WithSpan<TypeParameterNameWrapper>> {

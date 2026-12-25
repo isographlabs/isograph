@@ -1,5 +1,9 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Entity `Missing` is not defined.","range":{"end":{"character":96,"line":2},"start":{"character":89,"line":2}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/shape.ts"}}
 {"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Point** of `Shape<T>`\n\nA point has no length."},"range":{"end":{"character":64,"line":1},"start":{"character":63,"line":1}}}}
 {"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Line** of `Shape<T>`, with a payload of type `T`\n\nThe payload gives the length."},"range":{"end":{"character":86,"line":1},"start":{"character":85,"line":1}}}}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":6,"line":2},"start":{"character":2,"line":2}},"uri":"file:///tmp/proj/src/shape.iso"}]}
 {"id":4,"jsonrpc":"2.0","result":[{"range":{"end":{"character":68,"line":1},"start":{"character":63,"line":1}},"uri":"file:///tmp/proj/src/shape.ts"}]}
 {"id":5,"jsonrpc":"2.0","result":[{"range":{"end":{"character":12,"line":0},"start":{"character":11,"line":0}},"uri":"file:///tmp/proj/src/shape.iso"}]}
+{"id":6,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Line** of `Shape<Number>`, with a payload of type `Number`\n\nThe payload gives the length."},"range":{"end":{"character":66,"line":2},"start":{"character":65,"line":2}}}}
+{"id":7,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Line** of `Shape<U>`, with a payload of type `U`\n\nThe payload gives the length."},"range":{"end":{"character":69,"line":4},"start":{"character":68,"line":4}}}}
+{"id":8,"jsonrpc":"2.0","result":null}

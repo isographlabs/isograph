@@ -1,8 +1,14 @@
 export const draw = iso(`field Number.draw(s: Shape<Number>)`)(paint);
 export const sketch = iso(`field Number.sketch { p: draw(Shape.Point), l: draw(Shape.Line(2)) }`)(read);
+export const box = iso(`field Number.box { a: draw(Shape<Number>.Line(1)), b: draw(Shape<Missing>.Line(1)) }`)(read);
+export const outline = iso(`field<T> T.outline(s: Shape<T>)`)(paint);
+export const frame = iso(`field<U> U.frame(u: U) { outline(Shape<U>.Line(u)) }`)(read);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":1,"character":63}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":1,"character":85}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":1,"character":85}}}
 {"jsonrpc":"2.0","id":4,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.iso"},"position":{"line":1,"character":2},"context":{"includeDeclaration":false}}}
 {"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.iso"},"position":{"line":2,"character":7}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":2,"character":65}}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":4,"character":68}}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/shape.ts"},"position":{"line":2,"character":98}}}

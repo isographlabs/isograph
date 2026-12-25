@@ -54,7 +54,7 @@ pub use directive_set::{
     field_directive_set, written_description,
 };
 pub use entity_definition::{
-    EntityDefinition, declared_type, entity_definition, entity_description, named_type_parameters,
+    EntityDefinition, entity_definition, entity_description, named_type_parameters,
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
@@ -103,7 +103,7 @@ pub use selectable_for_path::{
     LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,
     for_each_path_with_records, item_context, item_context_with, parameter_for_argument,
     selectable_for_selectable_name_path, selection_body_context_with, selection_hover,
-    selection_key,
+    selection_key, type_of_variant_value,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{

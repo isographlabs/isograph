@@ -6,18 +6,20 @@ use isograph_parser::{
     ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
     MatchArmsPath, ParsedIsoLiteral, SelectableNameWrapperPath, SelectionBodyParent,
     SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
-    VariableDeclaration, positioned_items,
+    VariableDeclaration, VariantValuePath, positioned_items,
 };
 use prelude::Postfix;
 use span::WithSpan;
 
+use crate::declaration::resolve_type_with;
+use crate::entity_definition::declared_type;
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, selected_target};
 use crate::resolve_selection::{
     SelectedField, SelectionDetails, bind_written_arguments, field_key, resolve_variant,
     selected_field, selection_details, wildcard_payload,
 };
 use crate::selectable_definition::SelectableDefinition;
-use crate::type_parameter_for_path::type_parameters_in_scope;
+use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
 use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
     ClientId, CompilationProfile, IsographDb, Selectable, field_parent, selectable_named,
@@ -142,6 +144,22 @@ pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
     arms: &MatchArmsPath<'_>,
 ) -> DiagnosticResult<IsoType> {
     selection_body_context_with(db, client, arms.parent.reference(), &mut |_| {})
+}
+
+/// The type of a value like `Option<Pet>.Some(pet)`. A value that writes no
+/// type arguments, like `Option.Some(pet)`, has the type `Option<T>`.
+pub fn type_of_variant_value<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    value: &VariantValuePath<'_>,
+) -> Option<IsoType> {
+    let written = value.inner.entity.reference();
+    if written.item.arguments.is_none() {
+        let declared = declared_type(db, client, written.item.name.item.0);
+        return declared.clone().map(IsoType::Entity);
+    }
+    let type_parameters = type_parameters_around_value(value.parent.reference());
+    resolve_type_with(db, client, type_parameters.as_slice(), written, &mut |_| {}).ok()
 }
 
 /// The record that the body of a field or an arm reads. Visits the steps to it
