@@ -452,10 +452,10 @@ fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     for step in [
-        "kind:'ConstructOpaqueField',field:Root__a__resolver,",
-        "kind:'ConstructDisposableOpaqueField',field:Root__b__resolver,",
-        "kind:'ConstructField',field:Root__c__resolver,",
-        "kind:'ConstructDisposableField',field:Root__d__resolver,",
+        "kind:'ConstructOpaqueField',field:Root__a__resolver,name:'Root.a',",
+        "kind:'ConstructDisposableOpaqueField',field:Root__b__resolver,name:'Root.b',",
+        "kind:'ConstructField',field:Root__c__resolver,name:'Root.c',",
+        "kind:'ConstructDisposableField',field:Root__d__resolver,name:'Root.d',",
     ] {
         assert!(plan.contains(step), "{step}\n{plan}");
     }
@@ -1645,6 +1645,26 @@ fn a_selection_set_on_the_same_record_is_an_object_in_the_parameter_type() {
 }
 
 #[test]
+fn the_name_of_a_step_contains_the_entities_in_the_parent_of_its_field() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Box = iso(`struct Box<T> { value: T }`);
+            export const box = iso(`field Root.box to Box<Number>`)(f);
+            export const size = iso(`field Box<Number>.size`)(f);
+            export const text = iso(`field<T> Box<T>.text`)(f);
+            export const zoom = iso(`field<T> T.zoom`)(f);
+            iso(`fn() => box { size, text, zoom }`);
+        ",
+    )]);
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => box { size, text, zoom }");
+    let plan = record_plan(artifacts.as_slice(), nested_plan_hash(plan));
+    for name in ["'Box.size$Number'", "'Box.text'", "'every_type.zoom'"] {
+        assert!(plan.contains(name), "{name}\n{plan}");
+    }
+}
+
+#[test]
 fn the_step_of_a_selection_set_returns_its_data() {
     let page = "
         export const title = iso(`field Root.title`)(read);
@@ -1655,7 +1675,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let text = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,selfKey:null,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
+            "{kind:'ConstructOpaqueField',field:returnData,name:null,selfKey:null,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
         ),
         "{text}"
     );
@@ -1726,9 +1746,9 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for expected in [
-        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
-        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:record_plan__",
-        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('cursor'),name:null,selfKey:null,args:[],data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectListMember('edges'),name:null,selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('node'),name:null,selfKey:null,args:[],data:null,nested:record_plan__",
     ] {
         assert!(plans.contains(expected), "{expected}\n{plans}");
     }

@@ -32,6 +32,7 @@ type ExecutionPlanStep =
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn<never, never>;
+  readonly name: StepName;
   /**
    * The key of the record whose value `field` receives as `self`. `field`
    * receives the record itself when it is null.
@@ -49,6 +50,7 @@ type ConstructFieldStep = {
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
   readonly field: DisposableFieldFn<never, never>;
+  readonly name: StepName;
   readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -62,6 +64,7 @@ type ConstructDisposableFieldStep = {
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
   readonly field: OpaqueFieldFn<never>;
+  readonly name: StepName;
   readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -74,6 +77,7 @@ type ConstructOpaqueFieldStep = {
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
   readonly field: DisposableOpaqueFieldFn<never>;
+  readonly name: StepName;
   readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -123,6 +127,13 @@ export type ValueIndex = number & { readonly [valueIndexBrand]: true };
 declare const variableIndexBrand: unique symbol;
 /** The position of a variable in the variables with which a plan runs. */
 export type VariableIndex = number & { readonly [variableIndexBrand]: true };
+
+/**
+ * The parent and the name of the field that the step constructs, such as
+ * `'President.portrait'`. The parent of `field<T> T.zoom` is `every_type`.
+ * `null` when the step calls a function of the runtime.
+ */
+type StepName = string | null;
 
 /** One value for each argument definition of the step's field, in order. */
 type Args = ReadonlyArray<ArgumentValue>;
@@ -347,12 +358,12 @@ export type Store = {
 
 /**
  * Returns the result of `create`, or a result that the store kept for an equal
- * `self`, `field` and `args`. `create` calls `field`, the function of a field,
+ * `self`, `name` and `args`. `create` calls the function of the field `name`
  * with `self` and with `args` as its parameters.
  */
 type Construct = <T>(
   self: unknown,
-  field: object,
+  name: string,
   args: ReadonlyArray<unknown>,
   create: () => T,
 ) => T;
@@ -376,7 +387,7 @@ function createStore(rules: StoreRules): Store {
  */
 export function createNoopStore(): Store {
   return createStore({
-    construct: (_self, _field, _args, create) => create(),
+    construct: (_self, _name, _args, create) => create(),
   });
 }
 
@@ -489,11 +500,9 @@ function constructOrFind<T>(
   parameters: ReadonlyArray<unknown>,
   create: () => T,
 ): T {
-  // Every selection set has the function `returnData`, so it does not identify
-  // a field.
-  return step.field === returnData
+  return step.name == null
     ? create()
-    : rules.construct(self, step.field, parameters, create);
+    : rules.construct(self, step.name, parameters, create);
 }
 
 function fieldInput(

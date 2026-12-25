@@ -19,7 +19,7 @@ use crate::module::{
     ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{
-    GeneratedModule, RECORD_PLAN, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE,
+    GeneratedModule, RECORD_PLAN, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, field_text,
     record_plan_hash, variant_tag,
 };
 use crate::{TypeScriptLiteralContext, printed};
@@ -132,6 +132,7 @@ fn variant_step_expression<TProfile: CompilationProfile>(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         field,
+        Expression::Null,
         Vec::new(),
         Expression::Null,
         nested_plan_expression(db, variant.nested.reference(), imports)?.wrap_some(),
@@ -145,6 +146,7 @@ fn selection_set_step_expression(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
+        Expression::Null,
         Vec::new(),
         selection_set_expression(selection_set, imports)?,
         None,
@@ -176,14 +178,13 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-fn function_expression<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
+fn function_expression(
+    function: SelectableFunction,
     field: SelectableKey,
     imports: &mut ModuleImports,
-) -> DiagnosticResult<Expression> {
-    let name = match field_function(db, client, field).clone_err()? {
-        SelectableFunction::Attached => return imports.resolver(field)?.wrap_ok(),
+) -> Result<Expression, IdentifierError> {
+    let name = match function {
+        SelectableFunction::Attached => return imports.resolver(field),
         SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
         SelectableFunction::SelectListMember => RuntimeFunctionName::SelectListMember,
     };
@@ -203,7 +204,14 @@ fn step_expression<TProfile: CompilationProfile>(
     step: &ExecutionPlanStep,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
-    let field = function_expression(db, client, step.field, imports)?;
+    let function = field_function(db, client, step.field)
+        .clone_err()?
+        .dereference();
+    let field = function_expression(function, step.field, imports)?;
+    let name = match function {
+        SelectableFunction::Attached => Expression::String(field_text(step.field)),
+        SelectableFunction::SelectMember | SelectableFunction::SelectListMember => Expression::Null,
+    };
     let args = step
         .arguments
         .iter()
@@ -217,12 +225,13 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::Opaque => None,
         ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
     };
-    step_object(step.directive_set, field, args, data, nested)?.wrap_ok()
+    step_object(step.directive_set, field, name, args, data, nested)?.wrap_ok()
 }
 
 fn step_object(
     directive_set: SelectableDeclarationDirectiveSet,
     field: Expression,
+    name: Expression,
     args: Vec<Expression>,
     data: Expression,
     nested: Option<Expression>,
@@ -238,6 +247,7 @@ fn step_object(
     let common = [
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
+        property("name", name)?,
         property("selfKey", Expression::Null)?,
         property("args", Expression::Array(args))?,
         property("data", data)?,

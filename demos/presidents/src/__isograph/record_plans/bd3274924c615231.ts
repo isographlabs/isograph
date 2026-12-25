@@ -26,6 +26,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
+      name: 'President.isFavorite',
       selfKey: null,
       args: [],
       data: null,
@@ -33,6 +34,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__NameplateControls__resolver,
+      name: 'President.NameplateControls',
       selfKey: null,
       args: [],
       data: [
@@ -45,6 +47,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('name'),
+      name: null,
       selfKey: null,
       args: [],
       data: null,
@@ -53,6 +56,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('portraitCredit'),
+      name: null,
       selfKey: null,
       args: [],
       data: null,
@@ -61,6 +65,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__TabTitle__resolver,
+      name: 'President.TabTitle',
       selfKey: null,
       args: [],
       data: [
@@ -73,6 +78,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('portraitUrl'),
+      name: null,
       selfKey: null,
       args: [],
       data: null,
@@ -81,6 +87,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: returnData,
+      name: null,
       selfKey: null,
       args: [],
       data: [
@@ -97,6 +104,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__Portrait__resolver,
+      name: 'President.Portrait',
       selfKey: null,
       args: [],
       data: [
@@ -117,6 +125,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__zoom__resolver,
+      name: 'President.zoom',
       selfKey: null,
       args: [],
       data: null,
@@ -124,6 +133,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__ZoomControls__resolver,
+      name: 'President.ZoomControls',
       selfKey: null,
       args: [],
       data: [
@@ -136,6 +146,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__ZoomablePortrait__resolver,
+      name: 'President.ZoomablePortrait',
       selfKey: null,
       args: [],
       data: [
@@ -164,6 +175,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__RevealFunFact__resolver,
+      name: 'President.RevealFunFact',
       selfKey: null,
       args: [],
       data: [
