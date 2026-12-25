@@ -1,10 +1,10 @@
 # The API through which a React application uses an entrypoint
 
-A React application gets the value of an entrypoint by calling a hook from a new package, `@isograph/react`. `useLazyReference` executes the entrypoint during render and returns its value. `useImperativeReference` executes the entrypoint when the application calls a function, for example in an event handler. Each hook calls the cleanup of an execution when the component stops using that execution. `loadEntrypoint` executes the entrypoint outside a component, for example in the loader of a router, and a component that calls `useLazyReference` with equal parameters within 5 seconds takes that execution over. This doc designs the two hooks, the function, the provider that `useLazyReference` reads, and the two packages that hold them. The compiler, the generated files, the two transforms, `@isograph/runtime` and `@isograph/disposable-types` do not change.
+A React application gets the value of an entrypoint by calling a hook from `@isograph/react`. `useLazyReference` executes the entrypoint during render and returns its value. `useImperativeReference` executes the entrypoint when the application calls a function, for example in an event handler. Each hook calls the cleanup of an execution when the component stops using that execution. `loadEntrypoint` executes the entrypoint outside a component, for example in the loader of a router, and a component that calls `useLazyReference` with equal parameters within 5 seconds takes that execution over. This doc designs the two hooks, the function, and the provider that `useLazyReference` reads. The compiler, the generated files, the two transforms, `@isograph/runtime` and `@isograph/disposable-types` do not change.
 
 The baseline is upstream's `@isograph/react` (`../isograph` at `262ee53df`). Each numbered section first states what upstream does. A deviation names its reason. [mental-model.md](../../docs-website/docs/design-docs/mental-model.md) defines entity, record, selectable, field, entrypoint and value.
 
-A claim about React or about React Router carries a link when the documentation of that library states it, and the mark "(tested)" when a test in a scratch project showed it. The tests ran with React 18.3.1, `react-dom` 18.3.1 and `react-router` 7.18.7. The snippets were compiled when the generated function took the record of the field as its first parameter. They have not been compiled in the form without a record, which this doc now shows.
+A claim about React or about React Router carries a link when the documentation of that library states it, and the mark "(tested)" when a test in a scratch project showed it. The tests ran with React 18.3.1, `react-dom` 18.3.1 and `react-router` 7.18.7. The snippets were compiled when the generated function took the record of the field as its first parameter. They have not been compiled in the form that this doc now shows, with `fn` and without a record. The type `Int` in them is `TermNumber` in the demo of today.
 
 ## Questions for the owner
 
@@ -23,16 +23,16 @@ The demo changed after this doc was written. These questions come from that chan
    - (a), held: change 4 waits for a router with loaders, and its demo part is written when the router lands.
    - (b): change 4 uses the hash routing. The `hashchange` listener and the module-level first address call `loadEntrypoint(environment, load, route)`, and `App` passes the same route object to `useLazyReference`, which takes the execution over. Nothing is awaited between the listener and the render, so the execution starts earlier only by the time that React takes to schedule the render (section 12). The listener has no abort event to call the release function on, so by question 3 every route that the user leaves within 5 seconds of its navigation is destroyed when those seconds end. The check of change 4 that two quick clicks on Next write `request cancelled` for the skipped page does not hold under (b).
    - (c): change 4 ships `loadEntrypoint` with its tests and without a use in the demo. Its tests are then its only reader.
-5. `demos/presidents/tsconfig.json` maps `@isograph/disposable-types` and `@isograph/runtime` to their sources with `paths` (`demos/presidents/tsconfig.json:17-22`). This doc held only the dependency in `package.json`, so the demo's typecheck reads the types of `@isograph/react` from its `dist`, which `pnpm compile-libs` writes before the typecheck in changes 2 to 4. The alternative adds `"@isograph/react": ["../../libs/isograph-react/src/index.ts"]` to `paths`, as for the two other packages. The sources of `@isograph/react` import `@isograph/react-disposable-state`, whose types the typecheck then still reads from its `dist` unless `paths` maps it too.
-6. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` now also asserts a list of written files (`crates/isograph_cli/src/compile.rs:847-860`). This doc holds that change 3 adds `LineageButton.tsx` to its sources only. The alternative also asserts the plan of `lineage`, in `President/record_plans`.
-7. Where the Gallery renders `LineageButton`. The doc rendered it beside `president.Stepper`, and the Stepper is now the field `Root.Stepper(number: Int)`, rendered outside the read of `data.president` (`demos/presidents/src/application/pages/GalleryPage.tsx:107`). This doc holds that the button stays under the Previous and Next buttons and is read from `data.president` in a `Suspense` boundary of its own, with the fallback `null`. The alternative renders it in the figure under the `Nameplate`, inside the read of `data.president` that exists, with no new boundary, and the button is then above the Stepper.
+5. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` now also asserts a list of written files (`crates/isograph_cli/src/compile.rs:847-860`). This doc holds that change 3 adds `LineageButton.tsx` to its sources only. The alternative also asserts the plan of `lineage`, in `President/record_plans`.
+6. Where the Gallery renders `LineageButton`. The doc rendered it beside `president.Stepper`, and the Stepper is now the field `Root.Stepper(number: Int)`, rendered outside the read of `data.president` (`demos/presidents/src/application/pages/GalleryPage.tsx:107`). This doc holds that the button stays under the Previous and Next buttons and is read from `data.president` in a `Suspense` boundary of its own, with the fallback `null`. The alternative renders it in the figure under the `Nameplate`, inside the read of `data.president` that exists, with no new boundary, and the button is then above the Stepper.
+7. The environment. The generated function now takes an `Environment` of `@isograph/runtime` as its first argument, which holds the store. The signatures of the hooks and of `loadEntrypoint` were written before that and do not have it. Either the provider holds the store next to the cache of `IsographEnvironment` and the hook passes it to the function, or the application passes the environment at each call. The first needs one environment type in place of two. The second makes the environment a part of the list of section 4.
 
 ## Words
 
 - An execution is one call of an entrypoint's generated function. The call constructs the entrypoint's selection and returns `[value, cleanup]`.
 - The value is the value of the entrypoint's selection. The framework does not inspect it. In the presidents demo the value of every entrypoint is a React component.
 - The cleanup destroys the execution. It calls the cleanup of every field that the execution constructed.
-- An entrypoint is the function that a top-level `loadable` literal gives ([anonymous-fields.md](../past/language/anonymous-fields.md)). Every entrypoint starts at `Root`, whose value the generated function supplies.
+- An entrypoint is the function that a top-level `fn` literal gives ([anonymous-fields.md](../past/language/anonymous-fields.md)). Every entrypoint starts at `Root`, whose value the generated function supplies.
 - The parameters of an entrypoint are the parameters that its literal declares, in order. An entrypoint without declared parameters takes none.
 - A list is an entrypoint function followed by the parameters of one call of it. Section 4 defines when two lists are equal.
 
@@ -41,13 +41,16 @@ The demo changed after this doc was written. These questions come from that chan
 The generated file of an entrypoint exports a function. That function is everything an application has.
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `loadable(number: Int) GalleryPage(number)`
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn(termNumber: TermNumber) => GalleryPage(termNumber)`
 export default (
-  ...parameters: readonly [number: typeof Int__entity]
+  environment: Environment,
+  ...parameters: readonly [termNumber: TermNumber]
 ) =>
-  executeLoadable(executionPlan(), parameters, null) as ItemCleanupPair<
-    Root__GalleryPage__output_type
-  >;
+  environment.store.execute(
+    Root__record_plan__4393f33bc9836d94().steps,
+    parameters,
+    null,
+  ) as ItemCleanupPair<Root__GalleryPage__output_type>;
 ```
 
 The demo calls it outside React and keeps the pair in component state. `load` calls the entrypoint of a route (`demos/presidents/src/application/App.tsx:40-49`). The entrypoint of the first address is executed when the module is evaluated, and the entrypoint of every later address in the `hashchange` listener, before the listener sets state. An effect calls the cleanup of the previous pair after the commit that replaces it.
@@ -114,7 +117,7 @@ export function GalleryRoute({
   onSelect,
 }: { readonly number: number } & SelectProps) {
   const GalleryPage = useLazyReference(
-    iso(`loadable(number: Int) GalleryPage(number)`),
+    iso(`fn(number: Int) => GalleryPage(number)`),
     number,
   );
   return <GalleryPage onSelect={onSelect} />;
@@ -122,7 +125,7 @@ export function GalleryRoute({
 
 // The literal declares no parameter.
 export function MountRushmoreRoute({ onSelect }: SelectProps) {
-  const MountRushmorePage = useLazyReference(iso(`loadable MountRushmorePage`));
+  const MountRushmorePage = useLazyReference(iso(`fn() => MountRushmorePage`));
   return <MountRushmorePage onSelect={onSelect} />;
 }
 ```
@@ -134,7 +137,7 @@ The value has the type that the field returns. It does not have to be a componen
 ```tsx
 // from src/PresidentCount.tsx, a file of an application
 export function PresidentCount() {
-  const count = useLazyReference(iso(`loadable presidentCount`));
+  const count = useLazyReference(iso(`fn() => presidentCount`));
   return <p>{count ?? 'unknown'}</p>;
 }
 ```
@@ -144,14 +147,14 @@ TypeScript rejects a missing argument, an extra argument, an argument of the wro
 ```tsx
 // from src/TypeErrors.tsx, a file of an application
   // @ts-expect-error The argument is missing.
-  useLazyReference(iso(`loadable(number: Int) GalleryPage(number)`));
+  useLazyReference(iso(`fn(number: Int) => GalleryPage(number)`));
   // @ts-expect-error The argument has the wrong type.
-  useLazyReference(iso(`loadable(number: Int) GalleryPage(number)`), 'three');
+  useLazyReference(iso(`fn(number: Int) => GalleryPage(number)`), 'three');
   // @ts-expect-error There is one argument too many.
-  useLazyReference(iso(`loadable(number: Int) GalleryPage(number)`), 3, 4);
+  useLazyReference(iso(`fn(number: Int) => GalleryPage(number)`), 3, 4);
   // @ts-expect-error The entrypoint takes no argument.
-  useLazyReference(iso(`loadable MountRushmorePage`), 3);
-  useLazyReference(iso(`loadable(filter: Filter) SearchPage(filter)`), {
+  useLazyReference(iso(`fn() => MountRushmorePage`), 3);
+  useLazyReference(iso(`fn(filter: Filter) => SearchPage(filter)`), {
     party: 'Whig',
     century: 19,
     // @ts-expect-error Filter has no property `extra`.
@@ -159,7 +162,7 @@ TypeScript rejects a missing argument, an extra argument, an argument of the wro
   });
 ```
 
-`useImperativeReference` executes the entrypoint when the application calls `load`. `load` takes the parameters of the entrypoint. The hook takes every function that returns an `ItemCleanupPair`, so it also takes the function that a `loadable` in a selection gives ([loadable.md](../past/language/loadable.md)). The demo's new field `President.LineageButton` is the example (section "The demo" has the file). It selects `lineage: loadable Lineage`, whose function already holds the president's record.
+`useImperativeReference` executes the entrypoint when the application calls `load`. `load` takes the parameters of the entrypoint. The hook takes every function that returns an `ItemCleanupPair`, so it also takes the function that a `fn` in a selection gives ([fn.md](../past/language/fn.md)). The demo's new field `President.LineageButton` is the example (section "The demo" has the file). It selects `lineage: fn() => Lineage`, whose function already holds the president's record.
 
 ```tsx
 // from demos/presidents/src/application/components/LineageButton.tsx
@@ -182,7 +185,7 @@ TypeScript rejects a missing argument, an extra argument, an argument of the wro
 
 ### From a route
 
-A route's parameter becomes a parameter of the entrypoint. The API names no router. React Router's data router is the example here, and section 12 states which properties of the API the example relies on. The snippets compiled against the types of `react-router` 7.18.7 and a stand-in with the type of the demo's `loadable(number: Int) GalleryPage(number)`.
+A route's parameter becomes a parameter of the entrypoint. The API names no router. React Router's data router is the example here, and section 12 states which properties of the API the example relies on. The snippets compiled against the types of `react-router` 7.18.7 and a stand-in with the type of the demo's `fn(number: Int) => GalleryPage(number)`.
 
 The route's component calls the hook with the number from the URL. React Router keeps the component mounted while only the parameter changes (tested), and the hook executes the entrypoint for the new number and destroys the execution of the old number.
 
@@ -195,7 +198,7 @@ function GalleryRoute() {
   const number = Number(useParams().number);
   const navigate = useNavigate();
   const GalleryPage = useLazyReference(
-    iso(`loadable(number: Int) GalleryPage(number)`),
+    iso(`fn(number: Int) => GalleryPage(number)`),
     number,
   );
   return <GalleryPage onSelect={(next) => navigate(`/gallery/${next}`)} />;
@@ -222,7 +225,7 @@ export const environment = createIsographEnvironment();
 function galleryLoader({ params, request }: LoaderFunctionArgs): null {
   const release = loadEntrypoint(
     environment,
-    iso(`loadable(number: Int) GalleryPage(number)`),
+    iso(`fn(number: Int) => GalleryPage(number)`),
     Number(params.number),
   );
   request.signal.addEventListener('abort', release, { once: true });
@@ -250,6 +253,8 @@ The application passes the object that `src/environment.ts` exports to `Isograph
 A test or a script calls the generated function itself, as the demo does today, and owns the cleanup. `@isograph/react` adds nothing for that case.
 
 ## The exported surface of `@isograph/react`
+
+The package exports these next to `useCell` and the pagination hooks.
 
 ```ts
 // from libs/isograph-react/src/index.ts
@@ -386,7 +391,7 @@ This doc holds (b). The hook's first parameter is the entrypoint, as upstream. T
 
 The name `useLazyReference` is upstream's. Under (b) the hook returns a value and no reference, so the word "Reference" describes nothing in i2. This doc keeps the upstream name as the baseline and raises it as open question 2.
 
-No call takes a record. A top-level `loadable` starts at `Root`, whose one value is `null`, and the generated function passes it. The function of a `loadable` in a selection holds the record of that selection. `useLazyReference(entrypoint, ...parameters)` passes `parameters` to the entrypoint unchanged. An application that holds a record of another type passes it as a declared parameter.
+No call takes a record. A top-level `fn` starts at `Root`, whose one value is `null`, and the generated function passes it. The function of a `fn` in a selection holds the record of that selection. `useLazyReference(entrypoint, ...parameters)` passes `parameters` to the entrypoint unchanged. An application that holds a record of another type passes it as a declared parameter.
 
 ## 2. The lifetime of an execution
 
@@ -448,7 +453,7 @@ These are the consequences.
 // from src/SearchRoute.tsx, a file of an application
   const filter = useMemo(() => ({ party, century }), [party, century]);
   const SearchPage = useLazyReference(
-    iso(`loadable(filter: Filter) SearchPage(filter)`),
+    iso(`fn(filter: Filter) => SearchPage(filter)`),
     filter,
   );
 ```
@@ -518,48 +523,51 @@ An entrypoint whose execution throws during render throws out of `useLazyReferen
 
 Upstream has `@isograph/react`, which depends on `react` as a peer and on `@isograph/react-disposable-state`, `@isograph/disposable-types` and `@isograph/reference-counted-pointer` (`../isograph/libs/isograph-react/package.json:20-27`). Its environment holds the store, the network function, the subscriptions and the caches (`../isograph/libs/isograph-react/src/core/IsographEnvironment.ts:73-93`). The application creates it with a store and a network function and passes it to `IsographEnvironmentProvider` (`../isograph/libs/isograph-react/src/react/createIsographEnvironment.ts:10-23`, `../isograph/demos/pet-demo/pages/_app.tsx:67-83`).
 
-This doc adds two workspace packages with upstream's names.
+i2 has two packages with upstream's names.
 
-- `libs/isograph-react-disposable-state` is the package `@isograph/react-disposable-state`. It holds the five hooks that sections 2 and 5 use. It depends on `@isograph/disposable-types` and has `react` as a peer.
-- `libs/isograph-react` is the package `@isograph/react`. It depends on `@isograph/disposable-types` and `@isograph/react-disposable-state` and has `react` as a peer. It does not depend on `@isograph/runtime`, because its only type from the framework is `ItemCleanupPair`.
+- `libs/isograph-react-disposable-state` is the package `@isograph/react-disposable-state`. It holds the hooks that sections 2 and 5 use. It depends on `@isograph/disposable-types` and has `react` as a peer.
+- `libs/isograph-react` is the package `@isograph/react`. It holds `useCell` and the pagination hooks, and gets the two hooks, `loadEntrypoint` and the provider. It depends on `@isograph/runtime` already.
 
 `@isograph/runtime` gets no React import. An application that executes entrypoints without React depends on it alone.
 
 `useLazyReference` needs the cache of section 2 to live somewhere that outlasts a discarded render.
 
-- Option (a) is a module-level `Map` in `@isograph/react`. It needs no provider. It is ambient state. Two React roots in one page, and two requests in one server process, would share an execution when their lists are equal, and the list of `loadable MountRushmorePage`, which has no parameters, is equal for every user.
+- Option (a) is a module-level `Map` in `@isograph/react`. It needs no provider. It is ambient state. Two React roots in one page, and two requests in one server process, would share an execution when their lists are equal, and the list of `fn() => MountRushmorePage`, which has no parameters, is equal for every user.
 - Option (b) is an object that the application creates and passes through a React context, as upstream.
 
 This doc holds (b). `IsographEnvironment` has one field, the map of section 4. It is the counterpart of upstream's `fragmentCache` field. `createIsographEnvironment` takes no arguments, because every other field of upstream's environment belongs to the store or to the network function. `IsographEnvironmentProvider` and `useIsographEnvironment` are upstream's file, copied. `useIsographEnvironment` throws when no provider is above the caller (`../isograph/libs/isograph-react/src/react/IsographEnvironmentProvider.tsx:25-34`). The package does not export `useIsographEnvironment`, because nothing outside the package reads the environment.
 
 The application creates the environment outside React or in state that React keeps, so that a discarded render does not create a second one. The demo creates it at module level in `main.tsx`. A loader of a router runs outside React and has no React context to read, so it imports the environment from a module (section 12).
 
-The five hooks are ported into the workspace. The alternative is a dependency on the published `@isograph/react-disposable-state` 0.6.0. That package contains its own `ParentCache` and `CacheItem` classes (`../isograph/libs/isograph-react-disposable-state/src/index.ts:3-4`) and depends on the published `@isograph/disposable-types` 0.6.0. An application would then install two packages named `@isograph/disposable-types` and two copies of `ParentCache` and `CacheItem`, and i2's copies would stay without a reader. The published `useLazyDisposableState` also throws for a value that is `null` (section "The packages", delta 2).
-
 ## 8. Types
 
 Upstream carries four type parameters through `IsographEntrypoint` (`../isograph/libs/isograph-react/src/react/useLazyReference.ts:19-30`) and extracts the variables type with `ExtractParameters<TReadFromStore>`.
 
-In i2 the entrypoint is a function, and its type states everything. The generated function takes a rest parameter with the tuple of the declared parameters ([anonymous-fields.md](../past/language/anonymous-fields.md#the-generated-files)).
+In i2 the entrypoint is a function, and its type states everything. The generated function takes the environment and a rest parameter with the tuple of the declared parameters ([anonymous-fields.md](../past/language/anonymous-fields.md#the-generated-files)).
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `loadable(number: Int) GalleryPage(number)`
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn(termNumber: TermNumber) => GalleryPage(termNumber)`
 export default (
-  ...parameters: readonly [number: typeof Int__entity]
+  environment: Environment,
+  ...parameters: readonly [termNumber: TermNumber]
 ) =>
-  executeLoadable(executionPlan(), parameters, null) as ItemCleanupPair<
-    Root__GalleryPage__output_type
-  >;
+  environment.store.execute(
+    Root__record_plan__4393f33bc9836d94().steps,
+    parameters,
+    null,
+  ) as ItemCleanupPair<Root__GalleryPage__output_type>;
 ```
 
-The function of a literal without parameters takes none.
+The function of a literal without parameters takes only the environment.
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `loadable MountRushmorePage`
-export default () =>
-  executeLoadable(executionPlan(), [], null) as ItemCleanupPair<
-    Root__MountRushmorePage__output_type
-  >;
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn() => MountRushmorePage`
+export default (environment: Environment) =>
+  environment.store.execute(
+    Root__record_plan__b03fd28619c5bb9a().steps,
+    [],
+    null,
+  ) as ItemCleanupPair<Root__MountRushmorePage__output_type>;
 ```
 
 `iso.ts` has one overload per entrypoint literal that returns `typeof` the generated function (`demos/presidents/src/__isograph/iso.ts:57-67`). The hook's signature has two type parameters.
@@ -679,22 +687,12 @@ What a loader gains over the hook is the time between the start of the navigatio
 
 ## The packages
 
-### `libs/isograph-react-disposable-state`
+### `useLazyDisposableState` accepts null
 
-The package is a port of five files of upstream's `libs/isograph-react-disposable-state/src` at `262ee53df`, with their four test files. Each file is copied verbatim except for the deltas below.
-
-- `useCachedResponsivePrecommitValue.ts` and `useCachedResponsivePrecommitValue.test.tsx`
-- `useEffectsRerunWithoutRender.ts` and `useEffectsRerunWithoutRender.test.tsx`
-- `useHasCommittedRef.ts`
-- `useLazyDisposableState.ts` and `useLazyDisposableState.test.tsx`
-- `useUpdatableDisposableState.ts` and `useUpdatableDisposableState.test.tsx`
-
-Delta 1 is the import of `ParentCache`, `CacheItem` and `CacheItemState`. Upstream imports them from `./ParentCache` and `./CacheItem`. The port imports them from `@isograph/disposable-types`, where i2 keeps them. It applies to `useCachedResponsivePrecommitValue.ts`, `useLazyDisposableState.ts` and the two test files of those hooks.
-
-Delta 2 is in `useLazyDisposableState.ts`. Upstream's version is this.
+The hook in `libs/isograph-react-disposable-state` is upstream's.
 
 ```ts
-// external isograph/libs/isograph-react-disposable-state/src/useLazyDisposableState.ts
+// from libs/isograph-react-disposable-state/src/useLazyDisposableState.ts, before
 export function useLazyDisposableState<T>(
   parentCache: ParentCache<Exclude<T, UnassignedState>>,
 ): {
@@ -708,10 +706,10 @@ export function useLazyDisposableState<T>(
   }
 ```
 
-The port is this. It also removes the import of `UnassignedState`, which has no other use in the file.
+After the change it is this. The change also removes the import of `UnassignedState`, which has no other use in the file.
 
 ```ts
-// from libs/isograph-react-disposable-state/src/useLazyDisposableState.ts
+// from libs/isograph-react-disposable-state/src/useLazyDisposableState.ts, after
 export function useLazyDisposableState<T>(parentCache: ParentCache<T>): {
   state: T;
 } {
@@ -725,47 +723,7 @@ export function useLazyDisposableState<T>(parentCache: ParentCache<T>): {
   }
 ```
 
-Delta 2 has two reasons. Upstream's body throws "returnedItem was unexpectedly null" when the item is `null`, and an entrypoint's value can be `null`. Upstream's file throws for a `null` item, and the port returns it (tested). Upstream's parameter type excludes `UnassignedState`, and a caller that is generic over `TValue` cannot pass `ParentCache<TValue>` to it without a cast. Whether upstream takes the same change is open question 11.
-
-```ts
-// from libs/isograph-react-disposable-state/src/index.ts
-export * from './useCachedResponsivePrecommitValue';
-export * from './useEffectsRerunWithoutRender';
-export * from './useHasCommittedRef';
-export * from './useLazyDisposableState';
-export * from './useUpdatableDisposableState';
-```
-
-Upstream's `index.ts` also re-exports `@isograph/disposable-types`, `./CacheItem` and `./ParentCache` (`../isograph/libs/isograph-react-disposable-state/src/index.ts:1-4`). The port does not, because i2 keeps those in `@isograph/disposable-types`.
-
-The port leaves out `useDisposableState.ts`, `useUpdatableDisposableClearableState.ts` and `useDisposableArray.ts`, because nothing in this design reads them. It leaves out the package `@isograph/reference-counted-pointer`, whose only readers upstream are the two pagination hooks and the test of `useDisposableArray` (`../isograph/libs/isograph-react/src/loadable-hooks/useSkipLimitPagination.ts:6-7`, `../isograph/libs/isograph-react/src/loadable-hooks/useConnectionSpecPagination.ts:6-7`).
-
-The manifest follows `libs/isograph-runtime/package.json`. These are the fields that differ.
-
-```jsonc
-// from libs/isograph-react-disposable-state/package.json
-  "name": "@isograph/react-disposable-state",
-  "description": "Primitives for managing disposable state in React",
-  "dependencies": {
-    "@isograph/disposable-types": "workspace:*"
-  },
-  "peerDependencies": {
-    "react": "^18.0.0 || ^19.0.0"
-  },
-  "devDependencies": {
-    "@testing-library/react": "16.3.2",
-    "@types/react": "18.3.12",
-    "@types/react-test-renderer": "^18.3.0",
-    "happy-dom": "20.4.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "react-test-renderer": "^18.2.0",
-    "typescript": "5.6.3",
-    "vitest": "^2.1.2"
-  },
-```
-
-`tsconfig.json`, `tsdown.config.ts` and `vitest.config.ts` are upstream's files of the same package. The vitest config sets `globals: true` and `environment: 'happy-dom'`.
+The change has two reasons. Upstream's body throws "returnedItem was unexpectedly null" when the item is `null`, and an entrypoint's value can be `null`. Upstream's file throws for a `null` item, and the changed hook returns it (tested). Upstream's parameter type excludes `UnassignedState`, and a caller that is generic over `TValue` cannot pass `ParentCache<TValue>` to it without a cast. Whether upstream takes the same change is open question 11.
 
 ### `libs/isograph-react`
 
@@ -954,37 +912,13 @@ export function useImperativeReference<
 
 `libs/isograph-react/src/react/IsographEnvironmentProvider.tsx` is upstream's `libs/isograph-react/src/react/IsographEnvironmentProvider.tsx`, copied verbatim. Its import `'../core/IsographEnvironment'` resolves to the file above. It defines `IsographEnvironmentContext`, `IsographEnvironmentProviderProps`, `IsographEnvironmentProvider` and `useIsographEnvironment` (`../isograph/libs/isograph-react/src/react/IsographEnvironmentProvider.tsx:6-34`).
 
-The manifest follows `libs/isograph-runtime/package.json`. These are the fields that differ.
+The manifest already has every dependency. `tsconfig.package.json` includes only `src/**/*.ts` and `tsconfig.test.json` only `test/**/*.ts`, so each gains the same pattern for `.tsx`.
 
-```jsonc
-// from libs/isograph-react/package.json
-  "name": "@isograph/react",
-  "description": "Use Isograph with React",
-  "dependencies": {
-    "@isograph/disposable-types": "workspace:*",
-    "@isograph/react-disposable-state": "workspace:*"
-  },
-  "peerDependencies": {
-    "react": "^18.0.0 || ^19.0.0"
-  },
-  "devDependencies": {
-    "@testing-library/react": "16.3.2",
-    "@types/react": "18.3.12",
-    "happy-dom": "20.4.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "typescript": "5.6.3",
-    "vitest": "^2.1.2"
-  },
-```
+The package gains three test files. Each test asserts one behavior of sections 2 to 6 and 12. No test uses a router.
 
-`tsconfig.json` extends `../../tsconfig.build.json` and includes `./**/*.ts` and `./**/*.tsx`. `tsdown.config.ts` is `libs/isograph-runtime/tsdown.config.ts`. `vitest.config.ts` is the one of `libs/isograph-react-disposable-state`.
-
-The package has three test files. Each test asserts one behavior of sections 2 to 6 and 12. No test uses a router.
-
-- `src/react/useLazyReference.test.tsx`: one execution on mount with the value in the first render and one cleanup on unmount; a changed argument executes before the old cleanup and remounts the page; an object-literal argument executes on every render; a value that is `null` is returned; a render that never commits is cleaned up after 5000 ms; two components with equal lists in one pass share one execution; an entrypoint that throws reaches the error boundary. Each runs with and without `StrictMode`.
-- `src/react/useImperativeReference.test.tsx`: `state` is `Unassigned` before `load`; two loads give execute 1, execute 2, cleanup 1; an unmount gives cleanup 2; `load` during render throws. Each runs with and without `StrictMode`.
-- `src/core/loadEntrypoint.test.tsx`: a component that renders an equal list takes the execution over, and an unmount after the call of the release function calls the cleanup once; the release function after the takeover does not destroy the execution; a component that renders another list executes its own, and the loaded execution is destroyed after 5000 ms. These three run with and without `StrictMode`. The release function destroys an execution that no component took, in that call; without the release function the execution is destroyed after 5000 ms; the release function after the 5000 ms does nothing; two loads of an equal list are one execution.
+- `test/useLazyReference.test.tsx`: one execution on mount with the value in the first render and one cleanup on unmount; a changed argument executes before the old cleanup and remounts the page; an object-literal argument executes on every render; a value that is `null` is returned; a render that never commits is cleaned up after 5000 ms; two components with equal lists in one pass share one execution; an entrypoint that throws reaches the error boundary. Each runs with and without `StrictMode`.
+- `test/useImperativeReference.test.tsx`: `state` is `Unassigned` before `load`; two loads give execute 1, execute 2, cleanup 1; an unmount gives cleanup 2; `load` during render throws. Each runs with and without `StrictMode`.
+- `test/loadEntrypoint.test.tsx`: a component that renders an equal list takes the execution over, and an unmount after the call of the release function calls the cleanup once; the release function after the takeover does not destroy the execution; a component that renders another list executes its own, and the loaded execution is destroyed after 5000 ms. These three run with and without `StrictMode`. The release function destroys an execution that no component took, in that call; without the release function the execution is destroyed after 5000 ms; the release function after the 5000 ms does nothing; two loads of an equal list are one execution.
 
 ## Upstream's exported surface, item by item
 
@@ -1005,12 +939,12 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 - `useResult` (`:151`): (c). It reads a fragment from the store and subscribes. The concepts are fragment and store.
 - `FragmentReader` (`:148`), `FragmentRenderer`, `IsExactlyIntrinsicAttributes` (`:144-147`): (c). They take a fragment reference. The application renders the value itself.
 - `useReadAndSubscribe`, `useSubscribeToMultiple` (`:152-155`), `useRerenderOnChange` (`:157`): (c). They subscribe to records of the store.
-- `LoadableFieldReader`, `LoadableFieldRenderer` (`:149-150`), `useClientSideDefer` (`:161`), `useImperativeLoadableField`, `UseImperativeLoadableFieldReturn` (`:178-181`): (c). The concept is the [`loadable` keyword](../past/language/loadable.md).
-- `useImperativeExposedMutationField`, `UseImperativeExposedMutationFieldReturn` (`:162-165`): (c). The concepts are the `loadable` keyword and the refetch query.
-- `useSkipLimitPagination`, `UseSkipLimitPaginationArgs`, `UseSkipLimitReturnValue` (`:166-170`), `useConnectionSpecPagination`, `Connection`, `PageInfo`, `UseConnectionSpecPaginationArgs`, `UsePaginationReturnValue` (`:171-177`): (c). The concept is pagination over a connection, built on the `loadable` keyword.
+- `LoadableFieldReader`, `LoadableFieldRenderer` (`:149-150`), `useClientSideDefer` (`:161`), `useImperativeLoadableField`, `UseImperativeLoadableFieldReturn` (`:178-181`): (c). The concept is the [`fn` keyword](../past/language/fn.md).
+- `useImperativeExposedMutationField`, `UseImperativeExposedMutationFieldReturn` (`:162-165`): (c). The concepts are the `fn` keyword and the refetch query.
+- `useSkipLimitPagination`, `UseSkipLimitPaginationArgs`, `UseSkipLimitReturnValue` (`:166-170`), `useConnectionSpecPagination`, `Connection`, `PageInfo`, `UseConnectionSpecPaginationArgs`, `UsePaginationReturnValue` (`:171-177`): (b). The package has both hooks. They take the function that a `fn` gives in place of a loadable field.
 - `RenderAfterCommit__DO_NOT_USE` (`:158`): (c). It is a debugging aid for a Next.js server that hangs on an indefinite suspense. It involves no i2 concept, and nothing in i2 reads it.
 
-`loadEntrypoint` is the one export of i2's `@isograph/react` that has no upstream item (section 12).
+Of the exports that this doc adds, `loadEntrypoint` is the only one without an upstream item (section 12).
 
 ### The core (`index.ts:1-133`)
 
@@ -1032,7 +966,7 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 - `Subscriptions`, `Subscription`, `FragmentSubscription`, `AnyChangesToRecordSubscription`, `AnyRecordSubscription` (`:43-48`): (c). The concept is the store.
 - `EagerReaderArtifact`, `ComponentReaderArtifact`, `ReaderAst`, `ReaderAstNode`, `ReaderLinkedField`, `ReaderNonLoadableResolverField`, `ReaderScalarField`, `TopLevelReaderArtifact`, `ResolverFirstParameter`, `ReaderLinkField` (`:53-67`): (c). They describe how a fragment is read from the store. i2's counterpart of a reader is the execution plan, which `@isograph/runtime` owns.
 - `RefetchReaderArtifact` (`:55`), `RefetchQueryNormalizationArtifact`, `RefetchQueryNormalizationArtifactWrapper` (`:82-83`), `ReaderWithRefetchQueries` (`:91`): (c). The concept is the refetch query.
-- `LoadableField`, `ReaderImperativelyLoadedField`, `ReaderLoadableField` (`:62`, `:65-66`), `IsographEntrypointLoader` (`:92`), `NormalizationAstLoader` (`:74`): (c). The concept is the [`loadable` keyword](../past/language/loadable.md).
+- `LoadableField`, `ReaderImperativelyLoadedField`, `ReaderLoadableField` (`:62`, `:65-66`), `IsographEntrypointLoader` (`:92`), `NormalizationAstLoader` (`:74`): (c). The concept is the [`fn` keyword](../past/language/fn.md).
 - `StartUpdate` (`:68`): (c). The concept is an update of the store, which includes the optimistic update.
 - `NormalizationAst`, `NormalizationAstNode`, `NormalizationAstNodes`, `NormalizationLinkedField`, `NormalizationScalarField`, `NormalizationInlineFragment` (`:71-76`, `:90`): (c). The concept is the normalized record.
 - `readButDoNotEvaluate`, `WithEncounteredRecords`, `ReadDataResult` (`:95-98`): (c). The concept is the store.
@@ -1104,9 +1038,9 @@ import { iso } from '../__isograph/iso';
 import { log } from '../log';
 import { Log } from './Log';
 
-const loadGalleryPage = iso(`loadable(number: Int) GalleryPage(number)`);
-const loadLineagePage = iso(`loadable(number: Int) LineagePage(number)`);
-const loadMountRushmorePage = iso(`loadable MountRushmorePage`);
+const loadGalleryPage = iso(`fn(number: Int) => GalleryPage(number)`);
+const loadLineagePage = iso(`fn(number: Int) => LineagePage(number)`);
+const loadMountRushmorePage = iso(`fn() => MountRushmorePage`);
 ...
 type LoadedRoute =
   | {
@@ -1198,9 +1132,9 @@ import { log } from '../log';
 import type { Component, SelectProps } from './component';
 import { Log } from './Log';
 
-const loadGalleryPage = iso(`loadable(number: Int) GalleryPage(number)`);
-const loadLineagePage = iso(`loadable(number: Int) LineagePage(number)`);
-const loadMountRushmorePage = iso(`loadable MountRushmorePage`);
+const loadGalleryPage = iso(`fn(number: Int) => GalleryPage(number)`);
+const loadLineagePage = iso(`fn(number: Int) => LineagePage(number)`);
+const loadMountRushmorePage = iso(`fn() => MountRushmorePage`);
 ...
 function load(route: Route): ItemCleanupPair<Component<SelectProps>> {
   switch (route.kind) {
@@ -1293,8 +1227,6 @@ This is it after the change.
 
 Under the hook, the fields of the entrypoint call `log` during the render of `App`, and the synchronous call of the listener that `Log` subscribed with `useSyncExternalStore` updates `Log` during that render. React then logs "Cannot update a component (`%s`) while rendering a different component (`%s`)" (section 3). Today no field runs during a render, because the entrypoint executes in the `hashchange` listener or at module evaluation.
 
-`demos/presidents/package.json` gains the dependency `"@isograph/react": "workspace:*"` (question 5 for the owner).
-
 This is the sentence of `docs-website/docs/presidents-demo.md:23` about the state and the effect before the change.
 
 ```md
@@ -1330,7 +1262,7 @@ import type { SelectProps } from '../component';
 // unmounts.
 export const LineageButton = iso(`
   field President.LineageButton {
-    lineage: loadable Lineage
+    lineage: fn() => Lineage
   }
 `)(({ data }) => {
   log('constructing', 'President.LineageButton');
@@ -1354,7 +1286,7 @@ export const LineageButton = iso(`
 });
 ```
 
-`demos/presidents/src/application/pages/GalleryPage.tsx` selects the field under `president(number)` and renders it under the Stepper. `Stepper` is a field on `Root`, and `LineageButton` is a field on `President`, so the button is read from `data.president` in a `Suspense` boundary of its own (question 7 for the owner). This is the file before the change.
+`demos/presidents/src/application/pages/GalleryPage.tsx` selects the field under `president(number)` and renders it under the Stepper. `Stepper` is a field on `Root`, and `LineageButton` is a field on `President`, so the button is read from `data.president` in a `Suspense` boundary of its own (question 6 for the owner). This is the file before the change.
 
 ```tsx
 // from demos/presidents/src/application/pages/GalleryPage.tsx
@@ -1392,9 +1324,9 @@ This is it after the change.
       </main>
 ```
 
-This part depends on step 3 of [loadable.md](../past/language/loadable.md). Whether the demo gets this field is open question 16.
+Whether the demo gets this field is open question 16.
 
-The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler and asserts that it writes some of the generated files (`crates/isograph_cli/src/compile.rs:784-861`). Its list of source files gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it. Its list of written files does not change (question 6 for the owner).
+The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler and asserts that it writes some of the generated files (`crates/isograph_cli/src/compile.rs:784-861`). Its list of source files gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it. Its list of written files does not change (question 5 for the owner).
 
 The compiler then writes the plan of `lineage` in `__isograph/President/record_plans`, the directory `__isograph/President/fields/LineageButton` with `output_type.ts` and `param_type.ts`, a new record plan of `President`, and new versions of `__isograph/Root/fields/GalleryPage/param_type.ts` and of the plan of the Gallery. `iso.ts` gains the overload of the field. This follows from the two docs about `loadable` and was not run.
 
@@ -1409,11 +1341,9 @@ By the code of `President.Lineage` and `President.predecessor` (`demos/president
 - `log` notifies its listeners in a microtask. Today it notifies them synchronously.
 - `main.tsx` creates an environment at module level and renders a provider. Its comment about Strict Mode states a different reason.
 - The sentence at `docs-website/docs/presidents-demo.md:23` about the state and the effect describes the hook.
-- The demo depends on `@isograph/react`. The Gallery gains a button, and the application layer gains the field `President.LineageButton`, which selects `lineage: loadable Lineage`.
-- `ParentCache` and `CacheItem` get their first reader. Their code does not change.
+- The Gallery gains a button, and the application layer gains the field `President.LineageButton`, which selects `lineage: fn() => Lineage`.
 - `@isograph/react` exports a function that runs outside a component, `loadEntrypoint`. With change 4, `const environment` moves from the demo's `main.tsx` to a module of its own, and the code of the demo that starts a navigation calls `loadEntrypoint` (question 4 for the owner).
-- The workspace gains the packages `@isograph/react` and `@isograph/react-disposable-state`. `react`, `react-dom`, `@types/react`, `@testing-library/react`, `happy-dom`, `react-test-renderer` and `@types/react-test-renderer` become dev dependencies of library packages. Today no package in `libs` depends on React. The demo and the docs website do.
-- `.github/workflows/js.yml` and `.pre-commit-config.yaml` gain a test step and a typecheck step for each new package.
+- `useLazyDisposableState` accepts and returns `null`.
 - An application that imports `@isograph/react` needs TypeScript 5.4 or later, because of `NoInfer`.
 
 The page after a navigation, the render in which it first appears, and the order of the log's entries do not change. Today the demo already executes the new entrypoint before the render and runs the old cleanup after the commit.
@@ -1462,38 +1392,32 @@ Each question states the option that this doc holds and what the alternative cha
 8. Strict Mode in the demo. This doc holds that it stays off, with the comment in `main.tsx` rewritten. Today it is off because the effect that calls the cleanup would destroy the route on show (`demos/presidents/src/main.tsx:9-10`). With Strict Mode on, the demo shows that the hook executes once under it. The `destroying` entries of a view that was left within 5 seconds appear when those 5 seconds end, and the late cleanup of `President.TabTitle` then removes the name of the president on show from the tab's title (section 4).
 9. The 5000 ms (section 2). This doc holds the constant, as upstream. An option on `createIsographEnvironment` gives `CacheItemOptions.temporaryRetainTime` its first reader and adds a value that every application can set differently. A larger value moves the limit of question 13 and lengthens the life of every execution that no component takes.
 10. `NoInfer` (section 8). This doc holds the signature with `NoInfer`. Without it the package works with TypeScript before 5.4, the error for a wrong argument names the single argument, and an object-literal argument with an extra property compiles.
-11. The two changes to `useLazyDisposableState` (section "The packages"). This doc holds that i2's port makes them. A proposal of the same changes to upstream is separate work for `../pico/plan-iso/`. Without the changes `useLazyReference` needs a cast and throws for an entrypoint whose value is `null`.
+11. The two changes to `useLazyDisposableState` (section "The packages"). This doc holds that i2 makes them. A proposal of the same changes to upstream is separate work for `../pico/plan-iso/`. Without the changes `useLazyReference` needs a cast and throws for an entrypoint whose value is `null`.
 12. Sharing between components (section 4). This doc holds upstream's behavior, in which two components share an execution only when the second renders before the first commits. A `ParentCache` that keeps its execution while any retain is alive makes sharing independent of timing, and makes a loader that runs again for the page on screen more than 5 seconds after the first loader find that page's execution (section 12). That changes the states of `CacheItem` (`libs/isograph-disposable-types/src/CacheItem.ts:330-348`), which this doc does not touch.
 13. A render that stays suspended for more than 5 seconds before it commits (section 2). The render is a first render, or a render inside a transition, which React Router starts for every navigation. This doc holds that the application lets the component that calls `useLazyReference` commit without waiting for data, through a value that renders its own `Suspense` boundaries, as the demo's pages do, or through a boundary with a `key`. Upstream does not have this limit, because the cleanup of a fragment reference unretains the query and cancels no request (`../isograph/libs/isograph-react/src/core/makeNetworkRequest.ts:326-337`). Three alternatives exist. A cancelled request that rejects makes React retry and the hook execute again, and a request that needs more than 5 seconds then starts again every 5 seconds. A longer retain time is question 9. A retain that lasts while a render is suspended needs an event that React does not emit.
 14. A throwing execution (section 6). This doc holds that `runPlan` does not change here. A `runPlan` that calls the cleanups of the steps that already ran and then rethrows is a change to `libs/isograph-runtime` with its own doc. Without it a request that starts before a throwing step is never cancelled, and React runs the execution several times.
 15. Servers (section 11). This doc holds a client hook and decides nothing for server rendering or Server Components. A design for servers has to decide the retain time there and how a value reaches the browser.
-16. The demo's use of `useImperativeReference` (section "The demo"). This doc holds the field `President.LineageButton`, which selects `lineage: loadable Lineage`. It adds a button to the Gallery. Without a use in the demo the hook has no reader in the repository, and change 3 does not ship until the demo has a use that the owner wants.
+16. The demo's use of `useImperativeReference` (section "The demo"). This doc holds the field `President.LineageButton`, which selects `lineage: fn() => Lineage`. It adds a button to the Gallery. Without a use in the demo the hook has no reader in the repository, and change 3 does not ship until the demo has a use that the owner wants.
 17. `loadEntrypoint` and loaders in the demo (section 12). This doc holds that `@isograph/react` exports `loadEntrypoint`, which returns the release function, and that the demo's routes get loaders that call it once the demo has a router. The demo routes on the fragment of the URL without a router library, and question 4 for the owner asks what change 4 does in it. Upstream has no counterpart. Without the function the package has two hooks and no code that runs outside a component, the demo's routes call the hook only, and an execution starts when the route's component renders. In the demo as it is, that is later than a loader only by the time that the router and React take to schedule the render. A `loadEntrypoint` that returns nothing leaves the execution of a superseded navigation alive for 5 seconds. The name follows the `load` of `useImperativeReference`.
 
 ## Changes in order
 
 Each change ships on its own. A change does not start before the open questions it depends on are settled.
 
-### 1. Prefactor: `libs/isograph-react-disposable-state`
+### 1. Prefactor: `useLazyDisposableState` accepts null
 
-This change adds the package of section "The packages": the five hooks, their four test files, `index.ts`, `package.json`, `tsconfig.json`, `tsdown.config.ts` and `vitest.config.ts`. It adds a test step and a typecheck step for the package to `.github/workflows/js.yml` and `.pre-commit-config.yaml`, following the entries for `@isograph/disposable-types` (`.github/workflows/js.yml:48-50`).
-
-The demo does not change. The package's first reader is change 2.
+This change is the one of section "`useLazyDisposableState` accepts null", with a test that a `null` value is returned.
 
 These commands verify it.
 
-- `pnpm install`
-- `pnpm compile-libs`
 - `pnpm --filter @isograph/react-disposable-state test`
 - `pnpm --filter @isograph/react-disposable-state tsc`
-- `pnpm run lint --deny-warnings`
-- `pnpm run format-prettier` followed by `./scripts/check-git-status.sh`
 
-### 2. `libs/isograph-react` with `useLazyReference`, and the demo's `App.tsx`
+### 2. `useLazyReference`, and the demo's `App.tsx`
 
-This change adds `libs/isograph-react` with `core/IsographEnvironment.ts`, `core/getOrCreateCacheForEntrypoint.ts`, `react/IsographEnvironmentProvider.tsx`, `react/useLazyReference.ts`, `react/useLazyReference.test.tsx` and an `index.ts` without the exports of `useImperativeReference` and of `loadEntrypoint`. It adds the CI and pre-commit steps for the package.
+This change adds to `libs/isograph-react` the files `core/IsographEnvironment.ts`, `core/getOrCreateCacheForEntrypoint.ts`, `react/IsographEnvironmentProvider.tsx`, and `react/useLazyReference.ts`, their exports, and `test/useLazyReference.test.tsx`.
 
-The demo changes as section "The demo" shows for `main.tsx`, `application/App.tsx`, `log.ts` and `package.json`. `docs-website/docs/presidents-demo.md:23` changes its sentences about the state and the effect.
+The demo changes as section "The demo" shows for `main.tsx`, `application/App.tsx` and `log.ts`. `docs-website/docs/presidents-demo.md:23` changes its sentences about the state and the effect.
 
 These commands verify it.
 
@@ -1508,7 +1432,7 @@ These commands verify it.
 
 ### 3. `useImperativeReference`, and the demo's `LineageButton`
 
-This change adds `react/useImperativeReference.ts`, `react/useImperativeReference.test.tsx` and the three exports in `index.ts`.
+This change adds `react/useImperativeReference.ts`, `test/useImperativeReference.test.tsx` and the three exports in `index.ts`.
 
 The demo changes as section "The demo" shows: the new file `application/components/LineageButton.tsx`, the selection and the element in `application/pages/GalleryPage.tsx`, and the entry in the test of `crates/isograph_cli/src/compile.rs`. The compiler regenerates `demos/presidents/src/__isograph`.
 
@@ -1526,7 +1450,7 @@ These commands verify it.
 
 ### 4. `loadEntrypoint`, and loaders on the demo's routes
 
-This change starts after the demo has its router, which is separate work, and after open question 17 and question 4 for the owner are settled. It adds `core/loadEntrypoint.ts`, `core/loadEntrypoint.test.tsx` and the export in `index.ts`. The package gains no dependency, because the tests of `loadEntrypoint` use no router.
+This change starts after the demo has its router, which is separate work, and after open question 17 and question 4 for the owner are settled. It adds `core/loadEntrypoint.ts`, `test/loadEntrypoint.test.tsx` and the export in `index.ts`. The package gains no dependency, because the tests of `loadEntrypoint` use no router.
 
 In the demo, `const environment` moves from `main.tsx` to a module of its own, which `main.tsx` and the module of the routes import. Each route with a parameter gains a loader and a `shouldRevalidate` of the form that section "From a route" shows. The route's components do not change. This doc does not write the before and after of the routes, because the demo routes on the fragment of the URL in `App.tsx` and has no router library and no loader. The doc of this change is updated with them when the router has landed, before the change starts.
 

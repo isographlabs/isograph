@@ -50,7 +50,7 @@ pub(crate) fn connect_without_config<TProfile: CompilationProfile>(
 ) -> io::Result<TcpStream>;
 ```
 
-A prototype of this function and its caller adds about 50 lines. In a folder without a config it colored a Markdown file, a `.ts` file and a `.iso` file, and it reported the syntax errors of the Markdown file. With the fix of step 1 it answered for all 354 Markdown files of this repository in one second and found iso code in 79 of them. It uses 16 MB when idle.
+A prototype of this function and its caller adds about 50 lines. In a folder without a config it colored a Markdown file, a `.ts` file and a `.iso` file, and it reported the syntax errors of the Markdown file. It answered for all 354 Markdown files of this repository in one second and found iso code in 79 of them. It uses 16 MB when idle.
 
 This works because of what each answer reads. Colors, folding, highlights and formatting read the text of the open file and its language. Hover, definition, references and completion also read the list of source files, which is empty here. Errors of a TypeScript or `.iso` file are published only if it is a source file. Errors of a Markdown file are always published, and they are only syntax errors.
 
@@ -136,11 +136,11 @@ After `initialized` the proxy asks the editor to report changes of files with th
 
 VS Code implements this registration (`vscode-languageclient` 9.0.1, `lib/common/fileSystemWatcher.js:24`), and so does Zed (v1.33.0, `crates/lsp/src/lsp.rs:897` and `crates/project/src/lsp_store.rs:4658`). They report only files in the opened folders. For a config above them, the user opens the file again or restarts the language server.
 
-A change inside a config of a running daemon is the subject of `config-source.md`. The two docs do not depend on each other.
+A change inside a config of a running daemon needs nothing from the proxy. The daemon loads the new config itself.
 
 ### The commands
 
-`isograph errors`, `format`, `start`, `stop`, `restart`, `status` and `logs`, and `compile` when it exists, keep their rule. They use `--config` or the nearest config at or above the current folder, and fail otherwise. In the root of this repository they fail with the message that names `--config`.
+`isograph errors`, `format`, `start`, `stop`, `restart`, `status`, `logs` and `compile` keep their rule. They use `--config` or the nearest config at or above the current folder, and fail otherwise. In the root of this repository they fail with the message that names `--config`.
 
 A command could search below the folder, but `start` would then start daemons that nobody named, and each command would need rules for ignored folders and for combined exit codes. Package managers already run a script in each package, for example `pnpm -r exec isograph errors`.
 
@@ -183,19 +183,18 @@ This is what `--config` does today. It needs a project, and hover then describes
 
 ## Steps
 
-Each step is one PR. Step 2 is the first one that colors Markdown files in the root of this repository.
+Each step is one PR. Step 1 is the first one that colors Markdown files in the root of this repository.
 
-1. Fix an endless loop that exists today. A lone `/` or `*/` in a TypeScript file that also has an iso literal makes the daemon use a full core and never answer again, because `recover_iso_calls` in `crates/isograph_extract_typescript/src/formatting.rs:92` does not advance. A regular expression without its end does the same. `react-api.md` and `declaration-validity.md` in `refactors/` contain such code, so step 2 would expose the bug in this repository.
-2. `isograph lsp` without a config above it runs the server in its own process instead of exiting. It answers formatting with `null` until step 6. Otherwise saving a file in the upstream repository would reformat its literals, although i2 rejects the configs there. In its demos, 30 of 48 files would change. The test `lsp_with_no_config_exits_1` changes.
-3. `ServerConnection` and `ConfigPath` are extracted. Behavior does not change.
-4. The proxy starts and connects a daemon on a thread. Behavior does not change for one config.
-5. The proxy compares capabilities and shows the message about different versions. This is useful today, because a daemon that restarts with a new binary can already differ from what the editor was told.
-6. Each document goes to the daemon of its nearest config, or of `--config`. The in-process server always runs and answers `initialize`. A config that does not start produces the message. Files without a config are formatted. The READMEs, `event-model.md` and `.vscode/settings.json` change.
-7. The proxy watches for config files through the editor. Until then, a new or deleted config takes effect when a file is opened again, and a repaired one when the language server restarts.
+1. `isograph lsp` without a config above it runs the server in its own process instead of exiting. It answers formatting with `null` until step 5. Otherwise saving a file in the upstream repository would reformat its literals, although i2 rejects the configs there. In its demos, 30 of 48 files would change. The test `lsp_with_no_config_exits_1` changes.
+2. `ServerConnection` and `ConfigPath` are extracted. Behavior does not change.
+3. The proxy starts and connects a daemon on a thread. Behavior does not change for one config.
+4. The proxy compares capabilities and shows the message about different versions. This is useful today, because a daemon that restarts with a new binary can already differ from what the editor was told.
+5. Each document goes to the daemon of its nearest config, or of `--config`. The in-process server always runs and answers `initialize`. A config that does not start produces the message. Files without a config are formatted. The READMEs, `event-model.md` and `.vscode/settings.json` change.
+6. The proxy watches for config files through the editor. Until then, a new or deleted config takes effect when a file is opened again, and a repaired one when the language server restarts.
 
-After step 6 the whole case of this repository works. Step 7 covers configs that change while the editor is open.
+After step 5 the whole case of this repository works. Step 6 covers configs that change while the editor is open.
 
-Tests: steps 1 to 5 extend the tests in `formatting.rs`, `cli.rs` and `lsp_proxy.rs`. Step 6 adds a test in `cli.rs` with two projects that both declare `User.name`, and a Markdown file above them. Step 7 adds one that creates and deletes a config while a file is open. A prototype of the routing in front of today's daemons passed both cases, and the first hover in these small projects took less than 50 ms, including the start of the daemon.
+Tests: steps 1 to 4 extend the tests in `cli.rs` and `lsp_proxy.rs`. Step 5 adds a test in `cli.rs` with two projects that both declare `User.name`, and a Markdown file above them. Step 6 adds one that creates and deletes a config while a file is open. A prototype of the routing in front of today's daemons passed both cases, and the first hover in these small projects took less than 50 ms, including the start of the daemon.
 
 ## Decisions
 

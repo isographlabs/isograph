@@ -45,11 +45,13 @@ Today [`bind`](../../../crates/iso_types/src/matching.rs#L22-L38), [`instantiate
 
 [`selected_type`](../../../crates/typescript_artifacts/src/param_type.rs#L143-L153) passes instantiated arguments to [`typescript_entity_type`](../../../crates/typescript_artifacts/src/iso_type.rs#L37-L59), which recursively builds both children. For repeated applications, the generator could name the first pair once and write `Pair<Type0__Pair, Type0__Pair>` for the next level. It would reuse [the file's identifier allocator](../../../crates/typescript_artifacts/src/imports.rs#L169-L200) and preserve free type parameters. Caching and cloning a complete TypeScript subtree would still copy both children. The [SWC pass](../../../crates/typescript_artifacts/src/swc/type_aliases.rs#L22-L69) still handles repeated object shapes introduced by generation.
 
+[compiler-architecture.md](../compiler-architecture.md) replaces `instantiate`, `resolve_selection` and `concrete_entity`. The bindings in its `SelectedField` hold complete types, so it does not fix the growth.
+
 ## Who owns the types?
 
 [`ParentKeyId`](../../../crates/iso_types/src/matching.rs#L203-L214) demonstrates interning, but [its table](../../../relay-crates/intern/src/intern.rs#L661-L665) lives for the process. A daemon could retain every distinct type from past edits.
 
-[Pico's `intern_value`](../../../crates/pico/src/database.rs#L346-L376) owns a value in the project database. [`intern_ref`](../../../crates/pico/src/database.rs#L468-L493) borrows an existing value and cannot own a temporary substitution result. Database ownership would require a lookup context in [`iso_types`](../../../crates/iso_types/Cargo.toml#L7-L16), which currently has no Pico dependency. i2 never runs Pico’s garbage collection, so today a type interned for the process would live as long as any memo. If collection is enabled and we choose Pico storage, we need to verify that cached parents keep their children alive across [garbage collection](../../../docs-website/docs/design-docs/pico.md#garbage-collection).
+[Pico's `intern_value`](../../../crates/pico/src/database.rs#L346-L376) owns a value in the project database. [`intern_ref`](../../../crates/pico/src/database.rs#L468-L493) borrows an existing value and cannot own a temporary substitution result. Database ownership would require a lookup context in [`iso_types`](../../../crates/iso_types/Cargo.toml#L7-L16), which currently has no Pico dependency. The daemon runs Pico’s garbage collection after 30 seconds without activity, so a type that is interned for the process would outlive the memos that use it. If we choose Pico storage, we need to verify that cached parents keep their children alive across [garbage collection](../../../docs-website/docs/design-docs/pico.md#garbage-collection).
 
 ## How to verify the fix
 

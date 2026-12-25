@@ -17,7 +17,9 @@ A plan is a list of steps that run on one record. This doc is about what a plan 
 - `owner { name }` cannot use the parent's `name`, because that is the name of another record. If `owner` returns the same record, only a store can know it.
 - A `fn` runs on the same record but at another time. It is the only plan that can use values of its parent.
 
-So capturing values is unique to a `fn`. Capturing variables is not: the plan of `owner` receives the whole array of variables, and a `fn` lists the ones that it uses.
+So capturing values is unique to a `fn`. [super-and-root.md](../language/super-and-root.md) and [field-arguments.md](../language/field-arguments.md) would change that. Both let the plan of a child record read values of an ancestor. If one of them is approved, compare the designs again.
+
+Capturing variables is not unique to a `fn`: the plan of `owner` receives the whole array of variables, and a `fn` lists the ones that it uses.
 
 ## Design A: two rules, as in captured-values.md
 

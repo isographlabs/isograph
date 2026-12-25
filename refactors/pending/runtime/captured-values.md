@@ -91,7 +91,9 @@ pub struct LoadableStep {
 pub struct CapturedValue {
     pub field: SelectableKey,
     pub arguments: Vec<ArgumentValue<PlanVariable>>,
-    /// `None` for a reader without a selection set.
+    /// `None` for a field without `to`, whose value has no reader. A selection
+    /// of a field with `to` and without a selection set has the reader
+    /// `WholeRecord`.
     pub reader: Option<RecordPlanReader>,
 }
 

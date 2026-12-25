@@ -1,6 +1,13 @@
 # Mutations without a store
 
-This document discusses a problem. Nothing in it is approved.
+This document was written before [store.md](store.md) was agreed. Nothing in it is approved, and it has to be written again after the stores. These parts are overtaken:
+
+- i2 will have a normalized store, the Pico store. The recommendation to leave one to a GraphQL plugin, and the cost that option 5 states for an application, no longer hold.
+- With the Pico store, a component receives new data without a remount, because `data` is a cell and the store replaces its object.
+- After step 2 of store.md, `self` is the ID and holds no data. The fields that read `self.name` or put `refetch` on `self` then do not work.
+- The code uses `get`, `noSelectionSet` and `loadable`. `get` is now `getUnsafe`, `noSelectionSet` is gone, and `loadable` is `fn() =>`.
+
+What stays open is how an application names the requests to repeat after a mutation, above all for lists.
 
 An application talks to a REST server. A user changes something with a `POST`. How does every component that shows the changed data get the new data, when i2 has no store?
 

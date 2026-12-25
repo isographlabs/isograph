@@ -2,7 +2,7 @@
 
 This doc describes how Relay tests incremental compilation with fixtures, and specifies tests for i2 that cover the same ground under i2's test rules. The i2 tests are a `#[cfg(test)]` module in `isograph_cli` that applies file changes to a project on disk, lets the daemon state settle, asserts facts, and then checks that a daemon restarted on the same directory reports the same errors and changes no artifact. One end-to-end test runs the same kind of sequence through the real OS watcher and the `isograph` binary.
 
-Relay paths are relative to the Relay checkout at commit `4a6b10a6ad8e`. i2 line numbers refer to commit `b881cf5ba`.
+Relay paths are relative to the Relay checkout at commit `4a6b10a6ad8e`. i2 code and line numbers refer to commit `b881cf5ba`. The watcher has changed since then. It sends paths, `watch::scan` reads them, and `handle` applies one `DiskScanEvent` for each batch. `watch::apply`, `boot_scan` and the pair of `SourceEventKind` and `ChangedFileKind` do not exist, so the harness below has to be written for `watch::scan` and `DiskScanEvent` before it is built.
 
 ## How Relay tests incremental compilation
 
@@ -369,16 +369,13 @@ Upstream isograph has no watch test and no incremental test. Its only fixture te
 
 ## What i2 has today
 
-- `crates/isograph_cli/src/watch.rs:650` has a test module with a `Harness` on a temp directory. Each test passes one `SourceFileEvent` to `watch::apply` and asserts what the database holds. These tests use a host language that produces no artifacts, and they never fire the compile timer.
+- `crates/isograph_cli/src/watch.rs:650` has a test module with a `Harness` on a temp directory. Each test applies changes and asserts what the database holds. These tests use a host language that produces no artifacts, and they never fire the compile timer.
 - `crates/isograph_cli/src/compile.rs:444` (`mod generation_tests`) builds a state from `DiskChanged` events, calls `compile` or `handle` with the timer event, and asserts the `WriteArtifacts` effect. The files exist only in the database. Nothing is written to disk and nothing restarts.
 - `crates/isograph_cli/src/state.rs` tests which events arm which timers and that a superseded timer returns no effects.
 - `crates/isograph_cli/src/write_artifacts.rs` tests `write_artifacts` and `read_artifact_files` on a temp directory.
 - `crates/ts_graphql_react_isograph_cli/tests/cli.rs` starts the binary with the real watcher in three tests. They assert log lines and semantic tokens. No test in that file sets `output_directory`, removes or renames a source file, or reads the artifact folder.
 
-Two facts about current behavior shape the design.
-
-- The artifact set does not depend on the source files. `TProfile::HostLanguage::generate_artifacts()` takes no arguments (`crates/isograph_compiler/src/host_language.rs:81`) and the TypeScript implementation returns `iso.ts` and `tsconfig.json` (`crates/typescript_artifacts/src/lib.rs:19-28`). `refactors/past/artifact-generation.md` changes that. Until it lands, the compiler errors are the only output that varies with the source.
-- A compile runs only when the compile debounce timer fires, and only an applied `DiskChanged` arms that timer (`crates/isograph_cli/src/state.rs:338`). A daemon that boots on a directory with no matching source file never compiles.
+The daemon always compiles at startup, also without a source file, and the generated files depend on the source files.
 
 ## Design
 
@@ -390,7 +387,7 @@ Relay skips the watch loop and calls the incremental build with a hand-built lis
 
 The i2 module tests do the equivalent. They skip the OS watcher and the timers. A test performs a file operation on disk and passes the corresponding `SourceFileEvent` to `watch::apply`, which is the function `serve` calls with what the watcher sends (`crates/isograph_cli/src/daemon.rs:119`). The harness passes every event `apply` posts to `handle`, then passes the `TimerFired` event of every returned `Timer` effect to `handle`, then runs every returned `WriteArtifacts` effect with `write_artifacts`. Everything from `SourceFileEvent` to the bytes in the artifact folder is production code. The harness does not model which notify event the OS produces for a file operation, and it does not model the 100 ms debounce.
 
-This doc adds one end-to-end test that has no Relay counterpart. It runs the binary with the real watcher. The reason is that the mapping from notify events to `SourceFileEvent` is i2 code (`categorize_and_filter_events`, `crates/isograph_cli/src/watch.rs:296`) that the module tests skip. A trial of that test found a lost file removal (see "Watcher fix").
+This doc adds one end-to-end test that has no Relay counterpart. It runs the binary with the real watcher. The reason is that the mapping from notify events to `SourceFileEvent` is i2 code (`categorize_and_filter_events`, `crates/isograph_cli/src/watch.rs:296`) that the module tests skip.
 
 ### A real directory
 
@@ -422,7 +419,7 @@ i2 keeps the comparison and changes how the second build is made. After boot and
 
 The reasons for the deviation are these. The test does not need its own record of which files exist after the changes, because the disk is that record. The error reports hold absolute paths, and one directory means the two sides can be compared with `==` without path rewriting. The check runs after every burst without any code in the test.
 
-The check has limits. When the project has errors, neither state writes artifacts, so only the errors are compared. Relay has the same limit: an `.invalid` fixture compares error text. When no source file exists, the restarted state never compiles, so the artifact half of the check cannot fail. A defect that makes the incremental build and the full build wrong in the same way passes the check; the fact assertions exist for that case.
+The check has limits. When the project has errors, neither state writes artifacts, so only the errors are compared. Relay has the same limit: an `.invalid` fixture compares error text. A defect that makes the incremental build and the full build wrong in the same way passes the check; the fact assertions exist for that case.
 
 ### No discovery macro
 
@@ -434,86 +431,7 @@ Relay makes test entry points part of the production API: `build_with_changed_fi
 
 The i2 rule "An API only tests call should not exist" forbids both. The harness is a `#[cfg(test)]` module inside `isograph_cli`, `crates/isograph_cli/src/disk_change_tests.rs`. It needs `IsographState::new`, `compile_input`, `project_errors`, `ProjectGlobs`, `write_artifacts`, and `read_artifact_files`, which are all `pub(crate)`. The `crates/tests` crate could call them only if they became `pub` for the tests' benefit.
 
-The harness adds no production API. It needs one prefactor: the boot scan is inline in `watch::start`, which also starts the OS watcher. The prefactor extracts the scan into `boot_scan`, which `start` calls. The harness calls `boot_scan` too.
-
-## Prefactor: `boot_scan`
-
-Before:
-
-```rust
-// from crates/isograph_cli/src/watch.rs
-    let mut paths = Vec::new();
-    visit_dirs_skipping_isograph(
-        config_directory.reference(),
-        globs.reference(),
-        &mut |entry| {
-            paths.push(entry.path());
-        },
-    );
-    let boot: Vec<SourceFileEvent> = paths
-        .into_iter()
-        .filter_map(|path| {
-            categorize_file(path.reference(), globs.reference(), config_path).and_then(|kind| {
-                match kind {
-                    ChangedFileKind::File => {
-                        (SourceEventKind::CreateOrModify(path), ChangedFileKind::File).wrap_some()
-                    }
-                    _ => None,
-                }
-            })
-        })
-        .collect();
-    info!(n = boot.len(), "scan finished");
-    StartedWatcher {
-        watcher: Watcher {
-            _debouncer: debouncer,
-        },
-        boot,
-    }
-    .wrap_ok()
-}
-```
-
-After:
-
-```rust
-// from crates/isograph_cli/src/watch.rs
-    let boot = boot_scan(config_path, config_directory.reference(), globs.reference());
-    info!(n = boot.len(), "scan finished");
-    StartedWatcher {
-        watcher: Watcher {
-            _debouncer: debouncer,
-        },
-        boot,
-    }
-    .wrap_ok()
-}
-
-/// A `CreateOrModify` for every file under `config_directory` that matches the globs.
-pub(crate) fn boot_scan(
-    config_path: &Path,
-    config_directory: &Path,
-    globs: &ProjectGlobs,
-) -> Vec<SourceFileEvent> {
-    let mut paths = Vec::new();
-    visit_dirs_skipping_isograph(config_directory, globs, &mut |entry| {
-        paths.push(entry.path());
-    });
-    paths
-        .into_iter()
-        .filter_map(|path| {
-            categorize_file(path.reference(), globs, config_path).and_then(|kind| match kind {
-                ChangedFileKind::File => {
-                    (SourceEventKind::CreateOrModify(path), ChangedFileKind::File).wrap_some()
-                }
-                _ => None,
-            })
-        })
-        .collect()
-}
-```
-
-The body of `boot_scan` is the removed statements, copied. The delta is that `config_directory` and `globs` are parameters of type `&Path` and `&ProjectGlobs` in place of the locals `config_directory: PathBuf` and `globs: ProjectGlobs`, so the `.reference()` calls on them go away. `start` is the production caller. The log line stays in `start`. No behavior changes.
+The harness adds no production API. It scans the directory with `scan_project`, as the daemon does when it starts.
 
 ## The harness
 
@@ -1035,7 +953,7 @@ fn watch_writes_the_artifact_folder_and_recompiles_after_each_change() {
 }
 ```
 
-The `"errors":N` text is the existing `compiled` log line (`crates/isograph_cli/src/compile.rs:65`). The test needs two production changes.
+The `"errors":N` text is the existing `compiled` log line (`crates/isograph_cli/src/compile.rs:65`). The test needs one production change.
 
 ### Log line after a successful artifact write
 
@@ -1081,42 +999,6 @@ After:
             ControlFlow::Continue(())
         }
 ```
-
-### Watcher fix
-
-On macOS, the removal step of this test failed in 13 of 15 runs on current code. The daemon's debouncer delivered one event for the removed file, `Modify(Data(Content))`, and no `Remove` event. `process_modify_event` drops a data modification of a path that is not a file, so the daemon kept the removed file's text and kept reporting its error. Upstream isograph has the same branch (`isograph/crates/isograph_compiler/src/watch.rs:141-153`). The deviation from upstream is the fix for the lost removal.
-
-Before:
-
-```rust
-// from crates/isograph_cli/src/watch.rs
-        ModifyKind::Data(_) => {
-            let path = paths.first()?;
-            if path.is_file() {
-                process_create_or_modify(globs, config_path, path)
-            } else {
-                None
-            }
-        }
-```
-
-After:
-
-```rust
-// from crates/isograph_cli/src/watch.rs
-        ModifyKind::Data(_) => {
-            let path = paths.first()?;
-            if path.is_file() {
-                process_create_or_modify(globs, config_path, path)
-            } else if path.exists() {
-                None
-            } else {
-                process_remove_path(globs, config_path, path)
-            }
-        }
-```
-
-A path that does not exist is handled the way the `ModifyKind::Any` arm below it already handles one. With this change the test passed in 6 of 6 runs alone and in 3 of 3 runs of the whole `cli.rs` suite.
 
 ## What a person writing a new test does and sees
 
@@ -1170,33 +1052,25 @@ AGENTS.md "Tests" says "No snapshot tests" and "Fixtures are inputs only. Expect
 - An update in one command. A change to an error message means editing each assertion that quotes the message.
 - Detection of a difference nobody thought to assert. The restart check recovers part of this for differences between an incremental state and a fresh state. It does not detect output that is wrong in both.
 
-AGENTS.md "We do not have anything we do not use" and "An API only tests call should not exist" rule out Relay's `pub` test entry point and its test variant in a production enum. This design follows the rules: the harness is under `#[cfg(test)]`, and `boot_scan` has a production caller. The log line "artifacts written" is production code whose first reader is a test. A person who reads the daemon log is a second reader. "Open decisions" lists it.
+AGENTS.md "We do not have anything we do not use" and "An API only tests call should not exist" rule out Relay's `pub` test entry point and its test variant in a production enum. This design follows the rules: the harness is under `#[cfg(test)]`. The log line "artifacts written" is production code whose first reader is a test. A person who reads the daemon log is a second reader. "Open decisions" lists it.
 
 ## Changes, in order
 
 Each change ships alone.
 
-- Change 1, prefactor: extract `boot_scan` from `watch::start`.
-- Change 2: add `disk_change_tests.rs` with the harness and the nine tests. It depends on change 1.
-- Change 3: the watcher fix in `process_modify_event`.
-- Change 4: the "artifacts written" log line and the end-to-end test. It depends on change 3 and on `refactors/pending/no-poll-in-tests.md`.
+- Change 1: add `disk_change_tests.rs` with the harness and the nine tests.
+- Change 2: the "artifacts written" log line and the end-to-end test. It depends on `refactors/pending/no-poll-in-tests.md`.
 
 ## Open decisions
 
 - Whether to accept the loss of a full output record that the "No snapshot tests" rule causes, or to make an exception for this module.
 - Whether test inputs are Rust values, as specified here, or `//- ` fixture files read with `include_str!`, which the rules permit as long as no expected output is checked in.
 - Whether the restart check boots on the same directory, as specified here, or builds a second directory and compares, as Relay does.
-- Whether to extract `boot_scan`, as specified here, or to have the harness call `watch::start` and drop the OS watcher that `start` creates.
-- Whether a daemon that boots on a directory with no source file should compile. Today it does not, so it writes no `iso.ts` and deletes no stale artifact, while `refactors/past/artifact-generation.md` line 21 says the daemon generates every artifact after the boot scan. A module test for this case boots with `&[]` and asserts the chosen behavior. With today's behavior, the returned `Settled` has no errors, no written paths, and no deleted paths; that test was run in the copy of the repository and is left out of the list above until this is decided.
-- Whether `process_modify_event` should treat a data modification of a missing path as a removal, which changes production watcher behavior and deviates from upstream.
 - Whether the daemon should log "artifacts written" so that the end-to-end test can wait for the files.
-- Whether to build the module tests now, while the artifact set is constant and only the errors vary, or after `artifact-generation.md` lands and the restart check can also catch a stale or missing artifact.
 - Whether these tests should also cover editor buffers and LSP sessions. This doc covers disk changes only.
 
 ## Not verified
 
 - No Relay test was run. The description of Relay comes from reading the source at the commit named above.
-- The harness, the nine tests, `boot_scan`, the watcher fix, and the log line were compiled and run in a copy of the repository at `b881cf5ba`, on macOS only. `cargo clippy -p isograph_cli --tests` and the postfix lint passed there.
+- The harness, the nine tests and the log line were compiled and run in a copy of the repository at `b881cf5ba`, on macOS only. `cargo clippy -p isograph_cli --tests` and the postfix lint passed there.
 - The end-to-end test was run with the existing `poll` helper in place of `LogFollow`, because `no-poll-in-tests.md` has not landed. It was not run on Linux or Windows.
-- The cause of the lost removal inside notify was read from source and was not confirmed by tracing. In `notify` 7.0.0, `translate_flags` in `src/fsevent.rs` emits `Create`, then `Remove`, then `Modify` for one FSEvents record that carries all three flags. In `notify-debouncer-full` 0.4.0, `push_remove_event` drops the queue of a path whose first queued event is a `Create`, and the later `Modify` is then queued alone. Whether the FSEvents record carried all three flags was not observed. The observed fact is the single `Modify(Data(Content))` event for the removed path.
-- Upstream isograph was not run. Whether it loses the same removal is inferred from the identical branch.

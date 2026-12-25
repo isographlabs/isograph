@@ -29,7 +29,7 @@ field Root.Profile(id: ID, theme: String, locale: String) {
 ```
 
 ```iso
-loadable(id: ID, theme: String, locale: String) Profile(id, theme, locale)
+fn(id: ID, theme: String, locale: String) => Profile(id, theme, locale)
 ```
 
 `Card` uses `theme` to render and passes the third argument of `Profile` to `greeting`. Both readers of `user(id)` share one selection of `name`.
@@ -94,7 +94,7 @@ fn compile_query<TProfile: CompilationProfile>(
 
 The provider supplies its schema definitions and registers a resolver generator for `Root.query`. The host calls the registered generator when it emits a step with a nested plan. The core needs no GraphQL operation type. [i2 still needs a way for a provider to register those definitions](../../docs-website/docs/design-docs/mental-model.md#L72-L83).
 
-The input is the existing [merged record plan](../../crates/isograph_compiler/src/execution_plan.rs#L461-L497). The plugin looks up each `SelectableKey` in its schema. A local field like `Card` contributes no GraphQL field. Its dependencies already appear on that record. For diagnostics the host must also let the plugin trace a failed read back to its [source selection](../../crates/isograph_compiler/src/plan_error.rs#L48-L60). A [plan step](../../crates/isograph_compiler/src/execution_plan.rs#L43-L51) alone has no source address.
+The input is the existing [merged record plan](../../crates/isograph_compiler/src/execution_plan.rs#L461-L497). The plugin looks up each `SelectableKey` in its schema. A local field like `Card` contributes no GraphQL field. Its dependencies already appear on that record. For diagnostics the host must also let the plugin trace a failed read back to its source selection. A [plan step](../../crates/isograph_compiler/src/execution_plan.rs#L43-L51) alone has no source address.
 
 The plugin follows nested plans only through GraphQL links. It visits a shared plan under each link and reports a cycle on the current path. If a local resolver computes a different user, the plugin cannot infer how to fetch that user’s fields. The plugin reports an unsupported path if a selection there would read missing server data. The author can supply an explicit fetch field.
 
@@ -128,7 +128,7 @@ The store keys fields by [argument values](https://github.com/isographlabs/isogr
 
 ## Where does the query stop?
 
-Suppose the schema also provides `User.bio` and the author adds `loadable bio` under `person`. The [`loadable` proposal](../past/language/loadable.md) gives that selection a separate plan. The initial operation stops there, before following dependencies. A synchronous `bio` resolver cannot fetch missing data on click. Until the provider can generate a second operation, it must diagnose this use at build time.
+Suppose the schema also provides `User.bio` and the author adds `fn() => bio` under `person`. A [`fn` in a selection set](../past/language/fn.md) has a separate plan. The initial operation stops there, before following dependencies. A synchronous `bio` resolver cannot fetch missing data on click. Until the provider can generate a second operation, it must diagnose this use at build time.
 
 To support that click, the provider would generate a separate `user(id: $id) { id bio }` operation bound to the user’s ID. The loader would return a `PromiseWrapper` and cleanup. An explicit fetch field can do that today without a plugin.
 

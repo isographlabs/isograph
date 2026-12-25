@@ -1,116 +1,69 @@
 # Any selection in every position
 
-This doc is for later. After [loadable.md](../../past/language/loadable.md), `loadable` is an item of a selection set. Three other places hold a selection and accept only one kind of it: the arm of a `match`, the payload after `as V` and the operand of `match`. This doc lets every selection stand in all of them. [fn.md](../../past/language/fn.md) replaced the keyword and lets a function in a field declare type parameters.
+This doc is for later, and its code is out of date. It was written for the keyword `loadable`, which is now `fn() =>` ([fn.md](../../past/language/fn.md)), and for `as Some`, which is now `when Some`. The compiler part is written again after step 5 of [compiler-architecture.md](../compiler-architecture.md), which replaces the functions that it changes. Do not build from this doc before that.
+
+Three places accept only one kind of selection: the arm of a `match`, the payload after `when V` and the operand of `match`. This doc lets every selection stand in all of them.
 
 ```text
 item: match currentItem {
-  Ready => loadable Card
+  Ready => fn() => Card
   Pending => {}
 }
-nameOrNull: as Some name
+nameOrNull: when Some name
 result: match { Some => { name } None => {} }
 ```
 
 - The arm `Ready` has a function as its value.
-- `as Some name` is the name, or null.
+- `when Some name` is the name, or null.
 - `match` without an operand matches the current record.
-
-[loadable-selection-sets.md](../../past/language/loadable-selection-sets.md) and loadable.md land first. Nothing in them needs this doc.
 
 ## The grammar and the value rule
 
 ```text
 item      := [alias ':'] selection
 selection := field [type arguments] [arguments] [set]
-           | 'as' Variant selection
+           | 'when' Variant selection
            | set
            | 'match' [selection] '{' arms '}'
-           | loadable
-loadable  := 'loadable' [type parameters] [parameters] selection
+           | function
+function  := 'fn' [type parameters] parameters '=>' selection
 set       := '{' items '}'
 arm       := pattern '=>' selection
 
-literal   := loadable | a declaration
+literal   := function | a declaration
 ```
 
 One rule gives the value of each selection:
 
 - The value of a field is what the field gives its reader. With a set, the field applies its own structure to the object of the set.
 - The value of a set is an object with one property for each item.
-- The value of `as V S` is the value of `S` on the payload, or null.
+- The value of `when V S` is the value of `S` on the payload, or null.
 - The value of `match S { arms }` is a tagged union with the value of the arm.
-- The value of `loadable<T>(p) S` is `<T>(p) => ItemCleanupPair<the value of S>`.
+- The value of `fn<T>(p) => S` is `<T>(p) => ItemCleanupPair<the value of S>`.
 
-A selection has a default name if it starts with a field or a variant: a field gives its own name, `as Some` gives `Some`, and `match foo` and `loadable foo` give `foo`. A set and `match { ... }` have none, so they need an alias inside a selection set.
+A selection has a default name if it starts with a field or a variant: a field gives its own name, `when Some` gives `Some`, and `match foo` and `fn() => foo` give `foo`. A set and `match { ... }` have none, so they need an alias inside a selection set.
 
 ### Fields with the name of a keyword
 
-A field can have the name `as`, `match` or `loadable`. A GraphQL schema can have a field `match`, and nobody can rename it. The parser decides from the text of the selection, without any type: a word is a keyword if the text after it can complete the form that the keyword starts. Otherwise it is the name of a field.
+A field can have the name `when` or `match`. A GraphQL schema can have a field `match`, and nobody can rename it. The parser decides from the text of the selection, without any type: a word is a keyword if the text after it can complete the form that the keyword starts. Otherwise it is the name of a field.
 
-- Each of the three words is a keyword directly before a name.
+- Each of the two words is a keyword directly before a name.
 - `match {` is the keyword if an item in the braces has a `=>`, and otherwise the field `match` with a set.
-- `loadable {` is the keyword.
-- `loadable(` is the keyword if an item in the parentheses has the form `name:`, and otherwise the field `loadable` with arguments. `loadable()` is the keyword if a selection follows.
-- `loadable<` is the keyword if every item in the brackets is a single name and parameters or a selection follow.
+- `fn` is the keyword if a `=>` follows it, as in [fn.md](../../past/language/fn.md).
 
 ```text
 match { score }                        the field match with a set
 match {}                               the field match with an empty set
 match { Some => { a } None => {} }     a match on the current record
 match match { Some => {} None => {} }  a match on the field match
-as { a }                               the field as with a set
-loadable                               the field loadable
-loadable(id)                           the field loadable with an argument
-loadable(id) { a }                     the same with a set
-loadable<User>(id)                     the field loadable with a type argument
-loadable(id: UserId) user(id)          the keyword
-loadable { a }                         the keyword before a set
-loadable loadable                      the keyword before the field loadable
-loadable match { score }               the keyword before the field match
+when { a }                             the field when with a set
 ```
 
-A top-level literal starts with the keyword `loadable`, and the same rules hold for the text after it.
-
-`loadable { a }` has two readings, and the parser takes the keyword. A field `loadable` without arguments therefore cannot be selected with a set, unless one of its type arguments is more than a name, as in `loadable<Array<User>> { a }`. The grammar has no other way to write this selection. Without a set, or with an argument, the field can be selected.
-
-While the user types `result: match { Som`, no `=>` exists yet. The editor shows the field `match` with a set, so it reports "Field `T.match` is not defined." if the type has no such field, and it does not complete the name of the variant. With the first `=>` the braces become arms, and completion offers the variants. An arm that is edited while another arm exists does not change the reading. `match foo { Som` completes the variant from the start, because `match` stands before a name. In the same way, `loadable(aft` is the field until the colon after the name of the parameter.
-
-## `loadable` after `loadable`
-
-This works from step 5 of loadable.md on, because the parser reads any item after the keyword.
-
-`loadable(x: X) loadable(y: Y) foo(x, y)` has the type `(x: X) => ItemCleanupPair<(y: Y) => ItemCleanupPair<the value of foo>>`. At run time:
-
-- A call of the outer function constructs nothing. It returns the inner function, which holds `x` and the record.
-- The cleanup of the outer call has nothing to dispose. The caller still receives a pair, because each `loadable` returns one. The type of a call does not depend on what stands after the keyword, so the caller never needs to know it.
-- Each call of the inner function constructs `foo` and gives its own cleanup.
-- No cleanup runs the cleanup of a call. The caller of each call owns it. This holds for the cleanup of the enclosing field and for the cleanup of an outer call.
-- The functions keep working after those cleanups, because they hold only the record and argument values.
-
-One use is a list whose filter is chosen first and whose pages load later:
-
-```text
-field Root.TermSearch {
-  termsNamed: loadable(filter: Filter) loadable(after: Option<Cursor>) termsMatching(filter, after) {
-    number
-    Card
-  }
-}
-```
-
-```ts
-const [loadPage] = data.termsNamed(filter);
-const [requests, cleanup] = createRequests(loadPage, {
-  kind: 'Option.None',
-  value: null,
-});
-```
-
-`createRequests` of #1194 takes a function of one argument that returns an `ItemCleanupPair`, and `loadPage` has that type. The author can also write `loadable(filter: Filter, after: Option<Cursor>) termsMatching(filter, after)` and pass `(after) => data.termsMatching(filter, after)`. Both construct the same things. `loadable` needs no rule for the first form. It follows from "the result is a selection", and a rule against it would be a special case.
+While the user types `result: match { Som`, no `=>` exists yet. The editor shows the field `match` with a set, so it reports "Field `T.match` is not defined." if the type has no such field, and it does not complete the name of the variant. With the first `=>` the braces become arms, and completion offers the variants. An arm that is edited while another arm exists does not change the reading. `match foo { Som` completes the variant from the start, because `match` stands before a name.
 
 ## Errors
 
-- `match loadable foo { Some => { name } None => {} }`: "This selection is not an enum, so it has no variants to match." This is the error for every operand of `match` whose value is not a record. It points at the operand.
+- `match fn() => foo { Some => { name } None => {} }`: "This selection is not an enum, so it has no variants to match." This is the error for every operand of `match` whose value is not a record. It points at the operand.
 
 ## Change 1: `match` is a selection
 
@@ -296,7 +249,7 @@ pub struct NestedSelectionSet<TVariable, TTypeArguments = Vec<IsoType>> {
 }
 ```
 
-`Field` is boxed because a field holds a `NestedSelectionSet`, which now holds a `ReaderSelectionItem`. `ReaderVariant` keeps its `NestedFields`, because `as V` takes only a set. `ReaderMatch` keeps its fields. `match foo { ... }` resolves to the field `foo` whose nested selection is a `Match`, so the planner receives what it receives today.
+`Field` is boxed because a field holds a `NestedSelectionSet`, which now holds a `ReaderSelectionItem`. `ReaderVariant` keeps its `NestedFields`, because `when V` takes only a set. `ReaderMatch` keeps its fields. `match foo { ... }` resolves to the field `foo` whose nested selection is a `Match`, so the planner receives what it receives today.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, before
@@ -382,7 +335,7 @@ values[2] = { kind: 'DeathReason.Assassination', value: values[0] }
 
 A set is a step already where it has an alias, through `returnData` of [aliased-selection-set.md](../../past/language/aliased-selection-set.md). Now every set and every match is one.
 
-The reason is what an arm can be. Today it is always a set. With this doc it can be a function, as in `Ready => loadable Card`, a field, or another `match`, and each would need its own reader. Its value can also be null, which `readMatch` takes for an arm that does not apply. When the value of every selection is in the array, an arm needs only a position. An item of a selection set has such a position already, so loadable.md does not need this change.
+The reason is what an arm can be. Today it is always a set. With this doc it can be a function, as in `Ready => fn() => Card`, a field, or another `match`, and each would need its own reader. Its value can also be null, which `readMatch` takes for an arm that does not apply. When the value of every selection is in the array, an arm needs only a position. An item of a selection set has such a position already, so a `fn` in a selection set does not need this change.
 
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, before
@@ -439,12 +392,15 @@ export const matchedArm = ({
   data,
   self,
 }: {
-  readonly data: { readonly [kind: string]: unknown };
+  readonly data: ReadonlyCell<{ readonly [kind: string]: unknown }>;
   readonly self: { readonly kind: string };
-}) => ({
-  kind: self.kind,
-  value: Object.hasOwn(data, self.kind) ? data[self.kind] : null,
-});
+}) => {
+  const values = data.getUnsafe();
+  return {
+    kind: self.kind,
+    value: Object.hasOwn(values, self.kind) ? values[self.kind] : null,
+  };
+};
 ```
 
 `readMatch` picks the first arm whose value is not null. `matchedArm` picks the arm by the `kind` of the record, so an arm can have the value null. A property changes: a record whose `kind` is no declared variant throws today, and then gives `{ kind, value: null }`. The types of the enum forbid such a record.
@@ -642,7 +598,7 @@ I ran the new executor and `matchedArm` in a scratch copy of `executionPlan.ts`:
 After this change, each of the three places accepts any selection:
 
 - An arm: `Some => name` has the value of `name`, and `Some => match reason { ... }` has a tagged union.
-- The payload of `as`: `as Some name` is the value of `name`, or null. If `name` can be null, a reader cannot tell the two apart. `match` can.
+- The payload of `when`: `when Some name` is the value of `name`, or null. If `name` can be null, a reader cannot tell the two apart. `match` can.
 - The operand of `match`, and `match` without an operand outside an arm: `result: match { Some => { name } None => {} }` matches the current record.
 
 The arm and the payload of a unit variant stay `{}`, because there is no record to select from. The body of a declared field stays a set, because the names in `data` come from it.
@@ -757,15 +713,14 @@ pub(crate) fn parse_selection_item(
     {
         return SelectionItem::SelectionSet(set.item).wrap_ok();
     }
+    if let Some(keyword) = consume_fn_keyword(cursor) {
+        return SelectionItem::Loadable(parse_fn(cursor, keyword, arms)).wrap_ok();
+    }
     match consume_selection_keyword(cursor, arms) {
         None => parse_field(cursor, expected_name, arms).map(SelectionItem::Field),
         Some(keyword) => match keyword.item {
-            SelectionKeyword::As => parse_variant(cursor, arms).map(SelectionItem::Variant),
+            SelectionKeyword::When => parse_variant(cursor, arms).map(SelectionItem::Variant),
             SelectionKeyword::Match => parse_match(cursor, arms).map(SelectionItem::Match),
-            SelectionKeyword::Loadable => {
-                let keyword = keyword.map(|_| LoadableKeyword);
-                SelectionItem::Loadable(parse_loadable(cursor, keyword, arms)).wrap_ok()
-            }
         },
     }
 }
@@ -777,7 +732,7 @@ pub(crate) fn parse_field(
     arms: ArmGroups,
 ) -> Result<Selection, WithSpan<AstError>>
 
-/// `as V foo` after the keyword.
+/// `when V foo` after the keyword.
 fn parse_variant(
     cursor: &mut ItemCursor<'_>,
     arms: ArmGroups,
@@ -805,7 +760,7 @@ fn parse_match(
     .wrap_ok()
 }
 
-/// The selection after `as V` or after the parameters of a `loadable`.
+/// The selection after `when V` or after the `=>` of a `fn`.
 fn consume_inner_selection(
     cursor: &mut ItemCursor<'_>,
     arms: ArmGroups,
@@ -818,13 +773,13 @@ fn consume_inner_selection(
 }
 ```
 
-`parse_field` takes the set after a field only if `cursor.brace_groups() > arms.0`. A selection in a set and in an arm and the selection after a top-level `loadable` start with `ArmGroups(0)`, and `parse_loadable` gains the parameter `arms` and calls `consume_inner_selection`. `parse_match_arm` no longer looks for the word `match`, because `parse_selection_item` finds it.
+`parse_field` takes the set after a field only if `cursor.brace_groups() > arms.0`. A selection in a set and in an arm and the selection after a top-level `fn` start with `ArmGroups(0)`, and `parse_fn` gains the parameter `arms` and calls `consume_inner_selection`. `parse_match_arm` no longer looks for the word `match`, because `parse_selection_item` finds it.
 
 The functions that return a `bool` each answer a yes/no question about one item.
 
 ### Keywords
 
-Today `as` and `match` are keywords only before a name, and `match {` after `=>` always starts arms. One function now decides for all three words and every place. It replaces `consume_loadable_keyword`:
+Today `when` and `match` are keywords only before a name, and `match {` after `=>` always starts arms. One function now decides for both words and every place. `consume_fn_keyword` still decides for `fn`.
 
 ```rust
 // from crates/isograph_parser/src/selections.rs, after
@@ -832,9 +787,8 @@ Today `as` and `match` are keywords only before a name, and `match {` after `=>`
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString)]
 #[strum(serialize_all = "lowercase")]
 enum SelectionKeyword {
-    As,
+    When,
     Match,
-    Loadable,
 }
 
 /// Consumes nothing when the next word is the name of a field.
@@ -845,11 +799,10 @@ fn consume_selection_keyword(
     let keyword = cursor.next_identifier()?.parse::<SelectionKeyword>().ok()?;
     let mut later = cursor.after_next_in_selection(arms);
     let is_keyword = match keyword {
-        SelectionKeyword::As => later.next().is_some_and(is_name),
+        SelectionKeyword::When => later.next().is_some_and(is_name),
         SelectionKeyword::Match => later
             .next()
             .is_some_and(|item| is_name(item) || is_arm_group(item)),
-        SelectionKeyword::Loadable => starts_loadable(later),
     };
     if !is_keyword {
         return None;
@@ -880,63 +833,6 @@ fn is_arm_group(item: &ChunkContentItem) -> bool {
         })
 }
 ```
-
-```rust
-// from crates/isograph_parser/src/selections.rs, after
-/// `items` can be the rest of a loadable after its keyword.
-fn starts_loadable<'a>(mut items: impl Iterator<Item = &'a ChunkContentItem>) -> bool {
-    let first = items.next();
-    let next = if first.is_some_and(is_list_of_names) {
-        items.next()
-    } else {
-        first
-    };
-    match next {
-        Some(ChunkContentItem::Group(group))
-            if group.opening.item.0 == BracketKind::Parenthesis =>
-        {
-            declares_parameters(group)
-                || (group.children.item.0.is_empty() && items.next().is_some_and(starts_selection))
-        }
-        Some(item) => starts_selection(item),
-        None => false,
-    }
-}
-
-fn starts_selection(item: &ChunkContentItem) -> bool {
-    is_name(item) || is_brace_group(item)
-}
-
-/// `<T, U>`, which can declare type parameters.
-fn is_list_of_names(item: &ChunkContentItem) -> bool {
-    matches!(
-        item,
-        ChunkContentItem::Group(group)
-            if group.opening.item.0 == BracketKind::Angle
-                && group.children.item.0.iter().all(|chunk| {
-                    let contents = chunk.item.contents();
-                    contents.len() == 1 && is_name(contents.first().item.reference())
-                })
-    )
-}
-
-/// An item of the group starts with `name:`. No argument does.
-fn declares_parameters(group: &ChunkedGroup) -> bool {
-    group.children.item.0.iter().any(|chunk| {
-        let mut contents = chunk
-            .item
-            .contents()
-            .iter()
-            .map(|item| item.item.reference());
-        contents.next().is_some_and(is_name)
-            && contents
-                .next()
-                .is_some_and(|item| is_token(item, NonBracketTokenKind::Colon))
-    })
-}
-```
-
-`loadable(id: UserId)` without a selection is the keyword, so its parameters keep their hover while the user types. In `match loadable { Some => {} None => {} }` the braces hold the arms of the `match`, so `loadable` is a field.
 
 The brackets of a literal are matched and split into items before the grammar runs, so the lookahead reads a tree that exists.
 
@@ -988,20 +884,20 @@ The texts for records stay. In `opaque_selection.rs`, `SelectionSetOnFieldWithou
 
 In the resolved form, `match foo { ... }` stays the field `foo` with a nested `Match`, and `match { ... }` is a `Match` item.
 
-### `loadable` in these places
+### `fn` in these places
 
-`SelectionItem::Loadable` parses in each place, and every function over one item has its arm for it since loadable.md. Two things change:
+`SelectionItem::Loadable` parses in each place, and every function over one item has its arm for it. Two things change:
 
 - `field_of_item`, `type_parameter_for_path` and `item_context` walk outward through `SelectionItemParent::Variant`, `MatchOperand` and `MatchArm`.
-- A selection can stand directly in an arm, where it has no alias. `SelectionAddress` therefore loses its field `alias`, and `parents` becomes `steps: Vec<SelectionStep>`, which ends at the selection itself. An alias or an arm takes one step, and `as`, `match` and `loadable` lead to the selection inside them without one. `parsed_selection` in `plan_error.rs` follows the same steps.
+- A selection can stand directly in an arm, where it has no alias. `SelectionAddress` therefore loses its field `alias`, and `parents` becomes `steps: Vec<SelectionStep>`, which ends at the selection itself. An alias or an arm takes one step, and `when`, `match` and `fn` lead to the selection inside them without one. `parsed_selection` in `plan_error.rs` follows the same steps.
 
 ## Tests
 
-- Parser: each row of the table of `match` operands and of "Fields with the name of a keyword", and `match foo` without arms. `loadable` in an arm, after `as V`, as the operand of `match` and after `loadable`.
-- Validation: a set, a field with a set, a field without `to`, `as V foo`, `loadable foo` and `match foo { ... }` as the operand of `match` have the same error, and hover works inside each in the language server fixture.
+- Parser: each row of the table of `match` operands and of "Fields with the name of a keyword", and `match foo` without arms. `fn` in an arm, after `when V`, as the operand of `match` and after `fn`.
+- Validation: a set, a field with a set, a field without `to`, `when V foo`, `fn() => foo` and `match foo { ... }` as the operand of `match` have the same error, and hover works inside each in the language server fixture.
 - Plan: a record plan with a set, a nested set and a `match` has the expected steps and positions, and equal sets under one field share a step.
 - Runtime: `matchedArm` with an arm whose value is null, a unit arm and a selected arm.
-- Generator: the type of an arm that is a field, of an arm that is a `loadable`, of `as Some name`, of `result: match { ... }` and of `loadable loadable foo`.
+- Generator: the type of an arm that is a field, of an arm that is a `fn`, of `when Some name`, of `result: match { ... }` and of `fn() => fn() => foo`.
 
 ## What stays special
 
@@ -1013,7 +909,7 @@ In the resolved form, `match foo { ... }` stays the field `foo` with a nested `M
 
 ## Open questions
 
-There are none.
+Whether `ReaderBody` stays. [compiler-architecture.md](../compiler-architecture.md) uses it in `SelectedTarget`, and change 1 deletes it.
 
 ## Steps
 
@@ -1023,5 +919,5 @@ Each step is one PR. Each builds and passes its tests without the next one.
 2. The compiler has `ReaderSelectionItem::Match`, `ReaderBody` is deleted, and the planner and the hash work on one selection (change 1). Behavior-preserving refactor. It depends on step 1.
 3. `ReaderVariant` holds a `NestedSelectionSet`, and `NestedFields` is deleted (change 2). Behavior-preserving refactor. It depends on step 2.
 4. Every selection has its value in a step, and a record plan names positions instead of holding readers (change 2). It changes generated record plans and nothing that a user sees. It depends on step 3.
-5. Any selection can stand after `=>` and after `as V` (change 3). The user can write `Some => name`, `Ready => loadable Card` and `as Some name`. `SelectionAddress` holds steps. It depends on step 4.
+5. Any selection can stand after `=>` and after `when V` (change 3). The user can write `Some => name`, `Ready => fn() => Card` and `when Some name`. `SelectionAddress` holds steps. It depends on step 4.
 6. Any selection can stand after `match`, and `match` without an operand can stand in every position (change 3). The user can write `result: match { ... }`. `consume_selection_keyword` decides between a keyword and a field, and `NonEnum::Selection` reports an operand without a record. It depends on step 5.

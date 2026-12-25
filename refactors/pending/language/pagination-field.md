@@ -8,7 +8,8 @@ The hook returns `results`, the rows of every page so far, and `latest`, the sta
 
 ```tsx
 function TermList() {
-  const { results, latest } = data.useAllTerms();
+  const { useAllTerms } = useCell(data);
+  const { results, latest } = useAllTerms();
   const state = getPromiseState(latest);
   const fetchMore = state.kind === 'Ok' ? state.value.fetchMore : null;
   return (
@@ -36,20 +37,21 @@ function TermList() {
 - While they load, `fetchMore` is `null` and the button is gone, so a second click cannot start a second request.
 - After the last page, the button stays away.
 
-This part is the same today. Only the first line differs, because the page passes both parts to the hook itself:
+This part is the same today. Only the first two lines differ, because the page passes both parts to the hook itself:
 
 ```tsx
+const { loadMoreTerms, firstPage } = useCell(data);
 const { results, latest } = useConnectionSpecPagination(
-  data.loadMoreTerms,
-  readPromise(data.firstPage),
+  loadMoreTerms,
+  readPromise(firstPage),
 );
 ```
 
-The rest of this doc is about that first line: how a field can give the page a ready hook.
+The rest of this doc is about those lines: how a field can give the page a ready hook.
 
 ## Summary
 
-- For a list that loads over REST, nothing is missing. A field can give its reader a pagination hook today, with no change of the language and nothing on `self`. The code below ran in the demo.
+- For a list that loads over REST, nothing is missing. A field can give its reader a pagination hook today, with no change of the language and nothing on `self`. The code below ran in the demo before `fn` and before `data` was a cell. In the form below it compiles and typechecks there.
 - A field that puts the caller's selection set into its own selection set would replace most of the TypeScript in that code. A GraphQL list cannot work without it.
 - Neither gives one field that works for every list. For that, the field has to receive the function that loads a page. That also works today, but it makes each page longer.
 
@@ -68,7 +70,8 @@ export const TimelinePage = iso(`
   }
 `)(({ data }) => {
   function TermList({ onSelect }: SelectProps) {
-    const { results, latest } = data.useAllTerms();
+    const { useAllTerms } = useCell(data);
+    const { results, latest } = useAllTerms();
     // `results` has `{ number, Card }` for each row of every page
 ```
 
@@ -85,7 +88,7 @@ const start = brand<Option<Cursor>>({ kind: 'Option.None', value: null });
 
 export const useAllTerms = iso(`
   field Root.useAllTerms(pageSize: Number) to Term {
-    loadPage: loadable(first: Number, after: Option<Cursor>) allTerms(first, after) {
+    loadPage: fn(first: Number, after: Option<Cursor>) => presidentsConnection(first, after) {
       edges {
         node
       }
@@ -95,8 +98,8 @@ export const useAllTerms = iso(`
       }
     }
   }
-`)(({ data: { loadPage }, parameters: [pageSize] }) =>
-  paginated(loadPage, pageSize, start),
+`)(({ data, parameters: [pageSize] }) =>
+  paginated(data.getUnsafe().loadPage, pageSize, start),
 );
 ```
 
@@ -191,24 +194,25 @@ The cost is one field for each list.
 
 ## One field for every list
 
-`usePages<T>(load: LoadPage<T>, pageSize: Number) to T` receives the function as an argument. This ran too. An iso literal cannot write a function as an argument, so the page has to select both parts, connect them in TypeScript and own the cleanup:
+`usePages<T>(load: LoadPage<T>, pageSize: Number) to T` receives the function as an argument. This ran too, in its form before `fn`. An iso literal cannot write a function as an argument, so the page has to select both parts, connect them in TypeScript and own the cleanup:
 
 ```tsx
 field Root.TimelinePage(pageSize: Number) @disposable {
-  loadTerms: loadable(first: Number, after: Option<Cursor>) allTerms(first, after) {
+  loadTerms: fn(first: Number, after: Option<Cursor>) => presidentsConnection(first, after) {
     edges { node }
     pageInfo { hasNextPage, endCursor }
   }
-  usePages: loadable(load: LoadPage<Term>) usePages<Term>(load, pageSize) {
+  usePages: fn(load: LoadPage<Term>) => usePages<Term>(load, pageSize) {
     number
     Card
   }
 }
 
-const [useTerms, cleanup] = data.usePages(data.loadTerms);
+const { loadTerms, usePages } = data.getUnsafe();
+const [useTerms, cleanup] = usePages(loadTerms);
 ```
 
-If a `loadable` could be an argument, the last line would go away, but every page would still write the selection of `edges` and `pageInfo`. A field for each list writes it once for all pages. So this is not worth a change of the language.
+If a `fn` could be an argument, the last two lines would go away, but every page would still write the selection of `edges` and `pageInfo`. A field for each list writes it once for all pages. So this is not worth a change of the language.
 
 ## The caller's selection set inside the field
 
@@ -216,11 +220,11 @@ If a `loadable` could be an argument, the last line would go away, but every pag
 
 ```text
 field Root.useAllTerms(pageSize: Number) to Term {
-  firstPage: allTerms(pageSize, Option.None) {
+  firstPage: presidentsConnection(pageSize, Option.None) {
     edges { node { ... } }
     pageInfo { hasNextPage, endCursor }
   }
-  loadPage: loadable(first: Number, after: Option<Cursor>) allTerms(first, after) {
+  loadPage: fn(first: Number, after: Option<Cursor>) => presidentsConnection(first, after) {
     edges { node { ... } }
     pageInfo { hasNextPage, endCursor }
   }
@@ -228,10 +232,12 @@ field Root.useAllTerms(pageSize: Number) to Term {
 ```
 
 ```ts
-({ data: { firstPage, loadPage } }) =>
-  function useAllTerms() {
+({ data }) => {
+  const { firstPage, loadPage } = data.getUnsafe();
+  return function useAllTerms() {
     return useConnectionSpecPagination(loadPage, readPromise(firstPage));
   };
+};
 ```
 
 The page does not change. `paginated` is gone, because the compiler constructs the rows.
@@ -250,7 +256,7 @@ A GraphQL plugin prints the query from the selections under a field. In the vers
 
 ### What it costs
 
-Two callers with different selections no longer share one construction of `useAllTerms`, because each has its own rows. They still share the request for the first page, since both select `allTerms` on `Root` with the same arguments.
+Two callers with different selections no longer share one construction of `useAllTerms`, because each has its own rows. They still share the request for the first page, since both select `presidentsConnection` on `Root` with the same arguments.
 
 ## Questions
 

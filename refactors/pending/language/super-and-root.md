@@ -67,7 +67,7 @@ site: $root { language }
 - `$super` goes up one record in the current declaration. Inside `cover`, it selects on the album. Inside `album`, it selects on the library. At the outermost level the compiler reports that there is no enclosing record.
 - `$root` goes to the first record in the same declaration. Inside `Library.Page` it always means the library.
 - Inside `$super { … }` lookup resumes at the chosen record. In the example, `$super { $super { language } }` reaches the library. Aliases and braces alone introduce no records.
-- Inside a [match arm](../../past/language/match.md), `$super` returns to the record that selected the matched field. If `Album.thumbnail` points to `Option<Photo>`, the parent of the photo is the album. The enum contributes no fields.
+- Inside a [match arm](../../past/language/match.md), `$super` returns to the record that selected the matched field. If `Album.thumbnail` points to `Option<Photo>`, the parent of the photo is the album. An enum can have fields of its own, as in `field Option<Photo>.label`. Whether `$super` inside `when Some` or an arm means the enum or the album is open.
 - Completion and hover use the chosen record’s substituted type. Go-to-definition on `$super` visits the selection that introduced the enclosing record, or the declaration’s parent type if that record is the root. On `$root` it visits that parent type. Renaming an ordinary field called `root` leaves `$root` alone.
 
 ## Can a field reach its caller?
@@ -90,7 +90,7 @@ field Photo.Card {
 
 Inside `cover`, `$super` selects on the album. Moving `album: $super { title }` into `Photo.Card` is an error. The diagnostic reads “`$super` has no enclosing record in `Photo.Card`.” Inside `Photo.Card`, `$root` selects on the photo.
 
-This rule holds even if `Album.Page` is the only caller. A search result can also select `Card`, and a field `Root.photo` can reach it from a [`loadable`](../../past/language/anonymous-fields.md) without any enclosing album. Adding a caller must leave existing declarations valid.
+This rule holds even if `Album.Page` is the only caller. A search result can also select `Card`, and a field `Root.photo` can reach it from a [`fn`](../../past/language/fn.md) without any enclosing album. Adding a caller must leave existing declarations valid.
 
 A future design could generate an enum of possible parents and let authors match on it. The enum would need a case for `Root`, whose fields can also lead to a photo. Even when two paths lead from albums, the compiler still needs to know which album supplies the selected fields. Inferring variants from callers would also make adding a new parent type a breaking change for exhaustive matches.
 
@@ -99,6 +99,8 @@ A future design could generate an enum of possible parents and let authors match
 [Upstream reads from a store](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L147-L166). In i2, a field can start work during construction. I propose treating a selection on an ancestor as a dependency of the step that enters the child.
 
 The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L322) schedules `Library.language` before `Library.album`, and `Album.title` before `Album.cover`. An ordinary selection of the same field with the same arguments on that record shares the construction. The compiler resolves both references before merging readers. It passes the requested results down by index, without adding properties to the outer reader. A nested plan keeps the indices, and each execution supplies its own values. The [reader](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) keeps the enclosing field’s wrapper. The ancestor owns cleanup and releases the child first.
+
+[what-a-plan-captures.md](../runtime/what-a-plan-captures.md) says that only a `fn` uses values of the plan around it. This proposal would add a second case: the plan of a child record reads values of its ancestor.
 
 The album constructs `title` even if `cover` never supplies a photo. A request that must wait for the photo belongs on the photo.
 
@@ -141,4 +143,4 @@ field Album.Card {
 
 Removing `heading: title` would produce an error at the inner `title`. Adding a different reader that selects `title` cannot change whether `Card` compiles.
 
-A separate [loadable execution](../../past/language/loadable.md) has its own cleanup. I would reject references across that boundary in v0 because a loadable result can outlive the ancestor that owns the borrowed fields.
+A [`fn`](../../past/language/fn.md) in a selection set runs later than its parent. It cannot be called after its parent was cleaned up, and [captured-values.md](../runtime/captured-values.md) lets it read values that its parent constructed. An upward selection inside a `fn` could use the same mechanism. That is not designed, so v0 rejects it.

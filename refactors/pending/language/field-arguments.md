@@ -84,7 +84,7 @@ An alternative is to mark the exact enclosing scope with one caret per level. Ad
 
 A projection may require another call to `readerSelectionSet` on the same constructed record. That shares construction, but a reader can allocate a new wrapper each time. If identity matters, passing the whole named result preserves it. A projection through an array keeps the collection shape supplied by its reader. A consumer expecting one ID cannot silently pick the first element. The `score` call above runs inside `each` for that reason.
 
-This distinction limits the first useful experiment. Whole references such as `%id` work with an existing reader result. Paths such as `%first.next.id` also need a way to project a leaf through a reader that currently [requires an object](../../../libs/isograph-runtime/src/executionPlan.ts#L139-L155). Until that contract is settled, the compiler should reject an unsupported projection at the first affected segment.
+This distinction limits the first useful experiment. Whole references such as `%id` work with an existing reader result. Paths such as `%first.next.id` also need a way to project a leaf through the reader of each field on the path. Until that is designed, the compiler should reject an unsupported projection at the first affected segment.
 
 ## How do dependencies affect construction?
 
@@ -118,7 +118,7 @@ A better use in the demo would be `portraitAtSize(.number, 136)` on `President`.
 
 ## What does the compiler check?
 
-The [reader contract](../../../libs/isograph-runtime/src/executionPlan.ts#L121-L182) lets a field with `to President` return a Boolean when selected alone and a wrapped record when selected with children. Neither result has to be a `President`. Inferring the argument type from `to` would be unsound even for a single segment.
+A field with `to President` can give its reader a promise wrapper of a president, with or without a selection set. The type after `to` is therefore not the type of the value. Inferring the argument type from `to` would be unsound even for a single segment.
 
 I propose checking the field path, type arguments and parameter positions in iso. The host generator would also check that the complete reader output is assignable to the parameter type after substitution. In TypeScript the check must use the [generated output type](../../../crates/typescript_artifacts/src/output_type.rs#L58-L79) before the execution plan erases values to `unknown`. An error known only to TypeScript would initially appear in generated code. Getting that error in iso would require a declared output contract or host type information.
 
@@ -129,8 +129,8 @@ Completion after a leading dot lists fields on the current parent. After `.succe
 - The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L323) would visit argument dependencies before the consuming field. A finite expression such as `double(.double(1))` calls one field twice. A declaration of `a` that depends on `b(.a)` on the same record forms a cycle and must fail. An ordinary selection and an argument that request the same result share construction and cleanup.
 - The consumer refers to the producer’s reader result by position in the current record’s values. An entrypoint variable indexes a different array. The [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L350) would need to pass the record’s values into argument substitution alongside the entrypoint variables. A direct reference needs no name lookup or record cache.
 - If the consumer forwards that argument to a nested record, the nested plan must receive the original value. Index 0 in a child can mean something entirely different. The [nested call](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) currently passes only entrypoint variables and the child record. It would need to pass the referenced parent values too.
-- Identical paths on one record can share a result. Sharing `president(.selectedNumber)` with `president(2)` when the field returns 2 is a separate [record cache decision](../runtime/record-cache.md). A later edit does not rerun either constructor. If the producer returns a getter, the consumer receives the getter itself.
+- Identical paths on one record can share a result. Sharing `president(.selectedNumber)` with `president(2)` when the field returns 2 is decided by the [store](../runtime/store.md). A later edit does not rerun either constructor. If the producer returns a getter, the consumer receives the getter itself.
 
 ## When should we revisit this?
 
-A concrete use that needs the same value in two sibling calls would justify trying `%id` first. That experiment would need to handle forwarding, wrong argument types and cycles. Enclosing references add captured values to nested plans. Projecting through custom readers also depends on the dotted selection design. A use case that only needs the successor’s card already works with braces.
+A concrete use that needs the same value in two sibling calls would justify trying `%id` first. That experiment would need to handle forwarding, wrong argument types and cycles. Enclosing references add captured values to nested plans. Projecting through custom readers also depends on the dotted selection design. A use case that only needs the successor’s card already works with braces. Step 7 of [store.md](../runtime/store.md), a request that depends on a field that can change, needs an answer to the same question.

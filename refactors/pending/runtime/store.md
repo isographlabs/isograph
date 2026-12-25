@@ -55,21 +55,22 @@ The Presidents demo gets a setting for the store next to the checkbox of its fet
 
 ## The steps
 
-1. The members of a struct are fields.
-2. `self` is the ID.
-3. `data` is a cell. It is constant until step 6.
-4. The environment is an argument, with the no-op store.
-5. The get-or-create store, and the setting in the demo.
-6. The Pico store.
-7. A request that depends on a field that can change.
+- Step 1: the members of a struct are fields. This is step 1 of [compiler-architecture.md](../compiler-architecture.md).
+- Step 2: `self` is the ID. The compiler reads the directive `@id`, which has no effect yet.
+- Step 5: the get-or-create store, and the setting in the demo. A `fn` in a selection set calls the store of its environment. Today it runs its plan without asking a store.
+- Step 6: the Pico store. Until then, the value of `data` never changes.
+- Step 7: a request that depends on a field that can change.
 
-The stores are built one after another. Step 5 starts when the whole demo works with the no-op store, and step 6 when it works with the get-or-create store. Nothing in steps 1 to 5 is designed for Pico at the expense of the first two stores.
+Steps 3 and 4 are done. The other steps keep their numbers, because other docs refer to them.
 
-Steps 1 to 4 do not depend on an open question.
+The stores are built one after another. Step 5 starts when the whole demo works with the no-op store, and step 6 when it works with the get-or-create store. Nothing in steps 1, 2 and 5 is designed for Pico at the expense of the first two stores.
+
+Steps 1 and 2 do not depend on an open question.
 
 ## Open questions
 
 - Step 5: which store the demo starts with.
+- Step 5: when two arguments are equal. The [comparison of field arguments](record-cache.md) lists the cases: `-0` and `0`, lists, structs, enum values, and host objects or functions.
 - Step 6: how a store finds the records inside a response, and when it releases a record.
 - Step 6: Pico needs joins for nodes that list what they read, to follow a link such as `user.bestFriend.name`. The [draft](https://github.com/isographlabs/isograph/pull/1029) has none.
 - Step 6: what a `fn` returns when its result can change. Until then it returns a plain value.
