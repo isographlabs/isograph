@@ -53,7 +53,7 @@ A field's function runs once per record. Its component closes over `data` and ne
 - A field returned a `Cell`, and the component reads it with `useCell`.
 - The fields were constructed again on a new record. The field that leads to the record calls `constructRecord` again, as in the [refetching sketch](../../../docs-website/docs/design-docs/mental-model.md#subscriptions-and-refetching). The new `RenameForm` is a new function, so React unmounts the old component and mounts the new one.
 
-The runtime executes the page's two requests separately, so `term` and `termsNamed` each hold their own copy of the president, and neither can reach the other's. The [favorite](mutable-state.md) solves this already. `createStoredCell(key, initial)` gives everyone with the same key the same value, because local storage and the map of listeners live outside every field.
+The runtime executes the page's two requests separately, so `term` and `termsNamed` each hold their own copy of the president, and neither can reach the other's. The [favorite](../../past/runtime/mutable-state.md) solves this already. `createStoredCell(key, initial)` gives everyone with the same key the same value, because local storage and the map of listeners live outside every field.
 
 Any solution for the example needs such a map outside the fields. The options differ in its key and in how a change reaches the components.
 

@@ -11,7 +11,7 @@ return iso(`loadable Root.GalleryPage`)(null, route.number);
 return iso(`loadable Root.GalleryPage`)(route.number);
 ```
 
-The literal still names `Root`, in `field Root.x` and in `loadable Root.x`. [anonymous-fields.md](../../pending/language/anonymous-fields.md) removes the name from `loadable`. `field Root.x` keeps it, because a declaration has to say on which type the field is.
+The literal still names `Root`, in `field Root.x` and in `loadable Root.x`. [anonymous-fields.md](anonymous-fields.md) removes the name from `loadable`. `field Root.x` keeps it, because a declaration has to say on which type the field is.
 
 ## What an application author writes
 
@@ -548,7 +548,7 @@ The runtime has no new test, because it does not change.
 
 ## What stays special
 
-- The type after `loadable` must be `Root`. The rule disappears with the type itself in [anonymous-fields.md](../../pending/language/anonymous-fields.md).
+- The type after `loadable` must be `Root`. The rule disappears with the type itself in [anonymous-fields.md](anonymous-fields.md).
 - `null` is not a branded primitive, so a wrapper of `Root` is an object. The reason is TypeScript, and the TypeScript backend holds the rule.
 
 ## Open questions
@@ -565,4 +565,4 @@ Each step is one PR. Each builds and passes its tests without the next one.
 4. A loadable on another type is an error (change 4), with the new "Loadable" section of the mental model.
 5. The function of a loadable takes no record (change 5), with the four calls in the demo.
 
-The key of a loadable, the path of its files and both plugins keep the type, which is always `Root`, until [anonymous-fields.md](../../pending/language/anonymous-fields.md) removes it from them.
+The key of a loadable, the path of its files and both plugins keep the type, which is always `Root`, until [anonymous-fields.md](anonymous-fields.md) removes it from them.

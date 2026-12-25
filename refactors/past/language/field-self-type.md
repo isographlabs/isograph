@@ -56,7 +56,7 @@ outcome { self }                              the enum, with its `kind` and `val
 
 `self` can be renamed like any selection, as in `previous: self`. Declared as `field<T> T.self to T` instead, it also accepts a selection set.
 
-A use: the [mutations design](../runtime/mutations.md#where-a-mutation-lives) calls `renamePresident(id, name)`. The demo's `struct President` has an `id`, and no field exposes it. A reader outside `President` could write `president { self, name }` and pass `data.president.self.id`. Without `self`, someone declares `field President.id`, or a field on `President` makes the call, as that design does with `President.rename`.
+A use: the [mutations design](../../pending/runtime/mutations.md#where-a-mutation-lives) calls `renamePresident(id, name)`. The demo's `struct President` has an `id`, and no field exposes it. A reader outside `President` could write `president { self, name }` and pass `data.president.self.id`. Without `self`, someone declares `field President.id`, or a field on `President` makes the call, as that design does with `President.rename`.
 
 The cost is that a reader of `self` gets the whole record. Its contents are plain data: `self.president` is the raw president, without the fields that a selection constructs. The reader also depends on the shape of the struct and not on the fields declared on it.
 

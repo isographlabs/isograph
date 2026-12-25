@@ -28,7 +28,7 @@ The steps, in the order in which we build them:
 5. A set can be loaded: `details: loadable { foo bar }`.
 6. Hover on `loadable` shows the type of the function.
 
-The steps of [anonymous-fields.md](../../pending/language/anonymous-fields.md) and [literal-positions.md](../../pending/language/literal-positions.md) land first, and the code names below are those that they leave. Steps 1, 2 and 3 land before [loadable-selection-sets.md](loadable-selection-sets.md). Step 4 follows its step 1, and step 5 follows its step 2.
+The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and the code names below are those that they leave. Steps 1, 2 and 3 land before [loadable-selection-sets.md](loadable-selection-sets.md). Step 4 follows its step 1, and step 5 follows its step 2.
 
 ## Step 1: the compiler accepts `loadable` and skips it
 

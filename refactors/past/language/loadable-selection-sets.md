@@ -19,7 +19,7 @@ The steps, and what depends on each:
 3. A `loadable` declares type parameters. Only the last step of [loadable-positions.md](../../pending/language/loadable-positions.md) needs this.
 4. The favorites page of the demo loads a set. Nothing needs this.
 
-Each step is one PR, except that step 2 has two refactors in front of it. Steps 1 and 2 can be approved without the later ones. The steps of [anonymous-fields.md](../../pending/language/anonymous-fields.md) and [literal-positions.md](../../pending/language/literal-positions.md) land first, and so do steps 1 to 3 of loadable.md. A `loadable` in a selection set is parsed by the same `parse_loadable`, so each change of the parser below applies there too.
+Each step is one PR, except that step 2 has two refactors in front of it. Steps 1 and 2 can be approved without the later ones. The steps of [anonymous-fields.md](anonymous-fields.md) and [literal-positions.md](literal-positions.md) land first, and so do steps 1 to 3 of loadable.md. A `loadable` in a selection set is parsed by the same `parse_loadable`, so each change of the parser below applies there too.
 
 ## Step 1: the field can have a selection set
 

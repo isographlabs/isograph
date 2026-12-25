@@ -1,6 +1,6 @@
 # A pagination hook without a function on `self`
 
-This doc answers a question. Nothing in it is approved. It replaces the rejected design in [generic-connection.md](generic-connection.md).
+This doc answers a question. Nothing in it is approved. It replaces the rejected design in [generic-connection.md](../../past/language/generic-connection.md).
 
 ## How a page loads more
 

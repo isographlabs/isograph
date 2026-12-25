@@ -412,7 +412,7 @@ Step 2 needs step 1, and steps 4 and 5 need step 3. Steps 6 and 7 need no other 
 - [literal-positions.md](literal-positions.md) lands first. It keeps `entity_literal` and `field_literal`, which are the readers here. Its step 4 changes the location type around `directive_set_error` and not the function's result.
 - [checked-declarations.md](checked-declarations.md) makes the description of a field, an entity and a variant `Option<Result<WithSpan<Description>, ()>>`, so that an unknown one differs from an absent one. The two new fields change with them in its step 3. Its step 2 makes the type of a key and of a parameter a `Result` and says that hover on one without a type returns `None`. `key_signature_of_declaration` and `parameter_hover_markdown` then return an `Option`. Step 6 keeps the fact on the cursor and not in the parsed item, so it does not depend on which of `None` and `Err(())` the item holds.
 - [anonymous-fields.md](anonymous-fields.md) needs nothing new for the parser. Its hover on the keyword calls `push_parameter_descriptions`. If it lands first, step 3 includes `loadable` parameters.
-- [semantic-tokens.md](../semantic-tokens.md) has a role for a description already.
+- [semantic-tokens.md](../../pending/semantic-tokens.md) has a role for a description already.
 
 ## Properties that change
 

@@ -32,7 +32,7 @@ The demo changed after this doc was written. These questions come from that chan
 - An execution is one call of an entrypoint's generated function. The call constructs the entrypoint's selection and returns `[value, cleanup]`.
 - The value is the value of the entrypoint's selection. The framework does not inspect it. In the presidents demo the value of every entrypoint is a React component.
 - The cleanup destroys the execution. It calls the cleanup of every field that the execution constructed.
-- An entrypoint is the function that a top-level `loadable` literal gives ([anonymous-fields.md](language/anonymous-fields.md)). Every entrypoint starts at `Root`, whose value the generated function supplies.
+- An entrypoint is the function that a top-level `loadable` literal gives ([anonymous-fields.md](../past/language/anonymous-fields.md)). Every entrypoint starts at `Root`, whose value the generated function supplies.
 - The parameters of an entrypoint are the parameters that its literal declares, in order. An entrypoint without declared parameters takes none.
 - A list is an entrypoint function followed by the parameters of one call of it. Section 4 defines when two lists are equal.
 
@@ -540,7 +540,7 @@ The five hooks are ported into the workspace. The alternative is a dependency on
 
 Upstream carries four type parameters through `IsographEntrypoint` (`../isograph/libs/isograph-react/src/react/useLazyReference.ts:19-30`) and extracts the variables type with `ExtractParameters<TReadFromStore>`.
 
-In i2 the entrypoint is a function, and its type states everything. The generated function takes a rest parameter with the tuple of the declared parameters ([anonymous-fields.md](language/anonymous-fields.md#the-generated-files)).
+In i2 the entrypoint is a function, and its type states everything. The generated function takes a rest parameter with the tuple of the declared parameters ([anonymous-fields.md](../past/language/anonymous-fields.md#the-generated-files)).
 
 ```ts
 // from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `loadable(number: Int) GalleryPage(number)`

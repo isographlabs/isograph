@@ -1,6 +1,6 @@
 # Pagination for every connection
 
-The owner rejected this design as it is: `self` would contain a `loadPage` that somebody writes by hand, so it assumes the solution of the problem. The hooks on i2 stay. [pagination-field.md](pagination-field.md) has a design without it.
+The owner rejected this design as it is: `self` would contain a `loadPage` that somebody writes by hand, so it assumes the solution of the problem. The hooks on i2 stay. [pagination-field.md](../../pending/language/pagination-field.md) has a design without it.
 
 Every connection has a field `usePagination`. A page selects what it needs of each row, calls the hook, and renders the rows itself. It calls `fetchMore` when it wants the next page.
 

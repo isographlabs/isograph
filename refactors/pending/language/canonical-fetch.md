@@ -144,7 +144,7 @@ One thing could change this: generated code that moves a constructed page from a
 
 ## What changes in the `loadable` docs?
 
-Nothing. [loadable.md](../../past/language/loadable.md) says that a call constructs on the record that the reader was read from, and `loadable refetched { ... }` follows from its step 4, which lets the field after `loadable` have a selection set. [anonymous-fields.md](anonymous-fields.md) is right that a top-level `loadable` starts at `Root`, because there is no other record to start from. If decision 2 is accepted, the last section of [graphql-plugin.md](../graphql-plugin.md#where-does-the-query-stop) changes.
+Nothing. [loadable.md](../../past/language/loadable.md) says that a call constructs on the record that the reader was read from, and `loadable refetched { ... }` follows from its step 4, which lets the field after `loadable` have a selection set. [anonymous-fields.md](../../past/language/anonymous-fields.md) is right that a top-level `loadable` starts at `Root`, because there is no other record to start from. If decision 2 is accepted, the last section of [graphql-plugin.md](../graphql-plugin.md#where-does-the-query-stop) changes.
 
 ## What I tested
 

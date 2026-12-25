@@ -90,7 +90,7 @@ field Photo.Card {
 
 Inside `cover`, `$super` selects on the album. Moving `album: $super { title }` into `Photo.Card` is an error. The diagnostic reads “`$super` has no enclosing record in `Photo.Card`.” Inside `Photo.Card`, `$root` selects on the photo.
 
-This rule holds even if `Album.Page` is the only caller. A search result can also select `Card`, and a field `Root.photo` can reach it from a [`loadable`](anonymous-fields.md) without any enclosing album. Adding a caller must leave existing declarations valid.
+This rule holds even if `Album.Page` is the only caller. A search result can also select `Card`, and a field `Root.photo` can reach it from a [`loadable`](../../past/language/anonymous-fields.md) without any enclosing album. Adding a caller must leave existing declarations valid.
 
 A future design could generate an enum of possible parents and let authors match on it. The enum would need a case for `Root`, whose fields can also lead to a photo. Even when two paths lead from albums, the compiler still needs to know which album supplies the selected fields. Inferring variants from callers would also make adding a new parent type a breaking change for exhaustive matches.
 

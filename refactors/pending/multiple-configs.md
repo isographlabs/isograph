@@ -2,7 +2,7 @@
 
 An editor can open any folder. Each file is answered by the project of the nearest config at or above it. A file without a config still gets what its own text can answer.
 
-This doc replaces `refactors/pending/lsp-nearest-config.md`, which chose the same routing before `isograph lsp` parsed messages and which gives files without a config nothing.
+This doc replaces [lsp-nearest-config.md](../past/lsp-nearest-config.md), which chose the same routing before `isograph lsp` parsed messages and which gives files without a config nothing.
 
 ## What the user does and sees
 
@@ -190,7 +190,7 @@ Each step is one PR. Step 2 is the first one that colors Markdown files in the r
 3. `ServerConnection` and `ConfigPath` are extracted. Behavior does not change.
 4. The proxy starts and connects a daemon on a thread. Behavior does not change for one config.
 5. The proxy compares capabilities and shows the message about different versions. This is useful today, because a daemon that restarts with a new binary can already differ from what the editor was told.
-6. Each document goes to the daemon of its nearest config, or of `--config`. The in-process server always runs and answers `initialize`. A config that does not start produces the message. Files without a config are formatted. The READMEs, `event-model.md` and `.vscode/settings.json` change, and `lsp-nearest-config.md` moves to `refactors/past`.
+6. Each document goes to the daemon of its nearest config, or of `--config`. The in-process server always runs and answers `initialize`. A config that does not start produces the message. Files without a config are formatted. The READMEs, `event-model.md` and `.vscode/settings.json` change.
 7. The proxy watches for config files through the editor. Until then, a new or deleted config takes effect when a file is opened again, and a repaired one when the language server restarts.
 
 After step 6 the whole case of this repository works. Step 7 covers configs that change while the editor is open.
