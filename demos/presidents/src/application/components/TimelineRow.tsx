@@ -3,7 +3,7 @@ import {
   UNASSIGNED_STATE,
   useUpdatableDisposableState,
 } from '@isograph/react-disposable-state';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -16,8 +16,8 @@ export const TimelineRow = iso(`
   {
     Card
     president {
-      facts
-      loadFacts: fn() => facts
+      facts(0)
+      loadFacts: fn(attempt: Number) => facts(attempt)
     }
   }
 `)(({ data, self }) => {
@@ -26,6 +26,7 @@ export const TimelineRow = iso(`
     const { Card, president } = useCell(data);
     const { facts, loadFacts } = president;
     const { state, setState } = useUpdatableDisposableState<typeof facts>();
+    const [attempt, setAttempt] = useState(0);
     return (
       <div className="timeline-row">
         <Card onSelect={onSelect} />
@@ -38,7 +39,8 @@ export const TimelineRow = iso(`
                   type="button"
                   className="step"
                   onClick={() => {
-                    setState(loadFacts());
+                    setState(loadFacts(attempt + 1));
+                    setAttempt(attempt + 1);
                     reset();
                   }}
                 >
