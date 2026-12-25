@@ -48,6 +48,12 @@ describe('useLazyDisposableState', async () => {
     expect(cache1.cache.factory).toHaveBeenCalledOnce();
   });
 
+  test('null is an item', () => {
+    const { cache } = createCache(null);
+    const { result } = renderHook(() => useLazyDisposableState(cache));
+    expect(result.current.state).toBeNull();
+  });
+
   test('on unmount it should dispose the cache', async () => {
     const cache1 = createCache(1);
 
