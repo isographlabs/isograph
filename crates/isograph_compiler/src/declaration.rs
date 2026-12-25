@@ -6,7 +6,6 @@ use intern::Lookup;
 use iso_types::{
     EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in, unit_type,
 };
-use iso_value_check::ConstructorShape;
 use isograph_parser::{
     EntityBody, EntityDeclaration, TypeAnnotation, TypeArgumentList, TypeParameterList,
     TypeParameterNameWrapper, VariantDeclaration, WrappedType, every_item, items_that_parsed,
@@ -16,26 +15,15 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_
 use span::{Span, WithSpan};
 
 use crate::directive_set::{directive_named, id_directive};
-use crate::entity_definition::entity_definitions;
+use crate::entity_definition::named_type_head;
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, entity_named, named_type_head};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, entity_named};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameProblem {
     UnknownEntity(EntityName),
     InvalidDeclaration(EntityName),
-}
-
-impl NameProblem {
-    /// `None` for an invalid declaration, whose errors are reported where they
-    /// are written.
-    pub(crate) fn message(self) -> Option<String> {
-        match self {
-            NameProblem::UnknownEntity(name) => unknown_entity_message(name).wrap_some(),
-            NameProblem::InvalidDeclaration(_) => None,
-        }
-    }
 }
 
 impl From<NameProblem> for Diagnostic {
@@ -157,23 +145,6 @@ pub(crate) fn resolve_wrapper<T>(
         return None;
     };
     resolve(item.item.0.reference())
-}
-
-#[memo]
-pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<NamedEntity<ConstructorShape>, NameProblem> {
-    let definition = entity_definitions(db, client, name)
-        .next()
-        .ok_or(NameProblem::UnknownEntity(name))?;
-    let invalid = NameProblem::InvalidDeclaration(name);
-    NamedEntity {
-        type_parameters: definition.type_parameters.map_err(|()| invalid)?,
-        shape: definition.body.map_err(|_| invalid)?.without_payloads(),
-    }
-    .wrap_ok()
 }
 
 pub(crate) fn resolved_type_parameters(
@@ -439,12 +410,11 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> DiagnosticResult<EntityType> {
-    let head = named_type_head(db, client, annotation.item.name.item.0).dereference();
-    if let Err(problem) = head
-        && let Some(message) = problem.message()
-    {
+    let name = annotation.item.name.item.0;
+    let head = named_type_head(db, client, name).dereference();
+    if head.is_none() {
         report(Diagnostic::new(
-            message,
+            unknown_entity_message(name),
             LiteralSpan(annotation.item.name.location),
         ));
     }
@@ -455,7 +425,8 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
             resolve_type_with(db, client, type_parameters, argument, report)
         }),
     };
-    head.map_err(|_| invalid_type())?
+    head.and_then(Result::ok)
+        .ok_or_else(invalid_type)?
         .apply(arguments?)
         .map_err(|error| {
             report(Diagnostic::new(

@@ -54,6 +54,7 @@ pub use directive_set::{
     DisposableDirectiveSet, EmptyDirectiveSet, ID_DIRECTIVE, SelectableDeclarationDirectiveSet,
     field_directive_set, written_description,
 };
+pub use entity_definition::named_type_parameters;
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
     PlanReader, PlanSelectionSet, PlanStep, ValueIndex, VariantStep, composed_selection_set,
@@ -92,10 +93,9 @@ pub use schema::{
     Selectable, SelectableKind, declared_field_keys, embedded_entity_names,
     entity_definition_locations, entity_literal_context, entity_named, entity_names,
     entity_of_declaration, key_signature, key_signature_of_declaration, keys_for_entity,
-    loadable_literals, loadable_text, member_key, name_location, named_type_head,
-    named_type_parameters, selectable_definition_locations, selectable_kind, selectable_named,
-    selectables_for_record, variant_definitions, variant_signature,
-    variant_signature_of_declaration, variants_for_entity,
+    loadable_literals, loadable_text, member_key, name_location, selectable_definition_locations,
+    selectable_kind, selectable_named, selectables_for_record, variant_definitions,
+    variant_signature, variant_signature_of_declaration, variants_for_entity,
 };
 pub use selectable_definition::{SelectableDefinition, SelectableFunction};
 pub use selectable_for_path::{

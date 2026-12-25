@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use common_lang_types::{DescriptionValue, EntityName, ValueKeyName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{
-    BuiltIn, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in, unit_type,
-    written_payload,
+    BuiltIn, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
+    unit_type, written_payload,
 };
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -15,13 +15,64 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::declaration::{
-    constructor_shape, resolve_type_with, resolve_wrapper, resolved_type_parameters,
-};
+use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
 use crate::declaration_index::{definitions_in_order, literals_declaring_entity};
 use crate::directive_set::written_description;
 use crate::schema::{EntityLiteral, literal_item, record_keys};
 use crate::{ClientId, CompilationProfile, HostLanguage, IsographDb};
+
+/// The first definition of an entity, without its description and without the
+/// types of its members.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EntityDefinition {
+    /// `Err` when the list did not parse.
+    pub type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
+    /// `Err` when nothing that parsed follows `struct` or `enum`.
+    pub body: Result<ConstructorShape, MissingBody>,
+}
+
+/// `None` when the entity is not defined.
+#[memo]
+pub(crate) fn entity_definition<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<EntityDefinition> {
+    let definition = entity_definitions(db, client, name).next()?;
+    EntityDefinition {
+        type_parameters: definition.type_parameters,
+        body: definition.body.map(ConstructorShape::without_payloads),
+    }
+    .wrap_some()
+}
+
+/// The names that the definition gives to the type parameters. `None` when the
+/// entity is not defined or its type parameters did not parse.
+pub fn named_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<&Slice<TypeParameterName>> {
+    let definition = entity_definition(db, client, name).as_ref()?;
+    definition.type_parameters.as_deref().ok()
+}
+
+/// `None` when the entity is not defined, and `Err` when its type parameters
+/// did not parse.
+#[memo]
+pub(crate) fn named_type_head<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<Result<EntityHead, ()>> {
+    entity_definition(db, client, name)
+        .as_ref()?
+        .type_parameters
+        .as_ref()
+        .map(|parameters| EntityHead::new(name, parameters))
+        .map_err(Postfix::dereference)
+        .wrap_some()
+}
 
 /// One definition of an entity.
 pub(crate) struct EntitySource<'db, THost: HostLanguage> {
@@ -164,7 +215,7 @@ pub(crate) fn declared_type<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<EntityType> {
-    let definition = entity_definitions(db, client, name).next()?;
+    let definition = entity_definition(db, client, name).as_ref()?;
     EntityType::declared(name, definition.type_parameters.as_ref().ok()?).wrap_some()
 }
 
@@ -209,11 +260,11 @@ fn with_type_arguments<TProfile: CompilationProfile>(
     declared: &IsoType,
     record: &EntityType,
 ) -> Result<IsoType, ()> {
-    constructor_shape(db, client, record.name())
+    entity_definition(db, client, record.name())
         .as_ref()
-        .ok()
-        .and_then(|named| {
-            declared.with_arguments(named.type_parameters.as_ref(), record.arguments())
+        .and_then(|definition| {
+            let parameters = definition.type_parameters.as_ref().ok()?;
+            declared.with_arguments(parameters, record.arguments())
         })
         .ok_or(())
 }

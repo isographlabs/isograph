@@ -4,9 +4,8 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
-use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{BUILT_INS, EntityHead, IsoType, Shape, TypeParameterName};
+use iso_types::{BUILT_INS, IsoType, Shape};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
@@ -32,8 +31,8 @@ use crate::selectable_definition::{SelectableDefinition, SelectableFunction, def
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FieldOwner, FileSpan, HostLanguage, IsoLiteral,
-    IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, NameProblem, iso_literal,
-    iso_literal_start, parsed_iso_literal,
+    IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, iso_literal, iso_literal_start,
+    parsed_iso_literal,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -467,29 +466,6 @@ pub(crate) fn keyword_of<TPayload>(
         | Err(MissingBody::Struct) => EntityKeyword::Struct,
         Ok(ConstructorShape::Enum(_)) | Err(MissingBody::Enum) => EntityKeyword::Enum,
     }
-}
-
-#[memo]
-pub fn named_type_head<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<EntityHead, NameProblem> {
-    let parameters = named_type_parameters(db, client, name)?;
-    EntityHead::new(name, parameters.as_ref()).wrap_ok()
-}
-
-/// The type parameters of an entity, as its definition names them.
-pub fn named_type_parameters<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<Box<Slice<TypeParameterName>>, NameProblem> {
-    entity_definitions(db, client, name)
-        .next()
-        .ok_or(NameProblem::UnknownEntity(name))?
-        .type_parameters
-        .map_err(|()| NameProblem::InvalidDeclaration(name))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

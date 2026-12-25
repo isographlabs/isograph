@@ -3,20 +3,16 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{
-    ARRAY, EntityName, EntityType, IsoType, NamedEntity, TypeParameterName, match_parent,
-};
+use iso_types::{ARRAY, EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
-use crate::declaration::{
-    constructor_shape, invalid_type, resolve_type_arguments, resolve_type_with,
-};
+use crate::declaration::{invalid_type, resolve_type_arguments, resolve_type_with};
 use crate::declaration_index::{literals_defining, owners_defining};
-use crate::entity_definition::variant_payload;
+use crate::entity_definition::{entity_definition, variant_payload};
 use crate::field_declaration::{selected_target, selected_type};
 use crate::schema::{literal_item, selectable_name_locations};
 use crate::validation::{
@@ -56,8 +52,8 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     report: &mut impl FnMut(String),
 ) -> Option<&'db MemberNames<VariantName, Option<()>>> {
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
-    let named = constructor_shape(db, client, record.name()).as_ref().ok()?;
-    let non_enum = match named.shape.reference() {
+    let definition = entity_definition(db, client, record.name()).as_ref()?;
+    let non_enum = match definition.body.as_ref().ok()? {
         ConstructorShape::Enum(variants) => return variants.wrap_some(),
         ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => NonEnumType::Struct,
         ConstructorShape::Opaque if record.name() == *ARRAY => NonEnumType::List,
@@ -346,14 +342,14 @@ fn unmatched<TProfile: CompilationProfile>(
         return None;
     }
     let incomplete = record.entity_name().is_some_and(|entity| {
-        matches!(
-            constructor_shape(db, client, entity),
-            Err(_)
-                | Ok(NamedEntity {
-                    shape: ConstructorShape::Record(MemberNames::Incomplete(_)),
-                    ..
-                })
-        )
+        entity_definition(db, client, entity)
+            .as_ref()
+            .is_none_or(|definition| {
+                matches!(
+                    definition.body,
+                    Err(_) | Ok(ConstructorShape::Record(MemberNames::Incomplete(_)))
+                )
+            })
     });
     if incomplete {
         return None;

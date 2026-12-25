@@ -5,9 +5,9 @@ use indexmap::set::Slice;
 use crate::{IsoType, TypeParameterName, ValueKeyName, VariantName};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NamedEntity<S = Shape> {
+pub struct NamedEntity {
     pub type_parameters: Box<Slice<TypeParameterName>>,
-    pub shape: S,
+    pub shape: Shape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

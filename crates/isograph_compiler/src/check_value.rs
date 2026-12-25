@@ -1,5 +1,7 @@
-use crate::declaration::{constructor_shape, resolve_entity_type_with, scoped_type_parameter};
-use crate::entity_definition::{record_key_type, variant_payload, wrapper_payload};
+use crate::declaration::{resolve_entity_type_with, scoped_type_parameter, unknown_entity_message};
+use crate::entity_definition::{
+    entity_definition, record_key_type, variant_payload, wrapper_payload,
+};
 use crate::validation::extra_argument_removal;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
@@ -134,16 +136,17 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
             resolve_entity_type_with(db, client, type_parameters, written, report).ok()?,
         )
     };
-    let named = constructor_shape(db, client, name.item.0)
-        .as_ref()
-        .inspect_err(|problem| {
-            if let Some(message) = problem.message() {
-                report(Diagnostic::new(message, LiteralSpan(name.location)));
-            }
-        })
-        .ok()?;
-    let declared = EntityType::declared(name.item.0, named.type_parameters.as_ref());
-    (declared, named.shape.reference(), found).wrap_some()
+    let Some(definition) = entity_definition(db, client, name.item.0) else {
+        report(Diagnostic::new(
+            unknown_entity_message(name.item.0),
+            LiteralSpan(name.location),
+        ));
+        return None;
+    };
+    let type_parameters = definition.type_parameters.as_ref().ok()?;
+    let shape = definition.body.as_ref().ok()?;
+    let declared = EntityType::declared(name.item.0, type_parameters);
+    (declared, shape, found).wrap_some()
 }
 
 /// `None` for an undeclared variable in an argument of a field. That mistake
