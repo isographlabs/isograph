@@ -10,7 +10,7 @@ use common_lang_types::{
     AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, DiagnosticResult,
 };
 use freddie_cli::Instance;
-use isograph_compiler::{CompilerConfig, ConfigFile, ProjectGlobs};
+use isograph_compiler::{ConfigFile, ProjectGlobs};
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -155,13 +155,12 @@ pub(crate) fn artifact_folder_for_test(
     directory: &Path,
     output_directory: &str,
 ) -> isograph_compiler::ArtifactFolder {
-    let folder = common_lang_types::RelativePathToArtifactFolder::in_output_directory(Path::new(
-        output_directory,
-    ))
-    .expect("the test folder is relative");
+    let output_directory =
+        isograph_config::OutputDirectory::try_from(PathBuf::from(output_directory))
+            .expect("the test folder is relative");
     config_path_for_test(directory)
         .directory()
-        .join_artifact_folder(folder)
+        .join_artifact_folder(output_directory.reference().to())
 }
 
 #[cfg(test)]
@@ -199,7 +198,9 @@ pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, Loa
 }
 
 pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
-    CompilerConfig::parse(config).and_then(|config| ProjectGlobs::new(config.reference()))
+    config
+        .parse()
+        .and_then(|config| ProjectGlobs::new(config.reference()))
 }
 
 /// Reads the config file, or runs it if it is a script.
@@ -213,14 +214,13 @@ pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
 /// Fails if the artifact folder of the config holds the config itself.
 fn checked_config(config_path: &ConfigPath, text: String) -> ConfigFile {
     let config = ConfigFile::Json(text);
-    let Ok(CompilerConfig {
-        artifact_folder: Some(folder),
-        ..
-    }) = CompilerConfig::parse(config.reference())
-    else {
+    let Ok(Some(output_directory)) = config.parse().map(|config| config.output_directory) else {
         return config;
     };
-    match DeletableFolder::new(config_path.directory().join_artifact_folder(folder)) {
+    let folder = config_path
+        .directory()
+        .join_artifact_folder(output_directory.reference().to());
+    match DeletableFolder::new(folder) {
         Ok(_) => config,
         Err(error) => ConfigFile::Unreadable(format!("The config is not valid: {error}")),
     }

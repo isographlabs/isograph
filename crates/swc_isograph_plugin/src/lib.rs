@@ -1,4 +1,4 @@
-use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
+use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig, OutputDirectory};
 use prelude::Postfix;
 use regex::Regex;
 use serde::Deserialize;
@@ -354,11 +354,12 @@ impl LoadableLiteral {
             .parent()
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
-        let artifact_directory = match config.output_directory.as_ref() {
-            Some(output_directory) => root_dir.join(output_directory),
-            None => root_dir.to_path_buf(),
-        }
-        .join(ISOGRAPH_FOLDER);
+        let artifact_directory = root_dir.join(
+            config
+                .output_directory
+                .as_ref()
+                .map_or(ISOGRAPH_FOLDER, OutputDirectory::artifact_folder),
+        );
 
         // diff_paths returns the absolute path unchanged when `folder` is relative.
         let file_to_artifact_dir = pathdiff::diff_paths(artifact_directory, folder)

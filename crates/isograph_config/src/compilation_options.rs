@@ -1,12 +1,13 @@
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
+use prelude::Postfix;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 pub static ISOGRAPH_FOLDER: &str = "__isograph";
 
 /// This struct is deserialized from an isograph.config.json file.
-#[derive(Deserialize, JsonSchema, Debug)]
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct IsographProjectConfig {
     /// The user may hard-code the JSON Schema for their version of the config.
@@ -24,8 +25,71 @@ pub struct IsographProjectConfig {
     ///
     /// `.` and `..` are resolved from the text of the path. `link/../gen` is
     /// `gen` next to `link`, also if `link` is a link to another directory.
-    #[serde(default)]
-    pub output_directory: Option<PathBuf>,
+    #[schemars(with = "Option<PathBuf>", default = "Option::<PathBuf>::default")]
+    pub output_directory: Option<OutputDirectory>,
+}
+
+/// A directory that is relative to the config file's directory, stored as the
+/// path of its `__isograph` folder.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(try_from = "PathBuf")]
+pub struct OutputDirectory(String);
+
+impl OutputDirectory {
+    /// The path of the `__isograph` folder relative to the config file's
+    /// directory. It has no `.`, and `..` only at the start.
+    pub fn artifact_folder(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum InvalidOutputDirectory {
+    #[error("`output_directory` must be relative to the folder of the config, but `{}` has a root or a drive letter", .0.display())]
+    NotRelative(PathBuf),
+    #[error("`output_directory` must be UTF-8, but `{}` is not", .0.display())]
+    NotUtf8(PathBuf),
+}
+
+impl TryFrom<PathBuf> for OutputDirectory {
+    type Error = InvalidOutputDirectory;
+
+    fn try_from(path: PathBuf) -> Result<Self, Self::Error> {
+        if path
+            .components()
+            .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+        {
+            return InvalidOutputDirectory::NotRelative(path).wrap_err();
+        }
+        normalize_lexically(path.join(ISOGRAPH_FOLDER).as_path())
+            .into_os_string()
+            .into_string()
+            .map(OutputDirectory)
+            .map_err(|_| InvalidOutputDirectory::NotUtf8(path))
+    }
+}
+
+/// Resolves `.` and `..` from the text of the path, without the disk. A `..` at
+/// the start of a relative path stays.
+pub fn normalize_lexically(path: &Path) -> PathBuf {
+    path.components()
+        .fold(PathBuf::new(), |mut normalized, component| {
+            match component {
+                Component::CurDir => {}
+                Component::ParentDir => match normalized.components().next_back() {
+                    Some(Component::Normal(_)) => {
+                        normalized.pop();
+                    }
+                    Some(Component::ParentDir) | None => normalized.push(component),
+                    // The root is its own parent.
+                    Some(Component::RootDir | Component::Prefix(_) | Component::CurDir) => {}
+                },
+                Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                    normalized.push(component);
+                }
+            }
+            normalized
+        })
 }
 
 #[cfg(test)]
@@ -34,20 +98,45 @@ mod tests {
 
     use prelude::Postfix;
 
-    use super::{ISOGRAPH_FOLDER, IsographProjectConfig};
+    use super::{ISOGRAPH_FOLDER, InvalidOutputDirectory, IsographProjectConfig, OutputDirectory};
 
     #[test]
     fn isograph_folder_is_the_generated_directory_name() {
         assert_eq!(ISOGRAPH_FOLDER, "__isograph");
     }
 
+    #[cfg(not(windows))]
     #[test]
-    fn a_config_with_an_output_directory_has_it() {
-        let config = serde_json::from_str::<IsographProjectConfig>(
-            r#"{"source_files":[],"output_directory":"src"}"#,
-        )
-        .expect("the config is valid");
-        assert_eq!(config.output_directory, PathBuf::from("src").wrap_some());
+    fn the_path_of_the_artifact_folder_is_normalized() {
+        for (directory, folder) in [
+            ("./src/./a", "src/a/__isograph"),
+            ("src/../gen", "gen/__isograph"),
+            ("a/../../gen", "../gen/__isograph"),
+            ("", "__isograph"),
+        ] {
+            assert_eq!(
+                OutputDirectory::try_from(PathBuf::from(directory))
+                    .as_ref()
+                    .map(OutputDirectory::artifact_folder),
+                folder.wrap_ok()
+            );
+        }
+    }
+
+    #[test]
+    fn an_output_directory_with_a_root_or_a_drive_is_an_error() {
+        let directories: &[&str] = if cfg!(windows) {
+            &[r"C:\out", "C:out", r"\out"]
+        } else {
+            &["/out"]
+        };
+        for directory in directories {
+            let path = PathBuf::from(directory);
+            assert_eq!(
+                OutputDirectory::try_from(path.clone()),
+                InvalidOutputDirectory::NotRelative(path).wrap_err()
+            );
+        }
     }
 
     #[test]

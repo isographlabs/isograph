@@ -16,58 +16,25 @@ pub enum ConfigFile {
     Unreadable(String),
 }
 
-/// The settings of a valid config.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CompilerConfig {
-    /// The patterns are relative to the config file's directory.
-    pub source_files: Vec<String>,
-    /// The folder is relative to the config file's directory. It is `None` when
-    /// the config has no `output_directory`.
-    pub artifact_folder: Option<RelativePathToArtifactFolder>,
-}
-
-impl CompilerConfig {
+impl ConfigFile {
     /// Fails if the file could not be read or is not a valid config.
-    pub fn parse(file: &ConfigFile) -> DiagnosticResult<Self> {
-        let text = match file {
-            ConfigFile::Json(text) => text,
-            ConfigFile::Unreadable(message) => {
-                return Diagnostic::new(message, None).wrap_err();
-            }
-        };
-        let config = serde_json::from_str::<IsographProjectConfig>(text)
-            .map_err(|error| Diagnostic::new(format!("The config is not valid: {error}"), None))?;
-        let artifact_folder = config
-            .output_directory
-            .map(|directory| {
-                RelativePathToArtifactFolder::in_output_directory(directory.as_path())
-                    .map_err(|error| {
-                        Diagnostic::new(
-                            format!(
-                                "The config is not valid: `output_directory` is `{}`, but it must be relative to the folder of the config: {error}",
-                                directory.display()
-                            ),
-                            None,
-                        )
-                    })
-            })
-            .transpose()?;
-        CompilerConfig {
-            source_files: config.source_files,
-            artifact_folder,
+    pub fn parse(&self) -> DiagnosticResult<IsographProjectConfig> {
+        match self {
+            ConfigFile::Json(text) => serde_json::from_str(text).map_err(|error| {
+                Diagnostic::new(format!("The config is not valid: {error}"), None)
+            }),
+            ConfigFile::Unreadable(message) => Diagnostic::new(message, None).wrap_err(),
         }
-        .wrap_ok()
     }
 }
 
 #[memo]
-pub fn compiler_config<TProfile: CompilationProfile>(
+fn compiler_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-) -> DiagnosticResult<CompilerConfig> {
-    let file = db
-        .get_singleton::<ConfigFile>()
-        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?;
-    CompilerConfig::parse(file)
+) -> DiagnosticResult<IsographProjectConfig> {
+    db.get_singleton::<ConfigFile>()
+        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?
+        .parse()
 }
 
 #[memo]
@@ -83,7 +50,9 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<RelativePathToArtifactFolder> {
     compiler_config(db)
         .clone_err()?
-        .artifact_folder
+        .output_directory
+        .as_ref()
+        .map(RelativePathToArtifactFolder::from)
         .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.", None))
 }
 
@@ -219,7 +188,7 @@ mod tests {
         let db = db_with_output_directory("/project/out");
         assert_eq!(
             error_message(compiler_config(db.reference())),
-            "The config is not valid: `output_directory` is `/project/out`, but it must be relative to the folder of the config: the path has a root or a drive letter".wrap_some()
+            "The config is not valid: `output_directory` must be relative to the folder of the config, but `/project/out` has a root or a drive letter at line 1 column 53".wrap_some()
         );
     }
 }

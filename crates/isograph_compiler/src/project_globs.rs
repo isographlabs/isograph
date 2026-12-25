@@ -6,10 +6,10 @@ use common_lang_types::{
 };
 use globset::{Glob, GlobMatcher};
 use intern::Lookup;
-use isograph_config::ISOGRAPH_FOLDER;
+use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
 use prelude::Postfix;
 
-use crate::{CompilationProfile, CompilerConfig, HostLanguage, IncludeFile, IsoSourceKind};
+use crate::{CompilationProfile, HostLanguage, IncludeFile, IsoSourceKind};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
@@ -19,10 +19,13 @@ pub struct ProjectGlobs {
 }
 
 impl ProjectGlobs {
-    pub fn new(config: &CompilerConfig) -> DiagnosticResult<Self> {
+    pub fn new(config: &IsographProjectConfig) -> DiagnosticResult<Self> {
         ProjectGlobs {
             source_files: Globs::parse(config.source_files.as_slice())?,
-            artifact_folder: config.artifact_folder,
+            artifact_folder: config
+                .output_directory
+                .as_ref()
+                .map(RelativePathToArtifactFolder::from),
         }
         .wrap_ok()
     }

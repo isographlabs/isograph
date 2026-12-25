@@ -26,11 +26,15 @@ fn syntax() -> Syntax {
     })
 }
 
-fn config(output_directory: Option<PathBuf>) -> IsographProjectConfig {
+fn config(output_directory: Option<&str>) -> IsographProjectConfig {
     IsographProjectConfig {
         json_schema: None,
         source_files: vec![],
-        output_directory,
+        output_directory: output_directory.map(|directory| {
+            PathBuf::from(directory)
+                .try_into()
+                .expect("the directory is relative")
+        }),
     }
 }
 
@@ -293,7 +297,7 @@ const b = _loadable__ec89c1d503b6a7b9;
 #[test]
 fn the_artifact_is_under_the_output_directory() {
     assert_transform(
-        config(PathBuf::from("src/generated").wrap_some()).reference(),
+        config("src/generated".wrap_some()).reference(),
         "/project/src/pages/Home.tsx",
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
@@ -323,7 +327,7 @@ const a = _loadable__ec89c1d503b6a7b9;
 #[test]
 fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
     assert_transform(
-        config(PathBuf::from("src/generated").wrap_some()).reference(),
+        config("src/generated".wrap_some()).reference(),
         "/project/File.tsx",
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",

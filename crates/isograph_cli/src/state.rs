@@ -5,9 +5,7 @@ use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
-use isograph_compiler::{
-    ArtifactFolder, ArtifactPath, ClientId, CompilationProfile, DiskFile, compiler_config,
-};
+use isograph_compiler::{ArtifactFolder, ArtifactPath, ClientId, CompilationProfile, DiskFile};
 use pico::Database;
 use prelude::Postfix;
 
@@ -118,9 +116,9 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
 pub(crate) fn artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> Option<ArtifactFolder> {
-    let folder = compiler_config(db).as_ref().ok()?.artifact_folder?;
+    let folder = isograph_compiler::artifact_folder(db).as_ref().ok()?;
     db.get_singleton::<CurrentWorkingDirectory>()?
-        .join_artifact_folder(folder)
+        .join_artifact_folder(folder.dereference())
         .wrap_some()
 }
 
