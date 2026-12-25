@@ -583,6 +583,18 @@ fn a_conflicting_root_does_not_block_a_rename_in_a_set_of_a_function() {
 }
 
 #[test]
+fn a_place_that_cannot_be_edited_is_reported_before_an_invalid_name() {
+    let text = "iso(`field String.name`)";
+    let foreign = "import { iso } from 'other'; iso(`field String.page { name }`)";
+    let db = db_with(&[(FIELD, text), ("src/other.ts", foreign)]);
+    let cursor = occurrence(text, "name", 0).start;
+    assert!(matches!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "bad.name"),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
+    ));
+}
+
+#[test]
 fn an_unrelated_unverified_literal_does_not_block_a_schema_rename() {
     let text = "struct Box(Number)";
     let db = db_with(&[

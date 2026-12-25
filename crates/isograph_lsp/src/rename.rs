@@ -68,6 +68,9 @@ pub fn rename<TProfile: CompilationProfile>(
     new_name: &str,
 ) -> LSPRuntimeResult<BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>> {
     let target = rename_target(db, client, path, position).ok_or(LSPRuntimeError::ExpectedError)?;
+    if let RenameTarget::Schema(target) = target {
+        check_sources(db, client, target).clone()?;
+    }
     let name = identifier(new_name).ok_or_else(|| {
         LSPRuntimeError::RequestFailed(format!("`{new_name}` is not an Isograph identifier."))
     })?;
@@ -102,7 +105,6 @@ pub fn rename<TProfile: CompilationProfile>(
             if let Some(error) = name_error {
                 return LSPRuntimeError::RequestFailed(error).wrap_err();
             }
-            check_sources(db, client, target).clone()?;
             check_schema_name(db, client, target, name).ok_or_else(conflict)?;
             let references =
                 references_to(db, client, target).ok_or(LSPRuntimeError::ExpectedError)?;
