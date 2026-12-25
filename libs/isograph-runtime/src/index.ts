@@ -8,6 +8,8 @@ export {
   readMatch,
   readRecord,
   returnData,
+  selectListMember,
+  selectMember,
   type SelectionName,
   selectVariant,
   type Store,

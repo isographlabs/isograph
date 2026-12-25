@@ -9,7 +9,14 @@ type ItemsOf<T extends ReadonlyArray<ItemCleanupPair<unknown>>> = {
 export function joinCleanups<
   const T extends ReadonlyArray<ItemCleanupPair<unknown>>,
 >(...pairs: T): ItemCleanupPair<ItemsOf<T>> {
-  const items = pairs.map(([item]) => item) as ItemsOf<T>;
+  return joinCleanupsOfArray(pairs) as ItemCleanupPair<ItemsOf<T>>;
+}
+
+/** `joinCleanups` for a list, which can be too long for a call's arguments. */
+export function joinCleanupsOfArray<T>(
+  pairs: ReadonlyArray<ItemCleanupPair<T>>,
+): ItemCleanupPair<ReadonlyArray<T>> {
+  const items = pairs.map(([item]) => item);
   const dispose: CleanupFn = () => {
     let error: unknown;
     pairs.reduceRight((_, [, cleanup]) => {

@@ -1,4 +1,8 @@
-import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
+import {
+  type CleanupFn,
+  type ItemCleanupPair,
+  joinCleanupsOfArray,
+} from '@isograph/disposable-types';
 import { createConstantCell, type ReadonlyCell } from './cell';
 
 /**
@@ -241,6 +245,35 @@ export function selectVariant(kind: `${string}.${string}`) {
   }): ConstructedField<unknown> =>
     self.kind === kind ? applyDirectly(self.value) : inactiveVariant;
 }
+
+/** The function of the step of the member `name` of a struct. */
+export const selectMember =
+  <Name extends string>(name: Name) =>
+  ({ self }: { readonly self: { readonly [member in Name]: unknown } }) =>
+    applyDirectly(self[name]);
+
+/**
+ * The function of the step of the member `name` of a struct when the member is
+ * a list. Each item is a record. A reader without a selection set receives the
+ * list itself.
+ */
+export const selectListMember =
+  <Name extends string>(name: Name) =>
+  ({
+    self,
+  }: {
+    readonly self: { readonly [member in Name]: ReadonlyArray<unknown> };
+  }) => ({
+    mergedSelectionSet: <C>(
+      constructRecord: (record: unknown) => ItemCleanupPair<C>,
+    ): ItemCleanupPair<ReadonlyArray<C>> =>
+      joinCleanupsOfArray(self[name].map(constructRecord)),
+    readerSelectionSet: <C>(
+      constructed: ReadonlyArray<C>,
+      read: (constructedRecord: C) => unknown,
+    ): ReadonlyArray<unknown> =>
+      read === readRecord ? self[name] : constructed.map(read),
+  });
 
 /** The function of the step whose value is the object of a selection set. */
 export const returnData = <D>({

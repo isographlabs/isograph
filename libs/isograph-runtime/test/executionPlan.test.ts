@@ -8,6 +8,8 @@ import {
   readMatch,
   readRecord,
   returnData,
+  selectListMember,
+  selectMember,
   selectVariant,
   transpose,
   wholeRecord,
@@ -422,6 +424,100 @@ describe('createNoopStore', () => {
       ]);
       expect(() => firstCleanup()).not.toThrow();
       expect(() => secondCleanup()).not.toThrow();
+    });
+  });
+
+  describe('members of a struct', () => {
+    test('the value of a member is the record of its step', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: selectMember('president'),
+          args: [],
+          data: null,
+          nested: wholeRecord,
+        },
+      ];
+      const president = { name: 'Grace' };
+      expect(execute(plan, [], { president })[0]).toBe(president);
+    });
+
+    test('each item of a list member is a record of its step', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: selectListMember('terms'),
+          args: [],
+          data: null,
+          nested: () => ({
+            steps: [
+              {
+                kind: 'ConstructDisposableOpaqueField',
+                field: disposableOpaque('Card', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [readFields([select('card', 0)])],
+          }),
+        },
+      ];
+      const [value, dispose] = execute(plan, [], { terms: [22, 24] });
+      expect(value).toEqual([{ card: 22 }, { card: 24 }]);
+      dispose();
+      expect(count('dispose Card')).toBe(2);
+    });
+
+    test('a reader of a list member without a selection set receives the list itself', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: selectListMember('terms'),
+          args: [],
+          data: null,
+          nested: () => ({
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('Card', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [readRecord, readFields([select('card', 0)])],
+          }),
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', selected),
+          args: [],
+          data: [select('terms', 0), select('cards', 1)],
+        },
+      ];
+      const terms = [22, 24];
+      const data = execute(plan, [], { terms })[0] as {
+        readonly terms: unknown;
+        readonly cards: unknown;
+      };
+      expect(data.terms).toBe(terms);
+      expect(data.cards).toEqual([{ card: 22 }, { card: 24 }]);
+    });
+
+    test('a list member can have more items than a call can have arguments', () => {
+      const terms = Array.from({ length: 200_000 }, (_, index) => index);
+      const { mergedSelectionSet } = selectListMember('terms')({
+        self: { terms },
+      });
+      let disposed = 0;
+      const [items, dispose] = mergedSelectionSet((term) => [
+        term,
+        () => {
+          disposed += 1;
+        },
+      ]);
+      dispose();
+      expect(items).toEqual(terms);
+      expect(disposed).toBe(200_000);
     });
   });
 
