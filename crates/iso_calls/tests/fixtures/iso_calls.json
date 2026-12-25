@@ -65,6 +65,14 @@
     "mistake": null
   },
   {
+    "source": "export const x = ((iso)((`field Root.x`)))(f);",
+    "literals": [
+      "field Root.x"
+    ],
+    "ignored": [],
+    "mistake": null
+  },
+  {
     "source": "iso(`struct X(String)`);",
     "literals": [
       "struct X(String)"

@@ -238,6 +238,7 @@ fn uncalled_iso_literal(
 ) -> Option<Result<IsoLiteral<'_>, IsoMistake>> {
     let is_iso = |callee: &Expr| {
         callee
+            .unwrap_parens()
             .as_ident()
             .is_some_and(|name| name.sym == "iso" && name.ctxt == iso)
     };
@@ -275,7 +276,7 @@ fn argument_text(arguments: &[ExprOrSpread]) -> Result<&TplElement, &'static str
     let [argument] = arguments else {
         return "Iso invocation require one parameter.".wrap_err();
     };
-    let Expr::Tpl(template) = argument.expr.as_ref() else {
+    let Expr::Tpl(template) = argument.expr.unwrap_parens() else {
         return ONLY_TEMPLATES.wrap_err();
     };
     if argument.spread.is_some() {
