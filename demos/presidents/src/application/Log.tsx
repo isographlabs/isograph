@@ -1,9 +1,11 @@
 import { useCell } from '@isograph/react';
+import { createGetOrCreateStore } from '@isograph/runtime';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import {
   fetchCacheEnabled,
   setFetchCacheEnabled,
 } from '../data-layer/fetchCache';
+import { environment, noopEnvironment } from '../environment';
 import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
 
 export function Log() {
@@ -43,6 +45,20 @@ export function Log() {
             onChange={(event) => setFetchCacheEnabled(event.target.checked)}
           />
           Keep responses in a fetch cache
+        </label>
+        <label className="log-setting">
+          <input
+            type="checkbox"
+            checked={useCell(environment) !== noopEnvironment}
+            onChange={(event) =>
+              environment.set(
+                event.target.checked
+                  ? { store: createGetOrCreateStore() }
+                  : noopEnvironment,
+              )
+            }
+          />
+          Keep what a page constructed in a store
         </label>
       </header>
       <ol className="log-entries" ref={list}>

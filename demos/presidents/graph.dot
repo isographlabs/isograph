@@ -1,10 +1,10 @@
 digraph {
   graph [rankdir=LR fontname="Helvetica"]
   node [fontname="Helvetica"]
-  "fn$0" [label="src/application/App.tsx:35\nGalleryPage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$1" [label="src/application/App.tsx:40\nLineagePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$2" [label="src/application/App.tsx:45\nMountRushmorePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$3" [label="src/application/App.tsx:49\nTimelinePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$0" [label="src/application/App.tsx:36\nGalleryPage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$1" [label="src/application/App.tsx:41\nLineagePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$2" [label="src/application/App.tsx:46\nMountRushmorePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$3" [label="src/application/App.tsx:50\nTimelinePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
   "fn$4" [label="src/application/pages/FavoritesPage.tsx:12" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
   subgraph "cluster $every_type" {
     graph [label="every type" style=filled color="#1f883d" fillcolor="#1f883d1a"]
