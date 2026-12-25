@@ -1,15 +1,15 @@
-use dashmap::Entry;
+use prelude::Postfix;
 
 use crate::{Database, DerivedNodeId, MemoRef};
 
-/// Calling [`db.retain(memoized_result)`][Database::retain] returns a
-/// [`RetainedQuery`] object. **This object acts as a temporary guard**
-/// — as long as it exists, the memoized function and its dependencies
-/// will not be garbage collected.
+/// Calling [`retain(&db, memo_ref)`][retain] returns a [`RetainedQuery`]
+/// object if the result is still stored. **This object acts as a temporary
+/// guard** — as long as it exists, the memoized function and its
+/// dependencies will not be garbage collected.
 ///
 /// ### Managing Retention
 /// - To **stop retaining** the query (i.e. allowing garbage collection),
-///   call [`db.clear_retain()`][Database::clear_retain].
+///   call [`clear_retain(&db, retained_query)`][clear_retain].
 /// - To **permanently retain** the query (prevent garbage collection
 ///   indefinitely), call
 ///   [`retained_query.never_garbage_collect()`][RetainedQuery::never_garbage_collect].
@@ -17,7 +17,7 @@ use crate::{Database, DerivedNodeId, MemoRef};
 /// ### Critical Behavior
 /// The `RetainedQuery` **will panic if dropped** without first calling
 /// either [`never_garbage_collect()`][RetainedQuery::never_garbage_collect] or
-/// [`clear_retain()`][Database::clear_retain].
+/// [`clear_retain()`][clear_retain].
 pub struct RetainedQuery {
     pub derived_node_id: DerivedNodeId,
     pub cleared: bool,
@@ -40,40 +40,31 @@ impl std::ops::Drop for RetainedQuery {
     }
 }
 
-pub fn retain<Db: Database, T>(db: &Db, memo_ref: MemoRef<T>) -> RetainedQuery {
-    match db
+/// Returns `None` if the result of `memo_ref` was already garbage collected.
+pub fn retain<Db: Database, T>(db: &Db, memo_ref: MemoRef<T>) -> Option<RetainedQuery> {
+    let mut entry = db
         .get_storage()
-        .retained_calls
-        .entry(memo_ref.derived_node_id)
-    {
-        Entry::Occupied(mut occupied_entry) => {
-            (*occupied_entry.get_mut()) += 1;
-        }
-        Entry::Vacant(vacant_entry) => {
-            vacant_entry.insert(1);
-        }
-    }
+        .internal
+        .derived_node_id_to_revision
+        .get_mut(&memo_ref.derived_node_id)?;
+    entry.retain_count += 1;
     RetainedQuery {
         derived_node_id: memo_ref.derived_node_id,
         cleared: false,
     }
+    .wrap_some()
 }
 
 pub fn clear_retain<Db: Database>(db: &Db, mut retained_query: RetainedQuery) {
-    match db
+    let mut entry = db
         .get_storage()
-        .retained_calls
-        .entry(retained_query.derived_node_id)
-    {
-        Entry::Occupied(mut occupied_entry) => {
-            (*occupied_entry.get_mut()) -= 1;
-            if occupied_entry.get() == &0 {
-                occupied_entry.remove();
-            }
-        }
-        Entry::Vacant(_) => {
-            panic!("RetainedQuery not found in database. This is indicative of a bug in Pico.")
-        }
-    }
+        .internal
+        .derived_node_id_to_revision
+        .get_mut(&retained_query.derived_node_id)
+        .expect("RetainedQuery not found in database. This is indicative of a bug in Pico.");
+    entry.retain_count = entry
+        .retain_count
+        .checked_sub(1)
+        .expect("RetainedQuery not found in database. This is indicative of a bug in Pico.");
     retained_query.cleared = true;
 }
