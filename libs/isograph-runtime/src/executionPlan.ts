@@ -74,8 +74,9 @@ type ConstructDisposableOpaqueFieldStep = {
  * variables at these indices, then the arguments of the call. `capturedValues`
  * holds indices into the values of the steps before this step. The values at
  * these indices are the first values of `plan`. After the cleanup of this step,
- * the function throws. The cleanups that it returned before are still the
- * caller's to run.
+ * the function throws. The cleanup of this step runs the cleanup of each call
+ * that the caller has not run yet, newest first. Running such a cleanup again
+ * does nothing.
  */
 type LoadableStep = {
   readonly kind: 'Loadable';
@@ -423,6 +424,7 @@ function constructLoadable(
     (index) => variables[index],
   );
   const capturedValues = step.capturedValues.map((index) => values[index]);
+  const outstanding = new Set<CleanupFn>();
   let isCleanedUp = false;
   return [
     (...parameters) => {
@@ -431,15 +433,23 @@ function constructLoadable(
           'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
         );
       }
-      return execute(
+      const [value, dispose] = execute(
         step.plan().steps,
         [...capturedVariables, ...parameters],
         record,
         capturedValues,
       );
+      const disposeOnce: CleanupFn = () => {
+        if (outstanding.delete(disposeOnce)) {
+          dispose();
+        }
+      };
+      outstanding.add(disposeOnce);
+      return [value, disposeOnce];
     },
     () => {
       isCleanedUp = true;
+      disposeInReverse([...outstanding]);
     },
   ];
 }

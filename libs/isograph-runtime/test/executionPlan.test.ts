@@ -1896,7 +1896,7 @@ describe('createNoopStore', () => {
       capturedValues,
     });
 
-    test('each call constructs the field on the record that the function was read from, and its cleanup still works after the cleanup of the page', () => {
+    test('each call constructs the field on the record that the function was read from, and the cleanup of the page disposes the calls before the record', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructDisposableField',
@@ -1944,15 +1944,15 @@ describe('createNoopStore', () => {
       expect(second).not.toBe(first);
       disposePage();
       disposeFirst();
+      disposeSecond();
       expect(log).toEqual([
         'construct Page',
         'construct foo',
         'construct foo',
-        'dispose user',
         'dispose foo',
+        'dispose foo',
+        'dispose user',
       ]);
-      disposeSecond();
-      expect(log.slice(5)).toEqual(['dispose foo']);
     });
 
     test('a call after the cleanup of the plan that constructed the function throws', () => {
