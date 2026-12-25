@@ -34,8 +34,10 @@ use crate::module::{
     ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType, TypedName,
 };
+use crate::names::GeneratedFile;
 
 pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
+    let path = GeneratedFile::Module(module.file).path()?;
     let mut body = module
         .items
         .iter()
@@ -59,7 +61,7 @@ pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
         Diagnostic::new(
             format!(
                 "The generated artifact `{}` could not be printed: {error}",
-                module.path.as_str()
+                path.as_str()
             ),
             None,
         )

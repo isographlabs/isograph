@@ -18,7 +18,7 @@ use crate::module::{
     MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
 };
-use crate::names::{FieldArtifact, artifact_path};
+use crate::names::{FieldArtifact, GeneratedModule};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -56,7 +56,7 @@ where
             imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, object.wrap_vec())?
         }
     };
-    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
+    let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
     let parent = field_parent(db, client, field).clone_err()?;
     let self_type = imports.iso_type(owner, parent)?;
     let (type_params, parameters_type) = if field_argument_names(db, client, field)
@@ -84,8 +84,8 @@ where
     })
     .wrap_vec();
     TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
+        imports: imports.statements(db, client, file)?,
+        file,
         items,
     }
     .wrap_ok()

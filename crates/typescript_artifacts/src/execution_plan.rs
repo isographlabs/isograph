@@ -18,7 +18,7 @@ use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
     ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{RECORD_PLAN, record_plan_file, record_plan_module_path, variant_tag};
+use crate::names::{GeneratedModule, RECORD_PLAN, record_plan_file, variant_tag};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -45,17 +45,14 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let record_plan = nested_record_plan(db, client, key.clone()).clone_err()?;
-    let path = ArtifactPath::try_from(format!(
-        "{}.ts",
-        record_plan_module_path(record_plan_file(db, key))
-    ))?;
+    let file = GeneratedModule::RecordPlans(record_plan_file(db, key));
     let mut imports = ModuleImports::default();
     let name = imports.identifier(LocalName::Generated(RECORD_PLAN))?;
     let type_ = imports.runtime_type(RuntimeTypeName::NestedPlan)?;
     let value = nested_expression(db, record_plan, &mut imports)?;
     TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
+        imports: imports.statements(db, client, file)?,
+        file,
         items: lazy_default_export(name, type_, value),
     }
     .wrap_ok()
@@ -425,7 +422,7 @@ mod tests {
     use intern::string_key::Intern;
     use iso_types::{EntityHead, IsoType};
     use isograph_compiler::{
-        ArgumentValue, ArmProjection, ArtifactPath, MatchProjection, PlanVariable, ValueIndex,
+        ArgumentValue, ArmProjection, MatchProjection, PlanVariable, ValueIndex,
         VariantArgumentValue, WrapperArgumentValue,
     };
     use prelude::Postfix;
@@ -433,6 +430,7 @@ mod tests {
     use super::{argument_value_expression, match_expression};
     use crate::imports::ModuleImports;
     use crate::module::{Expression, TypeScriptItem, TypeScriptModule};
+    use crate::names::GeneratedModule;
     use crate::swc;
 
     fn printed(value: &ArgumentValue<PlanVariable>) -> String {
@@ -443,7 +441,7 @@ mod tests {
 
     fn printed_expression(expression: Expression) -> String {
         let mut module = TypeScriptModule {
-            path: ArtifactPath::try_from("plan.ts".to_owned()).expect("plan.ts is a file name"),
+            file: GeneratedModule::Types,
             imports: crate::imports::ResolvedImports::default(),
             items: TypeScriptItem::ExportDefault(expression).wrap_vec(),
         };

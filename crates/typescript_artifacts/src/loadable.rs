@@ -14,7 +14,7 @@ use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
     TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{loadable_artifact_path, loadable_file, record_plan_file};
+use crate::names::{GeneratedFile, GeneratedModule, loadable_hash, record_plan_file};
 use crate::param_type::item_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
@@ -87,7 +87,7 @@ where
         }
         .boxed(),
     );
-    let path = loadable_path(text)?;
+    let file = GeneratedModule::Loadables(loadable_hash(text));
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             type_params: function.type_params,
@@ -106,8 +106,8 @@ where
     ))
     .wrap_vec();
     TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
+        imports: imports.statements(db, client, file)?,
+        file,
         items,
     }
     .wrap_ok()
@@ -126,7 +126,7 @@ fn member(object: Expression, property: &str) -> Result<Expression, NotIdentifie
 }
 
 pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
-    ArtifactPath::try_from(loadable_artifact_path(loadable_file(text)))?.wrap_ok()
+    GeneratedFile::Module(GeneratedModule::Loadables(loadable_hash(text))).path()
 }
 
 pub fn loadable_function_type_text<TProfile: CompilationProfile>(

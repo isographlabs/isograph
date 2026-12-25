@@ -2,18 +2,18 @@ use std::collections::BTreeMap;
 
 use intern::{Lookup, string_key::Intern};
 use iso_types::{BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in};
-use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
 use crate::identifier::Identifier;
 use crate::imports::{LocalName, ModuleImports};
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
+use crate::names::GeneratedModule;
 use crate::swc;
 
 fn printed(item: TypeScriptItem) -> String {
     let mut module = TypeScriptModule {
-        path: ArtifactPath::try_from("types.ts".to_owned()).expect("types.ts is a file name"),
+        file: GeneratedModule::Types,
         items: item.wrap_vec(),
         imports: crate::imports::ResolvedImports::default(),
     };

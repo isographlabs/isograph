@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::NumberLiteralText;
-use isograph_compiler::ArtifactPath;
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::ResolvedImports;
+use crate::names::GeneratedModule;
 
 pub(crate) struct TypeScriptModule {
-    pub path: ArtifactPath,
+    pub file: GeneratedModule,
     pub imports: ResolvedImports,
     pub items: Vec<TypeScriptItem>,
 }

@@ -25,6 +25,7 @@ use prelude::{ErrClone, Postfix};
 
 pub use crate::loadable::{loadable_function_type_text, loadable_path};
 use crate::module::TypeScriptModule;
+use crate::names::GeneratedFile;
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 
@@ -95,15 +96,12 @@ where
 fn tsconfig_artifact<TProfile: CompilationProfile>(
     _db: &IsographDb<TProfile>,
 ) -> DiagnosticResult<(ArtifactPath, String)> {
-    (
-        ArtifactPath::try_from("tsconfig.json".to_owned())?,
-        TSCONFIG_JSON.to_owned(),
-    )
-        .wrap_ok()
+    (GeneratedFile::TsConfig.path()?, TSCONFIG_JSON.to_owned()).wrap_ok()
 }
 
 fn printed(mut module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
     let printed = swc::print(&mut module)?;
-    let text = format::formatted(format::configuration().reference(), module.path, printed)?;
-    (module.path, text).wrap_ok()
+    let path = GeneratedFile::Module(module.file).path()?;
+    let text = format::formatted(format::configuration().reference(), path, printed)?;
+    (path, text).wrap_ok()
 }

@@ -13,7 +13,7 @@ use crate::module::{
     FunctionSignature, FunctionType, IndexedAccess, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, artifact_path};
+use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -65,10 +65,10 @@ where
     if let Some(declaration) = declaration {
         items.insert(0, TypeScriptItem::DeclaredConst(declaration));
     }
-    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::OutputType))?;
+    let file = GeneratedModule::of_field(field, FieldArtifact::OutputType);
     TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
+        imports: imports.statements(db, client, file)?,
+        file,
         items,
     }
     .wrap_ok()

@@ -4,7 +4,7 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathTo
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -14,10 +14,10 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, FieldArtifact, ITEM_CLEANUP_PAIR, LoadableFile, RESOLVER, RUNTIME,
-    RecordPlanFile, artifact_module, constructed_field_name, entity_alias,
-    loadable_artifact_module, loadable_import_name, output_type_name, param_type_name,
-    parameters_type_name, read_name, record_plan_alias, record_plan_module_path, resolver_alias,
+    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, LoadableHash, RESOLVER,
+    RUNTIME, RecordPlanFile, constructed_field_name, entity_alias, loadable_import_name,
+    output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
+    resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -71,7 +71,7 @@ pub(crate) enum ImportedName {
     Read(SelectableKey),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
-    Loadable(LoadableFile),
+    Loadable(LoadableHash),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
@@ -304,7 +304,7 @@ impl ModuleImports {
     /// `loadable.ts` of `loadable`, imported as a type.
     pub(crate) fn loadable_type(
         &mut self,
-        loadable: LoadableFile,
+        loadable: LoadableHash,
     ) -> Result<TypeScriptType, IdentifierError> {
         let name = self.identifier(LocalName::Import(ImportedName::Loadable(loadable)))?;
         TypeScriptType::typeof_query(name, Vec::new(), Vec::new()).wrap_ok()
@@ -415,7 +415,7 @@ impl ModuleImports {
         self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        importer: ArtifactPath,
+        importer: GeneratedModule,
     ) -> DiagnosticResult<ResolvedImports>
     where
         TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
@@ -525,7 +525,7 @@ struct Bindings {
 fn imported_binding<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    importer: ArtifactPath,
+    importer: GeneratedModule,
     name: ImportedName,
     local: Identifier,
 ) -> DiagnosticResult<ImportedBinding>
@@ -533,7 +533,7 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let artifact = |key: SelectableKey, artifact: FieldArtifact| {
-        relative_module(importer, artifact_module(key, artifact).as_str())
+        relative_module(importer, GeneratedModule::of_field(key, artifact))
     };
     let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
         from,
@@ -577,7 +577,7 @@ where
             )
         }
         ImportedName::IsoTypeAlias(entity) => named_type(
-            relative_module(importer, "types"),
+            relative_module(importer, GeneratedModule::Types),
             ImportSpecifier::renamed(entity.lookup(), local),
         ),
         ImportedName::OutputType(key) => named_type(
@@ -597,12 +597,12 @@ where
             ImportSpecifier::renamed(parameters_type_name(key).as_str(), local),
         ),
         ImportedName::Loadable(key) => ImportedBinding {
-            from: relative_module(importer, loadable_artifact_module(key).as_str()),
+            from: relative_module(importer, GeneratedModule::Loadables(key)),
             kind: ImportKind::Type,
             binding: Binding::Default(local),
         },
         ImportedName::RecordPlan(file) => ImportedBinding {
-            from: relative_module(importer, record_plan_module_path(file).as_str()),
+            from: relative_module(importer, GeneratedModule::RecordPlans(file)),
             kind: ImportKind::Value,
             binding: Binding::Default(local),
         },
@@ -610,12 +610,17 @@ where
     .wrap_ok()
 }
 
+fn relative_module(importer: GeneratedModule, target: GeneratedModule) -> ImportedModule {
+    module_at(importer, target.path_without_extension().as_str())
+}
+
 /// `target` is a path from the artifact folder. A module in the folder of
 /// `importer` gets the specifier `./<file>`. Any other module gets one `..` for
 /// each folder between the artifact folder and `importer`, followed by
 /// `target`.
-fn relative_module(importer: ArtifactPath, target: &str) -> ImportedModule {
-    let importer_folder = importer.as_str().rsplit_once('/').map(|(folder, _)| folder);
+fn module_at(importer: GeneratedModule, target: &str) -> ImportedModule {
+    let importer = importer.path_without_extension();
+    let importer_folder = importer.rsplit_once('/').map(|(folder, _)| folder);
     let from_importer = match target.rsplit_once('/') {
         Some((folder, file)) if importer_folder == folder.wrap_some() => file.to_owned(),
         Some(_) | None => importer_folder
@@ -635,10 +640,10 @@ fn relative_module(importer: ArtifactPath, target: &str) -> ImportedModule {
 
 fn source_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    importer: ArtifactPath,
+    importer: GeneratedModule,
     path: RelativePathToSourceFile,
 ) -> DiagnosticResult<ImportedModule> {
-    relative_module(
+    module_at(
         importer,
         source_from_artifact_folder(db, path).clone_err()?.as_str(),
     )

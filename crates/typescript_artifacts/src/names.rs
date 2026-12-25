@@ -3,13 +3,13 @@
 
 use std::fmt;
 
-use common_lang_types::{EntityName, LoadableText, VariantName};
+use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName};
 use intern::Lookup;
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, CompilationProfile, IsographDb, NestedFields, PlanVariable, ReaderBody,
-    ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, RecordPlanKey,
-    RecordPlanReader, SelectableKey,
+    ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, NestedFields,
+    PlanVariable, ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem,
+    ReaderSelectionSet, RecordPlanKey, RecordPlanReader, SelectableKey,
 };
 use isograph_parser::Boolean;
 use prelude::Postfix;
@@ -22,7 +22,93 @@ pub(crate) const RECORD_PLAN: &str = "recordPlan";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
-/// An artifact in the folder `{Type}/fields/{name}` of a field.
+/// A file of the artifact folder.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum GeneratedFile {
+    TsConfig,
+    Module(GeneratedModule),
+}
+
+/// A TypeScript module of the artifact folder.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum GeneratedModule {
+    Iso,
+    Types,
+    Entities(EntityFieldFile),
+    EveryType(FieldFile),
+    RecordPlans(RecordPlanFile),
+    Loadables(LoadableHash),
+}
+
+/// A file of a field on an entity.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EntityFieldFile {
+    entity: EntityName,
+    /// The type arguments of a specialized parent, such as `Option<User>`.
+    /// Empty for any other parent.
+    arguments: &'static [ParentKey],
+    file: FieldFile,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FieldFile {
+    field: SelectableName,
+    artifact: FieldArtifact,
+}
+
+impl GeneratedFile {
+    pub(crate) fn path(self) -> DiagnosticResult<ArtifactPath> {
+        ArtifactPath::try_from(match self {
+            Self::TsConfig => "tsconfig.json".to_owned(),
+            Self::Module(module) => format!("{}.ts", module.path_without_extension()),
+        })
+    }
+}
+
+impl GeneratedModule {
+    pub(crate) fn of_field(key: SelectableKey, artifact: FieldArtifact) -> Self {
+        let file = FieldFile {
+            field: key.selectable,
+            artifact,
+        };
+        match key.entity() {
+            FieldOwner::Entity(entity) => Self::Entities(EntityFieldFile {
+                entity,
+                arguments: specialized_arguments(key),
+                file,
+            }),
+            FieldOwner::EveryType => Self::EveryType(file),
+        }
+    }
+
+    /// The path from the artifact folder.
+    pub(crate) fn path_without_extension(self) -> String {
+        match self {
+            Self::Iso => "iso".to_owned(),
+            Self::Types => "types".to_owned(),
+            Self::Entities(EntityFieldFile {
+                entity,
+                arguments,
+                file: FieldFile { field, artifact },
+            }) => format!(
+                "{entity}/fields/{field}{}/{}",
+                arguments_suffix(arguments),
+                artifact.stem()
+            ),
+            Self::EveryType(FieldFile { field, artifact }) => {
+                format!("$any/fields/{field}/{}", artifact.stem())
+            }
+            Self::RecordPlans(RecordPlanFile { entity, hash }) => {
+                format!("{}/record_plans/{hash:016x}", record_directory(entity))
+            }
+            Self::Loadables(LoadableHash(hash)) => {
+                format!("loadables/{hash:016x}/loadable")
+            }
+        }
+    }
+}
+
+/// One of the files in the folder of a field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[expect(
     clippy::enum_variant_names,
@@ -44,14 +130,15 @@ impl FieldArtifact {
     }
 }
 
-fn parent_suffix(key: SelectableKey) -> impl fmt::Display {
-    fmt::from_fn(move |out| match key.parent().kind() {
-        ParentKeyKind::General(_) | ParentKeyKind::EveryType => ().wrap_ok(),
-        ParentKeyKind::Specific(entity) => entity
-            .arguments()
-            .iter()
-            .try_for_each(|arg| encode(arg, out)),
-    })
+fn specialized_arguments(key: SelectableKey) -> &'static [ParentKey] {
+    match key.parent().kind() {
+        ParentKeyKind::General(_) | ParentKeyKind::EveryType => &[],
+        ParentKeyKind::Specific(entity) => entity.arguments(),
+    }
+}
+
+fn arguments_suffix(arguments: &[ParentKey]) -> impl fmt::Display {
+    fmt::from_fn(|out| arguments.iter().try_for_each(|arg| encode(arg, out)))
 }
 
 fn encode(parent: &ParentKey, out: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -72,7 +159,7 @@ fn field_name(key: SelectableKey, suffix: &str) -> String {
         "{}__{}{}__{suffix}",
         key.entity(),
         key.selectable,
-        parent_suffix(key)
+        arguments_suffix(specialized_arguments(key))
     )
 }
 
@@ -100,15 +187,15 @@ pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     field_name(key, "resolver")
 }
 
-/// The folder of one text, by the hash of the text.
+/// The hash of the text of a loadable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct LoadableFile(u64);
+pub(crate) struct LoadableHash(u64);
 
-pub(crate) fn loadable_file(text: LoadableText) -> LoadableFile {
-    LoadableFile(hash_of_text(text.lookup()))
+pub(crate) fn loadable_hash(text: LoadableText) -> LoadableHash {
+    LoadableHash(hash_of_text(text.lookup()))
 }
 
-pub(crate) fn loadable_import_name(key: LoadableFile) -> String {
+pub(crate) fn loadable_import_name(key: LoadableHash) -> String {
     format!("loadable__{:016x}", key.0)
 }
 
@@ -118,11 +205,6 @@ pub(crate) fn variant_tag(entity: EntityName, variant: VariantName) -> String {
 
 pub(crate) fn entity_alias(name: EntityName) -> String {
     format!("{name}__entity")
-}
-
-/// The path is relative to the artifact folder.
-pub(crate) fn artifact_path(key: SelectableKey, artifact: FieldArtifact) -> String {
-    format!("{}.ts", artifact_module(key, artifact))
 }
 
 fn record_directory(entity: Option<EntityName>) -> &'static str {
@@ -247,7 +329,12 @@ fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()
 
 fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
     let key = selection.name;
-    let name = format!("{}.{}{}", key.entity(), key.selectable, parent_suffix(key));
+    let name = format!(
+        "{}.{}{}",
+        key.entity(),
+        key.selectable,
+        arguments_suffix(specialized_arguments(key))
+    );
     text.push_str(name.as_str());
     if !selection.arguments.is_empty() {
         text.push('(');
@@ -325,16 +412,6 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
     }
 }
 
-/// The path is relative to the artifact folder and has no `.ts` extension. The
-/// name of the file is the hash as 16 hexadecimal digits.
-pub(crate) fn record_plan_module_path(file: RecordPlanFile) -> String {
-    format!(
-        "{}/record_plans/{:016x}",
-        record_directory(file.entity),
-        file.hash
-    )
-}
-
 pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
     format!(
         "{}__record_plan__{:016x}",
@@ -343,34 +420,13 @@ pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
     )
 }
 
-/// The path is relative to the artifact folder and has no `.ts` extension.
-pub(crate) fn artifact_module(key: SelectableKey, artifact: FieldArtifact) -> String {
-    format!(
-        "{}/fields/{}{}/{}",
-        key.entity(),
-        key.selectable,
-        parent_suffix(key),
-        artifact.stem()
-    )
-}
-
-/// The path is relative to the artifact folder.
-pub(crate) fn loadable_artifact_path(key: LoadableFile) -> String {
-    format!("{}.ts", loadable_artifact_module(key))
-}
-
-/// The path is relative to the artifact folder and has no `.ts` extension.
-pub(crate) fn loadable_artifact_module(key: LoadableFile) -> String {
-    format!("loadables/{:016x}/loadable", key.0)
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
     use isograph_compiler::loadable_text;
 
-    use super::{loadable_artifact_path, loadable_file};
+    use super::{GeneratedFile, GeneratedModule, loadable_hash};
 
     #[test]
     fn the_folder_of_a_loadable_is_the_hash_of_its_text() {
@@ -379,8 +435,11 @@ mod tests {
         ))
         .expect("the fixture maps texts to folders");
         for (text, folder) in folders {
+            let file = GeneratedFile::Module(GeneratedModule::Loadables(loadable_hash(
+                loadable_text(text.as_str()),
+            )));
             assert_eq!(
-                loadable_artifact_path(loadable_file(loadable_text(text.as_str()))),
+                file.path().expect("the path has no empty segment").as_str(),
                 format!("loadables/{folder}/loadable.ts"),
                 "{text:?}"
             );

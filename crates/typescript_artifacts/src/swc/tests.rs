@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
 use super::print;
@@ -11,6 +10,7 @@ use crate::module::{
     ImportClause, ImportKind, IndexedAccess, MemberKey, ThrowingFunction, TypeAlias, TypeParam,
     TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
+use crate::names::GeneratedModule;
 
 fn id(name: &str) -> Identifier {
     name.parse::<Identifier>()
@@ -27,7 +27,7 @@ fn apply(name: &str, argument: TypeScriptType) -> TypeScriptType {
 
 fn empty_module() -> TypeScriptModule {
     TypeScriptModule {
-        path: ArtifactPath::try_from("types.ts".to_owned()).expect("types.ts is a file name"),
+        file: GeneratedModule::Types,
         imports: ResolvedImports::default(),
         items: vec![],
     }

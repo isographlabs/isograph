@@ -18,10 +18,9 @@ use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::loadable_file;
+use crate::names::{GeneratedModule, loadable_hash};
 use crate::{TypeScriptLiteralContext, printed};
 
-const ISO_TS: &str = "iso.ts";
 const ISO: &str = "iso";
 const LITERAL_TYPE_PARAM: &str = "T";
 
@@ -87,12 +86,12 @@ where
         .map(|text| {
             LoadableOverload {
                 text: text.dereference(),
-                returns: imports.loadable_type(loadable_file(text.dereference()))?,
+                returns: imports.loadable_type(loadable_hash(text.dereference()))?,
             }
             .wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
+    let file = GeneratedModule::Iso;
     let items = declarations
         .into_iter()
         .map(Overload::Declaration)
@@ -121,8 +120,8 @@ where
         ))
         .collect::<Result<Vec<_>, IdentifierError>>()?;
     TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
+        imports: imports.statements(db, client, file)?,
+        file,
         items,
     }
     .wrap_ok()

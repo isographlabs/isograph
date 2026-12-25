@@ -10,6 +10,7 @@ use crate::built_in::native_type;
 use crate::imports::ModuleImports;
 use crate::iso_type::iso_type_alias;
 use crate::module::TypeScriptModule;
+use crate::names::GeneratedModule;
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -30,10 +31,10 @@ where
             iso_type_alias(name, entity, &mut imports).map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    let path = ArtifactPath::try_from("types.ts".to_owned())?;
+    let file = GeneratedModule::Types;
     printed(TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
+        imports: imports.statements(db, client, file)?,
+        file,
         items,
     })
 }

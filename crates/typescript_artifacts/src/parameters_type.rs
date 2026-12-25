@@ -2,7 +2,7 @@ use crate::identifier::Identifier;
 use crate::imports::{LocalName, ModuleImports};
 use crate::iso_type::typescript_parameters;
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
-use crate::names::{FieldArtifact, artifact_path};
+use crate::names::{FieldArtifact, GeneratedModule};
 use crate::{TypeScriptLiteralContext, printed};
 use common_lang_types::DiagnosticResult;
 use intern::Lookup;
@@ -61,10 +61,10 @@ where
         aliased,
     })
     .wrap_vec();
-    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParametersType))?;
+    let file = GeneratedModule::of_field(field, FieldArtifact::ParametersType);
     TypeScriptModule {
-        imports: imports.statements(db, client, path)?,
-        path,
+        imports: imports.statements(db, client, file)?,
+        file,
         items,
     }
     .wrap_ok()
