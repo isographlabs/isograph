@@ -9,8 +9,8 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
-use crate::resolve_selection::{field_of_key, selected_field};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey};
+use crate::resolve_selection::selected_field;
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, field_parent};
 
 /// `route` holds the fields after a field on the way back to that field, which
 /// is the last one.
@@ -74,12 +74,12 @@ fn fields_selected_on_record<TProfile: CompilationProfile>(
     let mut selected = BTreeSet::new();
     if let Some(literal) = field_literal(db, client, field)
         && let Some(selection_set) = literal.item.selection_set()
-        && let Some(declared) = field_of_key(db, client, field)
+        && let Ok(parent) = field_parent(db, client, field)
     {
         for_each_field_on_record(
             db,
             client,
-            declared.parent.reference(),
+            parent,
             selection_set.item.reference(),
             &mut |field| {
                 selected.insert(field.item);

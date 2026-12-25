@@ -22,12 +22,12 @@ use crate::declaration::{
 };
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
-use crate::resolve_selection::{fields_with_literals, selected_field};
+use crate::resolve_selection::{first_fields_named, literals_of_field, selected_field};
 use crate::selectable_definition::SelectableDefinition;
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
-    IsographDb, LiteralId, LiteralSpan, NameProblem, fields_named, iso_literal, iso_literal_start,
+    IsographDb, LiteralId, LiteralSpan, NameProblem, iso_literal, iso_literal_start,
     parsed_iso_literal,
 };
 
@@ -432,10 +432,8 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
 ) -> BTreeSet<SelectableKey> {
     field_names(db, client)
         .iter()
-        .flat_map(|name| fields_named(db, client, name.dereference()))
-        .filter_map(|parent| parent.as_ref().ok())
-        .filter(|candidate| candidate.overlaps.is_empty())
-        .map(|candidate| candidate.key)
+        .flat_map(|name| first_fields_named(db, client, name.dereference()))
+        .map(|field| field.key)
         .collect()
 }
 
@@ -450,6 +448,41 @@ fn field_names<TProfile: CompilationProfile>(
             DeclaredName::Selectable(name) => name.dereference().wrap_some(),
             DeclaredName::Entity(_) | DeclaredName::Loadable => None,
         })
+        .collect()
+}
+
+#[memo]
+fn field_names_by_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<Option<EntityName>, BTreeSet<SelectableName>> {
+    let mut names = BTreeMap::<_, BTreeSet<_>>::new();
+    field_names(db, client)
+        .iter()
+        .flat_map(|name| first_fields_named(db, client, name.dereference()))
+        .for_each(|field| {
+            names
+                .entry(field.parent.entity_name())
+                .or_default()
+                .insert(field.key.selectable);
+        });
+    names
+}
+
+/// The names of the fields that a record of `entity` can match. `entity` is
+/// `None` for a record whose type is a type parameter.
+#[memo]
+pub(crate) fn field_names_on_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: Option<EntityName>,
+) -> BTreeSet<SelectableName> {
+    let names = field_names_by_entity(db, client);
+    [names.get(&entity), names.get(&None)]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .copied()
         .collect()
 }
 
@@ -577,7 +610,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
     client: ClientId,
     record: IsoType,
 ) -> Vec<CompletionCandidate> {
-    field_names(db, client)
+    field_names_on_entity(db, client, record.entity_name())
         .iter()
         .filter_map(|name| {
             let (key, bindings) =
@@ -640,29 +673,11 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = (LiteralId, SelectableLiteral<'_, TProfile::HostLanguage>)> {
-    let first = fields_named(db, client, key.selectable)
+    literals_of_field(db, client, key)
         .iter()
-        .position(|parent| parent.as_ref().is_ok_and(|candidate| candidate.key == key));
-    fields_with_literals(db, client, key.selectable)
-        .enumerate()
-        .filter_map(move |(index, (literal, parent))| {
-            match first {
-                Some(first) if index != first => {
-                    parent
-                        .as_ref()
-                        .ok()?
-                        .overlaps
-                        .iter()
-                        .find(|overlap| overlap.earlier == first)?;
-                }
-                None if parent.is_ok() => return None,
-                _ => {}
-            }
-            let source = literal_item(db, literal)?.selectable()?;
-            if first.is_none() && source.item.key(None) != key {
-                return None;
-            }
-            (literal, source).wrap_some()
+        .filter_map(move |literal| {
+            let source = literal_item(db, literal.dereference())?.selectable()?;
+            (literal.dereference(), source).wrap_some()
         })
 }
 

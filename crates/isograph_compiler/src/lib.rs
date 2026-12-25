@@ -71,7 +71,6 @@ pub use project_config::{
     CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,
 };
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
-use resolve_selection::fields_named;
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
     CompletionCandidate, DefinitionLocation, Entity, EntityKeyword, EntityMember, KeySignature,

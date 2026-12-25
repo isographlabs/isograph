@@ -25,7 +25,7 @@ use span::WithSpan;
 use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type};
 use crate::resolve_selection::{
-    enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
+    enum_variants, fields_named, record_type, resolve_selection, resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SelectableLiteral, source_selectable_definitions};
 use crate::selectable_definition::SelectableDefinition;
@@ -463,8 +463,11 @@ pub fn field_parent<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<IsoType> {
-    field_of_key(db, client, key)
-        .map(|candidate| candidate.parent.clone())
+    fields_named(db, client, key.selectable)
+        .iter()
+        .flatten()
+        .find(|field| field.key == key)
+        .map(|field| field.parent.clone())
         .ok_or_else(|| field_declaration_diagnostic(key))
 }
 

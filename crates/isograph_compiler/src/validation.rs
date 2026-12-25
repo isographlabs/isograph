@@ -37,11 +37,11 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
-    enum_variants, fields_with_literals, resolve_selection, resolve_variant, wildcard_payload,
+    earlier_definitions, enum_variants, resolve_selection, resolve_variant, wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_entity_definitions,
-    source_selectable_definitions,
+    EntityKeyword, SelectableLiteral, SourceIsoLiteralItem, keyword_of, literal_item,
+    source_entity_definitions, source_selectable_definitions,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::self_selection::self_selection_errors;
@@ -403,6 +403,33 @@ fn common_record_text(record: Option<&iso_types::CommonRecord>) -> impl std::fmt
     })
 }
 
+/// The errors of a definition of `field` in `literal` that is not the first
+/// one. `name` is the span of its name.
+fn duplicate_definition_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    field: SelectableKey,
+    name: Span,
+) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
+    earlier_definitions(db, literal, field.selectable)
+        .iter()
+        .map(move |(earlier, record)| {
+            let message = format!(
+                "Field `{field}` is defined more than once{}.",
+                common_record_text(record.as_ref())
+            );
+            let related = literal_item(db, earlier.dereference())
+                .and_then(SourceIsoLiteralItem::selectable)
+                .map(|source| {
+                    earlier_declaration(earlier.dereference(), source.item.name().location)
+                });
+            Diagnostic {
+                related_information: related.into_iter().collect(),
+                ..Diagnostic::new(message, LiteralSpan(name))
+            }
+        })
+}
+
 fn selectable_declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -414,30 +441,13 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
         problems.push(error);
     });
-    let name = declaration.name.item.0;
     let key = SelectableDefinition::Field(declaration).key(parent.as_ref());
-    let candidate = fields_with_literals(db, client, name)
-        .find(|(candidate, _)| candidate == literal.reference())
-        .and_then(|(_, parent)| parent.as_ref().ok());
-    if let Some(candidate) = candidate {
-        problems.extend(candidate.overlaps.iter().map(|overlap| {
-            let message = format!(
-                "Field `{}` is defined more than once{}.",
-                candidate.key,
-                common_record_text(overlap.record.as_ref())
-            );
-            let earlier = fields_with_literals(db, client, name)
-                .nth(overlap.earlier)
-                .and_then(|(earlier, _)| {
-                    let source = literal_item(db, earlier)?.selectable()?;
-                    earlier_declaration(earlier, source.item.name().location).wrap_some()
-                });
-            Diagnostic {
-                related_information: earlier.into_iter().collect(),
-                ..Diagnostic::new(message, LiteralSpan(declaration.name.location))
-            }
-        }));
-    }
+    problems.extend(duplicate_definition_errors(
+        db,
+        literal,
+        key,
+        declaration.name.location,
+    ));
     let owner = SelectionOwner::Field(key);
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {

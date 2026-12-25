@@ -16,12 +16,15 @@ use span::WithSpan;
 use crate::declaration::{invalid_type, unparsed_type};
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_parameters};
 use crate::resolve_selection::{
-    SelectionDetails, TypeArguments, field_key, field_of_key, selected_field, selection_details,
+    SelectionDetails, TypeArguments, field_key, selected_field, selection_details,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::type_parameters_in_scope;
 use crate::validation::{ParentType, SelectableKey, no_target_message};
-use crate::{ClientId, CompilationProfile, IsographDb, Selectable, field_target, selectable_named};
+use crate::{
+    ClientId, CompilationProfile, IsographDb, Selectable, field_parent, field_target,
+    selectable_named,
+};
 
 /// An unresolved annotation still supplies an outer name for navigation.
 #[derive(Clone)]
@@ -189,7 +192,7 @@ impl SelectionParent {
             return SelectionLookup::Matched(matched).wrap_ok();
         }
         let key = field_key(name, record);
-        if field_of_key(db, client, key).is_some() {
+        if field_parent(db, client, key).is_ok() {
             return field_declaration_diagnostic(key).wrap_err();
         }
         SelectionLookup::Written(key).wrap_ok()
