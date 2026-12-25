@@ -296,5 +296,21 @@
       "entity X"
     ],
     "mistakes": []
+  },
+  {
+    "source": "export const x = iso`field Root.x`(f);",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "You must call the iso function with parentheses. \"iso`...`\" is not supported"
+    ]
+  },
+  {
+    "source": "iso`field Root.${name}`;",
+    "literals": [],
+    "ignored": [],
+    "mistakes": [
+      "You must call the iso function with parentheses. \"iso`...`\" is not supported"
+    ]
   }
 ]

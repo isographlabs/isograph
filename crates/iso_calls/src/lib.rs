@@ -13,20 +13,11 @@ use swc_ecma_visit::{Visit, VisitWith};
 
 use keyword::Keyword;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CallForm {
-    /// ``iso(`...`)``
-    FunctionCall,
-    /// ``iso`...` ``
-    TaggedTemplate,
-}
-
 /// A literal in a call of `iso`, such as ``iso(`field Root.x`)(f)``.
 pub struct IsoLiteral<'a> {
     /// The call of `iso`, without the outer call.
     pub span: Span,
     pub text: &'a TplElement,
-    pub form: CallForm,
     /// The call of the function that `iso` returns.
     outer_call: Option<&'a CallExpr>,
 }
@@ -153,10 +144,7 @@ impl<F: FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>)> IsoCalls<F>
         }
         match literal {
             Ok(literal) => {
-                let mistake = match literal.form {
-                    CallForm::FunctionCall => literal.value().and_then(Result::err),
-                    CallForm::TaggedTemplate => None,
-                };
+                let mistake = literal.value().and_then(Result::err);
                 (self.visit)((literal, export).wrap_ok());
                 if let Some(mistake) = mistake {
                     (self.visit)(mistake.wrap_err());
@@ -198,12 +186,8 @@ impl<'a> IsoLiteral<'a> {
 /// The literal of a statement that declares a `struct` or an `enum`.
 pub fn iso_declaration(statement: &ExprStmt, iso: SyntaxContext) -> Option<IsoLiteral<'_>> {
     let literal = iso_literal(statement.expr.reference(), iso)?.ok()?;
-    match (
-        literal.form,
-        literal.outer_call,
-        Keyword::of(literal.text.raw.as_str())?,
-    ) {
-        (CallForm::FunctionCall, None, Keyword::Struct | Keyword::Enum) => literal.wrap_some(),
+    match (literal.outer_call, Keyword::of(literal.text.raw.as_str())?) {
+        (None, Keyword::Struct | Keyword::Enum) => literal.wrap_some(),
         _ => None,
     }
 }
@@ -242,25 +226,17 @@ fn uncalled_iso_literal(
                 .map(|text| IsoLiteral {
                     span,
                     text,
-                    form: CallForm::FunctionCall,
                     outer_call: None,
                 })
                 .map_err(|message| IsoMistake { span, message })
                 .wrap_some()
         }
-        Expr::TaggedTpl(tagged) if is_iso(tagged.tag.reference()) => {
-            let [text] = tagged.tpl.quasis.as_slice() else {
-                return None;
-            };
-            IsoLiteral {
-                span: tagged.span,
-                text,
-                form: CallForm::TaggedTemplate,
-                outer_call: None,
-            }
-            .wrap_ok()
-            .wrap_some()
+        Expr::TaggedTpl(tagged) if is_iso(tagged.tag.reference()) => IsoMistake {
+            span: tagged.span,
+            message: "You must call the iso function with parentheses. \"iso`...`\" is not supported",
         }
+        .wrap_err()
+        .wrap_some(),
         _ => None,
     }
 }

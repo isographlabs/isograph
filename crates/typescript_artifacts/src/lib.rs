@@ -30,15 +30,12 @@ use crate::names::GeneratedFile;
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct TypeScriptLiteralContext {
-    pub const_export_name: Option<ConstExportName>,
-    pub call: IsoCall,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum IsoCall {
-    FunctionCall,
-    TaggedTemplate,
+pub enum TypeScriptLiteralContext {
+    /// The value of the call is the value of this exported constant.
+    Exported(ConstExportName),
+    NotExported,
+    /// The file of the literal has a syntax error.
+    Unknown,
 }
 
 pub fn generate_artifacts<TProfile: CompilationProfile>(

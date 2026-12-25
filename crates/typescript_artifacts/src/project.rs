@@ -29,12 +29,13 @@ where
 {
     let (path, context) = entity_literal_context(db, client, entity)?
         .ok_or_else(|| Diagnostic::new(format!("Type `{entity}` has no source export."), None))?;
-    let name = context.const_export_name.ok_or_else(|| {
-        Diagnostic::new(
+    let TypeScriptLiteralContext::Exported(name) = context.dereference() else {
+        return Diagnostic::new(
             format!("The `entity {entity}` literal is not assigned to an exported const."),
             None,
         )
-    })?;
+        .wrap_err();
+    };
     SourceExport { name, path }.wrap_ok()
 }
 
@@ -49,15 +50,16 @@ where
 {
     let (path, context) = field_literal_context(db, client, field)
         .ok_or_else(|| field_declaration_diagnostic(field))?;
-    let name = context.const_export_name.ok_or_else(|| {
-        Diagnostic::new(
+    let TypeScriptLiteralContext::Exported(name) = context.dereference() else {
+        return Diagnostic::new(
             format!(
                 "The `field {}` literal is not assigned to an exported const.",
                 written_field_name(db, client, field)
             ),
             None,
         )
-    })?;
+        .wrap_err();
+    };
     SourceExport { name, path }.wrap_ok()
 }
 

@@ -1,6 +1,5 @@
 use iso_calls::{
-    CallForm, IsoLiteral, IsoMistake, IsoValue, iso_context, iso_declaration, iso_literal,
-    visit_iso_calls,
+    IsoLiteral, IsoMistake, IsoValue, iso_context, iso_declaration, iso_literal, visit_iso_calls,
 };
 use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
 use prelude::Postfix;
@@ -125,9 +124,7 @@ impl Fold for IsoLiteralPass<'_> {
             self.unresolved_ctxt,
             |call| match call {
                 Ok((literal, _)) => {
-                    if let CallForm::FunctionCall = literal.form
-                        && literal.value().is_none()
-                    {
+                    if literal.value().is_none() {
                         mistakes.push(IsoMistake {
                             span: literal.span,
                             message: UNKNOWN_KEYWORD,
@@ -448,7 +445,6 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
 
     fn fold_expr(&mut self, expr: Expr) -> Expr {
         if let Some(Ok(literal)) = iso_literal(expr.reference(), self.iso_ctxt)
-            && let CallForm::FunctionCall = literal.form
             && let Some(Ok(value)) = literal.value()
         {
             return match self.compile_iso_call_statement(literal.reference(), value) {

@@ -4,7 +4,6 @@ use std::path::Path;
 
 use common_lang_types::Diagnostic;
 use intern::string_key::Intern;
-use iso_calls::CallForm;
 use isograph_compiler::FileSpan;
 use prelude::Postfix;
 use span::Span;
@@ -13,7 +12,7 @@ use swc_ecma_ast::{Module, Program};
 use swc_ecma_parser::{Lexer, Parser, StringInput, Syntax, TsSyntax, error::Error, input::Tokens};
 use swc_ecma_transforms_base::resolver;
 
-use crate::{IsoCall, TypeScriptLiteralContext};
+use crate::TypeScriptLiteralContext;
 
 pub(super) fn visit_iso_calls(
     path: &Path,
@@ -96,13 +95,9 @@ fn visit_program(
                 call.map(|(literal, export)| {
                     (
                         file_span(literal.text.span),
-                        TypeScriptLiteralContext {
-                            const_export_name: export.map(|name| name.sym.as_ref().intern().to()),
-                            call: match literal.form {
-                                CallForm::FunctionCall => IsoCall::FunctionCall,
-                                CallForm::TaggedTemplate => IsoCall::TaggedTemplate,
-                            },
-                        },
+                        export.map_or(TypeScriptLiteralContext::NotExported, |name| {
+                            TypeScriptLiteralContext::Exported(name.sym.as_ref().intern().to())
+                        }),
                     )
                 })
                 .map_err(|mistake| Diagnostic::new(mistake.message, file_span(mistake.span))),
@@ -136,13 +131,9 @@ fn input(contents: &str) -> Option<StringInput<'_>> {
     StringInput::new(contents, BytePos(0), BytePos(end)).wrap_some()
 }
 
-// An unfinished statement can prevent SWC from building the whole tree.
-// Complete statements still carry type arguments and export annotations.
-pub(super) fn recover_iso_calls(
-    path: &Path,
-    contents: &str,
-    mut visit: impl FnMut(Result<(FileSpan, TypeScriptLiteralContext), Diagnostic<FileSpan>>),
-) {
+/// Finds the literals of a text that does not parse. A statement can start in
+/// the middle of another one here, so nobody knows how a literal is used.
+pub(super) fn recover_iso_calls(path: &Path, contents: &str, mut visit: impl FnMut(FileSpan)) {
     let Some(input) = input(contents) else {
         return;
     };
@@ -196,14 +187,18 @@ pub(super) fn recover_iso_calls(
         body,
         ..Default::default()
     });
-    visit_program(program, visit);
+    visit_program(program, |call| {
+        if let Ok((span, _)) = call {
+            visit(span);
+        }
+    });
 }
 
 fn recover_tokens(
     syntax: Syntax,
     contents: &str,
     range: Range<BytePos>,
-    visit: &mut impl FnMut(Result<(FileSpan, TypeScriptLiteralContext), Diagnostic<FileSpan>>),
+    visit: &mut impl FnMut(FileSpan),
 ) {
     let text = &contents[range.start.0 as usize..range.end.0 as usize];
     let input = StringInput::new(text, range.start, range.end);
@@ -220,25 +215,20 @@ fn recover_tokens(
             if !token.starts_with('`') || !token.ends_with('`') || token.len() < 2 {
                 return;
             }
-            let (before, call) = match &tokens[..index] {
-                [before @ .., (_, "iso"), (_, "(")] => (before, IsoCall::FunctionCall),
-                [before @ .., (_, "iso")] => (before, IsoCall::TaggedTemplate),
-                _ => return,
+            let Some(name) = tokens[..index]
+                .iter()
+                .rposition(|(_, token)| *token == "iso")
+            else {
+                return;
             };
-            let export = match before {
-                [.., (_, "." | "?." | "#")] => return,
-                [.., (_, "export"), (_, "const"), (_, name), (_, "=")] => name.wrap_some(),
-                _ => None,
-            };
-            visit(
-                (
-                    FileSpan(Span::new(span.lo.0 + 1, span.hi.0 - 1)),
-                    TypeScriptLiteralContext {
-                        const_export_name: export.map(|name| name.intern().to()),
-                        call,
-                    },
-                )
-                    .wrap_ok(),
-            );
+            if let [.., (_, "." | "?." | "#")] = &tokens[..name] {
+                return;
+            }
+            let between = &tokens[name + 1..index];
+            if let [(_, "(")] | [(_, "<"), .., (_, ">" | ">>" | ">>>"), (_, "(")] = between
+                && !between.iter().any(|(_, token)| token.starts_with('`'))
+            {
+                visit(FileSpan(Span::new(span.lo.0 + 1, span.hi.0 - 1)));
+            }
         });
 }
