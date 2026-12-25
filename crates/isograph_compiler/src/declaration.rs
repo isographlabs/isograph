@@ -259,6 +259,9 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let key = parameter.item.0;
+    if let Some(message) = type_parameter_name_error(key) {
+        report(Diagnostic::new(message, LiteralSpan(parameter.location)));
+    }
     if !parameters.insert(key) {
         report(Diagnostic::new(
             format!("The type parameter `{key}` is declared more than once."),
@@ -288,6 +291,12 @@ pub fn entity_name_error(name: EntityName) -> Option<String> {
 pub fn variant_name_error(name: VariantName) -> Option<String> {
     invalid_initial(name)
         .map(|name| format!("The variant name `{name}` must start with an uppercase letter."))
+}
+
+pub fn type_parameter_name_error(name: TypeParameterName) -> Option<String> {
+    invalid_initial(name).map(|name| {
+        format!("The type parameter name `{name}` must start with an uppercase letter.")
+    })
 }
 
 pub(crate) fn declaration_errors<TProfile: CompilationProfile>(

@@ -171,6 +171,29 @@ fn type_and_variant_names_must_start_with_an_uppercase_letter() {
 }
 
 #[test]
+fn type_parameter_names_must_start_with_an_uppercase_letter() {
+    for name in ["_", "item"] {
+        for declaration in [
+            format!("entity A<{name}>"),
+            format!("field<{name}> {name}.b"),
+            format!("field Root.b<{name}>(x: {name}) {{ a<{name}>(x) }}"),
+            format!("fn<{name}>(x: {name}) => a<{name}>(x)"),
+        ] {
+            let db = db_with_fixture(
+                format!("iso(`field<T> T.a<U>(x: U)`) iso(`{declaration}`)").as_str(),
+            );
+            let message =
+                format!("The type parameter name `{name}` must start with an uppercase letter.");
+            assert_eq!(
+                fixture_errors(db.reference()),
+                [error(name, message.as_str())],
+                "{declaration}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
     let path = source_path("src/types.iso");
     let text = "enum Status { Broken extra, _ }";
@@ -184,9 +207,9 @@ fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
 }
 
 #[test]
-fn lowercase_and_underscore_initials_remain_valid_outside_type_and_variant_names() {
+fn names_of_keys_fields_and_variables_may_start_with_a_lowercase_letter_or_an_underscore() {
     let db = db_with_fixture(
-        "iso(`struct Box<t> { _value: t }`) iso(`field String._format(value: Number)`) \
+        "iso(`struct Box<T> { _value: T }`) iso(`field String._format(value: Number)`) \
          iso(`field String.label(_n: Number) { _result: _format(_n) }`)",
     );
     assert_eq!(

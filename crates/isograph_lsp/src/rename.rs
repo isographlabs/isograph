@@ -8,8 +8,8 @@ use isograph_compiler::{
     WithFileSpan, editable_calls, entity_definition_locations, entity_name_error, entity_named,
     field_parent, iso_literals_in_file, item_context, item_context_with, member_definitions,
     overlapping_field_definitions, parsed_iso_literal, selectable_named,
-    selection_body_context_with, source_file_paths, unreadable_source_files, variable_name_error,
-    variant_name_error, written_field_name,
+    selection_body_context_with, source_file_paths, type_parameter_name_error,
+    unreadable_source_files, variable_name_error, variant_name_error, written_field_name,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -76,7 +76,15 @@ pub fn rename<TProfile: CompilationProfile>(
         RenameTarget::Parameter((literal, parameter)) => {
             let parsed =
                 parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
-            check_parameter(db, client, parsed, parameter, name).ok_or_else(conflict)?;
+            let declaration =
+                resolve_offset(parsed, parameter.0).ok_or(LSPRuntimeError::ExpectedError)?;
+            if let Node::TypeParameterNameWrapper(_) = declaration
+                && let Some(error) = type_parameter_name_error(name.to())
+            {
+                return LSPRuntimeError::RequestFailed(error).wrap_err();
+            }
+            check_parameter(db, client, parsed, declaration.reference(), name)
+                .ok_or_else(conflict)?;
             type_parameter_references(db, literal, parameter)
                 .ok_or(LSPRuntimeError::ExpectedError)?
         }
@@ -489,10 +497,10 @@ fn check_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parsed: &ParsedIsoLiteral,
-    parameter: LiteralSpan,
+    declaration: &Node<'_>,
     name: StringKey,
 ) -> Option<()> {
-    match resolve_offset(parsed, parameter.0)?.reference() {
+    match declaration {
         Node::TypeParameterNameWrapper(parameter) => {
             let entity = name.to::<EntityName>();
             entity_named(db, client, entity).is_err().to_option()?;

@@ -82,7 +82,7 @@ fn a_standalone_type_parameter_has_an_editable_declaration_and_use() {
     let model = path("src/box.iso");
     let db = db_with(&[("src/box.iso", text)]);
     let usage = occurrence(text, "T", 1);
-    let edits = rename(db.reference(), CLIENT, model, usage.start, "item")
+    let edits = rename(db.reference(), CLIENT, model, usage.start, "Item")
         .expect("Box has one generic parameter");
     let ranges = edits[model.reference()].reference();
     assert_eq!(ranges.len(), 2);
@@ -135,12 +135,13 @@ fn renaming_a_parameter_cannot_capture_a_name_or_change_its_token_kind() {
 }
 
 #[test]
-fn rename_rejects_type_and_variant_names_without_an_uppercase_initial() {
+fn rename_rejects_type_variant_and_type_parameter_names_without_an_uppercase_initial() {
     for (text, name, replacement) in [
         ("iso(`entity User`)", "User", "person"),
         ("iso(`struct Id(Number)`)", "Id", "_Id"),
         ("iso(`enum Choice { Small }`)", "Choice", "choice"),
         ("iso(`enum Choice { Small }`)", "Small", "_"),
+        ("iso(`struct Box<T>(T)`)", "T", "item"),
     ] {
         let db = db_with(&[(FIELD, text)]);
         let cursor = occurrence(text, name, 0).start;
