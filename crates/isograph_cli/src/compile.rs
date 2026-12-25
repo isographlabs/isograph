@@ -506,7 +506,7 @@ mod tests {
         LiveSession, Presence,
     };
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{TestProfile, assigned_client, source_path};
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -549,12 +549,7 @@ mod tests {
             })
             .to(),
         );
-        let [IsographEffect::AssignClientId(assign)] =
-            <[IsographEffect; 1]>::try_from(effects).expect("Started returns exactly one effect")
-        else {
-            panic!("Started returns AssignClientId");
-        };
-        assign.client
+        assigned_client(effects.as_slice())
     }
 
     fn errors(state: &IsographState<TestProfile>) -> Vec<CompilerErrorReport> {
@@ -913,20 +908,22 @@ mod generation_tests {
     use std::path::Path;
 
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
-    use freddie_timer::TimerEffect;
+    use freddie_timer::TimerFired;
     use isograph_compiler::{ArtifactFolder, ArtifactPath, CompilationProfile};
     use lsp_server::Message;
     use prelude::Postfix;
 
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
-    use crate::effect::{IsographEffect, WriteArtifactsEffect};
+    use crate::effect::IsographEffect;
     use crate::event::{
         ArtifactsChangedEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
         ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
         LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, IsographState, WriteCause, handle};
-    use crate::test_profile::{TestProfile, fire_timer, source_path};
+    use crate::test_profile::{
+        TestProfile, armed_timer, assigned_client, fire_timer, source_path, written,
+    };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
@@ -989,11 +986,7 @@ mod generation_tests {
     fn generated<TProfile: CompilationProfile>(
         state: &mut IsographState<TProfile>,
     ) -> ArtifactFiles {
-        let [IsographEffect::WriteArtifacts(write)] =
-            <[IsographEffect; 1]>::try_from(fire(state)).expect("the fire returns one effect")
-        else {
-            panic!("the fire returns WriteArtifacts");
-        };
+        let write = written(fire(state));
         assert_eq!(write.folder, folder());
         write.files
     }
@@ -1032,15 +1025,9 @@ mod generation_tests {
             }))
             .to(),
         );
-        let [
-            IsographEffect::Timer(_diagnostics),
-            IsographEffect::Timer(compile),
-        ] = <[IsographEffect; 2]>::try_from(effects).expect("DiskChanged returns two effects")
-        else {
-            panic!("DiskChanged returns the diagnostics timer and the compile timer");
-        };
+        let compile = armed_timer(effects.as_slice(), state.compile_debounce.as_ref()).event;
         assert!(matches!(
-            fire_timer(&mut state, compile.event).as_slice(),
+            fire_timer(&mut state, compile).as_slice(),
             [IsographEffect::WriteArtifacts(_)]
         ));
     }
@@ -1070,24 +1057,10 @@ mod generation_tests {
     fn change_artifact(
         state: &mut IsographState<TestProfile>,
         path: &str,
-    ) -> TimerEffect<TimerPayload> {
+    ) -> TimerFired<TimerPayload> {
         let changed = ArtifactsChangedEvent(BTreeSet::from([artifact(path)]));
-        let [IsographEffect::Timer(timer)] =
-            <[IsographEffect; 1]>::try_from(handle(state, changed.to()))
-                .expect("a changed artifact returns one effect")
-        else {
-            panic!("a changed artifact arms a timer");
-        };
-        timer
-    }
-
-    fn written(effects: Vec<IsographEffect>) -> WriteArtifactsEffect {
-        let [IsographEffect::WriteArtifacts(write)] =
-            <[IsographEffect; 1]>::try_from(effects).expect("the timer returns one effect")
-        else {
-            panic!("the timer returns WriteArtifacts");
-        };
-        write
+        let effects = handle(state, changed.to());
+        armed_timer(effects.as_slice(), state.artifacts_debounce.as_ref()).event
     }
 
     #[test]
@@ -1096,8 +1069,8 @@ mod generation_tests {
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         let first = change_artifact(&mut state, "iso.ts");
         let second = change_artifact(&mut state, "types.ts");
-        assert!(handle(&mut state, first.event.to()).is_empty());
-        let write = written(fire_timer(&mut state, second.event));
+        assert!(handle(&mut state, first.to()).is_empty());
+        let write = written(fire_timer(&mut state, second));
         assert_eq!(paths(write.files.reference()), ARTIFACT_FILES);
         assert_eq!(
             write.cause,
@@ -1110,7 +1083,7 @@ mod generation_tests {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Broken.ts", BROKEN);
         let timer = change_artifact(&mut state, "iso.ts");
-        assert!(fire_timer(&mut state, timer.event).is_empty());
+        assert!(fire_timer(&mut state, timer).is_empty());
         present(&mut state, "/tmp/proj/src/Broken.ts", "");
         let write = written(fire(&mut state));
         assert_eq!(
@@ -1139,7 +1112,7 @@ mod generation_tests {
     fn a_save_does_not_correct_artifacts_that_still_change() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let _timer = change_artifact(&mut state, "iso.ts");
+        change_artifact(&mut state, "iso.ts");
         assert_eq!(
             written(fire(&mut state)).cause,
             WriteCause::Compile(BTreeSet::new())
@@ -1187,11 +1160,8 @@ mod generation_tests {
             state,
             ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
         );
-        let [IsographEffect::AssignClientId(assigned)] = started.as_slice() else {
-            panic!("Started returns AssignClientId");
-        };
         let request = LspRequest {
-            client: assigned.client,
+            client: assigned_client(started.as_slice()),
             request: lsp_server::Request {
                 id: 1.to(),
                 method: "isograph/compile".to_owned(),
@@ -1223,9 +1193,13 @@ mod generation_tests {
         effects: Vec<IsographEffect>,
         messages: &crossbeam::channel::Receiver<Message>,
     ) -> lsp_server::Response {
-        let Some(IsographEffect::SendLspResponse(respond)) = effects.into_iter().next_back() else {
-            panic!("the last effect is the response");
-        };
+        let respond = effects
+            .into_iter()
+            .find_map(|effect| match effect {
+                IsographEffect::SendLspResponse(respond) => respond.wrap_some(),
+                _ => None,
+            })
+            .expect("the effects answer the request");
         (respond.send)(crate::effect::SideEffectToken::mint().reference());
         let Ok(Message::Response(response)) = messages.try_recv() else {
             panic!("the effect sends one response");
@@ -1240,14 +1214,7 @@ mod generation_tests {
         assert!(state.compile_debounce.is_some());
         let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
         assert!(state.compile_debounce.is_none());
-        let [
-            IsographEffect::Timer(_diagnostics),
-            IsographEffect::WriteArtifacts(write),
-        ] = <[IsographEffect; 2]>::try_from(effects).expect("the read returns two effects")
-        else {
-            panic!("the read arms the diagnostics timer and writes the artifacts");
-        };
-        let WriteCause::Request(request) = write.cause else {
+        let WriteCause::Request(request) = written(effects).cause else {
             panic!("the write is for the request");
         };
         let replaced = ArtifactsReplacedEvent {
@@ -1259,13 +1226,17 @@ mod generation_tests {
     }
 
     #[test]
+    fn a_compile_request_arms_the_diagnostics_debounce() {
+        let mut state = state();
+        let (effects, _messages) = request_compile(&mut state, "src", HOME_ROUTE);
+        armed_timer(effects.as_slice(), state.diagnostics_debounce.as_ref());
+    }
+
+    #[test]
     fn a_failed_write_fails_the_request() {
         let mut state = state();
         let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
-        let Some(IsographEffect::WriteArtifacts(write)) = effects.into_iter().next_back() else {
-            panic!("the last effect writes the artifacts");
-        };
-        let WriteCause::Request(request) = write.cause else {
+        let WriteCause::Request(request) = written(effects).cause else {
             panic!("the write is for the request");
         };
         let error = PathError {
@@ -1284,7 +1255,11 @@ mod generation_tests {
     fn a_compile_request_with_source_errors_writes_nothing() {
         let mut state = state();
         let (effects, messages) = request_compile(&mut state, "src", BROKEN);
-        assert_eq!(effects.len(), 2);
+        assert!(
+            !effects
+                .iter()
+                .any(|effect| matches!(effect, IsographEffect::WriteArtifacts(_)))
+        );
         let response = response(effects, messages.reference());
         let reports = response.result.expect("source errors are a result");
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");

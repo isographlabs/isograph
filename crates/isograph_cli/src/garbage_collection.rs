@@ -43,55 +43,48 @@ mod tests {
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use freddie_timer::TimerEffect;
+    use freddie_timer::TimerGuard;
     use isograph_compiler::{ClientId, IsographDb, file_contents};
     use pico_macros::memo;
     use prelude::Postfix;
 
-    use super::{COLLECTION_INACTIVITY, COLLECTION_LIMIT};
+    use super::{COLLECTION_INACTIVITY, COLLECTION_LIMIT, GarbageCollectionTimers};
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, Presence};
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, source_path};
-    use crate::timer::TimerPayload;
+    use crate::test_profile::{TestProfile, armed_timer, source_path};
 
     fn state() -> IsographState<TestProfile> {
         IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], None)
     }
 
-    /// Saves `src/a.ts`, fires the diagnostics timer, and returns the collection
-    /// timers that this starts.
-    fn save(
-        state: &mut IsographState<TestProfile>,
-        contents: &str,
-    ) -> Vec<TimerEffect<TimerPayload>> {
+    /// Saves `src/a.ts`, fires the diagnostics timer, and returns the effects,
+    /// which contain the timers of the collection.
+    fn save(state: &mut IsographState<TestProfile>, contents: &str) -> Vec<IsographEffect> {
         let changed = DiskChanged::File(DiskFileChanged {
             path: absolute_path_for_test("/tmp/proj/src/a.ts"),
             presence: Presence::Present(contents.to_owned()),
         });
         let armed = handle(state, InternalEvent::DiskChanged(changed).to());
-        let diagnostics = timers(armed).remove(0);
-        timers(handle(state, diagnostics.event.to()))
+        let timer = armed_timer(armed.as_slice(), state.diagnostics_debounce.as_ref()).event;
+        handle(state, timer.to())
     }
 
-    fn timers(effects: Vec<IsographEffect>) -> Vec<TimerEffect<TimerPayload>> {
-        effects
-            .into_iter()
-            .map(|effect| match effect {
-                IsographEffect::Timer(timer) => timer,
-                _ => panic!("no client is connected, so every effect is a timer"),
-            })
-            .collect()
-    }
+    const INACTIVITY: fn(&GarbageCollectionTimers) -> &TimerGuard =
+        |timers| timers.inactivity.reference();
+    const LIMIT: fn(&GarbageCollectionTimers) -> &TimerGuard = |timers| timers.limit.reference();
 
     #[test]
     fn a_second_change_replaces_only_the_inactivity_timer() {
         let mut state = state();
-        let [first, limit] =
-            <[_; 2]>::try_from(save(&mut state, "1")).expect("the first change starts both timers");
-        let [second] =
-            <[_; 1]>::try_from(save(&mut state, "2")).expect("the second change starts one timer");
+        let effects = save(&mut state, "1");
+        let timers = state.garbage_collection.as_ref();
+        let first = armed_timer(effects.as_slice(), timers.map(INACTIVITY));
+        let limit = armed_timer(effects.as_slice(), timers.map(LIMIT));
+        let effects = save(&mut state, "2");
+        let timers = state.garbage_collection.as_ref();
+        let second = armed_timer(effects.as_slice(), timers.map(INACTIVITY));
         assert_eq!(
             [first.delay, limit.delay, second.delay],
             [
@@ -122,14 +115,16 @@ mod tests {
 
     #[test]
     fn either_timer_drops_the_results_for_text_that_was_replaced() {
-        for index in [0, 1] {
+        for guard in [INACTIVITY, LIMIT] {
             let mut state = state();
             save(&mut state, "old");
             length_of_a(state.db.reference());
             state.garbage_collection = None;
-            let timers = save(&mut state, "new");
+            let effects = save(&mut state, "new");
             length_of_a(state.db.reference());
-            handle(&mut state, timers[index].event.to());
+            let timers = state.garbage_collection.as_ref();
+            let timer = armed_timer(effects.as_slice(), timers.map(guard)).event;
+            handle(&mut state, timer.to());
             assert!(state.garbage_collection.is_none());
 
             let calls = CALLS.load(Ordering::Relaxed);

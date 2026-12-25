@@ -3,12 +3,13 @@ use std::path::Path;
 use common_lang_types::{
     RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
-use isograph_compiler::CompilationProfile;
+use freddie_timer::{TimerEffect, TimerFired, TimerGuard};
+use isograph_compiler::{ClientId, CompilationProfile};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
 
 use crate::discover::{absolute_path_for_test, config_path_for_test};
-use crate::effect::IsographEffect;
+use crate::effect::{IsographEffect, WriteArtifactsEffect};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 
@@ -18,11 +19,45 @@ impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
 }
 
+/// Returns the timer that `guard` belongs to.
+pub(crate) fn armed_timer<'a>(
+    effects: &'a [IsographEffect],
+    guard: Option<&TimerGuard>,
+) -> &'a TimerEffect<TimerPayload> {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            IsographEffect::Timer(timer) => timer.event.trigger_if_matching(guard).map(|_| timer),
+            _ => None,
+        })
+        .expect("the effects contain the timer of the guard")
+}
+
+pub(crate) fn assigned_client(effects: &[IsographEffect]) -> ClientId {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            IsographEffect::AssignClientId(assign) => assign.client.wrap_some(),
+            _ => None,
+        })
+        .expect("the effects assign a client")
+}
+
+pub(crate) fn written(effects: Vec<IsographEffect>) -> WriteArtifactsEffect {
+    effects
+        .into_iter()
+        .find_map(|effect| match effect {
+            IsographEffect::WriteArtifacts(write) => write.wrap_some(),
+            _ => None,
+        })
+        .expect("the effects write the artifacts")
+}
+
 /// Fires a timer and returns the effects without the timers of the garbage
 /// collection.
 pub(crate) fn fire_timer(
     state: &mut IsographState<TestProfile>,
-    event: freddie_timer::TimerFired<TimerPayload>,
+    event: TimerFired<TimerPayload>,
 ) -> Vec<IsographEffect> {
     handle(state, event.to())
         .into_iter()

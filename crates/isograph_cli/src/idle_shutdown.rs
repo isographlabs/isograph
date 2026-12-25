@@ -45,7 +45,7 @@ mod tests {
         LiveSession, Presence,
     };
     use crate::state::{IsographState, handle};
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, armed_timer, assigned_client};
     use isograph_compiler::ClientId;
 
     fn state() -> IsographState<TestProfile> {
@@ -66,25 +66,16 @@ mod tests {
             state,
             ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
         );
-        let [IsographEffect::AssignClientId(assigned)] = effects.as_slice() else {
-            panic!("Started returns AssignClientId");
-        };
-        assigned.client
-    }
-
-    fn only_timer(effects: Vec<IsographEffect>) -> crate::event::IsographEvent {
-        let Ok([IsographEffect::Timer(timer)]) = <[IsographEffect; 1]>::try_from(effects) else {
-            panic!("the only effect is a timer");
-        };
-        timer.event.to()
+        assigned_client(effects.as_slice())
     }
 
     #[test]
     fn a_connected_client_prevents_the_shutdown() {
         let mut state = state();
-        let fired = only_timer(arm_idle_shutdown(&mut state).wrap_vec());
+        let armed = arm_idle_shutdown(&mut state).wrap_vec();
+        let timer = armed_timer(armed.as_slice(), state.idle_shutdown.as_ref()).event;
         connect(&mut state);
-        assert!(handle(&mut state, fired).is_empty());
+        assert!(handle(&mut state, timer.to()).is_empty());
     }
 
     #[test]
@@ -93,9 +84,10 @@ mod tests {
         let one = connect(&mut state);
         let two = connect(&mut state);
         assert!(handle(&mut state, ClientConnectionEvent::Gone(one).to()).is_empty());
-        let fired = only_timer(handle(&mut state, ClientConnectionEvent::Gone(two).to()));
+        let armed = handle(&mut state, ClientConnectionEvent::Gone(two).to());
+        let timer = armed_timer(armed.as_slice(), state.idle_shutdown.as_ref()).event;
         assert!(matches!(
-            handle(&mut state, fired).as_slice(),
+            handle(&mut state, timer.to()).as_slice(),
             [IsographEffect::Kill]
         ));
     }
@@ -103,13 +95,14 @@ mod tests {
     #[test]
     fn a_source_change_postpones_the_shutdown() {
         let mut state = state();
-        let fired = only_timer(arm_idle_shutdown(&mut state).wrap_vec());
+        let armed = arm_idle_shutdown(&mut state).wrap_vec();
+        let timer = armed_timer(armed.as_slice(), state.idle_shutdown.as_ref()).event;
         let changed = DiskChanged::File(DiskFileChanged {
             path: absolute_path_for_test("/tmp/proj/src/a.ts"),
             presence: Presence::Present(String::new()),
         });
         handle(&mut state, InternalEvent::DiskChanged(changed).to());
-        assert!(handle(&mut state, fired).is_empty());
+        assert!(handle(&mut state, timer.to()).is_empty());
         assert!(state.idle_shutdown.is_some());
     }
 }
