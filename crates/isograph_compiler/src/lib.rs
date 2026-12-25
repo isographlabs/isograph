@@ -14,6 +14,7 @@ mod host_language;
 mod iso_literals;
 #[cfg(test)]
 mod iso_type_tests;
+mod loadable_step;
 mod project_config;
 mod project_globs;
 mod project_graph;
@@ -49,9 +50,9 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
-    MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, StepFunction, ValueIndex,
-    VariantStep, composed_selection_set, declared_field, loadable_record_plan_key,
-    nested_record_plan, record_plan_keys,
+    MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, ValueIndex, VariantStep,
+    composed_selection_set, declared_field, loadable_record_plan_key, nested_record_plan,
+    record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedSelectionSet,
@@ -72,6 +73,7 @@ pub use iso_literals::{
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
 pub use iso_types::{IsoType, ParentKey, ParentKeyKind};
+pub use loadable_step::LoadableStep;
 pub use project_config::{ConfigFile, ConfigResult, ConfigText, artifact_folder, project_globs};
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
 pub use project_graph::{
