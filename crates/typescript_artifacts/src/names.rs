@@ -9,7 +9,7 @@ use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey,
     PlanVariable, ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem,
-    ReaderSelectionSet, RecordPlanReader, SelectableKey,
+    ReaderSelectionSet, RecordPlanReader, SelectableKey, SelectedTarget,
 };
 use isograph_parser::Boolean;
 use prelude::Postfix;
@@ -225,8 +225,9 @@ fn hash_of_text(text: &str) -> u64 {
         .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
 }
 
-/// Each reader and each captured value of `key` on its own line. Two keys that
-/// are not equal have different texts.
+/// Each reader and each captured value of `key` on its own line. Two keys of
+/// one project that are not equal have different texts. The text does not say
+/// whether a field has a target, because all selections of it agree on that.
 fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &LoadablePlanKey,
@@ -261,7 +262,7 @@ fn push_reader_text<TProfile: CompilationProfile>(
 
 fn push_nested_text(
     text: &mut String,
-    nested: &isograph_compiler::NestedSelectionSet<PlanVariable, ()>,
+    nested: &isograph_compiler::NestedSelectionSet<PlanVariable, (), ()>,
 ) {
     match nested {
         ReaderBody::Fields(fields) => push_selection_set_text(text, fields),
@@ -269,7 +270,7 @@ fn push_nested_text(
     }
 }
 
-fn push_match_text(text: &mut String, matched: &ReaderMatch<PlanVariable, ()>) {
+fn push_match_text(text: &mut String, matched: &ReaderMatch<PlanVariable, (), ()>) {
     text.push_str("match ");
     text.push_str(matched.entity.lookup());
     text.push('{');
@@ -283,7 +284,7 @@ fn push_match_text(text: &mut String, matched: &ReaderMatch<PlanVariable, ()>) {
 
 fn push_selection_set_text(
     text: &mut String,
-    selection_set: &ReaderSelectionSet<PlanVariable, ()>,
+    selection_set: &ReaderSelectionSet<PlanVariable, (), ()>,
 ) {
     text.push('{');
     push_separated(text, selection_set.0.iter(), |text, (alias, item)| {
@@ -300,7 +301,7 @@ fn push_selection_set_text(
     text.push('}');
 }
 
-fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()>) {
+fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, (), ()>) {
     match item {
         ReaderSelectionItem::Variant(variant) => {
             text.push_str("as ");
@@ -343,10 +344,11 @@ fn push_field_text(
     }
 }
 
-fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
+fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, (), ()>) {
     push_field_text(text, selection.name, selection.arguments.as_slice());
-    if let Some(nested) = selection.selection_set.as_ref() {
-        push_nested_text(text, nested);
+    match selection.target.reference() {
+        SelectedTarget::Opaque | SelectedTarget::WholeRecord(()) => {}
+        SelectedTarget::Body(body) => push_nested_text(text, body),
     }
 }
 

@@ -19,7 +19,7 @@ use isograph_parser::{
     every_item, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 use span::WithSpan;
 
 use crate::check_value::{
@@ -145,30 +145,30 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
 /// name under which the reader reads the value: the alias that the selection
 /// writes, or else its name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>>(
-    pub BTreeMap<SelectionName, ReaderSelectionItem<TVariable, TTypeArguments>>,
+pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType>(
+    pub BTreeMap<SelectionName, ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
 );
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>> {
-    Field(ReaderSelection<TVariable, TTypeArguments>),
-    Variant(ReaderVariant<TVariable, TTypeArguments>),
-    SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments>),
-    Loadable(ReaderLoadable<TVariable, TTypeArguments>),
+pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
+    Field(ReaderSelection<TVariable, TTypeArguments, TRecord>),
+    Variant(ReaderVariant<TVariable, TTypeArguments, TRecord>),
+    SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments, TRecord>),
+    Loadable(ReaderLoadable<TVariable, TTypeArguments, TRecord>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
+pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     /// The type parameters of the function, in order. A plan has none.
     pub type_parameters: Vec<TypeParameterName>,
     /// The variables that the function's parameters bind, in order.
     pub parameters: Vec<TVariable>,
-    /// The type of each parameter, in order. A plan has no types.
+    /// The type of each parameter, in order. A plan has `()` here.
     pub parameter_types: TTypeArguments,
     /// The variables of the enclosing field that `selection` uses, each once,
     /// in the order of first use.
     pub captured: Vec<CapturedVariable<TVariable>>,
-    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments>>,
+    pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
 }
 
 /// A declaration has the same name `outside` and `inside`. A plan numbers its
@@ -182,10 +182,10 @@ pub struct CapturedVariable<TVariable> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>> {
+pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     pub entity: EntityName,
     pub variant: common_lang_types::VariantName,
-    pub selection_set: ReaderSelectionSet<TVariable, TTypeArguments>,
+    pub selection_set: ReaderSelectionSet<TVariable, TTypeArguments, TRecord>,
 }
 
 /// Two selection sets are compared pair by pair, alias first, and two
@@ -193,11 +193,22 @@ pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>> {
 /// declared here. A change of that order changes the order of the selection
 /// sets under a field with `to`, and so the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
+pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     pub name: SelectableKey,
     pub type_arguments: TTypeArguments,
     pub arguments: Vec<ArgumentValue<TVariable>>,
-    pub selection_set: Option<NestedSelectionSet<TVariable, TTypeArguments>>,
+    pub target: SelectedTarget<TVariable, TTypeArguments, TRecord>,
+}
+
+/// What a selection reads from the target of its field.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SelectedTarget<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
+    /// The field is declared without `to`.
+    Opaque,
+    /// The selection has no selection set. Holds the type of the record, in the
+    /// type parameters of the enclosing declaration.
+    WholeRecord(TRecord),
+    Body(NestedSelectionSet<TVariable, TTypeArguments, TRecord>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -215,13 +226,13 @@ impl<F, M> ReaderBody<F, M> {
     }
 }
 
-pub type NestedSelectionSet<V, A = Vec<IsoType>> =
-    ReaderBody<ReaderSelectionSet<V, A>, ReaderMatch<V, A>>;
+pub type NestedSelectionSet<V, A = Vec<IsoType>, R = IsoType> =
+    ReaderBody<ReaderSelectionSet<V, A, R>, ReaderMatch<V, A, R>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderMatch<V, A = Vec<IsoType>> {
+pub struct ReaderMatch<V, A = Vec<IsoType>, R = IsoType> {
     pub entity: EntityName,
-    pub arms: BTreeMap<VariantName, NestedSelectionSet<V, A>>,
+    pub arms: BTreeMap<VariantName, NestedSelectionSet<V, A, R>>,
 }
 
 /// A position in the arguments of the loadable whose plan holds the
@@ -263,31 +274,6 @@ pub fn field_target<TProfile: CompilationProfile>(
         annotation,
     )
     .map(Some)
-}
-
-/// The type after `to` of `field`, with the type parameters of `field` replaced
-/// by `type_arguments`, the parent's first. `None` when `field` has no `to`.
-pub fn selected_target<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    type_arguments: &[IsoType],
-) -> DiagnosticResult<Option<IsoType>> {
-    let Some(target) = field_target(db, client, field).clone_err()? else {
-        return None.wrap_ok();
-    };
-    let parameters = field_type_parameters(db, client, field).clone_err()?;
-    let substitution = parameters
-        .parent
-        .iter()
-        .chain(parameters.own.iter())
-        .copied()
-        .zip(type_arguments.iter().cloned())
-        .collect::<BTreeMap<_, _>>();
-    target
-        .substitute(substitution.reference())
-        .wrap_some()
-        .wrap_ok()
 }
 
 fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
@@ -812,7 +798,7 @@ fn for_each_selection_in_item(
         }
         ReaderSelectionItem::Field(selection) => {
             visit(selection, parameters);
-            if let Some(body) = selection.selection_set.as_ref() {
+            if let SelectedTarget::Body(body) = selection.target.reference() {
                 for_each_selection_in_body(body, parameters, visit);
             }
         }
@@ -872,26 +858,33 @@ fn reader_selection<TProfile: CompilationProfile>(
         &mut |_| {},
     )
     .ok_or_else(unchecked)?;
+    let target = match (record, selection.selection_set.as_ref()) {
+        (None, None) => SelectedTarget::Opaque,
+        (None, Some(_)) => {
+            let field = written_field_name(db, client, field);
+            return Diagnostic::new(no_target_message(field.reference()), None).wrap_err();
+        }
+        (Some(record), None) => SelectedTarget::WholeRecord(record),
+        (Some(record), Some(nested)) => {
+            let nested = nested.as_ref().map_err(|()| unchecked())?;
+            let target = ParentType {
+                type_: record.reference(),
+                type_source: TypeSource::Field(selection.name.item.0).wrap_some(),
+            };
+            SelectedTarget::Body(reader_body(
+                db,
+                client,
+                scope,
+                target,
+                nested.item.reference(),
+            )?)
+        }
+    };
     ReaderSelection {
         name: field,
         type_arguments: resolved.type_arguments,
         arguments,
-        selection_set: selection
-            .selection_set
-            .as_ref()
-            .map(|nested| {
-                let target = record.as_ref().ok_or_else(|| {
-                    let field = written_field_name(db, client, field);
-                    Diagnostic::new(no_target_message(field.reference()), None)
-                })?;
-                let nested = nested.as_ref().map_err(|()| unchecked())?;
-                let target = ParentType {
-                    type_: target,
-                    type_source: TypeSource::Field(selection.name.item.0).wrap_some(),
-                };
-                reader_body(db, client, scope, target, nested.item.reference())
-            })
-            .transpose()?,
+        target,
     }
     .wrap_ok()
 }
@@ -908,7 +901,7 @@ mod tests {
 
     use super::{
         ArgumentDefinition, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-        field_argument_definitions, selectable_reader_selection_set,
+        SelectedTarget, field_argument_definitions, selectable_reader_selection_set,
     };
     use crate::test_profile::{DEMO, TestProfile, key, number, source_path};
     use crate::validation::SelectableKey;
@@ -1058,6 +1051,26 @@ mod tests {
     }
 
     #[test]
+    fn a_selection_without_a_selection_set_has_the_type_of_its_record() {
+        let sources = "iso(`field Root.at<T> to T`) iso(`field Root.A { at<Number> }`)";
+        let db = db_with(&[("src/a.ts", sources)]);
+        assert_eq!(
+            declaration_selection_set_of(db.reference(), key("Root", "A")),
+            ReaderSelectionSet(BTreeMap::from([(
+                "at".intern().to(),
+                ReaderSelectionItem::Field(ReaderSelection {
+                    name: key("Root", "at"),
+                    type_arguments: primitive("Number").wrap_vec(),
+                    arguments: Vec::new(),
+                    target: SelectedTarget::WholeRecord(primitive("Number")),
+                }),
+            )]))
+            .wrap_some()
+            .wrap_ok()
+        );
+    }
+
+    #[test]
     fn an_argument_that_did_not_parse_fails_the_selection_set_and_leftover_keeps_the_selection() {
         let sources =
             "iso(`field Root.user(id: Number)`) iso(`field Root.A { user(: 1), other extra }`)";
@@ -1081,7 +1094,7 @@ mod tests {
                         name: key("Root", "user"),
                         type_arguments: Vec::new(),
                         arguments: number("1").wrap_vec(),
-                        selection_set: None,
+                        target: SelectedTarget::Opaque,
                     }),
                 ),
                 (
@@ -1090,7 +1103,7 @@ mod tests {
                         name: key("Root", "other"),
                         type_arguments: Vec::new(),
                         arguments: Vec::new(),
-                        selection_set: None,
+                        target: SelectedTarget::Opaque,
                     }),
                 ),
             ]))
@@ -1203,7 +1216,7 @@ mod tests {
                     name: key("Root", "a"),
                     type_arguments: Vec::new(),
                     arguments: vec![],
-                    selection_set: None,
+                    target: SelectedTarget::Opaque,
                 }),
             )]))
             .wrap_some()

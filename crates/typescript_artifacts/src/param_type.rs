@@ -5,7 +5,7 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, NestedSelectionSet,
     ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableKey,
-    field_argument_names, field_parent, selectable_reader_selection_set, selected_target,
+    SelectedTarget, field_argument_names, field_parent, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -177,6 +177,7 @@ fn nested_type<TProfile: CompilationProfile>(
     }
 }
 
+/// The type parameters in `selection` are those of `owner`.
 fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -184,32 +185,17 @@ fn selected_type<TProfile: CompilationProfile>(
     selection: &ReaderSelection<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    match selection.selection_set.as_ref() {
-        None => type_without_selection_set(db, client, owner, selection, imports),
-        Some(nested) => {
-            let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
-            let nested_type = nested_type(db, client, owner, nested, imports)?;
-            read_type(selection.name, args, nested_type, imports).map_err(Diagnostic::from)
-        }
-    }
-}
-
-/// The type parameters in `selection` are those of `owner`.
-fn type_without_selection_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    owner: TypeOwner,
-    selection: &ReaderSelection<VariableName>,
-    imports: &mut ModuleImports,
-) -> DiagnosticResult<TypeScriptType> {
     let field = selection.name;
-    let type_arguments = selection.type_arguments.as_slice();
-    let args = imports.type_arguments(owner, type_arguments)?;
-    match selected_target(db, client, field, type_arguments)? {
-        None => imports.output_type(field, args),
-        Some(target) => {
-            let record = imports.iso_type(owner, target.reference())?;
+    let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
+    match selection.target.reference() {
+        SelectedTarget::Opaque => imports.output_type(field, args),
+        SelectedTarget::WholeRecord(record) => {
+            let record = imports.iso_type(owner, record)?;
             read_type(field, args, record, imports)
+        }
+        SelectedTarget::Body(body) => {
+            let body = nested_type(db, client, owner, body, imports)?;
+            read_type(field, args, body, imports)
         }
     }
     .map_err(Diagnostic::from)

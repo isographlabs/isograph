@@ -57,11 +57,11 @@ pub use execution_plan::{
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, CapturedVariable, FieldTypeParameters, NestedSelectionSet,
     ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
-    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
+    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, SelectedTarget, VariantArgumentValue,
     WrapperArgumentValue, field_argument_definitions, field_argument_names,
     field_declaration_diagnostic, field_header, field_literal_context, field_parent, field_target,
     field_type_parameters, field_value_parameters, selectable_reader_selection_set,
-    selected_target, target_detail_of_declaration,
+    target_detail_of_declaration,
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
