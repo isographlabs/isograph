@@ -28,7 +28,7 @@ where
         .filter(|name| native_type(name.dereference()).is_none())
         .map(|name| {
             let entity = entity_host_shape(db, client, name)?;
-            iso_type_alias(name, entity, &mut imports).map_err(Diagnostic::from)
+            iso_type_alias(name, entity.reference(), &mut imports).map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let file = GeneratedModule::Types;

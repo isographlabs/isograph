@@ -1,11 +1,11 @@
-use common_lang_types::EntityName;
+use common_lang_types::{Diagnostic, EntityName};
 use intern::string_key::Intern;
 use prelude::Postfix;
 
 use super::{db_with_fixture, error, fixture_errors, fixture_path};
+use crate::entity_host_shape;
 use crate::test_profile::{CLIENT, db_with, source_path};
 use crate::{FileSpan, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file};
-use crate::{NameProblem, entity_host_shape};
 use span::Span;
 
 fn name(text: &str) -> EntityName {
@@ -282,7 +282,7 @@ fn a_malformed_payload_defines_an_invalid_entity_without_a_count_error() {
     assert_eq!(fixture_errors(db.reference()), vec![]);
     assert_eq!(
         entity_host_shape(db.reference(), CLIENT, name("Cursor")),
-        NameProblem::InvalidDeclaration(name("Cursor")).wrap_err()
+        Diagnostic::new("The declaration of `Cursor` has an error.", None).wrap_err()
     );
 }
 
@@ -403,14 +403,13 @@ fn a_failed_payload_leaves_other_variants_available_for_validation() {
 
 #[test]
 fn a_malformed_variant_or_payload_invalidates_the_enum() {
-    let shapes = ["iso(`enum Size { 5 }`)", "iso(`enum Size { Pair(5) }`)"].map(|source| {
+    for source in ["iso(`enum Size { 5 }`)", "iso(`enum Size { Pair(5) }`)"] {
         let db = db_with_fixture(source);
-        entity_host_shape(db.reference(), CLIENT, name("Size")).map(|_| ())
-    });
-    assert_eq!(
-        shapes,
-        [NameProblem::InvalidDeclaration(name("Size")).wrap_err(); 2]
-    );
+        assert_eq!(
+            entity_host_shape(db.reference(), CLIENT, name("Size")),
+            Diagnostic::new("The declaration of `Size` has an error.", None).wrap_err()
+        );
+    }
 }
 
 #[test]
@@ -524,7 +523,7 @@ fn a_mistake_in_the_directives_of_a_key_leaves_the_struct_its_shape() {
         let source =
             format!("iso(`struct User {{ id: String {directives}, name: String {directives} }}`)");
         let db = db_with_fixture(source.as_str());
-        entity_host_shape(db.reference(), CLIENT, name("User")).cloned()
+        entity_host_shape(db.reference(), CLIENT, name("User"))
     };
     let plain = shape_of("");
     assert!(plain.is_ok());

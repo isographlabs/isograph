@@ -1,139 +1,72 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
-use iso_types::{
-    EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in, unit_type,
-};
+use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName};
+use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, TypeAnnotation, TypeArgumentList, TypeParameterList,
-    TypeParameterNameWrapper, VariantDeclaration, WrappedType, every_item, items_that_parsed,
+    TypeParameterNameWrapper, WrappedType, every_item, items_that_parsed,
 };
-use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
+use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan};
 
 use crate::directive_set::{directive_named, id_directive};
-use crate::entity_definition::{entity_definition, named_type_head};
-use crate::schema::first_entity_literal;
+use crate::entity_definition::{
+    entity_definition, named_type_head, record_key_type, variant_payload, wrapper_payload,
+};
+use crate::schema::unknown_entity_diagnostic;
 use crate::validation::{DirectiveTarget, check_directives};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NameProblem {
-    UnknownEntity(EntityName),
-    InvalidDeclaration(EntityName),
-}
-
-impl From<NameProblem> for Diagnostic {
-    fn from(problem: NameProblem) -> Self {
-        let message = match problem {
-            NameProblem::UnknownEntity(name) => unknown_entity_message(name),
-            NameProblem::InvalidDeclaration(name) => {
-                format!("The declaration of `{name}` has an error.")
-            }
-        };
-        Diagnostic::new(message, None)
-    }
-}
 
 pub(crate) fn unknown_entity_message(name: EntityName) -> String {
     format!("Entity `{name}` is not defined.")
 }
 
+/// The entity with the type of each member.
 pub fn entity_host_shape<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<&NamedEntity, NameProblem> {
-    if let Some(entry) = built_in(name) {
-        return entry.entity.reference().wrap_ok();
-    }
-    resolved_declaration(db, client, name)
+) -> DiagnosticResult<NamedEntity> {
+    let definition = entity_definition(db, client, name)
         .as_ref()
-        .map_err(Postfix::dereference)
-}
-
-#[memo]
-fn resolved_declaration<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<NamedEntity, NameProblem> {
-    let literal = first_entity_literal(db, client, name).ok_or(NameProblem::UnknownEntity(name))?;
-    let invalid = NameProblem::InvalidDeclaration(name);
-    let type_parameters = resolved_type_parameters(literal.item)?;
-    let shape = match literal.item.body.as_ref() {
-        None => Shape::Opaque,
-        Some(body) => {
-            let body = body.as_ref().map_err(|_| invalid)?;
-            resolve_body(body.item.reference(), &|annotation| {
-                resolve_type_with(
-                    db,
-                    client,
-                    type_parameters.as_slice(),
-                    annotation,
-                    &mut |_| {},
-                )
-                .ok()
-            })
-            .ok_or(invalid)?
+        .ok_or_else(|| unknown_entity_diagnostic(name))?;
+    let invalid = || Diagnostic::new(format!("The declaration of `{name}` has an error."), None);
+    let type_parameters = definition.type_parameters.clone().map_err(|()| invalid())?;
+    let declared = EntityType::declared(name, type_parameters.reference());
+    let shape = match definition.body.as_ref().map_err(|_| invalid())? {
+        ConstructorShape::Opaque => Shape::Opaque,
+        ConstructorShape::Wrapper(()) => {
+            let payload = wrapper_payload(db, client, declared.reference());
+            Shape::Struct(Payload::Wrapper(payload.map_err(|()| invalid())?))
         }
+        ConstructorShape::Record(MemberNames::Complete(keys)) => {
+            let keys = keys.keys().map(|key| {
+                let ty = record_key_type(db, client, declared.reference(), key.dereference())?;
+                (key.dereference(), ty).wrap_ok()
+            });
+            let keys = keys.collect::<Result<_, ()>>().map_err(|()| invalid())?;
+            Shape::Struct(Payload::Record(keys))
+        }
+        ConstructorShape::Enum(MemberNames::Complete(variants)) => {
+            let variants = variants.keys().map(|variant| {
+                let payload =
+                    variant_payload(db, client, declared.reference(), variant.dereference())?;
+                (variant.dereference(), payload).wrap_ok()
+            });
+            let variants = variants.collect::<Result<_, ()>>();
+            Shape::Enum(variants.map_err(|()| invalid())?)
+        }
+        ConstructorShape::Record(MemberNames::Incomplete(_))
+        | ConstructorShape::Enum(MemberNames::Incomplete(_)) => return invalid().wrap_err(),
     };
     NamedEntity {
-        type_parameters: type_parameters.into_boxed_slice(),
+        type_parameters,
         shape,
     }
     .wrap_ok()
-}
-
-fn resolve_body(
-    body: &EntityBody,
-    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
-) -> Option<Shape> {
-    match body {
-        EntityBody::Wrapper(wrapped) => {
-            Shape::Struct(Payload::Wrapper(resolve_wrapper(wrapped, resolve)?))
-        }
-        EntityBody::Record(record) => {
-            let mut fields = BTreeMap::new();
-            every_item(record.0.reference())?
-                .into_iter()
-                .try_for_each(|member| {
-                    vacant_entry_if_unique(&mut fields, member.item.key.item.0)
-                        .ok()?
-                        .insert(resolve(member.item.type_.reference())?);
-                    ().wrap_some()
-                })?;
-            Shape::Struct(Payload::Record(fields))
-        }
-        EntityBody::Enum(variants) => {
-            let mut entries = BTreeMap::new();
-            every_item(variants.0.reference())?
-                .into_iter()
-                .try_for_each(|variant| {
-                    let payload = resolve_payload(variant.item.reference(), resolve)?;
-                    vacant_entry_if_unique(&mut entries, variant.item.name.item.0)
-                        .ok()?
-                        .insert(payload);
-                    ().wrap_some()
-                })?;
-            Shape::Enum(entries)
-        }
-    }
-    .wrap_some()
-}
-
-/// The type of the variant's payload, which is `Unit` if it declares none.
-pub(crate) fn resolve_payload(
-    variant: &VariantDeclaration,
-    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
-) -> Option<IsoType> {
-    match variant.payload.as_ref() {
-        Some(payload) => resolve_wrapper(payload.item.reference(), resolve),
-        None => unit_type().wrap_some(),
-    }
 }
 
 pub(crate) fn resolve_wrapper<T>(
@@ -145,17 +78,6 @@ pub(crate) fn resolve_wrapper<T>(
         return None;
     };
     resolve(item.item.0.reference())
-}
-
-pub(crate) fn resolved_type_parameters(
-    declaration: &EntityDeclaration,
-) -> Result<IndexSet<TypeParameterName>, NameProblem> {
-    let list = declaration.type_parameters.as_ref();
-    type_parameter_names(list.map(|list| match list {
-        Ok(list) => list.item.reference().wrap_ok(),
-        Err(()) => ().wrap_err(),
-    }))
-    .map_err(|()| NameProblem::InvalidDeclaration(declaration.name.item.0))
 }
 
 /// The names that `list` declares, each once. `Err` when a part of the list did

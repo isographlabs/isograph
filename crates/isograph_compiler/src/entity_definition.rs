@@ -15,7 +15,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
+use crate::declaration::{resolve_type_with, resolve_wrapper, type_parameter_names};
 use crate::declaration_index::{definitions_in_order, literals_declaring_entity};
 use crate::directive_set::written_description;
 use crate::schema::{EntityKeyword, EntityLiteral, keyword_of, literal_item, record_keys};
@@ -147,11 +147,21 @@ fn declared_source<THost: HostLanguage>(
     EntitySource {
         literal: literal.wrap_some(),
         description: written_description(declaration.directive_set.as_ref()),
-        type_parameters: resolved_type_parameters(declaration)
-            .map(IndexSet::into_boxed_slice)
-            .map_err(|_| ()),
+        type_parameters: declared_type_parameters(declaration),
         body: declared_body(declaration),
     }
+}
+
+/// `Err` when a part of the list did not parse.
+pub(crate) fn declared_type_parameters(
+    declaration: &EntityDeclaration,
+) -> Result<Box<Slice<TypeParameterName>>, ()> {
+    let list = declaration.type_parameters.as_ref();
+    type_parameter_names(list.map(|list| match list {
+        Ok(list) => list.item.reference().wrap_ok(),
+        Err(()) => ().wrap_err(),
+    }))
+    .map(IndexSet::into_boxed_slice)
 }
 
 fn built_in_body(shape: &Shape) -> ConstructorShape<PayloadSource<'_>> {

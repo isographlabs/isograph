@@ -16,9 +16,7 @@ use prelude::{ErrClone, Postfix};
 use span::Span;
 
 use crate::declaration::unknown_entity_message;
-use crate::declaration_index::{
-    declaration_index, field_names, field_owners, literals_declaring_entity,
-};
+use crate::declaration_index::{declaration_index, field_names, field_owners};
 use crate::directive_set::written_description;
 use crate::entity_definition::{
     EntitySource, PayloadSource, declared_body, declared_type, entity_definitions,
@@ -292,7 +290,7 @@ pub fn member_key<TProfile: CompilationProfile>(
     )
 }
 
-fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
+pub(crate) fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
     Diagnostic::new(unknown_entity_message(entity), None)
 }
 
@@ -540,24 +538,6 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
 
 pub(crate) type EntityLiteral<'db, THost> =
     SourceIsoLiteralItem<'db, THost, &'db EntityDeclaration>;
-
-pub(crate) fn first_entity_literal<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Option<EntityLiteral<'_, TProfile::HostLanguage>> {
-    source_entity_definitions(db, client, name).next()
-}
-
-pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> impl Iterator<Item = EntityLiteral<'_, TProfile::HostLanguage>> {
-    literals_declaring_entity(db, client, name)
-        .iter()
-        .filter_map(move |literal| literal_item(db, literal.dereference())?.entity())
-}
 
 /// The definitions of the field of `key`, the first one first. A definition
 /// whose parent does not resolve has no key.

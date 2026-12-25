@@ -9,8 +9,9 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::declaration::resolved_type_parameters;
+use crate::declaration::unparsed_type;
 use crate::directive_set::written_description;
+use crate::entity_definition::declared_type_parameters;
 use crate::field_declaration::parent_parameters;
 use crate::resolve_selection::record_type;
 use crate::schema::declared_keys;
@@ -108,10 +109,10 @@ impl<'db> SelectableDefinition<'db> {
                 field.parent_type.reference(),
             ),
             Self::Member((entity, _)) => {
-                let parameters = resolved_type_parameters(entity)?;
+                let parameters = declared_type_parameters(entity).map_err(|()| unparsed_type())?;
                 IsoType::Entity(EntityType::declared(
                     entity.name.item.0,
-                    parameters.as_slice(),
+                    parameters.reference(),
                 ))
                 .wrap_ok()
             }

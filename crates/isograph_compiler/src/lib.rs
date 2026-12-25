@@ -46,8 +46,7 @@ pub use database::{
     file_contents, source_file_paths,
 };
 pub use declaration::{
-    NameProblem, entity_host_shape, entity_name_error, type_parameter_name_error,
-    variant_name_error,
+    entity_host_shape, entity_name_error, type_parameter_name_error, variant_name_error,
 };
 pub use directive_set::{
     DESCRIPTION_DIRECTIVE, DISPOSABLE_DIRECTIVE, DisposableDirectiveParameters,
