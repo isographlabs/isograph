@@ -1,3 +1,17 @@
 export const Root = iso(`
   entity Root
 `)<null>();
+export const size = iso(`
+  field<T, E> Result<T, E>.size to Number
+`)(measure);
+export const length = iso(`
+  field<T> Option<T>.length to Number
+`)(count);
+export const show = iso(`
+  field Root.show(value: Option<Number>)
+`)(print);
+export const page = iso(`
+  field Root.page {
+    show(Option { length: 1 })
+  }
+`)(render);

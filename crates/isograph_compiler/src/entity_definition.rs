@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use common_lang_types::{DescriptionValue, EntityName, ValueKeyName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{
-    BuiltIn, IsoType, Payload, Shape, TypeParameterName, built_in, unit_type, written_payload,
+    BuiltIn, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in, unit_type,
+    written_payload,
 };
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -138,6 +139,19 @@ fn member_names<'a, T, K: Ord, V>(
     } else {
         MemberNames::Incomplete(members)
     }
+}
+
+/// The type of an entity with its own type parameters as the arguments, like
+/// `Option<T>`. `None` when the entity is not defined or its type parameters
+/// did not parse.
+#[memo]
+pub(crate) fn declared_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<EntityType> {
+    let definition = entity_definitions(db, client, name).next()?;
+    EntityType::declared(name, definition.type_parameters.as_ref().ok()?).wrap_some()
 }
 
 /// The type in the parentheses of `struct Cursor(String)`. `Err` when the

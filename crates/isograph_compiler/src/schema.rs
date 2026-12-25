@@ -7,7 +7,7 @@ use common_lang_types::{
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{
-    BUILT_INS, EntityHead, EntityType, IsoType, Shape, TypeParameterName, built_in, written_payload,
+    BUILT_INS, EntityHead, IsoType, Shape, TypeParameterName, built_in, written_payload,
 };
 use iso_value_check::ConstructorShape;
 use isograph_parser::{
@@ -18,12 +18,12 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::Span;
 
-use crate::declaration::{resolve_wrapper, resolved_type_parameters, unknown_entity_message};
+use crate::declaration::{resolve_wrapper, unknown_entity_message};
 use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
-use crate::entity_definition::{declared_body, entity_definitions, variant_payload};
+use crate::entity_definition::{declared_body, declared_type, entity_definitions, variant_payload};
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
@@ -214,8 +214,7 @@ pub fn variant_signature<TProfile: CompilationProfile>(
     name: VariantName,
 ) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
     let Some(literal) = entity_literal(db, client, entity).ok()? else {
-        let entry = built_in(entity)?;
-        let parent = EntityType::declared(entity, entry.entity.type_parameters.as_ref());
+        let parent = declared_type(db, client, entity).as_ref()?;
         let payload = variant_payload(db, client, entity, name).as_ref().ok()?;
         return (
             parent.to_string(),
@@ -284,18 +283,6 @@ pub fn key_signature_of_declaration(
     }
 }
 
-/// `None` when `entity` or its type parameters have an error.
-#[memo]
-fn generic_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-) -> Option<IsoType> {
-    let literal = entity_literal(db, client, entity).ok()??;
-    let parameters = resolved_type_parameters(literal.item).ok()?;
-    IsoType::Entity(EntityType::declared(entity, parameters.as_slice())).wrap_some()
-}
-
 /// The key of the member `name` of the struct `entity`, which may not declare
 /// it.
 pub fn member_key<TProfile: CompilationProfile>(
@@ -304,9 +291,9 @@ pub fn member_key<TProfile: CompilationProfile>(
     entity: EntityName,
     name: SelectableName,
 ) -> SelectableKey {
-    generic_type(db, client, entity).as_ref().map_or_else(
+    declared_type(db, client, entity).as_ref().map_or_else(
         || SelectableKey::bare(entity, name),
-        |parent| field_key(name, parent),
+        |parent| field_key(name, IsoType::Entity(parent.clone()).reference()),
     )
 }
 
