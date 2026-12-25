@@ -91,6 +91,16 @@ async fn serve<TProfile: CompilationProfile>(
     };
     let mut state = IsographState::<TProfile>::new(config_path.clone());
 
+    let _watcher =
+        match crate::watch::start_if_watching(filesystem, disk_tx.clone(), config_path.directory())
+        {
+            Ok(watcher) => watcher,
+            Err(e) => {
+                tracing::error!(error = %e, "could not start the watcher");
+                return;
+            }
+        };
+
     let port_file = crate::discover::PortFile {
         port: nonzero_port,
         pid: std::process::id(),
@@ -102,16 +112,6 @@ async fn serve<TProfile: CompilationProfile>(
     }
     tracing::info!(config = %config_path.path().as_path().display(), port, "isograph daemon up");
 
-    let _watcher =
-        match crate::watch::start_if_watching(filesystem, disk_tx.clone(), config_path.directory())
-        {
-            Ok(watcher) => watcher,
-            Err(e) => {
-                tracing::error!(error = %e, "could not start the watcher");
-                let _ = std::fs::remove_file(port_path.as_path());
-                return;
-            }
-        };
     // The watcher runs before this read, so a later edit is an event.
     let (change, globs) = crate::watch::read_project::<TProfile>(
         filesystem,
@@ -421,16 +421,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failed_watch_registration_removes_the_published_port() {
+    async fn a_daemon_whose_watcher_fails_does_not_publish_its_port() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
         let port_path = port_file(project.path().join("isograph.lock").as_path());
+        std::fs::write(port_path.as_path(), "leftover").expect("the test owns the project");
         super::serve::<TestProfile>(
             config_path_for_test(project.path().join("missing").reference()),
             port_path.clone(),
             crate::Filesystem::Watch,
         )
         .await;
-        assert!(!port_path.as_path().exists());
+        assert_eq!(
+            std::fs::read_to_string(port_path.as_path()).expect("the test wrote the file"),
+            "leftover"
+        );
     }
 
     #[tokio::test(start_paused = true)]
