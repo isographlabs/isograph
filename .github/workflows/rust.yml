@@ -128,6 +128,9 @@ jobs:
           git archive HEAD demos/presidents | tar -x -C "$project" --exclude="$artifacts"
           "$isograph" compile --config "$config"
           git diff --no-index -- "$artifacts" "$project/$artifacts"
+      - name: Check the graphs of the Presidents demo
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: ./scripts/regenerate-demo-graphs.sh && ./scripts/check-git-status.sh
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
