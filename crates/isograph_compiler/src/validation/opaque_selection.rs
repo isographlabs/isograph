@@ -6,7 +6,7 @@ use span::Span;
 use super::{complete, removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
-pub fn no_target_message(field: SelectableKey) -> String {
+pub(crate) fn no_target_message(field: SelectableKey) -> String {
     format!("Field `{field}` has no target to select into.")
 }
 

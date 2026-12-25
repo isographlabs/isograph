@@ -8,7 +8,7 @@ pub(crate) use expected_enum::{
     EnumSelection, NonEnumType, ParentType, TypeSource, expected_enum_message,
 };
 pub(crate) use extra_arguments::extra_argument_removal;
-pub use opaque_selection::no_target_message;
+pub(crate) use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
 
 use std::collections::{BTreeMap, BTreeSet};
