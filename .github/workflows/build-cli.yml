@@ -38,7 +38,7 @@ jobs:
         id: inputs
         shell: bash
         run: |
-          key=$(git ls-tree HEAD -- crates relay-crates demos Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml .github/workflows/ci.yml .github/workflows/build-cli.yml | git hash-object --stdin)
+          key=$(git ls-tree HEAD -- crates relay-crates Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml .github/workflows/ci.yml .github/workflows/build-cli.yml | git hash-object --stdin)
           echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Check for a previous pass
         id: passed
@@ -72,18 +72,6 @@ jobs:
       - name: Test the path types on Windows
         if: steps.passed.outputs.cache-hit != 'true' && runner.os == 'Windows'
         run: cargo test -p common_lang_types
-      - name: Check the Presidents demo's generated artifacts
-        if: steps.passed.outputs.cache-hit != 'true' && inputs.target == 'x86_64-unknown-linux-gnu'
-        shell: bash
-        run: |
-          isograph=target/${{ inputs.target }}/release/${{ inputs.build-name }}
-          project=$(mktemp -d)
-          config=$project/demos/presidents/isograph.config.json
-          trap '"$isograph" stop --config "$config" || true; rm -rf "$project"' EXIT
-          artifacts=demos/presidents/src/__isograph
-          git archive HEAD demos/presidents | tar -x -C "$project" --exclude="$artifacts"
-          "$isograph" compile --config "$config"
-          git diff --no-index -- "$artifacts" "$project/$artifacts"
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed

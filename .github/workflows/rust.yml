@@ -94,14 +94,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The key hashes every input of the job. An exact hit means these inputs
-      # already passed, and the remaining steps are skipped.
+      # A rename can change an import without changing any file contents.
+      - name: Hash the input paths and contents
+        id: inputs
+        shell: bash
+        run: |
+          key=$(git ls-tree HEAD -- crates relay-crates libs/isograph-compiler demos Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml scripts .github/workflows/ci.yml .github/workflows/rust.yml | git hash-object --stdin)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Check for a previous pass
         id: passed
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-test-${{ hashFiles('crates/**', 'relay-crates/**', 'libs/isograph-compiler/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-test-${{ steps.inputs.outputs.key }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -121,6 +126,18 @@ jobs:
         run: |
           git ls-files -z -- 'demos/**/isograph.config.'{json,js,ts} |
             xargs -0 -n 1 cargo run --locked -p ts_graphql_react_isograph_cli --bin isograph -- format --check --config
+      - name: Check the Presidents demo's generated artifacts
+        if: steps.passed.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          isograph=target/debug/isograph
+          project=$(mktemp -d)
+          config=$project/demos/presidents/isograph.config.json
+          trap '"$isograph" stop --config "$config" || true; rm -rf "$project"' EXIT
+          artifacts=demos/presidents/src/__isograph
+          git archive HEAD demos/presidents | tar -x -C "$project" --exclude="$artifacts"
+          "$isograph" compile --config "$config"
+          git diff --no-index -- "$artifacts" "$project/$artifacts"
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
