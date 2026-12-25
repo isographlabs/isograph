@@ -278,28 +278,6 @@ mod tests {
     }
 
     #[test]
-    fn a_typed_call_with_comments_and_an_assertion_keeps_its_export() {
-        for assertion in ["as Resolver", "satisfies Resolver"] {
-            let source = format!(
-                "import {{ iso }} from '@iso'; export const page = (iso<T> (/* tag */ `field Pet.page`)(read)) {assertion};"
-            );
-            let literals = extract(source.as_str());
-            assert_eq!(literals.len(), 1);
-            let literal = literals[0].reference();
-            assert_eq!(literal.literal.iso_literal_text, "field Pet.page");
-            assert_eq!(
-                super::context(literal).const_export_name,
-                interned_export("page").wrap_some()
-            );
-            assert_eq!(
-                super::context(literal).associated_js_function,
-                AssociatedJsFunction::Present
-            );
-            assert_eq!(editable(source.as_str()), [literal.span()]);
-        }
-    }
-
-    #[test]
     fn an_export_inside_a_namespace_is_not_a_module_export() {
         let source = "namespace N { export const page = iso(`field Pet.page`)(read); }";
         let literals = extract(source);
@@ -1062,6 +1040,25 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             Diagnostic::new(MISSING_ASSOCIATED_FUNCTION, literal.span()).wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_cast_or_parentheses_around_a_call_are_not_removed() {
+        let errors = |source: &str| {
+            let (_db, _path, literal, parsed) = one_literal(source);
+            TypeScriptHostLanguage::literal_errors(&literal, &parsed)
+                .into_iter()
+                .map(|error| error.message)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            errors("export const fullName = iso(`field Pet.fullName`)(read) as Resolver;"),
+            [MISSING_FULL_NAME_EXPORT]
+        );
+        assert_eq!(
+            errors("export const fullName = (iso(`field Pet.fullName`))(read);"),
+            [MISSING_FULL_NAME_EXPORT, MISSING_ASSOCIATED_FUNCTION]
         );
     }
 

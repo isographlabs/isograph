@@ -641,19 +641,25 @@ fn a_struct_statement_that_is_the_body_of_another_statement_becomes_an_empty_blo
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
-        "if (x) (iso(`struct Cursor(String)`));",
+        "if (x) iso(`struct Cursor(String)`);",
         "if (x) {}",
     );
 }
 
 #[test]
 fn a_struct_literal_that_is_not_a_statement_is_an_error() {
-    assert_eq!(
-        transform_errors("const a = iso(`struct Cursor(String)`);"),
-        [
-            "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
-        ]
-    );
+    for input in [
+        "const a = iso(`struct Cursor(String)`);",
+        "(iso(`struct Cursor(String)`));",
+    ] {
+        assert_eq!(
+            transform_errors(input),
+            [
+                "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
+            ],
+            "{input}"
+        );
+    }
 }
 
 #[test]

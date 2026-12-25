@@ -649,6 +649,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "iso_calls"
+version = "0.5.3"
+dependencies = [
+ "prelude",
+ "swc_common",
+ "swc_ecma_ast",
+ "swc_ecma_visit",
+]
+
+[[package]]
 name = "isograph_config"
 version = "0.5.3"
 dependencies = [
@@ -1544,6 +1554,7 @@ dependencies = [
 name = "swc_isograph_plugin"
 version = "0.5.3"
 dependencies = [
+ "iso_calls",
  "isograph_config",
  "pathdiff",
  "prelude",

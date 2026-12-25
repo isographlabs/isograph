@@ -1,3 +1,4 @@
+use iso_calls::{CallForm, iso_context, iso_literal};
 use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
 use prelude::Postfix;
 use regex::Regex;
@@ -133,55 +134,20 @@ struct IsoLiteralPass<'a> {
 impl Fold for IsoLiteralPass<'_> {
     noop_fold_type!();
 
-    fn fold_module(&mut self, module: Module) -> Module {
-        let iso_ctxt = iso_import_context(module.reference()).unwrap_or(self.unresolved_ctxt);
-        module.fold_with(&mut self.visitor(ArtifactReference::Import(vec![]), iso_ctxt))
-    }
-
-    fn fold_script(&mut self, script: Script) -> Script {
-        script.fold_with(&mut self.visitor(
-            ArtifactReference::Require(self.unresolved_ctxt),
-            self.unresolved_ctxt,
-        ))
-    }
-}
-
-fn iso_import_context(module: &Module) -> Option<SyntaxContext> {
-    module.body.iter().find_map(|item| {
-        let import = item.as_module_decl()?.as_import()?;
-        if import.type_only {
-            return None;
-        }
-        import.specifiers.iter().find_map(|specifier| {
-            let named = specifier.as_named()?;
-            if !named.is_type_only
-                && named.local.sym == "iso"
-                && named
-                    .imported
-                    .as_ref()
-                    .is_none_or(|name| name.atom().as_ref() == "iso")
-            {
-                named.local.ctxt.wrap_some()
-            } else {
-                None
-            }
-        })
-    })
-}
-
-impl<'a> IsoLiteralPass<'a> {
-    fn visitor(
-        &self,
-        artifact_reference: ArtifactReference,
-        iso_ctxt: SyntaxContext,
-    ) -> IsoLiteralCompilerVisitor<'a> {
-        IsoLiteralCompilerVisitor {
+    fn fold_program(&mut self, program: Program) -> Program {
+        let artifact_reference = if program.is_module() {
+            ArtifactReference::Import(vec![])
+        } else {
+            ArtifactReference::Require(self.unresolved_ctxt)
+        };
+        let iso_ctxt = iso_context(program.reference(), self.unresolved_ctxt);
+        program.fold_children_with(&mut IsoLiteralCompilerVisitor {
             root_dir: self.root_dir,
             config: self.config,
             filepath: self.filepath,
             artifact_reference,
             iso_ctxt,
-        }
+        })
     }
 }
 
@@ -214,27 +180,14 @@ enum IsographTransformError {
     #[error("Invalid iso tag usage. The iso function should be passed exactly one argument.")]
     IsoFnCallRequiresOneArg,
 
-    #[error("Iso invocation require one parameter.")]
-    IsoRequiresOneArg,
-
-    #[error("Only template literals are allowed in iso fragments.")]
-    OnlyAllowedTemplateLiteral,
-
-    #[error("Substitutions are not allowed in iso fragments.")]
-    SubstitutionsNotAllowedInIsoFragments,
-
     #[error(
         "Cannot compute the path from this file to the artifact of the function. root_dir and the file name must both be absolute."
     )]
     ArtifactPathUnavailable,
 }
 
-fn show_error(span: Span, err: &IsographTransformError) {
-    HANDLER.with(|handler| {
-        handler
-            .struct_span_err(span, err.to_string().reference())
-            .emit();
-    });
+fn show_error(span: Span, message: &str) {
+    HANDLER.with(|handler| handler.struct_span_err(span, message).emit());
 }
 
 #[derive(Debug, Clone)]
@@ -486,18 +439,12 @@ impl IsoLiteralCompilerVisitor<'_> {
         .wrap_ok()
     }
 
-    /// What replaces `iso(iso_args)`, or `iso(iso_args)(...)` when `outer_call` is that call.
+    /// What replaces the call of `iso` and its outer call.
     fn compile_iso_call_statement(
         &mut self,
-        iso_args: &[ExprOrSpread],
+        text: &str,
         outer_call: Option<&CallExpr>,
     ) -> Result<Expr, IsographTransformError> {
-        let first = if let Some((first, [])) = iso_args.split_first() {
-            first
-        } else {
-            return IsographTransformError::IsoRequiresOneArg.wrap_err();
-        };
-
         let replace_iso = |reference: Expr| match outer_call {
             Some(call) => Expr::Call(CallExpr {
                 callee: reference.as_callee(),
@@ -505,7 +452,7 @@ impl IsoLiteralCompilerVisitor<'_> {
             }),
             None => reference,
         };
-        match parse_iso_template_literal(first)? {
+        match IsoLiteral::parse(text).ok_or(IsographTransformError::InvalidIsoKeyword)? {
             IsoLiteral::Declaration(declaration) => match declaration {
                 Declaration::Struct => IsographTransformError::StructNotStatement.wrap_err(),
                 Declaration::Enum => IsographTransformError::EnumNotStatement.wrap_err(),
@@ -532,81 +479,22 @@ impl IsoLiteralCompilerVisitor<'_> {
     }
 }
 
-fn parse_iso_template_literal(
-    expr_or_spread: &ExprOrSpread,
-) -> Result<IsoLiteral, IsographTransformError> {
-    if expr_or_spread.spread.is_none()
-        && let Expr::Tpl(Tpl { quasis, .. }) = (*expr_or_spread.expr).reference()
-    {
-        let first = if let Some((first, [])) = quasis.split_first() {
-            first
-        } else {
-            return IsographTransformError::SubstitutionsNotAllowedInIsoFragments.wrap_err();
-        };
-
-        return IsoLiteral::parse(first.raw.as_str())
-            .ok_or(IsographTransformError::InvalidIsoKeyword);
-    }
-    IsographTransformError::OnlyAllowedTemplateLiteral.wrap_err()
-}
-
-/// An `iso` invocation as it appears in the tree: `iso(iso_args)` bare, or
-/// `iso(iso_args)(...)` immediately called.
-struct IsoCall<'a> {
-    iso_args: &'a [ExprOrSpread],
-    /// The call of the `iso(iso_args)` call. `None`: it is not called.
-    outer_call: Option<&'a CallExpr>,
-    /// The span of the `iso(...)` call itself, where errors are reported.
-    span: Span,
-}
-
-fn iso_call(expr: &Expr, iso_ctxt: SyntaxContext) -> Option<IsoCall<'_>> {
-    let Expr::Call(call) = expr else {
-        return None;
-    };
-    let Callee::Expr(callee) = call.callee.reference() else {
-        return None;
-    };
-    match (**callee).reference() {
-        Expr::Ident(ident) if ident.sym == "iso" && ident.ctxt == iso_ctxt => IsoCall {
-            iso_args: call.args.as_slice(),
-            outer_call: None,
-            span: call.span,
-        }
-        .wrap_some(),
-        Expr::Call(CallExpr {
-            callee: Callee::Expr(inner_callee),
-            args: iso_args,
-            span: iso_span,
-            ..
-        }) => match (**inner_callee).reference() {
-            Expr::Ident(ident) if ident.sym == "iso" && ident.ctxt == iso_ctxt => IsoCall {
-                iso_args,
-                outer_call: call.wrap_some(),
-                span: *iso_span,
-            }
-            .wrap_some(),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
 fn declaration_statement(statement: &Stmt, iso_ctxt: SyntaxContext) -> Option<()> {
     let Stmt::Expr(statement) = statement else {
         return None;
     };
-    let IsoCall {
-        iso_args: [arg],
+    let iso_calls::IsoLiteral {
+        text,
+        form: CallForm::FunctionCall,
         outer_call: None,
         ..
-    } = iso_call(statement.expr.unwrap_parens(), iso_ctxt)?
+    } = iso_literal(statement.expr.reference(), iso_ctxt)?.ok()?
     else {
         return None;
     };
     matches!(
-        parse_iso_template_literal(arg),
-        Ok(IsoLiteral::Declaration(_))
+        IsoLiteral::parse(text.raw.as_str()),
+        Some(IsoLiteral::Declaration(_))
     )
     .to_option()
 }
@@ -643,23 +531,30 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
     }
 
     fn fold_expr(&mut self, expr: Expr) -> Expr {
-        if let Some(IsoCall {
-            iso_args,
-            outer_call,
-            span,
-        }) = iso_call(expr.reference(), self.iso_ctxt)
-        {
-            return match self.compile_iso_call_statement(iso_args, outer_call) {
+        match iso_literal(expr.reference(), self.iso_ctxt) {
+            Some(Ok(iso_calls::IsoLiteral {
+                span,
+                text,
+                form: CallForm::FunctionCall,
+                outer_call,
+            })) => match self.compile_iso_call_statement(text.raw.as_str(), outer_call) {
                 Ok(build_expr) => build_expr.fold_with(self),
                 Err(err) => {
-                    show_error(span, err.reference());
+                    show_error(span, err.to_string().as_str());
                     // On error, we keep the same expression and fail showing the error
                     expr
                 }
-            };
+            },
+            Some(Err(mistake)) => {
+                show_error(mistake.span, mistake.message);
+                expr
+            }
+            Some(Ok(iso_calls::IsoLiteral {
+                form: CallForm::TaggedTemplate,
+                ..
+            }))
+            | None => expr.fold_children_with(self),
         }
-
-        expr.fold_children_with(self)
     }
 
     fn fold_module_items(&mut self, mut items: Vec<ModuleItem>) -> Vec<ModuleItem> {

@@ -1,10 +1,10 @@
 //! Finds the calls of the generated `iso` function in a parsed file.
 
 use prelude::Postfix;
-use swc_common::SyntaxContext;
+use swc_common::{Span, SyntaxContext};
 use swc_ecma_ast::{
-    CallExpr, Callee, Decl, Expr, Ident, Module, ModuleDecl, ModuleItem, Program, Str, TplElement,
-    VarDeclKind,
+    CallExpr, Callee, Decl, Expr, ExprOrSpread, Ident, Module, ModuleDecl, ModuleItem, Program,
+    Str, TplElement, VarDeclKind,
 };
 use swc_ecma_visit::{Visit, VisitWith};
 
@@ -51,10 +51,19 @@ pub enum CallForm {
 
 /// A literal in a call of `iso`, such as ``iso(`field Root.x`)(f)``.
 pub struct IsoLiteral<'a> {
+    /// The call of `iso`, without the outer call.
+    pub span: Span,
     pub text: &'a TplElement,
     pub form: CallForm,
     /// The call of the function that `iso` returns.
     pub outer_call: Option<&'a CallExpr>,
+}
+
+/// A call of `iso` without a readable literal.
+pub struct IsoMistake {
+    /// The call of `iso`, without the outer call.
+    pub span: Span,
+    pub message: &'static str,
 }
 
 /// Calls `visit` with each literal of a program that SWC's `resolver` marked,
@@ -65,12 +74,20 @@ pub fn visit_iso_calls(
     unresolved: SyntaxContext,
     visit: impl FnMut(IsoLiteral<'_>, Option<&Ident>),
 ) {
+    program.visit_with(&mut IsoCalls {
+        context: iso_context(program, unresolved),
+        visit,
+    });
+}
+
+/// The context of the name `iso` where it is the generated function.
+/// `unresolved` is the context of a name that no scope of the file defines.
+pub fn iso_context(program: &Program, unresolved: SyntaxContext) -> SyntaxContext {
     // A buffer can contain an iso call before its import is written.
-    let context = program
+    program
         .as_module()
         .and_then(iso_import)
-        .map_or(unresolved, |import| import.context);
-    program.visit_with(&mut IsoCalls { context, visit });
+        .map_or(unresolved, |import| import.context)
 }
 
 struct IsoCalls<F> {
@@ -98,7 +115,7 @@ impl<F: FnMut(IsoLiteral<'_>, Option<&Ident>)> IsoCalls<F> {
                 decl.name.visit_with(self);
                 if let Some(init) = decl.init.as_deref() {
                     let name = decl.name.as_ident().map(|binding| binding.id.reference());
-                    self.expression(initializer_value(init), name);
+                    self.expression(init, name);
                 }
             });
         } else {
@@ -107,7 +124,7 @@ impl<F: FnMut(IsoLiteral<'_>, Option<&Ident>)> IsoCalls<F> {
     }
 
     fn expression(&mut self, expr: &Expr, export: Option<&Ident>) {
-        if let Some(literal) = iso_literal(expr, self.context) {
+        if let Some(Ok(literal)) = iso_literal(expr, self.context) {
             if let Some(outer) = literal.outer_call {
                 outer.args.visit_with(self);
             }
@@ -118,70 +135,77 @@ impl<F: FnMut(IsoLiteral<'_>, Option<&Ident>)> IsoCalls<F> {
     }
 }
 
-fn initializer_value(expr: &Expr) -> &Expr {
-    expr.unwrap_with(|node| match node {
-        Expr::Paren(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsAs(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsSatisfies(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsNonNull(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsTypeAssertion(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsConstAssertion(e) => e.expr.as_ref().wrap_some(),
-        Expr::TsInstantiation(e) => e.expr.as_ref().wrap_some(),
-        _ => None,
-    })
-}
-
-fn iso_literal(expr: &Expr, iso: SyntaxContext) -> Option<IsoLiteral<'_>> {
-    if let Expr::Call(outer) = expr.unwrap_parens()
+/// Finds the literal of an expression that calls `iso`. `iso` is the context of
+/// the name of the function. Returns `None` for any other expression.
+pub fn iso_literal(expr: &Expr, iso: SyntaxContext) -> Option<Result<IsoLiteral<'_>, IsoMistake>> {
+    if let Expr::Call(outer) = expr
         && let Callee::Expr(callee) = outer.callee.reference()
         && let Some(literal) = uncalled_iso_literal(callee, iso)
     {
-        IsoLiteral {
-            outer_call: outer.wrap_some(),
-            ..literal
-        }
-        .wrap_some()
+        literal
+            .map(|literal| IsoLiteral {
+                outer_call: outer.wrap_some(),
+                ..literal
+            })
+            .wrap_some()
     } else {
         uncalled_iso_literal(expr, iso)
     }
 }
 
-fn uncalled_iso_literal(expr: &Expr, iso: SyntaxContext) -> Option<IsoLiteral<'_>> {
-    let (callee, template, form) = match expr.unwrap_parens() {
-        Expr::Call(call) => {
-            let Callee::Expr(callee) = call.callee.reference() else {
-                return None;
-            };
-            let [argument] = call.args.as_slice() else {
-                return None;
-            };
-            if argument.spread.is_some() {
-                return None;
-            }
-            (
-                callee.as_ref(),
-                argument.expr.as_tpl()?,
-                CallForm::FunctionCall,
-            )
+fn uncalled_iso_literal(
+    expr: &Expr,
+    iso: SyntaxContext,
+) -> Option<Result<IsoLiteral<'_>, IsoMistake>> {
+    let is_iso = |callee: &Expr| {
+        callee
+            .as_ident()
+            .is_some_and(|name| name.sym == "iso" && name.ctxt == iso)
+    };
+    match expr {
+        Expr::Call(call) if call.callee.as_expr().is_some_and(|callee| is_iso(callee)) => {
+            let span = call.span;
+            argument_text(call.args.as_slice())
+                .map(|text| IsoLiteral {
+                    span,
+                    text,
+                    form: CallForm::FunctionCall,
+                    outer_call: None,
+                })
+                .map_err(|message| IsoMistake { span, message })
+                .wrap_some()
         }
-        Expr::TaggedTpl(tagged) => (
-            tagged.tag.as_ref(),
-            tagged.tpl.as_ref(),
-            CallForm::TaggedTemplate,
-        ),
-        _ => return None,
-    };
-    let name = callee.as_ident()?;
-    let [text] = template.quasis.as_slice() else {
-        return None;
-    };
-    if name.sym != "iso" || name.ctxt != iso {
-        return None;
+        Expr::TaggedTpl(tagged) if is_iso(tagged.tag.reference()) => {
+            let [text] = tagged.tpl.quasis.as_slice() else {
+                return None;
+            };
+            IsoLiteral {
+                span: tagged.span,
+                text,
+                form: CallForm::TaggedTemplate,
+                outer_call: None,
+            }
+            .wrap_ok()
+            .wrap_some()
+        }
+        _ => None,
     }
-    IsoLiteral {
-        text,
-        form,
-        outer_call: None,
-    }
-    .wrap_some()
 }
+
+fn argument_text(arguments: &[ExprOrSpread]) -> Result<&TplElement, &'static str> {
+    let [argument] = arguments else {
+        return "Iso invocation require one parameter.".wrap_err();
+    };
+    let Expr::Tpl(template) = argument.expr.as_ref() else {
+        return ONLY_TEMPLATES.wrap_err();
+    };
+    if argument.spread.is_some() {
+        return ONLY_TEMPLATES.wrap_err();
+    }
+    let [text] = template.quasis.as_slice() else {
+        return "Substitutions are not allowed in iso fragments.".wrap_err();
+    };
+    text.wrap_ok()
+}
+
+const ONLY_TEMPLATES: &str = "Only template literals are allowed in iso fragments.";
