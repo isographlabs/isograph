@@ -14,12 +14,14 @@ Today `loadFunFact()` constructs `name` a second time. After this change it read
 
 ## What gets captured
 
-A `fn` in a selection set is a closure. It runs on the same record as its parent, which is the plan that constructed it, and it cannot be called after its parent was cleaned up. It captures two things from its parent:
+A `fn` in a selection set is a closure. It runs on the same record as its parent, which is the plan that constructed it, and it cannot be called after its parent was cleaned up. The result of a call contains values of the parent, so it can be used only until the parent is cleaned up. It captures two things from its parent:
 
 - The variables that it uses. It does so today.
 - Each value that it needs and that the parent has: the same field, with equal arguments, read with the same selection set. "Needs" includes what the fields of the `fn` need. If it selects `Portrait`, and `Portrait` selects `name`, it captures `name`.
 
-It constructs everything else when it is called.
+It constructs everything else when it is called. The payload of an `as` selection is not captured.
+
+A `fn` cannot construct a field again that its parent has with equal arguments. To send a request again, the field gets an argument, as in `facts(0)` and `loadFacts: fn(attempt: Number) => facts(attempt)`.
 
 ## How it is read
 
@@ -84,23 +86,25 @@ pub enum PlanStep {
 pub struct LoadableStep {
     pub selection: RecordPlanKey,
     pub captured_variables: Vec<PlanVariable>,
-    pub captured_values: Vec<(CapturedValue, ValueIndex)>,
+    /// Each value once, in the order of `FieldValue`. The constructor receives
+    /// a `BTreeMap`.
+    captured_values: Vec<(CapturedValue, ValueIndex)>,
 }
 
 /// The value of a field for one reader, in the variables of the `fn`.
 pub struct CapturedValue {
     pub field: SelectableKey,
     pub arguments: Vec<ArgumentValue<PlanVariable>>,
-    /// `None` for a field without `to`, whose value has no reader. A selection
-    /// of a field with `to` and without a selection set has the reader
-    /// `WholeRecord`.
+    /// `None` for a selection without a selection set. A `RecordPlanKey` has
+    /// `WholeRecord` for that case, and this field never does.
     pub reader: Option<RecordPlanReader>,
 }
 
-/// The key of the plan of a nested `fn`.
+/// The key of one plan. Only the plan of a `fn` in a selection set can have
+/// captured values.
 pub struct LoadablePlanKey {
     pub selection: RecordPlanKey,
-    pub captured_values: Vec<CapturedValue>,
+    captured_values: Vec<CapturedValue>,
 }
 ```
 
@@ -109,5 +113,10 @@ pub struct LoadablePlanKey {
 
 ## The PRs
 
-1. A `fn` has its own step. It lists only the captured variables, and `capturedValues` is absent. `loadable` and `StepFunction` are removed. The behavior stays the same.
-2. The runtime and the planner add `capturedValues`.
+1. The planner has its own kind of step for a `fn`, and `StepFunction` is removed. No generated file changes.
+2. The functions that replace variables also accept a selection of a plan. No generated file changes.
+3. One reader and one field of a plan key have functions of their own. No generated file changes.
+4. The generated plan and the runtime have the step `Loadable` with `capturedVariables`, and `loadable` is removed.
+5. The runtime reads `capturedValues`. The compiler writes an empty list.
+6. The demo's `facts` gets the number of the attempt as an argument, so that "Try again" still sends a request after the next PR.
+7. The planner decides which values a `fn` captures.

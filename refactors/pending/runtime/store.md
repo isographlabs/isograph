@@ -47,7 +47,7 @@ iso(`fn(termNumber: TermNumber) => GalleryPage(termNumber)`)(environment, 26);
 
 ## The three stores
 
-- The no-op store shares nothing and changes nothing. Each call of a `fn` constructs everything.
+- The no-op store shares nothing and changes nothing. Each call of a `fn` constructs everything, except the values that a `fn` in a selection set [captures](captured-values.md).
 - The get-or-create store keeps the first construction for a record, a field and its arguments, and releases nothing. The same `fn` with the same arguments returns the first result, also when that result is an error. Asking again after an error is left to the project.
 - The Pico store also replaces data. It writes the records of a response, constructs the fields behind links that changed, switches these links, and then notifies each subscriber once. It has one node for each record and distinct selection set. A node lists the nodes that it reads when it is created.
 
