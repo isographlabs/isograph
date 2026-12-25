@@ -1,6 +1,6 @@
 use iso_calls::{
-    ArtifactPathUnavailable, IsoLiteral, IsoMistake, IsoValue, LoadableHash, UNKNOWN_KEYWORD,
-    iso_context, iso_declaration, iso_literal, visit_iso_calls,
+    ArtifactPathUnavailable, IsoCall, IsoLiteral, IsoMistake, IsoValue, LoadableHash,
+    UNKNOWN_KEYWORD, iso_context, iso_declaration, iso_literal, visit_iso_calls,
 };
 use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
@@ -123,10 +123,11 @@ impl Fold for IsoLiteralPass<'_> {
             program.reference(),
             self.unresolved_ctxt,
             |call| match call {
-                Ok((literal, _)) => {
-                    if literal.value().is_none() {
+                Ok(IsoCall::Declaration(_)) => {}
+                Ok(IsoCall::Expression(call)) => {
+                    if call.literal.value().is_none() {
                         mistakes.push(IsoMistake {
-                            span: literal.span,
+                            span: call.literal.span,
                             message: Cow::Borrowed(UNKNOWN_KEYWORD),
                         });
                     }

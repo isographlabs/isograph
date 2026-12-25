@@ -28,6 +28,19 @@ pub struct IsoLiteral<'a> {
     outer_call: Option<&'a CallExpr>,
 }
 
+/// A call of `iso` that has a literal.
+pub enum IsoCall<'a> {
+    /// A statement that declares a `struct` or an `enum`.
+    Declaration(IsoLiteral<'a>),
+    Expression(IsoExpression<'a>),
+}
+
+pub struct IsoExpression<'a> {
+    pub literal: IsoLiteral<'a>,
+    /// The exported constant that holds the value of the call.
+    pub export: Option<&'a Ident>,
+}
+
 /// What a correct call of `iso` gives at run time.
 pub enum IsoValue<'a> {
     Entity,
@@ -48,13 +61,12 @@ pub const UNKNOWN_KEYWORD: &str =
     "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.";
 
 /// Calls `visit` with each literal and each mistake of a program that SWC's
-/// `resolver` marked. A literal comes with the exported constant that holds the
-/// value of the call. A call can have both a literal and a mistake.
+/// `resolver` marked. An expression can have both a literal and a mistake.
 /// `unresolved` is the context of a name that no scope of the file defines.
 pub fn visit_iso_calls(
     program: &Program,
     unresolved: SyntaxContext,
-    mut visit: impl FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>),
+    mut visit: impl FnMut(Result<IsoCall<'_>, IsoMistake>),
 ) {
     if let Some(module) = program.as_module() {
         renamed_iso_imports(module).for_each(|mistake| visit(mistake.wrap_err()));
@@ -138,14 +150,14 @@ struct IsoCalls<F> {
     visit: F,
 }
 
-impl<F: FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>)> Visit for IsoCalls<F> {
+impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> Visit for IsoCalls<F> {
     fn visit_module(&mut self, module: &Module) {
         module.body.iter().for_each(|item| self.module_item(item));
     }
 
     fn visit_expr_stmt(&mut self, statement: &ExprStmt) {
         if let Some(literal) = iso_declaration(statement, self.context) {
-            (self.visit)((literal, None).wrap_ok());
+            (self.visit)(IsoCall::Declaration(literal).wrap_ok());
         } else {
             statement.visit_children_with(self);
         }
@@ -156,7 +168,7 @@ impl<F: FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>)> Visit for I
     }
 }
 
-impl<F: FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>)> IsoCalls<F> {
+impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> IsoCalls<F> {
     fn module_item(&mut self, item: &ModuleItem) {
         if let ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) = item
             && let Decl::Var(vars) = export.decl.reference()
@@ -190,7 +202,7 @@ impl<F: FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>)> IsoCalls<F>
         match literal {
             Ok(literal) => {
                 let mistake = literal.value().and_then(Result::err);
-                (self.visit)((literal, export).wrap_ok());
+                (self.visit)(IsoCall::Expression(IsoExpression { literal, export }).wrap_ok());
                 if let Some(mistake) = mistake {
                     (self.visit)(mistake.wrap_err());
                 }

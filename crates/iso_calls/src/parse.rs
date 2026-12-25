@@ -3,11 +3,11 @@ use std::path::Path;
 
 use prelude::Postfix;
 use swc_common::{BytePos, GLOBALS, Globals, Mark, Span, Spanned, SyntaxContext};
-use swc_ecma_ast::{Ident, Program};
+use swc_ecma_ast::Program;
 use swc_ecma_parser::{Parser, StringInput, Syntax, TsSyntax, error::Error};
 use swc_ecma_transforms_base::resolver;
 
-use crate::{IsoLiteral, IsoMistake, visit_iso_calls};
+use crate::{IsoCall, IsoMistake, visit_iso_calls};
 
 /// `Ok(None)` if the text does not contain `iso`, or if it has a syntax error
 /// and no literal. SWC panics on some texts that do not parse.
@@ -111,7 +111,7 @@ pub fn input(contents: &str) -> Option<StringInput<'_>> {
 /// Like `visit_iso_calls`, for a program that no `resolver` has marked.
 pub fn visit_unmarked_iso_calls(
     program: Program,
-    visit: impl FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>),
+    visit: impl FnMut(Result<IsoCall<'_>, IsoMistake>),
 ) {
     GLOBALS.set(&Globals::new(), || {
         let unresolved = Mark::new();

@@ -4,7 +4,9 @@ use std::path::Path;
 
 use common_lang_types::Diagnostic;
 use intern::string_key::Intern;
-use iso_calls::{IsoMistake, input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls};
+use iso_calls::{
+    IsoCall, IsoMistake, input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls,
+};
 use isograph_compiler::FileSpan;
 use prelude::Postfix;
 use span::Span;
@@ -50,13 +52,18 @@ fn visit_program(
 ) {
     visit_unmarked_iso_calls(program, |call| {
         visit(
-            call.map(|(literal, export)| {
-                (
+            call.map(|call| match call {
+                IsoCall::Declaration(literal) => (
                     file_span(literal.text.span),
-                    export.map_or(TypeScriptLiteralContext::NotExported, |name| {
-                        TypeScriptLiteralContext::Exported(name.sym.as_ref().intern().to())
-                    }),
-                )
+                    TypeScriptLiteralContext::NotExported,
+                ),
+                IsoCall::Expression(call) => (
+                    file_span(call.literal.text.span),
+                    call.export
+                        .map_or(TypeScriptLiteralContext::NotExported, |name| {
+                            TypeScriptLiteralContext::Exported(name.sym.as_ref().intern().to())
+                        }),
+                ),
             })
             .map_err(diagnostic),
         );
