@@ -35,7 +35,10 @@ export const LineagePage = iso(`
                 term == null ? (
                   <li className="blank">No such president.</li>
                 ) : (
-                  <term.Lineage onSelect={onSelect} />
+                  <>
+                    <term.president.TabTitle />
+                    <term.Lineage onSelect={onSelect} />
+                  </>
                 )
               }
             </ReadPromiseWrapper>

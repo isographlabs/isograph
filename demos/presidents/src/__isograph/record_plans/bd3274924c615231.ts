@@ -63,7 +63,7 @@ export default (): NestedPlan => (recordPlan ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
+      kind: 'ConstructOpaqueField',
       field: President__TabTitle__resolver,
       name: 'President.TabTitle',
       selfKey: null,

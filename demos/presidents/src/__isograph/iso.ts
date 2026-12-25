@@ -61,7 +61,7 @@ export function iso<$T>(
 ): IdentityWithInput<President__RevealFunFact__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.TabTitle', $T>,
-): DisposableIdentityWithInput<President__TabTitle__param>;
+): IdentityWithInput<President__TabTitle__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.ZoomControls', $T>,
 ): IdentityWithInput<President__ZoomControls__param>;
