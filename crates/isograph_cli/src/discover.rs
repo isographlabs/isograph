@@ -1,6 +1,5 @@
 use std::ffi::OsString;
 use std::fs;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::net::{Ipv4Addr, TcpStream};
 use std::num::NonZeroU16;
@@ -13,6 +12,7 @@ use common_lang_types::{
 use freddie_cli::Instance;
 use isograph_compiler::{CompilerConfig, ConfigFile, ProjectGlobs};
 use prelude::Postfix;
+use sha2::{Digest, Sha256};
 
 use crate::deletable_folder::DeletableFolder;
 use crate::same_build::BuildId;
@@ -343,10 +343,12 @@ pub fn instance_for_config_path(
     (config_path, instance).wrap_ok()
 }
 
+/// Every build of the CLI has to return the same slug for a path, so that all
+/// of them find the same daemon.
 fn slug(config: &ConfigPath) -> String {
-    let mut hasher = DefaultHasher::new();
-    config.path().hash(&mut hasher);
-    format!("isograph-{:016x}", hasher.finish())
+    let path = config.path().as_path().as_os_str();
+    // The precision keeps the first 16 hexadecimal digits.
+    format!("isograph-{:.16x}", Sha256::digest(path.as_encoded_bytes()))
 }
 
 enum ConfigSyntax {
@@ -719,12 +721,6 @@ mod tests {
     }
 
     #[test]
-    fn slug_is_stable_for_one_path() {
-        let config = config_path_for_test(Path::new("/a/b"));
-        assert_eq!(slug(config.reference()), slug(config.reference()));
-    }
-
-    #[test]
     fn slug_differs_for_two_paths() {
         assert_ne!(
             slug(config_path_for_test(Path::new("/a")).reference()),
@@ -733,14 +729,11 @@ mod tests {
     }
 
     #[test]
-    fn slug_is_a_filename() {
-        let slug = slug(config_path_for_test(Path::new("/a/b")).reference());
-        assert!(!slug.contains('/'));
-        let hex = slug
-            .strip_prefix("isograph-")
-            .expect("the slug is isograph-<hash>");
-        assert_eq!(hex.len(), 16);
-        assert!(hex.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+    fn the_slug_of_a_config_is_the_same_in_every_build() {
+        assert_eq!(
+            slug(config_path_for_test(Path::new("/a/b")).reference()),
+            "isograph-3a5be78cb2d8307a"
+        );
     }
 
     #[test]

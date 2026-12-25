@@ -28,6 +28,7 @@ pico = { path = "../pico" }
 prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tempfile = "3"
 thiserror = "2"
 tokio = { workspace = true, features = ["rt", "macros", "signal", "sync", "time", "net"] }
