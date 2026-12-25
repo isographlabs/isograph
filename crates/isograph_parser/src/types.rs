@@ -8,7 +8,7 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
-    BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
+    BracketKind, ChunkContentItem, ChunkedGroup, DeclarationOrReference, Description,
     EntityDeclarationPath, EntityNameWrapper, Expectation, ExpectedFound, Found,
     IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
     SelectableDeclarationPath, Slot, UnparsedChunkItems, ValueKeyNameWrapper,
@@ -258,16 +258,13 @@ fn consume_type_list<T, L>(
         peek.commit(IsographSemanticToken::AngleBracket);
         return ().wrap_err().wrap_some();
     }
-    let group = cursor.consume_group_if(GroupKind::Angle, |cursor, children| {
-        let slots = children.item.parse_each_chunk(
-            cursor,
-            Expectation::Separator(BracketKind::Angle),
-            parse,
-        );
+    let group = cursor.consume_group_if(GroupKind::Angle, |cursor, group| {
+        let slots =
+            group.parse_each_chunk(cursor, Expectation::Separator(BracketKind::Angle), parse);
         NonEmpty::from_vec(slots).map(list).ok_or_else(|| {
             cursor.report_error(Diagnostic::new(
                 ExpectedFound::new(expected, Found::EndOfChunk).to_string(),
-                LiteralSpan(children.location),
+                LiteralSpan(group.children.location),
             ));
         })
     })?;
@@ -278,8 +275,8 @@ fn consume_type_list<T, L>(
 }
 
 pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedType>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        WrappedType(children.item.parse_each_chunk(
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
+        WrappedType(group.parse_each_chunk(
             cursor,
             Expectation::Separator(BracketKind::Parenthesis),
             |cursor| parse_type_annotation(cursor).map(WrappedTypeItem),
@@ -289,9 +286,9 @@ pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSp
 
 pub(crate) fn parse_record_declaration(
     cursor: &mut ItemCursor<'_>,
-    children: &WithSpan<ChunkedLevel>,
+    group: &ChunkedGroup,
 ) -> RecordDeclaration {
-    RecordDeclaration(children.item.parse_described_chunks(
+    RecordDeclaration(group.parse_described_chunks(
         cursor,
         BracketKind::Brace,
         parse_record_key_declaration,
@@ -323,15 +320,8 @@ fn parse_record_key_declaration(
     .wrap_ok()
 }
 
-pub(crate) fn parse_variant_list(
-    cursor: &mut ItemCursor<'_>,
-    children: &WithSpan<ChunkedLevel>,
-) -> VariantList {
-    VariantList(children.item.parse_described_chunks(
-        cursor,
-        BracketKind::Brace,
-        parse_variant_declaration,
-    ))
+pub(crate) fn parse_variant_list(cursor: &mut ItemCursor<'_>, group: &ChunkedGroup) -> VariantList {
+    VariantList(group.parse_described_chunks(cursor, BracketKind::Brace, parse_variant_declaration))
 }
 
 fn parse_variant_declaration(

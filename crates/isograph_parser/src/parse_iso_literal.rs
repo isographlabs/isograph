@@ -10,7 +10,7 @@ use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
 use crate::string_value::intern_quoted_string;
 use crate::{
-    BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
+    BracketError, ChunkedGroup, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
     Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordKeyDeclarationPath,
     RecordedToken, Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot,
@@ -434,8 +434,8 @@ fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagno
     let (directive_set, description) = consume_directives_and_description(cursor);
     let body = match wrapped {
         Some(wrapped) => wrapped.map(EntityBody::Wrapper).wrap_ok(),
-        None => consume_entity_braces(cursor, Expectation::StructPayload, |cursor, children| {
-            EntityBody::Record(parse_record_declaration(cursor, children))
+        None => consume_entity_braces(cursor, Expectation::StructPayload, |cursor, group| {
+            EntityBody::Record(parse_record_declaration(cursor, group))
         })
         .map_err(|()| MissingBody::Struct),
     };
@@ -452,8 +452,8 @@ fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagno
 fn parse_enum(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let (directive_set, description) = consume_directives_and_description(cursor);
-    let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor, children| {
-        EntityBody::Enum(parse_variant_list(cursor, children))
+    let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor, group| {
+        EntityBody::Enum(parse_variant_list(cursor, group))
     })
     .map_err(|()| MissingBody::Enum);
     EntityDeclaration {
@@ -486,7 +486,7 @@ fn parse_entity_name_and_parameters(
 fn consume_entity_braces(
     cursor: &mut ItemCursor<'_>,
     expected: Expectation,
-    parse_inside: impl FnOnce(&mut ItemCursor<'_>, &WithSpan<ChunkedLevel>) -> EntityBody,
+    parse_inside: impl FnOnce(&mut ItemCursor<'_>, &ChunkedGroup) -> EntityBody,
 ) -> Result<WithSpan<EntityBody>, ()> {
     let body = cursor
         .require_group(GroupKind::Brace, parse_inside)

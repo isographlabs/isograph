@@ -272,8 +272,8 @@ fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, Diagno
 }
 
 pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<ArgumentList>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        ArgumentList(children.item.parse_each_chunk(
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
+        ArgumentList(group.parse_each_chunk(
             cursor,
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
@@ -339,8 +339,8 @@ fn parse_constructed_value(
     let payload = consume_wrapped_value(cursor)
         .map(|wrapped| wrapped.map(ConstructorPayload::Wrapped))
         .or_else(|| {
-            cursor.consume_group_if(GroupKind::Record, |cursor, children| {
-                ConstructorPayload::Record(ObjectLiteral(children.item.parse_each_chunk(
+            cursor.consume_group_if(GroupKind::Record, |cursor, group| {
+                ConstructorPayload::Record(ObjectLiteral(group.parse_each_chunk(
                     cursor,
                     Expectation::Separator(BracketKind::Brace),
                     parse_object_entry,
@@ -353,8 +353,8 @@ fn parse_constructed_value(
 }
 
 fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedValue>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        WrappedValue(children.item.parse_each_chunk(
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, group| {
+        WrappedValue(group.parse_each_chunk(
             cursor,
             Expectation::Separator(BracketKind::Parenthesis),
             |cursor| parse_non_constant_value(cursor).map(PayloadValue),
@@ -399,8 +399,8 @@ fn parse_non_constant_value(
                 _ => parse_identifier_value(cursor),
             };
         }
-        if let Some(list) = cursor.consume_group_if(GroupKind::Bracket, |cursor, children| {
-            ListLiteral(children.item.parse_each_chunk(
+        if let Some(list) = cursor.consume_group_if(GroupKind::Bracket, |cursor, group| {
+            ListLiteral(group.parse_each_chunk(
                 cursor,
                 Expectation::Separator(BracketKind::Bracket),
                 parse_list_literal_value,
