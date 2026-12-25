@@ -64,7 +64,7 @@ pub use iso_literals::{
     iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
     standalone_declaration_error,
 };
-use iso_literals::{iso_literal, iso_literal_start};
+use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
 pub use iso_types::{IsoType, ParentKeyKind};
 pub use project_config::{
     CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,

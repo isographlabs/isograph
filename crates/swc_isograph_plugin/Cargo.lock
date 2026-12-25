@@ -653,6 +653,7 @@ name = "iso_calls"
 version = "0.5.3"
 dependencies = [
  "prelude",
+ "regex",
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_visit",
@@ -1558,7 +1559,6 @@ dependencies = [
  "isograph_config",
  "pathdiff",
  "prelude",
- "regex",
  "serde",
  "serde_json",
  "sha2",

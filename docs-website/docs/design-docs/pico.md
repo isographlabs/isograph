@@ -240,27 +240,15 @@ struct LiteralId {
     index: usize,
 }
 
-impl HostLanguage for TypeScriptHostLanguage {
-    fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
-        EXTRACT_ISO_LITERAL
-            .captures_iter(contents)
-            .filter_map(|captures| {
-                if captures.name("comment").is_some() {
-                    return None;
-                }
-                let literal = captures.name("literal")?;
-                IsoLiteralExtraction {
-                    literal: IsoLiteral {
-                        iso_literal_text: literal.as_str().to_owned(),
-                        context: TypeScriptLiteralContext { /* export_name, call, associated */ }
-                            .wrap_some(),
-                    },
-                    iso_literal_start_index: IsoLiteralStartIndex(literal.start()),
-                }
-                .wrap_some()
-            })
-            .collect()
-    }
+/// The literals of a file in source order, and the errors of the text around
+/// them, such as a wrong call of `iso`.
+type ExtractedIsoLiterals<THostLanguage> = (
+    Vec<IsoLiteralExtraction<THostLanguage>>,
+    Vec<Diagnostic<FileSpan>>,
+);
+
+trait HostLanguage {
+    fn extract_iso_literals_from_text(path: &Path, contents: &str) -> ExtractedIsoLiterals<Self>;
 }
 
 fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
@@ -308,7 +296,7 @@ fn parsed_iso_literal(db: &IsographDb, iso_literal_text: String) -> ParsedIsoLit
 }
 ```
 
-`HostLanguage::extract_iso_literals_from_text` is not a memo. The regex lives in its body. The memo `extract_iso_literals` reads `file_contents` and calls it. `parse_iso_literal` is a plain function over `&str` in the parser crate. `iso_literal_at_lsp_position` is a plain function over a position; it returns the vec index of the literal whose interior contains that position, and the span of the char under it relative to the interior. isograph moved `parse_iso_literal` out of the database crate so the parser would not know about `IsographDatabase`.
+`HostLanguage::extract_iso_literals_from_text` is not a memo. The function for TypeScript parses the file and calls `visit_iso_calls` of `crates/iso_calls`, which the SWC plugin calls too. `compiler_errors_in_file` includes the errors that it returns. The memo `extract_iso_literals` reads `file_contents` and calls it. `parse_iso_literal` is a plain function over `&str` in the parser crate. `iso_literal_at_lsp_position` is a plain function over a position; it returns the vec index of the literal whose interior contains that position, and the span of the char under it relative to the interior. isograph moved `parse_iso_literal` out of the database crate so the parser would not know about `IsographDatabase`.
 
 `None` from extract is no text for that client (no buffer and no `DiskFile`). `Some(vec![])` is text with no literals. `LiteralId` carries the client because its `index` is a position in that client's text. `None` from `iso_literal_at_lsp_position` is no file, a position past its line's end or past the end of the file, or a position that is not inside any literal text (the JS around the literals, including `iso(` and the closing backtick, and in a Markdown document everything outside its fenced code blocks' literals). `None` from `document_iso_literal` is no file, or `index` past the `document_iso_literals` vec.
 
@@ -530,7 +518,7 @@ State that exists to perform outbound I/O (connections, reply channels, outstand
 
 ### One line model
 
-Every conversion between an LSP position and a byte offset goes through one `iso_literal_line_index`, which counts columns in UTF-16 code units and treats `\n`, `\r\n`, and `\r` as line breaks. Semantic tokens, formatting, diagnostics, hover, completion, definition, references, document highlight, and the error reports of a compile share it. Every span that any of them converts lies inside an iso literal.
+Every conversion between an LSP position and a byte offset goes through one `iso_literal_line_index`, which counts columns in UTF-16 code units and treats `\n`, `\r\n`, and `\r` as line breaks. Semantic tokens, formatting, hover, completion, definition, references and document highlight share it. Every span that any of them converts lies inside an iso literal. An error can be outside of every literal, so `lsp_diagnostics_for_file` and the error reports of a compile make a `LineIndex` of the whole text, only when the file has an error.
 
 `LineIndex` (`crates/isograph_lsp/src/line_index.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `document_iso_literals` and `file_contents` that indexes the text through the end of the last iso literal. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
 

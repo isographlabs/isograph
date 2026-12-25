@@ -24,9 +24,9 @@ pub(super) fn visit_iso_calls(
     path: &Path,
     contents: &str,
     imports: IsoImports,
-    visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
+    visit: impl FnMut(Result<(FileSpan, TypeScriptLiteralContext), Diagnostic<FileSpan>>),
 ) -> DiagnosticResult<()> {
-    if !contents.contains('`') {
+    if !contents.contains("iso") {
         return ().wrap_ok();
     }
     let diagnostic = |error: Error| Diagnostic::new(error.kind().msg().into_owned(), None);
@@ -55,7 +55,7 @@ fn catch_swc_panic<T>(path: &Path, parse: impl FnOnce() -> T) -> DiagnosticResul
 fn visit_program(
     program: Program,
     imports: IsoImports,
-    mut visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
+    mut visit: impl FnMut(Result<(FileSpan, TypeScriptLiteralContext), Diagnostic<FileSpan>>),
 ) {
     // A re-export may refer to an unrelated function named iso.
     if let IsoImports::GeneratedOnly = imports
@@ -68,21 +68,26 @@ fn visit_program(
         let unresolved = Mark::new();
         let program = program.apply(resolver(unresolved, Mark::new(), true));
         let unresolved = SyntaxContext::empty().apply_mark(unresolved);
-        iso_calls::visit_iso_calls(program.reference(), unresolved, |literal, export| {
-            let span = literal.text.span;
+        iso_calls::visit_iso_calls(program.reference(), unresolved, |call| {
+            let file_span = |span: swc_common::Span| FileSpan(Span::new(span.lo.0, span.hi.0));
             visit(
-                FileSpan(Span::new(span.lo.0, span.hi.0)),
-                TypeScriptLiteralContext {
-                    const_export_name: export.map(|name| name.sym.as_ref().intern().to()),
-                    call: match literal.form {
-                        CallForm::FunctionCall => IsoCall::FunctionCall,
-                        CallForm::TaggedTemplate => IsoCall::TaggedTemplate,
-                    },
-                    associated_js_function: match literal.outer_call {
-                        Some(_) => AssociatedJsFunction::Present,
-                        None => AssociatedJsFunction::Absent,
-                    },
-                },
+                call.map(|(literal, export)| {
+                    (
+                        file_span(literal.text.span),
+                        TypeScriptLiteralContext {
+                            const_export_name: export.map(|name| name.sym.as_ref().intern().to()),
+                            call: match literal.form {
+                                CallForm::FunctionCall => IsoCall::FunctionCall,
+                                CallForm::TaggedTemplate => IsoCall::TaggedTemplate,
+                            },
+                            associated_js_function: match literal.outer_call {
+                                Some(_) => AssociatedJsFunction::Present,
+                                None => AssociatedJsFunction::Absent,
+                            },
+                        },
+                    )
+                })
+                .map_err(|mistake| Diagnostic::new(mistake.message, file_span(mistake.span))),
             );
         });
     });
@@ -130,7 +135,7 @@ fn input(contents: &str) -> DiagnosticResult<StringInput<'_>> {
 pub(super) fn recover_iso_calls(
     path: &Path,
     contents: &str,
-    mut visit: impl FnMut(FileSpan, TypeScriptLiteralContext),
+    mut visit: impl FnMut(Result<(FileSpan, TypeScriptLiteralContext), Diagnostic<FileSpan>>),
 ) {
     let Ok(input) = input(contents) else {
         return;
@@ -192,7 +197,7 @@ fn recover_tokens(
     syntax: Syntax,
     contents: &str,
     range: Range<BytePos>,
-    visit: &mut impl FnMut(FileSpan, TypeScriptLiteralContext),
+    visit: &mut impl FnMut(Result<(FileSpan, TypeScriptLiteralContext), Diagnostic<FileSpan>>),
 ) {
     let text = &contents[range.start.0 as usize..range.end.0 as usize];
     let input = StringInput::new(text, range.start, range.end);
@@ -226,12 +231,15 @@ fn recover_tokens(
                 _ => AssociatedJsFunction::Absent,
             };
             visit(
-                FileSpan(Span::new(span.lo.0 + 1, span.hi.0 - 1)),
-                TypeScriptLiteralContext {
-                    const_export_name: export.map(|name| name.intern().to()),
-                    call,
-                    associated_js_function,
-                },
+                (
+                    FileSpan(Span::new(span.lo.0 + 1, span.hi.0 - 1)),
+                    TypeScriptLiteralContext {
+                        const_export_name: export.map(|name| name.intern().to()),
+                        call,
+                        associated_js_function,
+                    },
+                )
+                    .wrap_ok(),
             );
         });
 }

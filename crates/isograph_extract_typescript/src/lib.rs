@@ -5,8 +5,9 @@ use std::path::Path;
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use formatting::IsoImports;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile, IsoLiteral,
-    IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
+    ArtifactPath, ClientId, CompilationProfile, ExtractedIsoLiterals, FileSpan, HostLanguage,
+    IncludeFile, IsoLiteral, IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan,
+    ReaderLoadable,
 };
 use isograph_parser::{IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral};
 use prelude::Postfix;
@@ -20,29 +21,30 @@ impl HostLanguage for TypeScriptHostLanguage {
 
     const MARKDOWN_LANGUAGE: &'static str = "ts";
 
-    fn extract_iso_literals_from_text(
-        path: &Path,
-        contents: &str,
-    ) -> Vec<IsoLiteralExtraction<Self>> {
+    fn extract_iso_literals_from_text(path: &Path, contents: &str) -> ExtractedIsoLiterals<Self> {
         let mut literals = Vec::new();
-        let mut collect = |span: FileSpan, context: TypeScriptLiteralContext| {
-            let range = span.0.as_usize_range();
-            if !range.is_empty() {
-                literals.push(IsoLiteralExtraction {
-                    iso_literal_start_index: IsoLiteralStartIndex(range.start),
-                    literal: IsoLiteral {
-                        iso_literal_text: contents[range].to_owned(),
-                        context: context.wrap_some(),
-                    },
-                });
+        let mut errors = Vec::new();
+        let mut collect = |call: Result<(FileSpan, TypeScriptLiteralContext), _>| match call {
+            Ok((span, context)) => {
+                let range = span.0.as_usize_range();
+                if !range.is_empty() {
+                    literals.push(IsoLiteralExtraction {
+                        iso_literal_start_index: IsoLiteralStartIndex(range.start),
+                        literal: IsoLiteral {
+                            iso_literal_text: contents[range].to_owned(),
+                            context: context.wrap_some(),
+                        },
+                    });
+                }
             }
+            Err(error) => errors.push(error),
         };
         if formatting::visit_iso_calls(path, contents, IsoImports::AnySource, &mut collect).is_err()
         {
             formatting::recover_iso_calls(path, contents, collect);
         }
         literals.sort_unstable_by_key(|literal| literal.iso_literal_start_index.0);
-        literals
+        (literals, errors)
     }
 
     fn extract_iso_literals_for_formatting(
@@ -50,16 +52,13 @@ impl HostLanguage for TypeScriptHostLanguage {
         contents: &str,
     ) -> DiagnosticResult<Vec<FileSpan>> {
         let mut spans = Vec::new();
-        formatting::visit_iso_calls(
-            path,
-            contents,
-            IsoImports::GeneratedOnly,
-            |span, context| {
-                if let IsoCall::FunctionCall = context.call {
-                    spans.push(span);
-                }
-            },
-        )?;
+        formatting::visit_iso_calls(path, contents, IsoImports::GeneratedOnly, |call| {
+            if let Ok((span, context)) = call
+                && let IsoCall::FunctionCall = context.call
+            {
+                spans.push(span);
+            }
+        })?;
         spans.sort_unstable_by_key(|span| span.0.start);
         spans.wrap_ok()
     }
@@ -171,7 +170,7 @@ mod tests {
     use super::{AssociatedJsFunction, IsoCall, TypeScriptHostLanguage, TypeScriptLiteralContext};
 
     fn extract(source: &str) -> Vec<IsoLiteralExtraction<TypeScriptHostLanguage>> {
-        TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source)
+        TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source).0
     }
 
     fn editable(source: &str) -> Vec<FileSpan> {
@@ -181,6 +180,45 @@ mod tests {
 
     fn interned_export(name: &str) -> common_lang_types::ConstExportName {
         name.intern().to()
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Example {
+        source: String,
+        literals: Vec<String>,
+        mistake: Option<String>,
+    }
+
+    #[test]
+    fn the_examples_of_calls_have_their_literals_and_mistakes() {
+        let examples = serde_json::from_str::<Vec<Example>>(include_str!(
+            "../../iso_calls/tests/fixtures/iso_calls.json"
+        ))
+        .expect("the fixture is a list of examples");
+        for example in examples {
+            let (literals, errors) = TypeScriptHostLanguage::extract_iso_literals_from_text(
+                Path::new("source.ts"),
+                example.source.as_str(),
+            );
+            assert_eq!(
+                (
+                    literals
+                        .into_iter()
+                        .map(|literal| literal.literal.iso_literal_text)
+                        .collect::<Vec<_>>(),
+                    errors
+                        .iter()
+                        .map(|error| error.message.to_string())
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    example.literals,
+                    example.mistake.into_iter().collect::<Vec<_>>()
+                ),
+                "{}",
+                example.source
+            );
+        }
     }
 
     #[test]
@@ -420,7 +458,7 @@ mod tests {
 
     #[test]
     fn a_panic_on_a_jsx_name_with_a_namespace_and_a_member_keeps_the_literal() {
-        let literals = TypeScriptHostLanguage::extract_iso_literals_from_text(
+        let (literals, _) = TypeScriptHostLanguage::extract_iso_literals_from_text(
             Path::new("source.tsx"),
             "<svg:rect.x />;\niso(`entity After`);",
         );
@@ -613,9 +651,9 @@ mod memo_tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
-        IsographDb, LiteralSpan, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-        iso_literal_starts_in_file, iso_literal_validation_errors_in_file, iso_literals_in_file,
-        parsed_iso_literal,
+        IsographDb, LiteralSpan, compiler_errors_in_file, iso_literal_host_errors_in_file,
+        iso_literal_parse_errors_in_file, iso_literal_starts_in_file,
+        iso_literal_validation_errors_in_file, iso_literals_in_file, parsed_iso_literal,
     };
     use isograph_parser::{
         DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParsedIsoLiteral,
@@ -1022,6 +1060,22 @@ iso(`fn() => HomeRoute`)";
         let (_db, _path, literal, parsed) = one_literal("iso(`fn() => HomeRoute`)");
         assert!(parsed.errors.is_empty());
         assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
+    }
+
+    #[test]
+    fn a_wrong_call_is_a_compiler_error_at_the_call() {
+        let source = "export const User = iso(`entity User`);";
+        let (db, path, _, _) = one_literal(source);
+        let [error] = compiler_errors_in_file(&db, client(), path)
+            .as_deref()
+            .expect("the test interned this path")
+        else {
+            panic!("the call is the only mistake");
+        };
+        assert_eq!(
+            &source[error.location.0.as_usize_range()],
+            "iso(`entity User`)"
+        );
     }
 
     #[test]

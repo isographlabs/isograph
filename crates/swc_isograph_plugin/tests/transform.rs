@@ -8,9 +8,10 @@ use prelude::Postfix;
 use swc_core::{
     common::{FileName, Mark, SyntaxContext, errors::HANDLER},
     ecma::{
-        ast::{EsVersion, Program},
+        ast::{EsVersion, Program, TplElement},
         parser::{EsSyntax, Syntax, TsSyntax, parse_file_as_module},
         transforms::{base::resolver, testing::test_transform},
+        visit::{Visit, VisitWith},
     },
     testing::Tester,
 };
@@ -92,7 +93,15 @@ fn transform_errors(input: &str) -> Vec<String> {
 /// Transforms `input` as the module `file` and returns the messages of the errors it emits.
 /// Asserts that the transform left the program unchanged.
 fn transform_errors_in(file: &str, input: &str) -> Vec<String> {
+    let (program, transformed, errors) = transform(syntax(), file, input);
+    assert_eq!(transformed, program);
+    errors
+}
+
+/// Returns the program before and after the transform, and the messages of the errors it emits.
+fn transform(syntax: Syntax, file: &str, input: &str) -> (Program, Program, Vec<String>) {
     let config = no_output_directory();
+    let mut programs = None;
     let diagnostics = Tester::new()
         .errors(|cm, handler| {
             HANDLER.set(handler.reference(), || {
@@ -102,28 +111,68 @@ fn transform_errors_in(file: &str, input: &str) -> Vec<String> {
                 );
                 let module = parse_file_as_module(
                     source_file.reference(),
-                    syntax(),
+                    syntax,
                     EsVersion::latest(),
                     None,
                     &mut vec![],
                 )
                 .expect("the test input is valid JavaScript");
-                let program = Program::Module(module);
+                let unresolved = Mark::new();
+                let program =
+                    Program::Module(module).apply(resolver(unresolved, Mark::new(), true));
                 let transformed = program.clone().apply(compile_iso_literal_visitor(
                     config.reference(),
                     Path::new(file),
                     Path::new(ROOT_DIR),
-                    SyntaxContext::empty(),
+                    SyntaxContext::empty().apply_mark(unresolved),
                 ));
-                assert_eq!(transformed, program);
+                programs = (program, transformed).wrap_some();
             });
             ().wrap_err::<()>()
         })
         .expect_err("returning Err from the closure yields the emitted diagnostics");
-    diagnostics
+    let (program, transformed) = programs.expect("the closure sets the programs");
+    let errors = diagnostics
         .iter()
         .map(|diagnostic| diagnostic.message())
-        .collect()
+        .collect();
+    (program, transformed, errors)
+}
+
+#[derive(serde::Deserialize)]
+struct Example {
+    source: String,
+    ignored: Vec<String>,
+    mistake: Option<String>,
+}
+
+struct Templates(Vec<String>);
+
+impl Visit for Templates {
+    fn visit_tpl_element(&mut self, element: &TplElement) {
+        self.0.push(element.raw.to_string());
+    }
+}
+
+#[test]
+fn the_examples_of_calls_are_replaced_or_have_their_mistakes() {
+    let examples = serde_json::from_str::<Vec<Example>>(include_str!(
+        "../../iso_calls/tests/fixtures/iso_calls.json"
+    ))
+    .expect("the fixture is a list of examples");
+    for example in examples {
+        let (_, program, errors) = transform(
+            Syntax::Typescript(TsSyntax::default()),
+            FILE,
+            example.source.as_str(),
+        );
+        assert_eq!(errors, example.mistake.as_slice(), "{}", example.source);
+        if example.mistake.is_none() {
+            let mut templates = Templates(Vec::new());
+            program.visit_with(&mut templates);
+            assert_eq!(templates.0, example.ignored, "{}", example.source);
+        }
+    }
 }
 
 #[test]
@@ -367,17 +416,6 @@ fn a_called_entity_literal_with_a_backing_type_becomes_undefined() {
 }
 
 #[test]
-fn parentheses_around_an_entity_literal_do_not_hide_its_call() {
-    assert_transform(
-        no_output_directory().reference(),
-        FILE,
-        SourceType::Module,
-        "export const Owner = (iso(`entity Owner`))();",
-        "export const Owner = void 0;",
-    );
-}
-
-#[test]
 fn a_called_entity_literal_in_a_script_becomes_undefined() {
     assert_transform(
         no_output_directory().reference(),
@@ -385,19 +423,6 @@ fn a_called_entity_literal_in_a_script_becomes_undefined() {
         SourceType::Script,
         "iso(`entity Owner`)();",
         "void 0;",
-    );
-}
-
-#[test]
-fn an_entity_literal_that_is_not_called_with_no_arguments_is_an_error() {
-    let message = "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().";
-    assert_eq!(
-        transform_errors("const a = iso(`entity Owner`);"),
-        [message]
-    );
-    assert_eq!(
-        transform_errors("const a = iso(`entity Owner`)(f);"),
-        [message]
     );
 }
 
@@ -484,54 +509,6 @@ fn a_spread_supplies_the_field_function() {
 }
 
 #[test]
-fn a_field_call_without_arguments_is_an_error() {
-    let errors = transform_errors(
-        r#"
-export const HomeRoute = iso(`
-  field Root.HomeRoute @component {
-    pets {
-      id
-    }
-  }
-`)();
-"#,
-    );
-    assert_eq!(
-        errors,
-        ["Invalid iso tag usage. The iso function should be passed exactly one argument."]
-    );
-}
-
-#[test]
-fn a_substitution_is_an_error() {
-    let errors = transform_errors("const a = iso(`field Root.${x} { id }`)(f);");
-    assert_eq!(errors, ["Substitutions are not allowed in iso fragments."]);
-}
-
-#[test]
-fn a_spread_template_is_not_a_literal_argument() {
-    assert_eq!(
-        transform_errors("const a = iso(...`fn() => HomeRoute`);"),
-        ["Only template literals are allowed in iso fragments."]
-    );
-}
-
-#[test]
-fn a_non_template_argument_is_an_error() {
-    let errors = transform_errors("const a = iso('fn() => HomeRoute');");
-    assert_eq!(
-        errors,
-        ["Only template literals are allowed in iso fragments."]
-    );
-}
-
-#[test]
-fn an_iso_call_without_arguments_is_an_error() {
-    let errors = transform_errors("const a = iso();");
-    assert_eq!(errors, ["Iso invocation require one parameter."]);
-}
-
-#[test]
 fn a_relative_file_name_cannot_reach_the_artifact() {
     let errors = transform_errors_in("src/File.tsx", "const a = iso(`fn() => HomeRoute`);");
     assert_eq!(
@@ -565,16 +542,6 @@ fn a_struct_statement_that_is_the_body_of_another_statement_becomes_an_empty_blo
 }
 
 #[test]
-fn a_struct_literal_that_is_not_a_statement_is_an_error() {
-    assert_eq!(
-        transform_errors("const a = iso(`struct Cursor(String)`);"),
-        [
-            "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
-        ]
-    );
-}
-
-#[test]
 fn an_enum_statement_is_removed() {
     assert_transform(
         no_output_directory().reference(),
@@ -593,15 +560,5 @@ fn an_enum_statement_that_is_the_body_of_another_statement_becomes_an_empty_bloc
         SourceType::Module,
         "if (x) iso(`enum Void {}`);",
         "if (x) {}",
-    );
-}
-
-#[test]
-fn an_enum_literal_that_is_not_a_statement_is_an_error() {
-    assert_eq!(
-        transform_errors("const a = iso(`enum Void {}`);"),
-        [
-            "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);"
-        ]
     );
 }

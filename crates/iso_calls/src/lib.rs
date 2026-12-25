@@ -1,12 +1,17 @@
-//! Finds the calls of the generated `iso` function in a parsed file.
+//! Finds the calls of the generated `iso` function in a parsed file, and the
+//! mistakes in them.
+
+mod keyword;
 
 use prelude::Postfix;
 use swc_common::{Span, SyntaxContext};
 use swc_ecma_ast::{
-    CallExpr, Callee, Decl, Expr, ExprOrSpread, Ident, Module, ModuleDecl, ModuleItem, Program,
-    Str, TplElement, VarDeclKind,
+    CallExpr, Callee, Decl, Expr, ExprOrSpread, ExprStmt, Ident, Module, ModuleDecl, ModuleItem,
+    Program, Str, TplElement, VarDeclKind,
 };
 use swc_ecma_visit::{Visit, VisitWith};
+
+pub use keyword::Keyword;
 
 pub struct IsoImport<'a> {
     pub source: &'a Str,
@@ -59,20 +64,21 @@ pub struct IsoLiteral<'a> {
     pub outer_call: Option<&'a CallExpr>,
 }
 
-/// A call of `iso` without a readable literal.
+/// A call of `iso` that is not correct.
 pub struct IsoMistake {
     /// The call of `iso`, without the outer call.
     pub span: Span,
     pub message: &'static str,
 }
 
-/// Calls `visit` with each literal of a program that SWC's `resolver` marked,
-/// and with the exported constant that holds the value of the call.
+/// Calls `visit` with each literal and each mistake of a program that SWC's
+/// `resolver` marked. A literal comes with the exported constant that holds the
+/// value of the call. A call can have both a literal and a mistake.
 /// `unresolved` is the context of a name that no scope of the file defines.
 pub fn visit_iso_calls(
     program: &Program,
     unresolved: SyntaxContext,
-    visit: impl FnMut(IsoLiteral<'_>, Option<&Ident>),
+    visit: impl FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>),
 ) {
     // A buffer can contain an iso call before its import is written.
     let context = program
@@ -82,22 +88,34 @@ pub fn visit_iso_calls(
     program.visit_with(&mut IsoCalls { context, visit });
 }
 
+#[derive(Clone, Copy)]
+enum Place<'a> {
+    /// The expression is a statement of its own.
+    Statement,
+    ExportedConstant(&'a Ident),
+    Other,
+}
+
 struct IsoCalls<F> {
     context: SyntaxContext,
     visit: F,
 }
 
-impl<F: FnMut(IsoLiteral<'_>, Option<&Ident>)> Visit for IsoCalls<F> {
+impl<F: FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>)> Visit for IsoCalls<F> {
     fn visit_module(&mut self, module: &Module) {
         module.body.iter().for_each(|item| self.module_item(item));
     }
 
+    fn visit_expr_stmt(&mut self, statement: &ExprStmt) {
+        self.expression(statement.expr.reference(), Place::Statement);
+    }
+
     fn visit_expr(&mut self, expr: &Expr) {
-        self.expression(expr, None);
+        self.expression(expr, Place::Other);
     }
 }
 
-impl<F: FnMut(IsoLiteral<'_>, Option<&Ident>)> IsoCalls<F> {
+impl<F: FnMut(Result<(IsoLiteral<'_>, Option<&Ident>), IsoMistake>)> IsoCalls<F> {
     fn module_item(&mut self, item: &ModuleItem) {
         if let ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) = item
             && let Decl::Var(vars) = export.decl.reference()
@@ -106,8 +124,11 @@ impl<F: FnMut(IsoLiteral<'_>, Option<&Ident>)> IsoCalls<F> {
             vars.decls.iter().for_each(|decl| {
                 decl.name.visit_with(self);
                 if let Some(init) = decl.init.as_deref() {
-                    let name = decl.name.as_ident().map(|binding| binding.id.reference());
-                    self.expression(initializer_value(init), name);
+                    let place = decl
+                        .name
+                        .as_ident()
+                        .map_or(Place::Other, |name| Place::ExportedConstant(name));
+                    self.expression(initializer_value(init), place);
                 }
             });
         } else {
@@ -115,16 +136,69 @@ impl<F: FnMut(IsoLiteral<'_>, Option<&Ident>)> IsoCalls<F> {
         }
     }
 
-    fn expression(&mut self, expr: &Expr, export: Option<&Ident>) {
-        if let Some(Ok(literal)) = iso_literal(expr, self.context) {
-            if let Some(outer) = literal.outer_call {
-                outer.args.visit_with(self);
-            }
-            (self.visit)(literal, export);
-        } else {
+    fn expression(&mut self, expr: &Expr, place: Place<'_>) {
+        let Some(literal) = iso_literal(expr, self.context) else {
             expr.visit_children_with(self);
+            return;
+        };
+        if let Expr::Call(call) = expr.unwrap_parens() {
+            call.args.visit_with(self);
+        }
+        match literal {
+            Ok(literal) => {
+                let mistake = usage_mistake(literal.reference(), place);
+                let export = match place {
+                    Place::ExportedConstant(name) => name.wrap_some(),
+                    Place::Statement | Place::Other => None,
+                };
+                (self.visit)((literal, export).wrap_ok());
+                if let Some(mistake) = mistake {
+                    (self.visit)(mistake.wrap_err());
+                }
+            }
+            Err(mistake) => (self.visit)(mistake.wrap_err()),
         }
     }
+}
+
+/// A literal needs the right code around it, which depends on its keyword.
+fn usage_mistake(literal: &IsoLiteral<'_>, place: Place<'_>) -> Option<IsoMistake> {
+    if let CallForm::TaggedTemplate = literal.form {
+        return None;
+    }
+    let arguments = literal.outer_call.map(|call| call.args.as_slice());
+    let message = match Keyword::of(literal.text.raw.as_str())? {
+        Keyword::Entity => match arguments {
+            Some([]) => return None,
+            None | Some(_) => {
+                "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
+            }
+        },
+        Keyword::Struct => match (arguments, place) {
+            (None, Place::Statement) => return None,
+            _ => {
+                "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
+            }
+        },
+        Keyword::Enum => match (arguments, place) {
+            (None, Place::Statement) => return None,
+            _ => {
+                "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);"
+            }
+        },
+        Keyword::Field => match arguments {
+            None | Some([_]) => return None,
+            Some(_) => {
+                "Invalid iso tag usage. The iso function should be passed exactly one argument."
+            }
+        },
+        Keyword::Fn => return None,
+    };
+    IsoMistake {
+        span: literal.span,
+        message,
+    }
+    .wrap_some()
 }
 
 fn initializer_value(expr: &Expr) -> &Expr {

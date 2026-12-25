@@ -4,8 +4,8 @@ use prelude::Postfix;
 
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, QuickFix, editable_calls,
-    iso_literal, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-    iso_literal_start, iso_literal_validation_errors_in_file,
+    errors_around_iso_literals_in_file, iso_literal, iso_literal_host_errors_in_file,
+    iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
 };
 
 // Recovered host syntax can support diagnostics without being safe to edit.
@@ -39,10 +39,12 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<Diagnostic<FileSpan>>> {
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
+    let errors_around_literals = errors_around_iso_literals_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
     parse_errors
         .iter()
+        .chain(errors_around_literals)
         .chain(host_errors)
         .chain(validation_errors)
         .cloned()

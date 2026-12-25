@@ -62,6 +62,13 @@ impl<THostLanguage: HostLanguage> IsoLiteralExtraction<THostLanguage> {
     }
 }
 
+/// The literals of a file in source order, and the errors of the text around
+/// them, such as a wrong call of `iso`.
+pub type ExtractedIsoLiterals<THostLanguage> = (
+    Vec<IsoLiteralExtraction<THostLanguage>>,
+    Vec<Diagnostic<FileSpan>>,
+);
+
 /// An iso literal, without its position in the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteral<TLiteralContext> {
@@ -88,10 +95,7 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     /// The name of the host language in a Markdown code block.
     const MARKDOWN_LANGUAGE: &'static str;
 
-    fn extract_iso_literals_from_text(
-        path: &Path,
-        contents: &str,
-    ) -> Vec<IsoLiteralExtraction<Self>>;
+    fn extract_iso_literals_from_text(path: &Path, contents: &str) -> ExtractedIsoLiterals<Self>;
 
     /// Non-overlapping literal interiors in source order, safe to replace.
     fn extract_iso_literals_for_formatting(

@@ -19,5 +19,9 @@ swc_ecma_transforms_base = "=51.0.3"
 tracing = { workspace = true }
 typescript_artifacts = { path = "../typescript_artifacts" }
 
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+
 [lints]
 workspace = true

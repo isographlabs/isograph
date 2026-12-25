@@ -11,7 +11,8 @@ use prelude::Postfix;
 use span::Span;
 
 use crate::host_language::{
-    CompilationProfile, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction,
+    CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, IsoLiteral,
+    IsoLiteralExtraction,
 };
 use crate::validation::SelectableKey;
 use crate::{
@@ -26,12 +27,9 @@ impl HostLanguage for TestHostLanguage {
     const MARKDOWN_LANGUAGE: &'static str = "test";
 
     /// Extracts the text between each `` iso(` `` and the next `` ` ``.
-    fn extract_iso_literals_from_text(
-        _path: &Path,
-        contents: &str,
-    ) -> Vec<IsoLiteralExtraction<Self>> {
+    fn extract_iso_literals_from_text(_path: &Path, contents: &str) -> ExtractedIsoLiterals<Self> {
         const OPEN: &str = "iso(`";
-        contents
+        let literals = contents
             .match_indices(OPEN)
             .filter_map(|(open, _)| {
                 let start = open + OPEN.len();
@@ -45,7 +43,8 @@ impl HostLanguage for TestHostLanguage {
                 }
                 .wrap_some()
             })
-            .collect()
+            .collect();
+        (literals, Vec::new())
     }
 
     fn extract_iso_literals_for_formatting(
@@ -53,6 +52,7 @@ impl HostLanguage for TestHostLanguage {
         contents: &str,
     ) -> DiagnosticResult<Vec<crate::FileSpan>> {
         Self::extract_iso_literals_from_text(path, contents)
+            .0
             .iter()
             .map(IsoLiteralExtraction::span)
             .collect::<Vec<_>>()

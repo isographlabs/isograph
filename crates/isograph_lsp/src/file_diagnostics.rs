@@ -2,13 +2,13 @@ use common_lang_types::RelativePathToSourceFile;
 use intern::string_key::StringKey;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
-    name_location, parsed_iso_literal,
+    file_contents, name_location, parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::iso_literal_line_index;
 use crate::markdown::document_iso_literals;
+use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
 
@@ -64,7 +64,9 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     if errors.is_empty() {
         return Vec::new().wrap_some();
     }
-    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
+    // An error can be after the last literal, where `iso_literal_line_index`
+    // ends.
+    let line_index = LineIndex::new(file_contents(db, client, path).as_ref()?);
     errors
         .iter()
         .map(|error| FileDiagnostic {
@@ -233,6 +235,22 @@ mod tests {
                 lsp_types::Position::new(0, 39),
                 lsp_types::Position::new(0, 40)
             )
+        );
+    }
+
+    #[test]
+    fn an_error_after_the_last_literal_is_on_its_line() {
+        let diagnostics = diagnostics_of("iso(`struct X(String)`);\niso();");
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.range)
+                .collect::<Vec<_>>(),
+            lsp_types::Range::new(
+                lsp_types::Position::new(1, 0),
+                lsp_types::Position::new(1, 5)
+            )
+            .wrap_vec()
         );
     }
 
@@ -1210,11 +1228,11 @@ mod validation_tests {
         let files = [
             (
                 "src/Owner.ts",
-                "export const Owner = iso(`entity Owner`)\nexport const displayName = iso(`field Owner.displayName \"How the owner signs.\"`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
+                "export const Owner = iso(`entity Owner`)()\nexport const displayName = iso(`field Owner.displayName \"How the owner signs.\"`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
             ),
             (
                 "src/Pet.ts",
-                "export const Pet = iso(`entity Pet`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
+                "export const Pet = iso(`entity Pet`)()\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
             ),
             (
                 "src/Card.ts",
