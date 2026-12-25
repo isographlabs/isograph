@@ -1534,7 +1534,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let text = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
+            "{kind:'ConstructOpaqueField',field:returnData,selfKey:null,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
         ),
         "{text}"
     );
@@ -1605,9 +1605,9 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for expected in [
-        "{kind:'ConstructField',field:selectMember('cursor'),args:[],data:null,nested:wholeRecord,}",
-        "{kind:'ConstructField',field:selectListMember('edges'),args:[],data:null,nested:record_plan__",
-        "{kind:'ConstructField',field:selectMember('node'),args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:record_plan__",
     ] {
         assert!(plans.contains(expected), "{expected}\n{plans}");
     }

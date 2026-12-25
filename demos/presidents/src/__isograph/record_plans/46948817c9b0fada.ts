@@ -14,12 +14,14 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: every_type__luckyNumber__resolver,
+      selfKey: null,
       args: [],
       data: null,
     },
     {
       kind: 'ConstructField',
       field: selectMember('number'),
+      selfKey: null,
       args: [],
       data: null,
       nested: wholeRecord,
@@ -27,6 +29,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('president'),
+      selfKey: null,
       args: [],
       data: null,
       nested: record_plan__a427845e7addecbf,
@@ -34,6 +37,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Term__yearsInOffice__resolver,
+      selfKey: null,
       args: [],
       data: null,
       nested: wholeRecord,
@@ -41,6 +45,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Term__Card__resolver,
+      selfKey: null,
       args: [],
       data: [
         {
@@ -64,6 +69,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Term__TimelineRow__resolver,
+      selfKey: null,
       args: [],
       data: [
         {

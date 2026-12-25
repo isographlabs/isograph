@@ -238,6 +238,7 @@ fn step_object(
     let common = [
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
+        property("selfKey", Expression::Null)?,
         property("args", Expression::Array(args))?,
         property("data", data)?,
     ];

@@ -7,6 +7,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('endCursor'),
+      selfKey: null,
       args: [],
       data: null,
       nested: wholeRecord,
@@ -14,6 +15,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('hasNextPage'),
+      selfKey: null,
       args: [],
       data: null,
       nested: wholeRecord,

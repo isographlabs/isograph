@@ -32,6 +32,11 @@ type ExecutionPlanStep =
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn<never, never>;
+  /**
+   * The key of the record whose value `field` receives as `self`. `field`
+   * receives the record itself when it is null.
+   */
+  readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: () => NestedPlan;
@@ -44,6 +49,7 @@ type ConstructFieldStep = {
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
   readonly field: DisposableFieldFn<never, never>;
+  readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: () => NestedPlan;
@@ -56,6 +62,7 @@ type ConstructDisposableFieldStep = {
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
   readonly field: OpaqueFieldFn<never>;
+  readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -67,6 +74,7 @@ type ConstructOpaqueFieldStep = {
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
   readonly field: DisposableOpaqueFieldFn<never>;
+  readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -399,7 +407,10 @@ function runPlan(
           ? null
           : createConstantCell(selectionData(step.data, values)),
       parameters: substitute(step.args, variables),
-      self: record,
+      self:
+        step.selfKey == null
+          ? record
+          : (record as { readonly [key: string]: unknown })[step.selfKey],
     };
     switch (step.kind) {
       case 'ConstructField': {
