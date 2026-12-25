@@ -30,8 +30,8 @@ The artifact is under `output_directory` from the config, relative to the config
 
 ## Requirements
 
-For this babel plugin to work, it must find an `isograph.config.json` file. It is safe to put one at the root of your project.
+For this babel plugin to work, it must find an `isograph.config.json`, `isograph.config.js` or `isograph.config.ts` file. It is safe to put one at the root of your project. If a folder has more than one of them, the first name in that list wins, as in the compiler. The plugin evaluates a `.js` or `.ts` config with the same programs as the compiler: `bun`, `deno`, or `node` with `tsx`.
 
 :::warning
-`yarn iso --config $PATH` will work if the config is not named `isograph.config.json`, or is not found in the root of the project. But the babel plugin will not (yet!)
+`yarn iso --config $PATH` will work if the config has another name, or is not found in the root of the project. But the babel plugin will not (yet!)
 :::

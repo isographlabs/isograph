@@ -19,5 +19,5 @@
     "types": ["node"]
   },
   "include": ["./**/*.ts", "./**/*.js"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "*export_to_json.js"]
 }

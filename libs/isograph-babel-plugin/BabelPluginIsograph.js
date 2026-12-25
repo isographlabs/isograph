@@ -2,11 +2,19 @@
 
 const compileTag = require('./compileTag');
 const cosmiconfig = require('cosmiconfig');
+const loadScriptConfig = require('./loadScriptConfig');
 
 const configExplorer = cosmiconfig('isograph', {
-  searchPlaces: ['isograph.config.json'],
+  // The compiler has the same names in the same order.
+  searchPlaces: [
+    'isograph.config.json',
+    'isograph.config.js',
+    'isograph.config.ts',
+  ],
   loaders: {
     '.json': cosmiconfig.loadJson,
+    '.js': { sync: loadScriptConfig },
+    '.ts': { sync: loadScriptConfig },
   },
 });
 /** @typedef {import("@babel/core")} babel*/
@@ -29,7 +37,7 @@ module.exports = function BabelPluginIsograph(context, options) {
   const config = configExplorer.searchSync(options.searchFrom);
   if (config == null) {
     throw new Error(
-      'No config found. Do you have a isograph.config.json file somewhere?',
+      'No config found. Do you have an isograph.config.json, isograph.config.js or isograph.config.ts file somewhere?',
     );
   }
 

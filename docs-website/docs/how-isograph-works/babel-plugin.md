@@ -36,4 +36,4 @@ export const foo = ({ data }) => doStuff();
 
 ## Requirements
 
-The babel plugin requires an `isograph.config.json` file. It should probably be in the root of your project.
+The babel plugin requires an `isograph.config.json`, `isograph.config.js` or `isograph.config.ts` file. It should probably be in the root of your project.
