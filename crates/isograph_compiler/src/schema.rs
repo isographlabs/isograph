@@ -678,8 +678,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
             let selectable = selectable_named(db, client, field).as_ref().ok()?;
             let detail = field_type(db, client, field)
                 .as_ref()
-                .ok()
-                .and_then(Option::as_ref)
+                .and_then(|ty| ty.as_ref().ok())
                 .map(|target| target.substitute(bindings.reference()).to_string())
                 .or_else(|| selectable.target_entity().map(|name| name.to_string()));
             CompletionCandidate {

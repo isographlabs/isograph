@@ -57,7 +57,8 @@ where
         .map(|key| {
             let key = key.dereference();
             let header = field_header(db, client, key).clone_err()?.clone();
-            let target = field_target(db, client, key).clone_err()?;
+            let target = field_target(db, client, key).as_ref();
+            let target = target.map(ErrClone::clone_err).transpose()?;
             let directives = field_directive_set(db, client, key).clone_err()?;
             let type_params = imports.field_parameters(db, client, key)?;
             let param = imports.param_type(key, TypeParam::arguments(type_params.as_slice()))?;
@@ -66,7 +67,7 @@ where
                 param,
                 type_params,
                 directives.dereference(),
-                target.as_ref(),
+                target,
                 entities,
                 &mut imports,
             )?;

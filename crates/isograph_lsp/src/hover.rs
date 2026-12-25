@@ -497,8 +497,7 @@ fn target_detail<TProfile: CompilationProfile>(
     let name = selectable.target_entity()?;
     field_type(db, client, selectable.key)
         .as_ref()
-        .ok()
-        .and_then(Option::as_ref)
+        .and_then(|ty| ty.as_ref().ok())
         .map_or_else(|| name.to_string(), ToString::to_string)
         .wrap_some()
 }

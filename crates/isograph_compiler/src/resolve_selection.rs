@@ -450,13 +450,13 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
     let field = selected.field;
     let applied = instantiate(db, client, selected, own, &mut |_| {})?;
-    let substitute = |ty: &DiagnosticResult<Option<IsoType>>| {
-        let ty = ty.as_ref().ok()?.as_ref()?;
+    let substitute = |ty: Option<&DiagnosticResult<IsoType>>| {
+        let ty = ty?.as_ref().ok()?;
         ty.substitute(applied.bindings.reference()).wrap_some()
     };
     SelectionDetails {
-        type_: substitute(field_type(db, client, field)),
-        target: substitute(field_target(db, client, field)),
+        type_: substitute(field_type(db, client, field).as_ref()),
+        target: substitute(field_target(db, client, field).as_ref()),
         type_arguments: applied.type_arguments,
     }
     .wrap_some()
@@ -545,8 +545,8 @@ fn resolved_selection<TProfile: CompilationProfile>(
         });
     let record = field_target(db, client, field)
         .as_ref()
-        .map(|target| target.as_ref().map(substitute))
-        .map_err(Clone::clone);
+        .map(|target| target.clone_err().map(substitute))
+        .transpose();
     ResolvedSelection {
         type_arguments: applied.type_arguments,
         parameters,

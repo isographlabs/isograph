@@ -175,8 +175,7 @@ fn graph_field<TProfile: CompilationProfile>(
     GraphField {
         type_: field_type(db, client, key)
             .as_ref()
-            .ok()
-            .and_then(Option::as_ref),
+            .and_then(|type_| type_.as_ref().ok()),
         selections: field_selections(db, client, key),
     }
 }

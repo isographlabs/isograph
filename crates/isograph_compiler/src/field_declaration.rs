@@ -266,27 +266,31 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     target.item.name.item.0.to_string().wrap_some()
 }
 
-/// The type of the records that a selection under `field` reads. `None` when
-/// it has no target.
+/// The record that a selection set on `field` reads. `None` when the field has
+/// no `to`. `Some(Err(_))` when the type has an error, and when no definition
+/// has this key. For a member of the type `Array<X>` this is `X`.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> DiagnosticResult<Option<IsoType>> {
-    let definition = field_definition(db, client, field)?;
-    resolve_field_type(db, client, definition, definition.target_type())
+) -> Option<DiagnosticResult<IsoType>> {
+    field_definition(db, client, field)
+        .and_then(|definition| resolve_field_type(db, client, definition, definition.target_type()))
+        .transpose()
 }
 
-/// The type after `to`, or the type of the member.
+/// The type after `to`, or the type of the member, as it is declared. `None`
+/// and `Some(Err(_))` are as in `field_target`.
 #[memo]
 pub fn field_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> DiagnosticResult<Option<IsoType>> {
-    let definition = field_definition(db, client, field)?;
-    resolve_field_type(db, client, definition, definition.type_())
+) -> Option<DiagnosticResult<IsoType>> {
+    field_definition(db, client, field)
+        .and_then(|definition| resolve_field_type(db, client, definition, definition.type_()))
+        .transpose()
 }
 
 fn resolve_field_type<TProfile: CompilationProfile>(

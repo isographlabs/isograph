@@ -53,7 +53,7 @@ fn fields_with_targets<TProfile: CompilationProfile>(
 ) -> Vec<(SelectableName, IsoType)> {
     fields_of_record(db, client, record.reference())
         .filter_map(|SelectedField { field, bindings }| {
-            let target = field_target(db, client, field).as_ref().ok()?.as_ref()?;
+            let target = field_target(db, client, field).as_ref()?.as_ref().ok()?;
             let parameters = field_argument_names(db, client, field).as_ref().ok()?;
             let types = field_type_parameters(db, client, field).as_ref().ok()?;
             (parameters.is_empty() && types.own.is_empty()).to_option()?;

@@ -224,7 +224,7 @@ impl SelectionLookup {
         ) {
             return invalid_type().wrap_err();
         }
-        if let Ok(Some(ty)) = field_target(db, client, key)
+        if let Some(Ok(ty)) = field_target(db, client, key)
             && let Some(record) = concrete_record(ty)
         {
             return record.wrap_ok();
