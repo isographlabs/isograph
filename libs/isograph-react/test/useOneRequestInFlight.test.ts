@@ -73,6 +73,22 @@ test('fetchMore of an older list makes no request', async () => {
   expect(load.mock.calls).toEqual([['a'], ['b']]);
 });
 
+test('fetchMore of the first render makes no request after a page has loaded', async () => {
+  const { result } = renderRequests((letter) => upper(letter));
+  const first = result.current;
+  await fetchMore(first, 'a');
+  await fetchMore(first, 'ignored');
+  expect(result.current.values).toEqual(['A']);
+});
+
+test('fetchMore makes no request after an unmount', async () => {
+  const load = vi.fn((letter: string) => upper(letter));
+  const { result, unmount } = renderRequests(load);
+  unmount();
+  await fetchMore(result.current, 'ignored');
+  expect(load).not.toHaveBeenCalled();
+});
+
 test('a pending latest resolves to the value of its request', async () => {
   const { result } = renderRequests((letter) => upper(letter));
   act(() => readPromise(result.current.latest).fetchMore('a'));
