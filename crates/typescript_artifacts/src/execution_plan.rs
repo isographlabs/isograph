@@ -18,7 +18,7 @@ use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
     ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{GeneratedModule, RECORD_PLAN, record_plan_file, variant_tag};
+use crate::names::{GeneratedModule, RECORD_PLAN, record_plan_hash, variant_tag};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -45,7 +45,7 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let record_plan = nested_record_plan(db, client, key.clone()).clone_err()?;
-    let file = GeneratedModule::RecordPlans(record_plan_file(db, key));
+    let file = GeneratedModule::RecordPlans(record_plan_hash(db, key));
     let mut imports = ModuleImports::default();
     let name = imports.identifier(LocalName::Generated(RECORD_PLAN))?;
     let type_ = imports.runtime_type(RuntimeTypeName::NestedPlan)?;
@@ -153,7 +153,7 @@ fn function_expression<TProfile: CompilationProfile>(
         StepFunction::Loadable(plan) => Expression::Call(
             CallExpression {
                 callee: imports.runtime_function(RuntimeFunctionName::Loadable)?,
-                args: imports.record_plan(record_plan_file(db, plan))?.wrap_vec(),
+                args: imports.record_plan(record_plan_hash(db, plan))?.wrap_vec(),
             }
             .boxed(),
         )
@@ -348,11 +348,11 @@ fn nested_plan_expression<TProfile: CompilationProfile>(
     key: &RecordPlanKey,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    match key.nested_selection_sets.as_slice() {
+    match key.readers() {
         [RecordPlanReader::WholeRecord] => {
             imports.runtime_function(RuntimeFunctionName::WholeRecord)
         }
-        _ => imports.record_plan(record_plan_file(db, key)),
+        _ => imports.record_plan(record_plan_hash(db, key)),
     }
 }
 

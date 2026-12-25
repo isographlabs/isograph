@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
@@ -6,19 +5,18 @@ use common_lang_types::{
     VariantName,
 };
 use indexmap::{IndexMap, IndexSet};
-use iso_types::root_type;
-use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::anonymous_field::anonymous_field;
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, NestedFields, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
-    ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
-    VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target, loaded_alias,
+    ArgumentValue, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch,
+    ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
+    WrapperArgumentValue, field_argument_names, field_target, loaded_alias,
     selectable_reader_selection_set,
 };
+use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
 use crate::schema::loadable_literals;
 use crate::validation::SelectableKey;
 use crate::{
@@ -90,7 +88,7 @@ impl ReaderVariant<PlanVariable, ()> {
 /// read them.
 #[derive(Default)]
 struct StepOrder<'db> {
-    variants: BTreeMap<VariantKey, BTreeSet<NestedSelections<'db>>>,
+    variants: BTreeMap<VariantKey, BTreeSet<Reader<'db>>>,
     fields: IndexMap<StepKey<'db>, StepField<'db>>,
 }
 
@@ -112,24 +110,6 @@ impl<'db> StepKey<'db> {
 pub enum ExecutionPlanStepTarget {
     Opaque,
     To(RecordPlanKey),
-}
-
-/// Steps with the same target entity and nested selections share one plan.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct RecordPlanKey {
-    /// The one known outer entity, if all concrete targets agree.
-    pub entity: Option<EntityName>,
-    /// Each once, in reader order with resolved targets breaking ties.
-    pub nested_selection_sets: Vec<RecordPlanReader>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum RecordPlanReader {
-    /// The reader of a selection without a selection set. It receives the
-    /// record itself.
-    WholeRecord,
-    Fields(MemoRef<ReaderSelectionSet<PlanVariable, ()>>),
-    Match(MemoRef<ReaderMatch<PlanVariable, ()>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,7 +154,7 @@ pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<RecordPlanKey> {
     let declared = anonymous_field(db, client, text).clone_err()?;
     let loadable = compose_loadable(BTreeMap::new().reference(), declared);
-    loadable_plan(db, root_type().entity_name(), loadable.reference()).wrap_ok()
+    loadable_plan(db, loadable.reference()).wrap_ok()
 }
 
 /// The selection set with each variable replaced by its received value.
@@ -235,7 +215,7 @@ fn compose_item(
         ReaderSelectionItem::Variant(variant) => ReaderSelectionItem::Variant(ReaderVariant {
             entity: variant.entity,
             variant: variant.variant,
-            selection_set: compose_fields(received, variant.selection_set.reference()),
+            selection_set: compose_selection_set(received, variant.selection_set.reference()),
         }),
         ReaderSelectionItem::SelectionSet(set) => {
             ReaderSelectionItem::SelectionSet(compose_selection_set(received, set))
@@ -254,22 +234,12 @@ impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
     }
 }
 
-fn compose_fields(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    set: &NestedFields<VariableName>,
-) -> NestedFields<PlanVariable, ()> {
-    NestedFields {
-        selections: compose_selection_set(received, set.selections.reference()),
-        entity: set.entity,
-    }
-}
-
 fn compose_nested(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
     set: &NestedSelectionSet<VariableName>,
 ) -> NestedSelectionSet<PlanVariable, ()> {
     match set {
-        ReaderBody::Fields(fields) => ReaderBody::Fields(compose_fields(received, fields)),
+        ReaderBody::Fields(fields) => ReaderBody::Fields(compose_selection_set(received, fields)),
         ReaderBody::Match(matched) => ReaderBody::Match(ReaderMatch {
             entity: matched.entity,
             arms: matched
@@ -423,7 +393,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     client: ClientId,
     step_order: &mut StepOrder<'db>,
     key: StepKey<'db>,
-    nested_selection_set: Option<NestedSelections<'db>>,
+    nested_selection_set: Option<Reader<'db>>,
 ) -> DiagnosticResult<()> {
     if let Some(field) = step_order.fields.get_mut(key.reference()) {
         field.readers.insert(nested_selection_set);
@@ -500,41 +470,32 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
                     .variants
                     .entry(variant.key())
                     .or_default()
-                    .insert(NestedSelections(ReaderBody::Fields(
-                        variant.selection_set.reference(),
-                    )));
+                    .insert(ReaderBody::Fields(variant.selection_set.reference()));
                 return ().wrap_ok();
             }
             ReaderSelectionItem::SelectionSet(set) => {
                 return insert_selection_set(db, client, step_order, set);
             }
         };
-        insert_selection(
-            db,
-            client,
-            step_order,
-            key,
-            nested.map(|nested| NestedSelections(nested.as_ref())),
-        )
+        insert_selection(db, client, step_order, key, nested.map(ReaderBody::as_ref))
     })
 }
 
-/// `entity` is the entity of the record that the plan runs on.
 fn steps<'db, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    entity: Option<EntityName>,
     step_order: StepOrder<'db>,
 ) -> (ExecutionPlan, ValuePositions<'db>) {
     let mut positions = ValuePositions::default();
     let mut steps = Vec::with_capacity(step_order.variants.len() + step_order.fields.len());
     steps.extend(step_order.variants.into_iter().map(|(key, sets)| {
-        distinct(sets.iter().map(|set| set.reader()))
+        sets.iter()
+            .copied()
             .for_each(|reader| positions.push(ReaderItem::Variant((key, reader))));
         let (entity, variant) = key;
         PlanStep::Variant(VariantStep {
             entity,
             variant,
-            nested: record_plan_key(db, sets.iter().copied().map(Some)),
+            nested: RecordPlanKey::new(db, sets.into_iter().map(Some).collect()),
         })
     }));
     step_order.fields.into_iter().for_each(|(key, field)| {
@@ -544,7 +505,7 @@ fn steps<'db, TProfile: CompilationProfile>(
         let (function, arguments) = match key {
             StepKey::Field((field, arguments)) => (StepFunction::Field(field), arguments.to_vec()),
             StepKey::Loadable(loadable) => (
-                StepFunction::Loadable(loadable_plan(db, entity, loadable)),
+                StepFunction::Loadable(loadable_plan(db, loadable)),
                 loadable
                     .captured
                     .iter()
@@ -564,14 +525,12 @@ fn steps<'db, TProfile: CompilationProfile>(
                     ExecutionPlanStepTarget::Opaque
                 }
                 DeclaredFieldTarget::To => {
-                    distinct(
-                        field
-                            .readers
-                            .iter()
-                            .map(|reader| reader.map(NestedSelections::reader)),
-                    )
-                    .for_each(|reader| positions.push(ReaderItem::Field((key, reader))));
-                    ExecutionPlanStepTarget::To(record_plan_key(db, field.readers.iter().copied()))
+                    field
+                        .readers
+                        .iter()
+                        .copied()
+                        .for_each(|reader| positions.push(ReaderItem::Field((key, reader))));
+                    ExecutionPlanStepTarget::To(RecordPlanKey::new(db, field.readers))
                 }
             },
         }));
@@ -581,95 +540,22 @@ fn steps<'db, TProfile: CompilationProfile>(
 
 fn loadable_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    entity: Option<EntityName>,
     loadable: &ReaderLoadable<PlanVariable, ()>,
 ) -> RecordPlanKey {
     let selection_set = ReaderSelectionSet(BTreeMap::from([(
         loaded_alias(),
         loadable.selection.as_ref().clone(),
     )]));
-    RecordPlanKey {
-        entity,
-        nested_selection_sets: RecordPlanReader::Fields(pico::intern_ref(
-            db,
-            selection_set.reference(),
-        ))
-        .wrap_vec(),
-    }
+    RecordPlanKey::new(
+        db,
+        BTreeSet::from([ReaderBody::Fields(selection_set.reference()).wrap_some()]),
+    )
 }
 
-/// A resolved target must never change the order of sibling fields.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct NestedSelections<'db>(
-    ReaderBody<&'db NestedFields<PlanVariable, ()>, &'db ReaderMatch<PlanVariable, ()>>,
-);
+const UNIT_FIELDS: &ReaderSelectionSet<PlanVariable, ()> = &ReaderSelectionSet(BTreeMap::new());
 
-impl<'db> NestedSelections<'db> {
-    fn reader(self) -> Reader<'db> {
-        Reader(match self.0 {
-            ReaderBody::Fields(fields) => ReaderBody::Fields(fields.selections.reference()),
-            ReaderBody::Match(matched) => ReaderBody::Match(matched),
-        })
-    }
-
-    fn entity(self) -> Option<EntityName> {
-        match self.0 {
-            ReaderBody::Fields(fields) => fields.entity,
-            ReaderBody::Match(matched) => matched.entity.wrap_some(),
-        }
-    }
-}
-
-impl Ord for NestedSelections<'_> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        (self.reader(), self.0).cmp((other.reader(), other.0).reference())
-    }
-}
-
-impl PartialOrd for NestedSelections<'_> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-/// `readers` are in order. `None` is the reader of the whole record.
-fn record_plan_key<'db, TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    readers: impl Iterator<Item = Option<NestedSelections<'db>>> + Clone,
-) -> RecordPlanKey {
-    let mut targets = readers
-        .clone()
-        .flatten()
-        .filter_map(NestedSelections::entity);
-    let entity = targets
-        .next()
-        .filter(|first| targets.all(|name| name == first.dereference()));
-    let mut nested_selection_sets = readers
-        .map(|reader| match reader.map(|set| set.reader().0) {
-            None => RecordPlanReader::WholeRecord,
-            Some(ReaderBody::Fields(fields)) => {
-                RecordPlanReader::Fields(pico::intern_ref(db, fields))
-            }
-            Some(ReaderBody::Match(matched)) => {
-                RecordPlanReader::Match(pico::intern_ref(db, matched))
-            }
-        })
-        .collect::<Vec<_>>();
-    // Readers with different outer targets can have the same selections.
-    nested_selection_sets.dedup();
-    RecordPlanKey {
-        entity,
-        nested_selection_sets,
-    }
-}
-
-const UNIT_FIELDS: &NestedFields<PlanVariable, ()> = &NestedFields {
-    entity: None,
-    selections: ReaderSelectionSet(BTreeMap::new()),
-};
-
-/// Each distinct runtime reader gets one projection into the values computed
-/// for this record, even if several resolved targets share that reader.
+/// Each reader of `key` gets one projection into the values computed for this
+/// record.
 #[memo]
 pub fn nested_record_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -677,23 +563,19 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     key: RecordPlanKey,
 ) -> DiagnosticResult<NestedPlan> {
     let readers = key
-        .nested_selection_sets
+        .readers()
         .iter()
         .map(|entry| match entry {
             RecordPlanReader::WholeRecord => None,
-            RecordPlanReader::Fields(fields) => {
-                Reader(ReaderBody::Fields(fields.lookup(db))).wrap_some()
-            }
-            RecordPlanReader::Match(matched) => {
-                Reader(ReaderBody::Match(matched.lookup(db))).wrap_some()
-            }
+            RecordPlanReader::Fields(fields) => ReaderBody::Fields(fields.lookup(db)).wrap_some(),
+            RecordPlanReader::Match(matched) => ReaderBody::Match(matched.lookup(db)).wrap_some(),
         })
         .collect::<Vec<_>>();
     let mut step_order = StepOrder::default();
     readers
         .iter()
         .flatten()
-        .try_for_each(|reader| match reader.0 {
+        .try_for_each(|&reader| match reader {
             ReaderBody::Fields(fields) => insert_selection_set(db, client, &mut step_order, fields),
             ReaderBody::Match(matched) => {
                 matched.arms.iter().for_each(|(variant, payload)| {
@@ -704,14 +586,15 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                         .variants
                         .entry((matched.entity, variant.dereference()))
                         .or_default()
-                        .insert(NestedSelections(nested));
+                        .insert(nested);
                 });
                 ().wrap_ok()
             }
         })?;
-    let (mut steps, mut positions) = steps(db, key.entity, step_order);
-    let selection_sets = distinct(readers.into_iter())
-        .map(|reader| match reader.map(|Reader(body)| body) {
+    let (mut steps, mut positions) = steps(db, step_order);
+    let selection_sets = readers
+        .into_iter()
+        .map(|reader| match reader {
             None => PlanReader::WholeRecord,
             Some(ReaderBody::Fields(fields)) => {
                 PlanReader::Fields(positions.plan_selection_set(fields, &mut steps.0))
@@ -770,7 +653,7 @@ impl ExecutionPlan {
                     }
                 }
             })
-            .filter(|key| key.nested_selection_sets != [RecordPlanReader::WholeRecord])
+            .filter(|key| key.readers() != [RecordPlanReader::WholeRecord])
     }
 }
 
@@ -778,33 +661,14 @@ struct StepField<'db> {
     declared: DeclaredField,
     declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
     /// `None` is the reader of a selection without a selection set.
-    readers: BTreeSet<Option<NestedSelections<'db>>>,
+    readers: BTreeSet<Option<Reader<'db>>>,
 }
-
-/// A reader depends on aliases and runtime calls. Two readers can agree
-/// at every depth even if their calls point to different plan directories.
-#[derive(Clone, Copy)]
-struct Reader<'db>(
-    ReaderBody<&'db ReaderSelectionSet<PlanVariable, ()>, &'db ReaderMatch<PlanVariable, ()>>,
-);
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum ReaderItem<'db> {
     Field((StepKey<'db>, Option<Reader<'db>>)),
     Variant((VariantKey, Reader<'db>)),
-    SelectionSet(Reader<'db>),
-}
-
-impl<'db> ReaderItem<'db> {
-    fn selection_set(set: &'db ReaderSelectionSet<PlanVariable, ()>) -> Self {
-        Self::SelectionSet(Reader(ReaderBody::Fields(set)))
-    }
-}
-
-impl NestedSelectionSet<PlanVariable, ()> {
-    fn reader(&self) -> Reader<'_> {
-        NestedSelections(self.as_ref()).reader()
-    }
+    SelectionSet(&'db ReaderSelectionSet<PlanVariable, ()>),
 }
 
 fn reader_fields(
@@ -814,15 +678,13 @@ fn reader_fields(
         let reader = match item {
             ReaderSelectionItem::Field(field) => ReaderItem::Field((
                 StepKey::of_field(field),
-                field.nested_for_plan().map(NestedSelectionSet::reader),
+                field.nested_for_plan().map(ReaderBody::as_ref),
             )),
             ReaderSelectionItem::Variant(variant) => ReaderItem::Variant((
                 variant.key(),
-                Reader(ReaderBody::Fields(
-                    variant.selection_set.selections.reference(),
-                )),
+                ReaderBody::Fields(variant.selection_set.reference()),
             )),
-            ReaderSelectionItem::SelectionSet(set) => ReaderItem::selection_set(set),
+            ReaderSelectionItem::SelectionSet(set) => ReaderItem::SelectionSet(set),
             ReaderSelectionItem::Loadable(loadable) => {
                 ReaderItem::Field((StepKey::Loadable(loadable), None))
             }
@@ -834,48 +696,10 @@ fn reader_fields(
 fn reader_arms(
     matched: &ReaderMatch<PlanVariable, ()>,
 ) -> impl Iterator<Item = (VariantName, Option<Reader<'_>>)> {
-    matched.arms.iter().map(|(name, payload)| {
-        (
-            name.dereference(),
-            payload.as_ref().map(NestedSelectionSet::reader),
-        )
-    })
-}
-
-impl Ord for Reader<'_> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        match (self.0, other.0) {
-            (ReaderBody::Fields(left), ReaderBody::Fields(right)) => {
-                reader_fields(left).cmp(reader_fields(right))
-            }
-            (ReaderBody::Fields(_), ReaderBody::Match(_)) => Ordering::Less,
-            (ReaderBody::Match(_), ReaderBody::Fields(_)) => Ordering::Greater,
-            (ReaderBody::Match(left), ReaderBody::Match(right)) => left
-                .entity
-                .cmp(right.entity.reference())
-                .then_with(|| reader_arms(left).cmp(reader_arms(right))),
-        }
-    }
-}
-
-impl PartialOrd for Reader<'_> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl PartialEq for Reader<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other).is_eq()
-    }
-}
-
-impl Eq for Reader<'_> {}
-
-/// Skips each item that is equal to the one before it.
-fn distinct<T: Copy + PartialEq>(items: impl Iterator<Item = T>) -> impl Iterator<Item = T> {
-    let mut previous = None;
-    items.filter(move |&item| previous.replace(item) != item.wrap_some())
+    matched
+        .arms
+        .iter()
+        .map(|(name, payload)| (name.dereference(), payload.as_ref().map(ReaderBody::as_ref)))
 }
 
 #[derive(Default)]
@@ -902,9 +726,7 @@ impl<'db> ValuePositions<'db> {
         let arms = reader_arms(matched)
             .map(|(name, payload)| {
                 let key = (matched.entity, name);
-                let reader = payload.unwrap_or(Reader(ReaderBody::Fields(
-                    UNIT_FIELDS.selections.reference(),
-                )));
+                let reader = payload.unwrap_or(ReaderBody::Fields(UNIT_FIELDS));
                 let index = self.position(ReaderItem::Variant((key, reader)).reference());
                 let projection = match payload {
                     None => ArmProjection::Unit(index),
@@ -928,7 +750,7 @@ impl<'db> ValuePositions<'db> {
     ) -> PlanSelectionSet {
         selection_set.0.values().for_each(|item| {
             if let ReaderSelectionItem::SelectionSet(set) = item
-                && let item = ReaderItem::selection_set(set)
+                && let item = ReaderItem::SelectionSet(set)
                 && !self.0.contains_key(item.reference())
             {
                 let data = self.plan_selection_set(set, steps);
@@ -946,20 +768,22 @@ impl<'db> ValuePositions<'db> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{EntityName, SelectionName};
+    use std::collections::BTreeSet;
+
+    use common_lang_types::SelectionName;
     use intern::string_key::Intern;
     use prelude::{ErrClone, Postfix};
 
     use super::{
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-        ExecutionPlanStepTarget, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, RecordPlanKey,
-        RecordPlanReader, StepFunction, ValueIndex, composed_selection_set, declared_field,
-        loadable_record_plan_key, nested_record_plan, record_plan_keys,
+        ExecutionPlanStepTarget, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, StepFunction,
+        ValueIndex, composed_selection_set, declared_field, loadable_record_plan_key,
+        nested_record_plan, record_plan_keys,
     };
     use crate::field_declaration::{
-        ArgumentValue, NestedFields, PlanVariable, ReaderSelectionItem, ReaderSelectionSet,
-        ReaderVariant,
+        ArgumentValue, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
     };
+    use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
     use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key, source_path};
     use crate::validation::SelectableKey;
@@ -996,10 +820,6 @@ mod tests {
             .and_then(|key| nested_record_plan(db, CLIENT, key).clone())
             .map(|plan| plan.steps)
             .map_err(|error| error.message.to_string())
-    }
-
-    fn selection_name(name: &str) -> SelectionName {
-        name.intern().to()
     }
 
     fn page_db(sources: &str) -> IsographDb<TestProfile> {
@@ -1070,10 +890,8 @@ mod tests {
     }
 
     fn whole_record() -> RecordPlanKey {
-        RecordPlanKey {
-            entity: None,
-            nested_selection_sets: RecordPlanReader::WholeRecord.wrap_vec(),
-        }
+        let db = IsographDb::<TestProfile>::default();
+        RecordPlanKey::new(db.reference(), BTreeSet::from([None]))
     }
 
     fn field_step(step: &PlanStep) -> Option<(SelectableKey, &ExecutionPlanStep)> {
@@ -1119,60 +937,16 @@ mod tests {
 
     fn record_plan_key(
         db: &IsographDb<TestProfile>,
-        entity: &str,
         nested_selection_sets: &[&ReaderSelectionSet<PlanVariable, ()>],
     ) -> RecordPlanKey {
-        RecordPlanKey {
-            entity: entity.intern().to::<EntityName>().wrap_some(),
-            nested_selection_sets: nested_selection_sets
+        RecordPlanKey::new(
+            db,
+            nested_selection_sets
                 .iter()
-                .map(|nested_selection_set| {
-                    RecordPlanReader::Fields(pico::intern_ref(
-                        db,
-                        nested_selection_set.dereference(),
-                    ))
-                })
+                .copied()
+                .map(|set| ReaderBody::Fields(set).wrap_some())
                 .collect(),
-        }
-    }
-
-    #[test]
-    fn two_aliases_of_one_tag_share_a_reader_even_with_a_generic_payload() {
-        let db = db_with(&[]);
-        let some = |entity| {
-            ReaderSelectionItem::Variant(ReaderVariant {
-                entity: "Option".intern().to(),
-                variant: "Some".intern().to(),
-                selection_set: NestedFields {
-                    entity,
-                    selections: ReaderSelectionSet(Default::default()),
-                },
-            })
-        };
-        let number = "Number".intern().to::<EntityName>();
-        let set = ReaderSelectionSet(
-            [
-                (selection_name("generic"), some(None)),
-                (selection_name("concrete"), some(number.wrap_some())),
-            ]
-            .into_iter()
-            .collect(),
-        );
-        let key = record_plan_key(db.reference(), "Option", &[set.reference()]);
-        let plan = nested_record_plan(db.reference(), CLIENT, key)
-            .clone_err()
-            .expect("the payload selections are empty");
-        let [PlanStep::Variant(step)] = plan.steps.0.as_slice() else {
-            panic!("the option must dispatch once");
-        };
-        assert_eq!(step.nested.entity, number.wrap_some());
-        assert_eq!(
-            plan.selection_sets,
-            [field_reader(vec![
-                select("generic", 0),
-                select("concrete", 0)
-            ])]
-        );
+        )
     }
 
     #[test]
@@ -1181,22 +955,20 @@ mod tests {
             "iso(`enum Choice { Item(String) }`) iso(`field Choice.page { card: when Item {} }`)",
         );
         let fields = declaration_selection_set_of(db.reference(), key("Choice", "page"));
-        let mut key = record_plan_key(db.reference(), "Choice", &[fields]);
         let entity = "Choice".intern().to();
         let variant = "Item".intern().to();
-        let payload = super::ReaderBody::Fields(NestedFields {
-            entity: "String".intern().to::<EntityName>().wrap_some(),
-            selections: ReaderSelectionSet(Default::default()),
-        });
-        let matched = super::ReaderMatch {
+        let payload = ReaderBody::Fields(ReaderSelectionSet(Default::default()));
+        let matched = ReaderMatch {
             entity,
             arms: [(variant, payload.wrap_some())].into_iter().collect(),
         };
-        key.nested_selection_sets
-            .push(RecordPlanReader::Match(pico::intern_ref(
-                db.reference(),
-                matched.reference(),
-            )));
+        let key = RecordPlanKey::new(
+            db.reference(),
+            BTreeSet::from([
+                ReaderBody::Fields(fields).wrap_some(),
+                ReaderBody::Match(matched.reference()).wrap_some(),
+            ]),
+        );
         let plan = nested_record_plan(db.reference(), CLIENT, key)
             .clone_err()
             .expect("the payload selections are empty");
@@ -1376,10 +1148,6 @@ mod tests {
             panic!("the shared variant precedes Badge");
         };
         assert_eq!(badge.data, selections(vec![select("Some", 0)]).wrap_some());
-        assert_eq!(
-            some.nested.entity,
-            "String".intern().to::<EntityName>().wrap_some()
-        );
         let payload = nested_record_plan(db.reference(), CLIENT, some.nested.clone())
             .clone_err()
             .expect("both fields are declared on String");
@@ -1476,26 +1244,7 @@ mod tests {
             step(page.reference(), key("Root", "choice")),
         );
         assert_eq!(option.selection_sets.len(), 1);
-        let [PlanStep::Variant(some)] = option.steps.0.as_slice() else {
-            panic!("the shared option must dispatch once");
-        };
-        assert_eq!(
-            some.nested.entity,
-            "Number".intern().to::<EntityName>().wrap_some()
-        );
-    }
-
-    #[test]
-    fn a_box_value_uses_its_resolved_type_even_with_only_a_universal_child() {
-        let db = page_db(
-            "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.value to T`) \
-             iso(`field<T> T.label`) iso(`field Root.box to Box<String>`) \
-             iso(`field Root.Page { box { value { label } } }`) iso(`fn() => Page`)",
-        );
-        let keys = keys_of(db.reference()).expect("the box has a value");
-        assert!(keys.iter().map(|key| key.entity).eq(
-            ["Root", "Box", "String"].map(|name| name.intern().to::<EntityName>().wrap_some())
-        ));
+        assert_eq!(option.steps.0.len(), 1);
     }
 
     #[test]
@@ -1507,42 +1256,6 @@ mod tests {
         );
         let keys = keys_of(db.reference()).expect("the list recurses on a new box");
         assert_eq!(keys.len(), 2);
-        assert_eq!(
-            keys[1].entity,
-            "Box".intern().to::<EntityName>().wrap_some()
-        );
-    }
-
-    #[test]
-    fn an_empty_reader_keeps_the_outer_entity_and_erases_its_arguments() {
-        let plan = page_plan(
-            "iso(`field Root.source<T> to T`) \
-             iso(`field Root.Page { a: source<Option<String>> {}, b: source<Option<Number>> {} }`)",
-        )
-        .expect("the page selects two instantiations of source");
-        let nested = nested_key(step(plan.reference(), key("Root", "source")));
-        assert_eq!(
-            nested.entity,
-            "Option".intern().to::<EntityName>().wrap_some()
-        );
-        assert_eq!(nested.nested_selection_sets.len(), 1);
-    }
-
-    #[test]
-    fn a_parameter_does_not_hide_the_concrete_target_of_a_shared_step() {
-        let db = page_db(
-            "iso(`field Root.source<T> to T`) \
-             iso(`field Root.Page<U>(x: U) { a: source<U> {}, b: source<Number> {} }`) \
-             iso(`fn() => Page<String>(\"x\")`)",
-        );
-        let plan = plan_of(db.reference(), r#"fn() => Page<String>("x")"#)
-            .expect("the generic page selects an unresolved and a concrete target");
-        let nested = nested_key(step(plan.reference(), key("Root", "source")));
-        assert_eq!(
-            nested.entity,
-            "Number".intern().to::<EntityName>().wrap_some()
-        );
-        assert_eq!(nested.nested_selection_sets.len(), 1);
     }
 
     #[test]
@@ -1564,8 +1277,7 @@ mod tests {
         assert_eq!(parent.selection_sets.len(), 1);
         assert_eq!(parent.steps.0.len(), 1);
         let nested = nested_key(step(parent.steps.reference(), key("String", "source")));
-        assert_eq!(nested.entity, None);
-        assert_eq!(nested.nested_selection_sets.len(), 1);
+        assert_eq!(nested.readers().len(), 1);
     }
 
     #[test]
@@ -1709,7 +1421,6 @@ mod tests {
             CLIENT,
             record_plan_key(
                 db.reference(),
-                "User",
                 &[declaration_selection_set_of(
                     db.reference(),
                     key("User", "Reader"),
@@ -1755,7 +1466,6 @@ mod tests {
             CLIENT,
             record_plan_key(
                 db.reference(),
-                "User",
                 &[
                     declaration_selection_set_of(db.reference(), key("User", "Second")),
                     declaration_selection_set_of(db.reference(), key("User", "First")),
@@ -1950,10 +1660,6 @@ mod tests {
             let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
             let (loaded, arguments) = loadable_step(plan.reference());
             assert_eq!(arguments, captured);
-            assert_eq!(
-                loaded.entity,
-                "Root".intern().to::<EntityName>().wrap_some()
-            );
             let record_plan = nested_record_plan(db.reference(), CLIENT, loaded.clone())
                 .clone_err()
                 .expect("the fixture's record plan derives");
@@ -2274,11 +1980,10 @@ mod tests {
 
     const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`fn() => Page`)";
 
-    /// The number of record plans of `Node`.
+    /// The number of record plans of a `Node`. The plan of the loadable is the
+    /// only other one.
     fn tree_keys(fields: &str) -> Result<usize, String> {
-        let node = "Node".intern().to::<EntityName>().wrap_some();
-        keys_of(page_db([TREE, fields].join(" ").as_str()).reference())
-            .map(|keys| keys.iter().filter(|key| key.entity == node).count())
+        keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len() - 1)
     }
 
     #[test]

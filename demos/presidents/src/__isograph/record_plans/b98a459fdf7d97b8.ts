@@ -4,8 +4,8 @@ import {
   edges as Connection__edges__resolver,
   pageInfo as Connection__pageInfo__resolver,
 } from '../../data-layer/connection.ts';
-import record_plan__b445c90308ef6372 from './b445c90308ef6372';
-import record_plan__cdc3b6a49de48f59 from './cdc3b6a49de48f59';
+import record_plan__22e67e6ed29c4499 from './22e67e6ed29c4499';
+import record_plan__a7592bccce02f96c from './a7592bccce02f96c';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -15,14 +15,14 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Connection__edges__resolver,
       args: [],
       data: null,
-      nested: record_plan__b445c90308ef6372,
+      nested: record_plan__a7592bccce02f96c,
     },
     {
       kind: 'ConstructField',
       field: Connection__pageInfo__resolver,
       args: [],
       data: null,
-      nested: record_plan__cdc3b6a49de48f59,
+      nested: record_plan__22e67e6ed29c4499,
     },
   ],
   selectionSets: [

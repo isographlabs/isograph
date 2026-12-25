@@ -16,6 +16,7 @@ mod iso_literals;
 mod iso_type_tests;
 mod project_config;
 mod project_globs;
+mod record_plan_key;
 mod resolve_selection;
 mod schema;
 mod selectable_definition;
@@ -45,11 +46,11 @@ pub use directive_set::{
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,
-    RecordPlanKey, RecordPlanReader, StepFunction, ValueIndex, VariantStep, composed_selection_set,
-    declared_field, loadable_record_plan_key, nested_record_plan, record_plan_keys,
+    StepFunction, ValueIndex, VariantStep, composed_selection_set, declared_field,
+    loadable_record_plan_key, nested_record_plan, record_plan_keys,
 };
 pub use field_declaration::{
-    ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedFields, NestedSelectionSet,
+    ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedSelectionSet,
     ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
     ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
     WrapperArgumentValue, field_argument_definitions, field_argument_names,
@@ -71,6 +72,7 @@ pub use project_config::{
     CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,
 };
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
+pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 use resolve_selection::fields_named;
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{

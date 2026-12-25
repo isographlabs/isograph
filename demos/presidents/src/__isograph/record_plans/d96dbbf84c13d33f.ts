@@ -1,14 +1,15 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { readFields, returnData } from '@isograph/runtime';
-import { terms as Root__terms__resolver } from '../../data-layer/fields.ts';
-import record_plan__b9861bf7c4bdb32b from './b9861bf7c4bdb32b';
+import { readFields } from '@isograph/runtime';
+import { LineagePage as Root__LineagePage__resolver } from '../../application/pages/LineagePage.tsx';
+import { term as Root__term__resolver } from '../../data-layer/fields.ts';
+import record_plan__d31b5345d8bc3795 from './d31b5345d8bc3795';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: Root__terms__resolver,
+      field: Root__term__resolver,
       args: [
         {
           kind: 'Variable',
@@ -16,15 +17,20 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__b9861bf7c4bdb32b,
+      nested: record_plan__d31b5345d8bc3795,
     },
     {
       kind: 'ConstructOpaqueField',
-      field: returnData,
-      args: [],
+      field: Root__LineagePage__resolver,
+      args: [
+        {
+          kind: 'Variable',
+          index: 0,
+        },
+      ],
       data: [
         {
-          alias: 'terms' as SelectionName,
+          alias: 'term' as SelectionName,
           valueIndex: 0,
         },
       ],

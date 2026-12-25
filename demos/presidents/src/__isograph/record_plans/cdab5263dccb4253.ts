@@ -2,8 +2,8 @@ import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { loadable, readFields } from '@isograph/runtime';
 import { TimelinePage as Root__TimelinePage__resolver } from '../../application/pages/TimelinePage.tsx';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../data-layer/fields.ts';
-import record_plan__8ba09f178b7662ed from './8ba09f178b7662ed';
-import record_plan__ce71b9801ec7b29d from './ce71b9801ec7b29d';
+import record_plan__b98a459fdf7d97b8 from './b98a459fdf7d97b8';
+import record_plan__dde7138859b346cf from './dde7138859b346cf';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -37,11 +37,11 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__ce71b9801ec7b29d,
+      nested: record_plan__b98a459fdf7d97b8,
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: loadable(record_plan__8ba09f178b7662ed),
+      field: loadable(record_plan__dde7138859b346cf),
       args: [],
       data: null,
     },

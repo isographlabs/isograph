@@ -1,15 +1,12 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
-import { Lineage as Term__Lineage__resolver } from '../../application/components/Lineage.tsx';
 import {
   number as Term__number__resolver,
-  predecessor as Term__predecessor__resolver,
   president as Term__president__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__5b2eea2784709d22 from './5b2eea2784709d22';
-import record_plan__8b36a7b812df1684 from './8b36a7b812df1684';
+import record_plan__c956205020865a1d from './c956205020865a1d';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -26,7 +23,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__president__resolver,
       args: [],
       data: null,
-      nested: record_plan__8b36a7b812df1684,
+      nested: record_plan__c956205020865a1d,
     },
     {
       kind: 'ConstructField',
@@ -50,34 +47,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 3,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructDisposableField',
-      field: Term__predecessor__resolver,
-      args: [],
-      data: [
-        {
-          alias: 'number' as SelectionName,
-          valueIndex: 0,
-        },
-      ],
-      nested: record_plan__5b2eea2784709d22,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: Term__Lineage__resolver,
-      args: [],
-      data: [
-        {
-          alias: 'Card' as SelectionName,
-          valueIndex: 4,
-        },
-        {
-          alias: 'predecessor' as SelectionName,
-          valueIndex: 5,
+          valueIndex: 2,
         },
       ],
     },
@@ -85,12 +55,8 @@ export default (): NestedPlan => (recordPlan ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'Lineage' as SelectionName,
-        valueIndex: 6,
-      },
-      {
-        alias: 'president' as SelectionName,
-        valueIndex: 2,
+        alias: 'Card' as SelectionName,
+        valueIndex: 3,
       },
     ]),
   ],

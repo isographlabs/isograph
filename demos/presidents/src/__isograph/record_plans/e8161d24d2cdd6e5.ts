@@ -1,8 +1,8 @@
 import type { NestedPlan } from '@isograph/runtime';
 import { readMatch, selectVariant } from '@isograph/runtime';
-import record_plan__bd6864dd82029162 from './bd6864dd82029162';
-import record_plan__cf1301408e53a276 from './cf1301408e53a276';
-import record_plan__e4f47bc7f1bb1426 from './e4f47bc7f1bb1426';
+import record_plan__6ee0a4402c846a23 from './6ee0a4402c846a23';
+import record_plan__8acede508b4b8614 from './8acede508b4b8614';
+import record_plan__ca3d163bab055381 from './ca3d163bab055381';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -12,21 +12,21 @@ export default (): NestedPlan => (recordPlan ??= {
       field: selectVariant('TermEnd.Completed'),
       args: [],
       data: null,
-      nested: record_plan__bd6864dd82029162,
+      nested: record_plan__ca3d163bab055381,
     },
     {
       kind: 'ConstructField',
       field: selectVariant('TermEnd.DiedInOffice'),
       args: [],
       data: null,
-      nested: record_plan__e4f47bc7f1bb1426,
+      nested: record_plan__8acede508b4b8614,
     },
     {
       kind: 'ConstructField',
       field: selectVariant('TermEnd.Resigned'),
       args: [],
       data: null,
-      nested: record_plan__cf1301408e53a276,
+      nested: record_plan__6ee0a4402c846a23,
     },
   ],
   selectionSets: [

@@ -170,7 +170,7 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>> {
 pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>> {
     pub entity: EntityName,
     pub variant: common_lang_types::VariantName,
-    pub selection_set: NestedFields<TVariable, TTypeArguments>,
+    pub selection_set: ReaderSelectionSet<TVariable, TTypeArguments>,
 }
 
 /// Two selection sets are compared pair by pair, alias first, and two
@@ -202,14 +202,7 @@ impl<F, M> ReaderBody<F, M> {
 }
 
 pub type NestedSelectionSet<V, A = Vec<IsoType>> =
-    ReaderBody<NestedFields<V, A>, ReaderMatch<V, A>>;
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct NestedFields<V, A = Vec<IsoType>> {
-    pub selections: ReaderSelectionSet<V, A>,
-    /// Unit variants and unresolved type parameters have no outer entity.
-    pub entity: Option<EntityName>,
-}
+    ReaderBody<ReaderSelectionSet<V, A>, ReaderMatch<V, A>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderMatch<V, A = Vec<IsoType>> {
@@ -577,7 +570,7 @@ fn reader_item<TProfile: CompilationProfile>(
             })
             .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
             let selection_set = match payload {
-                Some(ty) => nested_selection_set(
+                Some(ty) => reader_selection_set(
                     db,
                     client,
                     scope,
@@ -587,10 +580,7 @@ fn reader_item<TProfile: CompilationProfile>(
                     },
                     nested.item.reference(),
                 )?,
-                None if nested.item.0.is_empty() => NestedFields {
-                    entity: None,
-                    selections: ReaderSelectionSet(BTreeMap::new()),
-                },
+                None if nested.item.0.is_empty() => ReaderSelectionSet(BTreeMap::new()),
                 None => {
                     return Diagnostic::new(unit_variant_message(name), None).wrap_err();
                 }
@@ -617,20 +607,6 @@ fn unresolved_selection(owner: SelectionOwner, problem: Option<String>) -> Diagn
     Diagnostic::new(message, None)
 }
 
-fn nested_selection_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    scope: Scope<'_>,
-    target: ParentType<'_>,
-    nested: &SelectionSet,
-) -> DiagnosticResult<NestedFields<VariableName>> {
-    NestedFields {
-        entity: target.type_.entity_name(),
-        selections: reader_selection_set(db, client, scope, target, nested)?,
-    }
-    .wrap_ok()
-}
-
 fn reader_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -640,7 +616,7 @@ fn reader_body<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
     let arms = match body {
         SelectionBody::Fields(fields) => {
-            return nested_selection_set(db, client, scope, target, fields).map(ReaderBody::Fields);
+            return reader_selection_set(db, client, scope, target, fields).map(ReaderBody::Fields);
         }
         SelectionBody::Match(arms) => arms,
     };
@@ -814,10 +790,7 @@ fn for_each_selection_in_item(
     match item {
         ReaderSelectionItem::SelectionSet(set)
         | ReaderSelectionItem::Variant(ReaderVariant {
-            selection_set: NestedFields {
-                selections: set, ..
-            },
-            ..
+            selection_set: set, ..
         }) => {
             for_each_selection(set, parameters, visit);
         }
@@ -844,7 +817,7 @@ fn for_each_selection_in_body(
 ) {
     match body {
         ReaderBody::Fields(fields) => {
-            for_each_selection(fields.selections.reference(), parameters, visit);
+            for_each_selection(fields, parameters, visit);
         }
         ReaderBody::Match(matched) => matched
             .arms

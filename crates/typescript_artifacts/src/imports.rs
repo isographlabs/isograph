@@ -15,7 +15,7 @@ use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, LoadableHash, RESOLVER,
-    RUNTIME, RecordPlanFile, constructed_field_name, entity_alias, loadable_import_name,
+    RUNTIME, RecordPlanHash, constructed_field_name, entity_alias, loadable_import_name,
     output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
     resolver_alias,
 };
@@ -73,7 +73,7 @@ pub(crate) enum ImportedName {
     ParametersType(SelectableKey),
     Loadable(LoadableHash),
     /// `import record_plan__<hash> from '<path to record_plans/hash>'`
-    RecordPlan(RecordPlanFile),
+    RecordPlan(RecordPlanHash),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
@@ -147,8 +147,8 @@ impl LocalName {
             Self::Import(ImportedName::Loadable(key)) => {
                 Identifier::try_from(loadable_import_name(key))
             }
-            Self::Import(ImportedName::RecordPlan(file)) => {
-                Identifier::try_from(record_plan_alias(file))
+            Self::Import(ImportedName::RecordPlan(hash)) => {
+                Identifier::try_from(record_plan_alias(hash))
             }
         }
     }
@@ -236,12 +236,12 @@ impl ModuleImports {
             .map(Expression::Identifier)
     }
 
-    /// The identifier of the default export of `file`.
+    /// The identifier of the default export of the record plan `hash`.
     pub(crate) fn record_plan(
         &mut self,
-        file: RecordPlanFile,
+        hash: RecordPlanHash,
     ) -> Result<Expression, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::RecordPlan(file)))
+        self.identifier(LocalName::Import(ImportedName::RecordPlan(hash)))
             .map(Expression::Identifier)
     }
 
@@ -601,8 +601,8 @@ where
             kind: ImportKind::Type,
             binding: Binding::Default(local),
         },
-        ImportedName::RecordPlan(file) => ImportedBinding {
-            from: relative_module(importer, GeneratedModule::RecordPlans(file)),
+        ImportedName::RecordPlan(hash) => ImportedBinding {
+            from: relative_module(importer, GeneratedModule::RecordPlans(hash)),
             kind: ImportKind::Value,
             binding: Binding::Default(local),
         },

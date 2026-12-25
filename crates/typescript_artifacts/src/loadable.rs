@@ -14,7 +14,7 @@ use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
     TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{GeneratedFile, GeneratedModule, loadable_hash, record_plan_file};
+use crate::names::{GeneratedFile, GeneratedModule, loadable_hash, record_plan_hash};
 use crate::param_type::item_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
@@ -49,7 +49,7 @@ where
     let mut imports = ModuleImports::default();
     let plan = Expression::Call(
         CallExpression {
-            callee: imports.record_plan(record_plan_file(db, key))?,
+            callee: imports.record_plan(record_plan_hash(db, key))?,
             args: Vec::new(),
         }
         .boxed(),

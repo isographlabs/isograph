@@ -134,7 +134,7 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
                 db,
                 client,
                 owner,
-                variant.selection_set.selections.reference(),
+                variant.selection_set.reference(),
                 imports,
             )?,
             TypeScriptType::Keyword(TypeScriptKeyword::Null),
@@ -169,9 +169,7 @@ fn nested_type<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     match nested {
-        ReaderBody::Fields(fields) => {
-            object_type(db, client, owner, fields.selections.reference(), imports)
-        }
+        ReaderBody::Fields(fields) => object_type(db, client, owner, fields, imports),
         ReaderBody::Match(matched) => {
             crate::iso_type::tagged_union(matched.entity, matched.arms.reference(), |payload| {
                 nested_type(db, client, owner, payload, imports)

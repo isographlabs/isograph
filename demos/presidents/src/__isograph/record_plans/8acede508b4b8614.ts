@@ -5,7 +5,7 @@ import {
   reason as Death__reason__resolver,
   successorName as Death__successorName__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__8f914dadc91f6b37 from './8f914dadc91f6b37';
+import record_plan__682d81294c7b2786 from './682d81294c7b2786';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -22,7 +22,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Death__reason__resolver,
       args: [],
       data: null,
-      nested: record_plan__8f914dadc91f6b37,
+      nested: record_plan__682d81294c7b2786,
     },
     {
       kind: 'ConstructField',

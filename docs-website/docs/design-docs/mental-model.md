@@ -148,7 +148,7 @@ GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the s
 
 ### Subscriptions and refetching
 
-The plan already holds what upstream calls the normalization AST: for each step under a field declared with `to`, its record plan is keyed by the entity and the merged selection sets read on its records, with every argument substituted (`RecordPlanKey`). A compile-time pass over the plan therefore needs no separate structure. What is missing is a way for a plugin to receive part of the plan and emit something from it. One hook serves three GraphQL features:
+The plan already holds what upstream calls the normalization AST: for each step under a field declared with `to`, its record plan is keyed by the merged selection sets read on its records, with every argument substituted (`RecordPlanKey`). A compile-time pass over the plan therefore needs no separate structure. What is missing is a way for a plugin to receive part of the plan and emit something from it. One hook serves three GraphQL features:
 
 - A hoisted query receives the record plans under its step and emits query text and what the runtime needs to write the response into a store.
 - A subscription receives the same record plans and emits a subscription document and the same write instructions for each payload. A subscription answers more than once, and a reader is constructed once, so a later payload reaches readers only through values they read during render: [cells](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/runtime/store.md) that the store writes. The `data` of a reader is such a cell. The step unsubscribes in its cleanup.

@@ -7,9 +7,9 @@ use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableNa
 use intern::Lookup;
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, NestedFields,
-    PlanVariable, ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem,
-    ReaderSelectionSet, RecordPlanKey, RecordPlanReader, SelectableKey,
+    ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PlanVariable,
+    ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+    RecordPlanKey, RecordPlanReader, SelectableKey,
 };
 use isograph_parser::Boolean;
 use prelude::Postfix;
@@ -37,7 +37,7 @@ pub(crate) enum GeneratedModule {
     Types,
     Entities(EntityFieldFile),
     EveryType(FieldFile),
-    RecordPlans(RecordPlanFile),
+    RecordPlans(RecordPlanHash),
     Loadables(LoadableHash),
 }
 
@@ -99,7 +99,7 @@ impl GeneratedModule {
             Self::EveryType(FieldFile { field, artifact }) => {
                 format!("every_type/fields/{field}/{}", artifact.stem())
             }
-            Self::RecordPlans(RecordPlanFile(hash)) => format!("record_plans/{hash:016x}"),
+            Self::RecordPlans(RecordPlanHash(hash)) => format!("record_plans/{hash:016x}"),
             Self::Loadables(LoadableHash(hash)) => {
                 format!("loadables/{hash:016x}/loadable")
             }
@@ -206,19 +206,15 @@ pub(crate) fn entity_alias(name: EntityName) -> String {
     format!("{name}__entity")
 }
 
-fn record_directory(entity: Option<EntityName>) -> &'static str {
-    entity.map_or("$any", |name| name.lookup())
-}
-
-/// The file of one record plan.
+/// The hash of the text of a record plan's key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct RecordPlanFile(u64);
+pub(crate) struct RecordPlanHash(u64);
 
-pub(crate) fn record_plan_file<TProfile: CompilationProfile>(
+pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &RecordPlanKey,
-) -> RecordPlanFile {
-    RecordPlanFile(hash_of_text(text_for_hash(db, key).as_str()))
+) -> RecordPlanHash {
+    RecordPlanHash(hash_of_text(text_for_hash(db, key).as_str()))
 }
 
 /// The first 8 bytes of the SHA-256 of `text`, most significant byte first.
@@ -229,32 +225,24 @@ fn hash_of_text(text: &str) -> u64 {
         .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
 }
 
-/// The name of the entity of `key`, then each reader of `key` on its own line.
-/// Two keys that are not equal have different texts.
+/// Each reader of `key` on its own line. Two keys that are not equal have
+/// different texts.
 fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &RecordPlanKey,
 ) -> String {
-    let mut text = record_directory(key.entity).to_owned();
-    key.nested_selection_sets
-        .iter()
-        .for_each(|nested_selection_set| {
-            text.push('\n');
-            match nested_selection_set {
-                RecordPlanReader::WholeRecord => text.push_str("whole record"),
-                RecordPlanReader::Fields(fields) => {
-                    push_selection_set_text(&mut text, fields.lookup(db));
-                }
-                RecordPlanReader::Match(matched) => push_match_text(&mut text, matched.lookup(db)),
+    let mut text = String::new();
+    key.readers().iter().for_each(|reader| {
+        match reader {
+            RecordPlanReader::WholeRecord => text.push_str("whole record"),
+            RecordPlanReader::Fields(fields) => {
+                push_selection_set_text(&mut text, fields.lookup(db));
             }
-        });
+            RecordPlanReader::Match(matched) => push_match_text(&mut text, matched.lookup(db)),
+        }
+        text.push('\n');
+    });
     text
-}
-
-fn push_field_set_text(text: &mut String, nested: &NestedFields<PlanVariable, ()>) {
-    text.push('>');
-    text.push_str(record_directory(nested.entity));
-    push_selection_set_text(text, nested.selections.reference());
 }
 
 fn push_nested_text(
@@ -262,7 +250,7 @@ fn push_nested_text(
     nested: &isograph_compiler::NestedSelectionSet<PlanVariable, ()>,
 ) {
     match nested {
-        ReaderBody::Fields(fields) => push_field_set_text(text, fields),
+        ReaderBody::Fields(fields) => push_selection_set_text(text, fields),
         ReaderBody::Match(matched) => push_match_text(text, matched),
     }
 }
@@ -305,7 +293,7 @@ fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()
         ReaderSelectionItem::Variant(variant) => {
             text.push_str("as ");
             text.push_str(variant_tag(variant.entity, variant.variant).as_str());
-            push_field_set_text(text, variant.selection_set.reference());
+            push_selection_set_text(text, variant.selection_set.reference());
         }
         ReaderSelectionItem::SelectionSet(set) => push_selection_set_text(text, set),
         ReaderSelectionItem::Loadable(loadable) => {
@@ -322,13 +310,9 @@ fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()
 
 fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
     let key = selection.name;
-    let entity = match key.entity() {
-        FieldOwner::Entity(entity) => entity.wrap_some(),
-        FieldOwner::EveryType => None,
-    };
     let name = format!(
         "{}.{}{}",
-        record_directory(entity),
+        key.entity(),
         key.selectable,
         arguments_suffix(specialized_arguments(key))
     );
@@ -409,8 +393,8 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
     }
 }
 
-pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
-    format!("record_plan__{:016x}", file.0)
+pub(crate) fn record_plan_alias(hash: RecordPlanHash) -> String {
+    format!("record_plan__{:016x}", hash.0)
 }
 
 #[cfg(test)]

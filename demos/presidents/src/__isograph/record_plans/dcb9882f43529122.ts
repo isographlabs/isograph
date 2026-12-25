@@ -20,8 +20,8 @@ import {
   portraitUrl as President__portraitUrl__resolver,
   zoom as President__zoom__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__78c500c0227a6713 from './78c500c0227a6713';
-import record_plan__ea0584c2dd65aed3 from './ea0584c2dd65aed3';
+import record_plan__2bd69ad8cacc840d from './2bd69ad8cacc840d';
+import record_plan__c91c4e5aea184eb6 from './c91c4e5aea184eb6';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -48,7 +48,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__name__resolver,
       args: [],
       data: null,
-      nested: record_plan__78c500c0227a6713,
+      nested: record_plan__2bd69ad8cacc840d,
     },
     {
       kind: 'ConstructField',
@@ -59,7 +59,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: loadable(record_plan__ea0584c2dd65aed3),
+      field: loadable(record_plan__c91c4e5aea184eb6),
       args: [],
       data: null,
     },

@@ -1,14 +1,15 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
-import { Nameplate as Term__Nameplate__resolver } from '../../application/components/Nameplate.tsx';
+import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
+import { Lineage as Term__Lineage__resolver } from '../../application/components/Lineage.tsx';
 import {
   number as Term__number__resolver,
+  predecessor as Term__predecessor__resolver,
   president as Term__president__resolver,
-  termEnd as Term__termEnd__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__49b4339715547ba2 from './49b4339715547ba2';
-import record_plan__c40952faabfab2f5 from './c40952faabfab2f5';
+import record_plan__4026442812d65e54 from './4026442812d65e54';
+import record_plan__c956205020865a1d from './c956205020865a1d';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -25,14 +26,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__president__resolver,
       args: [],
       data: null,
-      nested: record_plan__c40952faabfab2f5,
-    },
-    {
-      kind: 'ConstructField',
-      field: Term__termEnd__resolver,
-      args: [],
-      data: null,
-      nested: record_plan__49b4339715547ba2,
+      nested: record_plan__c956205020865a1d,
     },
     {
       kind: 'ConstructField',
@@ -43,7 +37,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Nameplate__resolver,
+      field: Term__Card__resolver,
       args: [],
       data: [
         {
@@ -55,11 +49,34 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 1,
         },
         {
-          alias: 'termEnd' as SelectionName,
+          alias: 'yearsInOffice' as SelectionName,
+          valueIndex: 2,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: Term__predecessor__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'number' as SelectionName,
+          valueIndex: 0,
+        },
+      ],
+      nested: record_plan__4026442812d65e54,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Term__Lineage__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'Card' as SelectionName,
           valueIndex: 3,
         },
         {
-          alias: 'yearsInOffice' as SelectionName,
+          alias: 'predecessor' as SelectionName,
           valueIndex: 4,
         },
       ],
@@ -68,12 +85,8 @@ export default (): NestedPlan => (recordPlan ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'Nameplate' as SelectionName,
+        alias: 'Lineage' as SelectionName,
         valueIndex: 5,
-      },
-      {
-        alias: 'president' as SelectionName,
-        valueIndex: 2,
       },
     ]),
   ],

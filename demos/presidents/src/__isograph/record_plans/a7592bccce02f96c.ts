@@ -1,7 +1,7 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { node as Edge__node__resolver } from '../../data-layer/connection.ts';
-import record_plan__93c823c4f51d9bf6 from './93c823c4f51d9bf6';
+import record_plan__46948817c9b0fada from './46948817c9b0fada';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -11,7 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Edge__node__resolver,
       args: [],
       data: null,
-      nested: record_plan__93c823c4f51d9bf6,
+      nested: record_plan__46948817c9b0fada,
     },
   ],
   selectionSets: [

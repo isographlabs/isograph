@@ -6,7 +6,7 @@ import {
   president as Term__president__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__7f4b94d3fa18626e from './7f4b94d3fa18626e';
+import record_plan__c956205020865a1d from './c956205020865a1d';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -23,7 +23,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__president__resolver,
       args: [],
       data: null,
-      nested: record_plan__7f4b94d3fa18626e,
+      nested: record_plan__c956205020865a1d,
     },
     {
       kind: 'ConstructField',
@@ -58,6 +58,8 @@ export default (): NestedPlan => (recordPlan ??= {
         alias: 'Card' as SelectionName,
         valueIndex: 3,
       },
+    ]),
+    readFields([
       {
         alias: 'number' as SelectionName,
         valueIndex: 0,

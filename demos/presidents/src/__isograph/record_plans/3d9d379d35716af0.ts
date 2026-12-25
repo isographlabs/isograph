@@ -1,13 +1,14 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
-import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
-import { TimelineRow as Term__TimelineRow__resolver } from '../../application/components/TimelineRow.tsx';
+import { Nameplate as Term__Nameplate__resolver } from '../../application/components/Nameplate.tsx';
 import {
   number as Term__number__resolver,
   president as Term__president__resolver,
+  termEnd as Term__termEnd__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__6e9a451cd0af6f7a from './6e9a451cd0af6f7a';
+import record_plan__dcb9882f43529122 from './dcb9882f43529122';
+import record_plan__e8161d24d2cdd6e5 from './e8161d24d2cdd6e5';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -24,7 +25,14 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__president__resolver,
       args: [],
       data: null,
-      nested: record_plan__6e9a451cd0af6f7a,
+      nested: record_plan__dcb9882f43529122,
+    },
+    {
+      kind: 'ConstructField',
+      field: Term__termEnd__resolver,
+      args: [],
+      data: null,
+      nested: record_plan__e8161d24d2cdd6e5,
     },
     {
       kind: 'ConstructField',
@@ -35,7 +43,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: Term__Nameplate__resolver,
       args: [],
       data: [
         {
@@ -47,23 +55,12 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 1,
         },
         {
-          alias: 'yearsInOffice' as SelectionName,
+          alias: 'termEnd' as SelectionName,
           valueIndex: 3,
         },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: Term__TimelineRow__resolver,
-      args: [],
-      data: [
         {
-          alias: 'Card' as SelectionName,
+          alias: 'yearsInOffice' as SelectionName,
           valueIndex: 4,
-        },
-        {
-          alias: 'president' as SelectionName,
-          valueIndex: 2,
         },
       ],
     },
@@ -71,12 +68,12 @@ export default (): NestedPlan => (recordPlan ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'TimelineRow' as SelectionName,
+        alias: 'Nameplate' as SelectionName,
         valueIndex: 5,
       },
       {
-        alias: 'number' as SelectionName,
-        valueIndex: 0,
+        alias: 'president' as SelectionName,
+        valueIndex: 2,
       },
     ]),
   ],

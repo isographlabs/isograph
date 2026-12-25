@@ -183,7 +183,7 @@ fn each_folder_has_only_fixed_names_or_only_the_keys_of_a_map() {
             "every_type/fields/foo/param_type.ts",
             "iso.ts",
             in_loadable("fn() => foo", "loadable.ts").as_str(),
-            "record_plans/950bb629c020c8dd.ts",
+            "record_plans/0b0666df1709b62f.ts",
             "tsconfig.json",
             "types.ts",
         ]
@@ -636,40 +636,22 @@ fn an_aliased_variant_has_a_required_nullable_payload_reader() {
 }
 
 #[test]
-fn option_plans_keep_distinct_payload_imports_for_the_same_empty_reader() {
+fn records_of_two_entities_with_the_same_selections_share_one_record_plan_file() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-        export const get = iso(`field Root.get<T> to Option<T>`)(getRecord);
-        export const a = iso(`field Root.a { get<Number> { when Some {} } }`)(read);
-        export const b = iso(`field Root.b { get<String> { when Some {} } }`)(read);
-        iso(`fn() => a`);
-        iso(`fn() => b`);
-    ",
-    )]);
-    let [a, b] = ["fn() => a", "fn() => b"].map(|loadable| {
-        let option = nested_plan_hash(plan_of_loadable(artifacts.as_slice(), loadable));
-        nested_plan_hash(record_plan(artifacts.as_slice(), option))
-    });
-    assert_ne!(a, b);
-}
-
-#[test]
-fn plans_importing_distinct_nested_targets_have_different_paths() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-            export const start = iso(`field Root.start to String`)(go);
-            export const source = iso(`field String.source<T> to T`)(get);
-            export const a = iso(`field Root.a { start { source<Number> {} } }`)(read);
-            export const b = iso(`field Root.b { start { source<Boolean> {} } }`)(read);
-            iso(`fn() => a`);
-            iso(`fn() => b`);
+            export const title = iso(`field Root.title to String`)(get);
+            export const size = iso(`field Root.size to Number`)(get);
+            export const label = iso(`field<T> T.label`)(read);
+            export const A = iso(`field Root.A { title { label } }`)(read);
+            export const B = iso(`field Root.B { size { label } }`)(read);
+            iso(`fn() => A`);
+            iso(`fn() => B`);
         ",
     )]);
-    let [a, b] = ["fn() => a", "fn() => b"]
+    let [a, b] = ["fn() => A", "fn() => B"]
         .map(|loadable| nested_plan_hash(plan_of_loadable(artifacts.as_slice(), loadable)));
-    assert_ne!(a, b);
+    assert_eq!(a, b);
 }
 
 #[test]
