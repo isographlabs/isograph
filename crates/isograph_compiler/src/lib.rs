@@ -54,7 +54,7 @@ pub use directive_set::{
     field_directive_set, written_description,
 };
 pub use entity_definition::{
-    EntityDefinition, entity_definition, entity_description, named_type_parameters,
+    EntityDefinition, declared_type, entity_definition, entity_description, named_type_parameters,
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
@@ -96,7 +96,7 @@ pub use schema::{
     key_signature_of_declaration, keys_for_entity, keyword_of_declaration, loadable_literals,
     loadable_text, member_key, name_location, selectable_definition_locations, selectable_kind,
     selectable_named, selectables_for_record, variant_definitions, variant_signature,
-    variant_signature_of_declaration, variants_for_entity,
+    variant_signature_of_declaration, variants_for_entity, variants_for_record,
 };
 pub use selectable_definition::{SelectableDefinition, SelectableFunction};
 pub use selectable_for_path::{

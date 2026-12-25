@@ -5,7 +5,7 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
 use intern::string_key::Intern;
-use iso_types::{BUILT_INS, IsoType, Shape};
+use iso_types::{BUILT_INS, EntityType, IsoType, Shape};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
@@ -19,7 +19,7 @@ use crate::declaration::unknown_entity_message;
 use crate::declaration_index::{declaration_index, field_names, field_owners};
 use crate::directive_set::written_description;
 use crate::entity_definition::{
-    EntitySource, PayloadSource, declared_body, declared_type, entity_definitions,
+    EntitySource, PayloadSource, declared_body, declared_type, entity_definitions, variant_payload,
 };
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
@@ -199,25 +199,37 @@ fn variants(
         .filter(move |variant| variant.name.item.0 == name)
 }
 
-#[memo]
+/// The type of a payload with the type arguments of `record`, or the type as it
+/// is written when it has an error.
+fn payload_text<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &EntityType,
+    name: VariantName,
+    payload: PayloadSource<'_>,
+) -> Option<String> {
+    match variant_payload(db, client, record, name) {
+        Ok(ty) => ty.to_string().wrap_some(),
+        Err(()) => payload.written_type(),
+    }
+}
+
+/// The enum, the payload and the description of a variant, as the editor shows
+/// them. The types have the type arguments of `record`.
 pub fn variant_signature<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
+    record: &EntityType,
     name: VariantName,
 ) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
-    let definition = entity_definitions(db, client, entity).next()?;
+    let definition = entity_definitions(db, client, record.name()).next()?;
     let Ok(ConstructorShape::Enum(variants)) = definition.body.as_ref() else {
         return None;
     };
     let payload = variants.declared(name.reference())?;
-    let parent = match definition.literal.as_ref() {
-        Some(source) => canonical_entity_name(source.item),
-        None => declared_type(db, client, entity).as_ref()?.to_string(),
-    };
     (
-        parent,
-        payload.and_then(PayloadSource::written_type),
+        record.to_string(),
+        payload.and_then(|payload| payload_text(db, client, record, name, payload)),
         variant_description(definition.reference(), name),
     )
         .wrap_some()
@@ -445,11 +457,32 @@ pub struct CompletionCandidate<Name = SelectableName> {
     pub detail: Option<String>,
 }
 
+/// The variants of the enum, with the payloads as they are written.
 #[memo]
 pub fn variants_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
+) -> Vec<CompletionCandidate<VariantName>> {
+    variant_candidates(db, client, entity, |_, payload| payload.written_type())
+}
+
+/// The variants of the enum of `record`. The payloads have its type arguments.
+pub fn variants_for_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &EntityType,
+) -> Vec<CompletionCandidate<VariantName>> {
+    variant_candidates(db, client, record.name(), |name, payload| {
+        payload_text(db, client, record, name, payload)
+    })
+}
+
+fn variant_candidates<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    payload_text: impl Fn(VariantName, PayloadSource<'_>) -> Option<String>,
 ) -> Vec<CompletionCandidate<VariantName>> {
     let Some(definition) = entity_definitions(db, client, entity).next() else {
         return Vec::new();
@@ -465,7 +498,7 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
         .map(|(name, payload)| CompletionCandidate {
             name: name.dereference(),
             description: variant_description(definition.reference(), name.dereference()),
-            detail: payload.and_then(PayloadSource::written_type),
+            detail: payload.and_then(|payload| payload_text(name.dereference(), payload)),
         })
         .collect()
 }

@@ -135,14 +135,13 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     )
 }
 
+/// The record that the arms match.
 pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     arms: &MatchArmsPath<'_>,
-) -> Option<EntityName> {
+) -> DiagnosticResult<IsoType> {
     selection_body_context_with(db, client, arms.parent.reference(), &mut |_| {})
-        .ok()?
-        .entity_name()
 }
 
 /// The record that the body of a field or an arm reads. Visits the steps to it

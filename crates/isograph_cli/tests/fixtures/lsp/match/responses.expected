@@ -1,4 +1,4 @@
-{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Item** of `Choice<T>`, with a payload of type `T`"},"range":{"end":{"character":9,"line":6},"start":{"character":8,"line":6}}}}
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"variant **Item** of `Choice<String>`, with a payload of type `String`"},"range":{"end":{"character":9,"line":6},"start":{"character":8,"line":6}}}}
 {"id":2,"jsonrpc":"2.0","result":[{"range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}},"uri":"file:///tmp/proj/src/model.iso"}]}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}},"uri":"file:///tmp/proj/src/model.iso"},{"range":{"end":{"character":12,"line":6},"start":{"character":8,"line":6}},"uri":"file:///tmp/proj/src/view.ts"}]}
 {"id":4,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"This arm handles every variant without a named arm."},"range":{"end":{"character":9,"line":7},"start":{"character":8,"line":7}}}}
@@ -8,5 +8,5 @@
 {"id":8,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Value","range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Value","range":{"end":{"character":12,"line":6},"start":{"character":8,"line":6}}}]}}}
 {"error":{"code":-32803,"message":"The variant name `_` must start with an uppercase letter."},"id":9,"jsonrpc":"2.0"}
 {"id":11,"jsonrpc":"2.0","result":{"data":[0,27,5,0,0,0,6,6,1,0,0,6,1,8,0,0,1,6,1,8,0,7,2,0,0,0,3,6,1,0,0,6,1,8,0,0,1,6,1,0,0,6,1,8,0,0,1,6,1,0,0,6,1,8,0,0,1,1,8,0,1,27,5,0,0,0,6,6,1,0,0,6,1,8,0,0,1,6,2,8,0,6,1,8,0,0,1,5,3,8,0,5,1,8,0,0,2,6,1,0,0,6,1,8,0,2,2,5,0,0,0,6,6,1,0,0,6,1,8,0,0,1,5,2,8,0,5,1,8,0,0,1,5,3,8,0,5,1,8,0,0,2,6,1,0,0,6,1,8,0,0,2,1,8,0,1,4,5,0,0,0,6,6,1,0,0,7,1,8,0,1,6,4,10,0,0,5,2,8,0,0,3,5,0,0,0,6,1,8,0,1,8,4,10,0,0,5,2,8,0,0,3,1,8,0,0,2,6,2,0,0,6,1,8,0,0,1,5,3,0,0,5,1,8,0,0,2,1,8,0,1,8,1,0,0,0,2,2,8,0,0,3,1,8,0,0,1,1,8,0,1,6,1,8,0,1,6,4,10,0,0,5,2,8,0,0,3,1,8,0,0,1,1,8,0,1,4,1,8,0,1,2,1,8,0]}}
-{"id":12,"jsonrpc":"2.0","result":[{"kind":20,"label":"Empty"},{"detail":"T","kind":20,"label":"Item"}]}
+{"id":12,"jsonrpc":"2.0","result":[{"kind":20,"label":"Empty"},{"detail":"String","kind":20,"label":"Item"}]}
 {"id":13,"jsonrpc":"2.0","result":[{"kind":20,"label":"Empty"}]}

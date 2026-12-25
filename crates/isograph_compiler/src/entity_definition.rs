@@ -234,7 +234,7 @@ fn member_names<'a, T, K: Ord, V>(
 /// `Option<T>`. `None` when the entity is not defined or its type parameters
 /// did not parse.
 #[memo]
-pub(crate) fn declared_type<TProfile: CompilationProfile>(
+pub fn declared_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,

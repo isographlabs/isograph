@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterName};
 use isograph_compiler::{
-    BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb,
+    BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsoType, IsographDb,
     annotation_that_can_name_a_type_parameter, directives_to_add, entity_definition,
     entity_description, entity_for_match_arms_path, entity_names, item_context, keys_for_entity,
     selectables_for_record, type_parameters_for_annotation, variables_in_scope,
-    variants_for_entity, written_description,
+    variants_for_entity, variants_for_record, written_description,
 };
 use isograph_parser::{
     ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath,
@@ -210,7 +210,9 @@ fn match_items<TProfile: CompilationProfile>(
     arms: &MatchArmsPath<'_>,
     caret: usize,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let entity = entity_for_match_arms_path(db, client, arms)?;
+    let IsoType::Entity(record) = entity_for_match_arms_path(db, client, arms).ok()? else {
+        return None;
+    };
     let mut taken = BTreeSet::new();
     for arm in items_that_parsed(arms.inner.0.reference()) {
         let pattern = arm.item.pattern.reference();
@@ -224,7 +226,7 @@ fn match_items<TProfile: CompilationProfile>(
             }
         }
     }
-    variants_for_entity(db, client, entity)
+    variants_for_record(db, client, record.reference())
         .iter()
         .filter(|candidate| !taken.contains(&candidate.name))
         .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::ENUM_MEMBER))
@@ -237,9 +239,11 @@ fn variant_items<TProfile: CompilationProfile>(
     client: ClientId,
     parent: &SelectionItemParent<'_>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let record = item_context(db, client, parent).ok()?.entity_name()?;
+    let IsoType::Entity(record) = item_context(db, client, parent).ok()? else {
+        return None;
+    };
     let taken = taken_names(parent);
-    variants_for_entity(db, client, record)
+    variants_for_record(db, client, record.reference())
         .iter()
         .filter(|candidate| !taken.contains(&candidate.name.unchecked_conversion()))
         .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::ENUM_MEMBER))
