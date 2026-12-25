@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectionName, VariantName,
@@ -496,9 +496,13 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
 }
 
 impl<'db> StepOrder<'db> {
-    /// The value in the plan that is equal to `value`, if the plan receives
-    /// it or a step before the position `before` constructs it.
-    fn value(&self, value: FieldValue<'_>, before: usize) -> Option<FieldValue<'db>> {
+    /// The value in the plan that is equal to `value`, unless a step in
+    /// `excluded` constructs it.
+    fn value(
+        &self,
+        value: FieldValue<'_>,
+        excluded: &HashSet<StepKey<'db>>,
+    ) -> Option<FieldValue<'db>> {
         let captured = self.captured.iter().find(|captured| **captured == value);
         if let Some(captured) = captured {
             return captured.dereference().wrap_some();
@@ -507,47 +511,95 @@ impl<'db> StepOrder<'db> {
         let index = self
             .fields
             .get_index_of(StepKey::Field(field_key).reference())?;
-        if index >= before {
-            return None;
-        }
-        let (_, step) = self.fields.get_index(index)?;
+        let (key, step) = self.fields.get_index(index)?;
         let OrderedStep::Field(field) = step else {
             return None;
         };
+        if excluded.contains(key) {
+            return None;
+        }
         field
             .readers
             .iter()
             .find(|in_plan| **in_plan == reader)
             .map(|in_plan| (field.key, in_plan.dereference()))
     }
+
+    /// `loadable`, and each step that reads a step in the result. The steps are
+    /// in an order in which each one follows those that it reads.
+    fn readers_of(&self, loadable: StepKey<'db>) -> HashSet<StepKey<'db>> {
+        let mut readers = HashSet::from([loadable]);
+        self.fields.iter().for_each(|(key, step)| {
+            let reads = match step {
+                OrderedStep::Field(field) => field
+                    .declaration_selection_set
+                    .is_some_and(|set| selects_any(set, readers.reference())),
+                OrderedStep::Loadable(loadable) => loadable.captured.keys().any(|(key, _)| {
+                    readers.contains(StepKey::Field(key.dereference()).reference())
+                }),
+            };
+            if reads {
+                readers.insert(key.dereference());
+            }
+        });
+        readers
+    }
 }
 
-/// Decides which values each `fn` in `step_order` captures.
+/// Whether `set` selects a step in `steps` on the record of `set`.
+fn selects_any(set: &ReaderSelectionSet<PlanVariable, ()>, steps: &HashSet<StepKey<'_>>) -> bool {
+    set.0.values().any(|item| match item {
+        ReaderSelectionItem::Field(field) => {
+            let (key, _) = field.value();
+            steps.contains(StepKey::Field(key).reference())
+        }
+        ReaderSelectionItem::Loadable(loadable) => {
+            steps.contains(StepKey::Loadable(loadable).reference())
+        }
+        ReaderSelectionItem::SelectionSet(set) => selects_any(set, steps),
+        ReaderSelectionItem::Variant(_) => false,
+    })
+}
+
+/// Decides which values each `fn` in `step_order` captures, one `fn` after the
+/// other. If it captures any, its step moves behind each step that does not
+/// read it, so that the captured values precede it. A step reads the `fn`
+/// directly, or through a field that it selects or a value that an earlier `fn`
+/// captured.
 fn capture_values(step_order: &mut StepOrder<'_>) {
     let loadables = step_order
         .fields
         .values()
-        .enumerate()
-        .filter_map(|(position, step)| match step {
-            OrderedStep::Loadable(step) => (position, step.loadable).wrap_some(),
+        .filter_map(|step| match step {
+            OrderedStep::Loadable(step) => step.loadable.wrap_some(),
             OrderedStep::Field(_) => None,
         })
         .collect::<Vec<_>>();
-    for (position, loadable) in loadables {
-        let captured = captured_values(step_order, position, loadable);
+    for loadable in loadables {
+        let key = StepKey::Loadable(loadable);
+        let readers = step_order.readers_of(key);
+        let captured = captured_values(step_order, readers.reference(), loadable);
+        if captured.is_empty() {
+            continue;
+        }
         step_order.fields.insert(
-            StepKey::Loadable(loadable),
+            key,
             OrderedStep::Loadable(StepLoadable { loadable, captured }),
         );
+        // The sort is stable, so each step still follows those that it reads.
+        step_order.fields.sort_by(|left, _, right, _| {
+            readers
+                .contains(left)
+                .cmp(readers.contains(right).reference())
+        });
     }
 }
 
 /// The values of `parent` that `loadable` captures: those of the fields that it
-/// selects, if a step before `position`, the position of `loadable`, constructs
-/// them.
+/// selects. `readers` are the steps that read `loadable`.
 fn captured_values<'db>(
     parent: &StepOrder<'db>,
-    position: usize,
+    readers: &HashSet<StepKey<'db>>,
     loadable: &'db ReaderLoadable<PlanVariable, ()>,
 ) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>> {
     let mut captured = BTreeMap::new();
@@ -556,7 +608,7 @@ fn captured_values<'db>(
         match item {
             ReaderSelectionItem::Field(selection) => {
                 let value = renumbered(selection, loadable.captured.as_slice())
-                    .and_then(|outside| parent.value(outside.value(), position));
+                    .and_then(|outside| parent.value(outside.value(), readers));
                 if let Some(value) = value {
                     captured.insert(value, selection);
                 }
@@ -1712,18 +1764,20 @@ mod tests {
 
     #[test]
     fn a_field_and_a_loadable_of_the_field_have_a_step_each() {
-        let plan = page_plan(
-            "iso(`field Root.user`) iso(`field Root.Page { user, later: fn() => user }`)",
-        )
-        .expect("the fixture's plan derives");
+        let db =
+            page_db("iso(`field Root.user`) iso(`field Root.Page { user, later: fn() => user }`)");
+        let plan = page_plan_in(db.reference());
         assert_eq!(
             fields(plan.reference()).collect::<Vec<_>>(),
             [key("Root", "user"), key("Root", "Page")]
         );
         assert_eq!(
             step(plan.reference(), key("Root", "Page")).data,
-            selections(vec![select("later", 0), select("user", 1)]).wrap_some()
+            selections(vec![select("later", 1), select("user", 0)]).wrap_some()
         );
+        let later = loadable_step(plan.reference());
+        assert_eq!(captured(later), [(key("Root", "user"), ValueIndex(0))]);
+        assert_eq!(plan_of_fn(db.reference(), later).0, []);
     }
 
     #[test]
@@ -1864,21 +1918,34 @@ mod tests {
     fn a_fn_captures_the_value_of_a_field_and_constructs_the_others() {
         let db = page_db(
             "iso(`field Root.name`) iso(`field Root.funFact`) \
-             iso(`field Root.Page { name, reload: fn() => { name, funFact } }`)",
+             iso(`field Root.Page { load: fn() => { name, funFact }, name }`)",
         );
         let plan = page_plan_in(db.reference());
-        let reload = loadable_step(plan.reference());
-        assert_eq!(captured(reload), [(key("Root", "name"), ValueIndex(0))]);
+        let load = loadable_step(plan.reference());
+        assert_eq!(captured(load), [(key("Root", "name"), ValueIndex(0))]);
         assert_eq!(
             step(plan.reference(), key("Root", "Page")).data,
-            selections(vec![select("name", 0), select("reload", 1)]).wrap_some()
+            selections(vec![select("load", 1), select("name", 0)]).wrap_some()
         );
         assert_eq!(
-            plan_of_fn(db.reference(), reload).0,
+            plan_of_fn(db.reference(), load).0,
             [
                 PlanStep::Field(opaque(key("Root", "funFact"), NO_DIRECTIVE, None)),
                 PlanStep::SelectionSet(selections(vec![select("funFact", 1), select("name", 0)])),
             ]
+        );
+    }
+
+    #[test]
+    fn the_step_of_a_fn_that_captures_nothing_does_not_move() {
+        let plan = page_plan(
+            "iso(`field Root.name`) iso(`field Root.funFact`) \
+             iso(`field Root.Page { load: fn() => funFact, name }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            plan.0[0],
+            PlanStep::Loadable(loadable_step(plan.reference()).clone())
         );
     }
 
@@ -1889,8 +1956,8 @@ mod tests {
             format!(
                 "iso(`field Root.at(i: Number)`) \
                  iso(`field Root.Page(a: Number, b: Number) {{ \
-                    a: at(a), b: at(b), c: at(1), \
-                    load: fn(p: Number) => {{ b: at(b), c: at(1), p: at(p), two: at(2) }} \
+                    a: at(a), b: at(b), one: at(1), \
+                    load: fn(p: Number) => {{ b: at(b), one: at(1), p: at(p), two: at(2) }} \
                  }}`) iso(`{literal}`)"
             )
             .as_str(),
@@ -1961,6 +2028,68 @@ mod tests {
                 (key("Root", "name"), ValueIndex(0))
             ]
         );
+    }
+
+    #[test]
+    fn a_fn_does_not_capture_a_field_that_reads_it() {
+        for (card, constructed) in [
+            (
+                "iso(`field Root.Card { load: fn() => { Card, name }, name }`)",
+                ["Card"].as_slice(),
+            ),
+            (
+                "iso(`field Root.Card { inner: { load: fn() => { Card, name } }, name }`)",
+                &["Card"],
+            ),
+            (
+                "iso(`field Root.Card { Inner, name }`) \
+                 iso(`field Root.Inner { load: fn() => { Card, name } }`)",
+                &["Inner", "Card"],
+            ),
+        ] {
+            let db = page_db(
+                format!("iso(`field Root.name`) {card} iso(`field Root.Page {{ Card }}`)").as_str(),
+            );
+            let plan = page_plan_in(db.reference());
+            let load = loadable_step(plan.reference());
+            assert_eq!(captured(load), [(key("Root", "name"), ValueIndex(0))]);
+            assert_eq!(plan.0[1], PlanStep::Loadable(load.clone()));
+            let inside = plan_of_fn(db.reference(), load);
+            assert_eq!(
+                fields(inside).collect::<Vec<_>>(),
+                constructed
+                    .iter()
+                    .map(|name| key("Root", name))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(
+                loadable_step(inside).plan_key(),
+                load.plan_key(),
+                "the `fn` in the `fn` has the same plan"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_first_of_two_fns_captures_the_field_that_reads_the_other_one() {
+        let db = page_db(
+            "iso(`field Root.A { f: fn() => { B } }`) iso(`field Root.B { g: fn() => { A } }`) \
+             iso(`field Root.Page { A, B }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let [
+            PlanStep::Loadable(g),
+            PlanStep::Field(b),
+            PlanStep::Loadable(f),
+            PlanStep::Field(a),
+            PlanStep::Field(_),
+        ] = plan.0.as_slice()
+        else {
+            panic!("`f` captures `B`, and `B` reads `g`: {plan:?}");
+        };
+        assert_eq!((b.field, a.field), (key("Root", "B"), key("Root", "A")));
+        assert_eq!(captured(f), [(key("Root", "B"), ValueIndex(1))]);
+        assert_eq!(captured(g), []);
     }
 
     #[test]
