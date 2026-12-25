@@ -146,6 +146,16 @@ Stop on unexpected complexity: a redesign, a new shared-state primitive, a new t
 
 Do not paper over a gap by choosing the easy version, leaving a TODO, or narrowing the step so it fits.
 
+## Bug fixes
+
+For every bug fix, ask: if we followed best practices and had a clean internal architecture, could this bug have occurred? If not, what is the architectural fix that makes this class of bug impossible?
+
+- Find the cause in the code before answering. Name the type, the function or the duplicated decision that allowed the bug.
+- The description of the PR answers the question under `Why`. If the PR is not the architectural fix, it names that fix.
+- The fix of the bug does not wait for the architectural fix. The architectural fix is a separate PR, built right after it. If it needs a design doc, write the doc.
+
+For example, completion offered fields that go to definition could not find. The type `SelectionParent` had a successful value for a record whose type did not resolve, so each reader decided what to do with it. The bug fix corrects completion. The architectural fix removes that value: a record is a type or an error.
+
 ## Workarounds
 
 If a solution requires a workaround or violates an invariant or coding standard, try to avoid it. If you cannot, explain the conflict and get the owner’s approval before proceeding.
