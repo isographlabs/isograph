@@ -248,9 +248,11 @@ fn literal_selections<TProfile: CompilationProfile>(
             let parent = selection.parent.reference();
             let name = selection.inner.name.item.0.unchecked_conversion();
             if let Ok(SelectionParent::Typed(record)) = records.item_context(db, client, parent)
-                && let Some((field, _)) = selected_field(db, client, record.reference(), name)
+                && let Some(selected) = selected_field(db, client, record.reference(), name)
             {
-                literal.fields.insert((selector_of_item(parent), field));
+                literal
+                    .fields
+                    .insert((selector_of_item(parent), selected.field));
             }
         }
         Node::VariantSelection(selection) => {

@@ -10,7 +10,7 @@ use span::WithSpan;
 
 use super::fields_ignoring_case;
 use crate::field_key::FieldOwner;
-use crate::resolve_selection::{fields_named, selected_field};
+use crate::resolve_selection::{SelectedField, fields_named, selected_field};
 use crate::schema::fields_of_record;
 use crate::{
     ClientId, CompilationProfile, EntityNameAndSelectableName, IsographDb, LiteralEdit,
@@ -52,12 +52,12 @@ fn fields_with_targets<TProfile: CompilationProfile>(
     record: IsoType,
 ) -> Vec<(SelectableName, IsoType)> {
     fields_of_record(db, client, record.reference())
-        .filter_map(|(key, bindings)| {
-            let target = field_target(db, client, key).as_ref().ok()?.as_ref()?;
-            let parameters = field_argument_names(db, client, key).as_ref().ok()?;
-            let types = field_type_parameters(db, client, key).as_ref().ok()?;
+        .filter_map(|SelectedField { field, bindings }| {
+            let target = field_target(db, client, field).as_ref().ok()?.as_ref()?;
+            let parameters = field_argument_names(db, client, field).as_ref().ok()?;
+            let types = field_type_parameters(db, client, field).as_ref().ok()?;
             (parameters.is_empty() && types.own.is_empty()).to_option()?;
-            (key.selectable, target.substitute(bindings.reference())).wrap_some()
+            (field.selectable, target.substitute(bindings.reference())).wrap_some()
         })
         .collect()
 }

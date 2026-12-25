@@ -25,7 +25,7 @@ use crate::declaration::{
 use crate::declaration_index::{declaration_index, literals_declaring_entity};
 use crate::directive_set::written_description;
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
-use crate::resolve_selection::{fields_with_literals, selected_field};
+use crate::resolve_selection::{SelectedField, fields_with_literals, selected_field};
 use crate::selectable_definition::SelectableDefinition;
 use crate::validation::SelectableKey;
 use crate::{
@@ -638,13 +638,12 @@ pub fn keys_for_entity<TProfile: CompilationProfile>(
     candidates.into_values().collect()
 }
 
-/// The fields that a selection on `record` can name, by name, each with the
-/// types that `record` gives to the type parameters of its parent.
+/// The fields that a selection on `record` can name, by name.
 pub(crate) fn fields_of_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &IsoType,
-) -> impl Iterator<Item = (SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+) -> impl Iterator<Item = SelectedField> {
     field_names(db, client)
         .iter()
         .filter_map(move |name| selected_field(db, client, record, name.dereference()))
@@ -657,16 +656,16 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
     record: IsoType,
 ) -> Vec<CompletionCandidate> {
     fields_of_record(db, client, record.reference())
-        .filter_map(|(key, bindings)| {
-            let selectable = selectable_named(db, client, key).as_ref().ok()?;
-            let detail = field_target(db, client, key)
+        .filter_map(|SelectedField { field, bindings }| {
+            let selectable = selectable_named(db, client, field).as_ref().ok()?;
+            let detail = field_target(db, client, field)
                 .as_ref()
                 .ok()
                 .and_then(Option::as_ref)
                 .map(|target| target.substitute(bindings.reference()).to_string())
                 .or_else(|| selectable.target_entity().map(|name| name.to_string()));
             CompletionCandidate {
-                name: key.selectable,
+                name: field.selectable,
                 description: selectable.description,
                 detail,
             }

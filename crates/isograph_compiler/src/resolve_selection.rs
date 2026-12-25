@@ -223,19 +223,33 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     })
 }
 
+/// A field on a record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelectedField {
+    pub field: SelectableKey,
+    /// The type parameters of `field` whose types are known.
+    pub bindings: BTreeMap<TypeParameterName, IsoType>,
+}
+
+/// The field called `name` that a selection on `record` reads: the first
+/// definition whose parent matches `record`. A definition that shares a record
+/// with an earlier one has an error, and no selection reads it.
 pub(crate) fn selected_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &IsoType,
     name: SelectableName,
-) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+) -> Option<SelectedField> {
     fields_named(db, client, name)
         .iter()
         .filter_map(|parent| parent.as_ref().ok())
         .filter(|candidate| candidate.overlaps.is_empty())
         .find_map(|candidate| {
-            match_parent(candidate.parent.reference(), record)
-                .map(|bindings| (candidate.key, bindings))
+            SelectedField {
+                field: candidate.key,
+                bindings: match_parent(candidate.parent.reference(), record)?,
+            }
+            .wrap_some()
         })
 }
 
@@ -297,11 +311,14 @@ struct Instantiation {
 fn instantiate<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: SelectableKey,
-    mut bindings: BTreeMap<TypeParameterName, IsoType>,
+    selected: SelectedField,
     own: Vec<IsoType>,
     report: &mut impl FnMut(String),
 ) -> Option<Instantiation> {
+    let SelectedField {
+        field,
+        mut bindings,
+    } = selected;
     let types = field_type_parameters(db, client, field).as_ref().ok()?;
     if types.own.len() != own.len() {
         report(format!(
@@ -348,13 +365,13 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: &Slice<TypeParameterName>,
-    key: SelectableKey,
-    bindings: BTreeMap<TypeParameterName, IsoType>,
+    selected: SelectedField,
     type_arguments: Option<&TypeArguments>,
 ) -> Option<SelectionDetails> {
     let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
-    let applied = instantiate(db, client, key, bindings, own, &mut |_| {})?;
-    let target = field_target(db, client, key)
+    let field = selected.field;
+    let applied = instantiate(db, client, selected, own, &mut |_| {})?;
+    let target = field_target(db, client, field)
         .as_ref()
         .ok()
         .and_then(Option::as_ref)
@@ -373,7 +390,7 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     name: WithSpan<SelectableName>,
     replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+) -> Option<SelectedField> {
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
         && let Some(message) = unmatched(db, client, record, name.item)
@@ -417,9 +434,10 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
 ) -> Option<(SelectableKey, Option<ResolvedSelection>)> {
     let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
-    let (field, bindings) = resolve_on_record(db, client, record, name, replaceable, report)?;
+    let selected = resolve_on_record(db, client, record, name, replaceable, report)?;
+    let field = selected.field;
     let applied = own.and_then(|own| {
-        instantiate(db, client, field, bindings, own, &mut |message| {
+        instantiate(db, client, selected, own, &mut |message| {
             report(Diagnostic::new(message, LiteralSpan(name.location)));
         })
     });

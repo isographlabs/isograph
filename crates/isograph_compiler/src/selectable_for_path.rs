@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
 use indexmap::set::Slice;
@@ -16,8 +16,8 @@ use crate::WrittenFieldName;
 use crate::declaration::{invalid_type, unparsed_type};
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_parameters};
 use crate::resolve_selection::{
-    SelectionDetails, TypeArguments, field_key, field_of_key, selected_field, selection_details,
-    wildcard_payload,
+    SelectedField, SelectionDetails, TypeArguments, field_key, field_of_key, selected_field,
+    selection_details, wildcard_payload,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::type_parameters_in_scope;
@@ -168,14 +168,15 @@ impl SelectionParent {
 }
 
 enum SelectionLookup {
-    Matched((SelectableKey, BTreeMap<TypeParameterName, IsoType>)),
+    Matched(SelectedField),
     Written(SelectableKey),
 }
 
 impl SelectionLookup {
     fn key(&self) -> SelectableKey {
         match self {
-            Self::Matched((key, _)) | Self::Written(key) => key.dereference(),
+            Self::Matched(selected) => selected.field,
+            Self::Written(key) => key.dereference(),
         }
     }
 
@@ -186,10 +187,10 @@ impl SelectionLookup {
         scope: &Slice<TypeParameterName>,
         type_arguments: Option<&TypeArguments>,
     ) -> Option<SelectionDetails> {
-        let Self::Matched((key, bindings)) = self else {
+        let Self::Matched(selected) = self else {
             return None;
         };
-        selection_details(db, client, scope, key, bindings, type_arguments)
+        selection_details(db, client, scope, selected, type_arguments)
     }
 
     fn nested<TProfile: CompilationProfile>(

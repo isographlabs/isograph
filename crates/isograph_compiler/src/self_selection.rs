@@ -115,8 +115,8 @@ fn for_each_field_on_record<TProfile: CompilationProfile>(
         match selection.item.item.item.reference() {
             SelectionItem::Field(selection) => {
                 let name = selection.name.item.0.unchecked_conversion();
-                if let Some((field, _)) = selected_field(db, client, record, name) {
-                    visit(field.with_span(selection.name.location));
+                if let Some(selected) = selected_field(db, client, record, name) {
+                    visit(selected.field.with_span(selection.name.location));
                 }
             }
             SelectionItem::SelectionSet(set) => {
