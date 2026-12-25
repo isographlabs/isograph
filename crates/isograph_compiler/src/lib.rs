@@ -5,6 +5,7 @@ mod database;
 mod declaration;
 mod declaration_index;
 mod directive_set;
+mod entity_or_selectable;
 mod execution_plan;
 mod field_declaration;
 mod field_key;
@@ -41,6 +42,7 @@ pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, directive_definitions, field_directive_set,
 };
+pub use entity_or_selectable::{NavigationTarget, ReferenceTarget, entity_or_selectable_of_node};
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,

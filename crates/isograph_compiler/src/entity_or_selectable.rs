@@ -1,25 +1,31 @@
-use crate::reference_index::ReferenceTarget;
 use common_lang_types::{EntityName, VariantName};
-use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
-    SelectionParent, entity_for_selection_set_path, item_context,
-    selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
-};
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode, Selection, SelectionItem,
-    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
-    VariantNameWrapperParent,
+    IsographResolutionNode, Selection, SelectionItem, SelectionNameWrapperParent,
+    ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariantNameWrapperParent,
 };
 use prelude::Postfix;
 
+use crate::{
+    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName, SelectableKey,
+    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, item_context,
+    selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ReferenceTarget {
+    Entity(EntityName),
+    Selectable(SelectableKey),
+    Member(EntityMember),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NavigationTarget {
+pub enum NavigationTarget {
     Schema(ReferenceTarget),
     Parameter(LiteralSpan),
 }
 
 impl NavigationTarget {
-    pub(crate) fn variant(entity: EntityName, name: VariantName) -> Self {
+    fn variant(entity: EntityName, name: VariantName) -> Self {
         Self::Schema(ReferenceTarget::Member(EntityMember {
             entity,
             member: MemberName::Variant(name),
@@ -27,36 +33,8 @@ impl NavigationTarget {
     }
 }
 
-pub(crate) fn schema_declaration_name(node: &IsographResolutionNode<'_>) -> Option<span::Span> {
-    match node {
-        IsographResolutionNode::EntityNameWrapper(name) => match name.parent.reference() {
-            EntityNameWrapperParent::EntityDeclaration(entity) => {
-                entity.inner.name.location.wrap_some()
-            }
-            EntityNameWrapperParent::TypeAnnotation(_) => None,
-        },
-        IsographResolutionNode::SelectableNameWrapper(name) => {
-            name.parent.inner.name.location.wrap_some()
-        }
-        IsographResolutionNode::ValueKeyNameWrapper(name) => match name.parent.reference() {
-            ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
-                key.inner.key.location.wrap_some()
-            }
-            ValueKeyNameWrapperParent::ObjectEntry(_) => None,
-        },
-        IsographResolutionNode::VariantNameWrapper(name) => match name.parent.reference() {
-            VariantNameWrapperParent::Declaration(variant) => {
-                variant.inner.name.location.wrap_some()
-            }
-            VariantNameWrapperParent::Value(_)
-            | VariantNameWrapperParent::MatchArm(_)
-            | VariantNameWrapperParent::Selection(_) => None,
-        },
-        _ => None,
-    }
-}
-
-pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
+/// What the name at `node` refers to.
+pub fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     node: &IsographResolutionNode<'_>,
@@ -75,11 +53,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                 }
                 VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
                 VariantNameWrapperParent::MatchArm(arm) => {
-                    isograph_compiler::entity_for_match_arms_path(
-                        db,
-                        client,
-                        arm.parent.parent.reference(),
-                    )?
+                    entity_for_match_arms_path(db, client, arm.parent.parent.reference())?
                 }
                 VariantNameWrapperParent::Selection(variant) => {
                     let parent = item_context(db, client, variant.parent.reference()).ok()?;

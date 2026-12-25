@@ -1,14 +1,13 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, entity_definition_locations,
-    member_definitions, selectable_definition_locations,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, NavigationTarget,
+    ReferenceTarget, entity_definition_locations, entity_or_selectable_of_node, member_definitions,
+    selectable_definition_locations,
 };
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
 use crate::hover::resolved_position_at_lsp_position;
 use crate::markdown::document_iso_literal;
-use crate::reference_index::ReferenceTarget;
 
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

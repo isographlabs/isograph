@@ -4,12 +4,12 @@ use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName,
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
-    HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, RecordStep,
-    SelectableKey, SelectionParent, WithFileSpan, editable_calls, entity_definition_locations,
-    entity_name_error, entity_named, field_parent, iso_literals_in_file, item_context,
-    item_context_with, member_definitions, overlapping_field_definitions, parsed_iso_literal,
-    selectable_named, selection_body_context_with, source_file_paths, variable_name_error,
-    variant_name_error,
+    HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, NavigationTarget,
+    RecordStep, ReferenceTarget, SelectableKey, SelectionParent, WithFileSpan, editable_calls,
+    entity_definition_locations, entity_name_error, entity_named, entity_or_selectable_of_node,
+    field_parent, iso_literals_in_file, item_context, item_context_with, member_definitions,
+    overlapping_field_definitions, parsed_iso_literal, selectable_named,
+    selection_body_context_with, source_file_paths, variable_name_error, variant_name_error,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -25,14 +25,11 @@ use span::{Span, WithSpan};
 
 use crate::definition::definitions_of;
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
-use crate::entity_or_selectable::{
-    NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
-};
 use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position};
 use crate::line_index::iso_literal_line_index;
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
-use crate::reference_index::{ReferenceTarget, references_in_file};
+use crate::reference_index::{references_in_file, schema_declaration_name};
 use crate::references::{References, references_to, type_parameter_references};
 
 enum RenameTarget {

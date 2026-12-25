@@ -5,12 +5,12 @@ use common_lang_types::{
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember,
     FileOffset, FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan,
-    MemberName, ParentKeyKind, Selectable, SelectionDetails, anonymous_field,
-    directive_definitions, document_language, entity_named, field_header, field_target,
-    field_type_parameters, field_value_parameters, key_signature, key_signature_of_declaration,
-    loadable_literals, loadable_text, parameter_for_argument, selection_hover,
-    target_detail_of_declaration, variable_for_path, variant_signature,
-    variant_signature_of_declaration,
+    MemberName, NavigationTarget, ParentKeyKind, ReferenceTarget, Selectable, SelectionDetails,
+    anonymous_field, directive_definitions, document_language, entity_named,
+    entity_or_selectable_of_node, field_header, field_target, field_type_parameters,
+    field_value_parameters, key_signature, key_signature_of_declaration, loadable_literals,
+    loadable_text, parameter_for_argument, selection_hover, target_detail_of_declaration,
+    variable_for_path, variant_signature, variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -23,10 +23,8 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
-use crate::reference_index::ReferenceTarget;
 
 /// The range of the hover is the char under `position`. `artifact_uri` returns
 /// `None` when the project has no folder for generated files.

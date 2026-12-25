@@ -1,27 +1,17 @@
-use common_lang_types::{EntityName, RelativePathToSourceFile};
+use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralRecords, LiteralSpan,
-    MemberName, SelectableKey, WithFileSpan, for_each_path_with_records,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, type_parameter_for_path,
-    variable_for_path,
+    MemberName, NavigationTarget, ReferenceTarget, WithFileSpan, entity_or_selectable_of_node,
+    for_each_path_with_records, iso_literal_starts_in_file, iso_literals_in_file,
+    parsed_iso_literal, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, ParsedIsoLiteral, SelectionNameWrapperParent,
-    VariableNameWrapperParent, VariantNameWrapperParent,
+    EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
+    SelectionNameWrapperParent, ValueKeyNameWrapperParent, VariableNameWrapperParent,
+    VariantNameWrapperParent,
 };
 use pico_macros::memo;
 use prelude::Postfix;
-
-use crate::entity_or_selectable::{
-    NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
-};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum ReferenceTarget {
-    Entity(EntityName),
-    Selectable(SelectableKey),
-    Member(EntityMember),
-}
 
 #[memo]
 pub(crate) fn references_in_file<TProfile: CompilationProfile>(
@@ -94,6 +84,33 @@ fn schema_reference<TProfile: CompilationProfile>(
     }
 }
 
+pub(crate) fn schema_declaration_name(node: &Node<'_>) -> Option<span::Span> {
+    match node {
+        Node::EntityNameWrapper(name) => match name.parent.reference() {
+            EntityNameWrapperParent::EntityDeclaration(entity) => {
+                entity.inner.name.location.wrap_some()
+            }
+            EntityNameWrapperParent::TypeAnnotation(_) => None,
+        },
+        Node::SelectableNameWrapper(name) => name.parent.inner.name.location.wrap_some(),
+        Node::ValueKeyNameWrapper(name) => match name.parent.reference() {
+            ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+                key.inner.key.location.wrap_some()
+            }
+            ValueKeyNameWrapperParent::ObjectEntry(_) => None,
+        },
+        Node::VariantNameWrapper(name) => match name.parent.reference() {
+            VariantNameWrapperParent::Declaration(variant) => {
+                variant.inner.name.location.wrap_some()
+            }
+            VariantNameWrapperParent::Value(_)
+            | VariantNameWrapperParent::MatchArm(_)
+            | VariantNameWrapperParent::Selection(_) => None,
+        },
+        _ => None,
+    }
+}
+
 pub(crate) fn parameter_uses(
     parsed: &ParsedIsoLiteral,
     declaration: LiteralSpan,
@@ -124,10 +141,10 @@ mod tests {
     use prelude::Postfix;
     use span::{Span, WithSpanPostfix};
 
-    use super::{ReferenceTarget, parameter_uses, references_in_file};
+    use super::{parameter_uses, references_in_file};
     use crate::test_profile::{TestProfile, db_with, source_path};
     use isograph_compiler::LiteralSpan;
-    use isograph_compiler::{ClientId, FileSpan, IsographDb, SelectableKey};
+    use isograph_compiler::{ClientId, FileSpan, IsographDb, ReferenceTarget, SelectableKey};
     use isograph_parser::parse_iso_literal;
 
     const PET: &str = "iso(`entity Pet`)";
