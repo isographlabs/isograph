@@ -15,7 +15,7 @@ use crate::discover::ConfigPath;
 use crate::effect::{IsographEffect, no_effects};
 use crate::event::{
     ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
-    IsographEvent, LiveSessions, Presence, ProjectReadEvent,
+    IsographEvent, LiveSessions, Presence, ProjectReadEvent, ProjectRequest,
 };
 use crate::garbage_collection::GarbageCollectionTimers;
 use crate::timer::TimerPayload;
@@ -230,13 +230,22 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
     if incoming.request.method
         == <crate::compile::CompileRequest as lsp_types::request::Request>::METHOD
     {
-        return crate::compile::start_compile_request(state, after, incoming.request.params);
+        return crate::compile::read_project_for_request::<crate::compile::CompileRequest, _>(
+            state,
+            after,
+            incoming.request.params,
+            ProjectRequest::Compile,
+        );
     }
     if incoming.request.method
         == <crate::compile::IsographErrorsRequest as lsp_types::request::Request>::METHOD
     {
-        let body = crate::compile::errors(state, after.client(), incoming.request.params);
-        return send_errors(state, after, body);
+        return crate::compile::read_project_for_request::<crate::compile::IsographErrorsRequest, _>(
+            state,
+            after,
+            incoming.request.params,
+            ProjectRequest::Errors,
+        );
     }
     let get_response = || {
         let request = crate::lsp_request_dispatch::LSPRequestDispatch::new(incoming, &state.db)
@@ -526,8 +535,7 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     change: ConfigChangedEvent,
 ) -> Vec<IsographEffect> {
-    let is_same_config = state.db.get_singleton() == change.config.reference().wrap_some();
-    state.db.set(change.config);
+    let result = apply_project(&mut state.db, change);
     // The watcher does not report changes in the folder of a previous config,
     // and this config can name that folder again. This event also follows lost
     // file events.
@@ -535,13 +543,23 @@ fn handle_config_changed<TProfile: CompilationProfile>(
     state
         .changed_artifacts
         .extend(folder.map(|folder| folder.as_absolute_path().clone()));
-    match apply_disk_scan(&mut state.db, change.scan) {
-        DiskScanResult::Unchanged if is_same_config => {
-            crate::compile::arm_artifacts_debounce(state)
-        }
-        DiskScanResult::Unchanged | DiskScanResult::Changed => {
-            schedule_diagnostics_and_compile(state)
-        }
+    match result {
+        DiskScanResult::Unchanged => crate::compile::arm_artifacts_debounce(state),
+        DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
+    }
+}
+
+fn apply_project<TProfile: CompilationProfile>(
+    db: &mut IsographDb<TProfile>,
+    ConfigChangedEvent { config, scan }: ConfigChangedEvent,
+) -> DiskScanResult {
+    let is_same_config = db.get_singleton() == config.reference().wrap_some();
+    db.set(config);
+    let scanned = apply_disk_scan(db, scan);
+    if is_same_config {
+        scanned
+    } else {
+        DiskScanResult::Changed
     }
 }
 
@@ -550,15 +568,32 @@ fn handle_project_read<TProfile: CompilationProfile>(
     event: ProjectReadEvent,
 ) -> Vec<IsographEffect> {
     let ProjectReadEvent { request, read } = event;
-    let ConfigChangedEvent { config, scan } = match read {
-        Ok(read) => read,
-        Err(error) => return crate::compile::fail_compile_request(state, request, error),
+    let project = match read {
+        Ok(project) => project,
+        Err(error) => {
+            let (ProjectRequest::Compile(request) | ProjectRequest::Errors(request)) = request;
+            return crate::compile::fail_request(state, request, error);
+        }
     };
-    state.db.set(config);
-    apply_disk_scan(&mut state.db, scan);
-    let mut effects = crate::diagnostics::arm_diagnostics_debounce(state);
-    effects.extend(crate::compile::compile_for_request(state, request));
-    effects
+    let result = apply_project(&mut state.db, project);
+    match request {
+        ProjectRequest::Compile(request) => {
+            let mut effects = crate::diagnostics::arm_diagnostics_debounce(state);
+            effects.extend(crate::compile::compile_for_request(state, request));
+            effects
+        }
+        ProjectRequest::Errors(request) => {
+            // The watcher reports the same changes later, and `handle` then
+            // finds no difference.
+            let mut effects = match result {
+                DiskScanResult::Unchanged => no_effects(),
+                DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
+            };
+            let body = crate::compile::errors(state, request.client());
+            effects.extend(send_errors(state, request, body));
+            effects
+        }
+    }
 }
 
 fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
@@ -3785,21 +3820,19 @@ mod tests {
     }
 
     #[test]
-    fn the_errors_requests_schedule_a_collection() {
-        for method in ["isograph/errors", "isograph/watchErrors"] {
-            let mut state = with_config();
-            let client = started(&mut state);
-            handle(
-                &mut state,
-                lsp_request(
-                    client,
-                    lsp_server::RequestId::from(1),
-                    method,
-                    serde_json::Value::Null,
-                ),
-            );
-            assert!(state.garbage_collection.is_some(), "{method}");
-        }
+    fn a_watch_errors_request_schedules_a_collection() {
+        let mut state = with_config();
+        let client = started(&mut state);
+        handle(
+            &mut state,
+            lsp_request(
+                client,
+                lsp_server::RequestId::from(1),
+                "isograph/watchErrors",
+                serde_json::Value::Null,
+            ),
+        );
+        assert!(state.garbage_collection.is_some());
     }
 
     #[test]

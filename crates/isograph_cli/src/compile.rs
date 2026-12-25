@@ -18,7 +18,7 @@ use prelude::Postfix;
 use crate::adapter::MissingWorkingDirectory;
 use crate::discover::ConfigPath;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, no_effects};
-use crate::event::{AfterCompute, ArtifactsReplacedEvent};
+use crate::event::{AfterCompute, ArtifactsReplacedEvent, ProjectRequest};
 use crate::excerpt::Excerpt;
 use crate::lsp_request_dispatch::{
     ResponseBody, request_params, response_value, runtime_error_body,
@@ -63,6 +63,8 @@ pub struct RelatedReport {
     pub location: ErrorLocation,
 }
 
+/// Returns the errors of the files that are on disk when the request arrives.
+/// The text of a file that the client has open is the text of its editor.
 pub(crate) enum IsographErrorsRequest {}
 
 impl lsp_types::request::Request for IsographErrorsRequest {
@@ -74,9 +76,7 @@ impl lsp_types::request::Request for IsographErrorsRequest {
 pub(crate) fn errors<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
     client: ClientId,
-    params: serde_json::Value,
 ) -> ResponseBody {
-    request_params::<IsographErrorsRequest>(params)?;
     let input = CompileInput {
         client: client_with_same_files(state, client),
         ..state.compile_input()
@@ -292,13 +292,17 @@ fn notify_subscribers<'a, TProfile: CompilationProfile>(
         .filter_map(move |session| notify_subscriber(session, reports))
 }
 
-pub(crate) fn start_compile_request<TProfile: CompilationProfile>(
+pub(crate) fn read_project_for_request<TRequest, TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     request: AfterCompute,
     params: serde_json::Value,
-) -> Vec<IsographEffect> {
-    match request_params::<CompileRequest>(params) {
-        Ok(()) => IsographEffect::ReadProject(request).wrap_vec(),
+    project_request: fn(AfterCompute) -> ProjectRequest,
+) -> Vec<IsographEffect>
+where
+    TRequest: lsp_types::request::Request<Params = ()>,
+{
+    match request_params::<TRequest>(params) {
+        Ok(()) => IsographEffect::ReadProject(project_request(request)).wrap_vec(),
         Err(error) => send_lsp_response(&mut state.live_sessions, request, error.wrap_err()),
     }
 }
@@ -359,7 +363,7 @@ pub(crate) fn finish_compile_request<TProfile: CompilationProfile>(
     send_lsp_response(&mut state.live_sessions, replaced.request, body)
 }
 
-pub(crate) fn fail_compile_request<TProfile: CompilationProfile>(
+pub(crate) fn fail_request<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     request: AfterCompute,
     error: impl std::fmt::Display,
@@ -640,8 +644,7 @@ mod tests {
         assert!(!disk.is_empty());
         assert_eq!(initial, serde_json::json!(disk));
         assert_eq!(
-            super::errors(state.reference(), client, serde_json::Value::Null)
-                .expect("the errors request has unit parameters and a config directory"),
+            super::errors(state.reference(), client).expect("the project has a config directory"),
             serde_json::json!([])
         );
     }
@@ -1159,9 +1162,18 @@ mod generation_tests {
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
 
-    /// Sends a compile request, and answers its disk read with one source file.
     fn request_compile(
         state: &mut IsographState<TestProfile>,
+        output_directory: &str,
+        text: &str,
+    ) -> (Vec<IsographEffect>, crossbeam::channel::Receiver<Message>) {
+        request_project(state, "isograph/compile", output_directory, text)
+    }
+
+    /// Sends a request, and answers its disk read with one source file.
+    fn request_project(
+        state: &mut IsographState<TestProfile>,
+        method: &str,
         output_directory: &str,
         text: &str,
     ) -> (Vec<IsographEffect>, crossbeam::channel::Receiver<Message>) {
@@ -1182,15 +1194,15 @@ mod generation_tests {
             client: assigned_client(started.as_slice()),
             request: lsp_server::Request {
                 id: 1.to(),
-                method: "isograph/compile".to_owned(),
+                method: method.to_owned(),
                 params: serde_json::Value::Null,
             },
         };
         let [IsographEffect::ReadProject(request)] =
             <[IsographEffect; 1]>::try_from(handle(state, LspEvent::Request(request).to()))
-                .expect("a compile request returns one effect")
+                .expect("the request returns one effect")
         else {
-            panic!("a compile request reads the project");
+            panic!("the request reads the project");
         };
         let read = ConfigChangedEvent {
             config: crate::discover::config_for_test(
@@ -1241,6 +1253,17 @@ mod generation_tests {
         };
         let response = response(handle(&mut state, replaced.to()), messages.reference());
         assert_eq!(response.result, serde_json::json!([]).wrap_some());
+    }
+
+    #[test]
+    fn an_errors_request_reports_a_file_that_the_watcher_did_not_report_yet() {
+        let mut state = state();
+        let (effects, messages) = request_project(&mut state, "isograph/errors", "src", BROKEN);
+        assert!(state.compile_debounce.is_some());
+        assert!(state.garbage_collection.is_some());
+        let response = response(effects, messages.reference());
+        let reports = response.result.expect("source errors are a result");
+        assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
     }
 
     #[test]

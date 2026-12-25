@@ -60,7 +60,7 @@ Scope of disk files is the watcher's job. The watcher posts a path that is a sou
 The binary is the outer. Each source is outside `handle` and feeds it. One process, one channel, one worker that owns `IsographState`. Sources do not read state. Performers do not mutate it.
 
 - Watcher: OS notifications become `DiskChanged` (path plus contents or absent). It may read the disk to fill `Present.contents`. `handle` does not. The watcher posts in-process on the event channel. It does not run the CLI and it does not write to the LSP port. At startup, after each edit of the config and when the operating system lost events, the daemon reads the config and every source file that its globs match, and posts them as one `ConfigChanged`. If it changes neither the config nor a source file, `handle` does not compile. It then arms `artifacts_debounce`, because changes in the output directory can be among the lost events. The first one is posted before the LSP port accepts its first connection, so every session's events follow it.
-- LSP port: LSP JSON-RPC on `{slug}.port`. `isograph send` is a client: initialize, `initialized`, notification `isograph/event` whose params are `InternalEvent` (`HelloWorld` / `Quit` / `DiskChanged`). After initialize the session posts every message as `Lsp`. It clones the writer only for requests. It does not interpret methods. `handle` of `Lsp` is isograph's server-loop match. A request leftover is `MethodNotFound`. A notification leftover is no effects. `isograph/event` is the first notification arm and runs `handle` of `Internal`. Bad `isograph/event` params do not kill the daemon. Later, `textDocument/didOpen` / `didChange` / `didClose` are notification arms; hover and `semanticTokens/full` are request arms. Effects from `handle` (`PublishDiagnosticsEffect`) become LSP notifications (`publishDiagnostics`). They carry the errors of the source files and the error of the config. The `isograph/errors` request returns all compiler errors for the requesting client’s source files. A client with no open buffers reads from disk, and shares the results that the compiler stored.
+- LSP port: LSP JSON-RPC on `{slug}.port`. `isograph send` is a client: initialize, `initialized`, notification `isograph/event` whose params are `InternalEvent` (`HelloWorld` / `Quit` / `DiskChanged`). After initialize the session posts every message as `Lsp`. It clones the writer only for requests. It does not interpret methods. `handle` of `Lsp` is isograph's server-loop match. A request leftover is `MethodNotFound`. A notification leftover is no effects. `isograph/event` is the first notification arm and runs `handle` of `Internal`. Bad `isograph/event` params do not kill the daemon. Later, `textDocument/didOpen` / `didChange` / `didClose` are notification arms; hover and `semanticTokens/full` are request arms. Effects from `handle` (`PublishDiagnosticsEffect`) become LSP notifications (`publishDiagnostics`). They carry the errors of the source files and the error of the config. The `isograph/errors` request returns all compiler errors for the requesting client’s source files. `handle` returns `ReadProject`, as for `isograph/compile`, so the response describes the files on disk when the request arrives, also if the watcher has not reported a change yet. A source file that cannot be read keeps its last text, as after a file event. If the read changed something, `handle` also starts the timers of the diagnostics and of the compile. A client with no open buffers shares the results that the compiler stored.
 - The `isograph/watchErrors` request subscribes a session to disk diagnostics and returns the initial report in the same event. An invalid request or a failed report returns an error. The compiler shares one disk result across subscribers. Each session receives `isograph/errorsChanged` when its list changes, including when the last error disappears. Closing the session ends its subscription.
 - `isograph errors` starts the daemon if needed and prints the result of `isograph/errors`. It exits with code 0 for a clean project, 1 for compiler errors and 2 if the command fails. An invalid config is a compiler error. It comes first and has a path and a message. It has a position if the config is a `.json` file whose text is not a valid config. A command that needs a daemon uses the running one and does not read the config first. A command that has to start a daemon loads the config and refuses an invalid one. `isograph restart` does so before it stops the running daemon.
 - `isograph compile` starts the daemon if needed and sends `isograph/compile`. `handle` returns `ReadProject`, and the effect loop passes it to the task that reads the disk, in order with file events. That task loads the config, scans every source file and posts `ProjectRead`. An unreadable source file fails the request, and `handle` applies nothing. Otherwise `handle` applies the changes, cancels the pending compile and computes the errors on disk. A project with errors, which includes an invalid config, responds with them and writes nothing. A clean project returns `WriteArtifacts`, which carries the request as `WriteCause::Request`. The effect loop writes the files and posts `ArtifactsReplaced`, and `handle` then responds. Each request has its own scan. With `Injected`, the task loads the config and scans no source files. The command has the exit codes of `isograph errors`, and the daemon keeps running.
@@ -112,9 +112,15 @@ struct ConfigChangedEvent {
     scan: DiskScanEvent,
 }
 
+/// A request that is answered from the files on disk.
+enum ProjectRequest {
+    Compile(AfterCompute),
+    Errors(AfterCompute),
+}
+
 /// The project on disk at one moment after `request` arrived.
 struct ProjectReadEvent {
-    request: AfterCompute,
+    request: ProjectRequest,
     read: Result<ConfigChangedEvent, ReadProjectError>,
 }
 
@@ -191,7 +197,7 @@ enum IsographEffect {
     AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
     WriteArtifacts(WriteArtifactsEffect),
-    ReadProject(AfterCompute),
+    ReadProject(ProjectRequest),
 }
 
 /// Makes the folder hold exactly `files`.

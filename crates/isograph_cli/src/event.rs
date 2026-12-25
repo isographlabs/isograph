@@ -136,10 +136,17 @@ pub enum ClientConnectionEvent {
     Gone(ClientId),
 }
 
+/// A request that is answered from the files on disk.
+#[derive(Debug)]
+pub enum ProjectRequest {
+    Compile(AfterCompute),
+    Errors(AfterCompute),
+}
+
 /// The project on disk at one moment after `request` arrived.
 #[derive(Debug)]
 pub(crate) struct ProjectReadEvent {
-    pub request: AfterCompute,
+    pub request: ProjectRequest,
     pub read: Result<ConfigChangedEvent, crate::watch::ReadProjectError>,
 }
 

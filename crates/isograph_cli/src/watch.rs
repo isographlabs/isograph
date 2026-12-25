@@ -20,7 +20,7 @@ use tracing::{debug, info, warn};
 
 use crate::Filesystem;
 use crate::discover::ConfigPath;
-use crate::event::{AfterCompute, ConfigChangedEvent, DiskScanEvent};
+use crate::event::{ConfigChangedEvent, DiskScanEvent, ProjectRequest};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
@@ -48,7 +48,7 @@ pub enum SourceFileEvent {
 #[derive(Debug)]
 pub(crate) enum DiskRequest {
     PathsChanged(Vec<DebouncedEvent>),
-    Compile(AfterCompute),
+    ReadProject(ProjectRequest),
 }
 
 pub struct Watcher {

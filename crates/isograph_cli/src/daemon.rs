@@ -10,7 +10,7 @@ use crate::Filesystem;
 use crate::discover::{ConfigPath, PortFilePath};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect};
 use crate::event::{
-    ArtifactsChangedEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent,
+    ArtifactsChangedEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest,
 };
 use crate::state::{IsographState, WriteCause, handle};
 use crate::timer::TimerPayload;
@@ -184,11 +184,21 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
     while let Some(request) = disk_rx.recv().await {
         let events = match request {
             DiskRequest::PathsChanged(events) => events,
-            DiskRequest::Compile(request) => {
+            DiskRequest::ReadProject(request) => {
                 let path = config_path.clone();
-                let read = tokio::task::spawn_blocking(move || {
-                    crate::watch::try_read_project::<TProfile>(filesystem, path.reference())
-                });
+                let read = match request.reference() {
+                    ProjectRequest::Compile(_) => tokio::task::spawn_blocking(move || {
+                        crate::watch::try_read_project::<TProfile>(filesystem, path.reference())
+                    }),
+                    ProjectRequest::Errors(_) => tokio::task::spawn_blocking(move || {
+                        crate::watch::read_project::<TProfile>(
+                            filesystem,
+                            path.reference(),
+                            crate::watch::warn_unreadable,
+                        )
+                        .wrap_ok()
+                    }),
+                };
                 let read = match read.await {
                     Ok(Ok((change, new_globs))) => {
                         globs = new_globs.ok().or(globs);
@@ -341,7 +351,7 @@ pub(crate) fn perform(
             ControlFlow::Continue(())
         }
         IsographEffect::ReadProject(request) => {
-            let _ = disk_tx.send(DiskRequest::Compile(request));
+            let _ = disk_tx.send(DiskRequest::ReadProject(request));
             ControlFlow::Continue(())
         }
         IsographEffect::Timer(timer) => {
@@ -394,7 +404,9 @@ mod tests {
         absolute_path_for_test, artifact_folder_for_test, config_path_for_test, port_file,
     };
     use crate::effect::IsographEffect;
-    use crate::event::{AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions};
+    use crate::event::{
+        AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions, ProjectRequest,
+    };
     use crate::state::IsographState;
     use crate::test_profile::{TestProfile, source_path};
     use crate::timer::TimerPayload;
@@ -491,7 +503,7 @@ mod tests {
         let (disk_tx, disk_rx) = unbounded_channel();
         let saved = notify::Event::new(notify::EventKind::Any).add_path(directory.join("new.iso"));
         for request in [
-            DiskRequest::Compile(compile_request()),
+            DiskRequest::ReadProject(ProjectRequest::Compile(compile_request())),
             DiskRequest::PathsChanged(
                 notify_debouncer_full::DebouncedEvent::new(saved, std::time::Instant::now())
                     .wrap_vec(),
