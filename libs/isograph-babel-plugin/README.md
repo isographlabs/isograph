@@ -24,7 +24,7 @@ This package replaces a `fn` literal with an import of its generated artifact. F
 
 The folder is named by a hash of the text between the backticks. The plugin therefore has to run on the source file, before another tool rewrites the literal.
 
-A `field` literal called with the field's function becomes that function. An `entity` literal, such as ``iso(`entity Owner`)``, becomes `void 0`, since it declares an entity and has no runtime value.
+A `field` literal called with the field's function becomes that function. An `entity` literal, such as ``iso(`entity Owner`)()``, becomes `void 0`, since it declares an entity and has no runtime value.
 
 The artifact is under `output_directory` from the config, relative to the config file. Without `output_directory`, it is under the config file's directory.
 
