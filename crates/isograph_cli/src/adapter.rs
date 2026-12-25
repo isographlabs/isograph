@@ -661,18 +661,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn edits_for_a_client_without_a_buffer_applied_to_a_longer_buffer_leave_an_extra_brace() {
-        const EXTRA_BRACE: &str = "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) {\n    id\n  }\n  }\n`);\n";
-        let db = db_with(PRETTY.to_owned());
-        let edits =
-            format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
-        (0usize..=4).for_each(|spaces| {
-            assert_eq!(
-                apply_text_edits(&source_with_blank_spaces(spaces), &edits),
-                EXTRA_BRACE,
-                "spaces={spaces}"
-            );
-        });
+    fn a_formatted_file_has_no_edits() {
+        let db = db_with(TWO_LITERALS_PRETTY.to_owned());
+        assert_eq!(
+            format_iso_literals(&db, client(), path()),
+            Vec::new().wrap_some()
+        );
     }
 
     #[test]

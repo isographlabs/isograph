@@ -129,11 +129,9 @@ fn format_file<TProfile: CompilationProfile>(
     let mut cursor = 0;
     for (span, formatted) in format_literals(contents, ranges, parse) {
         let range = span.0.as_usize_range();
-        if formatted != contents[range.clone()] {
-            out.push_str(&contents[cursor..range.start]);
-            out.push_str(formatted.as_str());
-            cursor = range.end;
-        }
+        out.push_str(&contents[cursor..range.start]);
+        out.push_str(formatted.as_str());
+        cursor = range.end;
     }
     if cursor == 0 {
         return None.wrap_ok();
@@ -209,6 +207,8 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
     }
 }
 
+/// The literals whose text changes, with their new texts.
+///
 /// The host suffix ends at the next line break or the next literal.
 /// Each prefix includes the formatted width of earlier calls on the line.
 pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
@@ -264,6 +264,7 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
         );
         (span, formatted).wrap_some()
     })
+    .filter(|(span, formatted)| formatted != &contents[span.0.as_usize_range()])
 }
 
 fn leading_indent(line: &str) -> &str {
