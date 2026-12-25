@@ -361,7 +361,7 @@ export type Store = {
  * `self`, `name` and `args`. `create` calls the function of the field `name`
  * with `self` and with `args` as its parameters.
  */
-type Construct = <T>(
+export type Construct = <T>(
   self: unknown,
   name: string,
   args: ReadonlyArray<unknown>,
@@ -369,11 +369,20 @@ type Construct = <T>(
 ) => T;
 
 /** What a store decides. */
-type StoreRules = {
-  readonly construct: Construct;
-};
+type StoreRules =
+  /**
+   * The store keeps nothing. The cleanup of a call cleans up what its plans
+   * constructed.
+   */
+  | { readonly kind: 'UntilCleanup' }
+  /**
+   * The store can keep the values of fields, and the cleanup of a call does
+   * nothing. A kept value can use everything that its field selected, such as a
+   * `fn`. What the field selected belongs to the plan that ran first.
+   */
+  | { readonly kind: 'Forever'; readonly construct: Construct };
 
-function createStore(rules: StoreRules): Store {
+export function createStore(rules: StoreRules): Store {
   return {
     execute: (plan, variables, record) =>
       execute(rules, plan, variables, record, []),
@@ -386,9 +395,7 @@ function createStore(rules: StoreRules): Store {
  * the cleanup for earlier steps. A cleanup that throws stops the reverse walk.
  */
 export function createNoopStore(): Store {
-  return createStore({
-    construct: (_self, _name, _args, create) => create(),
-  });
+  return createStore({ kind: 'UntilCleanup' });
 }
 
 function execute(
@@ -414,7 +421,7 @@ function execute(
 /**
  * Runs each step of `plan` on `record`. The cleanup in the returned pair
  * disposes, in reverse order of construction, everything that the steps and the
- * calls of the plan's `fn`s constructed.
+ * calls of the plan's `fn`s constructed, unless the store keeps it forever.
  */
 function runPlan(
   rules: StoreRules,
@@ -485,10 +492,12 @@ function runPlan(
   }
   return [
     { values, record },
-    function dispose() {
-      isCleanedUp = true;
-      disposeInReverse([...cleanups]);
-    },
+    rules.kind === 'Forever'
+      ? noCleanup
+      : function dispose() {
+          isCleanedUp = true;
+          disposeInReverse([...cleanups]);
+        },
   ];
 }
 
@@ -500,7 +509,7 @@ function constructOrFind<T>(
   parameters: ReadonlyArray<unknown>,
   create: () => T,
 ): T {
-  return step.name == null
+  return step.name == null || rules.kind === 'UntilCleanup'
     ? create()
     : rules.construct(self, step.name, parameters, create);
 }
