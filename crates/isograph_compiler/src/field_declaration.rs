@@ -25,7 +25,9 @@ use span::WithSpan;
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
-use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type};
+use crate::declaration::{
+    check_type_parameter, resolve_type_with, type_parameter_names, unparsed_type,
+};
 use crate::resolve_selection::{
     SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
     resolve_selection, resolve_variant,
@@ -75,10 +77,11 @@ pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
     )
 }
 
+/// A name that both lists of a field declare is only in `parent`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldTypeParameters {
-    pub parent: Vec<TypeParameterName>,
-    pub own: Vec<TypeParameterName>,
+    pub parent: Box<Slice<TypeParameterName>>,
+    pub own: Box<Slice<TypeParameterName>>,
 }
 
 fn parameter_names(
@@ -132,22 +135,19 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<FieldTypeParameters> {
     let definition = field_definition(db, client, key)?;
     let names = |list: Option<Result<&TypeParameterList, ()>>| {
-        let Some(list) = list else {
-            return Vec::new().wrap_ok();
-        };
-        list.ok()
-            .and_then(|list| every_item(list.0.reference()))
-            .map(|parameters| parameters.into_iter().map(|p| p.item.0).collect())
-            .ok_or_else(|| {
-                Diagnostic::new(
-                    format!("A type parameter list of `{definition}` did not parse."),
-                    None,
-                )
-            })
+        type_parameter_names(list).map_err(|()| {
+            Diagnostic::new(
+                format!("A type parameter list of `{definition}` did not parse."),
+                None,
+            )
+        })
     };
+    let parent = names(definition.parent_type_parameters())?;
+    let mut own = names(definition.type_parameters())?;
+    own.retain(|name| !parent.contains(name));
     FieldTypeParameters {
-        parent: names(definition.parent_type_parameters())?,
-        own: names(definition.type_parameters())?,
+        parent: parent.into_boxed_slice(),
+        own: own.into_boxed_slice(),
     }
     .wrap_ok()
 }

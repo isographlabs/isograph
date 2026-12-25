@@ -932,7 +932,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(usage, "pick")).as_deref(),
-            "`field<T> Option<T>.pick<T> to T`".wrap_some()
+            "`field<T> Option<T>.pick to T`".wrap_some()
         );
     }
 }

@@ -411,10 +411,7 @@ pub(crate) fn bind_written_arguments<TProfile: CompilationProfile>(
             if let Ok(item) = slot.item.as_ref()
                 && let Ok(argument) = record_type(db, client, scope, item.item.reference())
             {
-                selected
-                    .bindings
-                    .entry(name.dereference())
-                    .or_insert(argument);
+                selected.bindings.insert(name.dereference(), argument);
             }
         });
     }
@@ -455,17 +452,7 @@ fn instantiate<TProfile: CompilationProfile>(
         .iter()
         .map(|name| bindings.get(name).cloned())
         .collect::<Option<Vec<_>>>()?;
-    types
-        .own
-        .iter()
-        .copied()
-        .zip(own.iter())
-        .try_for_each(|(name, ty)| {
-            prelude::vacant_entry_if_unique(&mut bindings, name)
-                .ok()?
-                .insert(ty.clone());
-            ().wrap_some()
-        })?;
+    bindings.extend(types.own.iter().copied().zip(own.iter().cloned()));
     type_arguments.extend(own);
     Instantiation {
         type_arguments,

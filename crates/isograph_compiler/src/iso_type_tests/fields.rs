@@ -372,6 +372,24 @@ fn a_rejected_field_on_a_type_parameter_does_not_exclude_a_field_on_another_enti
 }
 
 #[test]
+fn a_repeated_type_parameter_of_a_field_counts_once() {
+    for fixture in [
+        "iso(`field Root.get<T, T>(value: T)`) iso(`field Root.page { get<Number>(1) }`)",
+        "iso(`field<T> Option<T>.get<T>(value: T)`) iso(`field Option<Number>.page { get(1) }`)",
+    ] {
+        let db = db_with_fixture(fixture);
+        assert_eq!(
+            fixture_errors(db.reference()),
+            [error(
+                "T",
+                "The type parameter `T` is declared more than once."
+            )],
+            "{fixture}"
+        );
+    }
+}
+
+#[test]
 fn a_field_parameter_is_out_of_scope_in_the_parent() {
     let db = db_with_fixture("iso(`field Array<Option<T>>.use<T>(value: T)`)");
     assert_eq!(

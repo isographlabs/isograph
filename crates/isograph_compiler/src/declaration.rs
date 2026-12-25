@@ -8,7 +8,7 @@ use iso_types::{
 };
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, Slot, TypeAnnotation, TypeArgumentList,
+    EntityBody, EntityDeclaration, Slot, TypeAnnotation, TypeArgumentList, TypeParameterList,
     TypeParameterNameWrapper, UnparsedChunkItems, VariantDeclaration, WrappedType, every_item,
     items_that_parsed,
 };
@@ -227,13 +227,24 @@ fn member_names<T, K: Ord, V>(
 pub(crate) fn resolved_type_parameters(
     declaration: &EntityDeclaration,
 ) -> Result<IndexSet<TypeParameterName>, NameProblem> {
-    let invalid = NameProblem::InvalidDeclaration(declaration.name.item.0);
-    let Some(list) = declaration.type_parameters.as_ref() else {
+    let list = declaration.type_parameters.as_ref();
+    type_parameter_names(list.map(|list| match list {
+        Ok(list) => list.item.reference().wrap_ok(),
+        Err(()) => ().wrap_err(),
+    }))
+    .map_err(|()| NameProblem::InvalidDeclaration(declaration.name.item.0))
+}
+
+/// The names that `list` declares, each once. `Err` when a part of the list did
+/// not parse.
+pub(crate) fn type_parameter_names(
+    list: Option<Result<&TypeParameterList, ()>>,
+) -> Result<IndexSet<TypeParameterName>, ()> {
+    let Some(list) = list else {
         return IndexSet::new().wrap_ok();
     };
-    let list = list.as_ref().map_err(|()| invalid)?;
-    every_item(list.item.0.reference())
-        .ok_or(invalid)?
+    every_item(list?.0.reference())
+        .ok_or(())?
         .into_iter()
         .map(|parameter| parameter.item.0)
         .collect::<IndexSet<_>>()

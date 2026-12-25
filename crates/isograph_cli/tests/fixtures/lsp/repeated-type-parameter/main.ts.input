@@ -2,7 +2,10 @@ export const swap = iso(`field<T> Result<T, T>.swap to Result<T, T>`)(exchange);
 export const same = iso(`field Root.same to Result<Number, Number>`)(getSame);
 export const mixed = iso(`field Root.mixed to Result<Number, String>`)(getMixed);
 export const page = iso(`field Root.page { same { swap }, mixed { swap } }`)(read);
+export const get = iso(`field<T> Option<T>.get<T>(value: T)`)(read);
+export const show = iso(`field Option<Number>.show { get(1) }`)(render);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":50}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":66}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":31},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":53}}}

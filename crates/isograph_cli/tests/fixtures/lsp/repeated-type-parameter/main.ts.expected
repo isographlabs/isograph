@@ -17,3 +17,11 @@ export const page = iso(`
     }
   }
 `)(read);
+export const get = iso(`
+  field<T> Option<T>.get<T>(value: T)
+`)(read);
+export const show = iso(`
+  field Option<Number>.show {
+    get(1)
+  }
+`)(render);
