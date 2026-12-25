@@ -115,7 +115,7 @@ impl ReaderSelection<PlanVariable, ()> {
     fn value(&self) -> FieldValue<'_> {
         (
             (self.name, self.arguments.as_slice()),
-            self.nested_for_plan().map(ReaderBody::as_ref),
+            self.selection_set.as_ref().map(ReaderBody::as_ref),
         )
     }
 }
@@ -241,14 +241,6 @@ fn compose_item<V: Copy + Ord, A>(
     }
 }
 
-impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
-    fn nested_for_plan(&self) -> Option<&NestedSelectionSet<TVariable, TTypeArguments>> {
-        self.selection_set
-            .as_ref()
-            .and_then(|nested| nested.as_ref().ok())
-    }
-}
-
 fn compose_nested<V: Copy + Ord, A>(
     received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
     set: &NestedSelectionSet<V, A>,
@@ -284,8 +276,7 @@ fn compose_selection<V: Copy + Ord, A>(
             .map(|argument| compose_value(received, argument))
             .collect::<Option<_>>()?,
         selection_set: match selection.selection_set.as_ref() {
-            Some(Ok(set)) => compose_nested(received, set)?.wrap_ok().wrap_some(),
-            Some(Err(())) => ().wrap_err().wrap_some(),
+            Some(set) => compose_nested(received, set)?.wrap_some(),
             None => None,
         },
     }
@@ -2421,14 +2412,6 @@ mod tests {
         assert_eq!(
             nested_under(db.reference(), user),
             opaque_user_name().reference()
-        );
-    }
-
-    #[test]
-    fn a_selection_set_under_a_field_without_to_does_not_change_the_plan() {
-        assert_eq!(
-            page_plan("iso(`field Root.name`) iso(`field Root.Page { name { length } }`)",),
-            page_plan("iso(`field Root.name`) iso(`field Root.Page { name }`)")
         );
     }
 

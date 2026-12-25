@@ -11,7 +11,7 @@ pub(crate) use expected_enum::{
 pub(crate) use extra_arguments::extra_argument_removal;
 use missing_field::closed_selection;
 pub(crate) use missing_field::{ReplaceableSelection, selections_in_other_fields};
-pub use opaque_selection::no_target_message;
+pub(crate) use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
 
 use std::collections::{BTreeMap, BTreeSet};
