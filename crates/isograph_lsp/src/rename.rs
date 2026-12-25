@@ -5,8 +5,8 @@ use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan, IsoType,
     IsographDb, LiteralId, LiteralSpan, MemberName, RecordStep, SelectableKey, SelectionParent,
-    WithFileSpan, editable_calls, entity_definition_locations, entity_name_error, entity_named,
-    field_parent, iso_literals_in_file, item_context, item_context_with, member_definitions,
+    editable_calls, entity_definition_locations, entity_name_error, entity_named, field_parent,
+    iso_literals_in_file, item_context, item_context_with, member_definitions,
     overlapping_field_definitions, parsed_iso_literal, selectable_named,
     selection_body_context_with, source_file_paths, type_parameter_name_error,
     unreadable_source_files, variable_name_error, variant_name_error, written_field_name,
@@ -25,14 +25,14 @@ use span::{Span, WithSpan};
 
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
 use crate::entity_or_selectable::{
-    NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
+    NavigationTarget, ReferenceTarget, entity_or_selectable_of_node, schema_declaration_name,
 };
 use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position};
 use crate::line_index::iso_literal_line_index;
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
-use crate::reference_index::{ReferenceTarget, references_in_file};
-use crate::references::{References, references_to, type_parameter_references};
+use crate::reference_index::project_references;
+use crate::references::{References, references_to, type_parameter_references, uses_of};
 
 enum RenameTarget {
     Schema((ReferenceTarget, DefinitionLocation)),
@@ -102,7 +102,8 @@ pub fn rename<TProfile: CompilationProfile>(
             }
             check_sources(db, client, target).clone()?;
             check_schema_name(db, client, target, name).ok_or_else(conflict)?;
-            let references = references_to(db, client, target, definition.wrap_some());
+            let references = references_to(db, client, target, definition.wrap_some())
+                .ok_or(LSPRuntimeError::ExpectedError)?;
             if let ReferenceTarget::Selectable(_)
             | ReferenceTarget::Member(EntityMember {
                 member: MemberName::Variant(_),
@@ -128,18 +129,6 @@ pub fn rename<TProfile: CompilationProfile>(
     references.references.wrap_ok()
 }
 
-fn project_references<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> impl Iterator<Item = (RelativePathToSourceFile, &WithFileSpan<ReferenceTarget>)> {
-    source_file_paths(db, client).iter().flat_map(move |path| {
-        references_in_file(db, client, path.dereference())
-            .iter()
-            .flatten()
-            .map(move |reference| (path.dereference(), reference))
-    })
-}
-
 #[memo]
 fn check_sources<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -159,17 +148,18 @@ fn check_sources<TProfile: CompilationProfile>(
             .map_err(|_| LSPRuntimeError::ExpectedError)?;
         check_parent_type(db, client, parent)?;
     }
-    project_references(db, client)
-        .filter(|(_, reference)| reference.item == target)
-        .try_for_each(|(path, reference)| {
-            check_edit(db, client, path, reference.location)?;
+    uses_of(db, client, target)
+        .iter()
+        .try_for_each(|(path, span)| {
+            let (path, span) = (path.dereference(), span.dereference());
+            check_edit(db, client, path, span)?;
             if let ReferenceTarget::Selectable(_)
             | ReferenceTarget::Member(EntityMember {
                 member: MemberName::Variant(_),
                 ..
             }) = target
             {
-                check_selection(db, client, path, reference.location)?;
+                check_selection(db, client, path, span)?;
             }
             ().wrap_ok()
         })
@@ -551,12 +541,11 @@ fn check_schema_name<TProfile: CompilationProfile>(
     target: ReferenceTarget,
     name: StringKey,
 ) -> Option<()> {
-    let mut references = project_references(db, client);
     match target {
         ReferenceTarget::Entity(_) => {
             let entity = name.to::<EntityName>();
             if entity_named(db, client, entity).is_ok()
-                || references.any(|(_, other)| other.item == ReferenceTarget::Entity(entity))
+                || !uses_of(db, client, ReferenceTarget::Entity(entity)).is_empty()
             {
                 return None;
             }
@@ -582,7 +571,7 @@ fn check_schema_name<TProfile: CompilationProfile>(
                 },
             };
             (member_definitions(db, client, member).next().is_none()
-                && !references.any(|(_, other)| other.item == ReferenceTarget::Member(member)))
+                && uses_of(db, client, ReferenceTarget::Member(member)).is_empty())
             .to_option()
         }
         ReferenceTarget::Selectable(key) => {
@@ -593,13 +582,18 @@ fn check_schema_name<TProfile: CompilationProfile>(
             {
                 return None;
             }
-            references
-                .filter(|(_, reference)| {
-                    matches!(reference.item, ReferenceTarget::Selectable(candidate)
-                    if candidate.selectable == name && selectable_named(db, client, candidate).is_err())
+            project_references(db, client)
+                .flat_map(|(path, start, references)| {
+                    references.selectables.iter().map(move |(location, field)| {
+                        (path, location.in_file(start), field.dereference())
+                    })
                 })
-                .try_for_each(|(path, reference)| {
-                    let node = reference_node(db, client, path, reference.location)?;
+                .filter(|(_, _, candidate)| {
+                    candidate.selectable == name
+                        && selectable_named(db, client, candidate.dereference()).is_err()
+                })
+                .try_for_each(|(path, span, _)| {
+                    let node = reference_node(db, client, path, span)?;
                     let parent =
                         item_context(db, client, selection_item(node.reference())?).ok()?;
                     let selected = parent.key(db, client, key.selectable).ok()?;

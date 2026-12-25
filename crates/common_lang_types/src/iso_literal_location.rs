@@ -18,7 +18,7 @@ pub struct LiteralId {
 pub struct IsoLiteralStartIndex(pub usize);
 
 /// Byte offsets from the start of an iso literal's text.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LiteralSpan(pub Span);
 
 /// Byte offsets from the start of a file.

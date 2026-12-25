@@ -2,18 +2,22 @@ use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    entity_definition_locations, member_definitions, selectable_definition_locations,
-    source_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, EntityMember, IsographDb, LiteralId,
+    LiteralSpan, MemberName, entity_definition_locations, member_definitions,
+    selectable_definition_locations,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
+use crate::entity_or_selectable::{
+    NavigationTarget, ReferenceTarget, entity_or_selectable_of_node,
+};
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
-use crate::reference_index::{ReferenceTarget, parameter_uses, references_in_file};
+use crate::reference_index::{
+    Place, entity_uses, parameter_uses, selectable_uses, value_key_uses, variant_uses,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferencesUnderCursor {
@@ -51,7 +55,7 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
             };
             match definition {
                 Some(declaration) => {
-                    ReferencesUnderCursor::Target(references_to(db, client, target, declaration))
+                    ReferencesUnderCursor::Target(references_to(db, client, target, declaration)?)
                 }
                 None => ReferencesUnderCursor::NoTarget,
             }
@@ -99,39 +103,42 @@ pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
+/// `None` when one of the files has no text.
 pub(crate) fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     target: ReferenceTarget,
     declaration: Option<DefinitionLocation>,
-) -> References {
+) -> Option<References> {
+    let mut references = BTreeMap::<_, Vec<_>>::new();
+    uses_of(db, client, target)
+        .iter()
+        .try_for_each(|(path, span)| {
+            let line_index = iso_literal_line_index(db, client, path.dereference()).as_ref()?;
+            references
+                .entry(path.dereference())
+                .or_default()
+                .push(line_index.range(span.dereference()));
+            ().wrap_some()
+        })?;
     References {
         declaration,
-        references: source_file_paths(db, client)
-            .iter()
-            .filter_map(|path| {
-                references_in_file_to(db, client, path.dereference(), target)
-                    .map(|ranges| (path.dereference(), ranges))
-            })
-            .collect(),
+        references,
     }
+    .wrap_some()
 }
 
-fn references_in_file_to<TProfile: CompilationProfile>(
+pub(crate) fn uses_of<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    path: RelativePathToSourceFile,
     target: ReferenceTarget,
-) -> Option<Vec<lsp_types::Range>> {
-    let mut references = references_in_file(db, client, path)
-        .as_ref()?
-        .iter()
-        .filter(|reference| reference.item == target)
-        .peekable();
-    references.peek()?;
-    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
-    references
-        .map(|reference| line_index.range(reference.location))
-        .collect::<Vec<_>>()
-        .wrap_some()
+) -> &[Place] {
+    match target {
+        ReferenceTarget::Entity(name) => entity_uses(db, client, name),
+        ReferenceTarget::Selectable(field) => selectable_uses(db, client, field),
+        ReferenceTarget::Member(EntityMember { entity, member }) => match member {
+            MemberName::Key(name) => value_key_uses(db, client, entity, name),
+            MemberName::Variant(name) => variant_uses(db, client, entity, name),
+        },
+    }
 }

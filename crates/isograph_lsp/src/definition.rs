@@ -6,11 +6,10 @@ use isograph_compiler::{
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{
-    NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
+    NavigationTarget, ReferenceTarget, entity_or_selectable_of_node, schema_declaration_name,
 };
 use crate::hover::resolved_position_at_lsp_position;
 use crate::markdown::document_iso_literal;
-use crate::reference_index::ReferenceTarget;
 
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
