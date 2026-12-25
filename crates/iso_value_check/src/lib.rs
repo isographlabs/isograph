@@ -94,7 +94,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         });
         return None;
     };
-    let arguments = every_item(passed).ok();
+    let arguments = every_item(passed);
     if let Some(arguments) = arguments.as_ref() {
         declared
             .iter()
@@ -542,7 +542,7 @@ fn check_wrapped<TReport>(
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<ArgumentValue<VariableName>> {
     let slots = wrapped.0.as_slice();
-    if let Ok(items) = every_item(slots)
+    if let Some(items) = every_item(slots)
         && items.len() != 1
     {
         let location = items.get(1).map_or(location, |second| second.location);
@@ -617,7 +617,7 @@ fn check_record<TReport>(
     let MemberNames::Complete(keys) = keys else {
         return None;
     };
-    every_item(record.0.reference()).ok()?;
+    every_item(record.0.reference())?;
     keys.keys()
         .filter(|key| !seen.contains(key.dereference()))
         .for_each(|key| {

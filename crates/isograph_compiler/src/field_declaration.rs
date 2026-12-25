@@ -125,7 +125,7 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
             return Vec::new().wrap_ok();
         };
         list.ok()
-            .and_then(|list| every_item(list.0.reference()).ok())
+            .and_then(|list| every_item(list.0.reference()))
             .map(|parameters| parameters.into_iter().map(|p| p.item.0).collect())
             .ok_or_else(|| {
                 Diagnostic::new(
@@ -409,8 +409,7 @@ pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     list: Option<&WithSpan<VariableDeclarationList>>,
 ) -> Option<Vec<ArgumentDefinition>> {
-    every_item(list.into_iter().flat_map(|list| list.item.0.iter()))
-        .ok()?
+    every_item(list.into_iter().flat_map(|list| list.item.0.iter()))?
         .into_iter()
         .map(|definition| ArgumentDefinition {
             name: definition.item.name.item.0,
@@ -442,7 +441,7 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let lists = literal.item.variable_definitions().into_iter();
     every_item(lists.flat_map(|list| list.item.0.iter()))
-        .map_err(|_| unparsed_argument_definition(SelectionOwner::Field(literal.item)))?
+        .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(literal.item)))?
         .into_iter()
         .map(|definition| definition.item.name.item.0)
         .collect::<Vec<_>>()
@@ -639,7 +638,7 @@ fn reader_body<TProfile: CompilationProfile>(
     });
     // An arm before `_` that did not parse can be the arm of any variant.
     let arm_of_wildcard = || {
-        if every_item(before_wildcard).is_ok() {
+        if every_item(before_wildcard).is_some() {
             items_that_parsed(from_wildcard).next().ok_or_else(invalid)
         } else {
             unparsed_selection(scope.owner).wrap_err()

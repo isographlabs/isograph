@@ -98,7 +98,7 @@ impl<'a> SelectingDeclaration<'a> {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
             Self::Loadable(loadable) => loadable.variable_definitions.as_ref().ok()?.wrap_some(),
         };
-        every_item(list.into_iter().flat_map(|list| list.item.0.iter())).ok()
+        every_item(list.into_iter().flat_map(|list| list.item.0.iter()))
     }
 
     pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {

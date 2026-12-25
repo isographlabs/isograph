@@ -8,7 +8,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::layout::{Group, Layout};
 use crate::{
     BracketKind, ChunkContentItem, ChunkedGroup, ChunkedLevel, Expectation, ExpectedFound, Found,
-    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken, SlotEnd,
 };
 
 type ChunkContents<'a> = &'a NonEmpty<WithSpan<ChunkContentItem>>;
@@ -105,6 +105,16 @@ fn is_unclosed(item: &ChunkContentItem) -> Option<()> {
             | ChunkContentItem::UnclosedAngle(_)
     )
     .to_option()
+}
+
+impl SlotEnd {
+    /// The end of a slot whose last item is `item`.
+    pub(crate) fn after(item: &ChunkContentItem) -> Self {
+        match is_unclosed(item) {
+            Some(()) => Self::UnclosedBracket,
+            None => Self::Separator,
+        }
+    }
 }
 
 pub(crate) struct ItemCursor<'a> {
@@ -345,6 +355,14 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn accepts(&mut self, optional: Expectation) {
         self.optional = optional.wrap_some();
+    }
+
+    /// The end of a slot that ends behind the last consumed item.
+    pub(crate) fn slot_end(&self) -> SlotEnd {
+        match self.previous {
+            Previous::Start(_) => SlotEnd::Separator,
+            Previous::Item(item) => SlotEnd::after(item.item.reference()),
+        }
     }
 
     /// Reports nothing right behind an unclosed bracket, which holds everything

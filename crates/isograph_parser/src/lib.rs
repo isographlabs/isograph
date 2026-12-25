@@ -42,9 +42,9 @@ pub use arguments::{
 pub use chunk::{
     Chunk, ChunkContentItem, ChunkContentItemParent, ChunkPath, ChunkSeparator, ChunkSeparatorPath,
     ChunkedGroup, ChunkedGroupPath, ChunkedLevel, ChunkedLevelPath, ChunkedRoot, ChunkedRootPath,
-    CloseBracketPath, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot, UnclosedAngle,
-    UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent, UnparsedChunkItemsPath,
-    every_item, items_that_parsed, positioned_items,
+    CloseBracketPath, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot, SlotEnd,
+    UnclosedAngle, UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent,
+    UnparsedChunkItemsPath, every_item, items_that_parsed, positioned_items,
 };
 pub use comment::{Comment, Spacing, UNCLOSED_COMMENT};
 pub use directives::{

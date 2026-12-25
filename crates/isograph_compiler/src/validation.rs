@@ -1111,7 +1111,7 @@ fn check_coverage(
     let MemberNames::Complete(names) = variants else {
         return;
     };
-    let Ok(parsed) = every_item(arms.item.0.as_slice()) else {
+    let Some(parsed) = every_item(arms.item.0.as_slice()) else {
         return;
     };
     if parsed

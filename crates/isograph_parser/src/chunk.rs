@@ -300,16 +300,37 @@ pub struct Slot<T, E> {
     #[resolve_field]
     #[parent_from]
     pub extra: Option<WithSpan<E>>,
+    pub end: SlotEnd,
 }
 
-/// Returns the item of every slot in source order, or the unparsed items of the
-/// first slot that did not parse.
+/// What ends the text of a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotEnd {
+    /// A separator, or the end of the list.
+    Separator,
+    /// An unclosed bracket, which holds the items after it.
+    UnclosedBracket,
+}
+
+/// Returns the item of every slot in source order. `None` when a slot did not
+/// parse, or when an unclosed bracket can hold more items of the list.
 pub fn every_item<'a, T: 'a, E: 'a>(
     slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
-) -> Result<Vec<&'a WithSpan<T>>, &'a E> {
+) -> Option<Vec<&'a WithSpan<T>>> {
     slots
         .into_iter()
-        .map(|slot| slot.item.as_ref().map(|parsed| parsed.item.reference()))
+        .map(|slot| match slot.item.reference() {
+            Ok(Slot {
+                item,
+                end: SlotEnd::Separator,
+                ..
+            }) => item.wrap_some(),
+            Ok(Slot {
+                end: SlotEnd::UnclosedBracket,
+                ..
+            })
+            | Err(_) => None,
+        })
         .collect()
 }
 
@@ -415,7 +436,11 @@ pub(crate) fn parse_stream<P>(
                 None => item.location,
                 Some(extra) => Span::join(item.location, extra.location),
             };
-            Slot { item, extra }.wrap_ok().with_span(location)
+            let end = match extra.as_ref() {
+                None => stream.cursor().slot_end(),
+                Some(extra) => SlotEnd::after(extra.item.0.last().item.reference()),
+            };
+            Slot { item, extra, end }.wrap_ok().with_span(location)
         }
         Err(reason) => {
             stream.cursor().report_error(reason);
@@ -1547,16 +1572,13 @@ mod tests {
     #[test]
     fn every_item_of_an_empty_list_is_an_empty_list() {
         let (items, _, _) = parsed_each("", &[]);
-        assert_eq!(every_item(items.reference()), vec![].wrap_ok());
+        assert_eq!(every_item(items.reference()), vec![].wrap_some());
     }
 
     #[test]
-    fn every_item_of_a_list_whose_only_slot_failed_is_the_tokens_of_that_slot() {
-        let text = ".";
-        let (items, _, _) = parsed_each(text, &[(IsographSemanticToken::Content, ".")]);
-        let unparsed = every_item(items.reference()).expect_err("the fixture's one slot fails");
-        assert_eq!(unparsed.0.len(), 1);
-        assert_eq!(unparsed.0.first().location, span_of(text, "."));
+    fn every_item_of_a_list_whose_only_slot_failed_is_none() {
+        let (items, _, _) = parsed_each(".", &[(IsographSemanticToken::Content, ".")]);
+        assert_eq!(every_item(items.reference()), None);
     }
 
     #[test]
@@ -1579,12 +1601,12 @@ mod tests {
         assert_eq!(
             every_item(items.reference())
                 .map(|items| items.into_iter().map(|item| item.item).collect::<Vec<_>>()),
-            vec![span_of(text, "foo"), span_of(text, "bar")].wrap_ok(),
+            vec![span_of(text, "foo"), span_of(text, "bar")].wrap_some(),
         );
     }
 
     #[test]
-    fn every_item_of_a_list_with_failed_slots_is_the_tokens_of_the_first() {
+    fn every_item_of_a_list_with_failed_slots_is_none() {
         let text = "foo\n.\nbar\n$";
         let (items, _, _) = parsed_each(
             text,
@@ -1602,7 +1624,6 @@ mod tests {
             ],
         );
         assert_eq!(items.len(), 4);
-        let unparsed = every_item(items.reference()).expect_err("two of the fixture's slots fail");
-        assert_eq!(unparsed.0.first().location, span_of(text, "."));
+        assert_eq!(every_item(items.reference()), None);
     }
 }

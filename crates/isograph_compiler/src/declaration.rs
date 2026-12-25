@@ -110,8 +110,7 @@ fn resolve_body(
         }
         EntityBody::Record(record) => {
             let mut fields = BTreeMap::new();
-            every_item(record.0.reference())
-                .ok()?
+            every_item(record.0.reference())?
                 .into_iter()
                 .try_for_each(|member| {
                     vacant_entry_if_unique(&mut fields, member.item.key.item.0)
@@ -123,8 +122,7 @@ fn resolve_body(
         }
         EntityBody::Enum(variants) => {
             let mut entries = BTreeMap::new();
-            every_item(variants.0.reference())
-                .ok()?
+            every_item(variants.0.reference())?
                 .into_iter()
                 .try_for_each(|variant| {
                     let payload = resolve_payload(variant.item.reference(), resolve)?;
@@ -154,7 +152,7 @@ pub(crate) fn resolve_wrapper<T>(
     wrapped: &WrappedType,
     resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<T>,
 ) -> Option<T> {
-    let items = every_item(wrapped.0.reference()).ok()?;
+    let items = every_item(wrapped.0.reference())?;
     let [item] = items.as_slice() else {
         return None;
     };
@@ -219,7 +217,7 @@ fn member_names<T, K: Ord, V>(
         let (name, value) = member(item.item.reference());
         members.entry(name).or_insert(value);
     });
-    if every_item(slots).is_ok() {
+    if every_item(slots).is_some() {
         MemberNames::Complete(members)
     } else {
         MemberNames::Incomplete(members)
@@ -235,7 +233,7 @@ pub(crate) fn resolved_type_parameters(
     };
     let list = list.as_ref().map_err(|()| invalid)?;
     every_item(list.item.0.reference())
-        .map_err(|_| invalid)?
+        .ok_or(invalid)?
         .into_iter()
         .map(|parameter| parameter.item.0)
         .collect::<IndexSet<_>>()
@@ -404,7 +402,7 @@ fn check_wrapper(
     errors: &mut Vec<Diagnostic<LiteralSpan>>,
 ) {
     let slots = wrapped.0.as_slice();
-    if let Ok(items) = every_item(slots)
+    if let Some(items) = every_item(slots)
         && items.len() != 1
     {
         let location = items.get(1).map_or(location, |second| second.location);
@@ -505,6 +503,6 @@ pub(crate) fn resolve_type_arguments(
     let types = items_that_parsed(arguments.0.reference())
         .map(resolve)
         .collect::<Vec<_>>();
-    every_item(arguments.0.reference()).map_err(|_| unparsed_type())?;
+    every_item(arguments.0.reference()).ok_or_else(unparsed_type)?;
     types.wrap_ok()
 }

@@ -63,6 +63,18 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
 }
 
 #[test]
+fn a_key_after_an_unclosed_bracket_is_not_reported_as_undeclared() {
+    assert_eq!(
+        mistakes(
+            "iso(`struct Range { from: Array<Number\n until: Number }`) \
+             iso(`field Root.set(range: Range)`) \
+             iso(`field Root.page { set(Range { until: 1 }) }`)"
+        ),
+        ["<"]
+    );
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \
