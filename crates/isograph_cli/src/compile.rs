@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
-use std::time::Duration;
 
 use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
@@ -25,8 +24,6 @@ use crate::lsp_request_dispatch::{
 };
 use crate::state::{ArtifactFiles, IsographState, WriteCause, send_lsp_response};
 use crate::timer::TimerPayload;
-
-pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompilerErrorReport {
@@ -207,17 +204,6 @@ pub(crate) enum ProjectErrorsError {
     SpanOutsideText(RelativePathToSourceFile),
 }
 
-/// Assigning the new guard drops the previous guard, which cancels the pending
-/// compile timer.
-pub(crate) fn arm_compile_debounce<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-) -> Vec<IsographEffect> {
-    let (guard, effect) =
-        freddie_timer::timer_effect_and_guard(COMPILE_DEBOUNCE, TimerPayload::CompileDebounce);
-    state.compile_debounce = guard.wrap_some();
-    IsographEffect::Timer(effect).wrap_vec()
-}
-
 pub(crate) fn compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -239,18 +225,6 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
                 .collect()
         }
     }
-}
-
-/// Assigning the new guard drops the previous guard, so the timer fires when
-/// the artifact folder is quiet. A file that is written while somebody deletes
-/// the folder can be deleted without an event.
-pub(crate) fn arm_artifacts_debounce<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-) -> Vec<IsographEffect> {
-    let (guard, effect) =
-        freddie_timer::timer_effect_and_guard(COMPILE_DEBOUNCE, TimerPayload::ArtifactsDebounce);
-    state.artifacts_debounce = guard.wrap_some();
-    IsographEffect::Timer(effect).wrap_vec()
 }
 
 /// Output of an earlier state must not replace files that, for example, a
@@ -278,7 +252,11 @@ fn take_changed_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     folder: &ArtifactFolder,
 ) -> BTreeSet<AbsolutePath> {
-    let watched = if state.artifacts_debounce.is_some() {
+    let watched = if state
+        .timers
+        .guard(TimerPayload::ArtifactsDebounce)
+        .is_some()
+    {
         BTreeSet::new()
     } else {
         std::mem::take(&mut state.changed_artifacts)
@@ -324,7 +302,7 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
     request: AfterCompute,
 ) -> Vec<IsographEffect> {
     // This compile covers every change that armed the timer.
-    state.compile_debounce = None;
+    state.timers.cancel(TimerPayload::CompileDebounce);
     let mut effects = Vec::new();
     match artifacts_for_request(state, &mut effects) {
         ControlFlow::Continue((folder, files)) => {
@@ -1088,7 +1066,11 @@ mod generation_tests {
             }))
             .to(),
         );
-        let compile = armed_timer(effects.as_slice(), state.compile_debounce.as_ref()).event;
+        let compile = armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::CompileDebounce),
+        )
+        .event;
         assert!(matches!(
             fire_timer(&mut state, compile).as_slice(),
             [IsographEffect::WriteArtifacts(_)]
@@ -1123,7 +1105,11 @@ mod generation_tests {
     ) -> TimerFired<TimerPayload> {
         let changed = ArtifactsChangedEvent(BTreeSet::from([artifact(path)]));
         let effects = handle(state, changed.to());
-        armed_timer(effects.as_slice(), state.artifacts_debounce.as_ref()).event
+        armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::ArtifactsDebounce),
+        )
+        .event
     }
 
     #[test]
@@ -1283,9 +1269,9 @@ mod generation_tests {
     fn a_compile_request_is_answered_after_its_artifacts_are_written() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Deleted.ts", BROKEN);
-        assert!(state.compile_debounce.is_some());
+        assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
         let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
-        assert!(state.compile_debounce.is_none());
+        assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
         let WriteCause::Request(request) = written(effects).cause else {
             panic!("the write is for the request");
         };
@@ -1301,8 +1287,13 @@ mod generation_tests {
     fn an_errors_request_reports_a_file_that_the_watcher_did_not_report_yet() {
         let mut state = state();
         let (effects, messages) = request_project(&mut state, "isograph/errors", "src", BROKEN);
-        assert!(state.compile_debounce.is_some());
-        assert!(state.garbage_collection.is_some());
+        assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
+        assert!(
+            state
+                .timers
+                .guard(TimerPayload::GarbageCollection)
+                .is_some()
+        );
         let response = response(effects, messages.reference());
         let reports = response.result.expect("source errors are a result");
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
@@ -1312,7 +1303,10 @@ mod generation_tests {
     fn a_compile_request_arms_the_diagnostics_debounce() {
         let mut state = state();
         let (effects, _messages) = request_compile(&mut state, "src", HOME_ROUTE);
-        armed_timer(effects.as_slice(), state.diagnostics_debounce.as_ref());
+        armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        );
     }
 
     #[test]

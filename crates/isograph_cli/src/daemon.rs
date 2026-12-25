@@ -121,7 +121,9 @@ async fn serve<TProfile: CompilationProfile>(
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind this event.
     let _ = event_tx.send(change.to());
-    let _ = effect_tx.send(crate::idle_shutdown::arm_idle_shutdown(&mut state));
+    for effect in state.timers.arm(TimerPayload::IdleShutdown) {
+        let _ = effect_tx.send(effect);
+    }
 
     // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows
     // it calls `App::ask_to_quit`, which sends `InternalEvent::Quit` on the
@@ -460,7 +462,7 @@ mod tests {
         .expect("the test owns the project");
         let started = tokio::time::Instant::now();
         tokio::time::timeout(
-            crate::idle_shutdown::IDLE_SHUTDOWN * 2,
+            TimerPayload::IdleShutdown.delay().inactivity * 2,
             super::serve::<TestProfile>(
                 config_path,
                 port_file(project.path().join("isograph.lock").as_path()),
@@ -469,7 +471,7 @@ mod tests {
         )
         .await
         .expect("the daemon stops");
-        assert!(started.elapsed() >= crate::idle_shutdown::IDLE_SHUTDOWN);
+        assert!(started.elapsed() >= TimerPayload::IdleShutdown.delay().inactivity);
     }
 
     fn compile_request() -> AfterCompute {

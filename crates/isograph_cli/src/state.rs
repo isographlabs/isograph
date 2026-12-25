@@ -17,8 +17,7 @@ use crate::event::{
     ClientConnectionEvent, ConfigChangedEvent, DiskChanged, DiskScanEvent, InternalEvent,
     IsographEvent, LiveSessions, Presence, ProjectReadEvent, ProjectRequest,
 };
-use crate::garbage_collection::GarbageCollectionTimers;
-use crate::timer::TimerPayload;
+use crate::timer::{TimerPayload, Timers};
 
 pub use isograph_compiler::IsographDb;
 
@@ -54,15 +53,9 @@ pub enum WriteCause {
 pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
-    pub(crate) diagnostics_debounce: Option<freddie_timer::TimerGuard>,
-    pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
-    pub(crate) artifacts_debounce: Option<freddie_timer::TimerGuard>,
+    pub(crate) timers: Timers,
     /// The paths for the next `WriteCause`.
     pub(crate) changed_artifacts: std::collections::BTreeSet<AbsolutePath>,
-    /// `None` while a client is connected.
-    pub(crate) idle_shutdown: Option<freddie_timer::TimerGuard>,
-    /// `None` when no collection is scheduled.
-    pub(crate) garbage_collection: Option<GarbageCollectionTimers>,
     client_ids: ClientIdSource,
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
@@ -79,12 +72,8 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         Self {
             db,
             live_sessions: LiveSessions::default(),
-            diagnostics_debounce: None,
-            compile_debounce: None,
-            artifacts_debounce: None,
+            timers: Timers::default(),
             changed_artifacts: std::collections::BTreeSet::new(),
-            idle_shutdown: None,
-            garbage_collection: None,
             client_ids,
             compiler_client,
             config_path,
@@ -143,7 +132,7 @@ pub fn handle<TProfile: CompilationProfile>(
         }
         IsographEvent::ArtifactsChanged(changed) => {
             state.changed_artifacts.extend(changed.0);
-            crate::compile::arm_artifacts_debounce(state)
+            state.timers.arm(TimerPayload::ArtifactsDebounce)
         }
         IsographEvent::Timer(fired) => handle_timer_fired(state, fired),
         IsographEvent::ClientConnection(client) => handle_client_connection(state, client),
@@ -157,14 +146,14 @@ fn handle_client_connection<TProfile: CompilationProfile>(
     match event {
         ClientConnectionEvent::Started(started) => {
             let client = state.client_ids.mint();
-            state.idle_shutdown = None;
+            state.timers.cancel(TimerPayload::IdleShutdown);
             state.live_sessions.0.insert(client, started.session);
             let assign = IsographEffect::AssignClientId(crate::effect::AssignClientIdEffect {
                 assign: started.assign,
                 client,
             });
             std::iter::once(assign)
-                .chain(crate::diagnostics::arm_diagnostics_debounce(state))
+                .chain(state.timers.arm(TimerPayload::DiagnosticsDebounce))
                 .collect()
         }
         ClientConnectionEvent::Gone(client) => end_session(state, client),
@@ -178,7 +167,7 @@ fn end_session<TProfile: CompilationProfile>(
     let ended = state.live_sessions.0.remove(&client);
     state.db.remove_editor_buffers_of_client(client);
     if ended.is_some() && state.live_sessions.0.is_empty() {
-        crate::idle_shutdown::arm_idle_shutdown(state).wrap_vec()
+        state.timers.arm(TimerPayload::IdleShutdown)
     } else {
         no_effects()
     }
@@ -375,39 +364,21 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     fired: freddie_timer::TimerFired<TimerPayload>,
 ) -> Vec<IsographEffect> {
-    let collection = state.garbage_collection.as_ref();
-    let payload = fired
-        .trigger_if_matching(state.diagnostics_debounce.as_ref())
-        .or_else(|| fired.trigger_if_matching(state.compile_debounce.as_ref()))
-        .or_else(|| fired.trigger_if_matching(state.artifacts_debounce.as_ref()))
-        .or_else(|| fired.trigger_if_matching(state.idle_shutdown.as_ref()))
-        .or_else(|| {
-            fired.trigger_if_matching(collection.map(|timers| timers.inactivity.reference()))
-        })
-        .or_else(|| fired.trigger_if_matching(collection.map(|timers| timers.limit.reference())));
+    let Some(payload) = state.timers.remove_fired(fired.reference()) else {
+        return no_effects();
+    };
     let mut effects = match payload {
-        Some(&TimerPayload::DiagnosticsDebounce) => {
-            state.diagnostics_debounce = None;
-            crate::diagnostics::publish_diagnostics(state)
-        }
-        Some(&TimerPayload::CompileDebounce) => {
-            state.compile_debounce = None;
-            crate::compile::compile(state)
-        }
-        Some(&TimerPayload::ArtifactsDebounce) => {
-            state.artifacts_debounce = None;
-            crate::compile::correct_artifacts(state)
-        }
-        Some(&TimerPayload::IdleShutdown) => {
+        TimerPayload::DiagnosticsDebounce => crate::diagnostics::publish_diagnostics(state),
+        TimerPayload::CompileDebounce => crate::compile::compile(state),
+        TimerPayload::ArtifactsDebounce => crate::compile::correct_artifacts(state),
+        TimerPayload::IdleShutdown => {
             tracing::info!("no client and no source change for the idle period: quitting");
             return IsographEffect::Kill.wrap_vec();
         }
-        Some(&TimerPayload::GarbageCollection) => {
-            state.garbage_collection = None;
+        TimerPayload::GarbageCollection => {
             state.db.run_garbage_collection();
             return no_effects();
         }
-        None => return no_effects(),
     };
     effects.extend(crate::garbage_collection::arm_garbage_collection(state));
     effects
@@ -546,7 +517,7 @@ fn handle_config_changed<TProfile: CompilationProfile>(
         .changed_artifacts
         .extend(folder.map(|folder| folder.as_absolute_path().clone()));
     match result {
-        DiskScanResult::Unchanged => crate::compile::arm_artifacts_debounce(state),
+        DiskScanResult::Unchanged => state.timers.arm(TimerPayload::ArtifactsDebounce),
         DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
     }
 }
@@ -580,7 +551,7 @@ fn handle_project_read<TProfile: CompilationProfile>(
     let result = apply_project(&mut state.db, project);
     match request {
         ProjectRequest::Compile(request) => {
-            let mut effects = crate::diagnostics::arm_diagnostics_debounce(state);
+            let mut effects = state.timers.arm(TimerPayload::DiagnosticsDebounce);
             effects.extend(crate::compile::compile_for_request(state, request));
             effects
         }
@@ -601,11 +572,10 @@ fn handle_project_read<TProfile: CompilationProfile>(
 fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
-    crate::diagnostics::arm_diagnostics_debounce(state)
-        .into_iter()
-        .chain(crate::compile::arm_compile_debounce(state))
-        .chain(crate::idle_shutdown::postpone_idle_shutdown(state))
-        .collect()
+    let mut effects = state.timers.arm(TimerPayload::DiagnosticsDebounce);
+    effects.extend(state.timers.arm(TimerPayload::CompileDebounce));
+    effects.extend(state.timers.rearm(TimerPayload::IdleShutdown));
+    effects
 }
 
 fn handle_disk_changed<TProfile: CompilationProfile>(
@@ -655,6 +625,7 @@ mod tests {
     use prelude::Postfix;
 
     use crate::test_profile::{TestProfile, armed_timer, assigned_client, fire_timer, source_path};
+    use crate::timer::TimerPayload;
 
     use super::{IsographState, handle};
     use crate::diagnostics::PublishedDiagnostics;
@@ -708,7 +679,11 @@ mod tests {
         let mut armed = with_config();
         let client_1 = started(&mut armed);
         let effects = handle(&mut armed, did_open(client_1, X_URI, "open"));
-        let timer = armed_timer(effects.as_slice(), armed.diagnostics_debounce.as_ref()).event;
+        let timer = armed_timer(
+            effects.as_slice(),
+            armed.timers.guard(TimerPayload::DiagnosticsDebounce),
+        )
+        .event;
         let mut state = empty();
         let effects = handle(&mut state, timer.to());
         assert!(effects.is_empty());
@@ -1405,7 +1380,10 @@ mod tests {
         let mut state = with_disk_x();
         let client_1 = started(&mut state);
         let effects = handle(&mut state, did_open(client_1, X_URI, "open"));
-        armed_timer(effects.as_slice(), state.diagnostics_debounce.as_ref());
+        armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        );
         assert_eq!(
             read(state.reference(), client_1, "src/x.ts"),
             "open".to_owned().wrap_some()
@@ -1425,7 +1403,10 @@ mod tests {
             &mut state,
             did_change(client_1, X_URI, serde_json::json!([{ "text": "changed" }])),
         );
-        armed_timer(effects.as_slice(), state.diagnostics_debounce.as_ref());
+        armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        );
         assert_eq!(
             read(state.reference(), client_1, "src/x.ts"),
             "changed".to_owned().wrap_some()
@@ -1469,7 +1450,10 @@ mod tests {
             "open".to_owned().wrap_some()
         );
         let effects = handle(&mut state, did_close(client_1, X_URI));
-        armed_timer(effects.as_slice(), state.diagnostics_debounce.as_ref());
+        armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        );
         assert_eq!(
             read(state.reference(), client_1, "src/x.ts"),
             "disk".to_owned().wrap_some()
@@ -3068,7 +3052,12 @@ mod tests {
             ),
         );
         assert!(effects.is_empty());
-        assert!(state.diagnostics_debounce.is_none());
+        assert!(
+            state
+                .timers
+                .guard(TimerPayload::DiagnosticsDebounce)
+                .is_none()
+        );
     }
 
     #[test]
@@ -3392,15 +3381,22 @@ mod tests {
     }
 
     fn assert_disk_changed_timers(state: &IsographState<TestProfile>, effects: &[IsographEffect]) {
-        armed_timer(effects, state.diagnostics_debounce.as_ref());
-        armed_timer(effects, state.compile_debounce.as_ref());
+        armed_timer(
+            effects,
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        );
+        armed_timer(effects, state.timers.guard(TimerPayload::CompileDebounce));
     }
 
     fn fire(
         state: &mut IsographState<TestProfile>,
         effects: Vec<IsographEffect>,
     ) -> Vec<IsographEffect> {
-        let timer = armed_timer(effects.as_slice(), state.diagnostics_debounce.as_ref()).event;
+        let timer = armed_timer(
+            effects.as_slice(),
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        )
+        .event;
         fire_timer(state, timer)
     }
 
@@ -3693,7 +3689,11 @@ mod tests {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
         let first = handle(&mut state, did_open(client_1, X_URI, BROKEN));
-        let first = armed_timer(first.as_slice(), state.diagnostics_debounce.as_ref()).event;
+        let first = armed_timer(
+            first.as_slice(),
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        )
+        .event;
         let second = handle(&mut state, change(client_1, X_URI, EMPTY_LITERAL));
         assert!(handle(&mut state, first.to()).is_empty());
         let effects = fire(&mut state, second);
@@ -3712,7 +3712,11 @@ mod tests {
         let mut state = with_config();
         let (client_1, _rx) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
-        let timer = armed_timer(armed.as_slice(), state.diagnostics_debounce.as_ref()).event;
+        let timer = armed_timer(
+            armed.as_slice(),
+            state.timers.guard(TimerPayload::DiagnosticsDebounce),
+        )
+        .event;
         assert_eq!(fire_timer(&mut state, timer).len(), 1);
         assert!(handle(&mut state, timer.to()).is_empty());
     }
@@ -3807,19 +3811,27 @@ mod tests {
     fn firing_the_compile_debounce_returns_no_effects_and_clears_it() {
         let mut state = with_config();
         let armed = handle(&mut state, present("/tmp/proj/src/a.ts", BROKEN));
-        let timer = armed_timer(armed.as_slice(), state.compile_debounce.as_ref()).event;
+        let timer = armed_timer(
+            armed.as_slice(),
+            state.timers.guard(TimerPayload::CompileDebounce),
+        )
+        .event;
         assert!(fire_timer(&mut state, timer).is_empty());
-        assert!(state.compile_debounce.is_none());
+        assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
     }
 
     #[test]
     fn a_superseded_compile_firing_returns_no_effects() {
         let mut state = with_config();
         let first = handle(&mut state, present("/tmp/proj/src/a.ts", CLEAN));
-        let first = armed_timer(first.as_slice(), state.compile_debounce.as_ref()).event;
+        let first = armed_timer(
+            first.as_slice(),
+            state.timers.guard(TimerPayload::CompileDebounce),
+        )
+        .event;
         handle(&mut state, present("/tmp/proj/src/b.ts", CLEAN));
         assert!(handle(&mut state, first.to()).is_empty());
-        assert!(state.compile_debounce.is_some());
+        assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
     }
 
     #[test]
@@ -3828,9 +3840,18 @@ mod tests {
         let (client_1, _rx) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let armed = handle(&mut state, present("/tmp/proj/src/a.ts", CLEAN));
-        let compile = armed_timer(armed.as_slice(), state.compile_debounce.as_ref()).event;
+        let compile = armed_timer(
+            armed.as_slice(),
+            state.timers.guard(TimerPayload::CompileDebounce),
+        )
+        .event;
         handle(&mut state, compile.to());
-        assert!(state.diagnostics_debounce.is_some());
+        assert!(
+            state
+                .timers
+                .guard(TimerPayload::DiagnosticsDebounce)
+                .is_some()
+        );
     }
 
     #[test]
@@ -3840,7 +3861,7 @@ mod tests {
         handle(&mut state, present("/tmp/proj/src/a.ts", CLEAN));
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         fire(&mut state, armed);
-        assert!(state.compile_debounce.is_some());
+        assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
     }
 
     #[test]
@@ -3856,7 +3877,12 @@ mod tests {
                 serde_json::Value::Null,
             ),
         );
-        assert!(state.garbage_collection.is_some());
+        assert!(
+            state
+                .timers
+                .guard(TimerPayload::GarbageCollection)
+                .is_some()
+        );
     }
 
     #[test]
@@ -3864,7 +3890,7 @@ mod tests {
         let mut state = with_config();
         let (client_1, _rx) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client_1, X_URI, BROKEN));
-        assert!(state.compile_debounce.is_none());
+        assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
     }
 
     #[test]
@@ -4510,7 +4536,11 @@ mod tests {
             let file = artifact_path("two/__isograph/iso.ts");
             let reported = ArtifactsChangedEvent(BTreeSet::from([file.clone()]));
             let armed = handle(&mut state, reported.to());
-            let timer = armed_timer(armed.as_slice(), state.artifacts_debounce.as_ref()).event;
+            let timer = armed_timer(
+                armed.as_slice(),
+                state.timers.guard(TimerPayload::ArtifactsDebounce),
+            )
+            .event;
             assert_eq!(
                 written(fire_timer(&mut state, timer)).cause,
                 WriteCause::FolderChange(BTreeSet::from([artifact_path("two/__isograph"), file]))
@@ -4523,8 +4553,12 @@ mod tests {
             let mut state = state();
             let unchanged = valid(&["src/**"], "one", DiskScanEvent::default());
             let armed = handle(&mut state, unchanged);
-            assert!(state.compile_debounce.is_none());
-            let timer = armed_timer(armed.as_slice(), state.artifacts_debounce.as_ref()).event;
+            assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
+            let timer = armed_timer(
+                armed.as_slice(),
+                state.timers.guard(TimerPayload::ArtifactsDebounce),
+            )
+            .event;
             assert_eq!(
                 written(fire_timer(&mut state, timer)).cause,
                 WriteCause::FolderChange(BTreeSet::from([artifact_path("one/__isograph")]))

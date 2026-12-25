@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::{
@@ -12,9 +11,6 @@ use crate::compile::{CompilerErrorReport, config_report};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::LiveSession;
 use crate::state::IsographState;
-use crate::timer::TimerPayload;
-
-pub(crate) const DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(100);
 
 /// The diagnostics last sent to one client. The map holds only the paths whose
 /// last notification had a non-empty list.
@@ -27,19 +23,6 @@ enum PublishDiagnosticsError {
     Uri(#[from] crate::adapter::PathUriError),
     #[error("{0}")]
     Serialize(#[from] serde_json::Error),
-}
-
-/// Replaces the pending diagnostics timer with one that fires after
-/// `DIAGNOSTICS_DEBOUNCE`.
-pub(crate) fn arm_diagnostics_debounce<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-) -> Vec<IsographEffect> {
-    let (guard, effect) = freddie_timer::timer_effect_and_guard(
-        DIAGNOSTICS_DEBOUNCE,
-        TimerPayload::DiagnosticsDebounce,
-    );
-    state.diagnostics_debounce = guard.wrap_some();
-    IsographEffect::Timer(effect).wrap_vec()
 }
 
 /// Returns one effect for each live client that accepts diagnostics, with the

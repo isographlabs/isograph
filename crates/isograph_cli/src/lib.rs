@@ -20,7 +20,6 @@ mod event;
 mod excerpt;
 mod format;
 mod garbage_collection;
-mod idle_shutdown;
 mod lsp_client;
 mod lsp_frame;
 mod lsp_notification_dispatch;

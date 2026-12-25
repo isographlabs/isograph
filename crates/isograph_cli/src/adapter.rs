@@ -17,6 +17,7 @@ use tracing::warn;
 
 use crate::effect::{IsographEffect, no_effects};
 use crate::state::{IsographState, artifact_folder};
+use crate::timer::TimerPayload;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum UriPathError {
@@ -286,7 +287,7 @@ pub(crate) fn on_did_open<TProfile: CompilationProfile>(
             warn!(%error, "didOpen");
             no_effects()
         },
-        |()| crate::diagnostics::arm_diagnostics_debounce(state),
+        |()| state.timers.arm(TimerPayload::DiagnosticsDebounce),
     )
 }
 
@@ -300,7 +301,7 @@ pub(crate) fn on_did_change<TProfile: CompilationProfile>(
             warn!(%error, "didChange");
             no_effects()
         },
-        |()| crate::diagnostics::arm_diagnostics_debounce(state),
+        |()| state.timers.arm(TimerPayload::DiagnosticsDebounce),
     )
 }
 
@@ -314,7 +315,7 @@ pub(crate) fn on_did_close<TProfile: CompilationProfile>(
             warn!(%error, "didClose");
             no_effects()
         },
-        |()| crate::diagnostics::arm_diagnostics_debounce(state),
+        |()| state.timers.arm(TimerPayload::DiagnosticsDebounce),
     )
 }
 
