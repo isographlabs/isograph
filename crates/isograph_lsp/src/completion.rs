@@ -68,7 +68,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::LoadableKeyword(_)
         | IsographResolutionNode::SelectableDeclaration(_)
-        | IsographResolutionNode::Description(_)
         | IsographResolutionNode::EntityNameWrapper(_)
         | IsographResolutionNode::SelectableNameWrapper(_)
         | IsographResolutionNode::UnparsedChunkItems(_)

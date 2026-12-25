@@ -291,7 +291,7 @@ fn variant_candidate(variant: &VariantDeclaration) -> CompletionCandidate<Varian
     CompletionCandidate {
         name: variant.name.item.0,
         detail: payload,
-        description: written_description(variant.directive_set.as_ref(), variant.description),
+        description: written_description(variant.directive_set.as_ref()),
     }
 }
 
@@ -322,7 +322,7 @@ pub fn key_signature_of_declaration(
     KeySignature {
         parent: canonical_entity_name(parent),
         type_: canonical_type(key.type_.item.reference()),
-        description: written_description(key.directive_set.as_ref(), key.description),
+        description: written_description(key.directive_set.as_ref()),
     }
 }
 
@@ -398,10 +398,7 @@ pub fn entity_of_declaration(declaration: &EntityDeclaration) -> Entity {
     Entity {
         name: declaration.name.item.0,
         keyword: keyword_of(declaration),
-        description: written_description(
-            declaration.directive_set.as_ref(),
-            declaration.description,
-        ),
+        description: written_description(declaration.directive_set.as_ref()),
     }
 }
 

@@ -10,7 +10,6 @@ pub(crate) enum Layout {
     SpaceBefore,
     SpaceAfter,
     Spaced,
-    OwnLine,
     Separator,
     BlankLine,
     /// The space is the one after the comment.
@@ -35,7 +34,7 @@ enum Gap {
 
 fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
     use Layout::{
-        BlankLine, Close, Comment, Open, OwnLine, Plain, Separator, SpaceAfter, SpaceBefore, Spaced,
+        BlankLine, Close, Comment, Open, Plain, Separator, SpaceAfter, SpaceBefore, Spaced,
     };
     match (previous, next) {
         (Comment(Spacing::SameLine), _) => Gap::Inline(" "),
@@ -43,7 +42,6 @@ fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
         (Comment(Spacing::BlankLine), _) => Gap::BlankLine,
         (_, Separator | BlankLine) => Gap::Inline(""),
         (BlankLine, _) if matches!(group, Group::Block) => Gap::BlankLine,
-        (OwnLine, _) | (_, OwnLine) => Gap::Line,
         (Open(_) | Separator, _) | (_, Close) if matches!(group, Group::Block) => Gap::Line,
         (Open(_), Close) => Gap::Inline(""),
         (Open(_), _) | (_, Close) if matches!(group, Group::Padded) => Gap::Inline(" "),
@@ -134,13 +132,7 @@ pub(crate) fn render<'a>(
             }
             groups.push(group);
         }
-        previous = match (previous, layout) {
-            // Without a blank line, a description that ends one item reads as
-            // the heading of the next.
-            (Some(Layout::OwnLine), Layout::Separator) => Layout::BlankLine,
-            _ => layout,
-        }
-        .wrap_some();
+        previous = layout.wrap_some();
     }
     out
 }
@@ -180,7 +172,6 @@ fn fits<'a>(
         }
         match gap(previous, layout, group) {
             Gap::Inline(separator) => column += separator.len(),
-            // A description needs a line of its own in the group.
             Gap::Line | Gap::BlankLine => break groups.len() == depth,
         }
         if let Some((prefix, _)) = text.split_once(['\r', '\n']) {

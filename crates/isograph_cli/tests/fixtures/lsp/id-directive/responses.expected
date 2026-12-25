@@ -4,5 +4,5 @@
 {"id":4,"jsonrpc":"2.0","result":[]}
 {"id":5,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/president.iso":[{"newText":"key","range":{"end":{"character":4,"line":3},"start":{"character":2,"line":3}}}]}}}
 {"id":6,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/president.iso":[{"newText":"Key","range":{"end":{"character":17,"line":3},"start":{"character":6,"line":3}}},{"newText":"Key","range":{"end":{"character":18,"line":0},"start":{"character":7,"line":0}}}]}}}
-{"id":7,"jsonrpc":"2.0","result":{"data":[0,0,6,0,0,0,7,11,1,16,0,11,1,8,0,0,1,6,1,0,0,6,1,8,0,2,0,6,0,0,0,7,9,1,16,0,10,1,8,0,1,2,2,2,16,0,2,1,8,0,0,2,11,1,0,0,12,1,5,0,0,1,2,5,0,0,3,1,5,0,0,1,11,5,0,0,11,1,8,0,0,1,24,7,0,0,24,1,8,0,1,2,6,2,16,0,6,1,8,0,0,1,6,1,0,1,2,4,2,16,0,4,1,8,0,0,2,6,1,0,1,0,1,8,0]}}
+{"id":7,"jsonrpc":"2.0","result":{"data":[0,0,6,0,0,0,7,11,1,8,0,11,1,8,0,0,1,6,1,0,0,6,1,8,0,2,0,6,0,0,0,7,9,1,8,0,10,1,8,0,1,2,2,2,8,0,2,1,8,0,0,2,11,1,0,0,12,1,5,0,0,1,2,5,0,0,3,1,5,0,0,1,11,5,0,0,11,1,8,0,0,1,24,7,0,0,24,1,8,0,1,2,6,2,8,0,6,1,8,0,0,1,6,1,0,1,2,4,2,8,0,4,1,8,0,0,2,6,1,0,1,0,1,8,0]}}
 {"id":8,"jsonrpc":"2.0","result":[{"newText":"struct PresidentId(String)\n\nstruct President {\n  id: PresidentId @id @description(\"The same across terms.\")\n  number: Number\n  name: String\n}\n","range":{"end":{"character":0,"line":7},"start":{"character":0,"line":0}}}]}

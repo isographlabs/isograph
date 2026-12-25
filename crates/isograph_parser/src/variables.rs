@@ -5,9 +5,8 @@ use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
-use crate::parse_iso_literal::consume_description;
 use crate::{
-    BracketKind, DeclarationOrReference, Description, Expectation, IsographFieldDirectiveList,
+    BracketKind, DeclarationOrReference, Expectation, IsographFieldDirectiveList,
     IsographResolutionNode, IsographSemanticToken, LoadableDeclarationPath,
     SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems, VariableNameWrapper,
     consume_directives, parse_name_colon, parse_type_annotation, require_interned_identifier,
@@ -32,9 +31,6 @@ pub struct VariableDeclaration {
     #[resolve_field]
     #[parent_variant(VariableDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    #[resolve_field]
-    #[parent_variant(VariableDeclaration)]
-    pub description: Option<WithSpan<Description>>,
 }
 
 #[derive(Debug)]
@@ -58,9 +54,9 @@ pub(crate) fn consume_variable_declaration_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<WithSpan<VariableDeclarationList>> {
     cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        VariableDeclarationList(children.item.parse_described_chunks(
+        VariableDeclarationList(children.item.parse_each_chunk(
             cursor,
-            BracketKind::Parenthesis,
+            Expectation::Separator(BracketKind::Parenthesis),
             parse_variable_declaration,
         ))
     })
@@ -81,12 +77,10 @@ fn parse_variable_declaration(
         parse_type_annotation,
     )?;
     let directive_set = consume_directives(cursor);
-    let description = consume_description(cursor);
     VariableDeclaration {
         name: name.map(VariableNameWrapper),
         type_,
         directive_set,
-        description,
     }
     .wrap_ok()
 }

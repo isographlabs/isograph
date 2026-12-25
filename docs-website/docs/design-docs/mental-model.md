@@ -239,14 +239,13 @@ A selectable declaration's parent is a type. The type may name an entity from an
 
 ## EntityDeclaration
 
-An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each with or without a payload of one type. A variant that declares no payload has a payload of type `Unit`. A declaration may write type parameters after its name. The type in parentheses of a wrapper comes next. The parser then accepts an optional directive list; validation accepts `@description` there. An optional quoted description follows the directives, before the braces of a record or an enum, and appears on hover at the declaration and uses of the type. A variant and a key of a record can each end with a quoted description, which appears on hover at the declaration and at the uses of the name. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
+An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each with or without a payload of one type. A variant that declares no payload has a payload of type `Unit`. A declaration may write type parameters after its name. The type in parentheses of a wrapper comes next. The parser then accepts an optional directive list, before the braces of a record or an enum; validation accepts `@description` there. The description appears on hover at the declaration and uses of the type. A variant and a key of a record can each end with directives, and their description appears on hover at the declaration and at the uses of the name. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
 
 ```rust
 struct EntityDeclaration {
     name: WithSpan<EntityNameWrapper>,
     type_parameters: Option<WithSpan<TypeParameterList>>,
     directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    description: Option<WithSpan<Description>>,
     /// `None` for `entity`, which has no payload.
     body: Option<WithSpan<EntityBody>>,
 }
@@ -347,7 +346,6 @@ struct SelectableDeclaration {
     variable_definitions: Option<WithSpan<VariableDeclarationList>>,
     target_type: Option<WithSpan<TypeAnnotation>>,
     directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    description: Option<WithSpan<Description>>,
     selection_set: Option<WithSpan<SelectionSet>>,
 }
 
@@ -355,7 +353,6 @@ struct VariableDeclaration {
     name: WithSpan<VariableNameWrapper>,
     type_: WithSpan<TypeAnnotation>,
     directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    description: Option<WithSpan<Description>>,
 }
 ```
 
@@ -417,7 +414,7 @@ struct Directive {
 }
 ```
 
-A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. An optional quoted description follows the type and appears on hover at the parameter, at the uses of the variable, at the name of the field and at each argument that a selection passes for the parameter. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes every argument that the selectable defines, in the order of the parameters.
+A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. Directives can follow the type. The description of a parameter, given by `@description`, appears on hover at the parameter, at the uses of the variable, at the name of the field and at each argument that a selection passes for the parameter. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes every argument that the selectable defines, in the order of the parameters.
 
 An argument is a value. The first argument of a selection is passed to the first parameter of the selectable, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration or `fn`. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
 
@@ -438,7 +435,7 @@ A declaration's selection set has one cell. The object of a nested selection set
 
 A directive takes arguments in the same way as a selection. `@name(true)` passes `true` to the first parameter of the directive. The compiler defines the parameters of each directive, and validation checks the arguments like the arguments of a selection. `@disposable` and `@id` have no parameters. The arguments are constants for now: a variable in a directive is an error. Directives may accept variables later. The iso parser records every directive list as written. Validation accepts `@disposable` on a `field` declaration and `@id` on a key of a record. It accepts `@description` on a `field`, `entity`, `struct` or `enum` declaration, on a key of a record, on a variant of an enum and on a parameter. It accepts no directive on a `fn` declaration or on a selection. A directive can be in a list once, and the order of a list has no meaning.
 
-`@description("The width in pixels.")` gives the description of the declaration, key, variant or parameter that it is on. Its parameter is `text: String`. A quoted string after the directives gives the description too, and `@description` counts when both are there. A mistake in `@description` is an error in the project, and the item then has no description. Its type and its other directives do not depend on the description.
+`@description("The width in pixels.")` gives the description of the declaration, key, variant or parameter that it is on. Its parameter is `text: String`. A mistake in `@description` is an error in the project, and the item then has no description. Its type and its other directives do not depend on the description.
 
 ## Selection
 

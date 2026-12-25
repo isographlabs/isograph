@@ -176,7 +176,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::LoadableDeclaration(_)
         | IsographResolutionNode::SelectableDeclaration(_)
-        | IsographResolutionNode::Description(_)
         | IsographResolutionNode::UnparsedChunkItems(_)
         | IsographResolutionNode::ChunkedLevel(_)
         | IsographResolutionNode::ChunkedGroup(_)
@@ -308,7 +307,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
 ) -> Option<String> {
     let field = name.parent.inner;
     let target = target_detail_of_declaration(db, client, SelectableDefinition::Field(field));
-    let description = written_description(field.directive_set.as_ref(), field.description);
+    let description = written_description(field.directive_set.as_ref());
     let parameters = field
         .variable_definitions
         .as_ref()
@@ -357,10 +356,7 @@ fn key_hover_markdown(key: ValueKeyName, signature: &KeySignature) -> String {
 fn parameter_hover_markdown(parameter: &VariableDeclaration) -> String {
     let name = parameter.name.item.0;
     let ty = canonical_type(parameter.type_.item.reference());
-    let description = description_paragraph(written_description(
-        parameter.directive_set.as_ref(),
-        parameter.description,
-    ));
+    let description = description_paragraph(written_description(parameter.directive_set.as_ref()));
     format!("`{name}: {ty}`{description}")
 }
 
@@ -409,9 +405,7 @@ fn push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDe
         .flat_map(|list| items_that_parsed(list.0.reference()))
         .for_each(|parameter| {
             let parameter = parameter.item.reference();
-            if let Some(description) =
-                written_description(parameter.directive_set.as_ref(), parameter.description)
-            {
+            if let Some(description) = written_description(parameter.directive_set.as_ref()) {
                 let name = parameter.name.item.0;
                 text.push_str(format!("\n\n`{name}`: {description}").as_str());
             }

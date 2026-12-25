@@ -311,7 +311,6 @@ enum LspTokenModifier {
     Readonly,
     DefaultLibrary,
     Constant,
-    Documentation,
     Declaration,
 }
 
@@ -321,7 +320,6 @@ impl LspTokenModifier {
             LspTokenModifier::Readonly => SemanticTokenModifier::READONLY,
             LspTokenModifier::DefaultLibrary => SemanticTokenModifier::DEFAULT_LIBRARY,
             LspTokenModifier::Constant => SemanticTokenModifier::new("constant"),
-            LspTokenModifier::Documentation => SemanticTokenModifier::DOCUMENTATION,
             LspTokenModifier::Declaration => SemanticTokenModifier::DECLARATION,
         }
     }
@@ -371,9 +369,6 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         ),
         IsographSemanticToken::Number => (LspTokenType::Number, &[]),
         IsographSemanticToken::String => (LspTokenType::String, &[]),
-        IsographSemanticToken::Description => {
-            (LspTokenType::String, &[LspTokenModifier::Documentation])
-        }
         IsographSemanticToken::Period
         | IsographSemanticToken::Colon
         | IsographSemanticToken::Arrow
@@ -701,13 +696,13 @@ mod tests {
 
     #[test]
     fn a_quoted_string_is_one_lsp_token() {
-        let source = "field Query.Foo \"the home route\" { bar }";
+        let source = "field Query.Foo @description(\"the home route\") { bar }";
         let parsed = parse_iso_literal(source);
         assert_eq!(
             parsed
                 .tokens
                 .iter()
-                .filter(|token| token.item == IsographSemanticToken::Description)
+                .filter(|token| token.item == IsographSemanticToken::String)
                 .count(),
             1,
         );
@@ -715,22 +710,22 @@ mod tests {
         let strings = of_type(&lsp, LspTokenType::String as u32);
         assert_eq!(strings.len(), 1);
         assert_eq!(strings[0].delta_line, 0);
-        assert_eq!(strings[0].delta_start, 4);
+        assert_eq!(strings[0].delta_start, 1);
         assert_eq!(strings[0].length, 16);
-        assert_eq!(lsp[5].token_type, LspTokenType::Operator as u32);
-        assert_eq!(lsp[5].delta_line, 0);
-        assert_eq!(lsp[5].delta_start, 17);
+        assert_eq!(lsp[8].token_type, LspTokenType::Operator as u32);
+        assert_eq!(lsp[8].delta_line, 0);
+        assert_eq!(lsp[8].delta_start, 16);
     }
 
     #[test]
     fn a_quoted_string_with_an_escaped_newline_is_one_lsp_token() {
-        let source = "field Query.Foo \"hi\\n\" { bar }";
+        let source = "field Query.Foo @description(\"hi\\n\") { bar }";
         let parsed = parse_iso_literal(source);
         assert_eq!(
             parsed
                 .tokens
                 .iter()
-                .filter(|token| token.item == IsographSemanticToken::Description)
+                .filter(|token| token.item == IsographSemanticToken::String)
                 .count(),
             1,
         );
@@ -743,7 +738,7 @@ mod tests {
     #[test]
     fn an_empty_quoted_string_is_one_lsp_token() {
         let strings = of_type(
-            &encoded("field Query.Foo \"\" { bar }"),
+            &encoded("field Query.Foo @description(\"\") { bar }"),
             LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 1);
@@ -758,7 +753,7 @@ mod tests {
             parsed
                 .tokens
                 .iter()
-                .filter(|token| token.item == IsographSemanticToken::Description)
+                .filter(|token| token.item == IsographSemanticToken::String)
                 .count(),
             1,
         );
@@ -785,7 +780,7 @@ mod tests {
             parsed
                 .tokens
                 .iter()
-                .filter(|token| token.item == IsographSemanticToken::Description)
+                .filter(|token| token.item == IsographSemanticToken::String)
                 .count(),
             1,
         );
@@ -1256,7 +1251,6 @@ mod tests {
             IsographSemanticToken::Content,
             IsographSemanticToken::Error,
             IsographSemanticToken::Boolean,
-            IsographSemanticToken::Description,
             IsographSemanticToken::Type(DeclarationOrReference::Declaration),
             IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
             IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
@@ -1286,10 +1280,6 @@ mod tests {
                         SemanticTokenModifier::DEFAULT_LIBRARY,
                         SemanticTokenModifier::new("constant"),
                     ],
-                ),
-                (
-                    SemanticTokenType::STRING,
-                    SemanticTokenModifier::DOCUMENTATION.wrap_vec(),
                 ),
                 (
                     SemanticTokenType::TYPE,

@@ -6,13 +6,12 @@ use resolve_position_macros::ResolvePosition;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
-use crate::parse_iso_literal::consume_description;
 use crate::{
-    BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
-    EntityDeclarationPath, EntityNameWrapper, Expectation, ExpectedFound, Found,
-    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
-    SelectableDeclarationPath, Slot, UnparsedChunkItems, ValueKeyNameWrapper,
-    VariableDeclarationPath, consume_directives, parse_name_colon, require_interned_identifier,
+    BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, EntityDeclarationPath,
+    EntityNameWrapper, Expectation, ExpectedFound, Found, IsographFieldDirectiveList,
+    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
+    UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, consume_directives,
+    parse_name_colon, require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -87,9 +86,6 @@ pub struct RecordKeyDeclaration {
     #[resolve_field]
     #[parent_variant(RecordKeyDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    #[resolve_field]
-    #[parent_variant(RecordKeyDeclaration)]
-    pub description: Option<WithSpan<Description>>,
 }
 
 /// `{ Compact, Between(Range) }`
@@ -113,9 +109,6 @@ pub struct VariantDeclaration {
     #[resolve_field]
     #[parent_variant(VariantDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    #[resolve_field]
-    #[parent_variant(VariantDeclaration)]
-    pub description: Option<WithSpan<Description>>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -294,9 +287,9 @@ pub(crate) fn parse_record_declaration(
     cursor: &mut ItemCursor<'_>,
     children: &WithSpan<ChunkedLevel>,
 ) -> RecordDeclaration {
-    RecordDeclaration(children.item.parse_described_chunks(
+    RecordDeclaration(children.item.parse_each_chunk(
         cursor,
-        BracketKind::Brace,
+        Expectation::Separator(BracketKind::Brace),
         parse_record_key_declaration,
     ))
 }
@@ -316,12 +309,10 @@ fn parse_record_key_declaration(
         parse_type_annotation,
     )?;
     let directive_set = consume_directives(cursor);
-    let description = consume_description(cursor);
     RecordKeyDeclaration {
         key: key.map(ValueKeyNameWrapper),
         type_,
         directive_set,
-        description,
     }
     .wrap_ok()
 }
@@ -330,9 +321,9 @@ pub(crate) fn parse_variant_list(
     cursor: &mut ItemCursor<'_>,
     children: &WithSpan<ChunkedLevel>,
 ) -> VariantList {
-    VariantList(children.item.parse_described_chunks(
+    VariantList(children.item.parse_each_chunk(
         cursor,
-        BracketKind::Brace,
+        Expectation::Separator(BracketKind::Brace),
         parse_variant_declaration,
     ))
 }
@@ -348,12 +339,10 @@ fn parse_variant_declaration(
     .map(VariantNameWrapper);
     let payload = consume_wrapped_type(cursor);
     let directive_set = consume_directives(cursor);
-    let description = consume_description(cursor);
     VariantDeclaration {
         name,
         payload,
         directive_set,
-        description,
     }
     .wrap_ok()
 }

@@ -16,33 +16,7 @@ type ChunkContents<'a> = &'a NonEmpty<WithSpan<ChunkContentItem>>;
 #[derive(Clone)]
 enum ContentIter<'a> {
     Slice(std::slice::Iter<'a, WithSpan<ChunkContentItem>>),
-    Chunk(ChunkItems<'a>),
-}
-
-#[derive(Clone)]
-struct ChunkItems<'a> {
-    items: <ChunkContents<'a> as IntoIterator>::IntoIter,
-    /// The chunk on the next line, whose items follow.
-    next_line: Option<ChunkContents<'a>>,
-}
-
-impl<'a> Iterator for ChunkItems<'a> {
-    type Item = &'a WithSpan<ChunkContentItem>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.items.next().or_else(|| {
-            self.items = self.next_line.take()?.into_iter();
-            self.items.next()
-        })
-    }
-}
-
-/// Whether a string at the start of the next line belongs to the item.
-#[derive(Clone, Copy)]
-pub(crate) enum NextLine {
-    /// The rest of the item, which has no description on its own line.
-    PartOfItem,
-    ItsOwnItem,
+    Chunk(<ChunkContents<'a> as IntoIterator>::IntoIter),
 }
 
 impl<'a> Iterator for ContentIter<'a> {
@@ -117,13 +91,17 @@ impl SlotEnd {
     }
 }
 
+fn expected_at(
+    expected: Expectation,
+    item: &WithSpan<ChunkContentItem>,
+) -> Diagnostic<LiteralSpan> {
+    let expected_found = ExpectedFound::new(expected, Found::from(item.item.reference()));
+    Diagnostic::new(expected_found.to_string(), LiteralSpan(item.location))
+}
+
 pub(crate) struct ItemCursor<'a> {
     items: SafePeekable<ContentIter<'a>>,
     previous: Previous<'a>,
-    /// A part that the grammar accepts in front of the next item and that is
-    /// not there.
-    optional: Option<Expectation>,
-    next_line: NextLine,
     text: &'a str,
     tokens: &'a mut Vec<RecordedToken>,
     errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
@@ -132,7 +110,6 @@ pub(crate) struct ItemCursor<'a> {
 pub(crate) struct CursorPeek<'c, 'a> {
     peek: Peek<'c, &'a WithSpan<ChunkContentItem>>,
     previous: &'c mut Previous<'a>,
-    optional: &'c mut Option<Expectation>,
     tokens: &'c mut Vec<RecordedToken>,
 }
 
@@ -146,13 +123,6 @@ pub(crate) struct TokenText<'a> {
 impl<'a> TokenText<'a> {
     pub(crate) fn text(self) -> &'a str {
         &self.text[self.location.as_usize_range()]
-    }
-
-    pub(crate) fn exclude_ends(self, n: u32) -> TokenText<'a> {
-        TokenText {
-            location: Span::new(self.location.start + n, self.location.end - n),
-            text: self.text,
-        }
     }
 
     pub(crate) fn interned<T: From<intern::string_key::StringKey>>(self) -> WithSpan<T> {
@@ -190,8 +160,6 @@ impl<'a> ChunkStream<'a> {
     ) -> Self {
         ChunkStream(ItemCursor {
             previous,
-            optional: None,
-            next_line: NextLine::PartOfItem,
             items: items.safe_peekable(),
             text,
             tokens,
@@ -205,10 +173,6 @@ impl<'a> ChunkStream<'a> {
 
     pub(crate) fn tokens(&mut self) -> &mut Vec<RecordedToken> {
         self.0.tokens
-    }
-
-    pub(crate) fn next_line(&self) -> NextLine {
-        self.0.next_line
     }
 
     pub(crate) fn require_end(&mut self) -> Result<(), ()> {
@@ -255,7 +219,6 @@ impl<'a> ItemCursor<'a> {
         CursorPeek {
             peek: self.items.peek()?,
             previous: &mut self.previous,
-            optional: &mut self.optional,
             tokens: self.tokens,
         }
         .wrap_some()
@@ -297,29 +260,6 @@ impl<'a> ItemCursor<'a> {
         .wrap_some()
     }
 
-    /// An item has one description, so a string on the line after it is an item
-    /// of its own.
-    pub(crate) fn consume_description_token(
-        &mut self,
-        kind: NonBracketTokenKind,
-    ) -> Option<TokenText<'a>> {
-        let after = self.items.after_next();
-        let description = self.consume_token_if(kind, IsographSemanticToken::Description)?;
-        if let ContentIter::Chunk(ChunkItems {
-            items,
-            next_line: Some(_),
-        }) = after
-        {
-            let own_line = ChunkItems {
-                items,
-                next_line: None,
-            };
-            self.items = ContentIter::Chunk(own_line).safe_peekable();
-            self.next_line = NextLine::ItsOwnItem;
-        }
-        description.wrap_some()
-    }
-
     pub(crate) fn consume_group_if<R>(
         &mut self,
         kind: GroupKind,
@@ -351,10 +291,6 @@ impl<'a> ItemCursor<'a> {
             ));
         }
         inside.with_span(location).wrap_some()
-    }
-
-    pub(crate) fn accepts(&mut self, optional: Expectation) {
-        self.optional = optional.wrap_some();
     }
 
     /// The end of a slot that ends behind the last consumed item.
@@ -389,19 +325,12 @@ impl<'a> ItemCursor<'a> {
         {
             return;
         }
-        self.report_error(self.expected_at(expected, first));
+        self.report_error(expected_at(expected, first));
     }
 
-    pub(crate) fn stream_chunk<'c>(
-        &'c mut self,
-        contents: ChunkContents<'c>,
-        next_line: Option<ChunkContents<'c>>,
-    ) -> ChunkStream<'c> {
+    pub(crate) fn stream_chunk<'c>(&'c mut self, contents: ChunkContents<'c>) -> ChunkStream<'c> {
         ChunkStream::from_iter(
-            ContentIter::Chunk(ChunkItems {
-                items: contents.into_iter(),
-                next_line,
-            }),
+            ContentIter::Chunk(contents.into_iter()),
             Previous::Start(contents.first().location.start),
             self.text,
             self.tokens,
@@ -415,24 +344,8 @@ impl<'a> ItemCursor<'a> {
                 ExpectedFound::new(expected, Found::EndOfChunk).to_string(),
                 LiteralSpan(self.end_span()),
             ),
-            Some(peek) => {
-                let item = peek.view().dereference();
-                self.expected_at(expected, item)
-            }
+            Some(peek) => expected_at(expected, peek.view().dereference()),
         }
-    }
-
-    fn expected_at(
-        &self,
-        expected: Expectation,
-        item: &WithSpan<ChunkContentItem>,
-    ) -> Diagnostic<LiteralSpan> {
-        let expected_found = ExpectedFound {
-            optional: self.optional,
-            expected,
-            found: Found::from(item.item.reference()),
-        };
-        Diagnostic::new(expected_found.to_string(), LiteralSpan(item.location))
     }
 
     pub(crate) fn require_token(
@@ -486,7 +399,6 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
     fn take_item(self) -> (&'c mut Vec<RecordedToken>, &'a WithSpan<ChunkContentItem>) {
         let item = self.peek.commit();
         *self.previous = Previous::Item(item);
-        *self.optional = None;
         (self.tokens, item)
     }
 

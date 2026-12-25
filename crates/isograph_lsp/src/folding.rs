@@ -22,7 +22,7 @@ pub fn folding_ranges<TProfile: CompilationProfile>(
         .iter()
         .flat_map(|literal| {
             let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
-            delimited_spans(literal.iso_literal_text.as_str(), parsed.tokens.as_slice())
+            delimited_spans(parsed.tokens.as_slice())
                 .map(|span| index.range(LiteralSpan(span).in_file(literal.iso_literal_start_index)))
         })
         .filter_map(|range| folding_range(range, capabilities))

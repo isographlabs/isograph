@@ -8,20 +8,18 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::DeclarationKeyword;
 use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::{Group, Layout};
-use crate::string_value::intern_quoted_string;
 use crate::{
     BracketError, ChunkedLevel, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
     Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
-    IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordKeyDeclarationPath,
-    RecordedToken, Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing,
-    TypeAnnotation, TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
-    UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
-    VariantDeclarationPath, VariantList, VariantSelection, WrappedType, chunk, comments,
-    consume_directives, consume_selection_set, consume_type_parameter_list,
+    IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, Selection,
+    SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TypeAnnotation,
+    TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
+    UnparsedChunkItemsParent, VariableDeclarationList, VariantList, VariantSelection, WrappedType,
+    chunk, comments, consume_directives, consume_selection_set, consume_type_parameter_list,
     consume_variable_declaration_list, consume_wrapped_type, declaration_keyword, first_token,
-    intern_block_string_value, match_brackets, parse_record_declaration, parse_selection_item,
-    parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
-    require_interned_identifier, tokenize,
+    match_brackets, parse_record_declaration, parse_selection_item, parse_stream,
+    parse_type_annotation, parse_variant_list, require_arrow, require_interned_identifier,
+    tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -48,9 +46,6 @@ pub struct EntityDeclaration {
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    #[resolve_field]
-    #[parent_variant(EntityDeclaration)]
-    pub description: Option<WithSpan<Description>>,
     /// `None` for `entity`, which has no payload.
     #[resolve_field(ok)]
     pub body: Option<Result<WithSpan<EntityBody>, MissingBody>>,
@@ -141,9 +136,6 @@ pub struct SelectableDeclaration {
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
-    pub description: Option<WithSpan<Description>>,
-    #[resolve_field]
-    #[parent_variant(SelectableDeclaration)]
     pub selection_set: Option<WithSpan<SelectionSet>>,
 }
 
@@ -160,19 +152,6 @@ pub struct EntityNameWrapper(pub common_lang_types::EntityName);
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display, ResolvePosition)]
 #[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectableNameWrapper(pub common_lang_types::SelectableName);
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = DescriptionParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct Description(pub common_lang_types::DescriptionValue);
-
-#[derive(Debug)]
-pub enum DescriptionParent<'a> {
-    RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
-    VariableDeclaration(VariableDeclarationPath<'a>),
-    VariantDeclaration(VariantDeclarationPath<'a>),
-    EntityDeclaration(EntityDeclarationPath<'a>),
-    SelectableDeclaration(SelectableDeclarationPath<'a>),
-}
 
 #[derive(Debug)]
 pub enum EntityNameWrapperParent<'a> {
@@ -200,8 +179,6 @@ pub type LoadableKeywordPath<'a> =
 
 pub type SelectableDeclarationPath<'a> =
     PositionResolutionPath<&'a SelectableDeclaration, IsoLiteralParsePath<'a>>;
-
-pub type DescriptionPath<'a> = PositionResolutionPath<&'a Description, DescriptionParent<'a>>;
 
 pub type EntityNameWrapperPath<'a> =
     PositionResolutionPath<&'a EntityNameWrapper, EntityNameWrapperParent<'a>>;
@@ -468,12 +445,11 @@ fn parse_type_dot_name(
 
 fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
-    let (directive_set, description) = consume_directives_and_description(cursor);
+    let directive_set = consume_directives_of_declaration(cursor);
     EntityDeclaration {
         name,
         type_parameters,
         directive_set,
-        description,
         body: None,
     }
     .wrap_ok()
@@ -482,7 +458,7 @@ fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagno
 fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let wrapped = consume_wrapped_type(cursor);
-    let (directive_set, description) = consume_directives_and_description(cursor);
+    let directive_set = consume_directives_of_declaration(cursor);
     let body = match wrapped {
         Some(wrapped) => wrapped.map(EntityBody::Wrapper).wrap_ok(),
         None => consume_entity_braces(cursor, Expectation::StructPayload, |cursor, children| {
@@ -494,7 +470,6 @@ fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagno
         name,
         type_parameters,
         directive_set,
-        description,
         body: body.wrap_some(),
     }
     .wrap_ok()
@@ -502,7 +477,7 @@ fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagno
 
 fn parse_enum(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
-    let (directive_set, description) = consume_directives_and_description(cursor);
+    let directive_set = consume_directives_of_declaration(cursor);
     let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor, children| {
         EntityBody::Enum(parse_variant_list(cursor, children))
     })
@@ -511,7 +486,6 @@ fn parse_enum(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnost
         name,
         type_parameters,
         directive_set,
-        description,
         body: body.wrap_some(),
     }
     .wrap_ok()
@@ -594,7 +568,7 @@ fn parse_selectable_declaration(
     let type_parameters = consume_field_type_parameter_list(cursor);
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
-    let (directive_set, description) = consume_directives_and_description(cursor);
+    let directive_set = consume_directives_of_declaration(cursor);
     let selection_set = consume_selection_set(cursor);
     cursor.consume_line_breaks();
     SelectableDeclaration {
@@ -605,7 +579,6 @@ fn parse_selectable_declaration(
         variable_definitions,
         target_type,
         directive_set,
-        description,
         selection_set,
     }
     .wrap_ok()
@@ -625,35 +598,13 @@ fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<Type
 }
 
 /// The directives are on the line of the text before them. Line breaks can
-/// precede and follow the description.
-fn consume_directives_and_description(
+/// follow them.
+fn consume_directives_of_declaration(
     cursor: &mut ItemCursor<'_>,
-) -> (
-    Option<WithSpan<IsographFieldDirectiveList>>,
-    Option<WithSpan<Description>>,
-) {
+) -> Option<WithSpan<IsographFieldDirectiveList>> {
     let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
-    let description = consume_description(cursor);
-    cursor.consume_line_breaks();
-    (directive_set, description)
-}
-
-pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
-    if let Some(span) = cursor.consume_description_token(NonBracketTokenKind::StringLiteral) {
-        return intern_quoted_string(span)
-            .map(|value| Description(value).with_span(span.location))
-            .map_err(|error| cursor.report_error(error))
-            .ok();
-    }
-    let Some(span) = cursor.consume_description_token(NonBracketTokenKind::BlockStringLiteral)
-    else {
-        cursor.accepts(Expectation::Description);
-        return None;
-    };
-    Description(intern_block_string_value(span.exclude_ends(3).text()))
-        .with_span(span.location)
-        .wrap_some()
+    directive_set
 }
 
 #[cfg(test)]
@@ -673,7 +624,7 @@ mod tests {
         VariableNameWrapper, VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk, match_brackets,
-        parsed_items::{as_parsed, as_selection, description_or, error_texts, expected, span_of},
+        parsed_items::{as_parsed, as_selection, error_texts, expected, span_of},
         tokenize,
     };
     use Expectation::EndOfDeclaration;
@@ -745,15 +696,6 @@ mod tests {
         let (tree, comma_errors) = chunk(brackets.reference());
         assert_eq!(comma_errors, vec![], "for literal {text:?}");
         tree
-    }
-
-    fn stream_of<'a>(
-        tree: &'a WithSpan<ChunkedRoot>,
-        text: &'a str,
-        tokens: &'a mut Vec<RecordedToken>,
-        errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
-    ) -> crate::chunk_stream::ChunkStream<'a> {
-        crate::chunk_stream::ChunkStream::new(tree.item.0.as_slice(), text, tokens, errors)
     }
 
     fn first_slot(parse: &WithSpan<IsoLiteralParse>) -> &Slot<IsoLiteralItem, UnparsedChunkItems> {
@@ -1651,8 +1593,8 @@ mod tests {
     }
 
     #[test]
-    fn a_field_directive_sits_between_the_target_and_the_description() {
-        let text = "field Pet.BestFriend to Owner @updatable \"x\" { id }";
+    fn a_field_directive_follows_the_target() {
+        let text = "field Pet.BestFriend to Owner @updatable { id }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1673,7 +1615,6 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
-                (IsographSemanticToken::Description, "\"x\""),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1693,7 +1634,6 @@ mod tests {
                 .location,
             span_of(text, "@updatable")
         );
-        assert!(field.description.is_some());
     }
 
     #[test]
@@ -1814,8 +1754,8 @@ mod tests {
     }
 
     #[test]
-    fn a_field_directive_before_the_description_parses_with_the_rest() {
-        let text = "field Query.Foo(id: ID) @component \"the route\" { bar }";
+    fn a_field_directive_follows_the_parameters() {
+        let text = "field Query.Foo(id: ID) @component { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1842,7 +1782,6 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
-                (IsographSemanticToken::Description, "\"the route\""),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1854,7 +1793,7 @@ mod tests {
         assert_eq!(errors, vec![]);
         let field = as_selectable(parse.reference());
         assert!(field.variable_definitions.is_some());
-        assert!(field.description.is_some());
+        assert!(field.directive_set.is_some());
         assert_eq!(selections(selection_set_of(field)).len(), 1);
     }
 
@@ -2337,48 +2276,6 @@ mod tests {
     }
 
     #[test]
-    fn a_description_and_selection_set_on_following_lines_attach() {
-        let text = "\n  field Query.HomeRoute @component\n  \"\"\"\n  Show a list of pets\n  \"\"\"\n  {\n    pets {\n      id\n    }\n  }\n";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "HomeRoute",
-                ),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "component"),
-                (
-                    IsographSemanticToken::Description,
-                    "\"\"\"\n  Show a list of pets\n  \"\"\"",
-                ),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "pets",
-                ),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "id",
-                ),
-                (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let field = as_selectable(parse.reference());
-        assert!(field.description.is_some());
-        assert!(field.selection_set.is_some());
-    }
-
-    #[test]
     fn to_on_the_next_line_does_not_attach() {
         let text = "field Query.Foo\nto User { bar }";
         let (parse, errors) = parsed(
@@ -2404,7 +2301,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).target_type, None);
         assert!(first_slot(parse.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
-            error.item == description_or(EndOfDeclaration, Found::Token(Identifier))
+            error.item == expected(EndOfDeclaration, Found::Token(Identifier))
                 && error.location == span_of(text, "to")
         }));
     }
@@ -2436,7 +2333,7 @@ mod tests {
         assert!(first_slot(parse.reference()).extra.is_some());
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(At))
+            expected(EndOfDeclaration, Found::Token(At))
                 .with_span(span_of(text, "@"))
                 .wrap_vec(),
         );
@@ -2472,7 +2369,7 @@ mod tests {
         assert!(first_slot(parse.reference()).extra.is_some());
         assert_eq!(
             errors,
-            description_or(
+            expected(
                 EndOfDeclaration,
                 Found::Group(OpenBracket(BracketKind::Parenthesis))
             )
@@ -2506,7 +2403,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).selection_set, None);
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(Comma))
+            expected(EndOfDeclaration, Found::Token(Comma))
                 .with_span(span_of(text, ","))
                 .wrap_vec(),
         );
@@ -2632,113 +2529,7 @@ mod tests {
     }
 
     #[test]
-    fn a_field_without_a_description_has_none() {
-        let text = "field Query.Foo { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "Foo",
-                ),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "bar",
-                ),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        assert_eq!(as_selectable(parse.reference()).description, None);
-    }
-
-    #[test]
-    fn a_single_line_description_parses_with_its_quotes() {
-        let text = "field Query.Foo \"the home route\" { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "Foo",
-                ),
-                (IsographSemanticToken::Description, "\"the home route\""),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "bar",
-                ),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let description = as_selectable(parse.reference())
-            .description
-            .as_ref()
-            .expect("the fixture carries a description");
-        assert_eq!(description.location, span_of(text, "\"the home route\""));
-        assert_eq!(
-            description.item,
-            Description("the home route".intern().to())
-        );
-    }
-
-    #[test]
-    fn a_block_string_description_spans_lines_without_splitting_the_chunk() {
-        let text = "field Query.Foo \"\"\"\n  the home\n  route\n\"\"\" { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "Foo",
-                ),
-                (
-                    IsographSemanticToken::Description,
-                    "\"\"\"\n  the home\n  route\n\"\"\"",
-                ),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "bar",
-                ),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declaration = as_selectable(parse.reference());
-        let description = declaration
-            .description
-            .as_ref()
-            .expect("the fixture carries a description");
-        assert_eq!(
-            description.location,
-            span_of(text, "\"\"\"\n  the home\n  route\n\"\"\"")
-        );
-        assert_eq!(selections(selection_set_of(declaration)).len(), 1);
-    }
-
-    #[test]
-    fn a_description_after_the_selection_set_is_leftover() {
+    fn a_string_after_the_selection_set_is_leftover() {
         let text = "field Query.Foo { bar } \"too late\"";
         let (parse, errors) = parsed(
             text,
@@ -2776,7 +2567,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loadable_carries_no_description() {
+    fn a_string_after_a_loadable_is_leftover() {
         let text = "fn() => foo \"nope\"";
         let (parse, errors) = parsed(
             text,
@@ -2802,31 +2593,6 @@ mod tests {
             .with_span(span_of(text, "\"nope\""))
             .wrap_vec(),
         );
-    }
-
-    #[test]
-    fn a_field_declaration_with_only_a_description_parses() {
-        let text = "field Query.Foo \"the home route\"";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "Foo",
-                ),
-                (IsographSemanticToken::Description, "\"the home route\""),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declaration = as_selectable(parse.reference());
-        assert!(declaration.description.is_some());
-        assert_eq!(declaration.selection_set, None);
     }
 
     #[test]
@@ -2909,7 +2675,7 @@ mod tests {
 
     #[test]
     fn a_full_field_parses_in_order() {
-        let text = "field Pet.Owner(limit: Int) to Person \"the owner\" { name }";
+        let text = "field Pet.Owner(limit: Int) to Person { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2939,7 +2705,6 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Person",
                 ),
-                (IsographSemanticToken::Description, "\"the owner\""),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2961,7 +2726,6 @@ mod tests {
                 .location,
             span_of(text, "Person")
         );
-        assert!(declaration.description.is_some());
     }
 
     #[test]
@@ -2990,7 +2754,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).selection_set, None);
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(Identifier))
+            expected(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "Owner"))
                 .wrap_vec(),
         );
@@ -3063,41 +2827,6 @@ mod tests {
         );
         let field = as_selectable(parse.reference());
         assert!(matches!(field.target_type, Some(Err(()))));
-    }
-
-    #[test]
-    fn a_to_after_the_description_is_not_a_target() {
-        let text = "field Query.Foo \"x\" to Owner { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "Foo",
-                ),
-                (IsographSemanticToken::Description, "\"x\""),
-                (IsographSemanticToken::Content, "to"),
-                (IsographSemanticToken::Content, "Owner"),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "id"),
-                (IsographSemanticToken::Bracket, "}"),
-            ],
-        );
-        let declaration = as_selectable(parse.reference());
-        assert!(declaration.description.is_some());
-        assert_eq!(declaration.target_type, None);
-        assert_eq!(
-            errors,
-            expected(EndOfDeclaration, Found::Token(Identifier))
-                .with_span(span_of(text, "to"))
-                .wrap_vec(),
-        );
     }
 
     #[test]
@@ -3209,43 +2938,6 @@ mod tests {
                 ));
             }
             node => panic!("expected the selection name leaf, got {node:?}"),
-        }
-    }
-
-    #[test]
-    fn a_description_resolves_to_its_leaf() {
-        let text = "field Query.Foo \"the home route\" { bar }";
-        let (parse, _) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "Foo",
-                ),
-                (IsographSemanticToken::Description, "\"the home route\""),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "bar",
-                ),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        match parse.resolve((), span_of(text, "home")) {
-            IsographResolutionNode::Description(description) => {
-                assert!(matches!(
-                    description.parent,
-                    crate::DescriptionParent::SelectableDeclaration(field)
-                        if field.inner.name.location == span_of(text, "Foo")
-                ));
-            }
-            node => panic!("expected the description leaf, got {node:?}"),
         }
     }
 
@@ -3497,26 +3189,8 @@ mod tests {
     }
 
     #[test]
-    fn a_single_line_description_decodes_escapes() {
-        let text = r#""the \u0068ome\nroute""#;
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let description =
-            consume_description(stream.cursor()).expect("the fixture is a string description");
-        assert_eq!(description.location, span_of(text, text));
-        assert_eq!(
-            description.item,
-            Description("the home\nroute".intern().to())
-        );
-        assert_eq!(errors, vec![]);
-        assert_semantic_tokens(text, &tokens, &[(IsographSemanticToken::Description, text)]);
-    }
-
-    #[test]
-    fn an_invalid_description_leaves_the_selection_set_available() {
-        let text = r#"field Query.page "\uDD1E" { id }"#;
+    fn an_invalid_string_in_a_directive_leaves_the_selection_set_available() {
+        let text = r#"field Query.page @a("\uDD1E") { id }"#;
         let parsed = parse_iso_literal(text);
         assert_eq!(
             error_texts(parsed.errors.reference()),
@@ -3527,253 +3201,7 @@ mod tests {
         );
         let parse = parsed.item.expect("the fixture declares a field");
         let field = as_selectable(parse.reference());
-        assert_eq!(field.description, None);
         assert_eq!(selections(selection_set_of(field)).len(), 1);
-    }
-
-    #[test]
-    fn an_empty_string_is_a_description() {
-        let text = "\"\"";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let description =
-            consume_description(stream.cursor()).expect("the fixture is a string description");
-        assert_eq!(description.location, span_of(text, "\"\""));
-        assert_eq!(description.item, Description("".intern().to()));
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[(IsographSemanticToken::Description, "\"\"")],
-        );
-    }
-
-    #[test]
-    fn a_block_string_description_is_one_token_including_line_breaks() {
-        let text = "\"\"\"\n  the home\n  route\n\"\"\"";
-        let tree = chunked(text);
-        assert_eq!(tree.item.0.len(), 1);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let description = consume_description(stream.cursor())
-            .expect("the fixture is a block-string description");
-        assert_eq!(
-            description.location,
-            span_of(text, "\"\"\"\n  the home\n  route\n\"\"\"")
-        );
-        assert_eq!(
-            description.item,
-            Description("the home\nroute".intern().to())
-        );
-        assert_eq!(errors, vec![]);
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[(
-                IsographSemanticToken::Description,
-                "\"\"\"\n  the home\n  route\n\"\"\"",
-            )],
-        );
-    }
-
-    #[test]
-    fn a_block_string_with_line_breaks_does_not_split_the_chunk() {
-        let text = "Foo \"\"\"\n  the home\n  route\n\"\"\" Bar";
-        let tree = chunked(text);
-        assert_eq!(tree.item.0.len(), 3);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let cursor = stream.cursor();
-        assert_eq!(
-            cursor
-                .consume_token_if(
-                    NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
-                )
-                .map(|token| token.location),
-            span_of(text, "Foo").wrap_some(),
-        );
-        let description =
-            consume_description(cursor).expect("the fixture carries a block-string description");
-        assert_eq!(
-            description.location,
-            span_of(text, "\"\"\"\n  the home\n  route\n\"\"\"")
-        );
-        assert_eq!(
-            cursor
-                .consume_token_if(
-                    NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
-                )
-                .map(|token| token.location),
-            span_of(text, "Bar").wrap_some(),
-        );
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "Foo",
-                ),
-                (
-                    IsographSemanticToken::Description,
-                    "\"\"\"\n  the home\n  route\n\"\"\"",
-                ),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "Bar",
-                ),
-            ],
-        );
-    }
-
-    #[test]
-    fn a_description_does_not_consume_the_following_item() {
-        let text = "\"hi\" Foo";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let cursor = stream.cursor();
-        let description =
-            consume_description(cursor).expect("the fixture starts with a description");
-        assert_eq!(description.location, span_of(text, "\"hi\""));
-        assert_eq!(
-            cursor
-                .consume_token_if(
-                    NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
-                )
-                .map(|token| token.location),
-            span_of(text, "Foo").wrap_some(),
-        );
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[
-                (IsographSemanticToken::Description, "\"hi\""),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "Foo",
-                ),
-            ],
-        );
-    }
-
-    #[test]
-    fn a_non_string_is_not_a_description() {
-        let text = "Foo";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        {
-            let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-            assert_eq!(consume_description(stream.cursor()), None);
-        }
-        assert_semantic_tokens(text, &tokens, &[]);
-        assert_eq!(errors, vec![]);
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let cursor = stream.cursor();
-        assert_eq!(consume_description(cursor), None);
-        assert_eq!(
-            cursor
-                .consume_token_if(
-                    NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
-                )
-                .map(|token| token.location),
-            span_of(text, "Foo").wrap_some(),
-        );
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[(
-                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                "Foo",
-            )],
-        );
-    }
-
-    #[test]
-    fn a_brace_group_is_not_a_description() {
-        let text = "{ bar }";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        {
-            let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-            assert_eq!(consume_description(stream.cursor()), None);
-        }
-        assert_semantic_tokens(text, &tokens, &[]);
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let cursor = stream.cursor();
-        assert_eq!(consume_description(cursor), None);
-        assert_eq!(
-            cursor
-                .consume_group_if(GroupKind::Brace, |_, _| ())
-                .map(|group| group.location),
-            span_of(text, "{ bar }").wrap_some(),
-        );
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-    }
-
-    #[test]
-    fn an_unterminated_string_is_not_a_description() {
-        let text = "\"unterminated";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        {
-            let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-            assert_eq!(consume_description(stream.cursor()), None);
-        }
-        assert_semantic_tokens(text, &tokens, &[]);
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let cursor = stream.cursor();
-        assert_eq!(consume_description(cursor), None);
-        assert_eq!(
-            cursor
-                .consume_token_if(
-                    NonBracketTokenKind::ErrorUnterminatedString,
-                    IsographSemanticToken::Error
-                )
-                .map(|token| token.location),
-            span_of(text, "\"unterminated").wrap_some(),
-        );
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[(IsographSemanticToken::Error, "\"unterminated")],
-        );
-    }
-
-    #[test]
-    fn an_empty_block_string_is_a_description() {
-        let text = "\"\"\"\"\"\"";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let description = consume_description(stream.cursor())
-            .expect("the fixture is a block-string description");
-        assert_eq!(description.location, span_of(text, "\"\"\"\"\"\""));
-        assert_eq!(description.item, Description("".intern().to()));
-        assert_semantic_tokens(
-            text,
-            &tokens,
-            &[(IsographSemanticToken::Description, "\"\"\"\"\"\"")],
-        );
     }
 
     #[test]
@@ -4000,7 +3428,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 (
-                    "Expected a quoted description, a comma, a line break, or ')', found error.".to_owned(),
+                    "Expected a comma, a line break, or ')', found error.".to_owned(),
                     span_of(text, "!")
                 ),
                 (
@@ -4127,7 +3555,7 @@ mod tests {
 
     #[test]
     fn a_full_header_includes_directives() {
-        let text = "field Pet.Owner(limit: Int) to Person @updatable \"the owner\" { name }";
+        let text = "field Pet.Owner(limit: Int) to Person @updatable { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4159,7 +3587,6 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
-                (IsographSemanticToken::Description, "\"the owner\""),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -4173,7 +3600,6 @@ mod tests {
         assert!(declaration.variable_definitions.is_some());
         assert!(declaration.target_type.is_some());
         assert!(declaration.directive_set.is_some());
-        assert!(declaration.description.is_some());
         assert!(declaration.selection_set.is_some());
     }
 
@@ -4243,39 +3669,6 @@ mod tests {
     }
 
     #[test]
-    fn a_directive_after_the_description_is_leftover() {
-        let text = "field Query.Foo \"x\" @component { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "Foo",
-                ),
-                (IsographSemanticToken::Description, "\"x\""),
-                (IsographSemanticToken::Content, "@"),
-                (IsographSemanticToken::Content, "component"),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "bar"),
-                (IsographSemanticToken::Bracket, "}"),
-            ],
-        );
-        let declaration = as_selectable(parse.reference());
-        assert!(declaration.description.is_some());
-        assert_eq!(declaration.directive_set, None);
-        assert_eq!(
-            errors[0],
-            expected(EndOfDeclaration, Found::Token(At)).with_span(span_of(text, "@")),
-        );
-    }
-
-    #[test]
     fn a_to_after_a_directive_is_leftover() {
         let text = "field Query.Foo @component to Pet { id }";
         let (parse, errors) = parsed(
@@ -4305,8 +3698,7 @@ mod tests {
         assert_eq!(declaration.target_type, None);
         assert_eq!(
             errors[0],
-            description_or(EndOfDeclaration, Found::Token(Identifier))
-                .with_span(span_of(text, "to")),
+            expected(EndOfDeclaration, Found::Token(Identifier)).with_span(span_of(text, "to")),
         );
     }
 
@@ -4450,8 +3842,7 @@ mod tests {
                 .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a quoted description, a comma, a line break, or ')', found error."
-                    .to_owned(),
+                "Expected a comma, a line break, or ')', found error.".to_owned(),
                 span_of(text, "=")
             )
                 .wrap_vec()
@@ -4619,7 +4010,7 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).target_type, None);
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(Identifier))
+            expected(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "TO"))
                 .wrap_vec(),
         );
@@ -5318,7 +4709,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(Identifier))
+            expected(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "extra"))
                 .wrap_vec(),
         );
@@ -5396,7 +4787,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(Identifier))
+            expected(EndOfDeclaration, Found::Token(Identifier))
                 .with_span(span_of(text, "extra"))
                 .wrap_vec(),
         );
@@ -5457,7 +4848,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(Period))
+            expected(EndOfDeclaration, Found::Token(Period))
                 .with_span(span_of(text, "."))
                 .wrap_vec(),
         );
@@ -5490,7 +4881,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            description_or(
+            expected(
                 EndOfDeclaration,
                 Found::Group(OpenBracket(BracketKind::Brace))
             )
@@ -5516,7 +4907,7 @@ mod tests {
         as_entity(parse.reference());
         assert_eq!(
             errors,
-            description_or(EndOfDeclaration, Found::Token(Comma))
+            expected(EndOfDeclaration, Found::Token(Comma))
                 .with_span(span_of(text, ","))
                 .wrap_vec(),
         );

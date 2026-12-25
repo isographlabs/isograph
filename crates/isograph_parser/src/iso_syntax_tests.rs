@@ -1,14 +1,13 @@
 //! The tests of the parser of the iso syntax. Each test parses one literal: a
 //! declaration as the whole literal.
 
-use intern::Lookup;
 use intern::string_key::Intern;
 use prelude::Postfix;
 use resolve_position::PathLink;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::assert_semantic_tokens::assert_semantic_tokens;
-use crate::parsed_items::{as_parsed, description_or, error_texts, expected, span_of};
+use crate::parsed_items::{as_parsed, error_texts, expected, span_of};
 use crate::{
     BracketKind, CloseBracket, DECLARATION_KEYWORD, DeclarationOrReference, EntityBody,
     EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation, Found,
@@ -99,7 +98,6 @@ fn record_key(literal: &str, key: &str, type_: &str) -> RecordKeyDeclaration {
         key: ValueKeyNameWrapper(key.intern().to()).with_span(span_of(literal, key)),
         type_: type_named(type_, span_of(literal, type_)),
         directive_set: None,
-        description: None,
     }
 }
 
@@ -233,7 +231,7 @@ fn two_declarations_in_one_literal_are_an_error() {
         .expect("the literal writes two keywords");
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::EndOfDeclaration,
             Found::Token(NonBracketTokenKind::Identifier)
         )
@@ -247,7 +245,7 @@ fn an_opaque_declaration_with_a_wrapper_payload_is_an_error() {
     let literal = "entity Cursor(String)";
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::EndOfDeclaration,
             Found::Group(OpenBracket(BracketKind::Parenthesis))
         )
@@ -268,37 +266,28 @@ fn a_struct_without_a_payload_is_an_error() {
 }
 
 #[test]
-fn a_description_comes_after_parentheses_and_before_braces() {
-    for literal in [
-        "struct Range \"d\" { from: Number }",
-        "struct Range\n\"d\"\n{ from: Number }",
-        "enum Size \"d\" { Compact }",
-        "struct Cursor(String) \"d\"",
-    ] {
-        let parsed = parse_iso_literal(literal);
-        assert_eq!(parsed.errors, vec![], "{literal}");
-        let declaration = entity_of(parsed.reference());
-        assert!(matches!(declaration.body, Some(Ok(_))), "{literal}");
-        assert_eq!(
-            declaration
-                .description
-                .map(|description| description.location),
-            span_of(literal, "\"d\"").wrap_some(),
-            "{literal}"
-        );
-    }
-}
-
-#[test]
-fn a_description_after_braces_is_an_error() {
-    for literal in [
-        "struct Range { from: Number } \"d\"",
-        "enum Size { Compact }\n\"d\"",
+fn a_string_after_an_item_is_an_error() {
+    let in_braces = Expectation::Separator(BracketKind::Brace);
+    let in_parentheses = Expectation::Separator(BracketKind::Parenthesis);
+    for (literal, expectation) in [
+        ("field A.b \"d\" {}", Expectation::EndOfDeclaration),
+        ("field A.b\n\"d\"\n{}", Expectation::EndOfDeclaration),
+        ("entity A \"d\"", Expectation::EndOfDeclaration),
+        ("struct A(String) \"d\"", Expectation::EndOfDeclaration),
+        ("struct A \"d\" {}", Expectation::StructPayload),
+        ("enum A \"d\" {}", Expectation::EnumVariants),
+        ("struct A { b: B \"d\" }", in_braces),
+        (
+            "struct A { b: B\n\"d\" }",
+            Expectation::RecordKeyDeclaration,
+        ),
+        ("enum A { B \"d\" }", in_braces),
+        ("field A.b(c: C \"d\")", in_parentheses),
     ] {
         assert_eq!(
             errors_of(literal),
             expected(
-                Expectation::EndOfDeclaration,
+                expectation,
                 Found::Token(NonBracketTokenKind::StringLiteral)
             )
             .with_span(span_of(literal, "\"d\""))
@@ -309,8 +298,8 @@ fn a_description_after_braces_is_an_error() {
 }
 
 #[test]
-fn a_missing_payload_is_an_error_after_the_description() {
-    let literal = "struct Foo \"d\"\n\n";
+fn a_missing_payload_is_an_error_after_the_directives() {
+    let literal = "struct Foo @a\n\n";
     assert_eq!(
         errors_of(literal),
         expected(Expectation::StructPayload, Found::EndOfChunk)
@@ -320,8 +309,8 @@ fn a_missing_payload_is_an_error_after_the_description() {
 }
 
 #[test]
-fn parentheses_after_the_description_are_an_error() {
-    let literal = "struct Foo \"d\" (String)";
+fn parentheses_after_the_directives_are_an_error() {
+    let literal = "struct Foo @a() (String)";
     assert_eq!(
         errors_of(literal),
         expected(
@@ -338,7 +327,7 @@ fn a_struct_payload_in_square_brackets_is_an_error() {
     let literal = "struct Foo[Number]";
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::StructPayload,
             Found::Group(OpenBracket(BracketKind::Bracket))
         )
@@ -516,7 +505,7 @@ fn an_opaque_declaration_with_a_record_payload_is_an_error() {
     let literal = "entity User { name: String }";
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::EndOfDeclaration,
             Found::Group(OpenBracket(BracketKind::Brace))
         )
@@ -561,49 +550,16 @@ fn a_record_key_without_a_type_is_an_error() {
 }
 
 #[test]
-fn a_record_key_can_have_a_description() {
-    for literal in [
-        "struct Range { from: Number \"The first year.\", until: Number }",
-        "struct Range {\n  from: Number\n  \"The first year.\"\n  until: Number\n}",
-        "struct Range {\n  from: Number\n  \"\"\"\n  The first year.\n  \"\"\"\n  until: Number\n}",
-    ] {
-        let parsed = parse_iso_literal(literal);
-        assert_eq!(parsed.errors, vec![]);
-        assert_eq!(
-            record_keys_of(entity_of(parsed.reference()))
-                .into_iter()
-                .map(|key| (
-                    key.key.item.0.lookup(),
-                    key.description
-                        .map(|description| description.item.0.lookup())
-                ))
-                .collect::<Vec<_>>(),
-            [("from", "The first year.".wrap_some()), ("until", None)],
-            "{literal}"
-        );
-    }
-}
-
-#[test]
-fn a_record_key_can_have_directives_before_its_description() {
-    let literal = "struct User { id: Id @a @b(1) \"d\", name: Name }";
+fn a_record_key_can_have_directives() {
+    let literal = "struct User { id: Id @a @b(1), name: Name }";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
     assert_eq!(
         record_keys_of(entity_of(parsed.reference()))
             .into_iter()
-            .map(|key| (
-                key.directive_set.as_ref().map(|list| list.location),
-                key.description.map(|description| description.location),
-            ))
+            .map(|key| key.directive_set.as_ref().map(|list| list.location))
             .collect::<Vec<_>>(),
-        [
-            (
-                span_of(literal, "@a @b(1)").wrap_some(),
-                span_of(literal, "\"d\"").wrap_some()
-            ),
-            (None, None),
-        ]
+        [span_of(literal, "@a @b(1)").wrap_some(), None]
     );
 }
 
@@ -644,7 +600,7 @@ fn a_directive_in_place_of_the_type_of_a_record_key_is_an_error() {
 
 #[test]
 fn a_variant_can_have_directives() {
-    let literal = "enum Size { Compact, Between(Range) @a @b(1) \"d\", Full }";
+    let literal = "enum Size { Compact, Between(Range) @a @b(1), Full }";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
     assert_eq!(
@@ -658,7 +614,7 @@ fn a_variant_can_have_directives() {
 
 #[test]
 fn a_parameter_can_have_directives() {
-    let literal = "field User.avatar(size: Number @a @b(1) \"d\", shape: Shape)";
+    let literal = "field User.avatar(size: Number @a @b(1), shape: Shape)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
     let parameters = selectable_of(parsed.reference())
@@ -674,48 +630,6 @@ fn a_parameter_can_have_directives() {
                 .map(|list| list.location))
             .collect::<Vec<_>>(),
         [span_of(literal, "@a @b(1)").wrap_some(), None]
-    );
-}
-
-#[test]
-fn a_parameter_can_have_a_description() {
-    for literal in [
-        "field User.avatar(size: Number \"The width.\", shape: Shape)",
-        "field User.avatar(\n  size: Number\n  \"The width.\"\n  shape: Shape\n)",
-    ] {
-        let parsed = parse_iso_literal(literal);
-        assert_eq!(parsed.errors, vec![]);
-        let parameters = selectable_of(parsed.reference())
-            .variable_definitions
-            .as_ref()
-            .expect("the field has parameters");
-        assert_eq!(
-            items_that_parsed(parameters.item.0.reference())
-                .map(|parameter| (
-                    parameter.item.name.item.0.lookup(),
-                    parameter
-                        .item
-                        .description
-                        .map(|description| description.item.0.lookup())
-                ))
-                .collect::<Vec<_>>(),
-            [("size", "The width.".wrap_some()), ("shape", None)],
-            "{literal}"
-        );
-    }
-}
-
-#[test]
-fn a_description_after_a_comma_is_not_a_record_key() {
-    let literal = "struct Range {\n  from: Number,\n  \"The first year.\"\n}";
-    assert_eq!(
-        errors_of(literal),
-        expected(
-            Expectation::RecordKeyDeclaration,
-            Found::Token(NonBracketTokenKind::StringLiteral)
-        )
-        .with_span(span_of(literal, "\"The first year.\""))
-        .wrap_vec()
     );
 }
 
@@ -892,32 +806,6 @@ fn enum_variants_may_be_separated_by_line_breaks() {
 }
 
 #[test]
-fn formatting_with_carriage_returns_preserves_the_variant_and_its_block_description() {
-    let format = |text: &str| {
-        let parsed = parse_iso_literal(text);
-        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let variants = variants_of(entity_of(parsed.reference()));
-        assert_eq!(variants[0].name, variant_name(text, "Compact"));
-        assert_eq!(
-            variants[0]
-                .description
-                .map(|description| description.item.0.lookup()),
-            "First line\n  Second line".wrap_some()
-        );
-        assert_eq!(variants[1].description, None);
-        crate::format_standalone_declaration(
-            text,
-            parsed.tokens.as_slice(),
-            crate::LineEnding::of_file(text),
-        )
-    };
-    let text = "enum Size { Compact\r\"\"\"\r  First line\r    Second line\r\"\"\"\rFull }";
-    let formatted = format(text);
-    assert!(formatted.contains("Compact\r  \"\"\""), "{formatted:?}");
-    assert_eq!(format(formatted.as_str()), formatted);
-}
-
-#[test]
 fn a_trailing_comma_in_an_enum_declaration_parses() {
     let literal = "enum Size { Compact, }";
     let parsed = parse_iso_literal(literal);
@@ -992,7 +880,7 @@ fn a_record_key_in_an_enum_is_an_error() {
     let literal = "enum Size { a: Number }";
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::Separator(BracketKind::Brace),
             Found::Token(NonBracketTokenKind::Colon)
         )
@@ -1002,31 +890,11 @@ fn a_record_key_in_an_enum_is_an_error() {
 }
 
 #[test]
-fn an_error_names_a_description_only_where_one_can_stand() {
-    let message = |literal| {
-        errors_of(literal)
-            .into_iter()
-            .map(|error| error.item)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        message("enum E { Small 5 }"),
-        [
-            "Expected a quoted description, a comma, a line break, or '}', found number (e.g. '42' or '3.14')."
-        ]
-    );
-    assert_eq!(
-        message("enum E { Small \"a\" @foo }"),
-        ["Expected a comma, a line break, or '}', found at symbol ('@')."]
-    );
-}
-
-#[test]
 fn a_record_variant_declaration_is_an_error() {
     let literal = "enum Shape { Rect { w: Number } }";
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::Separator(BracketKind::Brace),
             Found::Group(OpenBracket(BracketKind::Brace))
         )
@@ -1040,7 +908,7 @@ fn a_variant_declaration_payload_in_square_brackets_is_an_error() {
     let literal = "enum Shape { Circle[Number] }";
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::Separator(BracketKind::Brace),
             Found::Group(OpenBracket(BracketKind::Bracket))
         )
@@ -1055,7 +923,7 @@ fn a_variant_with_leftover_leaves_the_next_variant_parsed() {
     let parsed = parse_iso_literal(literal);
     assert_eq!(
         error_texts(parsed.errors.reference()),
-        description_or(
+        expected(
             Expectation::Separator(BracketKind::Brace),
             Found::Token(NonBracketTokenKind::Identifier)
         )
@@ -1322,7 +1190,7 @@ fn a_qualified_variant_is_not_a_type() {
     let period = span_of(literal, ".Compact").start;
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::Separator(BracketKind::Parenthesis),
             Found::Token(NonBracketTokenKind::Period)
         )
@@ -1336,7 +1204,7 @@ fn a_name_after_a_type_is_an_error() {
     let literal = "field Root.t(x: Number String)";
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::Separator(BracketKind::Parenthesis),
             Found::Token(NonBracketTokenKind::Identifier)
         )
@@ -1575,39 +1443,11 @@ fn a_qualified_variant_after_to_is_not_a_type() {
     let period = span_of(literal, ".Compact").start;
     assert_eq!(
         errors_of(literal),
-        description_or(
+        expected(
             Expectation::EndOfDeclaration,
             Found::Token(NonBracketTokenKind::Period)
         )
         .with_span(Span::new(period, period + 1))
         .wrap_vec()
     );
-}
-
-#[test]
-fn a_string_under_an_item_with_a_description_is_an_item_of_its_own() {
-    for (text, expectation) in [
-        (
-            "enum E {\n  A \"one\"\n  \"two\"\n  B\n}",
-            Expectation::VariantDeclaration,
-        ),
-        (
-            "struct P {\n  a: A \"one\"\n  \"two\"\n  b: B\n}",
-            Expectation::RecordKeyDeclaration,
-        ),
-        (
-            "field Root.f(\n  a: A \"one\"\n  \"two\"\n  b: B\n)",
-            Expectation::VariableDeclaration,
-        ),
-    ] {
-        assert_eq!(
-            errors_of(text),
-            expected(
-                expectation,
-                Found::Token(NonBracketTokenKind::StringLiteral)
-            )
-            .with_span(span_of(text, "\"two\""))
-            .wrap_vec(),
-        );
-    }
 }

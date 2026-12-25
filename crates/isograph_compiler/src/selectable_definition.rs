@@ -100,7 +100,7 @@ impl<'db> SelectableDefinition<'db> {
 
     pub(crate) fn description(self) -> Option<DescriptionValue> {
         let Self::Field(field) = self;
-        written_description(field.directive_set.as_ref(), field.description)
+        written_description(field.directive_set.as_ref())
     }
 
     pub(crate) fn selection_set(self) -> Option<&'db WithSpan<SelectionSet>> {

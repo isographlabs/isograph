@@ -32,7 +32,6 @@ pub enum IsographSemanticToken {
     Content,
     Bracket,
     Error,
-    Description,
     At,
     Comma,
     Comment,
@@ -52,7 +51,6 @@ impl RecordedToken {
             Token::Keyword | Token::Arrow => Layout::Spaced,
             Token::Colon => Layout::SpaceAfter,
             Token::At | Token::Type(_) => Layout::SpaceBefore,
-            Token::Description => Layout::OwnLine,
             Token::Comma => Layout::Separator,
             Token::Period => Layout::Tight,
             Token::TypeParameter
@@ -97,11 +95,8 @@ impl RecordedToken {
     }
 }
 
-/// Interiors of paired delimiters and block descriptions, in closing order.
-pub fn delimited_spans<'a>(
-    text: &'a str,
-    tokens: &'a [RecordedToken],
-) -> impl Iterator<Item = Span> + 'a {
+/// Interiors of paired delimiters, in closing order.
+pub fn delimited_spans(tokens: &[RecordedToken]) -> impl Iterator<Item = Span> + '_ {
     let mut openings = Vec::new();
     tokens.iter().filter_map(move |token| {
         let span = token.location?;
@@ -114,11 +109,6 @@ pub fn delimited_spans<'a>(
                         return Span::new(start, span.start).wrap_some();
                     }
                 }
-            }
-            _ if token.item == IsographSemanticToken::Description
-                && text.get(span.as_usize_range())?.starts_with("\"\"\"") =>
-            {
-                return Span::new(span.start + 3, span.end - 3).wrap_some();
             }
             _ => {}
         }

@@ -61,13 +61,12 @@ pub use layout::{LineEnding, line_width};
 pub use matched_brackets::{CloseBracket, NonBracketToken, OpenBracket};
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};
 pub use parse_iso_literal::{
-    Description, DescriptionParent, DescriptionPath, EntityBody, EntityDeclaration,
-    EntityDeclarationPath, EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath,
-    IsoLiteralItem, IsoLiteralParse, IsoLiteralParsePath, LoadableDeclaration,
-    LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword, LoadableKeywordPath,
-    MissingBody, ParsedIsoLiteral, SelectableDeclaration, SelectableDeclarationPath,
-    SelectableNameWrapper, SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal,
-    resolve_offset,
+    EntityBody, EntityDeclaration, EntityDeclarationPath, EntityNameWrapper,
+    EntityNameWrapperParent, EntityNameWrapperPath, IsoLiteralItem, IsoLiteralParse,
+    IsoLiteralParsePath, LoadableDeclaration, LoadableDeclarationParent, LoadableDeclarationPath,
+    LoadableKeyword, LoadableKeywordPath, MissingBody, ParsedIsoLiteral, SelectableDeclaration,
+    SelectableDeclarationPath, SelectableNameWrapper, SelectableNameWrapperPath,
+    UnparsedIsoLiteral, parse_iso_literal, resolve_offset,
 };
 pub use selections::{
     AliasedSelection, AliasedSelectionPath, ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath,
@@ -113,7 +112,6 @@ pub(crate) use non_bracket_token::{BracketToken, SplitToken};
 pub(crate) use parse_error::{DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
 pub(crate) use selections::{consume_selection_set, parse_selection_item, require_arrow};
 pub(crate) use standalone::first_token;
-pub(crate) use string_value::intern_block_string_value;
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::{comments, tokenize};
 pub(crate) use types::{

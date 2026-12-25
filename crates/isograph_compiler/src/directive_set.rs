@@ -5,7 +5,7 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::string_type;
 use isograph_parser::{
-    Boolean, Description, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
+    Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
     RecordKeyDeclaration,
 };
 use pico_macros::memo;
@@ -116,20 +116,15 @@ pub(crate) fn record_key_directive_set(
     .wrap_ok()
 }
 
-/// The text of `@description`, or else the quoted description. The directive
-/// has no text when its argument is not a string.
+/// The text of `@description`. The directive has no text when its argument is
+/// not a string.
 pub fn written_description(
     directives: Option<&WithSpan<IsographFieldDirectiveList>>,
-    quoted: Option<WithSpan<Description>>,
 ) -> Option<DescriptionValue> {
-    directives
-        .and_then(|list| {
-            let name = description_directive().name;
-            directive_parameters::<DescriptionDirectiveParameters>(list.item.reference(), name)
-                .ok()?
-        })
+    let list = directives?.item.reference();
+    directive_parameters::<DescriptionDirectiveParameters>(list, description_directive().name)
+        .ok()?
         .map(|parameters| parameters.text.intern().to())
-        .or_else(|| quoted.map(|description| description.item.0))
 }
 
 /// The arguments of the directive `name`, as a struct with a member for each
@@ -325,7 +320,7 @@ mod tests {
                 panic!("the fixture is a field declaration");
             };
             assert_eq!(
-                written_description(declaration.directive_set.as_ref(), None).map(Lookup::lookup),
+                written_description(declaration.directive_set.as_ref()).map(Lookup::lookup),
                 expected,
                 "{directives}"
             );

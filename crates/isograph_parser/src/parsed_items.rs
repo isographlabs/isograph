@@ -60,16 +60,6 @@ pub(crate) fn expected(expectation: Expectation, found: Found) -> String {
     ExpectedFound::new(expectation, found).to_string()
 }
 
-/// The error at a place where a description can stand too.
-pub(crate) fn description_or(expected: Expectation, found: Found) -> String {
-    ExpectedFound {
-        optional: Expectation::Description.wrap_some(),
-        expected,
-        found,
-    }
-    .to_string()
-}
-
 /// Returns the span of `pattern` in `text`. Panics unless `pattern` occurs
 /// exactly once in `text`.
 pub(crate) fn span_of(text: &str, pattern: &str) -> Span {

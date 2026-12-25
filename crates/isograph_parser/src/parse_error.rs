@@ -3,10 +3,8 @@ use std::fmt;
 use crate::{BracketKind, ChunkContentItem, NonBracketTokenKind, OpenBracket};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display)]
-#[display("Expected {}, found {found}.", with_optional(*optional, *expected))]
+#[display("Expected {expected}, found {found}.")]
 pub(crate) struct ExpectedFound {
-    /// A part that the grammar also accepts at `found`.
-    pub optional: Option<Expectation>,
     pub expected: Expectation,
     pub found: Found,
 }
@@ -19,7 +17,6 @@ pub(crate) enum Expectation {
     EndOfDeclaration,
     Selection,
     SelectionSet,
-    Description,
     MatchArms,
     Separator(BracketKind),
     Value,
@@ -52,7 +49,6 @@ impl fmt::Display for Expectation {
             Expectation::Separator(kind) => {
                 write!(f, "a comma, a line break, or {}", kind.closing())
             }
-            Expectation::Description => write!(f, "a quoted description"),
             Expectation::Constructor => write!(f, "'(', '{{' or '.' after the type of a value"),
             Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::Value => write!(f, "a value"),
@@ -81,15 +77,6 @@ impl fmt::Display for Expectation {
             }
         }
     }
-}
-
-fn with_optional(optional: Option<Expectation>, expected: Expectation) -> impl fmt::Display {
-    fmt::from_fn(move |f| match (optional, expected) {
-        (None, expected) => write!(f, "{expected}"),
-        // The text of a separator is a list already.
-        (Some(optional), Expectation::Separator(_)) => write!(f, "{optional}, {expected}"),
-        (Some(optional), expected) => write!(f, "{optional} or {expected}"),
-    })
 }
 
 fn write_one_of(f: &mut fmt::Formatter<'_>, items: &[Expectation]) -> fmt::Result {
@@ -129,11 +116,7 @@ pub(crate) enum Found {
 
 impl ExpectedFound {
     pub(crate) fn new(expected: Expectation, found: Found) -> Self {
-        ExpectedFound {
-            optional: None,
-            expected,
-            found,
-        }
+        ExpectedFound { expected, found }
     }
 }
 
@@ -245,24 +228,11 @@ mod tests {
     fn expected_found_joins_both_sides() {
         assert_eq!(
             ExpectedFound {
-                optional: None,
                 expected: Expectation::EndOfDeclaration,
                 found: Found::EndOfChunk,
             }
             .to_string(),
             "Expected the end of the declaration, found nothing more.",
-        );
-    }
-
-    #[test]
-    fn new_expected_found_has_no_optional_part() {
-        assert_eq!(
-            ExpectedFound::new(
-                Expectation::Separator(BracketKind::Parenthesis),
-                Found::EndOfChunk,
-            )
-            .to_string(),
-            "Expected a comma, a line break, or ')', found nothing more.",
         );
     }
 }

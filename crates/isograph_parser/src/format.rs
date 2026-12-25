@@ -190,8 +190,8 @@ mod tests {
     fn broken_lists_keep_one_blank_line_between_items() {
         for (text, expected) in [
             (
-                "enum E {\n\n A \"a\"\n\n\n B(C)\n D\n\n}",
-                "\n  enum E {\n    A\n    \"a\"\n\n    B(C)\n    D\n  }\n",
+                "enum E {\n\n A\n\n\n B(C)\n D\n\n}",
+                "\n  enum E {\n    A\n\n    B(C)\n    D\n  }\n",
             ),
             (
                 "struct S {\n\n a: A,\n\n\n b: B\n c: C\n\n}",
@@ -200,23 +200,6 @@ mod tests {
             (
                 "field Q.x { match y {\n\n A => {}\n\n\n B => {}\n _ => {}\n\n} }",
                 "\n  field Q.x {\n    match y {\n      A => {}\n\n      B => {}\n      _ => {}\n    }\n  }\n",
-            ),
-        ] {
-            assert_eq!(formatted(text), expected);
-            assert_eq!(formatted(expected), expected);
-        }
-    }
-
-    #[test]
-    fn a_blank_line_follows_a_described_item_that_is_not_last() {
-        for (text, expected) in [
-            (
-                "enum E { A \"a\", B, C \"c\" }",
-                "\n  enum E {\n    A\n    \"a\"\n\n    B\n    C\n    \"c\"\n  }\n",
-            ),
-            (
-                "struct Range { from: Number \"The first year.\", until: Number }",
-                "\n  struct Range {\n    from: Number\n    \"The first year.\"\n\n    until: Number\n  }\n",
             ),
         ] {
             assert_eq!(formatted(text), expected);
@@ -352,9 +335,9 @@ mod tests {
 
     #[test]
     fn a_directive_of_a_record_key_is_on_the_line_of_its_type() {
-        let expected = "\n  struct User {\n    id: Id @id\n    \"d\"\n\n    name: Name\n  }\n";
+        let expected = "\n  struct User {\n    id: Id @id\n    name: Name\n  }\n";
         assert_eq!(
-            formatted("struct User { id:Id   @ id \"d\", name: Name }"),
+            formatted("struct User { id:Id   @ id, name: Name }"),
             expected
         );
         assert_eq!(formatted(expected), expected);
@@ -393,57 +376,7 @@ mod tests {
     }
 
     #[test]
-    fn a_described_parameter_breaks_its_list() {
-        for (text, expected) in [
-            (
-                "field User.avatar(size: Number \"The width.\", shape: Shape) to Image { id }",
-                "\n  field User.avatar(\n    size: Number\n    \"The width.\"\n\n    shape: Shape\n  ) to Image {\n    id\n  }\n",
-            ),
-            (
-                "field User.avatar(size: Number) \"The picture.\"",
-                "\n  field User.avatar(size: Number)\n  \"The picture.\"\n",
-            ),
-            (
-                "fn(size: Number \"The width.\") => Avatar(size)",
-                "\n  fn(\n    size: Number\n    \"The width.\"\n  ) => Avatar(size)\n",
-            ),
-        ] {
-            assert_eq!(formatted(text), expected);
-            assert_eq!(formatted(expected), expected);
-        }
-    }
-
-    #[test]
-    fn description_is_on_its_own_line() {
-        assert_eq!(
-            formatted("field Pet.x\n\"desc\"\n{id}"),
-            "\n  field Pet.x\n  \"desc\"\n  {\n    id\n  }\n"
-        );
-    }
-
-    #[test]
-    fn the_description_of_an_entity_is_on_its_own_line() {
-        for (text, expected) in [
-            (
-                "struct Range \"d\" { from: Number }",
-                "\n  struct Range\n  \"d\"\n  {\n    from: Number\n  }\n",
-            ),
-            (
-                "enum Size<T> \"d\" { Compact }",
-                "\n  enum Size<T>\n  \"d\"\n  {\n    Compact\n  }\n",
-            ),
-            (
-                "struct Cursor(String) \"d\"",
-                "\n  struct Cursor(String)\n  \"d\"\n",
-            ),
-        ] {
-            assert_eq!(formatted(text), expected);
-            assert_eq!(formatted(expected), expected);
-        }
-    }
-
-    #[test]
-    fn braces_without_a_description_are_on_the_line_of_the_name() {
+    fn braces_are_on_the_line_of_the_name() {
         assert_eq!(
             formatted("struct Range\n{ from: Number }"),
             "\n  struct Range {\n    from: Number\n  }\n"
