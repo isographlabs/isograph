@@ -1,5 +1,7 @@
 use prelude::Postfix;
 
+use crate::Spacing;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
     Plain,
@@ -11,6 +13,8 @@ pub(crate) enum Layout {
     OwnLine,
     Separator,
     BlankLine,
+    /// The space is the one after the comment.
+    Comment(Spacing),
     Open(Group),
     Close,
 }
@@ -31,9 +35,12 @@ enum Gap {
 
 fn gap(previous: Layout, next: Layout, group: Group) -> Gap {
     use Layout::{
-        BlankLine, Close, Open, OwnLine, Plain, Separator, SpaceAfter, SpaceBefore, Spaced,
+        BlankLine, Close, Comment, Open, OwnLine, Plain, Separator, SpaceAfter, SpaceBefore, Spaced,
     };
     match (previous, next) {
+        (Comment(Spacing::SameLine), _) => Gap::Inline(" "),
+        (Comment(Spacing::NextLine), _) => Gap::Line,
+        (Comment(Spacing::BlankLine), _) => Gap::BlankLine,
         (_, Separator | BlankLine) => Gap::Inline(""),
         (BlankLine, _) if matches!(group, Group::Block) => Gap::BlankLine,
         (OwnLine, _) | (_, OwnLine) => Gap::Line,

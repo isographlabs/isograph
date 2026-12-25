@@ -801,7 +801,7 @@ fn a_comment_in_a_field_is_an_error_and_the_rest_parses_without_it() {
     let parsed = parse_iso_literal(literal.as_str());
     assert_eq!(
         error_texts(parsed.errors.as_slice()),
-        "A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file."
+        "A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`."
             .to_string()
             .with_span(span_of(literal.as_str(), comment))
             .wrap_vec()
@@ -823,6 +823,21 @@ fn an_unclosed_comment_after_a_declaration_is_an_error() {
             .with_span(span_of(literal, "/* the end"))
             .wrap_vec()
     );
+}
+
+#[test]
+fn comments_can_stand_only_in_front_of_a_fn() {
+    let comments = "// The page.\n/* struct */ ";
+    for (declaration, errors) in [
+        ("fn() => Page", 0),
+        ("fn() => Page // after", 1),
+        ("field Root.Page", 2),
+        ("struct Page(String)", 2),
+    ] {
+        let parsed = parse_iso_literal(format!("{comments}{declaration}").as_str());
+        assert_eq!(parsed.errors.len(), errors, "{declaration}");
+        assert!(parsed.item.is_ok(), "{declaration}");
+    }
 }
 
 #[test]

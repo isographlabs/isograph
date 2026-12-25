@@ -302,7 +302,7 @@ struct User {
 struct Address(String) // A postal address.
 ```
 
-A comment stands before, between or after the declarations. It belongs to none of them, and it has no meaning for the compiler. A comment inside a declaration is an error. A description documents a declaration or one of its parts, and the editor shows it.
+A comment stands before, between or after the declarations. It belongs to none of them, and it has no meaning for the compiler. A comment inside a declaration is an error. In a literal of a TypeScript file, a comment can stand only in front of a top-level `fn`. A description documents a declaration or one of its parts, and the editor shows it.
 
 ## Selectable
 
@@ -534,6 +534,15 @@ fn(id: UserId) => { user(id) { name }, settings }
 ```
 
 The value of the last one is an object with `user` and `settings`.
+
+Comments can stand in front of the `fn`:
+
+```iso
+// The page of one term.
+fn(termNumber: TermNumber) => GalleryPage(termNumber)
+```
+
+A comment is a part of the text of the literal, as spaces are. The overload of `iso` for the literal has the comment, and two literals that differ only in a comment have two generated files.
 
 A `fn` can declare type parameters, as in `fn<T>(record: T) => at<T>(record) { describe }`. The caller of the function supplies them.
 

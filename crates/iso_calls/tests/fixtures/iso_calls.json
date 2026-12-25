@@ -358,5 +358,23 @@
     "literals": [],
     "ignored": [],
     "mistakes": []
+  },
+  {
+    "source": "export const x = () => iso(`// The entity’s page. Don't { this }\n  /* struct X\n  */ /**/ fn() => y`)(a);",
+    "literals": [
+      "// The entity’s page. Don't { this }\n  /* struct X\n  */ /**/ fn() => y"
+    ],
+    "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "export const x = iso(`// fn() => y\nfield Root.x`);",
+    "literals": [
+      "// fn() => y\nfield Root.x"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Isograph literals must be immediately called, and passed a function"
+    ]
   }
 ]

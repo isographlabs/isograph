@@ -35,6 +35,7 @@ pub enum IsographSemanticToken {
     Description,
     At,
     Comma,
+    Comment,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Deref)]
@@ -65,6 +66,7 @@ impl RecordedToken {
             | Token::Boolean
             | Token::Content
             | Token::Error
+            | Token::Comment
             | Token::AngleBracket
             | Token::Parenthesis
             | Token::Brace

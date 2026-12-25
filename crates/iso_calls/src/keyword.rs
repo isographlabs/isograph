@@ -4,6 +4,11 @@ use std::sync::LazyLock;
 use prelude::Postfix;
 use regex::Regex;
 
+static SPACES_AND_COMMENTS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:\s+|//[^\r\n]*|/\*(?s:.*?)\*/)*")
+        .expect("SPACES_AND_COMMENTS_REGEX is a valid regex")
+});
+
 static FN_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^fn\b").expect("FN_REGEX is a valid regex"));
 
@@ -19,7 +24,7 @@ static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(entity|struct|enum)\s+\S").expect("ENTITY_REGEX is a valid regex")
 });
 
-/// The first word of a literal.
+/// The first word of a literal, after any comments.
 pub enum Keyword {
     Entity,
     Struct,
@@ -37,7 +42,8 @@ impl Keyword {
         } else {
             Cow::Borrowed(text)
         };
-        let text = text.trim();
+        let text = SPACES_AND_COMMENTS_REGEX.replace(text.reference(), "");
+        let text = text.trim_end();
         if let Some(captures) = ENTITY_REGEX.captures(text) {
             return match &captures[1] {
                 "entity" => Self::Entity.wrap_some(),

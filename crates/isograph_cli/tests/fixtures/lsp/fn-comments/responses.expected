@@ -1,0 +1,11 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`.","range":{"end":{"character":16,"line":8},"start":{"character":2,"line":8}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"id":1,"jsonrpc":"2.0","result":null}
+{"id":2,"jsonrpc":"2.0","result":null}
+{"id":3,"jsonrpc":"2.0","result":[]}
+{"id":4,"jsonrpc":"2.0","result":null}
+{"id":5,"jsonrpc":"2.0","result":[]}
+{"id":6,"jsonrpc":"2.0","result":[]}
+{"id":7,"jsonrpc":"2.0","result":[{"range":{"end":{"character":40,"line":1},"start":{"character":36,"line":1}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":8,"jsonrpc":"2.0","result":[{"range":{"end":{"character":68,"line":0},"start":{"character":64,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}
+{"id":9,"jsonrpc":"2.0","result":{"data":[0,5,6,0,0,0,7,4,1,16,0,4,1,8,0,0,1,6,1,0,0,6,1,8,0,0,30,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,4,1,16,0,5,2,0,0,0,3,6,1,0,1,25,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,4,1,16,0,4,1,8,0,0,1,2,3,16,0,2,1,8,0,0,2,6,1,0,0,6,1,8,0,0,2,2,0,0,0,3,4,1,0,2,2,23,9,0,1,2,11,9,0,1,0,10,9,0,0,11,2,0,0,0,2,1,8,0,0,1,2,3,16,0,2,1,8,0,0,2,6,1,0,0,6,1,8,0,0,1,2,8,0,0,2,4,1,0,0,4,1,8,0,0,1,2,3,0,0,2,1,8,0,0,2,1,8,0,0,2,4,1,0,0,5,1,8,0,3,2,14,9,0,1,2,5,0,0,0,6,4,1,0,0,4,1,8,0,0,1,4,2,16,0,5,1,8,0,0,2,4,1,0,0,5,1,8,0]}}
+{"id":10,"jsonrpc":"2.0","result":[{"newText":"\n  struct User(String)\n","range":{"end":{"character":24,"line":0},"start":{"character":5,"line":0}}},{"newText":"\n  field User.name to String\n","range":{"end":{"character":78,"line":0},"start":{"character":53,"line":0}}},{"newText":"\n  field Root.user(id: Number) to User\n","range":{"end":{"character":60,"line":1},"start":{"character":25,"line":1}}},{"newText":"\n  // The user's 𐐀 name {\n  /* user(id)\n     𐐀 */ fn(id: Number) => user(id) {\n    name\n  }\n","range":{"end":{"character":0,"line":6},"start":{"character":25,"line":2}}}]}

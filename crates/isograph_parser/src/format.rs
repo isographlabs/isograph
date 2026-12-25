@@ -451,6 +451,24 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_in_front_of_a_fn_keeps_its_place() {
+        for (text, expected) in [
+            ("/* é */fn()=>a", "/* é */ fn() => a"),
+            (
+                "// don't {  \n    fn()=>a",
+                "\n  // don't {  \n  fn() => a\n",
+            ),
+            (
+                "// a\n\n\n/* b\n c */ // d\nfn()=>{ e }",
+                "\n  // a\n\n  /* b\n c */ // d\n  fn() => {\n    e\n  }\n",
+            ),
+        ] {
+            assert_eq!(formatted(text), expected);
+            assert_eq!(formatted(expected), expected);
+        }
+    }
+
+    #[test]
     fn no_tokens_is_a_newline() {
         assert_eq!(
             format_recorded(

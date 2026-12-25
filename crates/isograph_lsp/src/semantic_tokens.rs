@@ -383,7 +383,9 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         | IsographSemanticToken::AngleBracket
         | IsographSemanticToken::Bracket
         | IsographSemanticToken::Comma => (LspTokenType::Operator, &[]),
-        IsographSemanticToken::Error => (LspTokenType::Comment, &[]),
+        IsographSemanticToken::Comment | IsographSemanticToken::Error => {
+            (LspTokenType::Comment, &[])
+        }
     }
 }
 

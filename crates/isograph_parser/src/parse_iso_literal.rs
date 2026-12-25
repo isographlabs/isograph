@@ -7,13 +7,13 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::DeclarationKeyword;
 use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
-use crate::layout::Group;
+use crate::layout::{Group, Layout};
 use crate::string_value::intern_quoted_string;
 use crate::{
     BracketError, ChunkedLevel, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
     Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordKeyDeclarationPath,
-    RecordedToken, Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot,
+    RecordedToken, Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing,
     TypeAnnotation, TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
     VariantDeclarationPath, VariantList, VariantSelection, WrappedType, chunk, comments,
@@ -287,6 +287,17 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
         ));
     }
     record_unmatched_closes(&mut tokens, bracket_errors.as_slice());
+    insert_tokens(
+        &mut tokens,
+        comments.iter().map(|comment| {
+            let spacing = Spacing::before(&text[comment.location.as_usize_range().end..]);
+            RecordedToken::with_layout(
+                IsographSemanticToken::Comment,
+                comment.location,
+                Layout::Comment(spacing),
+            )
+        }),
+    );
     let allowed_before = comments_allowed_before(text);
     let comment_errors = comments.into_iter().filter_map(|comment| {
         let message = match comment.item {
@@ -319,14 +330,21 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     }
 }
 
-const MISPLACED_COMMENT: &str = "A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file.";
+const MISPLACED_COMMENT: &str = "A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`.";
 
 /// A comment is an error if it starts at this offset or after it. A literal
 /// without a keyword already has an error, so a comment in front adds none.
 fn comments_allowed_before(text: &str) -> u32 {
-    match declaration_keyword(text) {
-        Some(_) => 0,
-        None => first_token(text).map_or(text.len() as u32, |token| token.location.start),
+    match declaration_keyword(text).map(|keyword| keyword.item) {
+        Some(
+            DeclarationKeyword::Entity
+            | DeclarationKeyword::Struct
+            | DeclarationKeyword::Enum
+            | DeclarationKeyword::Field,
+        ) => 0,
+        Some(DeclarationKeyword::Fn) | None => {
+            first_token(text).map_or(text.len() as u32, |token| token.location.start)
+        }
     }
 }
 

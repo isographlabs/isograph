@@ -11,5 +11,6 @@
   "fn() => page(\"\\${x}\")": "ab3ca465c1f0e8de",
   "fn() => page(\"\\\\\")": "273382851eed94ed",
   "fn() => page(\"\\u0041\")": "1720498f3b6415e0",
-  "fn() => page(\"\u00e9 \ud835\udcb3\")": "085a4418425c15ab"
+  "fn() => page(\"\u00e9 \ud835\udcb3\")": "085a4418425c15ab",
+  "// The page.\r\nfn() => page": "bdb3ce3287402af4"
 }

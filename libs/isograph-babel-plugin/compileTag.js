@@ -160,6 +160,8 @@ function compileTag(t, path, file) {
   }
 }
 
+const leadingComments = /^(?:\s+|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)*/;
+
 const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
 const loadableRegex = /^\s*fn\b/;
@@ -210,7 +212,8 @@ function parseIsoLiteral(path) {
       'Expected a declaration. An isograph literal cannot be empty.',
     );
   }
-  const declaration = entityRegex.exec(content);
+  const uncommented = content.replace(leadingComments, '');
+  const declaration = entityRegex.exec(uncommented);
   if (declaration != null) {
     const keyword = declaration[1];
     if (keyword === 'struct' || keyword === 'enum') {
@@ -218,10 +221,10 @@ function parseIsoLiteral(path) {
     }
     return { kind: 'Entity' };
   }
-  if (loadableRegex.test(content)) {
+  if (loadableRegex.test(uncommented)) {
     return { kind: 'Loadable', hash: loadableHash(content) };
   }
-  if (fieldRegex.test(content)) {
+  if (fieldRegex.test(uncommented)) {
     return { kind: 'Field' };
   }
   throw path.buildCodeFrameError(

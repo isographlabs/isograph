@@ -407,7 +407,7 @@ mod tests {
             [
                 "types.iso:3:3: Unclosed '/*'",
                 "types.iso:3:1: Unclosed '/*'",
-                "types.iso:3:3: A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file.",
+                "types.iso:3:3: A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`.",
             ]
         );
     }

@@ -1,4 +1,4 @@
-{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file.","range":{"end":{"character":11,"line":8},"start":{"character":2,"line":8}},"severity":1,"source":"isograph"},{"message":"Unclosed '/*'","range":{"end":{"character":0,"line":14},"start":{"character":0,"line":12}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/model.iso"}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`.","range":{"end":{"character":11,"line":8},"start":{"character":2,"line":8}},"severity":1,"source":"isograph"},{"message":"Unclosed '/*'","range":{"end":{"character":0,"line":14},"start":{"character":0,"line":12}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/model.iso"}}
 {"id":1,"jsonrpc":"2.0","result":null}
 {"id":2,"jsonrpc":"2.0","result":null}
 {"id":3,"jsonrpc":"2.0","result":null}
@@ -12,5 +12,5 @@
 {"id":11,"jsonrpc":"2.0","result":[]}
 {"id":12,"jsonrpc":"2.0","result":[]}
 {"id":13,"jsonrpc":"2.0","result":[{"range":{"end":{"character":17,"line":3},"start":{"character":13,"line":3}},"uri":"file:///tmp/proj/src/model.iso"}]}
-{"id":14,"jsonrpc":"2.0","result":{"data":[3,6,6,0,0,0,7,4,1,16,0,5,1,8,0,1,2,4,2,16,0,4,1,8,0,0,2,6,1,0,1,0,1,8,0,2,0,6,0,0,0,7,4,1,16,0,5,1,8,0,2,2,6,2,16,0,6,1,8,0,0,2,4,1,0,1,0,1,8,0,1,0,6,0,0,0,7,4,1,16,0,4,1,8,0,0,1,4,1,0,0,4,1,8,0]}}
+{"id":14,"jsonrpc":"2.0","result":{"data":[3,6,6,0,0,0,7,4,1,16,0,5,1,8,0,1,2,4,2,16,0,4,1,8,0,0,2,6,1,0,1,0,1,8,0,2,0,6,0,0,0,7,4,1,16,0,5,1,8,0,1,2,9,9,0,1,2,6,2,16,0,6,1,8,0,0,2,4,1,0,1,0,1,8,0,1,0,6,0,0,0,7,4,1,16,0,4,1,8,0,0,1,4,1,0,0,4,1,8,0]}}
 {"id":15,"jsonrpc":"2.0","result":[{"newText":"// don't é {\n/*\nstruct Old {\n𐐀 */ struct User {\n  name: String\n} // 𐐀\n// About Post\nstruct Post {\n  // inside\n  author: User\n}\n\nstruct Page(User)\n/* never closed\nstruct Lost {\n","range":{"end":{"character":0,"line":14},"start":{"character":0,"line":0}}}]}
