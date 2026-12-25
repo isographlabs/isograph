@@ -281,6 +281,28 @@ fn an_ambiguous_variant_cannot_determine_the_field_to_rename() {
 }
 
 #[test]
+fn a_rename_leaves_a_use_under_a_parent_that_does_not_resolve() {
+    let name = "iso(`field Pet.name to String`)";
+    let db = db_with(&[
+        ("src/pet.ts", "iso(`entity Pet`)"),
+        ("src/name.ts", name),
+        ("src/owner.ts", "iso(`field Missing.owner to Pet`)"),
+        (FIELD, "iso(`field Missing.card { owner { name } }`)"),
+    ]);
+    let declaration = occurrence(name, "name", 0);
+    assert_eq!(
+        rename(
+            db.reference(),
+            CLIENT,
+            path("src/name.ts"),
+            declaration.start,
+            "title"
+        ),
+        BTreeMap::from([(path("src/name.ts"), declaration.wrap_vec())]).wrap_ok()
+    );
+}
+
+#[test]
 fn an_incomplete_parent_cannot_hide_an_ambiguous_enum() {
     let page = "iso(`field Choice<Number>.page { when Item { name } }`)";
     let db = db_with(&[

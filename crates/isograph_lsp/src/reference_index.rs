@@ -303,11 +303,9 @@ mod tests {
                 named(entity("Pet"), "Pet"),
                 named(selectable("Pet", "plain"), "plain"),
                 named(selectable("Pet", "lost"), "lost"),
-                named(selectable("Gone", "b"), "b"),
                 named(selectable("Pet", "missing"), "missing"),
                 named(selectable("Pet", "id"), "id"),
                 named(entity("Gone"), "Gone"),
-                named(selectable("Gone", "z"), "z"),
             ]
         );
     }

@@ -14,26 +14,20 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::{invalid_type, unparsed_type};
-use crate::field_declaration::{
-    field_declaration_diagnostic, field_literal, field_parameters, parent_parameters,
-};
+use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_parameters};
 use crate::resolve_selection::{
-    SelectionDetails, TypeArguments, field_key, field_of_key, record_type, selected_field,
-    selection_details,
+    SelectionDetails, TypeArguments, field_key, field_of_key, selected_field, selection_details,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::type_parameters_in_scope;
 use crate::validation::{ParentType, SelectableKey, no_target_message};
-use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, named_type_head, selectable_named,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, Selectable, field_target, selectable_named};
 
 /// An unresolved annotation still supplies an outer name for navigation.
 #[derive(Clone)]
 pub enum SelectionParent {
     Typed(IsoType),
     Written(EntityName),
-    Incomplete(EntityName),
 }
 
 fn concrete_entity(ty: &IsoType) -> Option<&iso_types::EntityType> {
@@ -47,11 +41,16 @@ fn concrete_entity(ty: &IsoType) -> Option<&iso_types::EntityType> {
     entity.wrap_some()
 }
 
+/// `None` when the type contains a type parameter.
+fn concrete_record(ty: &IsoType) -> Option<SelectionParent> {
+    concrete_entity(ty).map(|_| SelectionParent::Typed(ty.clone()))
+}
+
 impl SelectionParent {
     pub fn entity_name(&self) -> Option<EntityName> {
         match self {
             Self::Typed(ty) => ty.entity_name(),
-            Self::Written(name) | Self::Incomplete(name) => name.dereference().wrap_some(),
+            Self::Written(name) => name.dereference().wrap_some(),
         }
     }
 
@@ -140,10 +139,10 @@ impl SelectionParent {
         let IsoType::Entity(record) = ty else {
             return None;
         };
-        if let Some(concrete) = concrete_entity(ty) {
-            return Self::Typed(IsoType::Entity(concrete.clone())).wrap_some();
+        if let Some(record) = concrete_record(ty) {
+            return record.wrap_some();
         }
-        Self::Incomplete(record.name()).wrap_some()
+        Self::Written(record.name()).wrap_some()
     }
 
     fn of_declaration<TProfile: CompilationProfile>(
@@ -151,57 +150,14 @@ impl SelectionParent {
         client: ClientId,
         field: &SelectableDeclaration,
     ) -> Self {
-        Self::of_annotation(
-            db,
-            client,
-            parent_parameters(SelectableDefinition::Field(field)).as_slice(),
-            field.parent_type.reference(),
-        )
+        SelectableDefinition::Field(field)
+            .parent(db, client)
+            .map_or_else(|_| Self::Written(field.parent_name().item.0), Self::Typed)
     }
 
     /// The record that a top-level `fn` reads.
     pub fn root() -> Self {
         Self::Typed(root_type())
-    }
-
-    fn of_annotation<TProfile: CompilationProfile>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        parameters: &Slice<TypeParameterName>,
-        annotation: &WithSpan<TypeAnnotation>,
-    ) -> Self {
-        let name = annotation.item.name.item.0;
-        match record_type(db, client, parameters, annotation) {
-            Ok(record) => Self::Typed(record),
-            Err(_) if annotation.item.arguments.is_some() || !parameters.is_empty() => {
-                Self::Incomplete(name)
-            }
-            Err(_) => Self::written(db, client, name),
-        }
-    }
-
-    fn written<TProfile: CompilationProfile>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        entity: EntityName,
-    ) -> Self {
-        if named_type_head(db, client, entity).is_ok_and(|head| head.apply(Vec::new()).is_err()) {
-            Self::Incomplete(entity)
-        } else {
-            Self::Written(entity)
-        }
-    }
-
-    fn declaration_key(&self, name: SelectableName) -> DiagnosticResult<SelectableKey> {
-        match self {
-            Self::Typed(record) => field_key(name, record).wrap_ok(),
-            Self::Written(entity) => SelectableKey::bare(entity.dereference(), name).wrap_ok(),
-            Self::Incomplete(entity) => Diagnostic::new(
-                format!("The parent type of field `{entity}.{name}` could not be resolved."),
-                None,
-            )
-            .wrap_err(),
-        }
     }
 
     pub fn key<TProfile: CompilationProfile>(
@@ -219,17 +175,24 @@ impl SelectionParent {
         client: ClientId,
         name: SelectableName,
     ) -> DiagnosticResult<SelectionLookup> {
-        if let Self::Typed(record) = self {
-            if let Some(matched) = selected_field(db, client, record, name) {
-                return SelectionLookup::Matched(matched).wrap_ok();
+        let record = match self {
+            Self::Typed(record) => record,
+            Self::Written(entity) => {
+                return Diagnostic::new(
+                    format!("The parent type of field `{entity}.{name}` could not be resolved."),
+                    None,
+                )
+                .wrap_err();
             }
-            let key = field_key(name, record);
-            if field_of_key(db, client, key).is_some() {
-                return field_declaration_diagnostic(key).wrap_err();
-            }
-            return SelectionLookup::Written(key).wrap_ok();
+        };
+        if let Some(matched) = selected_field(db, client, record, name) {
+            return SelectionLookup::Matched(matched).wrap_ok();
         }
-        self.declaration_key(name).map(SelectionLookup::Written)
+        let key = field_key(name, record);
+        if field_of_key(db, client, key).is_some() {
+            return field_declaration_diagnostic(key).wrap_err();
+        }
+        SelectionLookup::Written(key).wrap_ok()
     }
 }
 
@@ -286,10 +249,12 @@ impl SelectionLookup {
         ) {
             return invalid_type().wrap_err();
         }
-        if annotation.item.arguments.is_some() {
-            return SelectionParent::Incomplete(target).wrap_ok();
+        if let Ok(Some(ty)) = field_target(db, client, key)
+            && let Some(record) = concrete_record(ty)
+        {
+            return record.wrap_ok();
         }
-        SelectionParent::written(db, client, target).wrap_ok()
+        SelectionParent::Written(target).wrap_ok()
     }
 }
 
@@ -557,8 +522,10 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
     client: ClientId,
     selectable_name_path: &SelectableNameWrapperPath<'_>,
 ) -> DiagnosticResult<SelectableKey> {
-    SelectionParent::of_declaration(db, client, selectable_name_path.parent.inner)
-        .declaration_key(selectable_name_path.inner.0)
+    let definition = SelectableDefinition::Field(selectable_name_path.parent.inner);
+    definition
+        .parent(db, client)
+        .map(|parent| field_key(selectable_name_path.inner.0, parent.reference()))
 }
 
 #[cfg(test)]
@@ -570,7 +537,7 @@ mod tests {
     use span::Span;
 
     use super::{item_context, selectable_for_selectable_name_path};
-    use crate::test_profile::{CLIENT, TestProfile};
+    use crate::test_profile::{CLIENT, TestProfile, db_with};
     use crate::{IsographDb, Selectable, SelectableKey, selectable_named};
 
     fn walk_at(
@@ -639,7 +606,7 @@ mod tests {
 
     #[test]
     fn a_declaration_name_looks_up_the_selectable_on_its_parent_type() {
-        let db = IsographDb::<TestProfile>::default();
+        let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
         let pet_x = selectable_named_error(db.reference(), "Pet", "x");
         assert!(pet_x.is_some());
         assert_eq!(
@@ -661,7 +628,7 @@ mod tests {
 
     #[test]
     fn a_top_level_selection_looks_up_the_declarations_parent_type() {
-        let db = IsographDb::<TestProfile>::default();
+        let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
         let id = selectable_named_error(db.reference(), "Pet", "id");
         assert!(id.is_some());
         assert_eq!(
@@ -672,7 +639,7 @@ mod tests {
 
     #[test]
     fn a_nested_selection_looks_up_its_parent_selection_first() {
-        let db = IsographDb::<TestProfile>::default();
+        let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
         let text = "field Pet.fullName { owner { name } }";
         let owner = selectable_named_error(db.reference(), "Pet", "owner");
         assert_eq!(walk_at(db.reference(), text, "name", 0).err(), owner);
@@ -681,7 +648,7 @@ mod tests {
 
     #[test]
     fn an_aliased_selection_looks_up_the_declarations_parent_type() {
-        let db = IsographDb::<TestProfile>::default();
+        let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
         let text = "field Pet.fullName { b: bar }";
         let bar = selectable_named_error(db.reference(), "Pet", "bar");
         assert_eq!(walk_at(db.reference(), text, "bar", 0).err(), bar);
