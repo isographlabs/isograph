@@ -2006,6 +2006,24 @@ fn a_deleted_generated_folder_comes_back_without_a_save() {
 }
 
 #[test]
+fn a_deleted_built_ins_file_comes_back_in_a_project_with_errors() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    let generated = generated_files(daemon.reference());
+    write_project_file(
+        daemon.reference(),
+        "model.iso",
+        "struct Card { id: Missing }",
+    );
+    assert_eq!(compile(daemon.reference()).status.code(), 1.wrap_some());
+    std::fs::remove_file(daemon.0.path().join("__isograph/built_ins.iso"))
+        .expect("compile wrote the file");
+    wait_until(daemon.reference(), || {
+        generated_files(daemon.reference()) == generated
+    });
+}
+
+#[test]
 fn the_types_of_a_new_source_folder_go_away_with_it() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());
@@ -2192,13 +2210,18 @@ fn a_running_daemon_does_not_delete_the_folder_of_the_config() {
 }
 
 #[test]
-fn compile_prints_source_errors_and_writes_nothing() {
+fn compile_prints_source_errors_and_writes_only_the_built_ins() {
     let daemon = new_model_project("struct Card { id: Missing }");
     let output = compile(daemon.reference());
     assert_eq!(output.status.code(), 1.wrap_some());
     let errors = stdout(output.reference());
     assert!(errors.contains("model.iso:1:19"), "{errors}");
-    assert!(!daemon.0.path().join("__isograph").exists());
+    let built_ins = daemon.0.path().join("__isograph/built_ins.iso");
+    assert!(
+        generated_files(daemon.reference())
+            .keys()
+            .eq([built_ins.reference()])
+    );
 }
 
 #[test]
