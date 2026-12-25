@@ -28,7 +28,8 @@ pub enum ReferencesUnderCursor {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct References {
-    pub declaration: Option<DefinitionLocation>,
+    /// A built-in definition has no location and is not listed.
+    pub declarations: Vec<DefinitionLocation>,
     /// A file with no reference has no entry.
     pub references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>,
 }
@@ -112,8 +113,8 @@ pub(crate) fn entity_references<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<References> {
-    let declaration = entity_definition_locations(db, client, name).next()?;
-    references_to(db, client, declaration, entity_uses(db, client, name))
+    let definitions = entity_definition_locations(db, client, name);
+    references_to(db, client, definitions, entity_uses(db, client, name))
 }
 
 pub(crate) fn selectable_references<TProfile: CompilationProfile>(
@@ -121,9 +122,9 @@ pub(crate) fn selectable_references<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<References> {
-    let declaration = selectable_definition_locations(db, client, field).next()?;
+    let definitions = selectable_definition_locations(db, client, field).map(Some);
     let uses = selectable_uses(db, client, field);
-    references_to(db, client, declaration.wrap_some(), uses)
+    references_to(db, client, definitions, uses)
 }
 
 pub(crate) fn value_key_references<TProfile: CompilationProfile>(
@@ -132,9 +133,9 @@ pub(crate) fn value_key_references<TProfile: CompilationProfile>(
     entity: EntityName,
     name: ValueKeyName,
 ) -> Option<References> {
-    let declaration = value_key_definitions(db, client, entity, name).next()?;
+    let definitions = value_key_definitions(db, client, entity, name);
     let uses = value_key_uses(db, client, entity, name);
-    references_to(db, client, declaration, uses)
+    references_to(db, client, definitions, uses)
 }
 
 pub(crate) fn variant_references<TProfile: CompilationProfile>(
@@ -143,9 +144,9 @@ pub(crate) fn variant_references<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> Option<References> {
-    let declaration = variant_definitions(db, client, entity, name).next()?;
+    let definitions = variant_definitions(db, client, entity, name);
     let uses = variant_uses(db, client, entity, name);
-    references_to(db, client, declaration, uses)
+    references_to(db, client, definitions, uses)
 }
 
 pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
@@ -153,9 +154,9 @@ pub(crate) fn type_parameter_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     parameter: LiteralSpan,
 ) -> Option<References> {
-    let declaration = definition_in_literal(db, literal, parameter)?;
+    let definition = definition_in_literal(db, literal, parameter).map(Some);
     let uses = type_parameter_uses(db, literal, parameter)?;
-    references_to(db, literal.client, declaration.wrap_some(), uses.as_slice())
+    references_to(db, literal.client, definition.into_iter(), uses.as_slice())
 }
 
 pub(crate) fn variable_references<TProfile: CompilationProfile>(
@@ -163,20 +164,23 @@ pub(crate) fn variable_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     variable: LiteralSpan,
 ) -> Option<References> {
-    let declaration = definition_in_literal(db, literal, variable)?;
+    let definition = definition_in_literal(db, literal, variable).map(Some);
     let uses = variable_uses(db, literal, variable)?;
-    references_to(db, literal.client, declaration.wrap_some(), uses.as_slice())
+    references_to(db, literal.client, definition.into_iter(), uses.as_slice())
 }
 
-/// `declaration` is `None` for a built-in definition.
+/// `None` when there is no definition. A built-in definition is `None` in
+/// `definitions`.
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    declaration: Option<DefinitionLocation>,
+    definitions: impl Iterator<Item = Option<DefinitionLocation>>,
     uses: &[Place],
 ) -> Option<References> {
+    let mut definitions = definitions.peekable();
+    definitions.peek()?;
     References {
-        declaration,
+        declarations: definitions.flatten().collect::<Vec<_>>(),
         references: ranges_by_file(db, client, uses)?,
     }
     .wrap_some()

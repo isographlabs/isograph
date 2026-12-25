@@ -122,16 +122,14 @@ pub(crate) fn references_response<TProfile: CompilationProfile>(
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
     isograph_lsp::references_at_lsp_position(db, client, path, position.position)
         .map(|under_cursor| match under_cursor {
-            isograph_lsp::ReferencesUnderCursor::Target(references) => reference_lsp_locations(
-                db,
-                client,
-                params
-                    .context
-                    .include_declaration
-                    .to_option()
-                    .and(references.declaration),
-                references.references,
-            ),
+            isograph_lsp::ReferencesUnderCursor::Target(references) => {
+                let declarations = if params.context.include_declaration {
+                    references.declarations
+                } else {
+                    Vec::new()
+                };
+                reference_lsp_locations(db, client, declarations, references.references)
+            }
             isograph_lsp::ReferencesUnderCursor::NoTarget => Vec::new().wrap_ok(),
         })
         .transpose()
@@ -186,22 +184,23 @@ pub(crate) fn rename_response<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Returns the location of `declaration` first, then the location of every
+/// Returns the locations of `declarations` first, then the location of every
 /// reference.
 fn reference_lsp_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    declaration: Option<DefinitionLocation>,
+    declarations: Vec<DefinitionLocation>,
     references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>,
 ) -> LSPRuntimeResult<Vec<lsp_types::Location>> {
-    let declaration = declaration
+    let declarations = declarations
+        .into_iter()
         .map(|declaration| definition_lsp_location(db, client, declaration))
-        .transpose()?;
+        .collect::<LSPRuntimeResult<Vec<_>>>()?;
     let references = references
         .into_iter()
         .map(|(path, ranges)| file_lsp_locations(db, path, ranges))
         .collect::<LSPRuntimeResult<Vec<_>>>()?;
-    declaration
+    declarations
         .into_iter()
         .chain(references.into_iter().flatten())
         .collect::<Vec<_>>()
