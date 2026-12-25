@@ -18,8 +18,8 @@ export const Card = iso(`
     yearsInOffice
     luckyNumber
   }
-`)(({ data }) => {
-  log('constructing', `Term(${data.getUnsafe().number}).Card`);
+`)(({ data, self }) => {
+  log('constructing', `Term(${self}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
     const { president, number, yearsInOffice, luckyNumber } = useCell(data);
     return (

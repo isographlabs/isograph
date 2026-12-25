@@ -98,12 +98,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__predecessor__resolver,
       selfKey: 'number',
       args: [],
-      data: [
-        {
-          alias: 'number' as SelectionName,
-          valueIndex: 1 as ValueIndex,
-        },
-      ],
+      data: null,
       nested: record_plan__4026442812d65e54,
     },
     {

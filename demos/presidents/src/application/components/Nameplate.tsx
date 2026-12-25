@@ -38,8 +38,8 @@ export const Nameplate = iso(`
       }
     }
   }
-`)(({ data }) => {
-  log('constructing', `Term(${data.getUnsafe().number}).Nameplate`);
+`)(({ data, self }) => {
+  log('constructing', `Term(${self}).Nameplate`);
 
   return function NameplateComponent() {
     const { president, number, yearsInOffice, termEnd } = useCell(data);

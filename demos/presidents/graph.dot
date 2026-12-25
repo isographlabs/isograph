@@ -205,7 +205,6 @@ digraph {
   "Term.TimelineRow" -> "President.facts" [style=solid]
   "Term.TimelineRow" -> "Term.Card" [style=solid]
   "Term.TimelineRow" -> "Term.president" [style=solid]
-  "Term.predecessor" -> "Term.number" [style=solid]
   "Term.yearsInOffice" -> "Term.end" [style=solid]
   "Term.yearsInOffice" -> "Term.start" [style=solid]
 }

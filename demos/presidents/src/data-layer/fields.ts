@@ -221,15 +221,12 @@ export const neighbor = iso(`
 export const predecessor = iso(`
   field Term.predecessor to Option<Term> @disposable @description(
     "Washington has no predecessor, so the lookup returns None."
-  ) {
-    number
-  }
-`)(({ data }) => {
-  const termNumber = data.getUnsafe().number;
-  const subject = `Term(${termNumber}).predecessor`;
+  )
+`)(({ self }) => {
+  const subject = `Term(${self}).predecessor`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchWithCache<Option<Term>>(
-    `/terms/${termNumber}/predecessor`,
+    `/terms/${self}/predecessor`,
   );
   return [
     promisedRecord(wrapper),
