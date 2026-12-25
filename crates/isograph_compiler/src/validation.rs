@@ -542,34 +542,52 @@ fn declared_field<TProfile: CompilationProfile>(
     field.as_ref().ok()
 }
 
-/// The error of a field whose name differs only in case from the name of an
-/// earlier field on the same entity. A field that is defined more than once has
-/// the error of a duplicate instead.
-fn field_case_error<TProfile: CompilationProfile>(
+/// The errors of `definition`, which `literal` has, when an earlier definition
+/// has its name, or a name on the same entity that differs only in case.
+fn repeated_definition_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     definition: SelectableDefinition<'_>,
-) -> Option<Diagnostic<LiteralSpan>> {
+) -> Vec<Diagnostic<LiteralSpan>> {
     let name = definition.name();
-    let field = declared_field(db, literal, name.item)?;
-    if !field.overlaps.is_empty() {
-        return None;
+    let Some(field) = declared_field(db, literal, name.item) else {
+        return Vec::new();
+    };
+    let error = |message: String, earlier: &SelectableLiteral<'_, TProfile::HostLanguage>| {
+        let related = earlier_declaration(earlier.id, earlier.item.name().location);
+        Diagnostic {
+            related_information: related.wrap_vec(),
+            ..Diagnostic::new(message, LiteralSpan(name.location))
+        }
+    };
+    let duplicates = field
+        .overlaps
+        .iter()
+        .filter_map(|overlap| {
+            let (earlier, _) =
+                fields_with_literals(db, literal.client, name.item).nth(overlap.earlier)?;
+            let earlier = literal_item(db, earlier)?.selectable()?;
+            let record = common_record_text(overlap.record.as_ref());
+            let message = format!("Field `{definition}` is defined more than once{record}.");
+            error(message, earlier.reference()).wrap_some()
+        })
+        .collect::<Vec<_>>();
+    if !duplicates.is_empty() {
+        return duplicates;
     }
-    let (_, earlier) = fields_ignoring_case(db, literal.client, field.key.entity(), name.item)
+    fields_ignoring_case(db, literal.client, field.key.entity(), name.item)
         .take_while(|(_, earlier)| earlier.dereference() != literal)
-        .find(|(other, _)| other.selectable != name.item)?;
-    let source = literal_item(db, earlier)?.selectable()?;
-    Diagnostic {
-        related_information: earlier_declaration(earlier, source.item.name().location).wrap_vec(),
-        ..Diagnostic::new(
-            format!(
-                "The names of the fields `{}` and `{}` differ only in case.",
-                definition, source.item
-            ),
-            LiteralSpan(name.location),
-        )
-    }
-    .wrap_some()
+        .find(|(other, _)| other.selectable != name.item)
+        .and_then(|(_, earlier)| literal_item(db, earlier)?.selectable())
+        .map(|earlier| {
+            let message = format!(
+                "The names of the fields `{definition}` and `{}` differ only in case.",
+                earlier.item
+            );
+            error(message, earlier.reference())
+        })
+        .into_iter()
+        .collect()
 }
 
 /// `name` is the span of the name that `literal` declares.
@@ -626,26 +644,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
         |parent| field_key(name, parent),
     );
-    if let Some(candidate) = declared_field(db, literal, name) {
-        problems.extend(candidate.overlaps.iter().map(|overlap| {
-            let message = format!(
-                "Field `{}` is defined more than once{}.",
-                definition,
-                common_record_text(overlap.record.as_ref())
-            );
-            let earlier = fields_with_literals(db, client, name)
-                .nth(overlap.earlier)
-                .and_then(|(earlier, _)| {
-                    let source = literal_item(db, earlier)?.selectable()?;
-                    earlier_declaration(earlier, source.item.name().location).wrap_some()
-                });
-            Diagnostic {
-                related_information: earlier.into_iter().collect(),
-                ..Diagnostic::new(message, LiteralSpan(declaration.name.location))
-            }
-        }));
-    }
-    problems.extend(field_case_error(db, literal, definition));
+    problems.extend(repeated_definition_errors(db, literal, definition));
     let owner = SelectionOwner::Field(definition);
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
