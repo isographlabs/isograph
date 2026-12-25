@@ -1,176 +1,157 @@
-# Loadable fields
+# Loading on demand
 
-## Overview
+Isograph constructs a selected field together with the page. If the function of the field sends a request, the request starts at that moment. To construct a field later, for example after a click, put `fn` in front of the selection. The component then receives a function, and a call of that function constructs the field.
 
-Loadable fields are a fundamental Isograph concept.
+## A field that loads after a click
 
-Client fields can be selected loadably (e.g. `BlogBody @loadable`). This means that the data for that `BlogBody` client field will not be included in the parent network request. Instead, the outer client field (`BlogPostDisplay`) will receive a `LoadableField` in place of that loadably selected client field.
+This field requests the medical history of a pet:
 
-This `LoadableField` is a wrapper around a function that, when called, will make a network request for the data needed by the `BlogPost` client field.
+```ts title="src/data/history.ts"
+import { iso } from '../__isograph/iso';
+import { request } from './request';
 
-You usually would not call the `LoadableField` yourself. Instead, pass it to a hook that knows what to do with it!
+export const history = iso(`
+  field Pet.history @disposable
+`)(({ self }) =>
+  request<ReadonlyArray<string>>(`/api/pets/${self.id}/history`),
+);
 
-## Basic walk-through
-
-In this example, we'll design a `BlogPostDisplay` component client field that renders a `BlogPostHeader` immediately, and defers the JavaScript and data for a `BlogPostBody`.
-
-Let's start by defining a `BlogPostDisplay` component without loadable fields:
-
-```tsx
-import { iso } from '@iso';
-
-export const BlogPostDisplay = iso(`
-  field BlogPost.BlogPostDisplay {
-    BlogHeader
-    BlogBody
-  }
-`)((blogPost) => {
-  return (
-    <>
-      <blogPost.BlogHeader />
-      <blogPost.BlogBody />
-    </>
-  );
-});
+export const visits = iso(`
+  field Pet.visits(year: Number) @disposable
+`)(({ self, parameters: [year] }) =>
+  request<ReadonlyArray<string>>(`/api/pets/${self.id}/visits?year=${year}`),
+);
 ```
 
-Now, we can add `@loadable` to `BlogBody` as follows:
+[Fetching data](./external-data-sources.md) contains `request`. It returns a pair of a `PromiseWrapper` and a function that cancels the request, which is what the function of a `@disposable` field has to return.
 
-```tsx
-import { iso } from '@iso';
+This component sends the request when the user clicks:
 
-export const BlogPostDisplay = iso(`
-  field BlogPost.BlogPostDisplay {
-    BlogHeader
-    BlogBody @loadable
+```tsx title="src/pets/HistoryPanel.tsx"
+import { useCell } from '@isograph/react';
+import {
+  UNASSIGNED_STATE,
+  useUpdatableDisposableClearableState,
+} from '@isograph/react-disposable-state';
+import { Suspense } from 'react';
+import { iso } from '../__isograph/iso';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+
+export const HistoryPanel = iso(`
+  field Pet.HistoryPanel {
+    loadHistory: fn() => history
   }
-`)((blogPost) => {
-  return (
-    <>
-      <blogPost.BlogHeader />
-      {/* uh oh, fails to type check */}
-      <blogPost.BlogBody />
-    </>
-  );
-});
-```
-
-Uh oh! `<blogPost.BlogBody />` has started to fail to type check. That's because we've received a loadable field instead of the component directly.
-
-The first thing we should do is to pass `blogPost.BlogBody` to `useClientSideDefer`, which returns a fragment reference.
-
-We can pass this fragment reference to `useResult` to read its result. But, that would cause the component to suspend. Since we want to render the `BlogHeader` immediately, we shouldn't do that.
-
-So, instead let's pass it to `FragmentRenderer`, and wrap that in a `Suspense` boundary:
-
-```tsx
-import { iso } from '@iso';
-import { FragmentRenderer, useClientSideDefer } from '@isograph/react';
-
-export const BlogPostDisplay = iso(`
-  field BlogPost.BlogPostDisplay {
-    BlogHeader
-    BlogBody @loadable
-  }
-`)((blogPost) => {
-  const fragmentReference = useClientSideDefer(
-    blogPost.BlogBody,
-    // any parameters that were not passed to BlogBody above
-    // can we passed here. There are none, so we just pass an empty
-    // object.
-    {},
-  );
-  return (
-    <>
-      <blogPost.BlogHeader />
-      <React.Suspense fallback={'Loading...'}>
-        <FragmentRenderer fragmentReference={fragmentReference} />
-      </React.Suspense>
-    </>
-  );
-});
-```
-
-Great! Now when this component is initially rendered, we'll make a network request for the data required by the `BlogPostBody`. While that request is in flight, we render a suspense fallback. When that network request completes, the `BlogPostBody` is rendered.
-
-The final step is to change `@loadable` to `@loadable(lazyLoadArtifact: true)`.
-
-```tsx
-import { iso } from '@iso';
-import { FragmentRenderer, useClientSideDefer } from '@isograph/react';
-
-export const BlogPostDisplay = iso(`
-  field BlogPost.BlogPostDisplay {
-    BlogHeader
-    BlogBody @loadable(lazyLoadArtifact: true)
-  }
-`)((blogPost) => {
-  const fragmentReference = useClientSideDefer(
-    blogPost.BlogBody,
-    // any parameters that were not passed to BlogBody above
-    // can we passed here. There are none, so we just pass an empty
-    // object.
-    {},
-  );
-  return (
-    <>
-      <blogPost.BlogHeader />
-      <React.Suspense fallback={'Loading...'}>
-        <FragmentRenderer fragmentReference={fragmentReference} />
-      </React.Suspense>
-    </>
-  );
-});
-```
-
-Awesome! Now, in addition to making a request for the `BlogPostBody` data, we will also make a request for the component JavaScript (if it has not been fetched before.)
-
-## Imperatively fetching
-
-In addition to fetching during render, you can also pass the loadable field to `useImperativeLoadableField` to fetch it in response to an event (such as a click):
-
-```tsx
-import { iso } from '@iso';
-import { FragmentRenderer, useImperativeLoadableField } from '@isograph/react';
-
-export const BlogPostDisplay = iso(`
-  field BlogPost.BlogPostDisplay {
-    BlogHeader
-    BlogBody @loadable(lazyLoadArtifact: true)
-  }
-`)((blogPost) => {
-  const { fragmentReference, loadFragmentReference } =
-    useImperativeLoadableField(blogPost.BlogBody);
-  return (
-    <>
-      <blogPost.BlogHeader />
-      {fragmentReference !== null ? (
-        <button
-          onClick={() =>
-            loadFragmentReference(
-              // any parameters that were not passed to BlogBody above
-              // can we passed here. There are none, so we just pass an empty
-              // object.
-              {},
-            )
-          }
-        >
-          Load blog body
+`)(({ data }) => {
+  return function HistoryPanelComponent() {
+    const { loadHistory } = useCell(data);
+    const { state, setState, clearState } =
+      useUpdatableDisposableClearableState<ReturnType<typeof loadHistory>[0]>();
+    if (state === UNASSIGNED_STATE) {
+      return (
+        <button type="button" onClick={() => setState(loadHistory())}>
+          Show history
         </button>
-      ) : (
-        <React.Suspense fallback={'Loading...'}>
-          <FragmentRenderer fragmentReference={fragmentReference} />
-        </React.Suspense>
-      )}
-    </>
-  );
+      );
+    }
+    return (
+      <>
+        <Suspense fallback="Loading…">
+          <ReadPromiseWrapper wrapper={state}>
+            {(entries) => entries.map((entry) => <p key={entry}>{entry}</p>)}
+          </ReadPromiseWrapper>
+        </Suspense>
+        <button type="button" onClick={clearState}>
+          Hide history
+        </button>
+      </>
+    );
+  };
 });
 ```
 
-## Pagination
+`loadHistory: fn() => history` has an alias, because the value is a function and not the history itself.
 
-Pagination is also built on loadable fields. See [the pagination docs](../pagination).
+## What a call returns
 
-## Data-driven dependencies
+Each call constructs the selection again and returns a pair of its value and a cleanup function. You own the cleanup and have to call it once. Here it cancels the request.
 
-Check out the [data driven dependencies](/docs/data-driven-dependencies/) documentation to see how to combine `@loadable` fields, [pagination](/docs/pagination/) and [`asConcreteType` fields](/docs/abstract-types/) to fetch the minimal amount of data and JavaScript needed!
+The hooks of `@isograph/react-disposable-state` do that for you. `setState` takes the pair and keeps the value in the state of the component. The hook runs the cleanup after another value has replaced the first one, after `clearState`, and when React removes the component.
+
+- `useUpdatableDisposableState` returns `state` and `setState`.
+- `useUpdatableDisposableClearableState` also returns `clearState`.
+
+Before the first `setState`, `state` is `UNASSIGNED_STATE`.
+
+You can call the function until the page that it belongs to is cleaned up. After that, a call throws an error. A cleanup that an earlier call returned still works.
+
+## Several fields
+
+Braces after `=>` select several fields. One call constructs all of them, and one cleanup cleans them up:
+
+```tsx title="src/pets/Checkup.tsx"
+import { useCell } from '@isograph/react';
+import {
+  UNASSIGNED_STATE,
+  useUpdatableDisposableState,
+} from '@isograph/react-disposable-state';
+import { Suspense } from 'react';
+import { iso } from '../__isograph/iso';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+
+export const Checkup = iso(`
+  field Pet.Checkup {
+    loadCheckup: fn(year: Number) => {
+      name
+      history
+      visits(year)
+    }
+  }
+`)(({ data }) => {
+  return function CheckupComponent() {
+    const { loadCheckup } = useCell(data);
+    const { state, setState } =
+      useUpdatableDisposableState<ReturnType<typeof loadCheckup>[0]>();
+    return (
+      <>
+        <button type="button" onClick={() => setState(loadCheckup(2026))}>
+          2026
+        </button>
+        <button type="button" onClick={() => setState(loadCheckup(2025))}>
+          2025
+        </button>
+        {state !== UNASSIGNED_STATE && (
+          <Suspense fallback={`Loading ${state.name}…`}>
+            <ReadPromiseWrapper wrapper={state.history}>
+              {(history) => <p>{history.length} entries</p>}
+            </ReadPromiseWrapper>
+            <ReadPromiseWrapper wrapper={state.visits}>
+              {(visits) => <p>{visits.length} visits</p>}
+            </ReadPromiseWrapper>
+          </Suspense>
+        )}
+      </>
+    );
+  };
+});
+```
+
+`loadCheckup(2026)` sends two requests at the same time. A click on the other button sends two new ones and cancels the old ones if they are still running.
+
+## Parameters
+
+A `fn` can declare parameters, such as `year` above. The component passes the arguments with each call.
+
+The selection of a `fn` can also use the parameters of the field that it is in. The component does not pass those.
+
+## The two places for `fn`
+
+- A literal that starts with `fn` selects fields of `Root`. Your app calls its function to construct a page, as in [Starting the app](./index.md#starting-the-app). The first argument of the function is the environment.
+- A `fn` in a selection set selects fields of the record that the selection set is on. A component calls its function, which does not take the environment.
+
+Both return a pair of a value and a cleanup.
+
+## Related pages
+
+- [Refetching](./refetching.md) requests the data of a field again.
+- [Mutations](./mutations.md) sends a change to a server.
+- [Pagination](./pagination.md) loads the next page of a list.

@@ -1,197 +1,133 @@
 # Mutations
 
-In Isograph, mutations aren't special. The distinguishing feature of mutations is often that you want to make the network request at a specific time, for example, in response to a user clicking a button. This document describes how to make network requests in response to events, which you can use to trigger a mutation. Okay, onward!
+Isograph has no special form for a mutation. A mutation is a field whose function sends a change to a server. A component selects it behind `fn`, so the request is sent when the component calls the function.
 
-:::note
-Examples in this document are taken from [this file](https://github.com/isographlabs/isograph/blob/91d3020f7f28a9cd91c250a9457f6a6bc7fd1562/demos/pet-demo/src/components/PetTaglineCard.tsx).
-:::
+## The field
 
-## Walkthrough
+This field changes the tagline of a pet:
 
-### Defining the mutation field
+```ts title="src/data/saveTagline.ts"
+import { iso } from '../__isograph/iso';
+import type { Pet } from '../__isograph/types';
+import { request } from './request';
 
-First, define a client field on the `Mutation` object that calls the mutation you care about:
-
-```jsx
-export const setTagline = iso(`
-  field Mutation.SetTagline($input: SetPetTaglineParams) {
-    set_pet_tagline(input: $input) {
-      pet {
-        tagline
-      }
-    }
-  }
-`)(() => {});
-```
-
-Make sure you select the fields that you want refetched and written into the store. In this case, we want to see the updated pet's tagline. We also return the data.
-
-:::note
-Note also that we're naming the field `Mutation.SetTagline`, _not_ `Mutation.set_pet_tagline`. There already is a field named `Mutation.set_pet_tagline`, defined in the schema. So, if you attempt to define a client field named `Mutation.set_pet_tagline`, the Isograph compiler will emit an error and refuse to compile!
-:::
-
-### Calling the mutation
-
-Next, call `useImperativeReference`. This gives you back a fragment reference and a `loadFragmentReference` function:
-
-```jsx
-import { useImperativeReference } from '@isograph/react';
-
-export const PetTaglineCard = iso(`
-  field Pet.PetTaglineCard @component {
-    id
-    tagline
-  }
-`)(function PetTaglineCardComponent({ data: pet }) {
-  const {
-    fragmentReference: mutationRef,
-    loadFragmentReference: loadMutation,
-  } = useImperativeReference(iso(`entrypoint Mutation.SetTagline`));
-  // ...
+export const saveTagline = iso(`
+  field Pet.saveTagline(text: String)
+`)(({ self, parameters: [text] }) => {
+  const [{ promise }] = request<Pet>(`/api/pets/${self.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tagline: text }),
+  });
+  return promise;
 });
 ```
 
-Next, call `loadFragmentReference` (`loadMutation` in this example) when a user clicks!
+- The field is on `Pet`, so it takes the ID from `self`. The component does not pass it.
+- The function returns the promise of the response. [Fetching data](./external-data-sources.md) contains `request`.
+- The field does not declare `@disposable` and does not use the function that cancels the request. Otherwise the request would be cancelled when the user leaves the page, and you would not know whether the server had already applied the change.
 
-```jsx
-export const PetTaglineCard = iso(`
-  field Pet.PetTaglineCard @component {
-    id
+## Calling it
+
+The form selects `tagline`. This is the field from [Local updates](./local-updates.md#a-cell-in-memory), and its value is a cell with the text.
+
+```tsx title="src/pets/TaglineForm.tsx"
+import { useCell } from '@isograph/react';
+import { useState } from 'react';
+import { iso } from '../__isograph/iso';
+
+type Status = 'Editing' | 'Saving' | 'Saved' | 'Failed';
+
+export const TaglineForm = iso(`
+  field Pet.TaglineForm {
     tagline
-  }
-`)(function PetTaglineCardComponent({ data: pet }) {
-  // ...
-  return mutationRef === null ? (
-    <Button
-      onClick={() => {
-        loadMutation({
-          input: {
-            id: pet.id,
-            tagline: 'SUPER DOG',
-          },
-        });
-      }}
-      variant="contained"
-    >
-      Set tagline to SUPER DOG
-    </Button>
-  ) : null;
-});
-```
-
-Since we only want to set the tagline once, we check that `mutation === UNASSIGNED_STATE` before showing the button.
-
-### Reading the results
-
-What about reading the results of the mutation? There are two good ways to do this, and two additional ways that will work in the future.
-
-First, we can wait until the network response completes and see the component re-render with the updated tagline.
-
-For the second method, we can modify the mutation field as follows:
-
-```jsx
-export const setTagline = iso(`
-  field Mutation.SetTagline($input: SetPetTaglineParams) @component {
-    set_pet_tagline(input: $input) {
-      pet {
-        tagline
-      }
-    }
+    loadSaveTagline: fn(text: String) => saveTagline(text)
   }
 `)(({ data }) => {
-  return (
-    <>
-      Nice! You updated the pet's tagline to{' '}
-      {data.set_pet_tagline?.pet?.tagline}!
-    </>
-  );
-});
-```
+  return function TaglineFormComponent() {
+    const { tagline, loadSaveTagline } = useCell(data);
+    const [text, setText] = useState(() => tagline.getUnsafe());
+    const [status, setStatus] = useState<Status>('Editing');
 
-Here, we add the `@component` annotation and return some JSX.
-
-Now, we can use this! Modify the `PetTaglineCardComponent` component as follows:
-
-```jsx
-export const setTagline = iso(`
-  field Mutation.SetTagline($input: SetPetTaglineParams) @component {
-    set_pet_tagline(input: $input) {
-      pet {
-        tagline
+    async function submit() {
+      setStatus('Saving');
+      const [response, cleanup] = loadSaveTagline(text);
+      try {
+        const pet = await response;
+        tagline.set(pet.tagline);
+        setStatus('Saved');
+      } catch {
+        setStatus('Failed');
+      } finally {
+        cleanup();
       }
     }
-  }
-`)(({ data }) => {
-  return mutationRef === UNASSIGNED_STATE ? (
-    <Button
-      onClick={() => {
-        loadMutation({
-          input: {
-            id: pet.id,
-            tagline: 'SUPER DOG',
-          },
-        });
-      }}
-      variant="contained"
-    >
-      Set tagline to SUPER DOG
-    </Button>
-  ) : (
-    <Suspense fallback="Mutation in flight">
-      <FragmentRenderer fragmentReference={mutationRef} />
-    </Suspense>
-  );
+
+    return (
+      <>
+        <input value={text} onChange={(event) => setText(event.target.value)} />
+        <button type="button" disabled={status === 'Saving'} onClick={submit}>
+          Save
+        </button>
+        {status === 'Saved' && <p>The tagline is saved.</p>}
+        {status === 'Failed' && <p>The tagline was not saved. Try again.</p>}
+      </>
+    );
+  };
 });
 ```
 
-#### Future methods
+`loadSaveTagline(text)` constructs `saveTagline` and with that sends the request. Each call sends one. Do not select `saveTagline` without `fn`, because the request would then be sent when the page is constructed.
 
-The following methods will be available in the future:
+The call returns a pair of the value of the field and a cleanup, as described in [Loading on demand](./loadable-fields.md#what-a-call-returns).
 
-- When reading a fragment reference is not a hook (see [this issue](https://github.com/isographlabs/isograph/issues/273)), you should be able to read the fragment conditionally in the parent component.
+## Showing the change
 
-### Being notified when a mutation completes
+Isograph does not keep a store of records. It does not look at the response of a mutation, and it does not update other fields. A component shows the change in one of these ways:
 
-The `loadFragmentReference` (aka `loadMutation` in these docs) function accepts a `FetchOptions` object, which can include an `onCompleted` callback, e.g.:
+- It uses a cell. The form sets the cell to the tagline in the response, and every component on this pet that reads the cell renders again.
+- It sends another request. A component can [refetch](./refetching.md) a field, for example a list from which the pet should now be missing.
 
-```jsx
-loadMutation(
-  {
-    input: {
-      id: pet.id,
-      tagline: 'SUPER DOG',
-    },
-  },
-  {
-    onCompleted: () => {
-      console.log('Done setting');
-    },
-  },
-);
+The component sets the cell, and not the function of `saveTagline`. A `fn` constructs its fields anew with each call. If `saveTagline` selected `tagline`, it would receive a new cell that no component reads.
+
+### Before the response arrives
+
+To show the change at once, set the cell before the request ends, and restore the earlier value if it fails:
+
+```tsx title="src/pets/PraiseButton.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+
+export const PraiseButton = iso(`
+  field Pet.PraiseButton {
+    tagline
+    loadSaveTagline: fn(text: String) => saveTagline(text)
+  }
+`)(({ data }) => {
+  return function PraiseButtonComponent() {
+    const { tagline, loadSaveTagline } = useCell(data);
+
+    async function praise() {
+      const previous = tagline.getUnsafe();
+      const next = 'The best pet of all';
+      tagline.set(next);
+      const [response, cleanup] = loadSaveTagline(next);
+      try {
+        await response;
+      } catch {
+        tagline.set(previous);
+      } finally {
+        cleanup();
+      }
+    }
+
+    return (
+      <button type="button" onClick={praise}>
+        Praise
+      </button>
+    );
+  };
+});
 ```
 
-This `onCompleted` callback takes no parameters. **If you need to receive the results of the mutation, please comment on [this issue](https://github.com/isographlabs/isograph/issues/277).**
-
-### Being notified when a mutation errors out
-
-`FetchOptions` also accepts an `onError` callback:
-
-```jsx
-loadMutation(
-  {
-    input: {
-      id: pet.id,
-      tagline: 'SUPER DOG',
-    },
-  },
-  {
-    onError: () => {
-      console.log('Oops');
-    },
-  },
-);
-```
-
-### Appending to a list in response to a mutation
-
-There are no good APIs to do this, currently. If you need this behavior, please [comment on this issue](https://github.com/isographlabs/isograph/issues/278) or reach out in the Discord. We're happy to help you out!
+Two mutations that run at the same time can restore a value that is out of date. Disable the button while a request is running if that matters in your app.

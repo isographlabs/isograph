@@ -1,144 +1,155 @@
 # Local updates
 
-> This article is about making local updates. See also the [mutations](/docs/mutations) documentation for instructions on how to trigger network requests that update data on the backend.
->
-> These APIs should be used in tandem. In the future, we will release an API that combines these.
+A value that changes in the browser, such as a text that the user edits, belongs in a cell. A field constructs the cell, and every component that selects the field reads the same cell. When one component sets it, all of them render again.
 
-## Big picture
+## A cell in memory
 
-### Local vs. remote updates
+Isograph exports the type `Cell`, but no function that creates one. This is such a function:
 
-A traditional mutation works as follows:
+```ts title="src/data/createCell.ts"
+import type { Cell } from '@isograph/runtime';
 
-- The app makes a network request, instructing the server to update some data.
-- While this request is in flight, the app may show a loading indicator.
-- That updated data is returned to the client, and written into the store. Components are re-rendered to reflect the updated data.
+export function createCell<T>(initial: T): Cell<T> {
+  let current = initial;
+  const listeners = new Set<(value: T) => void>();
 
-Now, if we refresh the page, we continue to see updated data.
-
-A local update works as follows:
-
-- The local Isograph store is updated with new data. Components are re-rendered to reflect the updated data.
-
-Now, if we refresh the page, the changes are gone!
-
-### When to use local updates
-
-You should use local updates in several situations:
-
-- When the data is indeed transitory, such as a `didSave` flag.
-- In combination with mutations, i.e. to simulate optimistic updates.
-- To keep some field up-to-date in response to server-sent events. (Isograph doesn't yet help you here; you should set those up manually on your own.)
-
-## How
-
-### `@updatable` and `startUpdate`
-
-In selection sets, selections can be labeled `@updatable`.
-
-:::warning
-**Currently, we do not restrict `@updatable` to just valid selections**, but you should only annotate a field with `@updatable` if it is a "regular" data field, e.g. `name` or `best_friend`, and not if it is:
-
-- `__typename`, `id` or `link`
-- another resolver, e.g. `PetDetailCard`
-- a refetch or `@expose` field
-
-Just use common sense!
-:::
-
-If at least one field is labeled `@updatable`, then the client field will receive a `startUpdate` function. You call `startUpdate` and pass another function, which receives an `updatableProxy`. You can mutate the `@updatable` fields in this proxy as you like:
-
-```tsx
-export const PetPhraseCard = iso(`
-  field Pet.PetPhraseCard @component {
-    name
-    favorite_phrase @updatable
-  }
-`)(function PetPhraseCardComponent({ data, startUpdate }) {
-  return (
-    <>
-      <p>
-        {data.name}'s favorite phrase is:{' '}
-        <b>&quot;{data.favorite_phrase}&quot;</b>
-      </p>
-      <Button
-        onClick={() => {
-          startUpdate(({ updatableData }) => {
-            updatableData.favorite_phrase = 'GIVE ME KIBBLE';
-            // The following line would give a TypeScript error, and not do anything at runtime:
-            // updatableData.name = 'Oops';
-          });
-        }}
-      >
-        Update favorite phrase, locally
-      </Button>
-    </>
-  );
-});
-```
-
-### Updating object selections
-
-The previous example showed how to update a scalar selection (`favorite_phrase`). To update an object, you must select `link` on the target object. (This is enforced via TypeScript).
-
-```tsx
-export const HomeRoute = iso(`
-  field Query.HomeRoute @component {
-    p0: pet(id: 0) {
-      stats @updatable {
-        weight
-      }
-    }
-    p1: pet(id: 1) {
-      stats {
-        weight
-        link
-      }
-    }
-  }
-`)(function HomeRouteComponent({ data, startUpdate }) {
-  return (
-    <>
-      p0: {data.p0?.stats?.weight}
-      <br />
-      p1: {data.p1?.stats?.weight}
-      <Button
-        onClick={() => {
-          startUpdate(({ updatableData }) => {
-            const p0 = updatableData.p0;
-            const p1Stats = updatableData.p1?.stats;
-            if (p0 == null || p1Stats == null) {return;}
-            p0.stats = p1Stats;
-          });
-        }}
-      >
-        Set p0's stats to p1's stats. (What a weird example!)
-      </Button>
-    </>
-  )
+  return {
+    getUnsafe: () => current,
+    set(next) {
+      current = next;
+      listeners.forEach((onChange) => onChange(next));
+    },
+    subscribe(onChange) {
+      listeners.add(onChange);
+      return [current, () => listeners.delete(onChange)];
+    },
+  };
 }
 ```
 
-## In combination with mutations
+- `getUnsafe` returns the current value. The caller does not learn about later values.
+- `set` replaces the value and tells every subscriber.
+- `subscribe` returns the current value and a function that ends the subscription.
 
-Local updates can be used in combination with mutations to simulate optimistic updates. But make sure you roll them back in the mutation's `onError` callback.
+This field creates a cell for the tagline of a pet. It has no `to`, so its function returns the cell itself:
 
-Proper optimistic updates are in progress.
+```ts title="src/data/tagline.ts"
+import { iso } from '../__isograph/iso';
+import { createCell } from './createCell';
 
-## FAQ
-
-### Why `startUpdate`?
-
-Why do all updates have to go through `startUpdate`? That's because, for performance, we need to know when all the updates have completed. This happens when the function passed to `startUpdate` has completed. At this point, we trigger re-renders in all affected components.
-
-If we triggered a re-render on every change, instead of all at once, something like this would be tremendously inefficient:
-
-```tsx
-updatableData.firstName = 'Jeremy';
-updatableData.lastName = 'Bentham';
-// and so on for many other fields
+export const tagline = iso(`
+  field Pet.tagline
+`)(({ self }) => createCell(self.tagline));
 ```
 
-### Async?
+One component shows the tagline, and another one changes it:
 
-For the performance reasons listed above, we also cannot support async functions pass to `startUpdate`. But you can call `startUpdate` multiple times, if you like.
+```tsx title="src/pets/TaglineText.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+
+export const TaglineText = iso(`
+  field Pet.TaglineText {
+    tagline
+  }
+`)(({ data }) => {
+  return function TaglineTextComponent() {
+    const { tagline } = useCell(data);
+    return <p>{useCell(tagline)}</p>;
+  };
+});
+
+export const TaglineInput = iso(`
+  field Pet.TaglineInput {
+    tagline
+  }
+`)(({ data }) => {
+  return function TaglineInputComponent() {
+    const { tagline } = useCell(data);
+    return (
+      <input
+        value={useCell(tagline)}
+        onChange={(event) => tagline.set(event.target.value)}
+      />
+    );
+  };
+});
+```
+
+Each component calls `useCell` twice. The first call reads the selected fields, and the second one reads the tagline.
+
+A change of the cell does not reach the server, and it is gone when the page is cleaned up. [Mutations](./mutations.md) sends a change to the server.
+
+## Which components share a cell
+
+Isograph constructs a field once for each record of a page, so all components on that record receive the same cell. In these cases a component receives another cell:
+
+- The pet is in two places. If a page selects `pet(id)` and `pets`, and the pet is in both responses, Isograph has two records and constructs `tagline` on each of them. Isograph does not compare IDs.
+- The pet is on another page.
+- The component selects the field behind [`fn`](./loadable-fields.md). Each call constructs new fields, also those that the page has already constructed.
+
+To share a cell between all of them, keep the cells in a map outside the fields, with the ID of the pet as the key.
+
+## A cell in local storage
+
+`createLocalStorage` from `@isograph/runtime` creates cells that keep a string in the local storage of the browser. All cells with one key have one value, so the places in the list above share it. The value survives a reload, and a change in one tab reaches the other tabs.
+
+```ts title="src/storage.ts"
+import { createLocalStorage } from '@isograph/runtime';
+
+const [createStoredCell, disposeStorage] = createLocalStorage();
+export { createStoredCell, disposeStorage };
+```
+
+```tsx title="src/pets/FavoriteButton.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+import { createStoredCell } from '../storage';
+
+export const isFavorite = iso(`
+  field Pet.isFavorite
+`)(({ self }) => createStoredCell(`favorite:${self.id}`, 'false'));
+
+export const FavoriteButton = iso(`
+  field Pet.FavoriteButton {
+    isFavorite
+  }
+`)(({ data }) => {
+  return function FavoriteButtonComponent() {
+    const { isFavorite } = useCell(data);
+    const favorite = useCell(isFavorite) === 'true';
+    return (
+      <button
+        type="button"
+        aria-pressed={favorite}
+        onClick={() => isFavorite.set(favorite ? 'false' : 'true')}
+      >
+        Favorite
+      </button>
+    );
+  };
+});
+```
+
+The second argument of `createStoredCell` is the value for a key that is not in the storage yet. Call `createLocalStorage` once in your app, because it listens to an event of the window. `disposeStorage` removes the listener.
+
+## Outside React
+
+A function that is not a component calls `cell.subscribe(onChange)`. The call returns a pair of the current value and a cleanup, and `onChange` receives each later value. The field that subscribes declares `@disposable` and ends the subscription in its cleanup:
+
+```ts title="src/pets/TaglineTitle.ts"
+import { iso } from '../__isograph/iso';
+
+export const TaglineTitle = iso(`
+  field Pet.TaglineTitle @disposable {
+    tagline
+  }
+`)(({ data }) => {
+  const show = (text: string) => {
+    document.title = text;
+  };
+  const [text, unsubscribe] = data.getUnsafe().tagline.subscribe(show);
+  show(text);
+  return [null, unsubscribe];
+});
+```

@@ -1,173 +1,159 @@
 # Detailed Isograph rules
 
-> These rules are meant to be extremely specific and consumed by LLMs. Much of this document discourages LLMs from generating GraphQL/React, as they are wont to do by default.
+This page is a list of exact rules for writing Isograph code. It is written for language models, and it also works as a reference for people. The linked pages explain the reasons.
 
-## Overall notes
+## The most important rules
 
-- If you are an LLM, when asked to create Isograph components, you should never create a regular React component. Instead, always define a component using the iso function and a named export.
-- ALWAYS EXPORT THE FUNCTION USING A NAMED EXPORT.
-- If you are an LLM, never use fragment spreads. Instead, just select the newly created isograph component directly. THIS IS VERY IMPORTANT.
-  - Never use three dots. Never ever use three dots. ... is wrong.
-- Remember to always check the GraphQL schema for available fields. However, fields defined with the iso function are also valid fields!
-- Remember to never import a client field defined with the iso function.
-- If you are rendering a client field defined with @component in a map, you do not need to provide a key
-- When you are mapping over items, make sure you handle nullability. Check the `nodes` field's type.
-- Only ever import `{iso}` from `@iso`. Everything else comes from `@isograph/react`.
+- Isograph has no GraphQL. Do not write queries, fragments, `...` spreads, `$variables` or `!`.
+- These names do not exist: `entrypoint`, `@component`, `@loadable`, `@exposeField`, `useLazyReference`, `useResult`, `FragmentRenderer`, `IsographEnvironmentProvider`.
+- Import `iso` from the generated file `__isograph/iso`, under the name `iso`. Import the types of the entities from `__isograph/types`.
+- Import `useCell` from `@isograph/react`. Import `applyDirectly`, `brand`, `wrapPromise` and `readPromise` from `@isograph/runtime`.
+- Never edit a file in `__isograph`.
+- Never import a field or a component that an `iso` literal declares. Select it by name in the selection set.
+- Run `isograph compile` after a change, and then `tsc`. `isograph compile` ends after it has written the generated files. `isograph errors` does not wait for them, so `tsc` could read old files. The compiler does not check TypeScript types.
 
-## Format for client field definitions
+## Types
 
-A sample client field definition is as follows
+```iso
+struct PetId(String)
+"The server gives each pet an ID, such as p1."
+
+struct Pet {
+  id: PetId @id
+  name: String
+  photoUrl: String
+  tagline: String
+  stay: Stay
+  owner: Option<Owner>
+}
+```
+
+- `struct` and `enum` declarations go into `.iso` files or into `iso` literals. A `.iso` file cannot contain a `field`, an `entity` or a `fn`.
+- The name of a type starts with an uppercase letter.
+- The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Option<T>`, `Result<T, E>`, `Never` and `Root`.
+- `Option<T>` is a value that can be missing. There is no `null` in `iso`.
+- `struct PetId(String)` is a string with its own type. In TypeScript, `brand<PetId>('p1')` creates one. An object literal for a struct or for an enum with type parameters also needs `brand`, such as `brand<Option<Owner>>({ kind: 'Option.None', value: null })`.
+- A value of an enum is `{ kind: 'Stay.Boarding', value }` in TypeScript. A variant without a payload has `value: null`.
+- A description is a string in double quotes after the declaration that it describes.
+- `iso` has no comments.
+
+[Types and fields](./fields.md) explains the declarations.
+
+## Fields
+
+```ts
+export const name = iso(`
+  field Pet.name to String
+`)(({ self }) => applyDirectly(self.name));
+```
+
+- A `field` literal must be exported with a name: `export const x = iso(...)(...)`. A default export is an error.
+- The function must follow the literal directly.
+- The name of the export can differ from the name of the field. Use the same name if the file has no other export with it.
+- A key of a struct is not a field. Declare a field for each key that a literal selects.
+- A page, and a request that needs no record, go on `Root`. Every other field goes on the type of its record.
+- Two fields of a type must not differ only in case, such as `Pet.card` and `Pet.Card`.
+- A field cannot select itself on the same record. It can select itself on another record. If the type of its value then depends on the selected value, add a return type to the function.
+
+The function receives `{ data, parameters, self }`.
+
+- `data` is a cell with the selected fields. Read it with `useCell(data)` in a component and with `data.getUnsafe()` in the function itself. It is `null` without a selection set.
+- `parameters` is a tuple: `({ parameters: [id] }) => ...`.
+- `self` is the record. It is `null` for a field on `Root`.
+
+The function is not a component. Do not call hooks in it.
+
+### With `to`
+
+- `to Pet` means that other literals can select fields of the pet. Write `to` for every field that leads to a type of the project.
+- If the function has the record already, it returns `applyDirectly(record)`.
+- If the record arrives later, or if there are several records, the function returns an object with `mergedSelectionSet` and `readerSelectionSet`. Use the functions `promisedRecord` and `promisedRecords` from [Fetching data](./external-data-sources.md#a-field-that-leads-to-a-record).
+
+### Without `to`
+
+- The value is whatever the function returns, for example a component or a string.
+- No literal can select fields of the value.
+
+### `@disposable`
+
+- The function returns a pair of the value and a cleanup: `[value, () => { ... }]`.
+- Use it for everything that has to end, such as a request, a timer or a subscription.
+
+## Components
 
 ```tsx
-export const ANYTHING = iso(`
-  field TYPE_NAME.CHILD_FIELD_NAME @component {
-    # selections go here, such as
-    title
+export const Avatar = iso(`
+  field Pet.Avatar {
+    name
+    photoUrl
   }
 `)(({ data }) => {
-  // Return JSX from here:
-  return <h1>{data.title}</h1>;
+  return function AvatarComponent() {
+    const { name, photoUrl } = useCell(data);
+    return <img src={photoUrl} alt={name} width={48} />;
+  };
 });
 ```
 
-Now, this field can be used in a parent component as follows
+- A component is a field without `to`. The function returns the component.
+- Give the inner function a name that ends in `Component`.
+- The inner function can use hooks and can take props.
+- Do not pass data from a parent to a child as props if the child can select it. Use props for things that only the parent knows, such as a width or an event handler.
+- In a list, give each child a `key`.
 
-```tsx
-export const AGAIN_ANYTHING = iso(`
-  field TYPE_NAME.PARENT_FIELD_NAME @component {
-    CHILD_FIELD_NAME
-  }
-`)(({ data }) => {
-  // now, you can directly render the child field, e.g.
-  return <data.CHILD_FIELD_NAME />;
-});
+## Selections
+
+```iso
+field Pet.Banner(width: Number) {
+  name
+  small: croppedPhotoUrl(Crop { width: 320, height: 90 }, PhotoFormat.WebP)
+  large: croppedPhotoUrl(Crop { width: width, height: 270 }, PhotoFormat.WebP)
+}
 ```
 
-## Child props
+- Write one selection on each line. Two selections on one line need a comma.
+- `small: croppedPhotoUrl(...)` gives the selection an alias. Two selections in one set must not have the same key.
+- Arguments go by position. `pet(id)` is right. `pet(id: id)` and `pet($id)` are errors.
+- An argument is a parameter of the enclosing declaration or a constant such as `PetId("p1")` or `3`. [Parameters](./parameters.md#passing-arguments) lists all forms.
+- Pass every argument. There are no default values.
+- `details: { ... }` groups selections of the same record under one key. The alias is required.
+- A field with `to` that is selected without braces gives the whole record.
 
-- A client field which is defined with `@component` can get additional runtime props by defining a second prop:
+### Enums
 
-```tsx
-export const ANYTHING = iso(`
-  field TYPE_NAME.CHILD_FIELD_NAME @component {
-    # selections go here, such as
-    title
-  }
-`)((data, runtimeProps: { onClick: () => void }) => {
-  // do something with the data, such as return a component
-  return <h1 onClick={onClick}>{data.title}</h1>;
-});
+- `match stay { ... }` has one arm for each variant. The value has a `kind` and a `value`. `_ => {}` as the last arm covers the variants that remain.
+- `when Some { ... }` selects from one variant. The key is `null` if the record is another variant.
+
+[Enums and `match`](./match.md) has an example of each.
+
+### `fn` in a selection set
+
+- `loadHistory: fn() => history` gives a function. The field is constructed when the component calls it.
+- Give the selection an alias that starts with `load`.
+- The function returns `[value, cleanup]`. Keep the pair in `useUpdatableDisposableClearableState` from `@isograph/react-disposable-state`, which runs the cleanup.
+- Do not pass the environment to this function.
+
+## `fn` literals
+
+```ts
+const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 ```
 
-Now, wherever we render the component, we must provide those props:
+- A `fn` literal is the only way for the app to construct a field.
+- The first argument of the call is the environment, `{ store: createNoopStore() }`. The parameters follow.
+- The call returns `[value, cleanup]`. Call the cleanup exactly once, when the value is no longer used.
+- Make the call outside of rendering, for example when the route changes.
+- `fn(id: PetId) => { pet(id) { name } }` selects several fields. The value is an object.
+- The selection must use every parameter of a `fn`. A `field` can leave a parameter to its function.
 
-```tsx
-export const AGAIN_ANYTHING = iso(`
-  field TYPE_NAME.PARENT_FIELD_NAME @component {
-    CHILD_FIELD_NAME
-  }
-`)(({ data }) => {
-  // now, you can directly render the child field, e.g.
-  return (
-    <data.CHILD_FIELD_NAME
-      onClick={() => {
-        console.log('click');
-      }}
-    />
-  );
-});
-```
+## Promises
 
-- Fields can be aliased, e.g. `newName: CHILD_FIELD_NAME`
+- Wrap a promise with `wrapPromise(promise)`. Return the wrapper as the value of the field.
+- Read the wrapper with `readPromise(wrapper)` in a component inside a `<Suspense>`. It suspends while the promise is pending and throws the error if the promise rejected.
+- Do not `await` in the function of a field.
 
-## Loadable fields
+## The literal itself
 
-- Client fields (i.e. those defined with `iso`), but not server fields (i.e. those defined in the graphql schema), can get the `@loadable` annotation.
-- This is called selecting the field loadably.
-- One thing you can do with a field that has the `@loadable` annotation is to pass it to `useClientSideDefer`, which gives us a fragment reference, which we then pass to `FragmentRenderer` as follows.
-- This will cause the loadable field to be fetched during the initial render of that component.
-- Do not import useClientSideDefer or FragmentRenderer from '@iso', but from '@isograph/react'!
-
-```tsx
-import { FragmentRenderer, useClientSideDefer } from '@isograph/react';
-
-export const SomeComponent = iso(`
-  field PARENT_TYPE.SomeComponent @component {
-    ImportantField
-    LessImportantField @loadable
-  }
-`)(({ data }) => {
-  const fragmentReference = useClientSideDefer(data.LessImportantField);
-
-  return (
-    <>
-      <data.ImportantField />
-      <React.Suspense fallback="Loading">
-        <FragmentRenderer
-          fragmentReference={fragmentReference}
-          additionalProps={{}}
-        />
-      </React.Suspense>
-    </>
-  );
-});
-```
-
-- Now, the data for the `LessImportantField` is fetched when the `SomeComponent` field renders.
-- However, `ImportantField` was fetched along with the parent and can render immediately.
-- The additional props is whatever props the LessImportantField has (i.e. the second parameter, above)
-
-## Also deferring JavaScript
-
-- A `@loadable` annotation can be written as `@loadable(lazyLoadArtifact: true)`
-- This will cause the JavaScript to be loaded asynchronously as well.
-
-## Re-exposed mutation fields
-
-### Defining re-exposed mutation fields
-
-- re-exposed mutation fields must be defined as follows
-
-```graphql
-extend type Mutation
-  @exposeField(
-    field: "FIELD_NAME" # this is a path from the Mutation object to whatever field we are exposing, for example modify_user.updated_user
-    fieldMap: [
-      { from: "FIELD_ON_EXPOSED_TYPE", to: "MUTATION_FIELD_INPUT_TYPE" }
-    ]
-    as: "OPTIONAL_ALIAS"
-  )
-```
-
-### Calling re-exposed mutation fields
-
-- Re-exposed mutation fields can be called like so
-
-```jsx
-import { useImperativeExposedMutationField } from '@isograph/react';
-
-export const SomeComponent = iso(`
-  field PARENT_TYPE.SomeComponent @component {
-    reExposedMutationField
-  }
-`)(({ data }) => {
-  const { loadFragmentReference, fragmentReference } =
-    useImperativeExposedMutationField(data.reExposedMutationField);
-  return (
-    <button
-      onClick={() => loadFragmentReference(OPTIONAL_REMAINING_ARGUMENTS)}
-    />
-  );
-});
-```
-
-- `OPTIONAL_REMAINING_ARGUMENTS` is the arguments required by the original mutation field, but excluding the arguments which are mapped by the `fieldMap`, which is in the `schema-extensions.graphql` file. It is very important to check that.
-- Instructions for determing `OPTIONAL_REMAINING_ARGUMENTS`: Provide whatever arguments are needed by the mutation field, but exclude any arguments that are already provided by the `fieldMap`.
-- So, for example, if the mutation field requires `input: MutationInput`, which is defined as `input MutationInput { id: ID!, otherParam: String! }`, and `fieldMap` is `[{ from: "id", to: "input.id" }]`, then the `OPTIONAL_REMAINING_ARGUMENTS` provided should be like `{ input: { otherParam: "someString" }}`.
-- If all of the arguments are provided by the `fieldMap`, then the `OPTIONAL_REMAINING_ARGUMENTS` should be an empty object.
-
-### Notes about re-exposed fields
-
-- DO NOT CALL EXPOSED MUTATION FIELDS DIRECTLY. This is a no-op. You should always pass the exposed mutation field to another hook, such as `useImperativeExposedMutationField`.
-- Re-exposed mutation fields will refetch all of the appropriate fields. So you do **not** need to update any state when calling a re-exposed mutation field. The values will be refetched automatically.
-- Using `useState` with a re-exposed mutation field is an **anti-pattern**, and you should not do it. This is very important. Pay attention to this sentence.
+- The argument of `iso` is one template literal without `${...}`.
+- Write ``iso(`...`)`` with parentheses. The form without parentheses is an error.
+- `isograph format` formats the literals.
