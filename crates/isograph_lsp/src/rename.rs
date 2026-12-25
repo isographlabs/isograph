@@ -23,6 +23,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
+use crate::definition::definitions_of;
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
 use crate::entity_or_selectable::{
     NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
@@ -376,12 +377,10 @@ fn rename_target<TProfile: CompilationProfile>(
         }
         NavigationTarget::Schema(target) => {
             let definition = match target {
-                ReferenceTarget::Entity(name) => {
-                    unique(entity_definition_locations(db, client, name))??
-                }
+                ReferenceTarget::Entity(_) => unique(definitions_of(db, client, target))??,
                 ReferenceTarget::Member(member) => {
                     unique(entity_definition_locations(db, client, member.entity))??;
-                    unique(member_definitions(db, client, member))??
+                    unique(definitions_of(db, client, target))??
                 }
                 ReferenceTarget::Selectable(key) => {
                     unique_field_definition(db, client, key).dereference()?

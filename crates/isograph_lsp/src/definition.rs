@@ -21,17 +21,9 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
         return Vec::new();
     };
     match entity_or_selectable_of_node(db, client, node.reference()) {
-        Some(NavigationTarget::Schema(target)) => match target {
-            ReferenceTarget::Entity(name) => entity_definition_locations(db, client, name)
-                .flatten()
-                .collect(),
-            ReferenceTarget::Selectable(key) => {
-                selectable_definition_locations(db, client, key).collect()
-            }
-            ReferenceTarget::Member(member) => {
-                member_definitions(db, client, member).flatten().collect()
-            }
-        },
+        Some(NavigationTarget::Schema(target)) => {
+            definitions_of(db, client, target).flatten().collect()
+        }
         Some(NavigationTarget::Parameter(parameter)) => document_iso_literal(db, literal_id)
             .iter()
             .map(|literal| {
@@ -39,6 +31,22 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
             })
             .collect(),
         None => Vec::new(),
+    }
+}
+
+/// The definitions of `target`, in their order. `None` is a definition that
+/// no source file contains.
+pub(crate) fn definitions_of<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    target: ReferenceTarget,
+) -> Box<dyn Iterator<Item = Option<DefinitionLocation>> + '_> {
+    match target {
+        ReferenceTarget::Entity(name) => entity_definition_locations(db, client, name).boxed(),
+        ReferenceTarget::Selectable(key) => selectable_definition_locations(db, client, key)
+            .map(Some)
+            .boxed(),
+        ReferenceTarget::Member(member) => member_definitions(db, client, member).boxed(),
     }
 }
 

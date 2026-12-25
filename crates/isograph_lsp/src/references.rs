@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    entity_definition_locations, member_definitions, selectable_definition_locations,
     source_file_paths,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
 
+use crate::definition::definitions_of;
 use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
@@ -37,25 +37,12 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
 ) -> Option<ReferencesUnderCursor> {
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
     match entity_or_selectable_at(db, client, literal_id, cursor) {
-        Some(NavigationTarget::Schema(target)) => {
-            let definition = match target {
-                ReferenceTarget::Entity(name) => {
-                    entity_definition_locations(db, client, name).next()
-                }
-                ReferenceTarget::Selectable(key) => {
-                    selectable_definition_locations(db, client, key)
-                        .next()
-                        .map(Some)
-                }
-                ReferenceTarget::Member(member) => member_definitions(db, client, member).next(),
-            };
-            match definition {
-                Some(declaration) => {
-                    ReferencesUnderCursor::Target(references_to(db, client, target, declaration))
-                }
-                None => ReferencesUnderCursor::NoTarget,
+        Some(NavigationTarget::Schema(target)) => match definitions_of(db, client, target).next() {
+            Some(declaration) => {
+                ReferencesUnderCursor::Target(references_to(db, client, target, declaration))
             }
-        }
+            None => ReferencesUnderCursor::NoTarget,
+        },
         Some(NavigationTarget::Parameter(parameter)) => {
             ReferencesUnderCursor::Target(type_parameter_references(db, literal_id, parameter)?)
         }
