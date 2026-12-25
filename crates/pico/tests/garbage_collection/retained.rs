@@ -33,7 +33,7 @@ fn basic_retained() {
     memoized_b(&db);
     assert_eq!(B_COUNTER.load(Ordering::SeqCst), 1);
 
-    let retain_a = retain(&db, memo_ref_a);
+    let retain_a = retain(&db, memo_ref_a).expect("the result is stored");
     retain_a.never_garbage_collect();
 
     // Run GC. both are retained — b, because of the LRU cache, and a, because of

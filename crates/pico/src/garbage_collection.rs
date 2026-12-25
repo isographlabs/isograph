@@ -8,12 +8,14 @@ use tracing::debug;
 use crate::{
     Database, DerivedNode, DerivedNodeId, DerivedNodeRevision, InternalStorage, ParamId,
     dependency::{Dependency, NodeKind},
+    derived_node::RevisionEntry,
     index::Index,
 };
 
 impl<Db: Database> InternalStorage<Db> {
-    /// Run garbage collection, retaining retained_derived_node_ids (which represent
-    /// top level function calls) and everything reachable from them.
+    /// Run garbage collection, keeping top_level_derived_node_ids (which
+    /// represent recent top level function calls), the nodes whose retain_count
+    /// is not zero, and everything reachable from them.
     ///
     /// This will create new values for `self.derived_nodes`, `self.params`,
     /// `self.param_id_to_index`, `self.derived_node_id_to_revision` and
@@ -22,9 +24,16 @@ impl<Db: Database> InternalStorage<Db> {
     /// We do not garbage collect source nodes. Those are managed by the end user.
     pub fn run_garbage_collection(
         &mut self,
-        retained_derived_node_ids: impl Iterator<Item = DerivedNodeId>,
+        top_level_derived_node_ids: impl Iterator<Item = DerivedNodeId>,
     ) {
-        let mut derived_node_id_queue = retained_derived_node_ids.collect::<Vec<_>>();
+        let retained_derived_node_ids = self
+            .derived_node_id_to_revision
+            .iter()
+            .filter(|entry| entry.retain_count > 0)
+            .map(|entry| *entry.key());
+        let mut derived_node_id_queue = top_level_derived_node_ids
+            .chain(retained_derived_node_ids)
+            .collect::<Vec<_>>();
 
         // We need to keep track of nodes that we have already processed, since one top-level retained node
         // can be reachable from another, e.g. if the user called both capitalized_first_letter and first_letter.
@@ -43,21 +52,21 @@ impl<Db: Database> InternalStorage<Db> {
             }
             processed_nodes.insert(derived_node_id);
 
-            let old_derived_node_revision = self
+            let old_entry = self
                 .derived_node_id_to_revision
                 .get(&derived_node_id)
                 .expect("Expected revision to be present. This is indicative of a bug in Pico.");
 
             let old_derived_node = self
                 .derived_nodes
-                .get_mut(old_derived_node_revision.node_index.idx)
+                .get_mut(old_entry.revision.node_index.idx)
                 .expect(
                     "Expected derived node to be present. This is indicative of a bug in Pico.",
                 );
 
             let old_dependencies = self
                 .derived_node_dependencies
-                .get_mut(old_derived_node_revision.dependency_index.idx)
+                .get_mut(old_entry.revision.dependency_index.idx)
                 .expect(
                      "Expected derived node dependencies to be present. This is indicative of a bug in Pico.",
                 );
@@ -77,11 +86,14 @@ impl<Db: Database> InternalStorage<Db> {
 
             new_derived_node_id_to_revision.insert(
                 derived_node_id,
-                DerivedNodeRevision {
-                    time_updated: old_derived_node_revision.time_updated,
-                    time_verified: old_derived_node_revision.time_verified,
-                    node_index: new_index,
-                    dependency_index: new_dependencies_index,
+                RevisionEntry {
+                    revision: DerivedNodeRevision {
+                        time_updated: old_entry.revision.time_updated,
+                        time_verified: old_entry.revision.time_verified,
+                        node_index: new_index,
+                        dependency_index: new_dependencies_index,
+                    },
+                    retain_count: old_entry.retain_count,
                 },
             );
 
