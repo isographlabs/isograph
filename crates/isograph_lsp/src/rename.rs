@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use common_lang_types::{
-    EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName, ValueKeyName,
-    VariableName, VariantName,
+    EntityName, RelativePathToSourceFile, SelectableName, SelectionName, TypeParameterName,
+    ValueKeyName, VariableName, VariantName,
 };
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, HostLanguage, IsoType,
-    IsographDb, LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent,
+    ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
+    LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent,
     annotation_that_can_name_a_type_parameter, editable_calls, entities_ignoring_case,
     entity_definition_locations, entity_name_error, field_parent, fields_ignoring_case,
     iso_literals_in_file, item_context, item_context_with, overlapping_field_definitions,
@@ -17,11 +17,11 @@ use isograph_compiler::{
     variable_for_path, variable_name_error, variant_definitions, variant_name_error,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
-    ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent, SelectionSlotPath,
+    AliasedSelection, IsographResolutionNode as Node, LoadableDeclarationParent,
+    LoadableDeclarationPath, ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent,
     TypeParameterListParent, TypeParameterNameWrapperPath, VariableDeclarationListParent,
     VariableDeclarationPath, VariableNameWrapperParent, VariantNameWrapperParent, identifier,
-    items_that_parsed, resolve_offset,
+    resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -32,6 +32,7 @@ use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
 use crate::hover::{
     file_span_of_literal_span, iso_literal_at_file_offset, resolved_position_at_lsp_position,
 };
+use crate::line_index::iso_literal_line_index;
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{
@@ -39,6 +40,21 @@ use crate::reference_index::{
     selectable_uses, type_parameter_uses, value_key_uses, variable_uses, variant_uses,
 };
 use crate::references::ranges_by_file;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenameEdit {
+    /// The new name replaces the text in the range.
+    ReplaceName(lsp_types::Range),
+    AddAlias(AddedAlias),
+}
+
+/// An alias for a selection that has none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AddedAlias {
+    /// The start of the selection.
+    pub position: lsp_types::Position,
+    pub alias: SelectionName,
+}
 
 pub fn prepare_rename<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -56,20 +72,74 @@ pub fn prepare_rename<TProfile: CompilationProfile>(
     }
 }
 
+/// An alias and the name after it can start at the same position. The edits of a
+/// file therefore begin with the aliases, because LSP requires an insertion to
+/// precede a replacement at its position.
 pub fn rename<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
     new_name: &str,
-) -> LSPRuntimeResult<BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>> {
+) -> LSPRuntimeResult<BTreeMap<RelativePathToSourceFile, Vec<RenameEdit>>> {
     let (literal, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)
         .ok_or(LSPRuntimeError::ExpectedError)?;
     check_literal(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
-    let places = rename_name(db, literal, node.reference(), new_name)
+    let renaming = rename_name(db, literal, node.reference(), new_name)
         .ok_or(LSPRuntimeError::ExpectedError)??;
-    check_cursor(db, literal, cursor, places.as_slice()).ok_or(LSPRuntimeError::ExpectedError)?;
-    ranges_by_file(db, client, places.as_slice()).ok_or(LSPRuntimeError::ExpectedError)
+    check_cursor(db, literal, cursor, renaming.names.as_slice())
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    edits_by_file(db, client, renaming.reference()).ok_or(LSPRuntimeError::ExpectedError)
+}
+
+struct Renaming {
+    /// The places that get the new name.
+    names: Vec<Place>,
+    aliases: Vec<AliasPlace>,
+}
+
+impl Renaming {
+    fn without_aliases(names: Vec<Place>) -> Self {
+        Self {
+            names,
+            aliases: Vec::new(),
+        }
+    }
+}
+
+struct AliasPlace {
+    path: RelativePathToSourceFile,
+    /// The start of the selection.
+    offset: FileOffset,
+    alias: SelectionName,
+}
+
+/// `None` when one of the files has no text.
+fn edits_by_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    renaming: &Renaming,
+) -> Option<BTreeMap<RelativePathToSourceFile, Vec<RenameEdit>>> {
+    let mut edits = BTreeMap::<_, Vec<_>>::new();
+    renaming.aliases.iter().try_for_each(|place| {
+        let index = iso_literal_line_index(db, client, place.path).as_ref()?;
+        let added = AddedAlias {
+            position: index.position(place.offset),
+            alias: place.alias,
+        };
+        edits
+            .entry(place.path)
+            .or_default()
+            .push(RenameEdit::AddAlias(added));
+        ().wrap_some()
+    })?;
+    ranges_by_file(db, client, renaming.names.as_slice())?
+        .into_iter()
+        .for_each(|(path, ranges)| {
+            let names = ranges.into_iter().map(RenameEdit::ReplaceName);
+            edits.entry(path).or_default().extend(names);
+        });
+    edits.wrap_some()
 }
 
 /// `None` when none of `places` is the name at `cursor`.
@@ -142,14 +212,13 @@ fn places_of_name<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The places that get `new_name`. `None` when the name at `node` cannot be
-/// renamed.
+/// `None` when the name at `node` cannot be renamed.
 fn rename_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     node: &Node<'_>,
     new_name: &str,
-) -> Option<LSPRuntimeResult<Vec<Place>>> {
+) -> Option<LSPRuntimeResult<Renaming>> {
     let client = literal.client;
     let references = || literal_references_by_id(db, literal);
     match node {
@@ -200,10 +269,10 @@ fn rename_entity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<Renaming> {
     let places = entity_places(db, client, name)?;
     check_entity_name(db, client, name, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
+    Renaming::without_aliases(places).wrap_ok()
 }
 
 fn rename_selectable<TProfile: CompilationProfile>(
@@ -211,10 +280,11 @@ fn rename_selectable<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
-    let places = selectable_places(db, client, field)?;
+) -> LSPRuntimeResult<Renaming> {
+    let names = selectable_places(db, client, field)?;
     check_selectable_name(db, client, field, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
+    let aliases = added_aliases(db, client, selectable_uses(db, client, field))?;
+    Renaming { names, aliases }.wrap_ok()
 }
 
 fn rename_value_key<TProfile: CompilationProfile>(
@@ -223,10 +293,10 @@ fn rename_value_key<TProfile: CompilationProfile>(
     entity: EntityName,
     name: ValueKeyName,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<Renaming> {
     let places = value_key_places(db, client, entity, name)?;
     check_value_key_name(db, client, entity, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
+    Renaming::without_aliases(places).wrap_ok()
 }
 
 fn rename_variant<TProfile: CompilationProfile>(
@@ -235,10 +305,11 @@ fn rename_variant<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
-    let places = variant_places(db, client, entity, name)?;
-    check_variant_name(db, client, entity, name, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
+) -> LSPRuntimeResult<Renaming> {
+    let names = variant_places(db, client, entity, name)?;
+    check_variant_name(db, client, entity, new_identifier(new_name)?.to())?;
+    let aliases = added_aliases(db, client, variant_uses(db, client, entity, name))?;
+    Renaming { names, aliases }.wrap_ok()
 }
 
 fn rename_type_parameter<TProfile: CompilationProfile>(
@@ -246,10 +317,10 @@ fn rename_type_parameter<TProfile: CompilationProfile>(
     literal: LiteralId,
     parameter: LiteralSpan,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<Renaming> {
     let places = type_parameter_places(db, literal, parameter)?;
     check_type_parameter_name(db, literal, parameter, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
+    Renaming::without_aliases(places).wrap_ok()
 }
 
 fn rename_variable<TProfile: CompilationProfile>(
@@ -257,10 +328,10 @@ fn rename_variable<TProfile: CompilationProfile>(
     literal: LiteralId,
     variable: LiteralSpan,
     new_name: &str,
-) -> LSPRuntimeResult<Vec<Place>> {
+) -> LSPRuntimeResult<Renaming> {
     let places = variable_places(db, literal, variable)?;
     check_variable_name(db, literal, variable, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
+    Renaming::without_aliases(places).wrap_ok()
 }
 
 fn new_identifier(new_name: &str) -> LSPRuntimeResult<StringKey> {
@@ -443,13 +514,7 @@ fn check_selectable_name<TProfile: CompilationProfile>(
         fields_ignoring_case(db, client, field.entity(), new_name)
             .filter(|(other, _)| other.dereference() != field && other.selectable != new_name),
     )?;
-    check_undefined_selections(db, client, field, new_name)?;
-    check_response_names(
-        db,
-        client,
-        selectable_uses(db, client, field),
-        new_name.lookup(),
-    )
+    check_undefined_selections(db, client, field, new_name)
 }
 
 fn check_value_key_name<TProfile: CompilationProfile>(
@@ -473,7 +538,6 @@ fn check_variant_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
-    name: VariantName,
     new_name: VariantName,
 ) -> LSPRuntimeResult<()> {
     valid_name(variant_name_error(new_name))?;
@@ -482,12 +546,6 @@ fn check_variant_name<TProfile: CompilationProfile>(
         new_name,
         format_args!("{entity}.{new_name}"),
         variant_uses(db, client, entity, new_name),
-    )?;
-    check_response_names(
-        db,
-        client,
-        variant_uses(db, client, entity, name),
-        new_name.lookup(),
     )
 }
 
@@ -955,50 +1013,49 @@ fn selection_item<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionItemParen
     }
 }
 
-fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
-    selection_item(node)?
-        .enclosing_item()
-        .ok()?
-        .parent
-        .reference()
-        .wrap_some()
-}
-
-fn check_response_names<TProfile: CompilationProfile>(
+/// The aliases that keep the output names of the selections at `uses`.
+fn added_aliases<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     uses: &[Place],
-    name: &str,
-) -> LSPRuntimeResult<()> {
-    uses.iter().try_for_each(|(path, span)| {
-        let (literal, cursor) =
-            iso_literal_at_file_offset(db, client, path.dereference(), FileOffset(span.0.start))
-                .ok_or(LSPRuntimeError::ExpectedError)?;
-        let node = parsed_iso_literal_by_id(db, literal)
-            .and_then(|parsed| resolve_offset(parsed, cursor.0))
-            .ok_or(LSPRuntimeError::ExpectedError)?;
-        let Some(slot) = selection_slot(node.reference()) else {
-            return ().wrap_ok();
-        };
-        let response_name = slot.inner.item.item.response_name();
-        if !response_name.is_some_and(|name| name.location.contains(cursor.0)) {
-            return ().wrap_ok();
-        }
-        if let Some(error) = TProfile::HostLanguage::selection_name_error(name) {
-            return LSPRuntimeError::RequestFailed(error).wrap_err();
-        }
-        let set = slot.parent.inner;
-        if items_that_parsed(set.0.reference())
-            .filter_map(|selection| selection.item.response_name())
-            .any(|selected| selected.item.0.lookup() == name)
-        {
-            return LSPRuntimeError::RequestFailed(format!(
-                "A selection already returns a field called `{name}`."
-            ))
-            .wrap_err();
-        }
-        ().wrap_ok()
-    })
+) -> LSPRuntimeResult<Vec<AliasPlace>> {
+    uses.iter()
+        .filter_map(|(path, span)| {
+            added_alias(db, client, path.dereference(), span.dereference()).transpose()
+        })
+        .collect::<LSPRuntimeResult<Vec<_>>>()
+}
+
+/// `None` when the name at `span` is not the output name of a selection.
+fn added_alias<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+    span: FileSpan,
+) -> LSPRuntimeResult<Option<AliasPlace>> {
+    let (literal, cursor) = iso_literal_at_file_offset(db, client, path, FileOffset(span.0.start))
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    let node = parsed_iso_literal_by_id(db, literal)
+        .and_then(|parsed| resolve_offset(parsed, cursor.0))
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    let Some(Ok(selection)) = selection_item(node.reference()).map(|item| item.enclosing_item())
+    else {
+        return None.wrap_ok();
+    };
+    let AliasedSelection { reader_alias, item } = selection.inner;
+    if reader_alias.is_some() {
+        return None.wrap_ok();
+    }
+    let start = file_span_of_literal_span(db, literal, LiteralSpan(item.location))
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    item.item
+        .default_name()
+        .map(|name| AliasPlace {
+            path,
+            offset: FileOffset(start.0.start),
+            alias: name.item.0,
+        })
+        .wrap_ok()
 }
 
 #[cfg(test)]

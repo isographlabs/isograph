@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
+use intern::string_key::Intern;
 use isograph_compiler::ClientId;
 use lsp_types::{Position, Range};
 use prelude::Postfix;
 
-use super::{LSPRuntimeError, prepare_rename, rename};
+use super::{AddedAlias, LSPRuntimeError, RenameEdit, prepare_rename, rename};
 use crate::test_profile::{db_with, source_path};
 
 const CLIENT: ClientId = ClientId(1);
@@ -28,6 +29,57 @@ fn occurrence(text: &str, name: &str, index: usize) -> Range {
     )
 }
 
+/// The edits of a rename that replaces the name at each of the ranges.
+fn replaced<const N: usize>(
+    files: [(&str, &[Range]); N],
+) -> BTreeMap<RelativePathToSourceFile, Vec<RenameEdit>> {
+    files
+        .into_iter()
+        .map(|(file, ranges)| {
+            let edits = ranges.iter().copied().map(RenameEdit::ReplaceName);
+            (path(file), edits.collect::<Vec<_>>())
+        })
+        .collect::<BTreeMap<_, _>>()
+}
+
+/// Checks a rename of the definition in `definition`, which `page` selects
+/// once. The selection that begins with `aliased` gets the old name as alias.
+fn check_aliases(
+    definition_file: &str,
+    definition: &str,
+    page: &str,
+    (name, new_name): (&str, &str),
+    aliased: Option<&str>,
+) {
+    let db = db_with(&[(definition_file, definition), (FIELD, page)]);
+    let declaration = occurrence(definition, name, 0);
+    let edits = rename(
+        db.reference(),
+        CLIENT,
+        path(definition_file),
+        declaration.start,
+        new_name,
+    );
+    let alias = aliased.map(|start| {
+        RenameEdit::AddAlias(AddedAlias {
+            position: occurrence(page, start, 0).start,
+            alias: name.intern().to(),
+        })
+    });
+    let selected = RenameEdit::ReplaceName(occurrence(page, name, 0));
+    let expected = BTreeMap::from([
+        (
+            path(definition_file),
+            RenameEdit::ReplaceName(declaration).wrap_vec(),
+        ),
+        (
+            path(FIELD),
+            alias.into_iter().chain([selected]).collect::<Vec<_>>(),
+        ),
+    ]);
+    assert_eq!(edits, expected.wrap_ok(), "{page}");
+}
+
 #[test]
 fn a_parameter_rename_stays_inside_its_literal() {
     let text = "iso(`field String.a<T>(arg: T) { use(arg) }`); iso(`field String.b<T>(arg: T) { use(arg) }`)";
@@ -47,11 +99,7 @@ fn a_parameter_rename_stays_inside_its_literal() {
             replacement,
         )
         .expect("the parameter has one declaration and one use in the first field");
-        assert_eq!(edits.len(), 1);
-        let ranges = edits[path(FIELD).reference()].reference();
-        assert_eq!(ranges.len(), 2);
-        assert!(ranges.contains(declaration.reference()));
-        assert!(ranges.contains(usage.reference()));
+        assert_eq!(edits, replaced([(FIELD, &[usage, declaration])]));
     }
 }
 
@@ -62,12 +110,10 @@ fn a_type_parameter_rename_stays_inside_its_function() {
     let at = |index| occurrence(text, "U", index);
     let rename_to =
         |range: Range, name| rename(db.reference(), CLIENT, path(FIELD), range.start, name);
-    let mut edits = rename_to(at(4), "Item").expect("the second function declares `U` once");
-    let ranges = edits
-        .get_mut(path(FIELD).reference())
-        .expect("the edits are in this file");
-    ranges.sort_by_key(|range| range.start);
-    assert_eq!(ranges.as_slice(), [at(3), at(4), at(5)]);
+    assert_eq!(
+        rename_to(at(4), "Item"),
+        replaced([(FIELD, &[at(4), at(5), at(3)])]).wrap_ok()
+    );
     for (range, name) in [(at(0), "T"), (occurrence(text, "T", 0), "U")] {
         assert!(matches!(
             rename_to(range, name),
@@ -84,10 +130,8 @@ fn a_standalone_type_parameter_has_an_editable_declaration_and_use() {
     let usage = occurrence(text, "T", 1);
     let edits = rename(db.reference(), CLIENT, model, usage.start, "item")
         .expect("Box has one generic parameter");
-    let ranges = edits[model.reference()].reference();
-    assert_eq!(ranges.len(), 2);
-    assert!(ranges.contains(occurrence(text, "T", 0).reference()));
-    assert!(ranges.contains(usage.reference()));
+    let declaration = occurrence(text, "T", 0);
+    assert_eq!(edits, replaced([("src/box.iso", &[usage, declaration])]));
 }
 
 #[test]
@@ -180,9 +224,9 @@ fn standalone_types_and_members_rename_their_uses_in_constructors() {
         .expect("the constructor and its declaration are editable");
         assert_eq!(
             edits,
-            BTreeMap::from([
-                (path(model), occurrence(declaration, name, 0).wrap_vec()),
-                (path(FIELD), usage.wrap_vec()),
+            replaced([
+                (model, &[occurrence(declaration, name, 0)]),
+                (FIELD, &[usage]),
             ])
         );
     }
@@ -206,31 +250,57 @@ fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
         selection.start,
         "Taken",
     )
-    .expect("the alias keeps the response name distinct");
+    .expect("the variant has one definition");
     assert_eq!(
         edits,
-        BTreeMap::from([
-            (
-                path("src/model.iso"),
-                occurrence(model, "Small", 0).wrap_vec()
-            ),
-            (path(FIELD), vec![selection, occurrence(page, "Small", 1)]),
+        replaced([
+            ("src/model.iso", &[occurrence(model, "Small", 0)]),
+            (FIELD, &[selection, occurrence(page, "Small", 1)]),
         ])
     );
 }
 
 #[test]
-fn fields_and_variants_share_response_names() {
-    let page = "iso(`field Choice.Label`); iso(`field Choice.page { when Small {}, Label }`)";
-    let db = db_with(&[("src/model.iso", "enum Choice { Small }"), (FIELD, page)]);
-    for (name, replacement) in [("Small", "Label"), ("Label", "Small")] {
-        let cursor = occurrence(page, name, 0).start;
-        assert!(
-            matches!(
-                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{name} to {replacement}"
+fn a_field_rename_gives_each_selection_without_an_alias_its_old_name() {
+    let field = "iso(`field String.name(size: Number) to String`)";
+    for (selection, aliased) in [
+        ("name", "name".wrap_some()),
+        ("label: name", None),
+        ("name(1) { page }", "name".wrap_some()),
+        ("match name { _ => {} }", "match".wrap_some()),
+        ("fn() => name", "fn".wrap_some()),
+        ("title: fn() => name", None),
+        ("fn() => { name }", "name".wrap_some()),
+    ] {
+        let page = format!("iso(`field String.page {{ {selection} }}`)");
+        check_aliases(
+            "src/name.ts",
+            field,
+            page.as_str(),
+            ("name", "label"),
+            aliased,
+        );
+    }
+}
+
+#[test]
+fn a_variant_rename_gives_each_selection_without_an_alias_its_old_name() {
+    let model = "enum Choice { Small }";
+    for (selection, aliased) in [
+        ("when Small {}", "when".wrap_some()),
+        ("size: when Small {}", None),
+        ("fn() => when Small {}", "fn".wrap_some()),
+        ("match self { Small => {} }", None),
+    ] {
+        let page = format!(
+            "iso(`field Choice.self to Choice`); iso(`field Choice.page {{ {selection} }}`)"
+        );
+        check_aliases(
+            "src/model.iso",
+            model,
+            page.as_str(),
+            ("Small", "Tiny"),
+            aliased,
         );
     }
 }
@@ -238,19 +308,16 @@ fn fields_and_variants_share_response_names() {
 #[test]
 fn a_field_rename_below_a_builtin_variant_uses_the_instantiated_payload() {
     let fields = "iso(`field String.name`); iso(`field Number.name`)";
-    let page = "iso(`field Option<String>.page { when Some { name } }`)";
+    let page = "iso(`field Option<String>.page { when Some { title: name } }`)";
     let db = db_with(&[("src/fields.ts", fields), (FIELD, page)]);
     let usage = occurrence(page, "name", 0);
     let edits = rename(db.reference(), CLIENT, path(FIELD), usage.start, "label")
         .expect("the Some payload is String");
     assert_eq!(
         edits,
-        BTreeMap::from([
-            (
-                path("src/fields.ts"),
-                occurrence(fields, "name", 0).wrap_vec()
-            ),
-            (path(FIELD), usage.wrap_vec()),
+        replaced([
+            ("src/fields.ts", &[occurrence(fields, "name", 0)]),
+            (FIELD, &[usage]),
         ])
     );
 }
@@ -298,7 +365,7 @@ fn a_rename_leaves_a_use_under_a_parent_that_does_not_resolve() {
             declaration.start,
             "title"
         ),
-        BTreeMap::from([(path("src/name.ts"), declaration.wrap_vec())]).wrap_ok()
+        replaced([("src/name.ts", &[declaration])]).wrap_ok()
     );
 }
 
@@ -360,7 +427,7 @@ fn a_rejected_declaration_cannot_rename_a_definition_in_another_file() {
     let name = occurrence(valid, "User", 0);
     assert_eq!(
         rename(db.reference(), CLIENT, model, name.start, "Person"),
-        BTreeMap::from([(model, name.wrap_vec())]).wrap_ok()
+        replaced([("src/valid.iso", &[name])]).wrap_ok()
     );
 }
 
@@ -399,22 +466,6 @@ fn aliases_builtins_and_ambiguous_declarations_have_no_rename_target() {
 }
 
 #[test]
-fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
-    let text = "iso(`field String.name`); iso(`field String.page { label: name, name }`)";
-    let db = db_with(&[(FIELD, text)]);
-    let cursor = occurrence(text, "name", 0).start;
-    for replacement in ["label", "__proto__"] {
-        assert!(
-            matches!(
-                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{replacement}"
-        );
-    }
-}
-
-#[test]
 fn a_field_rename_cannot_overlap_a_generic_field_or_capture_an_unknown_selection() {
     let text = "iso(`field Option<String>.name`); iso(`field<T> Option<T>.label`); iso(`field Option<String>.page { missing }`)";
     let db = db_with(&[(FIELD, text)]);
@@ -437,7 +488,7 @@ fn a_loadable_of_a_missing_field_does_not_block_a_rename_on_another_type() {
     let name = occurrence(text, "a", 0);
     assert_eq!(
         rename(db.reference(), CLIENT, path(FIELD), name.start, "broken"),
-        BTreeMap::from([(path(FIELD), name.wrap_vec())]).wrap_ok()
+        replaced([(FIELD, &[name])]).wrap_ok()
     );
 }
 
@@ -470,7 +521,7 @@ fn a_rename_can_change_the_case_of_its_own_name_and_not_match_another_name() {
         let range = occurrence(text, name, 0);
         assert_eq!(
             rename_to(name, new_name),
-            BTreeMap::from([(path(FIELD), range.wrap_vec())]).wrap_ok()
+            replaced([(FIELD, &[range])]).wrap_ok()
         );
     }
     for (name, new_name) in [("Pet", "USER"), ("page", "Name"), ("sum", "Sum")] {
@@ -622,7 +673,7 @@ fn a_field_on_a_generic_parent_requires_verified_type_arguments() {
 
 #[test]
 fn a_conflicting_root_does_not_block_a_rename_in_a_set_of_a_function() {
-    let text = "iso(`field<T> T.every to String`); iso(`fn() => { every }`)";
+    let text = "iso(`field<T> T.every to String`); iso(`fn() => { all: every }`)";
     let db = db_with(&[("src/root.iso", "struct Root(String)"), (FIELD, text)]);
     assert_eq!(
         rename(
@@ -632,9 +683,9 @@ fn a_conflicting_root_does_not_block_a_rename_in_a_set_of_a_function() {
             occurrence(text, "every", 0).start,
             "fresh"
         ),
-        BTreeMap::from([(
-            path(FIELD),
-            vec![occurrence(text, "every", 1), occurrence(text, "every", 0)]
+        replaced([(
+            FIELD,
+            &[occurrence(text, "every", 1), occurrence(text, "every", 0)]
         )])
         .wrap_ok()
     );
@@ -670,7 +721,7 @@ fn an_unrelated_unverified_literal_does_not_block_a_schema_rename() {
     );
     assert_eq!(
         rename(db.reference(), CLIENT, model, name.start, "Parcel"),
-        BTreeMap::from([(model, name.wrap_vec())]).wrap_ok()
+        replaced([("src/box.iso", &[name])]).wrap_ok()
     );
 }
 
@@ -687,7 +738,7 @@ fn unrelated_host_errors_do_not_block_a_schema_rename() {
     let name = occurrence(text, "name", 0);
     let edits = rename(db.reference(), CLIENT, path(FIELD), name.start, "title")
         .expect("the other file contains no Isograph declarations");
-    assert_eq!(edits, BTreeMap::from([(path(FIELD), name.wrap_vec())]));
+    assert_eq!(edits, replaced([(FIELD, &[name])]));
 }
 
 #[test]

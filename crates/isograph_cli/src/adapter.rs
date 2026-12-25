@@ -153,24 +153,21 @@ pub(crate) fn rename_response<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<Option<lsp_types::WorkspaceEdit>> {
     let position = params.text_document_position;
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
-    let ranges = isograph_lsp::rename(
+    let edits = isograph_lsp::rename(
         db,
         client,
         path,
         position.position,
         params.new_name.as_str(),
     )?;
-    let changes = ranges
+    let changes = edits
         .into_iter()
-        .map(|(path, ranges)| {
+        .map(|(path, edits)| {
             let uri = uri_for_path(db, path)
                 .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
-            let edits = ranges
+            let edits = edits
                 .into_iter()
-                .map(|range| lsp_types::TextEdit {
-                    range,
-                    new_text: params.new_name.clone(),
-                })
+                .map(|edit| rename_text_edit(edit, params.new_name.as_str()))
                 .collect();
             (uri, edits).wrap_ok()
         })
@@ -182,6 +179,18 @@ pub(crate) fn rename_response<TProfile: CompilationProfile>(
     }
     .wrap_some()
     .wrap_ok()
+}
+
+fn rename_text_edit(edit: isograph_lsp::RenameEdit, new_name: &str) -> lsp_types::TextEdit {
+    match edit {
+        isograph_lsp::RenameEdit::ReplaceName(range) => {
+            lsp_types::TextEdit::new(range, new_name.to_owned())
+        }
+        isograph_lsp::RenameEdit::AddAlias(isograph_lsp::AddedAlias { position, alias }) => {
+            let range = lsp_types::Range::new(position, position);
+            lsp_types::TextEdit::new(range, format!("{alias}: "))
+        }
+    }
 }
 
 /// Returns the locations of `declarations` first, then the location of every

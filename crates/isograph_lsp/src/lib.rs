@@ -29,5 +29,5 @@ pub use hover::hover_for_position;
 pub use line_index::{LineIndex, iso_literal_line_index};
 pub use markdown::{DocumentIsoLiteral, document_iso_literals, formatting_iso_literals};
 pub use references::{References, ReferencesUnderCursor, references_at_lsp_position};
-pub use rename::{prepare_rename, rename};
+pub use rename::{AddedAlias, RenameEdit, prepare_rename, rename};
 pub use semantic_tokens::semantic_token_legend;
