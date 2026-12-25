@@ -56,6 +56,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'Loadable',
       plan: record_plan__c91c4e5aea184eb6,
       capturedVariables: [],
+      capturedValues: [],
     },
     {
       kind: 'ConstructOpaqueField',
