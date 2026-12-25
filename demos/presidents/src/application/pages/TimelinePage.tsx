@@ -129,7 +129,11 @@ function NearEnd({
       { root: element.closest('.page'), rootMargin: '0px 0px 600px 0px' },
     );
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      // `disconnect` keeps the entries that already wait for the callback.
+      observer.takeRecords();
+    };
   }, [fetchMore, pageSize]);
   return <div ref={end} className="next-page" />;
 }

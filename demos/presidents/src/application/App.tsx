@@ -1,3 +1,6 @@
+// An edit of this file mounts the page again. Fast Refresh would otherwise run
+// the cleanup of the page and keep showing it.
+// @refresh reset
 import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
