@@ -1,6 +1,6 @@
 use common_lang_types::{
-    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
-    ValueKeyName, VariantName,
+    DescriptionValue, EntityName, IsographDirectiveName, RelativePathToSourceFile, SelectableName,
+    TypeParameterName, ValueKeyName, VariantName,
 };
 use intern::Lookup;
 use isograph_compiler::{
@@ -78,7 +78,11 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     }
                     SelectionItem::Variant(variant) => {
                         let (entity, name) = references()?.selected_variant(variant)?;
-                        variant_hover_markdown(name, variant_signature(db, client, entity, name).as_ref()?).wrap_some()
+                        variant_hover_markdown(
+                            name,
+                            variant_signature(db, client, entity, name).as_ref()?,
+                        )
+                        .wrap_some()
                     }
                 }
             }
@@ -87,9 +91,11 @@ fn hover_markdown<TProfile: CompilationProfile>(
             if let Some(parameter) = isograph_compiler::type_parameter_for_path(name) {
                 return type_parameter_hover_markdown(parameter.item.0).wrap_some();
             }
-            if let EntityNameWrapperParent::EntityDeclaration(declaration) = name.parent.reference() {
+            if let EntityNameWrapperParent::EntityDeclaration(declaration) = name.parent.reference()
+            {
                 let entity = entity_of_declaration(declaration.inner);
-                return entity_hover_markdown(entity.name, entity.keyword, entity.description).wrap_some();
+                return entity_hover_markdown(entity.name, entity.keyword, entity.description)
+                    .wrap_some();
             }
             let entity = entity_named(db, client, name.inner.0).as_ref().ok()?;
             let hover = entity_hover_markdown(entity.name, entity.keyword, entity.description);
@@ -111,13 +117,19 @@ fn hover_markdown<TProfile: CompilationProfile>(
             };
             key_hover_markdown(name.inner.0, signature.reference()).wrap_some()
         }
-        IsographResolutionNode::Wildcard(_) => "This arm handles every variant without a named arm.".to_owned().wrap_some(),
+        IsographResolutionNode::Wildcard(_) => {
+            "This arm handles every variant without a named arm."
+                .to_owned()
+                .wrap_some()
+        }
         IsographResolutionNode::VariantNameWrapper(name) => {
             let signature = match name.parent.reference() {
-                VariantNameWrapperParent::Declaration(variant) => &variant_signature_of_declaration(
-                    variant.parent.parent.parent.inner,
-                    variant.inner,
-                ),
+                VariantNameWrapperParent::Declaration(variant) => {
+                    &variant_signature_of_declaration(
+                        variant.parent.parent.parent.inner,
+                        variant.inner,
+                    )
+                }
                 VariantNameWrapperParent::Value(_)
                 | VariantNameWrapperParent::MatchArm(_)
                 | VariantNameWrapperParent::Selection(_) => {
@@ -141,23 +153,20 @@ fn hover_markdown<TProfile: CompilationProfile>(
             type_parameter_hover_markdown(name.inner.0).wrap_some()
         }
         IsographResolutionNode::StringLiteralValueWrapper(value) => {
-            value_hover_markdown(db, client, "`String`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, "`String`".to_owned(), value.parent.reference())
+                .wrap_some()
         }
         IsographResolutionNode::NumberValue(value) => {
-            value_hover_markdown(db, client, "`Number`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, "`Number`".to_owned(), value.parent.reference())
+                .wrap_some()
         }
         IsographResolutionNode::BooleanValue(value) => {
-            value_hover_markdown(db, client, "`Boolean`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, "`Boolean`".to_owned(), value.parent.reference())
+                .wrap_some()
         }
-        IsographResolutionNode::IsographDirectiveNameWrapper(name) => match name.inner.0.lookup() {
-            "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
-                .to_owned()
-                .wrap_some(),
-            "id" => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`."
-                .to_owned()
-                .wrap_some(),
-            _ => None,
-        },
+        IsographResolutionNode::IsographDirectiveNameWrapper(name) => {
+            directive_hover_text(name.inner.0).map(str::to_owned)
+        }
         IsographResolutionNode::LoadableKeyword(keyword) => {
             let loadable = keyword.parent.inner;
             match keyword.parent.parent.reference() {
@@ -224,6 +233,15 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantDeclarationSlot(_)
         | IsographResolutionNode::VariantDeclaration(_) => None,
     }
+}
+
+fn directive_hover_text(name: IsographDirectiveName) -> Option<&'static str> {
+    match name.lookup() {
+        "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function.",
+        "id" => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`.",
+        _ => return None,
+    }
+    .wrap_some()
 }
 
 fn loadable_header(loadable: &LoadableDeclaration) -> String {
