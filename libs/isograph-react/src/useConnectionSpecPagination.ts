@@ -34,6 +34,14 @@ export type UsePaginationReturnValue<TEdge> = {
 /**
  * Loads the pages after `firstPage` and joins the edges of all pages. The
  * component loads the first page itself.
+ *
+ * The hook keeps the loaded pages when it receives another `firstPage`. If the
+ * list has a filter, the component needs a React `key` that contains the
+ * filter, so that another filter starts a new list:
+ *
+ * ```tsx
+ * <PresidentList key={party} party={party} />
+ * ```
  */
 export function useConnectionSpecPagination<TEdge, TCursor>(
   load: (

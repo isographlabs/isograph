@@ -1,13 +1,23 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { mapPromiseWrapper, type PromiseWrapper } from '@isograph/runtime';
 import { useCallback, useMemo } from 'react';
-import type { UsePaginationReturnValue } from './useConnectionSpecPagination';
-import { useOneRequestInFlight } from './useOneRequestInFlight';
+import {
+  useConnectionSpecPagination,
+  type UsePaginationReturnValue,
+} from './useConnectionSpecPagination';
 
 /**
  * Loads the pages after `firstPage`, which starts at the first item of the
  * list, and joins the items of all pages. The component loads the first page
- * itself.
+ * itself. An empty page is the end of the list.
+ *
+ * The hook keeps the loaded pages when it receives another `firstPage`. If the
+ * list has a filter, the component needs a React `key` that contains the
+ * filter, so that another filter starts a new list:
+ *
+ * ```tsx
+ * <PresidentList key={party} party={party} />
+ * ```
  */
 export function useSkipLimitPagination<TItem>(
   load: (
@@ -16,35 +26,29 @@ export function useSkipLimitPagination<TItem>(
   ) => ItemCleanupPair<PromiseWrapper<ReadonlyArray<TItem>>>,
   firstPage: ReadonlyArray<TItem>,
 ): UsePaginationReturnValue<TItem> {
-  const loadPage = useCallback(
-    (skip: number, limit: number) => {
+  const loadConnection = useCallback(
+    (limit: number, skip: number) => {
       const [wrapper, cleanup] = load(skip, limit);
-      const page = mapPromiseWrapper(wrapper, (items) => ({
-        items,
-        end: skip + items.length,
-      }));
-      return [page, cleanup] as const;
+      const connection = mapPromiseWrapper(wrapper, (items) =>
+        toConnection(skip, items),
+      );
+      return [connection, cleanup] as const;
     },
     [load],
   );
-  const requests = useOneRequestInFlight(loadPage);
-  return useMemo(() => {
-    const { values, requestId, latest } = requests;
-    const results = [...firstPage];
-    for (const { items } of values) {
-      for (const item of items) {
-        results.push(item);
-      }
-    }
-    return {
-      results,
-      requestId,
-      latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => ({
-        fetchMore:
-          value?.items.length === 0
-            ? null
-            : (count) => fetchMore(value?.end ?? firstPage.length, count),
-      })),
-    };
-  }, [requests, firstPage]);
+  const firstConnection = useMemo(
+    () => toConnection(0, firstPage),
+    [firstPage],
+  );
+  return useConnectionSpecPagination(loadConnection, firstConnection);
+}
+
+function toConnection<TItem>(skip: number, items: ReadonlyArray<TItem>) {
+  return {
+    edges: items,
+    pageInfo: {
+      hasNextPage: items.length > 0,
+      endCursor: skip + items.length,
+    },
+  };
 }
