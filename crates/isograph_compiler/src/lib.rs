@@ -39,7 +39,7 @@ pub use database::{
 pub use declaration::{NameProblem, entity_host_shape, entity_name_error, variant_name_error};
 pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, field_directive_set,
+    SelectableDeclarationDirectiveSet, directive_definitions, field_directive_set,
 };
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,

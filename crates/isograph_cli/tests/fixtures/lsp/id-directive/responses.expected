@@ -1,4 +1,4 @@
-{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`."},"range":{"end":{"character":20,"line":3},"start":{"character":19,"line":3}}}}
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"This key identifies the record. A struct can have only one key with `@id`."},"range":{"end":{"character":20,"line":3},"start":{"character":19,"line":3}}}}
 {"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"key **id** of `President`, of type `PresidentId`\n\nThe same across terms."},"range":{"end":{"character":3,"line":3},"start":{"character":2,"line":3}}}}
 {"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"struct **PresidentId**"},"range":{"end":{"character":7,"line":3},"start":{"character":6,"line":3}}}}
 {"id":4,"jsonrpc":"2.0","result":[]}

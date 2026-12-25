@@ -5,7 +5,6 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_parser::{
     Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
-    RecordKeyDeclaration,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -15,26 +14,39 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
 use crate::field_declaration::{field_declaration_diagnostic, field_literal};
+use crate::validation::DirectiveTarget;
 use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
     pub name: IsographDirectiveName,
+    /// The only place that accepts the directive.
+    pub target: DirectiveTarget,
     pub parameters: Vec<ArgumentDefinition>,
+    pub description: &'static str,
 }
 
 pub(crate) fn disposable_directive() -> DirectiveDefinition {
     DirectiveDefinition {
         name: "disposable".intern().to(),
+        target: DirectiveTarget::Field,
         parameters: vec![],
+        description: "The function of this field returns a pair of a value and a cleanup function. Isograph calls the cleanup function when the value is no longer used.",
     }
 }
 
 pub(crate) fn id_directive() -> DirectiveDefinition {
     DirectiveDefinition {
         name: "id".intern().to(),
+        target: DirectiveTarget::RecordKey,
         parameters: vec![],
+        description: "This key identifies the record. A struct can have only one key with `@id`.",
     }
+}
+
+/// Every directive.
+pub fn directive_definitions() -> [DirectiveDefinition; 2] {
+    [disposable_directive(), id_directive()]
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -51,18 +63,8 @@ pub struct DisposableDirectiveSet {
 #[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DisposableDirectiveParameters {}
 
-#[derive(Deserialize)]
-struct IdDirectiveParameters {}
-
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct EmptyDirectiveSet {}
-
-/// The directives of `id: UserId @id`.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum RecordKeyDirectiveSet {
-    Id,
-    None,
-}
 
 #[memo]
 pub fn field_directive_set<TProfile: CompilationProfile>(
@@ -81,20 +83,6 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
             SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet { disposable })
         }
         None => SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-    }
-    .wrap_ok()
-}
-
-#[cfg_attr(not(test), expect(dead_code))]
-pub(crate) fn record_key_directive_set(
-    key: &RecordKeyDeclaration,
-) -> DiagnosticResult<RecordKeyDirectiveSet> {
-    let Some(list) = key.directive_set.as_ref() else {
-        return RecordKeyDirectiveSet::None.wrap_ok();
-    };
-    match directive_parameters(list.item.reference(), id_directive().name)? {
-        Some(IdDirectiveParameters {}) => RecordKeyDirectiveSet::Id,
-        None => RecordKeyDirectiveSet::None,
     }
     .wrap_ok()
 }
@@ -236,42 +224,17 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
 mod tests {
     use common_lang_types::Diagnostic;
     use intern::string_key::Intern;
-    use isograph_parser::{EntityBody, IsoLiteralItem, items_that_parsed, parse_iso_literal};
+    use isograph_parser::{IsoLiteralItem, parse_iso_literal};
     use prelude::Postfix;
 
     use serde::Deserialize;
 
     use super::{
-        DisposableDirectiveSet, EmptyDirectiveSet, RecordKeyDirectiveSet,
-        SelectableDeclarationDirectiveSet, directive_parameters, field_directive_set,
-        record_key_directive_set,
+        DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet,
+        directive_parameters, field_directive_set,
     };
     use crate::test_profile::{TestProfile, source_path};
     use crate::{ClientId, IsographDb};
-
-    #[test]
-    fn a_key_with_an_id_directive_has_the_directive_set_id() {
-        let parsed = parse_iso_literal("struct User { id: Number @id, name: String }");
-        let Ok(IsoLiteralItem::Entity(declaration)) = parsed.item.map(|item| item.item.item.item)
-        else {
-            panic!("the fixture is a struct declaration");
-        };
-        let Some(Ok(body)) = declaration.body else {
-            panic!("the fixture has a body");
-        };
-        let EntityBody::Record(record) = body.item else {
-            panic!("the fixture has keys");
-        };
-        assert_eq!(
-            items_that_parsed(record.0.reference())
-                .map(|key| record_key_directive_set(key.item.reference()))
-                .collect::<Vec<_>>(),
-            [
-                RecordKeyDirectiveSet::Id.wrap_ok(),
-                RecordKeyDirectiveSet::None.wrap_ok()
-            ]
-        );
-    }
 
     #[derive(Deserialize, Debug, PartialEq)]
     struct ExampleDirectiveParameters {

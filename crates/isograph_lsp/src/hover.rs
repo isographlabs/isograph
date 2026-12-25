@@ -2,15 +2,14 @@ use common_lang_types::{
     DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
     ValueKeyName, VariantName,
 };
-use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
     FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
-    Selectable, SelectionDetails, anonymous_field, document_language, entity_named, field_header,
-    field_target, field_type_parameters, field_value_parameters, item_context, key_signature,
-    key_signature_of_declaration, loadable_literals, loadable_text, parameter_for_argument,
-    selection_hover, target_detail_of_declaration, variable_for_path, variant_signature,
-    variant_signature_of_declaration,
+    Selectable, SelectionDetails, anonymous_field, directive_definitions, document_language,
+    entity_named, field_header, field_target, field_type_parameters, field_value_parameters,
+    item_context, key_signature, key_signature_of_declaration, loadable_literals, loadable_text,
+    parameter_for_argument, selection_hover, target_detail_of_declaration, variable_for_path,
+    variant_signature, variant_signature_of_declaration,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -80,7 +79,11 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     SelectionItem::Variant(variant) => {
                         let entity = entity_of_selection_set(db, client, set)?;
                         let name = variant.name.item.0;
-                        variant_hover_markdown(name, variant_signature(db, client, entity, name).as_ref()?).wrap_some()
+                        variant_hover_markdown(
+                            name,
+                            variant_signature(db, client, entity, name).as_ref()?,
+                        )
+                        .wrap_some()
                     }
                 }
             }
@@ -109,18 +112,32 @@ fn hover_markdown<TProfile: CompilationProfile>(
             };
             key_hover_markdown(name.inner.0, signature.reference()).wrap_some()
         }
-        IsographResolutionNode::Wildcard(_) => "This arm handles every variant without a named arm.".to_owned().wrap_some(),
+        IsographResolutionNode::Wildcard(_) => {
+            "This arm handles every variant without a named arm."
+                .to_owned()
+                .wrap_some()
+        }
         IsographResolutionNode::VariantNameWrapper(name) => {
             let signature = match name.parent.reference() {
-                VariantNameWrapperParent::Declaration(variant) => &variant_signature_of_declaration(
-                    variant.parent.parent.parent.inner,
-                    variant.inner,
-                ),
-                VariantNameWrapperParent::Value(value) => {
-                    variant_signature(db, client, value.inner.entity.item.name.item.0, name.inner.0).as_ref()?
+                VariantNameWrapperParent::Declaration(variant) => {
+                    &variant_signature_of_declaration(
+                        variant.parent.parent.parent.inner,
+                        variant.inner,
+                    )
                 }
+                VariantNameWrapperParent::Value(value) => variant_signature(
+                    db,
+                    client,
+                    value.inner.entity.item.name.item.0,
+                    name.inner.0,
+                )
+                .as_ref()?,
                 VariantNameWrapperParent::MatchArm(arm) => {
-                    let entity = isograph_compiler::entity_for_match_arms_path(db, client, arm.parent.parent.reference())?;
+                    let entity = isograph_compiler::entity_for_match_arms_path(
+                        db,
+                        client,
+                        arm.parent.parent.reference(),
+                    )?;
                     variant_signature(db, client, entity, name.inner.0).as_ref()?
                 }
                 VariantNameWrapperParent::Selection(selection) => {
@@ -145,23 +162,21 @@ fn hover_markdown<TProfile: CompilationProfile>(
             type_parameter_hover_markdown(name.inner.0).wrap_some()
         }
         IsographResolutionNode::StringLiteralValueWrapper(value) => {
-            value_hover_markdown(db, client, "`String`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, "`String`".to_owned(), value.parent.reference())
+                .wrap_some()
         }
         IsographResolutionNode::NumberValue(value) => {
-            value_hover_markdown(db, client, "`Number`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, "`Number`".to_owned(), value.parent.reference())
+                .wrap_some()
         }
         IsographResolutionNode::BooleanValue(value) => {
-            value_hover_markdown(db, client, "`Boolean`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, "`Boolean`".to_owned(), value.parent.reference())
+                .wrap_some()
         }
-        IsographResolutionNode::IsographDirectiveNameWrapper(name) => match name.inner.0.lookup() {
-            "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
-                .to_owned()
-                .wrap_some(),
-            "id" => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`."
-                .to_owned()
-                .wrap_some(),
-            _ => None,
-        },
+        IsographResolutionNode::IsographDirectiveNameWrapper(name) => directive_definitions()
+            .into_iter()
+            .find(|definition| definition.name == name.inner.0)
+            .map(|definition| definition.description.to_owned()),
         IsographResolutionNode::LoadableKeyword(keyword) => {
             let loadable = keyword.parent.inner;
             match keyword.parent.parent.reference() {

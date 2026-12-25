@@ -6,18 +6,8 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 
 use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
-use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
+use crate::directive_set::directive_definitions;
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
-
-impl DirectiveTarget {
-    fn accepted_directives(self) -> Vec<DirectiveDefinition> {
-        match self {
-            Self::Field => disposable_directive().wrap_vec(),
-            Self::RecordKey => id_directive().wrap_vec(),
-            Self::Entity(_) | Self::Loadable | Self::Selection => vec![],
-        }
-    }
-}
 
 pub(crate) fn check_directives<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -26,11 +16,14 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
     directives: &IsographFieldDirectiveList,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let accepted = target.accepted_directives();
+    let definitions = directive_definitions();
     let mut seen = BTreeSet::new();
     directives.0.iter().flatten().for_each(|directive| {
         let name = directive.item.name.item.0;
-        let Some(definition) = accepted.iter().find(|definition| definition.name == name) else {
+        let Some(definition) = definitions
+            .iter()
+            .find(|definition| definition.name == name && definition.target == target)
+        else {
             report(Diagnostic::new(
                 format!("{target} do not accept the directive `@{name}`."),
                 LiteralSpan(directive.location),
