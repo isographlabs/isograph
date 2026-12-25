@@ -390,7 +390,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
 /// The definitions of entities whose names are `name` when case is ignored, in
 /// the order of the project. A built-in entity has no literal and is first. The
 /// declarations are left out when none of them differs from `name`.
-fn entities_ignoring_case<TProfile: CompilationProfile>(
+pub fn entities_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
@@ -409,7 +409,7 @@ fn entities_ignoring_case<TProfile: CompilationProfile>(
 /// The definitions of fields on `entity` whose names are `name` when case is
 /// ignored, in the order of the project. Empty when the project writes `name`
 /// in no other case. A field whose parent does not resolve is left out.
-fn fields_ignoring_case<TProfile: CompilationProfile>(
+pub fn fields_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: FieldOwner,

@@ -457,6 +457,34 @@ fn an_entity_rename_cannot_capture_a_type_parameter_in_another_file() {
 }
 
 #[test]
+fn a_rename_can_change_the_case_of_its_own_name_and_not_match_another_name() {
+    let text = "iso(`struct Pet(Number)`); iso(`struct User(Number)`); \
+                iso(`field String.name`); iso(`field String.page`); \
+                iso(`field Array<String>.sum`); iso(`field Array<Number>.sum`)";
+    let db = db_with(&[(FIELD, text)]);
+    let rename_to = |name, new_name| {
+        let start = occurrence(text, name, 0).start;
+        rename(&db, CLIENT, path(FIELD), start, new_name)
+    };
+    for (name, new_name) in [("Pet", "PET"), ("page", "Page")] {
+        let range = occurrence(text, name, 0);
+        assert_eq!(
+            rename_to(name, new_name),
+            BTreeMap::from([(path(FIELD), range.wrap_vec())]).wrap_ok()
+        );
+    }
+    for (name, new_name) in [("Pet", "USER"), ("page", "Name"), ("sum", "Sum")] {
+        assert!(
+            matches!(
+                rename_to(name, new_name),
+                Err(LSPRuntimeError::RequestFailed(_))
+            ),
+            "{name} to {new_name}"
+        );
+    }
+}
+
+#[test]
 fn a_nested_selection_requires_a_unique_parent_field() {
     let page = "iso(`field String.page { next { name } }`)";
     let cursor = occurrence(page, "name", 0).start;
