@@ -2,9 +2,10 @@ use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadableStep, MatchProjection, NestedPlan,
-    PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
-    SelectableDeclarationDirectiveSet, VariantStep, nested_record_plan,
+    ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadablePlanKey, LoadableStep,
+    MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
+    RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, VariantStep,
+    nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -24,7 +25,7 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    key: RecordPlanKey,
+    key: LoadablePlanKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
@@ -38,7 +39,7 @@ where
 pub(crate) fn record_plan_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    key: &RecordPlanKey,
+    key: &LoadablePlanKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
@@ -148,7 +149,7 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
     step: &LoadableStep,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let plan = imports.record_plan(record_plan_hash(db, step.selection.reference()))?;
+    let plan = imports.record_plan(record_plan_hash(db, step.plan_key().reference()))?;
     let captured_variables = step
         .captured_variables
         .iter()
@@ -352,7 +353,10 @@ fn nested_plan_expression<TProfile: CompilationProfile>(
         [RecordPlanReader::WholeRecord] => {
             imports.runtime_function(RuntimeFunctionName::WholeRecord)
         }
-        _ => imports.record_plan(record_plan_hash(db, key)),
+        _ => {
+            let key = key.clone().to::<LoadablePlanKey>();
+            imports.record_plan(record_plan_hash(db, key.reference()))
+        }
     }
 }
 
