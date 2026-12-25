@@ -7,7 +7,7 @@ use std::process::Command;
 
 use common_lang_types::{AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory};
 use freddie_cli::Instance;
-use isograph_compiler::{CompilerConfig, ConfigFile, ConfigResult, ConfigText, ProjectGlobs};
+use isograph_compiler::{ConfigFile, ConfigResult, ConfigText, ProjectGlobs};
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -152,10 +152,9 @@ pub(crate) fn artifact_folder_for_test(
     directory: &Path,
     output_directory: &str,
 ) -> isograph_compiler::ArtifactFolder {
-    let folder = isograph_config::RelativePathToArtifactFolder::in_output_directory(Path::new(
-        output_directory,
-    ))
-    .expect("the test folder is relative");
+    let folder =
+        isograph_config::RelativePathToArtifactFolder::try_from(PathBuf::from(output_directory))
+            .expect("the test folder is relative");
     config_path_for_test(directory)
         .directory()
         .join_artifact_folder(folder.reference())
@@ -196,7 +195,9 @@ pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, Loa
 }
 
 pub(crate) fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
-    CompilerConfig::parse(config).and_then(|config| ProjectGlobs::new(config.reference()))
+    config
+        .parse()
+        .and_then(|config| ProjectGlobs::new(config.reference()))
 }
 
 /// Reads the config file, or runs it if it is a script.
@@ -209,11 +210,7 @@ pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
 
 /// Fails if the artifact folder of the config holds the config itself.
 fn checked_config(config_path: &ConfigPath, text: ConfigText) -> ConfigFile {
-    let Ok(CompilerConfig {
-        artifact_folder: Some(folder),
-        ..
-    }) = CompilerConfig::parse_text(text.reference())
-    else {
+    let Ok(Some(folder)) = text.parse().map(|config| config.artifact_folder) else {
         return ConfigFile::Readable(text);
     };
     match DeletableFolder::new(

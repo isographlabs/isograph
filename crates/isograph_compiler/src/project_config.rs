@@ -1,7 +1,7 @@
 use common_lang_types::{
     ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
 };
-use isograph_config::{IsographProjectConfig, RelativePathToArtifactFolder};
+use isograph_config::IsographProjectConfig;
 use pico_macros::{Singleton, memo};
 use prelude::{ErrClone, Postfix};
 use span::Span;
@@ -29,53 +29,25 @@ pub enum ConfigText {
 /// without a known position, such as an error in the output of a script.
 pub type ConfigResult<T> = Result<T, Diagnostic<Option<FileSpan>>>;
 
-/// The settings of a valid config.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CompilerConfig {
-    /// The patterns are relative to the config file's directory.
-    pub source_files: Vec<String>,
-    /// The folder is relative to the config file's directory. It is `None` when
-    /// the config has no `output_directory`.
-    pub artifact_folder: Option<RelativePathToArtifactFolder>,
-}
-
-impl CompilerConfig {
+impl ConfigFile {
     /// Fails if the file could not be read or is not a valid config.
-    pub fn parse(file: &ConfigFile) -> ConfigResult<Self> {
-        match file {
-            ConfigFile::Readable(text) => Self::parse_text(text),
+    pub fn parse(&self) -> ConfigResult<IsographProjectConfig> {
+        match self {
+            ConfigFile::Readable(text) => text.parse(),
             ConfigFile::Unreadable(message) => Diagnostic::new(message, None).wrap_err(),
         }
     }
+}
 
+impl ConfigText {
     /// Fails if the text is not a valid config.
-    pub fn parse_text(text: &ConfigText) -> ConfigResult<Self> {
-        let config = match text {
+    pub fn parse(&self) -> ConfigResult<IsographProjectConfig> {
+        match self {
             ConfigText::Json(text) => {
                 parse_settings(text, |error| error_span(text, error).wrap_some())
             }
             ConfigText::ScriptOutput(text) => parse_settings(text, |_| None),
-        }?;
-        let artifact_folder = config
-            .output_directory
-            .map(|directory| {
-                RelativePathToArtifactFolder::in_output_directory(directory.as_path())
-                    .map_err(|error| {
-                        Diagnostic::new(
-                            format!(
-                                "The config is not valid: `output_directory` is `{}`, but it must be relative to the folder of the config: {error}",
-                                directory.display()
-                            ),
-                            None,
-                        )
-                    })
-            })
-            .transpose()?;
-        CompilerConfig {
-            source_files: config.source_files,
-            artifact_folder,
         }
-        .wrap_ok()
     }
 }
 
@@ -108,13 +80,12 @@ fn error_span(text: &str, error: &serde_json::Error) -> FileSpan {
 }
 
 #[memo]
-pub fn compiler_config<TProfile: CompilationProfile>(
+fn compiler_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-) -> ConfigResult<CompilerConfig> {
-    let file = db
-        .get_singleton::<ConfigFile>()
-        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?;
-    CompilerConfig::parse(file)
+) -> ConfigResult<IsographProjectConfig> {
+    db.get_singleton::<ConfigFile>()
+        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?
+        .parse()
 }
 
 #[memo]
@@ -152,9 +123,7 @@ mod tests {
     use pico_macros::memo;
     use prelude::Postfix;
 
-    use super::{
-        CompilerConfig, ConfigFile, ConfigText, artifact_folder, compiler_config, project_globs,
-    };
+    use super::{ConfigFile, ConfigText, artifact_folder, compiler_config, project_globs};
     use crate::IsographDb;
     use crate::test_profile::{TestProfile, config_directory};
 
@@ -216,7 +185,8 @@ mod tests {
             ("{\n  \"source_files\": ", "é", "\n}"),
         ] {
             let text = format!("{before}{last}{after}");
-            let error = CompilerConfig::parse_text(ConfigText::Json(text.clone()).reference())
+            let error = ConfigText::Json(text.clone())
+                .parse()
                 .expect_err("the config is not valid");
             let span = error.location.expect("the text is the file").0;
             assert_eq!(
@@ -232,9 +202,9 @@ mod tests {
 
     #[test]
     fn an_error_in_the_output_of_a_script_has_no_location() {
-        let error =
-            CompilerConfig::parse_text(ConfigText::ScriptOutput("{}".to_owned()).reference())
-                .expect_err("the config has no source files");
+        let error = ConfigText::ScriptOutput("{}".to_owned())
+            .parse()
+            .expect_err("the config has no source files");
         assert_eq!(error.location, None);
     }
 
@@ -311,7 +281,7 @@ mod tests {
         let db = db_with_output_directory("/project/out");
         assert_eq!(
             error_message(compiler_config(db.reference())),
-            "The config is not valid: `output_directory` is `/project/out`, but it must be relative to the folder of the config: the path has a root or a drive letter".wrap_some()
+            "The config is not valid: `output_directory` must be relative to the folder of the config: `/project/out` has a root or a drive letter at line 1 column 53".wrap_some()
         );
     }
 }

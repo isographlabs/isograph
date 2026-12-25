@@ -27,11 +27,15 @@ fn syntax() -> Syntax {
     })
 }
 
-fn config(output_directory: Option<PathBuf>) -> IsographProjectConfig {
+fn config(output_directory: Option<&str>) -> IsographProjectConfig {
     IsographProjectConfig {
         json_schema: None,
         source_files: vec![],
-        output_directory,
+        artifact_folder: output_directory.map(|directory| {
+            PathBuf::from(directory)
+                .try_into()
+                .expect("the directory is relative")
+        }),
     }
 }
 
@@ -334,12 +338,27 @@ const b = _loadable__ec89c1d503b6a7b9;
 #[test]
 fn the_artifact_is_under_the_output_directory() {
     assert_transform(
-        config(PathBuf::from("src/generated").wrap_some()).reference(),
+        config("src/generated".wrap_some()).reference(),
         "/project/src/pages/Home.tsx",
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
         r#"
 import _loadable__ec89c1d503b6a7b9 from "../generated/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
+
+const a = _loadable__ec89c1d503b6a7b9;
+"#,
+    );
+}
+
+#[test]
+fn the_path_of_the_artifact_has_no_unresolved_parent() {
+    assert_transform(
+        config("lib/../../gen".wrap_some()).reference(),
+        "/gen/File.tsx",
+        SourceType::Module,
+        "const a = iso(`fn() => HomeRoute`);",
+        r#"
+import _loadable__ec89c1d503b6a7b9 from "./__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
 
 const a = _loadable__ec89c1d503b6a7b9;
 "#,
@@ -364,7 +383,7 @@ const a = _loadable__ec89c1d503b6a7b9;
 #[test]
 fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
     assert_transform(
-        config(PathBuf::from("src/generated").wrap_some()).reference(),
+        config("src/generated".wrap_some()).reference(),
         "/project/File.tsx",
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
@@ -502,7 +521,7 @@ fn a_spread_supplies_the_field_function() {
 
 #[test]
 fn windows_paths_give_an_import_with_slashes() {
-    let config = config(PathBuf::from(r"src\gen").wrap_some());
+    let config = config(r"src\gen".wrap_some());
     test_transform(
         syntax(),
         true.wrap_some(),
@@ -521,7 +540,7 @@ fn windows_paths_give_an_import_with_slashes() {
 
 #[test]
 fn a_drive_in_another_letter_case_is_the_same_drive() {
-    let config = config(PathBuf::from(r"src\gen").wrap_some());
+    let config = config(r"src\gen".wrap_some());
     test_transform(
         syntax(),
         true.wrap_some(),
@@ -562,7 +581,7 @@ fn a_file_on_another_server_cannot_reach_the_artifact() {
 
 #[test]
 fn an_absolute_windows_output_directory_is_not_below_the_root_dir() {
-    let config = config(PathBuf::from(r"C:\gen").wrap_some());
+    let config = config(r"C:\gen".wrap_some());
     test_transform(
         syntax(),
         true.wrap_some(),

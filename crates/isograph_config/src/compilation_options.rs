@@ -7,7 +7,7 @@ use serde::Deserialize;
 pub static ISOGRAPH_FOLDER: &str = "__isograph";
 
 /// This struct is deserialized from an isograph.config.json file.
-#[derive(Deserialize, JsonSchema, Debug)]
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct IsographProjectConfig {
     /// The user may hard-code the JSON Schema for their version of the config.
@@ -29,34 +29,44 @@ pub struct IsographProjectConfig {
     ///
     /// `.` and `..` are resolved from the text of the path. `link/../gen` is
     /// `gen` next to `link`, also if `link` is a link to another directory.
-    #[serde(default)]
-    pub output_directory: Option<PathBuf>,
+    #[serde(rename = "output_directory")]
+    #[schemars(with = "Option<PathBuf>", default = "Option::<PathBuf>::default")]
+    pub artifact_folder: Option<RelativePathToArtifactFolder>,
 }
 
 /// The path of the `__isograph` folder relative to the config file's directory.
 /// It has no `.`, and `..` only at the start.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(try_from = "PathBuf")]
 pub struct RelativePathToArtifactFolder(PathBuf);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("the path has a root or a drive letter")]
-pub struct NotRelativeError;
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("`output_directory` must be relative to the folder of the config: {0}")]
+pub struct InvalidOutputDirectoryError(pub NotRelativeError);
 
-impl RelativePathToArtifactFolder {
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("`{}` has a root or a drive letter", .0.display())]
+pub struct NotRelativeError(pub PathBuf);
+
+impl TryFrom<PathBuf> for RelativePathToArtifactFolder {
+    type Error = InvalidOutputDirectoryError;
+
     /// The `__isograph` folder in `output_directory`.
-    pub fn in_output_directory(output_directory: &Path) -> Result<Self, NotRelativeError> {
+    fn try_from(output_directory: PathBuf) -> Result<Self, Self::Error> {
         if output_directory
             .components()
             .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
         {
-            return NotRelativeError.wrap_err();
+            return InvalidOutputDirectoryError(NotRelativeError(output_directory)).wrap_err();
         }
         RelativePathToArtifactFolder(normalize_lexically(
             output_directory.join(ISOGRAPH_FOLDER).as_path(),
         ))
         .wrap_ok()
     }
+}
 
+impl RelativePathToArtifactFolder {
     pub fn as_path(&self) -> &Path {
         self.0.as_path()
     }
@@ -92,7 +102,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ISOGRAPH_FOLDER, IsographProjectConfig, NotRelativeError, RelativePathToArtifactFolder,
+        ISOGRAPH_FOLDER, InvalidOutputDirectoryError, IsographProjectConfig, NotRelativeError,
+        RelativePathToArtifactFolder,
     };
 
     #[test]
@@ -109,7 +120,7 @@ mod tests {
             ("", "__isograph"),
         ] {
             assert_eq!(
-                RelativePathToArtifactFolder::in_output_directory(Path::new(directory))
+                RelativePathToArtifactFolder::try_from(PathBuf::from(directory))
                     .as_ref()
                     .map(RelativePathToArtifactFolder::as_path),
                 Path::new(folder).wrap_ok()
@@ -125,28 +136,19 @@ mod tests {
             &["/out"]
         };
         for directory in directories {
+            let path = PathBuf::from(directory);
             assert_eq!(
-                RelativePathToArtifactFolder::in_output_directory(Path::new(directory)),
-                NotRelativeError.wrap_err(),
-                "{directory}"
+                RelativePathToArtifactFolder::try_from(path.clone()),
+                InvalidOutputDirectoryError(NotRelativeError(path)).wrap_err()
             );
         }
-    }
-
-    #[test]
-    fn a_config_with_an_output_directory_has_it() {
-        let config = serde_json::from_str::<IsographProjectConfig>(
-            r#"{"source_files":[],"output_directory":"src"}"#,
-        )
-        .expect("the config is valid");
-        assert_eq!(config.output_directory, PathBuf::from("src").wrap_some());
     }
 
     #[test]
     fn a_config_without_an_output_directory_has_none() {
         let config = serde_json::from_str::<IsographProjectConfig>(r#"{"source_files":[]}"#)
             .expect("the config is valid");
-        assert_eq!(config.output_directory, None);
+        assert_eq!(config.artifact_folder, None);
     }
 
     #[test]

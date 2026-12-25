@@ -71,10 +71,7 @@ pub use iso_literals::{
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
 pub use iso_types::{IsoType, ParentKeyKind};
-pub use project_config::{
-    CompilerConfig, ConfigFile, ConfigResult, ConfigText, artifact_folder, compiler_config,
-    project_globs,
-};
+pub use project_config::{ConfigFile, ConfigResult, ConfigText, artifact_folder, project_globs};
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 use resolve_selection::fields_named;

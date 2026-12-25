@@ -1,7 +1,9 @@
 use iso_calls::{
     IsoLiteral, IsoMistake, IsoValue, iso_context, iso_declaration, iso_literal, visit_iso_calls,
 };
-use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
+use isograph_config::{
+    ISOGRAPH_FOLDER, IsographProjectConfig, RelativePathToArtifactFolder, normalize_lexically,
+};
 use prelude::Postfix;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -248,19 +250,20 @@ impl LoadableLiteral {
         let real_filepath = with_slashes(real_filepath);
         let folder = real_filepath.parent().ok_or(ArtifactPathUnavailable)?;
 
-        let artifact_directory = match config.output_directory.as_ref() {
-            Some(output_directory) => join_directory(root_dir, output_directory),
-            None => root_dir.to_path_buf(),
-        }
-        .join(ISOGRAPH_FOLDER);
-        let artifact_directory = with_slashes(artifact_directory.reference());
+        let relative_folder = config.artifact_folder.as_ref().map_or(
+            Path::new(ISOGRAPH_FOLDER),
+            RelativePathToArtifactFolder::as_path,
+        );
+        let artifact_folder = join_directory(root_dir, relative_folder);
+        let artifact_folder = with_slashes(artifact_folder.reference());
 
         let file_root = root(real_filepath.reference()).ok_or(ArtifactPathUnavailable)?;
-        if root(artifact_directory.reference()) != file_root.wrap_some() {
+        if root(artifact_folder.reference()) != file_root.wrap_some() {
             return ArtifactPathUnavailable.wrap_err();
         }
 
-        let file_to_artifact_dir = pathdiff::diff_paths(artifact_directory, folder)
+        let artifact_folder = normalize_lexically(artifact_folder.reference());
+        let file_to_artifact_dir = pathdiff::diff_paths(artifact_folder, folder)
             .filter(|path| path.is_relative())
             .ok_or(ArtifactPathUnavailable)?;
 

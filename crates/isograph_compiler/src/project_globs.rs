@@ -5,12 +5,10 @@ use common_lang_types::{
 };
 use globset::{Glob, GlobBuilder, GlobMatcher};
 use intern::Lookup;
-use isograph_config::{ISOGRAPH_FOLDER, RelativePathToArtifactFolder};
+use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig, RelativePathToArtifactFolder};
 use prelude::Postfix;
 
-use crate::{
-    CompilationProfile, CompilerConfig, ConfigResult, HostLanguage, IncludeFile, IsoSourceKind,
-};
+use crate::{CompilationProfile, ConfigResult, HostLanguage, IncludeFile, IsoSourceKind};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
@@ -20,7 +18,7 @@ pub struct ProjectGlobs {
 }
 
 impl ProjectGlobs {
-    pub fn new(config: &CompilerConfig) -> ConfigResult<Self> {
+    pub fn new(config: &IsographProjectConfig) -> ConfigResult<Self> {
         ProjectGlobs {
             source_files: Globs::parse(config.source_files.as_slice())?,
             artifact_folder: config.artifact_folder.clone(),

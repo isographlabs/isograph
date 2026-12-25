@@ -148,6 +148,17 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
     ).rejects.toThrow('unknown field `output_dir`');
   });
 
+  test('an absolute output directory is an error', async () => {
+    await expect(
+      transformWithPlugin('const a = 1;', {
+        root_dir: rootDir,
+        config: { ...config, output_directory: '/project/out' },
+      }),
+    ).rejects.toThrow(
+      '`output_directory` must be relative to the folder of the config: `/project/out` has a root or a drive letter',
+    );
+  });
+
   test('an invalid iso literal is an error', async () => {
     await expect(
       transformWithPlugin('const a = iso(`unknown Root.HomeRoute`);', {
