@@ -589,14 +589,13 @@ fn consume_directives_and_description(
 }
 
 pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
-    let description = IsographSemanticToken::Description;
-    if let Some(span) = cursor.consume_token_if(NonBracketTokenKind::StringLiteral, description) {
+    if let Some(span) = cursor.consume_description_token(NonBracketTokenKind::StringLiteral) {
         return intern_quoted_string(span)
             .map(|value| Description(value).with_span(span.location))
             .map_err(|error| cursor.report_error(error))
             .ok();
     }
-    let Some(span) = cursor.consume_token_if(NonBracketTokenKind::BlockStringLiteral, description)
+    let Some(span) = cursor.consume_description_token(NonBracketTokenKind::BlockStringLiteral)
     else {
         cursor.accepts(Expectation::Description);
         return None;

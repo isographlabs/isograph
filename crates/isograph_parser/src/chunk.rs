@@ -20,7 +20,7 @@ use crate::{
     VariableDeclarationListPath, VariableDeclarationSlotPath, VariantDeclaration,
     VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem, WrappedTypeItemSlotPath,
     WrappedTypePath, WrappedValuePath,
-    chunk_stream::{ChunkStream, ItemCursor},
+    chunk_stream::{ChunkStream, ItemCursor, NextLine},
     leftover_token,
 };
 
@@ -173,8 +173,10 @@ impl ChunkedLevel {
         let mut slots = Vec::with_capacity(self.0.len());
         while let Some(chunk) = chunks.next() {
             let chunk = chunk.item.reference();
-            let continuation = chunks
-                .next_if(|next| {
+            let next_line = chunks
+                .peek()
+                .copied()
+                .filter(|next| {
                     continues_line(next.item.contents.first().item.reference())
                         && chunk
                             .trailing_separator
@@ -182,18 +184,21 @@ impl ChunkedLevel {
                             .is_some_and(|separator| separator.item.only_line_breaks())
                 })
                 .map(|next| next.item.reference());
+            let next_contents = next_line.map(|next| next.contents.reference());
+            let mut stream = parent.stream_chunk(chunk.contents.reference(), next_contents);
+            let slot = parse_stream(&mut stream, leftover, &parse_item, || {
+                let mut items = chunk.contents.clone();
+                items.extend(next_contents.into_iter().flatten().cloned());
+                items
+            });
+            let continuation = match stream.next_line() {
+                NextLine::PartOfItem => next_line,
+                NextLine::ItsOwnItem => None,
+            };
+            if continuation.is_some() {
+                chunks.next();
+            }
             let separator = continuation.unwrap_or(chunk).trailing_separator.as_ref();
-            let continuation = continuation.map(|next| next.contents.reference());
-            let slot = parse_stream(
-                &mut parent.stream_chunk(chunk.contents.reference(), continuation),
-                leftover,
-                &parse_item,
-                || {
-                    let mut items = chunk.contents.clone();
-                    items.extend(continuation.into_iter().flatten().cloned());
-                    items
-                },
-            );
             if slot.item.is_ok() && chunks.peek().is_some() {
                 let token = if separator.is_some_and(|separator| separator.item.has_blank_line()) {
                     RecordedToken::blank_line()

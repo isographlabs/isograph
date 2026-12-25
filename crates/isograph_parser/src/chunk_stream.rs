@@ -16,14 +16,33 @@ type ChunkContents<'a> = &'a NonEmpty<WithSpan<ChunkContentItem>>;
 #[derive(Clone)]
 enum ContentIter<'a> {
     Slice(std::slice::Iter<'a, WithSpan<ChunkContentItem>>),
-    NonEmpty(
-        std::iter::Flatten<
-            std::iter::Chain<
-                std::iter::Once<ChunkContents<'a>>,
-                std::option::IntoIter<ChunkContents<'a>>,
-            >,
-        >,
-    ),
+    Chunk(ChunkItems<'a>),
+}
+
+#[derive(Clone)]
+struct ChunkItems<'a> {
+    items: <ChunkContents<'a> as IntoIterator>::IntoIter,
+    /// The chunk on the next line, whose items follow.
+    next_line: Option<ChunkContents<'a>>,
+}
+
+impl<'a> Iterator for ChunkItems<'a> {
+    type Item = &'a WithSpan<ChunkContentItem>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.items.next().or_else(|| {
+            self.items = self.next_line.take()?.into_iter();
+            self.items.next()
+        })
+    }
+}
+
+/// Whether a string at the start of the next line belongs to the item.
+#[derive(Clone, Copy)]
+pub(crate) enum NextLine {
+    /// The rest of the item, which has no description on its own line.
+    PartOfItem,
+    ItsOwnItem,
 }
 
 impl<'a> Iterator for ContentIter<'a> {
@@ -32,7 +51,7 @@ impl<'a> Iterator for ContentIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             ContentIter::Slice(iter) => iter.next(),
-            ContentIter::NonEmpty(iter) => iter.next(),
+            ContentIter::Chunk(iter) => iter.next(),
         }
     }
 }
@@ -94,6 +113,7 @@ pub(crate) struct ItemCursor<'a> {
     /// A part that the grammar accepts in front of the next item and that is
     /// not there.
     optional: Option<Expectation>,
+    next_line: NextLine,
     text: &'a str,
     tokens: &'a mut Vec<RecordedToken>,
     errors: &'a mut Vec<Diagnostic<LiteralSpan>>,
@@ -161,6 +181,7 @@ impl<'a> ChunkStream<'a> {
         ChunkStream(ItemCursor {
             previous,
             optional: None,
+            next_line: NextLine::PartOfItem,
             items: items.safe_peekable(),
             text,
             tokens,
@@ -174,6 +195,10 @@ impl<'a> ChunkStream<'a> {
 
     pub(crate) fn tokens(&mut self) -> &mut Vec<RecordedToken> {
         self.0.tokens
+    }
+
+    pub(crate) fn next_line(&self) -> NextLine {
+        self.0.next_line
     }
 
     pub(crate) fn require_end(&mut self) -> Result<(), ()> {
@@ -262,6 +287,29 @@ impl<'a> ItemCursor<'a> {
         .wrap_some()
     }
 
+    /// An item has one description, so a string on the line after it is an item
+    /// of its own.
+    pub(crate) fn consume_description_token(
+        &mut self,
+        kind: NonBracketTokenKind,
+    ) -> Option<TokenText<'a>> {
+        let after = self.items.after_next();
+        let description = self.consume_token_if(kind, IsographSemanticToken::Description)?;
+        if let ContentIter::Chunk(ChunkItems {
+            items,
+            next_line: Some(_),
+        }) = after
+        {
+            let own_line = ChunkItems {
+                items,
+                next_line: None,
+            };
+            self.items = ContentIter::Chunk(own_line).safe_peekable();
+            self.next_line = NextLine::ItsOwnItem;
+        }
+        description.wrap_some()
+    }
+
     pub(crate) fn consume_group_if<R>(
         &mut self,
         kind: GroupKind,
@@ -329,10 +377,13 @@ impl<'a> ItemCursor<'a> {
     pub(crate) fn stream_chunk<'c>(
         &'c mut self,
         contents: ChunkContents<'c>,
-        continuation: Option<ChunkContents<'c>>,
+        next_line: Option<ChunkContents<'c>>,
     ) -> ChunkStream<'c> {
         ChunkStream::from_iter(
-            ContentIter::NonEmpty(std::iter::once(contents).chain(continuation).flatten()),
+            ContentIter::Chunk(ChunkItems {
+                items: contents.into_iter(),
+                next_line,
+            }),
             Previous::Start(contents.first().location.start),
             self.text,
             self.tokens,

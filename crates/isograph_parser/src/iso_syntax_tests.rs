@@ -1498,3 +1498,31 @@ fn a_qualified_variant_after_to_is_not_a_type() {
         .wrap_vec()
     );
 }
+
+#[test]
+fn a_string_under_an_item_with_a_description_is_an_item_of_its_own() {
+    for (text, expectation) in [
+        (
+            "enum E {\n  A \"one\"\n  \"two\"\n  B\n}",
+            Expectation::VariantDeclaration,
+        ),
+        (
+            "struct P {\n  a: A \"one\"\n  \"two\"\n  b: B\n}",
+            Expectation::RecordKeyDeclaration,
+        ),
+        (
+            "field Root.f(\n  a: A \"one\"\n  \"two\"\n  b: B\n)",
+            Expectation::VariableDeclaration,
+        ),
+    ] {
+        assert_eq!(
+            errors_of(text),
+            expected(
+                expectation,
+                Found::Token(NonBracketTokenKind::StringLiteral)
+            )
+            .with_span(span_of(text, "\"two\""))
+            .wrap_vec(),
+        );
+    }
+}
