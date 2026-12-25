@@ -9,12 +9,12 @@ use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
     LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent, editable_calls,
-    entity_definition_locations, entity_name_error, field_parent, iso_literals_in_file,
-    item_context, item_context_with, overlapping_field_definitions, parsed_iso_literal,
-    selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
-    source_file_paths, type_parameter_for_path, type_parameter_name_error, unreadable_source_files,
-    value_key_definitions, variable_for_path, variable_name_error, variant_definitions,
-    variant_name_error, written_field_name,
+    entities_ignoring_case, entity_definition_locations, entity_name_error, field_parent,
+    fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
+    overlapping_field_definitions, parsed_iso_literal, selectable_for_selectable_name_path,
+    selectable_named, selection_body_context_with, source_file_paths, type_parameter_for_path,
+    type_parameter_name_error, unreadable_source_files, value_key_definitions, variable_for_path,
+    variable_name_error, variant_definitions, variant_name_error, written_field_name,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -202,7 +202,7 @@ fn rename_entity<TProfile: CompilationProfile>(
     new_name: &str,
 ) -> LSPRuntimeResult<Vec<Place>> {
     let places = entity_places(db, client, name)?;
-    check_entity_name(db, client, new_identifier(new_name)?.to())?;
+    check_entity_name(db, client, name, new_identifier(new_name)?.to())?;
     places.wrap_ok()
 }
 
@@ -428,10 +428,16 @@ fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
 fn check_entity_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    name: EntityName,
     new_name: EntityName,
 ) -> LSPRuntimeResult<()> {
     valid_name(entity_name_error(new_name))?;
     free_name(new_name, entity_definition_locations(db, client, new_name))?;
+    free_name(
+        new_name,
+        entities_ignoring_case(db, client, new_name)
+            .filter(|(other, _)| other.dereference() != name),
+    )?;
     free_name(new_name, entity_uses(db, client, new_name).iter())?;
     let parameter = new_name.unchecked_conversion::<TypeParameterName>();
     free_name(
@@ -449,6 +455,11 @@ fn check_selectable_name<TProfile: CompilationProfile>(
     free_name(
         new_name,
         overlapping_field_definitions(db, client, field, new_name),
+    )?;
+    free_name(
+        new_name,
+        fields_ignoring_case(db, client, field.entity(), new_name)
+            .filter(|(other, _)| other.dereference() != field && other.selectable != new_name),
     )?;
     check_undefined_selections(db, client, field, new_name)
         .ok_or_else(|| name_conflict(new_name))?;
