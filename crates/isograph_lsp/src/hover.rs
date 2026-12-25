@@ -447,11 +447,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
 ) -> String {
     let key = selectable.key;
     let parameters = field_type_parameters(db, client, key).as_ref().ok();
-    let target = details
-        .as_ref()
-        .and_then(|details| details.type_.as_ref())
-        .map(ToString::to_string)
-        .or_else(|| target_detail(db, client, selectable));
+    let declared = || target_detail(db, client, selectable);
     let value_parameters = field_value_parameters(db, client, key);
     let arguments = value_parameters.and_then(canonical_parameters);
     let mut text = if (arguments.is_some()
@@ -464,10 +460,15 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
             header,
             parameters.into_iter().flat_map(|p| p.own.iter().copied()),
             arguments.as_deref(),
-            target,
+            declared(),
             selectable.description,
         )
     } else {
+        let target = details
+            .as_ref()
+            .and_then(|details| details.type_.as_ref())
+            .map(ToString::to_string)
+            .or_else(declared);
         selectable_hover_markdown(
             selectable.parent_entity,
             key.selectable,

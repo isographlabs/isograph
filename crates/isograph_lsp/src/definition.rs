@@ -679,7 +679,7 @@ mod tests {
         for needle in ["get", "load"] {
             assert_eq!(
                 hover_text(db.reference(), "src/x.ts", position_of(usage, needle)).as_deref(),
-                "`field Root.get<K>(key: K) to Option<U>`\n\n`K` is `U`".wrap_some(),
+                "`field Root.get<K>(key: K) to Option<K>`\n\n`K` is `U`".wrap_some(),
                 "{needle}"
             );
         }
