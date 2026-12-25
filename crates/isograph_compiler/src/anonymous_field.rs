@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use indexmap::set::Slice;
 use intern::Lookup;
 use iso_types::root_type;
+use iso_value_check::Variables;
 use isograph_parser::parse_iso_literal;
 use pico_macros::memo;
 use prelude::Postfix;
@@ -24,10 +27,11 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     let owner = SelectionOwner::Loadable;
     let parsed = parse_iso_literal(text.lookup());
     let loadable = parsed.loadable().ok_or_else(|| unparsed_selection(owner))?;
+    let variables = Variables::Complete(BTreeMap::new());
     let scope = Scope {
         owner,
         type_parameters: Slice::new(),
-        variables: [].as_slice().wrap_some(),
+        variables: variables.reference(),
         enclosing_sets: EnclosingSets::EachIsClosed,
     };
     let root = root_type();

@@ -25,7 +25,7 @@ use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use iso_types::{BUILT_INS, TypeParameterName, built_in, root_type};
-use iso_value_check::MemberNames;
+use iso_value_check::{MemberNames, Variables};
 use isograph_parser::{
     AliasedSelection, ArmPattern, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
@@ -43,7 +43,9 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::declaration_index::{
     entity_declarations_ignoring_case, field_declarations_ignoring_case,
 };
-use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
+use crate::field_declaration::{
+    argument_definitions, field_header_check, loadable_variables, variables_in_declaration,
+};
 use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
@@ -59,8 +61,8 @@ use crate::type_parameter_for_path::{
     parameters, type_parameter_for_path, undeclared_variable, variable_for_path,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
-    QuickFix, SelectableDefinition, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
+    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan, QuickFix,
+    SelectableDefinition, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
     written_field_name,
 };
 
@@ -229,7 +231,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         Scope {
             owner: SelectionOwner::Loadable,
             type_parameters: Slice::new(),
-            variables: [].as_slice().wrap_some(),
+            variables: Variables::Complete(BTreeMap::new()).reference(),
             enclosing_sets: EnclosingSets::EachIsClosed,
         },
         ParentType {
@@ -307,22 +309,20 @@ fn validate_loadable<TProfile: CompilationProfile>(
                 report,
             );
         });
-    duplicate_argument_definition_errors(scope.owner, scope.variables.unwrap_or_default(), list)
+    let enclosing = scope.variables.members().keys().copied().collect();
+    duplicate_argument_definition_errors(scope.owner, enclosing, list)
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list))
         .for_each(&mut *report);
     let Ok(selection) = loadable.selection.as_ref() else {
         return;
     };
-    let variables = loadable_variables(db, client, scope, loadable);
+    let (_, variables) = loadable_variables(db, client, scope, loadable);
     validate_item(
         db,
         client,
         Scope {
-            variables: variables
-                .as_ref()
-                .ok()
-                .map(|(_, variables)| variables.as_slice()),
+            variables: variables.reference(),
             ..scope
         },
         parent,
@@ -622,16 +622,18 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     problems.extend(field_case_error(db, literal, definition));
     let owner = SelectionOwner::Field(definition);
     let variables = declaration.variable_definitions.as_ref();
-    duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
-        problems.push(error);
-        let _ = resolve_type_with(
-            db,
-            client,
-            parameters.as_slice(),
-            annotation,
-            &mut |error| problems.push(error),
-        );
-    });
+    duplicate_argument_definition_errors(owner, BTreeSet::new(), variables).for_each(
+        |(error, annotation)| {
+            problems.push(error);
+            let _ = resolve_type_with(
+                db,
+                client,
+                parameters.as_slice(),
+                annotation,
+                &mut |error| problems.push(error),
+            );
+        },
+    );
     problems.extend(literal_argument_name_errors(variables));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
@@ -639,10 +641,13 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     undeclared_variable_errors(owner, parsed, &mut |error| problems.push(error));
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
     if let Some(parent) = parent {
-        let variables = argument_definitions(db, client, parameters.as_slice(), variables);
+        let variables = variables_in_declaration(
+            Variables::Complete(BTreeMap::new()).reference(),
+            argument_definitions(db, client, parameters.as_slice(), variables).reference(),
+        );
         let scope = Scope {
             owner,
-            variables: variables.as_deref(),
+            variables: variables.reference(),
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
         };
@@ -677,23 +682,19 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     problems.into_iter()
 }
 
-/// The names of `enclosing` count as declared.
+/// The names in `declared` count as declared.
 pub(crate) fn duplicate_argument_definition_errors<'a>(
     owner: SelectionOwner<'a>,
-    enclosing: &[ArgumentDefinition],
+    mut declared: BTreeSet<VariableName>,
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = (Diagnostic<LiteralSpan>, &'a WithSpan<TypeAnnotation>)> + use<'a> {
-    let mut seen = enclosing
-        .iter()
-        .map(|definition| definition.name)
-        .collect::<BTreeSet<_>>();
     variables
         .into_iter()
         .flat_map(|list| list.item.items())
         .filter_map(move |variable| {
             let name = variable.item.name.reference();
             let DuplicateKey(duplicate) =
-                insert_into_set_if_unique(&mut seen, name.item.0).err()?;
+                insert_into_set_if_unique(&mut declared, name.item.0).err()?;
             let message = format!("`{owner}` declares `{duplicate}` more than once.");
             (
                 Diagnostic::new(message, LiteralSpan(name.location)),
@@ -965,7 +966,7 @@ fn validate_selection<TProfile: CompilationProfile>(
             field,
             editable: complete_selection,
         }),
-        resolved.parameters.as_deref(),
+        resolved.parameters.reference(),
         selection.name.location,
         selection.arguments.as_ref(),
         report,

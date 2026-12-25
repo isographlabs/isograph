@@ -82,6 +82,17 @@ fn a_parameter_that_did_not_parse_can_have_the_name_of_any_variable() {
 }
 
 #[test]
+fn a_parameter_next_to_one_that_did_not_parse_has_its_type() {
+    assert_eq!(
+        literal_errors("field Root.page(b, a: String) { e(a) }"),
+        [error(
+            "a",
+            "`Root.e` expects `Number`, but `Root.page` declares `a` as `String`."
+        )]
+    );
+}
+
+#[test]
 fn a_use_below_an_unknown_field_is_a_use_of_the_parameter() {
     assert_eq!(
         literal_errors("fn(a: Number, b: Number) => missing(a) { e(b) }"),

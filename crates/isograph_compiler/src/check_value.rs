@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::declaration::{constructor_shape, resolve_entity_type_with, scoped_type_parameter};
 use crate::validation::extra_argument_removal;
 use crate::{
@@ -7,8 +9,8 @@ use crate::{
 use common_lang_types::{Diagnostic, EntityName, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
 use iso_types::{IsoType, MemberName, NamedEntity, Parameter, TypeParameterName};
-use iso_value_check::{ConstructorShape, ValueError, WrittenValueType};
-use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType};
+use iso_value_check::{ConstructorShape, ValueError, Variables, WrittenValueType};
+use isograph_parser::{ArgumentList, CloseBracket, ListItems, Selection, ValueType};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
@@ -16,7 +18,7 @@ use span::{Span, WithSpan};
 pub(crate) struct Scope<'a> {
     pub(crate) owner: SelectionOwner<'a>,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
-    pub(crate) variables: Option<&'a [ArgumentDefinition]>,
+    pub(crate) variables: &'a Variables,
     pub(crate) enclosing_sets: EnclosingSets,
 }
 
@@ -69,14 +71,15 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     callee: Callee<'_>,
-    declared: Option<&[ArgumentDefinition]>,
+    declared: &ListItems<ArgumentDefinition>,
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
+    let no_variables = Variables::Complete(BTreeMap::new());
     let (type_parameters, variables) = match callee {
         Callee::Field(callee) => (callee.scope.type_parameters, callee.scope.variables),
-        Callee::Directive(_) => (Slice::new(), [].as_slice().wrap_some()),
+        Callee::Directive(_) => (Slice::new(), no_variables.reference()),
     };
     iso_value_check::check_arguments(
         variables,
@@ -227,6 +230,24 @@ mod tests {
             .iter()
             .map(|error| error.message.to_string())
             .collect()
+    }
+
+    #[test]
+    fn a_parameter_in_front_of_one_that_did_not_parse_is_checked() {
+        let declaration = "field Root.f(a: String, b Number, c: String)";
+        for (selection, errors) in [
+            ("f }", ["Missing argument `a` for `Root.f`."].as_slice()),
+            (
+                "f(1, 2, 3) }",
+                &["A value of type `Number` does not fit `String`."],
+            ),
+        ] {
+            assert_eq!(
+                errors_of_page(declaration, selection),
+                errors,
+                "{selection}"
+            );
+        }
     }
 
     #[test]

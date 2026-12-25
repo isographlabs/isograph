@@ -6,14 +6,15 @@ pub use argument_value::{
     ArgumentDefinition, ArgumentValue, ObjectArgumentValue, VariantArgumentValue,
     WrapperArgumentValue,
 };
+use common_lang_types::DiagnosticResult;
 use intern::string_key::Intern;
 use iso_types::{
     BuiltIn, EntityName, IsoType, MemberName, NamedEntity, Parameter, Payload, Shape, ValueKeyName,
     VariableName, VariantName, written_payload,
 };
 use isograph_parser::{
-    ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
-    WrappedValue, every_item, items_that_parsed,
+    ArgumentList, ConstructorPayload, ListItems, NonConstantValue, ObjectLiteral, ValueType,
+    VariantValue, WrappedValue, items_that_parsed,
 };
 pub use number::{FiniteNumber, finite_number};
 use prelude::{Postfix, insert_into_set_if_unique};
@@ -57,7 +58,16 @@ pub enum MemberNames<K, V> {
     Incomplete(BTreeMap<K, V>),
 }
 
+/// The types of the variables that a selection can use.
+pub type Variables = MemberNames<VariableName, DiagnosticResult<IsoType>>;
+
 impl<K: Ord, V> MemberNames<K, V> {
+    pub fn members(&self) -> &BTreeMap<K, V> {
+        match self {
+            Self::Complete(members) | Self::Incomplete(members) => members,
+        }
+    }
+
     fn get(&self, name: &K) -> Result<Option<&V>, ()> {
         match self {
             Self::Complete(members) => members.get(name).wrap_ok(),
@@ -66,11 +76,11 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
-/// `declared` is `None` when the parameters are not known. Each value is then
-/// checked without an expected type. A missing argument is an error at `name`.
+/// An argument is checked without an expected type when its parameter is not
+/// known. A missing argument is an error at `name`.
 pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
-    variables: Option<&[ArgumentDefinition]>,
-    declared: Option<&[ArgumentDefinition]>,
+    variables: &Variables,
+    declared: &ListItems<ArgumentDefinition>,
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut TReport,
@@ -80,25 +90,16 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType, M)>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
-    let passed = arguments.map_or_else(Default::default, |list| list.item.slots());
-    let Some(declared) = declared else {
-        items_that_parsed(passed).for_each(|argument| {
-            check_value(
-                variables,
-                argument.item.0.reference(),
-                None,
-                resolve,
-                emit,
-                report,
-            );
-        });
-        return None;
-    };
-    let every_argument = every_item(passed).ok();
-    if let Some(every_argument) = every_argument.as_ref() {
+    let passed = arguments.map_or_else(
+        || Vec::new().wrap_some(),
+        |list| list.item.every_item().ok(),
+    );
+    let parameters = declared.complete();
+    if let Some(passed) = passed.as_ref() {
         declared
+            .positioned()
             .iter()
-            .skip(every_argument.len())
+            .skip(passed.len())
             .for_each(|definition| {
                 emit(
                     report,
@@ -106,26 +107,32 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 );
             });
     }
-    let surplus = arguments
-        .into_iter()
-        .flat_map(|list| list.item.surplus(declared.len()))
-        .collect::<Vec<_>>();
-    let count = declared.len() + surplus.len();
-    for argument in surplus {
-        emit(
-            report,
-            ValueError::TooManyFieldArguments((declared.len(), count)).with_span(argument.location),
-        );
+    if let Some(parameters) = parameters {
+        let surplus = arguments
+            .into_iter()
+            .flat_map(|list| list.item.surplus(parameters.len()))
+            .collect::<Vec<_>>();
+        let count = parameters.len() + surplus.len();
+        for argument in surplus {
+            emit(
+                report,
+                ValueError::TooManyFieldArguments((parameters.len(), count))
+                    .with_span(argument.location),
+            );
+        }
     }
-    let checked = every_argument
-        .filter(|arguments| arguments.len() == declared.len())
-        .map(|arguments| Vec::with_capacity(arguments.len()));
-    passed
+    let types = declared
+        .positioned()
         .iter()
-        .zip(declared)
-        .fold(checked, |values, (argument, definition)| {
+        .map(|definition| definition.type_.as_ref().ok())
+        .chain(std::iter::repeat(None));
+    let values = arguments
+        .into_iter()
+        .flat_map(|list| list.item.slots())
+        .take(parameters.map_or(usize::MAX, <[_]>::len))
+        .zip(types)
+        .map(|(argument, type_)| {
             let slot = argument.item.as_ref().ok()?;
-            let type_ = definition.type_.as_ref().ok();
             let value = check_value(
                 variables,
                 slot.item.item.0.reference(),
@@ -135,14 +142,17 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 report,
             )?;
             type_?;
-            let mut values = values?;
-            values.push(value);
-            values.wrap_some()
+            value.wrap_some()
         })
+        .collect::<Vec<_>>();
+    if passed?.len() != parameters?.len() {
+        return None;
+    }
+    values.into_iter().collect()
 }
 
 fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
-    variables: Option<&[ArgumentDefinition]>,
+    variables: &Variables,
     value: &WithSpan<NonConstantValue>,
     expected: Option<&IsoType>,
     resolve: &impl Fn(
@@ -178,17 +188,14 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     };
     match value.item.reference() {
         NonConstantValue::Variable(variable) => {
-            let Some(definition) = variables?
-                .iter()
-                .find(|definition| definition.name == variable.0)
-            else {
+            let Some(variable_type) = variables.get(variable.0.reference()).ok()? else {
                 emit(
                     report,
                     ValueError::UndeclaredVariable(variable.0).with_span(value.location),
                 );
                 return None;
             };
-            let variable_type = definition.type_.as_ref().ok()?;
+            let variable_type = variable_type.as_ref().ok()?;
             let expected = expected?;
             if variable_type != expected {
                 emit(
