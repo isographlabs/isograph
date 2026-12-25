@@ -32,7 +32,8 @@ pathdiff = "0.2.1"
 proc-macro2 = "1.0.92"
 pulldown-cmark = { version = "0.13", default-features = false }
 quote = "1.0.38"
-regex = "1.6.0"
+# The default features make the WASM file of the Babel plugin larger.
+regex = { version = "1.6.0", default-features = false, features = ["std", "unicode-perl"] }
 schemars = "0.8.22"
 serde = "1.0.197"
 serde_derive = "1.0.197"
@@ -54,6 +55,14 @@ better_scoped_tls.debug-assertions = false
 swc_common.debug-assertions = false
 swc_ecma_parser.debug-assertions = false
 swc_ecma_transforms_base.debug-assertions = false
+
+# The WASM file of the Babel plugin.
+[profile.wasm]
+inherits = "release"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = "symbols"
 
 [workspace.lints.clippy]
 allow_attributes = "deny"

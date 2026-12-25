@@ -4,8 +4,9 @@ version = { workspace = true }
 edition = { workspace = true }
 license = { workspace = true }
 
-# The SWC plugin is compiled to WASM with this crate. Keep the versions of the
-# SWC crates equal to those in crates/swc_isograph_plugin/Cargo.lock.
+# The Babel plugin and the SWC plugin are compiled to WASM with this crate. Keep
+# the versions of the SWC crates equal to those in
+# crates/swc_isograph_plugin/Cargo.lock.
 [dependencies]
 isograph_config = { path = "../isograph_config" }
 pathdiff = { workspace = true }

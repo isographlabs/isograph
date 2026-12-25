@@ -117,6 +117,7 @@
     "artifacts": true,
     "**/out/**": true,
     "**/.turbo/**": true,
+    "**/babel_isograph_plugin.wasm": true,
     "**/swc_isograph_plugin.wasm": true,
   },
   "files.exclude": {
@@ -237,6 +238,7 @@
     "artifacts": true,
     "**/out/**": true,
     "**/.turbo/**": true,
+    "**/babel_isograph_plugin.wasm": true,
     "**/swc_isograph_plugin.wasm": true,
   },
   "editor.rename.enablePreview": false,

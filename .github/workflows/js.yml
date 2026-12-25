@@ -32,6 +32,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read the version of stable Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc +stable --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       # The key hashes every input of the job. An exact hit means these inputs
       # already passed, and the remaining steps are skipped.
       - name: Check for a previous pass
@@ -39,9 +45,24 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-babel-plugin-${{ hashFiles('libs/**', 'crates/iso_calls/tests/fixtures/iso_calls.json', 'crates/isograph_config/tests/fixtures/artifact_folders.json', 'crates/typescript_artifacts/tests/fixtures/loadable_folders.json', 'crates/isograph_cli/src/*.js', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/js.yml') }}
+          key: passed-babel-plugin-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('libs/**', 'crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/js.yml') }}
+      - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          target: wasm32-unknown-unknown
+          components: clippy
+          cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-js
         if: steps.passed.outputs.cache-hit != 'true'
+      # `cargo clippy` in rust.yml does not check the code for WASM.
+      - name: Run cargo clippy
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo clippy -p babel_isograph_plugin --target wasm32-unknown-unknown -- -D warnings
+      - name: Build the wasm file of the Babel plugin
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/babel-plugin build
       - name: Typecheck
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin typecheck

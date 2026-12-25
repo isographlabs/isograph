@@ -25,7 +25,7 @@ pub struct IsoLiteral<'a> {
     pub span: Span,
     pub text: &'a TplElement,
     /// The call of the function that `iso` returns.
-    outer_call: Option<&'a CallExpr>,
+    pub outer_call: Option<&'a CallExpr>,
 }
 
 /// A call of `iso` that has a literal.

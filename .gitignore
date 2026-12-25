@@ -16,6 +16,7 @@
 **/out/**
 
 **/.turbo/**
+**/babel_isograph_plugin.wasm
 **/swc_isograph_plugin.wasm
 
 **/.claude/settings.local.json

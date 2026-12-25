@@ -12,7 +12,8 @@
   "license": "MIT",
   "files": [
     "*.js",
-    "!*.test.js"
+    "!*.test.js",
+    "babel_isograph_plugin.wasm"
   ],
   "repository": {
     "type": "git",
@@ -20,8 +21,10 @@
     "directory": "libs/isograph-babel-plugin"
   },
   "scripts": {
+    "build": "cargo build --profile wasm --target wasm32-unknown-unknown -p babel_isograph_plugin && cp ../../target/wasm32-unknown-unknown/wasm/babel_isograph_plugin.wasm .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "pnpm run build"
   },
   "dependencies": {
     "@babel/helper-module-imports": "^7.0.0",

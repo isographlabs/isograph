@@ -1,0 +1,22 @@
+[package]
+name = "babel_isograph_plugin"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+iso_calls = { path = "../iso_calls" }
+isograph_config = { path = "../isograph_config" }
+prelude = { path = "../prelude" }
+serde = { workspace = true, features = ["derive"] }
+swc_common = { version = "=27.0.0", default-features = false }
+swc_ecma_ast = { version = "=30.0.2", default-features = false }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
