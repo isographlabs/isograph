@@ -31,7 +31,6 @@ use isograph_parser::{
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
     TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
-    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -1089,9 +1088,10 @@ fn arm_errors(arms: &MatchArms, report: &mut impl FnMut(Diagnostic<LiteralSpan>)
             ));
         }
     });
-    let slots = arms.slots();
-    let (prefix, _) = slots.split_at(slots.len().saturating_sub(1));
-    items_that_parsed(prefix)
+    let parsed = arms.items().collect::<Vec<_>>();
+    let (prefix, _) = parsed.split_at(parsed.len().saturating_sub(1));
+    prefix
+        .iter()
         .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
         .for_each(|arm| {
             report(Diagnostic::new(

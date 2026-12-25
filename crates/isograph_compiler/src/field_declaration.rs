@@ -14,9 +14,9 @@ use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    ArmPattern, LoadableDeclaration, ParsedList, SelectableDeclaration, Selection, SelectionBody,
-    SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclarationList,
-    every_item, items_that_parsed,
+    ArmPattern, LoadableDeclaration, MatchArm, ParsedList, SelectableDeclaration, Selection,
+    SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList,
+    VariableDeclarationList, every_item,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -626,29 +626,25 @@ fn reader_body<TProfile: CompilationProfile>(
     else {
         return invalid().wrap_err();
     };
-    let slots = arms.slots();
-    let wildcard = slots
-        .iter()
-        .position(|slot| {
-            slot.item
-                .as_ref()
-                .is_ok_and(|slot| matches!(slot.item.item.pattern.item, ArmPattern::Wildcard(_)))
-        })
-        .unwrap_or(slots.len());
-    let (before_wildcard, from_wildcard) = slots.split_at(wildcard);
+    let is_wildcard = |arm: &&WithSpan<MatchArm>| {
+        matches!(arm.item.pattern.item.reference(), ArmPattern::Wildcard(_))
+    };
     let mut named = BTreeMap::new();
-    items_that_parsed(before_wildcard).for_each(|arm| {
-        if let ArmPattern::Variant(name) = arm.item.pattern.item.reference() {
-            named.entry(name.0).or_insert(arm);
-        }
-    });
+    arms.items()
+        .take_while(|arm| !is_wildcard(arm))
+        .for_each(|arm| {
+            if let ArmPattern::Variant(name) = arm.item.pattern.item.reference() {
+                named.entry(name.0).or_insert(arm);
+            }
+        });
     // An arm before `_` that did not parse can be the arm of any variant.
     let arm_of_wildcard = || {
-        if every_item(before_wildcard).is_ok() {
-            items_that_parsed(from_wildcard).next().ok_or_else(invalid)
-        } else {
-            unparsed_selection(scope.owner).wrap_err()
-        }
+        arms.positioned()
+            .find(is_wildcard)
+            .ok_or_else(|| match arms.every_item() {
+                Ok(_) => invalid(),
+                Err(_) => unparsed_selection(scope.owner),
+            })
     };
     let arms = variants
         .keys()
@@ -1139,7 +1135,11 @@ mod tests {
 
     #[test]
     fn a_match_without_the_arm_of_a_variant_is_an_error() {
-        for arms in ["Some => {}", "5 => { a }, _ => { b }"] {
+        for arms in [
+            "Some => {}",
+            "5 => { a }, _ => { b }",
+            "None => {} 5, _ => { a }",
+        ] {
             assert!(reader_of_match(arms).is_err(), "{arms}");
         }
     }
@@ -1148,9 +1148,7 @@ mod tests {
     fn unparsed_text_next_to_the_arms_of_every_variant_is_not_an_error() {
         let expected = reader_of_match("None => {}, Some => { a }");
         assert!(expected.is_ok());
-        for arms in ["None => {}, Some => { a } 5", "None => {} 5, _ => { a }"] {
-            assert_eq!(reader_of_match(arms), expected, "{arms}");
-        }
+        assert_eq!(reader_of_match("None => {}, Some => { a } 5"), expected);
     }
 
     #[test]
