@@ -52,7 +52,9 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ClientId, ConfigFile, DefinitionLocation, FileSpan, IsographDb};
+    use isograph_compiler::{
+        ClientId, ConfigFile, ConfigText, DefinitionLocation, FileSpan, IsographDb,
+    };
     use lsp_types::Position;
     use pico::Database;
     use prelude::Postfix;
@@ -346,9 +348,9 @@ mod tests {
         let usage = "iso(`fn() => name`)";
         let field = "iso(`field Root.name`)";
         let mut db = db_with(&[("src/use.ts", usage)]);
-        db.set(ConfigFile::Json(
+        db.set(ConfigFile::Readable(ConfigText::Json(
             r#"{"source_files":["src/**"]}"#.to_owned(),
-        ));
+        )));
         db.set_editor_buffer(client(), path("src/name.ts"), field.to_owned());
         let at = position_of(usage, "name");
         assert_eq!(
@@ -365,9 +367,9 @@ mod tests {
     fn a_file_that_is_not_a_source_file_contributes_nothing() {
         let usage = "iso(`field Pet.name`)";
         let mut db = db_with(&[("src/use.ts", usage)]);
-        db.set(ConfigFile::Json(
+        db.set(ConfigFile::Readable(ConfigText::Json(
             r#"{"source_files":["src/**"]}"#.to_owned(),
-        ));
+        )));
         db.insert_disk_file(path("other/Pet.ts"), PET.to_owned());
         db.set_editor_buffer(client(), path("other/Open.ts"), PET.to_owned());
         assert!(definition(db.reference(), "src/use.ts", position_of(usage, "Pet")).is_empty());

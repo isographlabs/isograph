@@ -4,7 +4,7 @@ use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, ConfigFile, HostLanguage, IsographDb,
+    ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, HostLanguage, IsographDb,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -50,9 +50,9 @@ fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
 
 fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = sources(files);
-    db.set(ConfigFile::Json(
+    db.set(ConfigFile::Readable(ConfigText::Json(
         r#"{"source_files":["src/**"],"output_directory":"src"}"#.to_owned(),
-    ));
+    )));
     db
 }
 
@@ -1202,9 +1202,9 @@ fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
     )];
     let mut db = sources(files.as_slice());
     assert_eq!(error_message(db.reference()), "The database has no config.");
-    db.set(ConfigFile::Json(
+    db.set(ConfigFile::Readable(ConfigText::Json(
         r#"{"source_files":["src/**"]}"#.to_owned(),
-    ));
+    )));
     assert_eq!(
         error_message(db.reference()),
         "The config has no `output_directory`."
@@ -1221,9 +1221,9 @@ fn an_output_directory_outside_the_config_directory_is_supported() {
         ",
     )];
     let mut db = sources(files.as_slice());
-    db.set(ConfigFile::Json(
+    db.set(ConfigFile::Readable(ConfigText::Json(
         r#"{"source_files":["src/**"],"output_directory":"../generated"}"#.to_owned(),
-    ));
+    )));
     let artifacts = artifacts_of(db.reference());
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Only");
     assert!(

@@ -1,7 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
+    AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic,
     RelativePathToArtifactFolder, RelativePathToSourceFile,
 };
 use globset::{Glob, GlobBuilder, GlobMatcher};
@@ -9,7 +9,9 @@ use intern::Lookup;
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 
-use crate::{CompilationProfile, CompilerConfig, HostLanguage, IncludeFile, IsoSourceKind};
+use crate::{
+    CompilationProfile, CompilerConfig, ConfigResult, HostLanguage, IncludeFile, IsoSourceKind,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
@@ -19,7 +21,7 @@ pub struct ProjectGlobs {
 }
 
 impl ProjectGlobs {
-    pub fn new(config: &CompilerConfig) -> DiagnosticResult<Self> {
+    pub fn new(config: &CompilerConfig) -> ConfigResult<Self> {
         ProjectGlobs {
             source_files: Globs::parse(config.source_files.as_slice())?,
             artifact_folder: config.artifact_folder,
@@ -149,7 +151,7 @@ enum ExcludeGlob {
 }
 
 impl Globs {
-    fn parse(globs: &[String]) -> DiagnosticResult<Self> {
+    fn parse(globs: &[String]) -> ConfigResult<Self> {
         let patterns = globs
             .iter()
             .map(|raw| {
@@ -194,7 +196,7 @@ impl Globs {
                 }
                 .wrap_ok()
             })
-            .collect::<DiagnosticResult<Vec<_>>>()?;
+            .collect::<ConfigResult<Vec<_>>>()?;
         Globs { patterns }.wrap_ok()
     }
 

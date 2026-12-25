@@ -3,10 +3,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DiagnosticResult, RelativePathToSourceFile,
+    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
-use isograph_compiler::{CompilationProfile, DirectoryWalk, IncludeFile, ProjectGlobs};
+use isograph_compiler::{
+    CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
+};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
@@ -113,7 +115,7 @@ pub(crate) fn read_project<TProfile: CompilationProfile>(
     filesystem: Filesystem,
     config_path: &ConfigPath,
     on_unreadable: impl FnMut(UnreadableFileError),
-) -> (ConfigChangedEvent, DiagnosticResult<ProjectGlobs>) {
+) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>) {
     let config = crate::discover::read_config(config_path);
     let globs = crate::discover::config_globs(config.reference());
     let scan = match (filesystem, globs.as_ref()) {
@@ -138,7 +140,7 @@ pub(crate) enum ReadProjectError {
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     filesystem: Filesystem,
     config_path: &ConfigPath,
-) -> Result<(ConfigChangedEvent, DiagnosticResult<ProjectGlobs>), ReadProjectError> {
+) -> Result<(ConfigChangedEvent, ConfigResult<ProjectGlobs>), ReadProjectError> {
     let mut first_error = None;
     let project = read_project::<TProfile>(filesystem, config_path, |error| {
         first_error.get_or_insert(error);

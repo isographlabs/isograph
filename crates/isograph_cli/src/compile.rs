@@ -5,13 +5,14 @@ use std::time::Duration;
 use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactFolder, ClientId, CompilationProfile, DefinitionLocation, FileSpan, HostLanguage,
-    IsographDb, RelatedInformation, compiler_errors_in_file, name_location, project_globs,
-    source_file_paths,
+    ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
+    FileSpan, HostLanguage, IsographDb, RelatedInformation, compiler_errors_in_file, name_location,
+    project_globs, source_file_paths,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use lsp_types::notification::Notification;
+use pico::Database;
 use prelude::Postfix;
 
 use crate::adapter::MissingWorkingDirectory;
@@ -32,7 +33,7 @@ pub struct CompilerErrorReport {
     /// The path of a source file is the config directory joined with it.
     pub path: AbsolutePath,
     pub message: String,
-    /// `None` for an error of the config, which has no position.
+    /// `None` for an error of the config without a known position.
     pub location: Option<ErrorLocation>,
     pub related_information: Vec<RelatedReport>,
 }
@@ -424,19 +425,36 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
             .cmp(b.path.reference())
             .then_with(|| start(a).cmp(start(b).reference()))
     });
-    project_globs(input.db)
-        .as_ref()
-        .err()
-        .map(|error| CompilerErrorReport {
-            path: input.config_path.path().clone(),
-            message: error.message.to_string(),
-            location: None,
-            related_information: Vec::new(),
-        })
+    config_report(input.db, input.config_path)
         .into_iter()
         .chain(reports)
         .collect::<Vec<_>>()
         .wrap_ok()
+}
+
+/// The error of the config. `None` when the config is valid.
+fn config_report<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    config_path: &ConfigPath,
+) -> Option<CompilerErrorReport> {
+    let error = project_globs(db).as_ref().err()?;
+    CompilerErrorReport {
+        path: config_path.path().clone(),
+        message: error.message.to_string(),
+        location: error.location.and_then(|span| config_location(db, span)),
+        related_information: Vec::new(),
+    }
+    .wrap_some()
+}
+
+fn config_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    span: FileSpan,
+) -> Option<ErrorLocation> {
+    let ConfigFile::Readable(ConfigText::Json(text)) = db.get_singleton::<ConfigFile>()? else {
+        return None;
+    };
+    ErrorLocation::new(text, LineIndex::new(text).reference(), span)
 }
 
 fn file_reports<TProfile: CompilationProfile>(

@@ -979,7 +979,7 @@ mod tests {
 
     use super::{iso_literal_validation_errors, iso_literal_validation_errors_in_file};
     use crate::test_profile::{CLIENT, db_with, source_path};
-    use crate::{CompilationProfile, ConfigFile, IsographDb, LiteralId};
+    use crate::{CompilationProfile, ConfigFile, ConfigText, IsographDb, LiteralId};
 
     static ERROR_READS: AtomicUsize = AtomicUsize::new(0);
 
@@ -1010,7 +1010,9 @@ mod tests {
     fn an_entity_in_a_file_that_is_not_a_source_file_is_not_a_duplicate() {
         let path = "src/a.ts";
         let mut db = db_with(&[(path, "iso(`entity User`)")]);
-        db.set(ConfigFile::Json(r#"{"source_files":[]}"#.to_owned()));
+        db.set(ConfigFile::Readable(ConfigText::Json(
+            r#"{"source_files":[]}"#.to_owned(),
+        )));
         assert_eq!(
             iso_literal_validation_errors_in_file(db.reference(), CLIENT, source_path(path)),
             &Vec::new().wrap_some()

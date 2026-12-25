@@ -4299,10 +4299,10 @@ mod tests {
         use std::collections::BTreeSet;
 
         use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
-        use isograph_compiler::ConfigFile;
+        use isograph_compiler::{ConfigFile, ConfigText};
 
         use super::*;
-        use crate::compile::{CompilerErrorReport, compile, project_errors};
+        use crate::compile::{CompilerErrorReport, ErrorLocation, compile, project_errors};
         use crate::discover::absolute_path_for_test;
         use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent};
         use crate::state::WriteCause;
@@ -4330,7 +4330,7 @@ mod tests {
 
         fn invalid() -> IsographEvent {
             ConfigChangedEvent {
-                config: ConfigFile::Json("{}".to_owned()),
+                config: ConfigFile::Readable(ConfigText::Json("{}".to_owned())),
                 scan: DiskScanEvent::default(),
             }
             .to()
@@ -4348,7 +4348,22 @@ mod tests {
                     message:
                         "The config is not valid: missing field `source_files` at line 1 column 2"
                             .to_owned(),
-                    location: None,
+                    location: ErrorLocation {
+                        range: lsp_types::Range::new(
+                            lsp_types::Position::new(0, 1),
+                            lsp_types::Position::new(0, 2),
+                        ),
+                        excerpt: crate::excerpt::Excerpt {
+                            lines_before: Vec::new(),
+                            spanned_lines: nonempty::NonEmpty::new(crate::excerpt::SpannedLine {
+                                before: "{".to_owned(),
+                                highlight: "}".to_owned(),
+                                after: String::new(),
+                            }),
+                            lines_after: Vec::new(),
+                        },
+                    }
+                    .wrap_some(),
                     related_information: Vec::new(),
                 }
                 .wrap_vec()

@@ -6,11 +6,9 @@ use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use common_lang_types::{
-    AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, DiagnosticResult,
-};
+use common_lang_types::{AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory};
 use freddie_cli::Instance;
-use isograph_compiler::{CompilerConfig, ConfigFile, ProjectGlobs};
+use isograph_compiler::{CompilerConfig, ConfigFile, ConfigResult, ConfigText, ProjectGlobs};
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -169,13 +167,13 @@ pub(crate) fn config_for_test(
     source_files: &[&str],
     output_directory: Option<&Path>,
 ) -> ConfigFile {
-    ConfigFile::Json(
+    ConfigFile::Readable(ConfigText::Json(
         serde_json::json!({
             "source_files": source_files,
             "output_directory": output_directory,
         })
         .to_string(),
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -198,7 +196,7 @@ pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, Loa
     })
 }
 
-pub(crate) fn config_globs(config: &ConfigFile) -> DiagnosticResult<ProjectGlobs> {
+pub(crate) fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
     CompilerConfig::parse(config).and_then(|config| ProjectGlobs::new(config.reference()))
 }
 
@@ -211,17 +209,16 @@ pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
 }
 
 /// Fails if the artifact folder of the config holds the config itself.
-fn checked_config(config_path: &ConfigPath, text: String) -> ConfigFile {
-    let config = ConfigFile::Json(text);
+fn checked_config(config_path: &ConfigPath, text: ConfigText) -> ConfigFile {
     let Ok(CompilerConfig {
         artifact_folder: Some(folder),
         ..
-    }) = CompilerConfig::parse(config.reference())
+    }) = CompilerConfig::parse_text(text.reference())
     else {
-        return config;
+        return ConfigFile::Readable(text);
     };
     match DeletableFolder::new(config_path.directory().join_artifact_folder(folder)) {
-        Ok(_) => config,
+        Ok(_) => ConfigFile::Readable(text),
         Err(error) => ConfigFile::Unreadable(format!("The config is not valid: {error}")),
     }
 }
@@ -505,24 +502,28 @@ fn first_executor(config: &Path) -> Option<Executor> {
 const EXPORT_TO_JSON: &str = include_str!("export_to_json.js");
 const DENO_EXPORT_TO_JSON: &str = include_str!("deno_export_to_json.js");
 
-/// Returns the config file as JSON text. A `.js` or `.ts` config is evaluated
-/// with a JavaScript runtime.
-pub fn config_json(config: &ConfigPath) -> Result<String, LoadError> {
+/// Returns the config as JSON text. A `.js` or `.ts` config is evaluated with a
+/// JavaScript runtime.
+pub fn config_json(config: &ConfigPath) -> Result<ConfigText, LoadError> {
     let path = config.path().as_path();
     match syntax(path) {
-        Some(ConfigSyntax::Json) => std::fs::read_to_string(path).map_err(|source| {
-            LoadError::Unreadable(ConfigNotReadable {
-                path: path.to_owned(),
-                source,
-            })
-        }),
+        Some(ConfigSyntax::Json) => {
+            std::fs::read_to_string(path)
+                .map(ConfigText::Json)
+                .map_err(|source| {
+                    LoadError::Unreadable(ConfigNotReadable {
+                        path: path.to_owned(),
+                        source,
+                    })
+                })
+        }
         Some(ConfigSyntax::JavaScript | ConfigSyntax::TypeScript) => {
             let executor = first_executor(path).ok_or_else(|| {
                 LoadError::NoJsRuntime(NoJsRuntime {
                     path: path.to_owned(),
                 })
             })?;
-            run_js(executor.reference(), config)
+            run_js(executor.reference(), config).map(ConfigText::ScriptOutput)
         }
         None => LoadError::UnknownSyntax(UnknownSyntax {
             path: path.to_owned(),
@@ -576,8 +577,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ConfigPath, DiscoverError, LoadError, absolute_path_for_test, config_json, config_path,
-        config_path_for_test, load_project, nearest_config, slug, tsx_cli,
+        ConfigPath, ConfigText, DiscoverError, LoadError, absolute_path_for_test, config_json,
+        config_path, config_path_for_test, load_project, nearest_config, slug, tsx_cli,
     };
 
     fn temp() -> tempfile::TempDir {
@@ -790,7 +791,7 @@ mod tests {
         assert_eq!(
             config_json(config_at(path.reference()).reference())
                 .expect("the fixture is readable json"),
-            "{}\n"
+            ConfigText::Json("{}\n".to_owned())
         );
     }
 
@@ -804,7 +805,7 @@ mod tests {
         );
         write_file(path.reference(), "export default {};\n");
         match config_json(config_at(path.reference()).reference()) {
-            Ok(json) => assert_eq!(json.trim(), "{}"),
+            Ok(config) => assert_eq!(config, ConfigText::ScriptOutput("{}".to_owned())),
             Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json or no runtime, got {e}"),
         }
@@ -859,7 +860,7 @@ mod tests {
         let path = dir.path().join("isograph.config.js");
         write_file(path.reference(), "module.exports = {};\n");
         match config_json(config_at(path.reference()).reference()) {
-            Ok(json) => assert_eq!(json.trim(), "{}"),
+            Ok(config) => assert_eq!(config, ConfigText::ScriptOutput("{}".to_owned())),
             Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json or no runtime, got {e}"),
         }
@@ -875,7 +876,7 @@ mod tests {
         );
         write_file(path.reference(), "export default {};\n");
         match config_json(config_at(path.reference()).reference()) {
-            Ok(json) => assert_eq!(json.trim(), "{}"),
+            Ok(config) => assert_eq!(config, ConfigText::ScriptOutput("{}".to_owned())),
             Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json, no runtime, or executor failure, got {e}"),
         }

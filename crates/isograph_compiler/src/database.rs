@@ -301,8 +301,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{ClientId, EditorBufferKey, IsographDb, file_contents, source_file_paths};
-    use crate::ConfigFile;
     use crate::test_profile::{TestProfile, config_directory, source_path};
+    use crate::{ConfigFile, ConfigText};
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
         source_path(s)
@@ -818,7 +818,7 @@ mod tests {
     }
 
     fn source_files(globs: &str) -> ConfigFile {
-        ConfigFile::Json(format!(r#"{{"source_files":{globs}}}"#))
+        ConfigFile::Readable(ConfigText::Json(format!(r#"{{"source_files":{globs}}}"#)))
     }
 
     fn db_with_source_files_in_src() -> IsographDb<TestProfile> {
@@ -848,9 +848,9 @@ mod tests {
     #[test]
     fn a_generated_file_is_not_a_source_file_if_the_output_directory_names_the_config_directory() {
         let mut db = db_with_source_files_in_src();
-        db.set(ConfigFile::Json(
+        db.set(ConfigFile::Readable(ConfigText::Json(
             r#"{"source_files":["src/**"],"output_directory":"../proj/src"}"#.to_owned(),
-        ));
+        )));
         let on_disk = source_path("src/__isograph/iso.ts");
         let in_editor = source_path("src/__isograph/types.ts");
         db.insert_disk_file(on_disk, String::new());
@@ -959,7 +959,7 @@ mod tests {
         let path = intern_path("src/a.ts");
         db.insert_disk_file(path, String::new());
         for invalid in ["{}", r#"{"source_files":["["]}"#] {
-            db.set(ConfigFile::Json(invalid.to_owned()));
+            db.set(ConfigFile::Readable(ConfigText::Json(invalid.to_owned())));
             assert_eq!(
                 source_file_paths(db.reference(), ClientId(1)),
                 BTreeSet::from([path]).reference(),
@@ -974,7 +974,7 @@ mod tests {
         let client = ClientId(1);
         db.set_editor_buffer(client, intern_path("src/a.ts"), String::new());
         assert!(!source_file_paths(db.reference(), client).is_empty());
-        db.set(ConfigFile::Json("{}".to_owned()));
+        db.set(ConfigFile::Readable(ConfigText::Json("{}".to_owned())));
         assert!(source_file_paths(db.reference(), client).is_empty());
         assert!(db.editor_buffer_paths_of_client(client).is_empty());
     }

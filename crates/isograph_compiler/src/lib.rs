@@ -69,7 +69,8 @@ pub use iso_literals::{
 use iso_literals::{iso_literal, iso_literal_start};
 pub use iso_types::{IsoType, ParentKeyKind};
 pub use project_config::{
-    CompilerConfig, ConfigFile, artifact_folder, compiler_config, project_globs,
+    CompilerConfig, ConfigFile, ConfigResult, ConfigText, artifact_folder, compiler_config,
+    project_globs,
 };
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
