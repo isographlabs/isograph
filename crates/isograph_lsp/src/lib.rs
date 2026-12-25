@@ -2,7 +2,6 @@ mod code_action;
 mod completion;
 mod definition;
 mod document_highlight;
-mod entity_or_selectable;
 mod file_diagnostics;
 mod file_semantic_tokens;
 mod folding;
