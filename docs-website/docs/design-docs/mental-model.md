@@ -354,6 +354,7 @@ struct SelectableDeclaration {
 struct VariableDeclaration {
     name: WithSpan<VariableNameWrapper>,
     type_: WithSpan<TypeAnnotation>,
+    directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     description: Option<WithSpan<Description>>,
 }
 ```
@@ -435,7 +436,7 @@ A field's function receives one object, `{ data, parameters, self }`. `parameter
 
 A declaration's selection set has one cell. The object of a nested selection set is a plain object inside it, and what a call of a `fn` returns is not in a cell. For now, the object in the cell never changes. A store can later deliver a changed object without a second call of the function.
 
-A directive takes arguments in the same way as a selection. `@name(true)` passes `true` to the first parameter of the directive. The compiler defines the parameters of each directive, and validation checks the arguments like the arguments of a selection. `@disposable` and `@id` have no parameters. The arguments are constants for now: a variable in a directive is an error. Directives may accept variables later. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, `@id` or nothing on a key of a record, and nothing on an `entity`, `struct`, `enum` or `fn` declaration or on a selection.
+A directive takes arguments in the same way as a selection. `@name(true)` passes `true` to the first parameter of the directive. The compiler defines the parameters of each directive, and validation checks the arguments like the arguments of a selection. `@disposable` and `@id` have no parameters. The arguments are constants for now: a variable in a directive is an error. Directives may accept variables later. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, `@id` or nothing on a key of a record, and nothing on an `entity`, `struct`, `enum` or `fn` declaration, on a variant of an enum, on a parameter or on a selection.
 
 ## Selection
 

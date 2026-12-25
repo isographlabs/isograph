@@ -1325,6 +1325,37 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_variant_accepts_no_directive() {
+        let errors = errors_in("iso(`enum Size { Compact @foo, Full }`)", &[]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].1, "@foo");
+        assert_eq!(
+            errors[0].0,
+            "Enum variants do not accept the directive `@foo`."
+        );
+    }
+
+    #[test]
+    fn a_parameter_accepts_no_directive() {
+        for literal in [
+            "field Owner.avatar(size: Number @foo)",
+            "fn(size: Number @foo) => at(size)",
+            "field Root.x { load: fn(size: Number @foo) => at(size) }",
+        ] {
+            let errors = errors_in(
+                format!("iso(`{literal}`)").as_str(),
+                &[("src/at.ts", "iso(`field Root.at(size: Number)`)")],
+            );
+            assert_eq!(errors.len(), 1, "{literal}");
+            assert_eq!(errors[0].1, "@foo");
+            assert_eq!(
+                errors[0].0,
+                "Parameters do not accept the directive `@foo`."
+            );
+        }
+    }
+
+    #[test]
     fn an_entity_with_an_invalid_directive_is_still_defined() {
         let selecting = "iso(`field Owner.x`)";
         let db = db_with(&[

@@ -7,10 +7,10 @@ use span::WithSpan;
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::consume_description;
 use crate::{
-    BracketKind, DeclarationOrReference, Description, Expectation, IsographResolutionNode,
-    IsographSemanticToken, LoadableDeclarationPath, SelectableDeclarationPath, Slot,
-    TypeAnnotation, UnparsedChunkItems, VariableNameWrapper, parse_name_colon,
-    parse_type_annotation, require_interned_identifier,
+    BracketKind, DeclarationOrReference, Description, Expectation, IsographFieldDirectiveList,
+    IsographResolutionNode, IsographSemanticToken, LoadableDeclarationPath,
+    SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems, VariableNameWrapper,
+    consume_directives, parse_name_colon, parse_type_annotation, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -29,6 +29,9 @@ pub struct VariableDeclaration {
     #[resolve_field]
     #[parent_variant(VariableDeclaration)]
     pub type_: WithSpan<TypeAnnotation>,
+    #[resolve_field]
+    #[parent_variant(VariableDeclaration)]
+    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field]
     #[parent_variant(VariableDeclaration)]
     pub description: Option<WithSpan<Description>>,
@@ -77,10 +80,12 @@ fn parse_variable_declaration(
         },
         parse_type_annotation,
     )?;
+    let directive_set = consume_directives(cursor);
     let description = consume_description(cursor);
     VariableDeclaration {
         name: name.map(VariableNameWrapper),
         type_,
+        directive_set,
         description,
     }
     .wrap_ok()

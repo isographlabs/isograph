@@ -14,7 +14,11 @@ impl DirectiveTarget {
         match self {
             Self::Field => disposable_directive().wrap_vec(),
             Self::RecordKey => id_directive().wrap_vec(),
-            Self::Entity(_) | Self::Loadable | Self::Selection => vec![],
+            Self::Entity(_)
+            | Self::Variant
+            | Self::Parameter
+            | Self::Loadable
+            | Self::Selection => vec![],
         }
     }
 }

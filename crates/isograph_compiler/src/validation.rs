@@ -72,6 +72,10 @@ pub enum DirectiveTarget {
     Entity(EntityKeyword),
     #[strum(to_string = "Record keys")]
     RecordKey,
+    #[strum(to_string = "Enum variants")]
+    Variant,
+    #[strum(to_string = "Parameters")]
+    Parameter,
     #[strum(to_string = "`field` declarations")]
     Field,
     #[strum(to_string = "`fn` declarations")]
@@ -189,6 +193,12 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         }
         IsoLiteralItem::Selectable(declaration) => {
             let mut errors = Vec::new();
+            check_parameter_directives(
+                db,
+                client,
+                declaration.variable_definitions.as_ref(),
+                &mut |error| errors.push(error),
+            );
             if let Some(list) = declaration.directive_set.as_ref() {
                 check_directives(
                     db,
@@ -312,6 +322,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list))
         .for_each(&mut *report);
+    check_parameter_directives(db, client, list, report);
     let Ok(selection) = loadable.selection.as_ref() else {
         return;
     };
@@ -715,6 +726,27 @@ pub(crate) fn literal_argument_name_errors(
             variable_name_error(name.item.0)
                 .map(|message| Diagnostic::new(message, LiteralSpan(name.location)))
         })
+}
+
+fn check_parameter_directives<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parameters: Option<&WithSpan<VariableDeclarationList>>,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    parameters
+        .into_iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .filter_map(|parameter| parameter.item.directive_set.as_ref())
+        .for_each(|list| {
+            check_directives(
+                db,
+                client,
+                DirectiveTarget::Parameter,
+                list.item.reference(),
+                report,
+            );
+        });
 }
 
 pub fn variable_name_error(name: VariableName) -> Option<&'static str> {

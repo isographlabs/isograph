@@ -6,8 +6,9 @@ use isograph_parser::{
     LoadableDeclarationPath, NonConstantValueParent, SelectableDeclaration, SelectionBodyParent,
     SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath,
     TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
-    VariableDeclarationList, VariableDeclarationListParent, VariableNameWrapperParent,
-    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, every_item, items_that_parsed,
+    VariableDeclarationList, VariableDeclarationListParent, VariableDeclarationPath,
+    VariableNameWrapperParent, VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent,
+    every_item, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -171,16 +172,9 @@ fn parameter_in<'a>(
             field_type_parameter(field.inner, name)
         }
         TypeAnnotationParent::VariableDeclaration(variable) => {
-            match variable.parent.parent.parent.reference() {
-                VariableDeclarationListParent::SelectableDeclaration(field) => {
-                    field_type_parameter(field.inner, name)
-                }
-                VariableDeclarationListParent::Loadable(loadable) => {
-                    nearest_type_parameter(name, |visit| {
-                        declarations_from_loadable(loadable, visit);
-                    })
-                }
-            }
+            nearest_type_parameter(name, |visit| {
+                declarations_around_variable(variable, visit);
+            })
         }
         TypeAnnotationParent::RecordKeyDeclaration(key) => {
             entity_type_parameter(key.parent.parent.parent.inner, name)
@@ -294,6 +288,22 @@ fn declarations_from_loadable<'a>(
     }
 }
 
+/// `visit` receives the declaration that declares `variable` and then the
+/// declarations around it.
+fn declarations_around_variable<'a>(
+    variable: &VariableDeclarationPath<'a>,
+    visit: &mut dyn FnMut(SelectingDeclaration<'a>),
+) {
+    match variable.parent.parent.parent.reference() {
+        VariableDeclarationListParent::SelectableDeclaration(field) => {
+            visit(SelectingDeclaration::Selectable(field.inner));
+        }
+        VariableDeclarationListParent::Loadable(loadable) => {
+            declarations_from_loadable(loadable, visit);
+        }
+    }
+}
+
 fn declarations_around_set<'a>(
     parent: &SelectionSetParent<'a>,
     visit: &mut dyn FnMut(SelectingDeclaration<'a>),
@@ -354,8 +364,12 @@ fn declarations_around_arguments<'a>(
                 IsographFieldDirectiveListParent::Selection(selection) => {
                     declarations_around_item(selection.parent.reference(), visit);
                 }
+                IsographFieldDirectiveListParent::VariableDeclaration(variable) => {
+                    declarations_around_variable(variable, visit);
+                }
                 IsographFieldDirectiveListParent::EntityDeclaration(_)
-                | IsographFieldDirectiveListParent::RecordKeyDeclaration(_) => {}
+                | IsographFieldDirectiveListParent::RecordKeyDeclaration(_)
+                | IsographFieldDirectiveListParent::VariantDeclaration(_) => {}
             }
         }
     }

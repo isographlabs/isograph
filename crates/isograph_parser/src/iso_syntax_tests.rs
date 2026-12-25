@@ -643,22 +643,38 @@ fn a_directive_in_place_of_the_type_of_a_record_key_is_an_error() {
 }
 
 #[test]
-fn a_variant_and_a_parameter_have_no_directives() {
-    for (literal, bracket) in [
-        ("enum Size { Compact @id }", BracketKind::Brace),
-        ("field Root.user(id: Id @id)", BracketKind::Parenthesis),
-    ] {
-        assert_eq!(
-            errors_of(literal),
-            description_or(
-                Expectation::Separator(bracket),
-                Found::Token(NonBracketTokenKind::At)
-            )
-            .with_span(span_of(literal, "@"))
-            .wrap_vec(),
-            "{literal}"
-        );
-    }
+fn a_variant_can_have_directives() {
+    let literal = "enum Size { Compact, Between(Range) @a @b(1) \"d\", Full }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        variants_of(entity_of(parsed.reference()))
+            .into_iter()
+            .map(|variant| variant.directive_set.as_ref().map(|list| list.location))
+            .collect::<Vec<_>>(),
+        [None, span_of(literal, "@a @b(1)").wrap_some(), None]
+    );
+}
+
+#[test]
+fn a_parameter_can_have_directives() {
+    let literal = "field User.avatar(size: Number @a @b(1) \"d\", shape: Shape)";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let parameters = selectable_of(parsed.reference())
+        .variable_definitions
+        .as_ref()
+        .expect("the field has parameters");
+    assert_eq!(
+        items_that_parsed(parameters.item.0.reference())
+            .map(|parameter| parameter
+                .item
+                .directive_set
+                .as_ref()
+                .map(|list| list.location))
+            .collect::<Vec<_>>(),
+        [span_of(literal, "@a @b(1)").wrap_some(), None]
+    );
 }
 
 #[test]
@@ -994,8 +1010,10 @@ fn an_error_names_a_description_only_where_one_can_stand() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        message("enum E { Small @foo }"),
-        ["Expected a quoted description, a comma, a line break, or '}', found at symbol ('@')."]
+        message("enum E { Small 5 }"),
+        [
+            "Expected a quoted description, a comma, a line break, or '}', found number (e.g. '42' or '3.14')."
+        ]
     );
     assert_eq!(
         message("enum E { Small \"a\" @foo }"),

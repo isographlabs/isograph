@@ -9,7 +9,8 @@ use crate::chunk_stream::ItemCursor;
 use crate::{
     ArgumentList, EntityDeclarationPath, Expectation, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordKeyDeclarationPath,
-    SelectableDeclarationPath, SelectionPath, consume_argument_list,
+    SelectableDeclarationPath, SelectionPath, VariableDeclarationPath, VariantDeclarationPath,
+    consume_argument_list,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -38,6 +39,8 @@ pub enum IsographFieldDirectiveListParent<'a> {
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
     Selection(SelectionPath<'a>),
+    VariableDeclaration(VariableDeclarationPath<'a>),
+    VariantDeclaration(VariantDeclarationPath<'a>),
     VariantSelection(crate::VariantSelectionPath<'a>),
 }
 

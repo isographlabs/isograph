@@ -112,6 +112,9 @@ pub struct VariantDeclaration {
     pub payload: Option<WithSpan<WrappedType>>,
     #[resolve_field]
     #[parent_variant(VariantDeclaration)]
+    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+    #[resolve_field]
+    #[parent_variant(VariantDeclaration)]
     pub description: Option<WithSpan<Description>>,
 }
 
@@ -344,10 +347,12 @@ fn parse_variant_declaration(
     )?
     .map(VariantNameWrapper);
     let payload = consume_wrapped_type(cursor);
+    let directive_set = consume_directives(cursor);
     let description = consume_description(cursor);
     VariantDeclaration {
         name,
         payload,
+        directive_set,
         description,
     }
     .wrap_ok()

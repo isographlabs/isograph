@@ -389,6 +389,15 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                         &mut errors,
                     );
                 }
+                if let Some(list) = variant.item.directive_set.as_ref() {
+                    check_directives(
+                        db,
+                        client,
+                        DirectiveTarget::Variant,
+                        list.item.reference(),
+                        &mut |error| errors.push(error),
+                    );
+                }
             });
         }
     }
