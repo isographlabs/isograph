@@ -1,10 +1,12 @@
 import { ParentCache } from '@isograph/disposable-types';
+import { useOneRequestInFlight } from '@isograph/react';
 import {
   useCachedResponsivePrecommitValue,
   useDisposableState,
   useLazyDisposableState,
   useUpdatableDisposableState,
 } from '@isograph/react-disposable-state';
+import { readPromise, wrapResolvedValue } from '@isograph/runtime';
 import { act, render } from '@testing-library/react';
 import React, { Activity, useEffect } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -102,4 +104,28 @@ test('useCachedResponsivePrecommitValue returns an item before the commit that s
   onRender.mockClear();
   await act(async () => rerender(tree('visible')));
   expect(onRender.mock.calls).toEqual([[{ state: 1 }]]);
+});
+
+test('fetchMore makes no request directly after Activity hides the component', async () => {
+  const load = vi.fn(
+    (letter: string) => [wrapResolvedValue(letter), () => {}] as const,
+  );
+  let fetchMore: (letter: string) => void;
+  function List() {
+    const { latest } = useOneRequestInFlight(load);
+    ({ fetchMore } = readPromise(latest));
+    // React runs this cleanup before it renders the hidden component.
+    useEffect(() => () => fetchMore('ignored'), []);
+    return null;
+  }
+  const tree = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <List />
+    </Activity>
+  );
+
+  const { rerender } = render(tree('visible'));
+  await act(async () => fetchMore('a'));
+  await act(async () => rerender(tree('hidden')));
+  expect(load.mock.calls).toEqual([['a']]);
 });
