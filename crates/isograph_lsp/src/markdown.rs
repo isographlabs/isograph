@@ -125,29 +125,31 @@ struct FencedCodeBlock<'a> {
 fn fenced_code_blocks(contents: &str) -> impl Iterator<Item = FencedCodeBlock<'_>> {
     let mut events = Parser::new(contents).into_offset_iter();
     std::iter::from_fn(move || {
-        let language = events.by_ref().find_map(|(event, range)| match event {
+        let opening = events.by_ref().find_map(|(event, range)| match event {
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => contents
                 .as_bytes()
                 .get(..range.start)
                 .filter(|before| matches!(before.last(), None | Some(b'\n' | b'\r')))
                 .and_then(|_| fenced_code_block_language(info.as_ref()))
+                .map(|language| (language, range.start))
                 .wrap_some(),
             _ => None,
         })?;
-        let content = events
+        let end = events
             .by_ref()
             .map_while(|(event, range)| match event {
-                Event::Text(_) => range.wrap_some(),
+                Event::Text(_) => range.end.wrap_some(),
                 _ => None,
             })
-            .reduce(|first, last| first.start..last.end);
-        language
-            .zip(content)
-            .and_then(|(language, content)| {
+            .last();
+        opening
+            .zip(end)
+            .and_then(|((language, fence), end)| {
+                let start = fence + contents.get(fence..)?.find('\n')? + 1;
                 FencedCodeBlock {
                     language,
-                    content: contents.get(content.clone())?,
-                    start: IsoLiteralStartIndex(content.start),
+                    content: contents.get(start..end)?,
+                    start: IsoLiteralStartIndex(start),
                 }
                 .wrap_some()
             })
@@ -264,6 +266,14 @@ mod tests {
         assert_eq!(
             literals_of(contents),
             literal("field User.Avatar {\r\n  name\r\n}\r\n", "```iso\r\n".len()).wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_crlf_block_starts_at_its_empty_first_line() {
+        assert_eq!(
+            literals_of("```iso\r\n\r\nentity User\r\n```\r\n"),
+            literal("\r\nentity User\r\n", "```iso\r\n".len()).wrap_vec()
         );
     }
 
