@@ -34,17 +34,14 @@ export default (): NestedPlan => (recordPlan ??= {
       {
         kind: 'TermEnd.Completed',
         valueIndex: 0,
-        payload: 'Unit',
       },
       {
         kind: 'TermEnd.DiedInOffice',
         valueIndex: 1,
-        payload: 'Selected',
       },
       {
         kind: 'TermEnd.Resigned',
         valueIndex: 2,
-        payload: 'Selected',
       },
     ]),
   ],

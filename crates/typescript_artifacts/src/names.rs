@@ -259,12 +259,10 @@ fn push_match_text(text: &mut String, matched: &ReaderMatch<PlanVariable, ()>) {
     text.push_str("match ");
     text.push_str(matched.entity.lookup());
     text.push('{');
-    push_separated(text, matched.arms.iter(), |text, (variant, payload)| {
+    push_separated(text, matched.arms.iter(), |text, (variant, body)| {
         text.push_str(variant.lookup());
-        if let Some(body) = payload {
-            text.push(':');
-            push_nested_text(text, body);
-        }
+        text.push(':');
+        push_nested_text(text, body);
     });
     text.push('}');
 }

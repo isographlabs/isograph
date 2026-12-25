@@ -26,12 +26,10 @@ export default (): NestedPlan => (recordPlan ??= {
       {
         kind: 'DeathReason.Assassination',
         valueIndex: 0,
-        payload: 'Selected',
       },
       {
         kind: 'DeathReason.Medical',
         valueIndex: 1,
-        payload: 'Selected',
       },
     ]),
   ],

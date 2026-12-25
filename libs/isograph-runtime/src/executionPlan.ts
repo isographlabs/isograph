@@ -249,15 +249,14 @@ export function loadable(plan: () => NestedPlan) {
 type MatchArm = {
   readonly kind: `${string}.${string}`;
   readonly valueIndex: number;
-  readonly payload: 'Unit' | 'Selected';
 };
 
 export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
   return ({ values }) => {
-    for (const { kind, valueIndex, payload } of arms) {
-      const selected = values[valueIndex];
-      if (selected != null) {
-        return { kind, value: payload === 'Unit' ? null : selected };
+    for (const { kind, valueIndex } of arms) {
+      const value = values[valueIndex];
+      if (value != null) {
+        return { kind, value };
       }
     }
     throw new Error('The record did not match any declared variant.');

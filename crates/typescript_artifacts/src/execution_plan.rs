@@ -1,11 +1,10 @@
 use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, ArmProjection, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan,
-    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, MatchProjection,
-    NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
-    RecordPlanReader, SelectableDeclarationDirectiveSet, StepFunction, VariantStep,
-    nested_record_plan,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
+    ExecutionPlanStepTarget, HostLanguage, IsographDb, MatchProjection, NestedPlan, PlanReader,
+    PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
+    SelectableDeclarationDirectiveSet, StepFunction, VariantStep, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -361,16 +360,11 @@ fn match_expression(
     let arms = projection
         .arms
         .iter()
-        .map(|(variant, arm)| {
-            let (index, payload) = match arm {
-                ArmProjection::Unit(index) => (index, "Unit"),
-                ArmProjection::Selected(index) => (index, "Selected"),
-            };
+        .map(|(variant, index)| {
             let kind = variant_tag(projection.entity, variant.dereference());
             Expression::Object(vec![
                 property("kind", Expression::String(kind))?,
                 property("valueIndex", Expression::Number(index.0))?,
-                property("payload", Expression::String(payload.to_owned()))?,
             ])
             .wrap_ok()
         })
@@ -421,8 +415,8 @@ mod tests {
     use iso_types::{EntityHead, IsoType};
     use iso_value_check::finite_number;
     use isograph_compiler::{
-        ArgumentValue, ArmProjection, MatchProjection, PlanVariable, ValueIndex,
-        VariantArgumentValue, WrapperArgumentValue,
+        ArgumentValue, MatchProjection, PlanVariable, ValueIndex, VariantArgumentValue,
+        WrapperArgumentValue,
     };
     use isograph_parser::NumberValue;
     use prelude::Postfix;
@@ -462,8 +456,8 @@ mod tests {
         let projection = MatchProjection {
             entity: "Option".intern().to(),
             arms: [
-                ("Some".intern().to(), ArmProjection::Selected(ValueIndex(3))),
-                ("None".intern().to(), ArmProjection::Unit(ValueIndex(1))),
+                ("Some".intern().to(), ValueIndex(3)),
+                ("None".intern().to(), ValueIndex(1)),
             ]
             .into_iter()
             .collect(),
@@ -472,7 +466,7 @@ mod tests {
             .expect("all arm property names are valid");
         assert_eq!(
             printed_expression(expression),
-            r#"exportdefaultreadMatch([{kind:"Option.None",valueIndex:1,payload:"Unit"},{kind:"Option.Some",valueIndex:3,payload:"Selected"}]);"#
+            r#"exportdefaultreadMatch([{kind:"Option.None",valueIndex:1},{kind:"Option.Some",valueIndex:3}]);"#
         );
     }
 

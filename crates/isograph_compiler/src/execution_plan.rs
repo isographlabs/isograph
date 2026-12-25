@@ -128,13 +128,7 @@ pub enum PlanReader {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MatchProjection {
     pub entity: EntityName,
-    pub arms: BTreeMap<VariantName, ArmProjection>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArmProjection {
-    Unit(ValueIndex),
-    Selected(ValueIndex),
+    pub arms: BTreeMap<VariantName, ValueIndex>,
 }
 
 /// A map from the alias of each selection to the position of its value.
@@ -246,12 +240,7 @@ fn compose_nested(
             arms: matched
                 .arms
                 .iter()
-                .map(|(variant, payload)| {
-                    (
-                        variant.dereference(),
-                        payload.as_ref().map(|set| compose_nested(received, set)),
-                    )
-                })
+                .map(|(variant, body)| (variant.dereference(), compose_nested(received, body)))
                 .collect(),
         }),
     }
@@ -553,8 +542,6 @@ fn loadable_plan<TProfile: CompilationProfile>(
     )
 }
 
-const UNIT_FIELDS: &ReaderSelectionSet<PlanVariable, ()> = &ReaderSelectionSet(BTreeMap::new());
-
 /// Each reader of `key` gets one projection into the values computed for this
 /// record.
 #[memo]
@@ -579,15 +566,12 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         .try_for_each(|&reader| match reader {
             ReaderBody::Fields(fields) => insert_selection_set(db, client, &mut step_order, fields),
             ReaderBody::Match(matched) => {
-                matched.arms.iter().for_each(|(variant, payload)| {
-                    let nested = payload
-                        .as_ref()
-                        .map_or(ReaderBody::Fields(UNIT_FIELDS), ReaderBody::as_ref);
+                matched.arms.iter().for_each(|(variant, body)| {
                     step_order
                         .variants
                         .entry((matched.entity, variant.dereference()))
                         .or_default()
-                        .insert(nested);
+                        .insert(body.as_ref());
                 });
                 ().wrap_ok()
             }
@@ -694,15 +678,6 @@ fn reader_fields(
     })
 }
 
-fn reader_arms(
-    matched: &ReaderMatch<PlanVariable, ()>,
-) -> impl Iterator<Item = (VariantName, Option<Reader<'_>>)> {
-    matched
-        .arms
-        .iter()
-        .map(|(name, payload)| (name.dereference(), payload.as_ref().map(ReaderBody::as_ref)))
-}
-
 #[derive(Default)]
 struct ValuePositions<'db>(BTreeMap<ReaderItem<'db>, ValueIndex>);
 
@@ -724,16 +699,13 @@ impl<'db> ValuePositions<'db> {
     }
 
     fn match_projection(&self, matched: &'db ReaderMatch<PlanVariable, ()>) -> MatchProjection {
-        let arms = reader_arms(matched)
-            .map(|(name, payload)| {
-                let key = (matched.entity, name);
-                let reader = payload.unwrap_or(ReaderBody::Fields(UNIT_FIELDS));
-                let index = self.position(ReaderItem::Variant((key, reader)).reference());
-                let projection = match payload {
-                    None => ArmProjection::Unit(index),
-                    Some(_) => ArmProjection::Selected(index),
-                };
-                (name, projection)
+        let arms = matched
+            .arms
+            .iter()
+            .map(|(name, body)| {
+                let key = (matched.entity, name.dereference());
+                let item = ReaderItem::Variant((key, body.as_ref()));
+                (name.dereference(), self.position(item.reference()))
             })
             .collect();
         MatchProjection {
@@ -961,7 +933,7 @@ mod tests {
         let payload = ReaderBody::Fields(ReaderSelectionSet(Default::default()));
         let matched = ReaderMatch {
             entity,
-            arms: [(variant, payload.wrap_some())].into_iter().collect(),
+            arms: [(variant, payload)].into_iter().collect(),
         };
         let key = RecordPlanKey::new(
             db.reference(),
@@ -980,9 +952,7 @@ mod tests {
                 field_reader(vec![select("card", 0)]),
                 PlanReader::Match(super::MatchProjection {
                     entity,
-                    arms: [(variant, super::ArmProjection::Selected(ValueIndex(0)))]
-                        .into_iter()
-                        .collect(),
+                    arms: [(variant, ValueIndex(0))].into_iter().collect(),
                 }),
             ]
         );
@@ -1222,13 +1192,7 @@ mod tests {
                 projection.arms[some.variant.reference()]
             })
             .collect::<Vec<_>>();
-        assert_eq!(
-            indices,
-            [
-                super::ArmProjection::Selected(ValueIndex(1)),
-                super::ArmProjection::Selected(ValueIndex(2))
-            ]
-        );
+        assert_eq!(indices, [ValueIndex(1), ValueIndex(2)]);
     }
 
     #[test]

@@ -1310,9 +1310,10 @@ fn a_nested_match_wraps_the_selected_tagged_union_once() {
         "{params}"
     );
     for expected in [
-        "readonlykind:'Option.None';readonlyvalue:null;",
+        "typeType0__Record=Record<PropertyKey,never>;",
+        "readonlykind:'Option.None';readonlyvalue:Type0__Record;",
         "readonlykind:'Option.Some';readonlyvalue:",
-        "readonlykind:'Result.Err';readonlyvalue:Record<PropertyKey,never>;",
+        "readonlykind:'Result.Err';readonlyvalue:Type0__Record;",
         "readonlykind:'Result.Ok';readonlyvalue:{readonlylabel:String__label__output_type;};",
     ] {
         assert!(params.contains(expected), "{params}");
@@ -1350,7 +1351,7 @@ fn wildcard_arms_use_concrete_tags_and_generic_fields() {
             "readonlyevent:ReturnType<typeofRoot__event__read<\
              {readonlykind:'Event.Assigned';\
              readonlyvalue:{readonlydescribe:every_type__describe__output_type<string>;};}\
-             |{readonlykind:'Event.Closed';readonlyvalue:null;}\
+             |{readonlykind:'Event.Closed';readonlyvalue:Record<PropertyKey,never>;}\
              |{readonlykind:'Event.Moved';\
              readonlyvalue:{readonlydescribe:every_type__describe__output_type<number>;};}\
              >>;"

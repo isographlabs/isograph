@@ -42,7 +42,7 @@ type Type0__TermNumber = {
     typeof Term__termEnd__read<
       {
         readonly kind: 'TermEnd.Completed';
-        readonly value: null;
+        readonly value: Record<PropertyKey, never>;
       } | {
         readonly kind: 'TermEnd.DiedInOffice';
         readonly value: {

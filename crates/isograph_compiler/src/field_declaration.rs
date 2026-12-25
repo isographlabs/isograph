@@ -214,8 +214,7 @@ pub type NestedSelectionSet<V, A = Vec<IsoType>> =
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderMatch<V, A = Vec<IsoType>> {
     pub entity: EntityName,
-    /// A unit arm has no payload. An empty selection on a payload is distinct.
-    pub arms: BTreeMap<VariantName, Option<NestedSelectionSet<V, A>>>,
+    pub arms: BTreeMap<VariantName, NestedSelectionSet<V, A>>,
 }
 
 /// A position in the arguments of the loadable whose plan holds the
@@ -670,16 +669,16 @@ fn reader_body<TProfile: CompilationProfile>(
             let nested = arm.item.body.as_ref().map_err(|()| invalid())?;
             let (_, payload) =
                 resolve_variant(db, client, target, name, &mut |_| {}).ok_or_else(invalid)?;
-            let nested = payload
-                .as_ref()
-                .map(|type_| {
+            let nested = match payload.as_ref() {
+                Some(type_) => {
                     let payload = ParentType {
                         type_,
                         type_source: TypeSource::Payload(name).wrap_some(),
                     };
-                    reader_body(db, client, scope, payload, nested.item.reference())
-                })
-                .transpose()?;
+                    reader_body(db, client, scope, payload, nested.item.reference())?
+                }
+                None => ReaderBody::Fields(ReaderSelectionSet(BTreeMap::new())),
+            };
             (name, nested).wrap_ok()
         })
         .collect::<DiagnosticResult<_>>()?;
@@ -830,7 +829,6 @@ fn for_each_selection_in_body(
         ReaderBody::Match(matched) => matched
             .arms
             .values()
-            .flatten()
             .for_each(|body| for_each_selection_in_body(body, parameters, visit)),
     }
 }

@@ -185,21 +185,20 @@ fn enum_type(
         )
         .map_err(IdentifierError::from);
     }
-    tagged_union(name, variants, |ty| typescript_type(ty, owner, imports))
+    tagged_union(name, variants, |payload| match payload {
+        None => TypeScriptType::Keyword(TypeScriptKeyword::Null).wrap_ok(),
+        Some(ty) => typescript_type(ty, owner, imports),
+    })
 }
 
 pub(crate) fn tagged_union<V, E: From<NotIdentifierNameError>>(
     name: EntityName,
-    variants: &BTreeMap<VariantName, Option<V>>,
-    mut payload_type: impl FnMut(&V) -> Result<TypeScriptType, E>,
+    variants: &BTreeMap<VariantName, V>,
+    mut value_type: impl FnMut(&V) -> Result<TypeScriptType, E>,
 ) -> Result<TypeScriptType, E> {
-    let types = variants.iter().map(|(variant, payload)| {
+    let types = variants.iter().map(|(variant, value)| {
         let tag = variant_tag(name, variant.dereference());
-        let value = match payload {
-            None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-            Some(ty) => payload_type(ty)?,
-        };
-        tagged_value(tag, value).map_err(E::from)
+        tagged_value(tag, value_type(value)?).map_err(E::from)
     });
     let mut types = types.peekable();
     match types.next().transpose()? {

@@ -478,8 +478,8 @@ describe('createNoopStore', () => {
 
   describe('match readers', () => {
     const readOption = readMatch([
-      { kind: 'Option.None', valueIndex: 0, payload: 'Unit' },
-      { kind: 'Option.Some', valueIndex: 1, payload: 'Selected' },
+      { kind: 'Option.None', valueIndex: 0 },
+      { kind: 'Option.Some', valueIndex: 1 },
     ]);
 
     const empty = (): NestedPlan => ({
@@ -539,7 +539,7 @@ describe('createNoopStore', () => {
       expect(value).toStrictEqual({
         matched: [
           { kind: 'Option.Some', value: { child: 0 } },
-          { kind: 'Option.None', value: null },
+          { kind: 'Option.None', value: {} },
         ],
         optional: [{ Some: { child: 0 } }, { Some: null }],
       });
