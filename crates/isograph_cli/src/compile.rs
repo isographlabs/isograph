@@ -433,7 +433,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
 }
 
 /// The error of the config. `None` when the config is valid.
-fn config_report<TProfile: CompilationProfile>(
+pub(crate) fn config_report<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     config_path: &ConfigPath,
 ) -> Option<CompilerErrorReport> {

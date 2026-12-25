@@ -67,7 +67,7 @@ pub struct IsographState<TProfile: CompilationProfile> {
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
-    config_path: ConfigPath,
+    pub(crate) config_path: ConfigPath,
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
@@ -4370,6 +4370,37 @@ mod tests {
                 .wrap_ok()
             );
             assert!(compile(&mut state).is_empty());
+        }
+
+        #[test]
+        fn the_error_of_the_config_is_published_until_the_config_is_corrected() {
+            let mut state = state();
+            let (_, rx) = diagnostics_client(&mut state);
+            let uri = "file:///tmp/proj/isograph.config.json";
+
+            let armed = handle(&mut state, invalid());
+            let sent = published(fire(&mut state, armed), rx.reference());
+            assert_eq!(uris(sent.reference()), HashSet::from([uri]));
+            let [error] = sent[uri].as_slice() else {
+                panic!("the config has one error");
+            };
+            assert!(error.message.contains("missing field `source_files`"));
+            assert_eq!(
+                error.range,
+                lsp_types::Range::new(
+                    lsp_types::Position::new(0, 1),
+                    lsp_types::Position::new(0, 2)
+                )
+            );
+
+            let armed = handle(
+                &mut state,
+                valid(&["src/**"], "one", DiskScanEvent::default()),
+            );
+            assert_eq!(
+                published(fire(&mut state, armed), rx.reference()),
+                HashMap::from([(uri.to_owned(), Vec::new())])
+            );
         }
 
         #[test]

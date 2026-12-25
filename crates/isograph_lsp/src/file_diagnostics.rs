@@ -19,12 +19,12 @@ pub struct FileDiagnostic {
     related_information: Vec<(&'static str, DefinitionLocation)>,
 }
 
-pub(crate) fn diagnostic(range: lsp_types::Range, message: StringKey) -> lsp_types::Diagnostic {
+pub fn diagnostic(range: lsp_types::Range, message: String) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
         range,
         severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
         source: DIAGNOSTIC_SOURCE.to_owned().wrap_some(),
-        message: message.to_string(),
+        message,
         ..Default::default()
     }
 }
@@ -49,7 +49,7 @@ impl FileDiagnostic {
             related_information: (!related_information.is_empty())
                 .to_option()
                 .map(|()| related_information),
-            ..diagnostic(self.range, self.message)
+            ..diagnostic(self.range, self.message.to_string())
         }
     }
 }

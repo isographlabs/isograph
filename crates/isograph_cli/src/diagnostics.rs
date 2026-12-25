@@ -7,6 +7,7 @@ use isograph_compiler::{
 };
 use prelude::Postfix;
 
+use crate::compile::{CompilerErrorReport, config_report};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::LiveSession;
 use crate::state::IsographState;
@@ -46,11 +47,14 @@ pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
     let db = state.db.reference();
+    let config_error = config_report(db, state.config_path.reference());
     state
         .live_sessions
         .0
         .iter_mut()
-        .filter_map(|(client, session)| publish_to_client(db, client.dereference(), session))
+        .filter_map(|(client, session)| {
+            publish_to_client(db, client.dereference(), session, config_error.as_ref())
+        })
         .collect()
 }
 
@@ -58,6 +62,7 @@ fn publish_to_client<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     session: &mut LiveSession,
+    config_error: Option<&CompilerErrorReport>,
 ) -> Option<IsographEffect> {
     let capabilities = session
         .capabilities
@@ -66,6 +71,13 @@ fn publish_to_client<TProfile: CompilationProfile>(
         .and_then(|text_document| text_document.publish_diagnostics.as_ref())?;
     let previous = std::mem::take(&mut session.published_diagnostics);
     let mut current = client_diagnostics(db, client, capabilities);
+    if let Some(error) = config_error {
+        // A pattern of the config can include the config itself.
+        current
+            .entry(error.path.clone())
+            .or_default()
+            .push(config_diagnostic(error));
+    }
     let outcomes = changed_diagnostics(previous.reference(), current.reference())
         .map(|(path, diagnostics)| {
             let notification = publish_notification(path.reference(), diagnostics);
@@ -98,6 +110,15 @@ fn publish_to_client<TProfile: CompilationProfile>(
         .boxed(),
     )
     .wrap_some()
+}
+
+/// An error without a location is at the start of the file.
+fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
+    let range = error
+        .location
+        .as_ref()
+        .map_or_default(|location| location.range);
+    isograph_lsp::diagnostic(range, error.message.clone())
 }
 
 /// Returns the diagnostics of each source file and each Markdown document that

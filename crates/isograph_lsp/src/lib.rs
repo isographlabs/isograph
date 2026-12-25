@@ -22,7 +22,7 @@ pub use completion::completion_at_lsp_position;
 pub use definition::definition_at_lsp_position;
 pub use document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
 pub use file_diagnostics::{
-    FileDiagnostic, lsp_diagnostics_for_file, lsp_diagnostics_for_markdown_file,
+    FileDiagnostic, diagnostic, lsp_diagnostics_for_file, lsp_diagnostics_for_markdown_file,
 };
 pub use file_semantic_tokens::lsp_semantic_tokens_for_file;
 pub use folding::folding_ranges;
