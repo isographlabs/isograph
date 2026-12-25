@@ -6,6 +6,7 @@ import { favorite } from '../storage';
 import { createCell } from './cell';
 import { fetchWithCache } from './fetchCache';
 import { promisedRecord, promisedRecords } from './promisedRecord';
+import { sendRequest } from './request';
 
 export const isFavorite = iso(`
   field President.isFavorite
@@ -177,16 +178,16 @@ export const birthplace = iso(`
 type Facts = { readonly birthplace: string; readonly funFact: string };
 
 export const facts = iso(`
-  field President.facts(attempt: Number) @disposable
-  "One request returns the birthplace and the fun fact. Each attempt sends one."
-`)(({ parameters: [attempt], self }) => {
-  const subject = `President(${self.name}).facts(${attempt})`;
+  field President.facts @disposable
+  "One request returns the birthplace and the fun fact."
+`)(({ self }) => {
+  const subject = `President(${self.name}).facts`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<Facts>(
+  const [request, cancel] = sendRequest<Facts>(
     `/facts?${new URLSearchParams({ id: self.id })}`,
   );
   return [
-    wrapper,
+    request,
     function cleanup() {
       log('destroying', subject);
       cancel();
