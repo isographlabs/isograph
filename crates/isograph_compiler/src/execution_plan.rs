@@ -12,8 +12,8 @@ use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentValue, CapturedVariable, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
     ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
-    SelectedTarget, VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
-    loaded_alias, selectable_reader_selection_set,
+    SelectedTarget, VariantArgumentValue, WrapperArgumentValue, field_argument_names, loaded_alias,
+    selectable_reader_selection_set,
 };
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
@@ -22,20 +22,6 @@ use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DeclaredField {
-    pub target: DeclaredFieldTarget,
-    pub directive_set: SelectableDeclarationDirectiveSet,
-}
-
-/// What a `field` literal points at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeclaredFieldTarget {
-    /// The field is declared without `to`.
-    Opaque,
-    To,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecutionPlan(pub Vec<PlanStep>);
@@ -98,28 +84,45 @@ struct StepLoadable<'db> {
 
 pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
 
-/// The value of a field for one reader. `None` is the reader of a selection
-/// without a selection set.
-pub(crate) type FieldValue<'db> = (FieldKey<'db>, Option<Reader<'db>>);
+/// The value that a selection of a field reads.
+pub(crate) type FieldValue<'db> = (FieldKey<'db>, ValueTarget<'db>);
 
-/// The identity of a step in the plan of one record: the field and its
-/// arguments, or the `fn`, borrowed from the composed selection set that
-/// selects it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) enum ValueTarget<'db> {
+    /// The field is declared without `to`.
+    Opaque,
+    /// `None` is the reader of the whole record.
+    To(Option<Reader<'db>>),
+}
+
+/// The identity of a step in the plan of one record, borrowed from the composed
+/// selection set that selects it. A `RecordPlanKey` from before an edit of a
+/// `to` clause can hold a selection with a target while a declaration selects
+/// the same field without one. These are two steps.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum StepKey<'db> {
-    Field(FieldKey<'db>),
+    Opaque(FieldKey<'db>),
+    To(FieldKey<'db>),
     Loadable(&'db ReaderLoadable<PlanVariable, (), ()>),
+}
+
+impl<'db> StepKey<'db> {
+    fn of_value((key, target): FieldValue<'db>) -> Self {
+        match target {
+            ValueTarget::Opaque => Self::Opaque(key),
+            ValueTarget::To(_) => Self::To(key),
+        }
+    }
 }
 
 impl ReaderSelection<PlanVariable, (), ()> {
     fn value(&self) -> FieldValue<'_> {
-        (
-            (self.name, self.arguments.as_slice()),
-            match self.target.reference() {
-                SelectedTarget::Opaque | SelectedTarget::WholeRecord(()) => None,
-                SelectedTarget::Body(body) => body.as_ref().wrap_some(),
-            },
-        )
+        let target = match self.target.reference() {
+            SelectedTarget::Opaque => ValueTarget::Opaque,
+            SelectedTarget::WholeRecord(()) => ValueTarget::To(None),
+            SelectedTarget::Body(body) => ValueTarget::To(body.as_ref().wrap_some()),
+        };
+        ((self.name, self.arguments.as_slice()), target)
     }
 }
 
@@ -409,13 +412,28 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     if step_order.captured.contains(value.reference()) {
         return ().wrap_ok();
     }
-    let (field_key, reader) = value;
-    let key = StepKey::Field(field_key);
-    if let Some(OrderedStep::Field(field)) = step_order.fields.get_mut(key.reference()) {
-        field.readers.insert(reader);
-        return ().wrap_ok();
-    }
-    let declared = declared_field(db, client, selection.name)
+    let (key, target) = value;
+    let step_key = StepKey::of_value(value);
+    let target = match target {
+        ValueTarget::Opaque => {
+            if step_order.fields.contains_key(step_key.reference()) {
+                return ().wrap_ok();
+            }
+            StepTarget::Opaque
+        }
+        ValueTarget::To(reader) => {
+            if let Some(OrderedStep::Field(StepField {
+                target: StepTarget::To(readers),
+                ..
+            })) = step_order.fields.get_mut(step_key.reference())
+            {
+                readers.insert(reader);
+                return ().wrap_ok();
+            }
+            StepTarget::To(BTreeSet::from([reader]))
+        }
+    };
+    let directive_set = field_directive_set(db, client, selection.name)
         .clone_err()?
         .dereference();
     let declaration_selection_set =
@@ -426,38 +444,15 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         insert_selection_set(db, client, step_order, declaration_selection_set)?;
     }
     step_order.fields.insert(
-        key,
+        step_key,
         OrderedStep::Field(StepField {
-            key: field_key,
-            declared,
+            key,
+            directive_set,
             declaration_selection_set,
-            readers: BTreeSet::from([reader]),
+            target,
         }),
     );
     ().wrap_ok()
-}
-
-/// Returns the target and directive set of `field entity.selectable`. `Err`
-/// when the field is not defined, when the type after `to` is invalid, or
-/// when a directive that did not parse could be `@disposable`.
-#[memo]
-pub fn declared_field<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<DeclaredField> {
-    let target = match field_target(db, client, field).clone_err()? {
-        None => DeclaredFieldTarget::Opaque,
-        Some(_) => DeclaredFieldTarget::To,
-    };
-    let directive_set = field_directive_set(db, client, field)
-        .clone_err()?
-        .dereference();
-    DeclaredField {
-        target,
-        directive_set,
-    }
-    .wrap_ok()
 }
 
 fn insert_selection_set<'db, TProfile: CompilationProfile>(
@@ -502,10 +497,9 @@ impl<'db> StepOrder<'db> {
         if let Some(captured) = captured {
             return captured.dereference().wrap_some();
         }
-        let (field_key, reader) = value;
         let index = self
             .fields
-            .get_index_of(StepKey::Field(field_key).reference())?;
+            .get_index_of(StepKey::of_value(value).reference())?;
         let (key, step) = self.fields.get_index(index)?;
         let OrderedStep::Field(field) = step else {
             return None;
@@ -513,11 +507,18 @@ impl<'db> StepOrder<'db> {
         if excluded.contains(key) {
             return None;
         }
-        field
-            .readers
-            .iter()
-            .find(|in_plan| **in_plan == reader)
-            .map(|in_plan| (field.key, in_plan.dereference()))
+        let (_, target) = value;
+        let target = match (field.target.reference(), target) {
+            (StepTarget::Opaque, ValueTarget::Opaque) => ValueTarget::Opaque,
+            (StepTarget::To(readers), ValueTarget::To(reader)) => {
+                let in_plan = readers.iter().find(|in_plan| **in_plan == reader)?;
+                ValueTarget::To(in_plan.dereference())
+            }
+            (StepTarget::Opaque, ValueTarget::To(_)) | (StepTarget::To(_), ValueTarget::Opaque) => {
+                return None;
+            }
+        };
+        (field.key, target).wrap_some()
     }
 
     /// `loadable`, and each step that reads a step in the result. The steps are
@@ -529,8 +530,8 @@ impl<'db> StepOrder<'db> {
                 OrderedStep::Field(field) => field
                     .declaration_selection_set
                     .is_some_and(|set| selects_any(set, readers.reference())),
-                OrderedStep::Loadable(loadable) => loadable.captured.keys().any(|(key, _)| {
-                    readers.contains(StepKey::Field(key.dereference()).reference())
+                OrderedStep::Loadable(loadable) => loadable.captured.keys().any(|value| {
+                    readers.contains(StepKey::of_value(value.dereference()).reference())
                 }),
             };
             if reads {
@@ -548,8 +549,7 @@ fn selects_any(
 ) -> bool {
     set.0.values().any(|item| match item {
         ReaderSelectionItem::Field(field) => {
-            let (key, _) = field.value();
-            steps.contains(StepKey::Field(key).reference())
+            steps.contains(StepKey::of_value(field.value()).reference())
         }
         ReaderSelectionItem::Loadable(loadable) => {
             steps.contains(StepKey::Loadable(loadable).reference())
@@ -666,23 +666,24 @@ fn steps<'db, TProfile: CompilationProfile>(
                 let data = field
                     .declaration_selection_set
                     .map(|set| positions.plan_selection_set(set, &mut steps));
-                let target = match field.declared.target {
-                    DeclaredFieldTarget::Opaque => {
-                        positions.push(ReaderItem::Field((field.key, None)));
+                let target = match field.target {
+                    StepTarget::Opaque => {
+                        positions.push(ReaderItem::Field((field.key, ValueTarget::Opaque)));
                         ExecutionPlanStepTarget::Opaque
                     }
-                    DeclaredFieldTarget::To => {
-                        field.readers.iter().copied().for_each(|reader| {
-                            positions.push(ReaderItem::Field((field.key, reader)));
+                    StepTarget::To(readers) => {
+                        readers.iter().copied().for_each(|reader| {
+                            let value = (field.key, ValueTarget::To(reader));
+                            positions.push(ReaderItem::Field(value));
                         });
-                        ExecutionPlanStepTarget::To(RecordPlanKey::new(db, field.readers))
+                        ExecutionPlanStepTarget::To(RecordPlanKey::new(db, readers))
                     }
                 };
                 let (name, arguments) = field.key;
                 PlanStep::Field(ExecutionPlanStep {
                     field: name,
                     arguments: arguments.to_vec(),
-                    directive_set: field.declared.directive_set,
+                    directive_set: field.directive_set,
                     data,
                     target,
                 })
@@ -835,10 +836,15 @@ impl ExecutionPlan {
 
 struct StepField<'db> {
     key: FieldKey<'db>,
-    declared: DeclaredField,
+    directive_set: SelectableDeclarationDirectiveSet,
     declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, (), ()>>,
-    /// `None` is the reader of a selection without a selection set.
-    readers: BTreeSet<Option<Reader<'db>>>,
+    target: StepTarget<'db>,
+}
+
+enum StepTarget<'db> {
+    Opaque,
+    /// `None` is the reader of the whole record.
+    To(BTreeSet<Option<Reader<'db>>>),
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -875,16 +881,7 @@ impl<'db> ValuePositions<'db> {
     }
 
     fn position(&self, item: &ReaderItem<'db>) -> ValueIndex {
-        match item {
-            // A record plan key can outlive the `to` clause on a nested field.
-            ReaderItem::Field((key, Some(_))) => self.0.get(item).copied().unwrap_or_else(|| {
-                self.0[ReaderItem::Field((key.dereference(), None)).reference()]
-            }),
-            ReaderItem::Field((_, None))
-            | ReaderItem::Loadable(_)
-            | ReaderItem::Variant(_)
-            | ReaderItem::SelectionSet(_) => self.0[item],
-        }
+        self.0[item]
     }
 
     fn match_projection(&self, matched: &'db ReaderMatch<PlanVariable, (), ()>) -> MatchProjection {
@@ -937,10 +934,9 @@ mod tests {
     use prelude::{ErrClone, Postfix};
 
     use super::{
-        DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-        ExecutionPlanStepTarget, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, ValueIndex,
-        composed_selection_set, declared_field, loadable_record_plan_key, nested_record_plan,
-        record_plan_keys,
+        ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, NestedPlan, PlanReader,
+        PlanSelectionSet, PlanStep, ValueIndex, composed_selection_set, loadable_record_plan_key,
+        nested_record_plan, record_plan_keys,
     };
     use crate::field_declaration::{
         ArgumentValue, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
@@ -1464,22 +1460,6 @@ mod tests {
         assert_eq!(
             step(plan.reference(), key("Root", "Page")).data,
             selections(vec![]).wrap_some()
-        );
-    }
-
-    #[test]
-    fn a_field_whose_declaration_selection_set_selects_a_field_that_is_not_defined_is_declared() {
-        let db = db_with(&[("src/a.ts", "iso(`field Root.Page @disposable { nope }`)")]);
-        let page = key("Root", "Page");
-        assert_eq!(
-            declared_field(db.reference(), CLIENT, page)
-                .clone_err()
-                .copied(),
-            DeclaredField {
-                target: DeclaredFieldTarget::Opaque,
-                directive_set: DISPOSABLE,
-            }
-            .wrap_ok()
         );
     }
 
@@ -2401,13 +2381,13 @@ mod tests {
     }
 
     #[test]
-    fn an_existing_record_plan_key_still_reads_a_field_after_it_loses_its_target() {
+    fn a_record_plan_key_from_before_an_edit_keeps_the_targets_of_its_selections() {
         let mut db = db_with(&[
             ("src/user.ts", "iso(`field User.name to String`)"),
             (
                 "src/page.ts",
-                "iso(`entity User`) \
-                iso(`field Root.user to User`) iso(`field Root.Page { user { name {} } }`)",
+                "iso(`entity User`) iso(`field User.Card { name }`) \
+                iso(`field Root.user to User`) iso(`field Root.Page { user { name {}, Card } }`)",
             ),
         ]);
         let plan = page_plan_in(db.reference());
@@ -2416,9 +2396,23 @@ mod tests {
             source_path("src/user.ts"),
             "iso(`field User.name`)".to_owned(),
         );
+        let name = key("User", "name");
+        let empty = record_plan_key(db.reference(), &[&ReaderSelectionSet(Default::default())]);
         assert_eq!(
             nested_under(db.reference(), user),
-            opaque_user_name().reference()
+            nested(
+                vec![
+                    opaque(name, NO_DIRECTIVE, None),
+                    opaque(
+                        key("User", "Card"),
+                        NO_DIRECTIVE,
+                        selections(vec![select("name", 0)]).wrap_some(),
+                    ),
+                    to(name, NO_DIRECTIVE, None, empty),
+                ],
+                field_reader(vec![select("Card", 1), select("name", 2)]).wrap_vec(),
+            )
+            .reference()
         );
     }
 

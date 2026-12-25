@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use crate::execution_plan::{FieldValue, ValueIndex};
+use prelude::Postfix;
+
+use crate::execution_plan::{FieldValue, ValueIndex, ValueTarget};
 use crate::field_declaration::{ArgumentValue, PlanVariable};
 use crate::record_plan_key::{RecordPlanKey, RecordPlanReader};
 use crate::validation::SelectableKey;
@@ -25,8 +27,7 @@ pub struct LoadableStep {
 pub struct CapturedValue {
     pub field: SelectableKey,
     pub arguments: Vec<ArgumentValue<PlanVariable>>,
-    /// `None` for a selection without a selection set. A `RecordPlanKey` has
-    /// `WholeRecord` for that case, and this field never does.
+    /// `None` when the field is declared without `to`.
     pub reader: Option<RecordPlanReader>,
 }
 
@@ -76,12 +77,15 @@ impl LoadableStep {
 impl CapturedValue {
     fn new<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
-        ((field, arguments), reader): FieldValue<'_>,
+        ((field, arguments), target): FieldValue<'_>,
     ) -> Self {
         Self {
             field,
             arguments: arguments.to_vec(),
-            reader: reader.map(|reader| RecordPlanReader::new(db, reader)),
+            reader: match target {
+                ValueTarget::Opaque => None,
+                ValueTarget::To(reader) => RecordPlanReader::new(db, reader).wrap_some(),
+            },
         }
     }
 
@@ -89,10 +93,11 @@ impl CapturedValue {
         &'a self,
         db: &'a IsographDb<TProfile>,
     ) -> FieldValue<'a> {
-        (
-            (self.field, self.arguments.as_slice()),
-            self.reader.as_ref().and_then(|reader| reader.lookup(db)),
-        )
+        let target = match self.reader.as_ref() {
+            None => ValueTarget::Opaque,
+            Some(reader) => ValueTarget::To(reader.lookup(db)),
+        };
+        ((self.field, self.arguments.as_slice()), target)
     }
 }
 

@@ -34,11 +34,7 @@ impl RecordPlanKey {
         Self(
             readers
                 .into_iter()
-                .map(|reader| {
-                    reader.map_or(RecordPlanReader::WholeRecord, |reader| {
-                        RecordPlanReader::new(db, reader)
-                    })
-                })
+                .map(|reader| RecordPlanReader::new(db, reader))
                 .collect(),
         )
     }
@@ -49,13 +45,15 @@ impl RecordPlanKey {
 }
 
 impl RecordPlanReader {
+    /// `None` is the reader of the whole record.
     pub(crate) fn new<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
-        reader: Reader<'_>,
+        reader: Option<Reader<'_>>,
     ) -> Self {
         match reader {
-            ReaderBody::Fields(fields) => Self::Fields(pico::intern_ref(db, fields)),
-            ReaderBody::Match(matched) => Self::Match(pico::intern_ref(db, matched)),
+            None => Self::WholeRecord,
+            Some(ReaderBody::Fields(fields)) => Self::Fields(pico::intern_ref(db, fields)),
+            Some(ReaderBody::Match(matched)) => Self::Match(pico::intern_ref(db, matched)),
         }
     }
 
