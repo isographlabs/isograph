@@ -61,7 +61,13 @@ The variables work the same way: the captured variables come first, then the arg
 
 ## Why a `fn` has its own step
 
-Today the step of a `fn` is the step of a field without `to`, with the function `loadable(plan)`. That works while a `fn` captures only variables, because a field receives those too, as `args`. No field receives a value of its parent by position. With the step of a field, either every step could take such values as arguments, or `data` would hold values under invented names.
+Three designs were built on the runtime of i2 and pass the same six tests: a value that is not constructed twice, twelve captured values in order, captured variables with an extra argument of the caller, a `fn` in a `fn`, a call during construction, and the cleanup.
+
+- `data` holds the captured values. They need invented names, here numbers.
+- An argument of a step can be a value. Every step gets this ability, and only a `fn` uses it.
+- A `fn` has its own step, as above.
+
+None of them does something that the others cannot. In the first two, the plan of the `fn` needs one extra step for each captured value, because a captured value arrives as a variable, while `data` reads only values. With its own step it needs none. The cost is a fifth kind of step in the runtime.
 
 The own step also makes combinations impossible that the compiler can represent today: a `fn` with `to`, with `@disposable` or with `data`.
 
@@ -100,6 +106,10 @@ pub struct LoadablePlanKey {
 
 - The step of a `fn` comes after the fields that it captures.
 - If a field reads the `fn` that would capture it, as in `field President.Card { load: fn() => { Card } }`, the `fn` does not capture that field and constructs it.
+
+## When
+
+The get-or-create store already returns the first construction of a field for a record and its arguments, so with it `loadFunFact()` does not construct `name` a second time. The spike waits for that store, and a measurement shows what it still saves.
 
 ## A question
 
