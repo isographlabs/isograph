@@ -6,7 +6,7 @@ import { useEffectsRerunWithoutRenderRef } from './useEffectsRerunWithoutRender'
 
 /**
  * useCachedResponsivePrecommitValue<T>
- * - Takes a mutable parent cache, a factory function, and an onCommit callback.
+ * - Takes a mutable parent cache and an onCommit callback.
  * - Returns T before commit after every parent cache change, and null
  *   afterward.
  * - Calls onCommit with the ItemCleanupPair during commit after every parent
@@ -31,10 +31,6 @@ import { useEffectsRerunWithoutRenderRef } from './useEffectsRerunWithoutRender'
  * - Post-commit, passing a different parentCache will reset hook to the
  *   pre-commit state. The cache will return T before commit, then fill the new
  *   cache with the factory function and return null afterwards.
- *
- * Passing a different factory:
- * - Passing a different factory has no effect, except when factory is called,
- *   which is when the parent cache is being filled, or during commit.
  *
  * Passing a different onCommit:
  * - Passing a different onCommit has no effect, except for during commit.
