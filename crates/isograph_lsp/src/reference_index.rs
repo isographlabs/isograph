@@ -1,9 +1,9 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralRecords, LiteralSpan,
-    MemberName, NavigationTarget, ReferenceTarget, WithFileSpan, entity_or_selectable_of_node,
-    for_each_path_with_records, iso_literal_starts_in_file, iso_literals_in_file,
-    parsed_iso_literal, type_parameter_for_path, variable_for_path,
+    ClientId, CompilationProfile, IsographDb, LiteralRecords, LiteralSpan, NavigationTarget,
+    ReferenceTarget, WithFileSpan, entity_or_selectable_of_node_with, for_each_path_with_records,
+    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, type_parameter_for_path,
+    variable_for_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
@@ -43,42 +43,12 @@ fn schema_reference<TProfile: CompilationProfile>(
     node: &Node<'_>,
     records: &mut LiteralRecords,
 ) -> Option<ReferenceTarget> {
-    match node {
-        Node::TypeParameterNameWrapper(_) | Node::VariableNameWrapper(_) => return None,
-        Node::SelectionNameWrapper(name) => {
-            let SelectionNameWrapperParent::Selection(selection) = name.parent.reference() else {
-                return None;
-            };
-            return records
-                .item_context(db, client, selection.parent.reference())
-                .ok()?
-                .key(db, client, name.inner.0.unchecked_conversion())
-                .ok()
-                .map(ReferenceTarget::Selectable);
-        }
-        Node::VariantNameWrapper(name) => {
-            let entity = match name.parent.reference() {
-                VariantNameWrapperParent::Selection(variant) => records
-                    .item_context(db, client, variant.parent.reference())
-                    .ok()?
-                    .entity_name()?,
-                VariantNameWrapperParent::MatchArm(arm) => records
-                    .body_context(db, client, arm.parent.parent.parent.reference())
-                    .ok()?
-                    .entity_name()?,
-                VariantNameWrapperParent::Value(value) => value.inner.entity.item.name.item.0,
-                VariantNameWrapperParent::Declaration(_) => return None,
-            };
-            return ReferenceTarget::Member(EntityMember {
-                entity,
-                member: MemberName::Variant(name.inner.0),
-            })
-            .wrap_some();
-        }
-        node if schema_declaration_name(node).is_some() => return None,
-        _ => {}
+    let alias = matches!(node, Node::SelectionNameWrapper(name)
+        if matches!(name.parent, SelectionNameWrapperParent::AliasedSelection(_)));
+    if alias || schema_declaration_name(node).is_some() {
+        return None;
     }
-    match entity_or_selectable_of_node(db, client, node)? {
+    match entity_or_selectable_of_node_with(db, client, node, records)? {
         NavigationTarget::Schema(target) => target.wrap_some(),
         NavigationTarget::Parameter(_) => None,
     }

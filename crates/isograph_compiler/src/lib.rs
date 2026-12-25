@@ -42,7 +42,10 @@ pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, directive_definitions, field_directive_set,
 };
-pub use entity_or_selectable::{NavigationTarget, ReferenceTarget, entity_or_selectable_of_node};
+pub use entity_or_selectable::{
+    NavigationTarget, ReferenceTarget, entity_or_selectable_of_node,
+    entity_or_selectable_of_node_with,
+};
 pub use execution_plan::{
     ArmProjection, DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,

@@ -6,9 +6,9 @@ use isograph_parser::{
 use prelude::Postfix;
 
 use crate::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName, SelectableKey,
-    SelectionParent, entity_for_match_arms_path, entity_for_selection_set_path, item_context,
-    selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
+    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralRecords, LiteralSpan,
+    MemberName, SelectableKey, SelectionParent, selectable_for_selectable_name_path,
+    type_parameter_for_path, variable_for_path,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -39,6 +39,17 @@ pub fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     client: ClientId,
     node: &IsographResolutionNode<'_>,
 ) -> Option<NavigationTarget> {
+    entity_or_selectable_of_node_with(db, client, node, &mut LiteralRecords::new())
+}
+
+/// What the name at `node` refers to. `records` holds the records of the
+/// literal of `node`.
+pub fn entity_or_selectable_of_node_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    node: &IsographResolutionNode<'_>,
+    records: &mut LiteralRecords,
+) -> Option<NavigationTarget> {
     match node {
         IsographResolutionNode::EntityNameWrapper(path) => {
             if let Some(parameter) = type_parameter_for_path(path) {
@@ -53,10 +64,14 @@ pub fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                 }
                 VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
                 VariantNameWrapperParent::MatchArm(arm) => {
-                    entity_for_match_arms_path(db, client, arm.parent.parent.reference())?
+                    let body = arm.parent.parent.parent.reference();
+                    let matched = records.body_context(db, client, body).ok()?;
+                    matched.entity_name()?
                 }
                 VariantNameWrapperParent::Selection(variant) => {
-                    let parent = item_context(db, client, variant.parent.reference()).ok()?;
+                    let parent = records
+                        .item_context(db, client, variant.parent.reference())
+                        .ok()?;
                     parent.entity_name()?
                 }
             };
@@ -82,22 +97,23 @@ pub fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                let parent = item_context(db, client, selection.parent.reference()).ok()?;
+                let parent = records
+                    .item_context(db, client, selection.parent.reference())
+                    .ok()?;
                 selection_target(db, client, parent.reference(), selection.inner)
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 let set = selection.parent.parent.reference();
+                let parent = records.selection_set_context(db, client, set).ok()?;
                 match selection.inner.item.item.reference() {
-                    SelectionItem::SelectionSet(_) => None,
-                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
-                        let field = item.selected_field()?;
-                        let parent = entity_for_selection_set_path(db, client, set).ok()?;
-                        selection_target(db, client, parent.reference(), field)
-                    }
                     SelectionItem::Variant(variant) => {
-                        let parent = entity_for_selection_set_path(db, client, set).ok()?;
                         let entity = parent.entity_name()?;
                         NavigationTarget::variant(entity, variant.name.item.0).wrap_some()
+                    }
+                    item @ (SelectionItem::Field(_)
+                    | SelectionItem::Loadable(_)
+                    | SelectionItem::SelectionSet(_)) => {
+                        selection_target(db, client, parent.reference(), item.selected_field()?)
                     }
                 }
             }

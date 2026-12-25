@@ -362,12 +362,12 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
 pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<SelectionParent>>);
 
 impl LiteralRecords {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(HashMap::new())
     }
 
     /// The record that a selection of the literal reads.
-    pub fn item_context<TProfile: CompilationProfile>(
+    pub(crate) fn item_context<TProfile: CompilationProfile>(
         &mut self,
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -376,8 +376,18 @@ impl LiteralRecords {
         item_record(db, client, parent, self, &mut |_| {})
     }
 
+    /// The record that the selections of a set of the literal read.
+    pub(crate) fn selection_set_context<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        set: &SelectionSetPath<'_>,
+    ) -> DiagnosticResult<SelectionParent> {
+        selection_set_record(db, client, set, self, &mut |_| {})
+    }
+
     /// The record that the body of a field or an arm of the literal reads.
-    pub fn body_context<TProfile: CompilationProfile>(
+    pub(crate) fn body_context<TProfile: CompilationProfile>(
         &mut self,
         db: &IsographDb<TProfile>,
         client: ClientId,

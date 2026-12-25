@@ -5,8 +5,9 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::selectable_kind_of_declaration;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKind, for_each_path_with_records,
-    parsed_iso_literal, selectable_kind,
+    ClientId, CompilationProfile, IsographDb, NavigationTarget, ReferenceTarget, SelectableKind,
+    entity_or_selectable_of_node_with, for_each_path_with_records, parsed_iso_literal,
+    selectable_kind,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -19,13 +20,13 @@ pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
 ) -> Vec<WithSpan<SelectableKind>> {
     let parsed = parsed_iso_literal(db, iso_literal_text);
     let mut kinds = Vec::new();
-    for_each_path_with_records(parsed, |path, records| match path.item {
+    for_each_path_with_records(parsed, |path, records| match path.item.reference() {
         Node::SelectableDeclaration(field) => kinds
             .push(selectable_kind_of_declaration(field.inner).with_span(field.inner.name.location)),
-        Node::SelectionNameWrapper(name) => {
-            if let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
-                && let Ok(parent) = records.item_context(db, client, selection.parent.reference())
-                && let Ok(key) = parent.key(db, client, name.inner.0.unchecked_conversion())
+        node @ Node::SelectionNameWrapper(name) => {
+            if let SelectionNameWrapperParent::Selection(_) = name.parent.reference()
+                && let Some(NavigationTarget::Schema(ReferenceTarget::Selectable(key))) =
+                    entity_or_selectable_of_node_with(db, client, node, records)
                 && let Ok(kind) = selectable_kind(db, client, key)
             {
                 kinds.push(kind.dereference().with_span(path.location));
