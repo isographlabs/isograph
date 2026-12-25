@@ -447,7 +447,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
         Some(first) if first == literal => return None,
         Some(first) => {
             let earlier = literal_item(db, first)?.entity()?;
-            earlier_declaration(first, earlier.item.name.location).wrap_vec()
+            earlier_declaration(EARLIER_ENTITY, first, earlier.item.name.location).wrap_vec()
         }
         None => Vec::new(),
     };
@@ -525,7 +525,7 @@ fn entity_case_error<TProfile: CompilationProfile>(
     let related_information = match earlier {
         Some(earlier) => {
             let source = literal_item(db, earlier)?.entity()?;
-            earlier_declaration(earlier, source.item.name.location).wrap_vec()
+            earlier_declaration(EARLIER_ENTITY, earlier, source.item.name.location).wrap_vec()
         }
         None => Vec::new(),
     };
@@ -552,7 +552,8 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     };
     let key = field_key(name.item, parent.reference());
     let error = |message: String, earlier: &SelectableLiteral<'_, TProfile::HostLanguage>| {
-        let related = earlier_declaration(earlier.id, earlier.item.name().location);
+        let text = earlier.item.earlier_declaration_text();
+        let related = earlier_declaration(text, earlier.id, earlier.item.name().location);
         Diagnostic {
             related_information: related.wrap_vec(),
             ..Diagnostic::new(message, LiteralSpan(name.location))
@@ -584,9 +585,15 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
         .collect()
 }
 
-fn earlier_declaration(literal: LiteralId, name: Span) -> RelatedInformation {
+const EARLIER_ENTITY: &str = "The earlier declaration.";
+
+fn earlier_declaration(
+    message: &'static str,
+    literal: LiteralId,
+    name: Span,
+) -> RelatedInformation {
     RelatedInformation {
-        message: "The earlier declaration.",
+        message,
         literal,
         span: LiteralSpan(name),
     }

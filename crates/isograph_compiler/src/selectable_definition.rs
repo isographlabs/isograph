@@ -69,6 +69,14 @@ impl<'db> SelectableDefinition<'db> {
         }
     }
 
+    /// Describes this definition in the error of a later one.
+    pub(crate) fn earlier_declaration_text(self) -> &'static str {
+        match self {
+            Self::Field(_) => "The earlier declaration, a `field` literal.",
+            Self::Member(_) => "The earlier declaration, a member of a struct.",
+        }
+    }
+
     pub fn parent_name(self) -> EntityName {
         match self {
             Self::Field(field) => field.parent_name().item.0,
