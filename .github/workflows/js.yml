@@ -63,6 +63,9 @@ jobs:
       - name: Test the React hooks
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/react test
+      - name: Test the React hooks with React 19
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/react-19-tests test
       - name: Test the TypeScript plugin
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/ts-plugin test
