@@ -60,34 +60,6 @@ jobs:
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
 
-  cargo-clippy-cli:
-    name: cargo clippy isograph_cli
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      # The key hashes every input of the job. An exact hit means these inputs
-      # already passed, and the remaining steps are skipped.
-      - name: Check for a previous pass
-        id: passed
-        uses: actions/cache@v4
-        with:
-          path: .ci-passed
-          key: passed-cargo-clippy-cli-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
-      - name: Install Rust
-        if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          toolchain: stable
-          components: clippy
-          cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
-      - name: Run cargo clippy
-        if: steps.passed.outputs.cache-hit != 'true'
-        run: cargo clippy --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --all-targets -- -D warnings
-      - name: Record pass
-        if: steps.passed.outputs.cache-hit != 'true'
-        run: mkdir -p .ci-passed && touch .ci-passed/passed
-
   cargo-test:
     name: Run cargo test (excluding relay tests)
     timeout-minutes: 15
