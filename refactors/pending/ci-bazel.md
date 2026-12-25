@@ -198,7 +198,6 @@ rust_library(
     name = "isograph_cli",
     srcs = glob(["src/**/*.rs"]),
     compile_data = [
-        "src/deno_export_to_json.js",
         "src/export_to_json.js",
         "//demos/presidents:iso_sources",
     ],

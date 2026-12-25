@@ -440,16 +440,14 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test.each(['export_to_json.js', 'deno_export_to_json.js'])(
-    'the compiler evaluates a config with the same %s',
-    (name) => {
-      const compiler = path.join(__dirname, '../../crates/isograph_cli/src');
+  test('the compiler evaluates a config with the same script', () => {
+    const name = 'export_to_json.js';
+    const compiler = path.join(__dirname, '../../crates/isograph_cli/src');
 
-      expect(fs.readFileSync(path.join(__dirname, name), 'utf8')).toBe(
-        fs.readFileSync(path.join(compiler, name), 'utf8'),
-      );
-    },
-  );
+    expect(fs.readFileSync(path.join(__dirname, name), 'utf8')).toBe(
+      fs.readFileSync(path.join(compiler, name), 'utf8'),
+    );
+  });
 
   test('should reject a project without a config', () => {
     const directory = fs.mkdtempSync(

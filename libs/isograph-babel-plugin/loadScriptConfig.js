@@ -10,11 +10,6 @@ const path = require('path');
  * @property {ReadonlyArray<string>} args
  */
 
-/** @param {string} name */
-function readScript(name) {
-  return fs.readFileSync(path.join(__dirname, name), 'utf8');
-}
-
 /** @param {string} program */
 function isOnPath(program) {
   return spawnSync(program, ['--version']).error == null;
@@ -41,15 +36,16 @@ function findTsx(directory) {
  * @returns {Executor | undefined}
  */
 function findExecutor(directory) {
-  const evaluate = ['-e', readScript('export_to_json.js')];
+  const script = fs.readFileSync(
+    path.join(__dirname, 'export_to_json.js'),
+    'utf8',
+  );
+  const evaluate = ['-e', script];
   const tsx = findTsx(directory);
   /** @type {ReadonlyArray<Executor>} */
   const executors = [
     { program: 'bun', args: evaluate },
-    {
-      program: 'deno',
-      args: ['eval', readScript('deno_export_to_json.js')],
-    },
+    { program: 'deno', args: ['eval', script] },
     { program: 'node', args: tsx == null ? evaluate : [tsx, ...evaluate] },
   ];
   return executors.find(({ program }) => isOnPath(program));

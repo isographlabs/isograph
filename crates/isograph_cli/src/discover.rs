@@ -377,7 +377,7 @@ impl JsRuntime {
         let mut command = Command::new(self.program());
         match self {
             JsRuntime::Bun | JsRuntime::Node => command.arg("-e").arg(EXPORT_TO_JSON),
-            JsRuntime::Deno => command.arg("eval").arg(DENO_EXPORT_TO_JSON),
+            JsRuntime::Deno => command.arg("eval").arg(EXPORT_TO_JSON),
             JsRuntime::Tsx(cli) => command.arg(cli).arg("-e").arg(EXPORT_TO_JSON),
         };
         command
@@ -459,7 +459,6 @@ fn first_runtime(config: &Path) -> Option<JsRuntime> {
 }
 
 const EXPORT_TO_JSON: &str = include_str!("export_to_json.js");
-const DENO_EXPORT_TO_JSON: &str = include_str!("deno_export_to_json.js");
 
 /// Returns the config as JSON text. A `.js` or `.ts` config is evaluated with a
 /// JavaScript runtime.
