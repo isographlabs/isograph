@@ -155,11 +155,16 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
         .iter()
         .map(|variable| variable_index_expression(variable.dereference(), imports))
         .collect::<Result<_, _>>()?;
+    let captured_values = step
+        .captured_values()
+        .iter()
+        .map(|(_, index)| value_index_expression(index.dereference(), imports))
+        .collect::<Result<_, _>>()?;
     Expression::Object(vec![
         property("kind", Expression::String("Loadable".to_owned()))?,
         property("plan", plan)?,
         property("capturedVariables", Expression::Array(captured_variables))?,
-        property("capturedValues", Expression::Array(Vec::new()))?,
+        property("capturedValues", Expression::Array(captured_values))?,
     ])
     .wrap_ok()
 }

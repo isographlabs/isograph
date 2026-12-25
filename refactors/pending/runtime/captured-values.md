@@ -19,7 +19,7 @@ A `fn` in a selection set is a closure. It runs on the same record as its parent
 - The variables that it uses. It does so today.
 - Each value that it needs and that the parent has: the same field, with equal arguments, read with the same selection set. "Needs" includes what the fields of the `fn` need. If it selects `Portrait`, and `Portrait` selects `name`, it captures `name`.
 
-It constructs everything else when it is called. The payload of an `as` selection is not captured.
+It constructs everything else when it is called. The payload of a `when` selection is not captured.
 
 A `fn` cannot construct a field again that its parent has with equal arguments. To send a request again, the field gets an argument, as in `facts(0)` and `loadFacts: fn(attempt: Number) => facts(attempt)`.
 
