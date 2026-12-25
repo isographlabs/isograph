@@ -15,7 +15,7 @@ use crate::field_declaration::{
     VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target, loaded_alias,
     selectable_reader_selection_set,
 };
-use crate::loadable_step::LoadableStep;
+use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
 use crate::schema::loadable_literals;
 use crate::validation::SelectableKey;
@@ -150,11 +150,13 @@ pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
-) -> DiagnosticResult<RecordPlanKey> {
+) -> DiagnosticResult<LoadablePlanKey> {
     let declared = anonymous_field(db, client, text).clone_err()?;
     let loadable = compose_loadable(BTreeMap::new().reference(), declared)
         .expect("a `fn` outside a field has no variables around it");
-    loadable_plan(db, loadable.reference()).wrap_ok()
+    loadable_plan(db, loadable.reference())
+        .to::<LoadablePlanKey>()
+        .wrap_ok()
 }
 
 /// The selection set with each variable replaced by its received value.
@@ -558,9 +560,10 @@ fn loadable_plan<TProfile: CompilationProfile>(
 pub fn nested_record_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    key: RecordPlanKey,
+    key: LoadablePlanKey,
 ) -> DiagnosticResult<NestedPlan> {
     let readers = key
+        .selection
         .readers()
         .iter()
         .map(|reader| reader.lookup(db))
@@ -611,7 +614,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
 pub fn record_plan_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> DiagnosticResult<Vec<RecordPlanKey>> {
+) -> DiagnosticResult<Vec<LoadablePlanKey>> {
     let mut keys = loadable_literals(db, client)
         .iter()
         .map(|text| loadable_record_plan_key(db, client, text.dereference()).clone())
@@ -619,28 +622,32 @@ pub fn record_plan_keys<TProfile: CompilationProfile>(
     let mut planned = 0;
     while let Some(key) = keys.get_index(planned).cloned() {
         let record_plan = nested_record_plan(db, client, key).clone_err()?;
-        keys.extend(record_plan.steps.nested_keys().cloned());
+        keys.extend(record_plan.steps.nested_keys());
         planned += 1;
     }
     keys.into_iter().collect::<Vec<_>>().wrap_ok()
 }
 
 impl ExecutionPlan {
-    /// The key of the record plan that each step holds, in step order, without
-    /// the plan that only reads the whole record, which is in the runtime.
-    fn nested_keys(&self) -> impl Iterator<Item = &RecordPlanKey> {
+    /// The key of the plan that each step holds, in step order, without the
+    /// plan that only reads the whole record, which is in the runtime.
+    fn nested_keys(&self) -> impl Iterator<Item = LoadablePlanKey> {
         self.0
             .iter()
             .filter_map(|step| match step {
-                PlanStep::Variant(variant) => variant.nested.reference().wrap_some(),
+                PlanStep::Variant(variant) => {
+                    variant.nested.clone().to::<LoadablePlanKey>().wrap_some()
+                }
                 PlanStep::SelectionSet(_) => None,
-                PlanStep::Loadable(loadable) => loadable.selection.reference().wrap_some(),
+                PlanStep::Loadable(loadable) => loadable.plan_key().wrap_some(),
                 PlanStep::Field(step) => match step.target.reference() {
                     ExecutionPlanStepTarget::Opaque => None,
-                    ExecutionPlanStepTarget::To(key) => key.wrap_some(),
+                    ExecutionPlanStepTarget::To(key) => {
+                        key.clone().to::<LoadablePlanKey>().wrap_some()
+                    }
                 },
             })
-            .filter(|key| key.readers() != [RecordPlanReader::WholeRecord])
+            .filter(|key| key.selection.readers() != [RecordPlanReader::WholeRecord])
     }
 }
 
@@ -756,7 +763,7 @@ mod tests {
     use crate::field_declaration::{
         ArgumentValue, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
     };
-    use crate::loadable_step::LoadableStep;
+    use crate::loadable_step::{LoadablePlanKey, LoadableStep};
     use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
     use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path};
@@ -901,7 +908,7 @@ mod tests {
         db: &'db IsographDb<TestProfile>,
         step: &ExecutionPlanStep,
     ) -> &'db NestedPlan {
-        nested_record_plan(db, CLIENT, nested_key(step).clone())
+        nested_record_plan(db, CLIENT, nested_key(step).clone().to())
             .clone_err()
             .expect("the fixture's record plan derives")
     }
@@ -940,7 +947,7 @@ mod tests {
                 ReaderBody::Match(matched.reference()).wrap_some(),
             ]),
         );
-        let plan = nested_record_plan(db.reference(), CLIENT, key)
+        let plan = nested_record_plan(db.reference(), CLIENT, key.to())
             .clone_err()
             .expect("the payload selections are empty");
         assert_eq!(plan.steps.0.len(), 1);
@@ -1117,7 +1124,7 @@ mod tests {
             panic!("the shared variant precedes Badge");
         };
         assert_eq!(badge.data, selections(vec![select("Some", 0)]).wrap_some());
-        let payload = nested_record_plan(db.reference(), CLIENT, some.nested.clone())
+        let payload = nested_record_plan(db.reference(), CLIENT, some.nested.clone().to())
             .clone_err()
             .expect("both fields are declared on String");
         assert_eq!(
@@ -1165,7 +1172,7 @@ mod tests {
         let [PlanStep::Variant(_), PlanStep::Variant(some)] = option.steps.0.as_slice() else {
             panic!("the option has two variants");
         };
-        let payload = nested_record_plan(db.reference(), CLIENT, some.nested.clone())
+        let payload = nested_record_plan(db.reference(), CLIENT, some.nested.clone().to())
             .clone_err()
             .expect("String.at is declared");
         assert_eq!(payload.steps.0.len(), 1);
@@ -1388,7 +1395,8 @@ mod tests {
                     db.reference(),
                     key("User", "Reader"),
                 )],
-            ),
+            )
+            .to(),
         )
         .clone_err()
         .expect("the fixture's plan derives");
@@ -1433,7 +1441,8 @@ mod tests {
                     declaration_selection_set_of(db.reference(), key("User", "Second")),
                     declaration_selection_set_of(db.reference(), key("User", "First")),
                 ],
-            ),
+            )
+            .to(),
         )
         .clone_err()
         .expect("the fixture's plan derives");
@@ -1613,10 +1622,9 @@ mod tests {
             let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
             let loadable = loadable_step(plan.reference());
             assert_eq!(loadable.captured_variables, captured);
-            let record_plan =
-                nested_record_plan(db.reference(), CLIENT, loadable.selection.clone())
-                    .clone_err()
-                    .expect("the fixture's record plan derives");
+            let record_plan = nested_record_plan(db.reference(), CLIENT, loadable.plan_key())
+                .clone_err()
+                .expect("the fixture's record plan derives");
             assert_eq!(
                 fields_and_arguments(record_plan.steps.reference()),
                 (
@@ -1642,7 +1650,7 @@ mod tests {
         let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
         let later = loadable_step(plan.reference());
         assert_eq!(later.captured_variables, [PlanVariable(0)]);
-        let user = nested_record_plan(db.reference(), CLIENT, later.selection.clone())
+        let user = nested_record_plan(db.reference(), CLIENT, later.plan_key())
             .clone_err()
             .expect("the fixture's record plan derives");
         let set = nested_under(
@@ -1884,7 +1892,8 @@ mod tests {
             .as_str(),
         );
         let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
-        let [user] = plan.nested_keys().collect::<Vec<_>>()[..] else {
+        let keys = plan.nested_keys().collect::<Vec<_>>();
+        let [user] = keys.as_slice() else {
             panic!("the fixture selects one field with a selection set");
         };
         let nested = nested_record_plan(db.reference(), CLIENT, user.clone())
@@ -2047,7 +2056,7 @@ mod tests {
         );
     }
 
-    fn keys_of(db: &IsographDb<TestProfile>) -> Result<Vec<RecordPlanKey>, String> {
+    fn keys_of(db: &IsographDb<TestProfile>) -> Result<Vec<LoadablePlanKey>, String> {
         record_plan_keys(db, CLIENT)
             .clone()
             .map_err(|error| error.message.to_string())
@@ -2063,7 +2072,7 @@ mod tests {
         let keys = keys_of(db.reference()).expect("the fixture's plans derive");
         assert_eq!(keys.len(), 3);
         assert_eq!(
-            &keys[2],
+            &keys[2].selection,
             nested_key(step(plan.reference(), key("Root", "user")))
         );
     }
