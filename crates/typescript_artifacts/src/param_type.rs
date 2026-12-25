@@ -6,7 +6,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, NestedSelectionSet,
     ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableKey,
     field_argument_names, field_parent, no_target_message, selectable_reader_selection_set,
-    selected_target,
+    selected_target, written_field_name,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -187,7 +187,11 @@ fn selected_type<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<TypeScriptType> {
     match selection.selection_set.as_ref() {
         None => type_without_selection_set(db, client, owner, selection, imports),
-        Some(Err(())) => Diagnostic::new(no_target_message(selection.name), None).wrap_err(),
+        Some(Err(())) => Diagnostic::new(
+            no_target_message(written_field_name(db, client, selection.name).reference()),
+            None,
+        )
+        .wrap_err(),
         Some(Ok(nested)) => {
             let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
             let nested_type = nested_type(db, client, owner, nested, imports)?;

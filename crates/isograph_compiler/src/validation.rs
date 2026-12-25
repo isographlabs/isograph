@@ -52,7 +52,8 @@ use crate::type_parameter_for_path::{
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
-    QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
+    QuickFix, SelectableDefinition, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
+    written_field_name,
 };
 
 /// What a list of directives stands on.
@@ -456,8 +457,9 @@ fn declared_field<TProfile: CompilationProfile>(
 fn field_case_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-    name: WithSpan<SelectableName>,
+    definition: SelectableDefinition<'_>,
 ) -> Option<Diagnostic<LiteralSpan>> {
+    let name = definition.name();
     let field = declared_field(db, literal, name.item)?;
     if !field.overlaps.is_empty() {
         return None;
@@ -478,7 +480,7 @@ fn field_case_error<TProfile: CompilationProfile>(
                 ..Diagnostic::new(
                     format!(
                         "The names of the fields `{}` and `{}` differ only in case.",
-                        field.key, other.key
+                        definition, source.item
                     ),
                     LiteralSpan(name.location),
                 )
@@ -521,6 +523,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
         problems.push(error);
     });
+    let definition = SelectableDefinition::Field(declaration);
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
@@ -530,7 +533,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         problems.extend(candidate.overlaps.iter().map(|overlap| {
             let message = format!(
                 "Field `{}` is defined more than once{}.",
-                candidate.key,
+                definition,
                 common_record_text(overlap.record.as_ref())
             );
             let earlier = fields_with_literals(db, client, name)
@@ -545,12 +548,8 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             }
         }));
     }
-    problems.extend(field_case_error(
-        db,
-        literal,
-        name.with_span(declaration.name.location),
-    ));
-    let owner = SelectionOwner::Field(key);
+    problems.extend(field_case_error(db, literal, definition));
+    let owner = SelectionOwner::Field(definition);
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
         problems.push(error);
@@ -591,18 +590,21 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             db,
             client,
             key,
+            definition,
             parent.reference(),
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
-        growing_argument_errors(db, client, key, parsed, &mut |error| problems.push(error));
+        growing_argument_errors(db, client, key, definition, parsed, &mut |error| {
+            problems.push(error);
+        });
     }
     problems.into_iter()
 }
 
 /// The names of `enclosing` count as declared.
 pub(crate) fn duplicate_argument_definition_errors<'a>(
-    owner: SelectionOwner,
+    owner: SelectionOwner<'a>,
     enclosing: &[ArgumentDefinition],
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = (Diagnostic<LiteralSpan>, &'a WithSpan<TypeAnnotation>)> + use<'a> {
@@ -832,7 +834,7 @@ fn validate_selection<TProfile: CompilationProfile>(
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(
-                    no_target_message(resolved.field),
+                    no_target_message(written_field_name(db, client, resolved.field).reference()),
                     LiteralSpan(nested.location),
                 )
             }),

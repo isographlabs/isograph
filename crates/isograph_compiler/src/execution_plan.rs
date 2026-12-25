@@ -169,7 +169,8 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     if names.len() != arguments.len() {
         return Diagnostic::new(
             format!(
-                "Wrong number of arguments for `{field}`. Expected {}, got {}.",
+                "Wrong number of arguments for `{}`. Expected {}, got {}.",
+                crate::written_field_name(db, client, field),
                 names.len(),
                 arguments.len()
             ),

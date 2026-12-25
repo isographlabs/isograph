@@ -10,21 +10,27 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
+use crate::field_key::field_name_in_definition;
+use crate::selectable_definition::SelectableDefinition;
 use crate::selectable_for_path::parameter_for_argument;
 use crate::self_selection::ways_back;
 use crate::type_parameter_for_path::field_variable_for_path;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, parsed_iso_literal,
+    ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WrittenFieldName,
+    parsed_iso_literal,
 };
 
 /// `route` lists the parameters that an argument passes through, in order. The
 /// text leaves out the first one, which receives the argument.
-fn route_text(route: &[FieldParameter]) -> impl std::fmt::Display {
+fn route_text(
+    route: &[FieldParameter],
+    name: impl Fn(SelectableKey) -> WrittenFieldName,
+) -> impl std::fmt::Display {
     std::fmt::from_fn(move |formatter| {
-        route
-            .iter()
-            .skip(1)
-            .try_for_each(|parameter| write!(formatter, ", which selects `{}`", parameter.field))
+        route.iter().skip(1).try_for_each(|parameter| {
+            let selected = name(parameter.field);
+            write!(formatter, ", which selects `{selected}`")
+        })
     })
 }
 
@@ -41,6 +47,7 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
+    definition: SelectableDefinition<'_>,
     parsed: &ParsedIsoLiteral,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
@@ -54,11 +61,13 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
         let name = variable.item;
         let routes = parameter_routes(db, client, FieldParameter { field, name });
         if let Some(route) = routes.get(receiver.reference()) {
+            let field_name =
+                |selected| field_name_in_definition(db, client, field, definition, selected);
             report(Diagnostic::new(
                 format!(
-                    "`{field}` reaches itself with a larger argument: `{field}` selects `{}` with `{name}` inside a list, a record or a payload{}.",
-                    receiver.field,
-                    route_text(route)
+                    "`{definition}` reaches itself with a larger argument: `{definition}` selects `{}` with `{name}` inside a list, a record or a payload{}.",
+                    field_name(receiver.field),
+                    route_text(route, field_name)
                 ),
                 LiteralSpan(variable.location),
             ));

@@ -127,7 +127,7 @@ pub fn root_type() -> IsoType {
     })
 }
 
-pub(crate) fn type_arguments_text(arguments: &[impl fmt::Display]) -> impl fmt::Display + '_ {
+fn type_arguments_text(arguments: &[impl fmt::Display]) -> impl fmt::Display + '_ {
     fmt::from_fn(move |f| {
         if let Some((first, rest)) = arguments.split_first() {
             write!(f, "<{first}")?;

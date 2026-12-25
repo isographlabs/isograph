@@ -2,7 +2,7 @@ use crate::declaration::{constructor_shape, resolve_entity_type_with, scoped_typ
 use crate::validation::extra_argument_removal;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
-    SelectableKey,
+    SelectableDefinition, SelectableKey, written_field_name,
 };
 use common_lang_types::{Diagnostic, EntityName, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
@@ -14,16 +14,16 @@ use span::{Span, WithSpan};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
-    pub(crate) owner: SelectionOwner,
+    pub(crate) owner: SelectionOwner<'a>,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: Option<&'a [ArgumentDefinition]>,
 }
 
 /// The declaration that a selection is part of, as an error names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::Display)]
-pub(crate) enum SelectionOwner {
+#[derive(Clone, Copy, Debug, strum::Display)]
+pub(crate) enum SelectionOwner<'a> {
     #[strum(to_string = "{0}")]
-    Field(SelectableKey),
+    Field(SelectableDefinition<'a>),
     #[strum(to_string = "fn")]
     Loadable,
 }
@@ -137,7 +137,10 @@ fn value_diagnostic<TProfile: CompilationProfile>(
         (ValueError::UndeclaredVariable(_), Callee::Field(_)) => return None,
         (ValueError::VariableTypeMismatch((variable, expected)), Callee::Field(callee)) => format!(
             "`{}` expects `{expected}`, but `{}` declares `{}` as `{}`.",
-            callee.field, callee.scope.owner, variable.name, variable.type_
+            written_field_name(db, client, callee.field),
+            callee.scope.owner,
+            variable.name,
+            variable.type_
         ),
         (
             ValueError::UndeclaredVariable(variable)
@@ -147,7 +150,10 @@ fn value_diagnostic<TProfile: CompilationProfile>(
             "`@{directive}` does not accept the variable `{variable}`. A directive has no variables."
         ),
         (ValueError::MissingFieldArgument(variable), Callee::Field(callee)) => {
-            format!("Missing argument `{variable}` for `{}`.", callee.field)
+            format!(
+                "Missing argument `{variable}` for `{}`.",
+                written_field_name(db, client, callee.field)
+            )
         }
         (ValueError::MissingFieldArgument(parameter), Callee::Directive(directive)) => {
             format!("Missing argument `{parameter}` for `@{directive}`.")
@@ -155,7 +161,7 @@ fn value_diagnostic<TProfile: CompilationProfile>(
         (ValueError::TooManyFieldArguments((declared, passed)), Callee::Field(callee)) => {
             let message = format!(
                 "Too many arguments for `{}`. Expected {declared}, got {passed}.",
-                callee.field
+                written_field_name(db, client, callee.field)
             );
             return Diagnostic {
                 code_actions: callee

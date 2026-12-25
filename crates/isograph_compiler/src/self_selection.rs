@@ -9,17 +9,27 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
+use crate::field_key::field_name_in_definition;
 use crate::resolve_selection::{field_of_key, selected_field};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey};
+use crate::selectable_definition::SelectableDefinition;
+use crate::{
+    ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WrittenFieldName,
+};
 
 /// `route` holds the fields after a field on the way back to that field, which
 /// is the last one.
-fn route_text(route: &[SelectableKey]) -> impl std::fmt::Display {
+fn route_text(
+    route: &[SelectableKey],
+    name: impl Fn(SelectableKey) -> WrittenFieldName,
+) -> impl std::fmt::Display {
     std::fmt::from_fn(move |formatter| {
         std::iter::once(" selects")
             .chain(std::iter::repeat(", which selects"))
             .zip(route)
-            .try_for_each(|(verb, selected)| write!(formatter, "{verb} `{selected}`"))
+            .try_for_each(|(verb, selected)| {
+                let selected = name(selected.dereference());
+                write!(formatter, "{verb} `{selected}`")
+            })
     })
 }
 
@@ -29,6 +39,7 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
+    definition: SelectableDefinition<'_>,
     record: &IsoType,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -41,8 +52,10 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
         if let Some(route) = routes.get(selected.item.reference()) {
             report(Diagnostic::new(
                 format!(
-                    "`{field}` selects itself on the same record: `{field}`{}.",
-                    route_text(route)
+                    "`{definition}` selects itself on the same record: `{definition}`{}.",
+                    route_text(route, |selected| field_name_in_definition(
+                        db, client, field, definition, selected
+                    ))
                 ),
                 LiteralSpan(selected.location),
             ));

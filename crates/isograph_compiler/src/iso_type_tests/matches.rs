@@ -208,11 +208,11 @@ fn wildcard_payloads_do_not_shadow_declared_parameters() {
         [
             error(
                 "first",
-                "`T0.accept` expects `the wildcard payload`, but `T0.page` declares `first` as `T`."
+                "`T.accept` expects `the wildcard payload`, but `T.page` declares `first` as `T`."
             ),
             error(
                 "second",
-                "`T0.accept` expects `the wildcard payload`, but `T0.page` declares `second` as `T1`."
+                "`T.accept` expects `the wildcard payload`, but `T.page` declares `second` as `T1`."
             )
         ]
     );

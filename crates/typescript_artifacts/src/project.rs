@@ -5,6 +5,7 @@ use common_lang_types::{
 use isograph_compiler::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey, artifact_folder,
     entity_literal_context, field_declaration_diagnostic, field_literal_context,
+    written_field_name,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -50,7 +51,10 @@ where
         .ok_or_else(|| field_declaration_diagnostic(field))?;
     let name = context.const_export_name.ok_or_else(|| {
         Diagnostic::new(
-            format!("The `field {field}` literal is not assigned to an exported const."),
+            format!(
+                "The `field {}` literal is not assigned to an exported const.",
+                written_field_name(db, client, field)
+            ),
             None,
         )
     })?;

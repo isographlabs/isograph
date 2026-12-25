@@ -236,11 +236,11 @@ fn only_a_partial_overlap_reports_a_common_record() {
         [
             error(
                 "value",
-                "Field `Result<T0, String>.value` is defined more than once."
+                "Field `Result<U, String>.value` is defined more than once."
             ),
             error(
                 "value",
-                "Field `Result<Number, T0>.value` is defined more than once, and a record of type `Result<Number, String>` matches this declaration and the earlier one."
+                "Field `Result<Number, U>.value` is defined more than once, and a record of type `Result<Number, String>` matches this declaration and the earlier one."
             ),
         ]
     );
@@ -262,6 +262,74 @@ fn an_overlap_names_the_type_parameters_as_the_declarations_do() {
 }
 
 #[test]
+fn a_message_names_a_field_with_the_type_parameters_that_its_declaration_writes() {
+    for (literals, expected) in [
+        (
+            "iso(`field<T> Option<T>.a<U>(v: U) { a<Array<U>>([v]) }`)",
+            [
+                error(
+                    "a",
+                    "`Option<T>.a` selects itself on the same record: `Option<T>.a` selects `Option<T>.a`.",
+                ),
+                error(
+                    "v",
+                    "`Option<T>.a` reaches itself with a larger argument: `Option<T>.a` selects `Option<T>.a` with `v` inside a list, a record or a payload.",
+                ),
+            ]
+            .as_slice(),
+        ),
+        (
+            "iso(`field<T> Option<T>.a(v: Number, v: Number)`)",
+            &[error("v", "`Option<T>.a` declares `v` more than once.")],
+        ),
+        (
+            "iso(`field<T> Option<T>.a`) iso(`field<U> Option<U>.A`)",
+            &[error(
+                "A",
+                "The names of the fields `Option<U>.A` and `Option<T>.a` differ only in case.",
+            )],
+        ),
+        (
+            "iso(`field<T> Option<T>.a { a }`) iso(`field<U> Option<U>.a { a }`)",
+            &[
+                error(
+                    "a",
+                    "`Option<T>.a` selects itself on the same record: `Option<T>.a` selects `Option<T>.a`.",
+                ),
+                error("a", "Field `Option<U>.a` is defined more than once."),
+                error(
+                    "a",
+                    "`Option<U>.a` selects itself on the same record: `Option<U>.a` selects `Option<U>.a`.",
+                ),
+            ],
+        ),
+        (
+            "iso(`field<T> Option<T>.a(v: Number)`) iso(`field Option<String>.b { a }`)",
+            &[error("a", "Missing argument `v` for `Option<T>.a`.")],
+        ),
+        (
+            "iso(`field<T> Option<T>.a`) iso(`field Option<String>.b { a(1) { b } }`)",
+            &[
+                error(
+                    "1",
+                    "Too many arguments for `Option<T>.a`. Expected 0, got 1.",
+                ),
+                error(
+                    "{ b }",
+                    "Field `Option<T>.a` has no target to select into.",
+                ),
+            ],
+        ),
+    ] {
+        assert_eq!(
+            fixture_errors(db_with_fixture(literals).reference()),
+            expected,
+            "{literals}"
+        );
+    }
+}
+
+#[test]
 fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
     let db = db_with_fixture(
         "iso(`field Array<Number>.first`) \
@@ -275,7 +343,7 @@ fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
         fixture_errors(db.reference()),
         [error(
             "first",
-            "Field `Array<T0>.first` is defined more than once, and a record of type `Array<Number>` matches this declaration and the earlier one."
+            "Field `Array<T>.first` is defined more than once, and a record of type `Array<Number>` matches this declaration and the earlier one."
         ),]
     );
 }

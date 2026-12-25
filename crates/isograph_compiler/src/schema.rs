@@ -775,7 +775,7 @@ mod tests {
         let key = key("Root", selectable);
         let literal = crate::field_declaration::field_literal(db.reference(), CLIENT, key)
             .ok_or_else(|| crate::field_declaration::field_declaration_diagnostic(key))?;
-        crate::selectable_for_path::selectable_target(key, literal.item)
+        crate::selectable_for_path::selectable_target(literal.item)
             .map(|annotation| annotation.item.name.item.0)
     }
 
@@ -962,7 +962,7 @@ mod tests {
         }
         let fields = declared_field_keys(db.reference(), CLIENT);
         for field in [key("Root", "HomePage"), key("String", "uppercase")] {
-            assert!(fields.contains(field.reference()), "{field}");
+            assert!(fields.contains(field.reference()), "{}", field.selectable);
         }
         assert_eq!(
             loadable_literals(db.reference(), CLIENT),

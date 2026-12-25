@@ -5,8 +5,11 @@ use intern::InternId;
 use iso_types::{IsoType, ParentKey, ParentKeyId, parent_key};
 use prelude::Postfix;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, derive_more::Display)]
-#[display("{}.{}", self.parent(), selectable)]
+use crate::field_declaration::field_parent;
+use crate::selectable_definition::SelectableDefinition;
+use crate::{ClientId, CompilationProfile, IsographDb};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SelectableKey {
     parent: ParentKeyId,
     pub selectable: SelectableName,
@@ -16,6 +19,48 @@ pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> Selecta
     SelectableKey {
         parent: ParentKeyId::intern(parent_key(parent)),
         selectable,
+    }
+}
+
+/// The parent and the name of a field as a definition writes them, like
+/// `Edge<T>.node`.
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+pub struct WrittenFieldName(String);
+
+impl From<SelectableDefinition<'_>> for WrittenFieldName {
+    fn from(definition: SelectableDefinition<'_>) -> Self {
+        Self(definition.to_string())
+    }
+}
+
+/// The name that the first definition of `field` writes. The name of a field
+/// that nothing defines has no type arguments.
+pub fn written_field_name<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> WrittenFieldName {
+    let name = field.selectable;
+    WrittenFieldName(match field_parent(db, client, field) {
+        Ok(parent) => format!("{parent}.{name}"),
+        Err(_) => format!("{}.{name}", field.entity()),
+    })
+}
+
+/// The name of `selected` in an error of `definition`, which declares `field`.
+/// A second definition of a field can write other type parameters than the
+/// first.
+pub(crate) fn field_name_in_definition<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    definition: SelectableDefinition<'_>,
+    selected: SelectableKey,
+) -> WrittenFieldName {
+    if selected == field {
+        definition.to()
+    } else {
+        written_field_name(db, client, selected)
     }
 }
 
@@ -60,4 +105,43 @@ pub enum FieldOwner {
     Entity(EntityName),
     #[display("every_type")]
     EveryType,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use pico_macros::memo;
+    use prelude::Postfix;
+
+    use super::{SelectableKey, written_field_name};
+    use crate::test_profile::{CLIENT, db_with, key, source_path};
+    use crate::{ClientId, CompilationProfile, IsographDb};
+
+    static NAME_READS: AtomicUsize = AtomicUsize::new(0);
+
+    #[memo]
+    fn name_text<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: SelectableKey,
+    ) -> String {
+        NAME_READS.fetch_add(1, Ordering::SeqCst);
+        written_field_name(db, client, field).to_string()
+    }
+
+    #[test]
+    fn only_an_edit_of_the_name_looks_it_up_again() {
+        let mut db = db_with(&[("src/a.ts", "iso(`field Root.a { }`)")]);
+        let field = key("Root", "a");
+        assert_eq!(name_text(db.reference(), CLIENT, field), "Root.a");
+        for (path, contents) in [
+            ("src/a.ts", "iso(`field Root.a { b }`)"),
+            ("src/b.ts", "iso(`field String.a`)"),
+        ] {
+            db.insert_disk_file(source_path(path), contents.to_owned());
+            assert_eq!(name_text(db.reference(), CLIENT, field), "Root.a");
+            assert_eq!(NAME_READS.load(Ordering::SeqCst), 1, "{contents}");
+        }
+    }
 }

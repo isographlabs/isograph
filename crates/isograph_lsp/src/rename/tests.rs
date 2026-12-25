@@ -457,7 +457,7 @@ fn a_nested_selection_requires_a_unique_parent_field() {
     let cursor = occurrence(page, "name", 0).start;
     for (first, second) in [("String", "Number"), ("Number", "String")] {
         let parents =
-            format!("iso(`field String.next to {first}`); iso(`field String.next to {second}`)");
+            format!("iso(`field<T> T.next to {first}`); iso(`field<T> T.next to {second}`)");
         let db = db_with(&[
             (FIELD, page),
             ("src/parents.ts", parents.as_str()),
@@ -472,7 +472,7 @@ fn a_nested_selection_requires_a_unique_parent_field() {
         );
         assert!(matches!(
             rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
-            Err(LSPRuntimeError::RequestFailed(message)) if message.contains("String.next")
+            Err(LSPRuntimeError::RequestFailed(message)) if message.contains("`T.next`")
         ));
     }
 }

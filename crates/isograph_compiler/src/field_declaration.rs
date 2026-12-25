@@ -54,7 +54,14 @@ pub fn field_literal_context<TProfile: CompilationProfile>(
 }
 
 pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
-    Diagnostic::new(format!("Field `{field}` is not defined."), None)
+    Diagnostic::new(
+        format!(
+            "Field `{}.{}` is not defined.",
+            field.entity(),
+            field.selectable
+        ),
+        None,
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,7 +131,7 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
             .map(|parameters| parameters.into_iter().map(|p| p.item.0).collect())
             .ok_or_else(|| {
                 Diagnostic::new(
-                    format!("A type parameter list of `{key}` did not parse."),
+                    format!("A type parameter list of `{}` did not parse.", literal.item),
                     None,
                 )
             })
@@ -377,7 +384,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         field_parameters(literal.item).as_slice(),
         literal.item.variable_definitions(),
     )
-    .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(field)))
+    .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(literal.item)))
 }
 
 /// The parameters of `declaration`, and the variables that its selection can
@@ -426,7 +433,7 @@ pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-fn unparsed_argument_definition(owner: SelectionOwner) -> Diagnostic {
+fn unparsed_argument_definition(owner: SelectionOwner<'_>) -> Diagnostic {
     Diagnostic::new(
         format!("An argument definition of `{owner}` did not parse."),
         None,
@@ -443,7 +450,7 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let lists = literal.item.variable_definitions().into_iter();
     every_item(lists.flat_map(|list| list.item.0.iter()))
-        .map_err(|_| unparsed_argument_definition(SelectionOwner::Field(field)))?
+        .map_err(|_| unparsed_argument_definition(SelectionOwner::Field(literal.item)))?
         .into_iter()
         .map(|definition| definition.item.name.item.0)
         .collect::<Vec<_>>()
@@ -477,7 +484,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         .map_err(Clone::clone)?;
     let parameters = field_parameters(literal.item);
     let scope = Scope {
-        owner: SelectionOwner::Field(field),
+        owner: SelectionOwner::Field(literal.item),
         type_parameters: parameters.as_slice(),
         variables: field_argument_definitions(db, client, field)
             .as_deref()
@@ -490,14 +497,14 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     reader_selection_set(db, client, scope, parent, selection_set.item.reference()).map(Some)
 }
 
-fn unchecked_arguments(owner: SelectionOwner) -> Diagnostic {
+fn unchecked_arguments(owner: SelectionOwner<'_>) -> Diagnostic {
     Diagnostic::new(
         format!("A selection in the declaration of `{owner}` passes arguments that have an error."),
         None,
     )
 }
 
-pub(crate) fn unparsed_selection(owner: SelectionOwner) -> Diagnostic {
+pub(crate) fn unparsed_selection(owner: SelectionOwner<'_>) -> Diagnostic {
     Diagnostic::new(
         format!("A selection in the selection set of `{owner}` did not parse."),
         None,
@@ -600,7 +607,7 @@ fn reader_item<TProfile: CompilationProfile>(
     }
 }
 
-fn unresolved_selection(owner: SelectionOwner, problem: Option<String>) -> Diagnostic {
+fn unresolved_selection(owner: SelectionOwner<'_>, problem: Option<String>) -> Diagnostic {
     let message = problem.unwrap_or_else(|| {
         format!("A selection in the declaration of `{owner}` could not be resolved.")
     });

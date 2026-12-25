@@ -13,6 +13,7 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::WithSpan;
 
+use crate::WrittenFieldName;
 use crate::declaration::{invalid_type, unparsed_type};
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_parameters};
 use crate::resolve_selection::{
@@ -240,7 +241,7 @@ impl SelectionLookup {
         let literal =
             field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
         let definition = literal.item;
-        let annotation = selectable_target(key, definition)?;
+        let annotation = selectable_target(definition)?;
         let target = annotation.item.name.item.0;
         if field_parameters(definition).contains(
             target
@@ -508,12 +509,16 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
 }
 
 pub(crate) fn selectable_target(
-    key: SelectableKey,
     definition: SelectableDefinition<'_>,
 ) -> DiagnosticResult<&WithSpan<TypeAnnotation>> {
     definition
         .target_type()
-        .ok_or_else(|| Diagnostic::new(no_target_message(key), None))?
+        .ok_or_else(|| {
+            Diagnostic::new(
+                no_target_message(definition.to::<WrittenFieldName>().reference()),
+                None,
+            )
+        })?
         .map_err(|()| unparsed_type())
 }
 

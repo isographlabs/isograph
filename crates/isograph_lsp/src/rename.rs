@@ -9,7 +9,7 @@ use isograph_compiler::{
     field_parent, iso_literals_in_file, item_context, item_context_with, member_definitions,
     overlapping_field_definitions, parsed_iso_literal, selectable_named,
     selection_body_context_with, source_file_paths, unreadable_source_files, variable_name_error,
-    variant_name_error,
+    variant_name_error, written_field_name,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -264,7 +264,8 @@ fn check_step<TProfile: CompilationProfile>(
         RecordStep::Field(key) => {
             let definition = unique_field_definition(db, client, key).ok_or_else(|| {
                 LSPRuntimeError::RequestFailed(format!(
-                    "Cannot rename through `{key}` without a unique field definition."
+                    "Cannot rename through `{}` without a unique field definition.",
+                    written_field_name(db, client, key)
                 ))
             })?;
             check_edit(db, client, definition.path, definition.span)

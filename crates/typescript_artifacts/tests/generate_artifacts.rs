@@ -1181,13 +1181,13 @@ fn a_field_literal_that_is_not_exported_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
         "
-            iso(`field Root.Only`)(() => null);
+            iso(`field<T> T.Only`)(() => null);
             iso(`fn() => Only`);
         ",
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "The `field Root.Only` literal is not assigned to an exported const."
+        "The `field T.Only` literal is not assigned to an exported const."
     );
 }
 

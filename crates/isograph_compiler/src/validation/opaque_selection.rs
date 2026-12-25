@@ -4,9 +4,9 @@ use prelude::Postfix;
 use span::Span;
 
 use super::{complete, removal, unique_declaration};
-use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
+use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey, WrittenFieldName};
 
-pub fn no_target_message(field: SelectableKey) -> String {
+pub fn no_target_message(field: &WrittenFieldName) -> String {
     format!("Field `{field}` has no target to select into.")
 }
 

@@ -58,7 +58,7 @@ pub use field_declaration::{
     field_type_parameters, field_value_parameters, selectable_reader_selection_set,
     selected_target, target_detail_of_declaration,
 };
-pub use field_key::FieldOwner;
+pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
 pub use host_language::*;
 pub use iso_literals::{

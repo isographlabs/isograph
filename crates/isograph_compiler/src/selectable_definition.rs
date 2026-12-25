@@ -11,8 +11,10 @@ use crate::field_declaration::parent_parameters;
 use crate::resolve_selection::record_type;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// A definition of a selectable.
-#[derive(Clone, Copy, Debug)]
+/// A definition of a selectable. Its text is the parent and the name as they
+/// are written, like `Edge<T>.node`.
+#[derive(Clone, Copy, Debug, derive_more::Display)]
+#[display("{}.{}", self.parent_text(), self.name().item)]
 pub enum SelectableDefinition<'db> {
     /// A `field` literal.
     Field(&'db SelectableDeclaration),
