@@ -15,7 +15,7 @@ pub struct NamedEntity<S = Shape> {
 pub enum Shape {
     Opaque,
     Struct(Payload),
-    Enum(BTreeMap<VariantName, Option<IsoType>>),
+    Enum(BTreeMap<VariantName, IsoType>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,7 +68,7 @@ impl NamedEntity {
             Shape::Enum(variants) => Shape::Enum(
                 variants
                     .iter()
-                    .map(|(name, ty)| (name.dereference(), ty.as_ref().map(substitute.reference())))
+                    .map(|(name, ty)| (name.dereference(), substitute(ty)))
                     .collect(),
             ),
         }

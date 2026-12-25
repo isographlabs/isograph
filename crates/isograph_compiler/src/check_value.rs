@@ -140,8 +140,7 @@ fn constructor_member_type<TProfile: CompilationProfile>(
     let (_, ty) =
         crate::member_type(db, client, crate::EntityMember { entity, member }).as_ref()?;
     match ty {
-        crate::MemberType::Key((_, ty)) => ty.wrap_some(),
-        crate::MemberType::Variant((_, payload)) => payload.as_ref(),
+        crate::MemberType::Key((_, ty)) | crate::MemberType::Variant((_, ty)) => ty.wrap_some(),
     }
 }
 

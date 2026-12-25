@@ -9,9 +9,9 @@ pub use names::{
     TypeParameterName, ValueKeyName, VariableName, VariantName,
 };
 
-pub(crate) use built_in::ROOT;
-pub use built_in::{BUILT_INS, BuiltIn, built_in};
-pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, root_type};
+pub use built_in::{BUILT_INS, BuiltIn, built_in, written_payload};
+pub(crate) use built_in::{ROOT, UNIT};
+pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, root_type, unit_type};
 pub use matching::{
     CommonRecord, ExactRecord, ParentKey, ParentKeyEntity, ParentKeyId, ParentKeyKind,
     common_record, match_parent, parent_key,

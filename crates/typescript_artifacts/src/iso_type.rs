@@ -174,7 +174,7 @@ fn record(
 
 fn enum_type(
     name: EntityName,
-    variants: &BTreeMap<VariantName, Option<IsoType>>,
+    variants: &BTreeMap<VariantName, IsoType>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     let owner = TypeOwner::Entity(name);
@@ -185,10 +185,7 @@ fn enum_type(
         )
         .map_err(IdentifierError::from);
     }
-    tagged_union(name, variants, |payload| match payload {
-        None => TypeScriptType::Keyword(TypeScriptKeyword::Null).wrap_ok(),
-        Some(ty) => typescript_type(ty, owner, imports),
-    })
+    tagged_union(name, variants, |ty| typescript_type(ty, owner, imports))
 }
 
 pub(crate) fn tagged_union<V, E: From<NotIdentifierNameError>>(

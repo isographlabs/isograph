@@ -6,7 +6,9 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{DescriptionValue, EntityName, IsoType, NamedEntity, Shape, TypeParameterName};
+use crate::{
+    DescriptionValue, EntityName, IsoType, NamedEntity, Shape, TypeParameterName, unit_type,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -17,6 +19,8 @@ pub struct BuiltIn {
 }
 
 pub(crate) static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
+
+pub(crate) static UNIT: LazyLock<EntityName> = LazyLock::new(|| "Unit".intern().to());
 
 pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
     let t = "T".intern().to::<TypeParameterName>();
@@ -59,8 +63,8 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
             "The built-in enum of `Some(T)` and `None`.",
             IndexSet::from([t]),
             Shape::Enum(BTreeMap::from([
-                ("Some".intern().to(), IsoType::Parameter(t).wrap_some()),
-                ("None".intern().to(), None),
+                ("Some".intern().to(), IsoType::Parameter(t)),
+                ("None".intern().to(), unit_type()),
             ])),
         ),
         define(
@@ -68,8 +72,8 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
             "The built-in enum of `Ok(T)` and `Err(E)`.",
             IndexSet::from([t, e]),
             Shape::Enum(BTreeMap::from([
-                ("Ok".intern().to(), IsoType::Parameter(t).wrap_some()),
-                ("Err".intern().to(), IsoType::Parameter(e).wrap_some()),
+                ("Ok".intern().to(), IsoType::Parameter(t)),
+                ("Err".intern().to(), IsoType::Parameter(e)),
             ])),
         ),
         define(
@@ -79,8 +83,8 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
             Shape::Enum(BTreeMap::new()),
         ),
         define(
-            "Unit",
-            "The built-in type with one value.",
+            UNIT.lookup(),
+            "The built-in type with one value, the payload of a variant that declares none.",
             IndexSet::new(),
             Shape::Opaque,
         ),
@@ -97,11 +101,17 @@ pub fn built_in(name: EntityName) -> Option<&'static BuiltIn> {
     BUILT_INS.iter().find(|entry| entry.name == name)
 }
 
+/// The payload that the definition of a built-in variant writes. `Some(T)`
+/// writes one, and `None` writes none.
+pub fn written_payload(payload: &IsoType) -> Option<&IsoType> {
+    payload.wrap_some().filter(|ty| **ty != unit_type())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BuiltIn, built_in};
     use crate::test_types::{entity_name, number, string, type_parameter};
-    use crate::{NamedEntity, Shape};
+    use crate::{NamedEntity, Shape, unit_type};
     use intern::string_key::Intern;
     use prelude::Postfix;
     use std::collections::BTreeMap;
@@ -147,20 +157,20 @@ mod tests {
                 .entity
                 .applied_shape([string(), number()].as_slice()),
             Shape::Enum(BTreeMap::from([
-                ("Ok".intern().to(), string().wrap_some()),
-                ("Err".intern().to(), number().wrap_some()),
+                ("Ok".intern().to(), string()),
+                ("Err".intern().to(), number()),
             ]))
             .wrap_some()
         );
     }
 
     #[test]
-    fn only_some_has_a_payload() {
+    fn the_payload_of_none_is_unit() {
         assert_eq!(
             entry("Option").entity.applied_shape([number()].as_slice()),
             Shape::Enum(BTreeMap::from([
-                ("None".intern().to(), None),
-                ("Some".intern().to(), number().wrap_some()),
+                ("None".intern().to(), unit_type()),
+                ("Some".intern().to(), number()),
             ]))
             .wrap_some()
         );

@@ -4,7 +4,7 @@ use std::fmt;
 use indexmap::set::Slice;
 use prelude::Postfix;
 
-use crate::{EntityName, ROOT, TypeParameterName, built_in};
+use crate::{EntityName, ROOT, TypeParameterName, UNIT, built_in};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
 pub enum IsoType {
@@ -123,6 +123,14 @@ impl IsoType {
 pub fn root_type() -> IsoType {
     IsoType::Entity(EntityType {
         name: *ROOT,
+        arguments: Vec::new(),
+    })
+}
+
+/// The built-in entity `Unit` as a type.
+pub fn unit_type() -> IsoType {
+    IsoType::Entity(EntityType {
+        name: *UNIT,
         arguments: Vec::new(),
     })
 }

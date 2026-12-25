@@ -303,6 +303,16 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_enum_leaves_completion_in_a_wildcard_available() {
+        assert_eq!(
+            labels_at(
+                "iso(`enum Bad { A, 5 }`) iso(`field<T> T.describe`) iso(`field Pet.bad to Bad`) iso(`field Pet.card { match bad { _ => { | } } }`)"
+            ),
+            labels(&["describe"]),
+        );
+    }
+
+    #[test]
     fn an_empty_selection_set_offers_every_field_of_its_entity() {
         for marked in ["iso(`field Pet.card { | }`)", "iso(`field Pet.card {|}`)"] {
             assert_eq!(
@@ -387,6 +397,16 @@ mod tests {
         assert_eq!(
             labels_at("iso(`field Option<Pet>.card { when Missing {}, when Some { | } }`)"),
             labels(&["name", "owner", "plain"])
+        );
+    }
+
+    #[test]
+    fn a_variant_without_a_payload_offers_the_fields_of_unit() {
+        assert_eq!(
+            labels_at(
+                "iso(`field Unit.EmptyState`) iso(`field<T> T.describe`) iso(`field Option<Pet>.card { when None { | } }`)"
+            ),
+            labels(&["EmptyState", "describe"])
         );
     }
 

@@ -66,6 +66,23 @@ fn a_variant_payload_checks_each_element_of_the_expected_array() {
 }
 
 #[test]
+fn a_variant_that_declares_the_payload_unit_takes_one_value() {
+    let db = db_with_fixture(
+        "iso(`enum Mode { On(Unit), Off }`) iso(`field Mode.itself(mode: Mode)`) \
+         iso(`field Mode.page(unit: Unit) { \
+            a: itself(Mode.On(unit)), b: itself(Mode.Off), c: itself(Mode.On) \
+         }`)",
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "Mode.On",
+            "`Mode.On` takes one value, so it is written `Mode.On(<value>)`."
+        )]
+    );
+}
+
+#[test]
 fn a_payload_free_variant_still_needs_the_expected_type_arguments() {
     let errors = selection_errors(
         "iso(`field String.use(value: Option<Number>)`)",

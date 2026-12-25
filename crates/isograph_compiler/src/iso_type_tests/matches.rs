@@ -48,29 +48,21 @@ fn a_wildcard_must_come_last() {
         errors("", "Option<String>", "_ => {}, _ => { value }"),
         [
             not_last(),
-            error(
-                "{ value }",
-                "`None` has no payload. Its selection set must be empty."
-            )
+            error("value", "Field `_.value` is not defined.")
         ]
     );
 }
 
 #[test]
-fn a_unit_arm_accepts_only_an_empty_selection() {
-    for (arms, selected) in [
-        ("None => { value }, Some => {}", "{ value }"),
-        ("None => match {}, Some => {}", "{}"),
-        ("_ => { value }", "{ value }"),
-    ] {
-        assert_eq!(
-            errors("", "Option<String>", arms),
-            [error(
-                selected,
-                "`None` has no payload. Its selection set must be empty."
-            )]
-        );
-    }
+fn the_arm_of_a_variant_without_a_payload_selects_the_fields_of_unit() {
+    assert_eq!(
+        errors(
+            "iso(`field Unit.EmptyState`)",
+            "Option<String>",
+            "None => { EmptyState, value }, Some => {}"
+        ),
+        [error("value", "Field `Unit.value` is not defined.")]
+    );
 }
 
 #[test]
@@ -108,6 +100,12 @@ fn a_match_on_a_type_without_variants_is_reported_on_what_it_matches() {
             "Some => match {}, None => {}",
             "Some",
             "The payload of `Some` has type `Name`, and `Name` is a struct, so it has no variants to match.",
+        ),
+        (
+            "Option<Name>",
+            "Some => {}, None => match {}",
+            "None",
+            "The payload of `None` has type `Unit`, and `Unit` is an opaque entity, so it has no variants to match.",
         ),
         (
             "Option<Name>",
@@ -150,14 +148,9 @@ fn a_broken_variant_name_prevents_coverage_checks_but_preserves_known_payloads()
 
 #[test]
 fn a_wildcard_requires_a_field_declared_on_every_type() {
-    assert!(
-        errors(
-            "iso(`field<T> T.describe`)",
-            "Result<String, Number>",
-            "_ => { describe }"
-        )
-        .is_empty()
-    );
+    for target in ["Result<String, Number>", "Option<String>"] {
+        assert!(errors("iso(`field<T> T.describe`)", target, "_ => { describe }").is_empty());
+    }
     assert_eq!(
         errors(
             "iso(`field String.describe`) iso(`field Number.describe`)",
@@ -169,15 +162,15 @@ fn a_wildcard_requires_a_field_declared_on_every_type() {
 }
 
 #[test]
-fn an_explicit_unit_arm_leaves_only_payloads_for_the_wildcard() {
-    assert!(
-        errors(
-            "iso(`field<T> T.describe`)",
-            "Option<String>",
-            "None => {}, _ => { describe }",
-        )
-        .is_empty()
-    );
+fn a_mistake_elsewhere_in_the_match_does_not_hide_one_in_the_wildcard() {
+    let not_defined = error("nope", "Field `_.nope` is not defined.");
+    for (declarations, target, arms) in [
+        ("", "Option<String>", "5, _ => { nope }"),
+        ("", "Option<String>", "_ => { nope }, Some => {}"),
+        ("iso(`enum Broken { A, 5 }`)", "Broken", "_ => { nope }"),
+    ] {
+        assert!(errors(declarations, target, arms).contains(not_defined.reference()));
+    }
 }
 
 #[test]

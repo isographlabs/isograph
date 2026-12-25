@@ -198,7 +198,10 @@ const inactiveVariant: ConstructedField<never> = {
   readerSelectionSet: () => null,
 };
 
-/** An active unit variant has a null payload and an empty reader object. */
+/**
+ * An active variant gives the object of its selection set, also when its
+ * payload is `null`. An inactive variant gives `null`.
+ */
 export function selectVariant(kind: `${string}.${string}`) {
   return ({
     self,

@@ -299,10 +299,3 @@ fn text_that_did_not_parse_after_a_declaration_prevents_an_edit_of_its_selection
                   export const page = iso(`field String.page { next { name } }`)(view);";
     assert!(quick_fixes(buffer, "has no target").is_empty());
 }
-
-#[test]
-fn a_unit_variant_keeps_its_required_braces() {
-    let buffer =
-        "export const page = iso(`field Option<String>.page { when None { name } }`)(view);";
-    assert!(quick_fixes(buffer, "has no payload").is_empty());
-}

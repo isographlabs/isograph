@@ -3,11 +3,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
-use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in};
+use iso_types::{
+    EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in, unit_type,
+};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, Slot, TypeAnnotation, TypeArgumentList,
-    TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, every_item, items_that_parsed,
+    TypeParameterNameWrapper, UnparsedChunkItems, VariantDeclaration, WrappedType, every_item,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -124,12 +127,7 @@ fn resolve_body(
                 .ok()?
                 .into_iter()
                 .try_for_each(|variant| {
-                    let payload = match variant.item.payload.as_ref() {
-                        Some(payload) => {
-                            resolve_wrapper(payload.item.reference(), resolve)?.wrap_some()
-                        }
-                        None => None,
-                    };
+                    let payload = resolve_payload(variant.item.reference(), resolve)?;
                     vacant_entry_if_unique(&mut entries, variant.item.name.item.0)
                         .ok()?
                         .insert(payload);
@@ -139,6 +137,17 @@ fn resolve_body(
         }
     }
     .wrap_some()
+}
+
+/// The type of the variant's payload, which is `Unit` if it declares none.
+pub(crate) fn resolve_payload(
+    variant: &VariantDeclaration,
+    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
+) -> Option<IsoType> {
+    match variant.payload.as_ref() {
+        Some(payload) => resolve_wrapper(payload.item.reference(), resolve),
+        None => unit_type().wrap_some(),
+    }
 }
 
 pub(crate) fn resolve_wrapper<T>(
@@ -161,7 +170,7 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
     if let Some(builtin) = built_in(name) {
         return NamedEntity {
             type_parameters: builtin.entity.type_parameters.clone(),
-            shape: builtin.entity.shape.reference().to(),
+            shape: builtin.to(),
         }
         .wrap_ok();
     }

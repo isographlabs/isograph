@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use intern::{Lookup, string_key::Intern};
-use iso_types::{BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in};
+use iso_types::{
+    BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in, unit_type,
+};
 use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
@@ -165,8 +167,8 @@ fn an_empty_record_keeps_its_brand() {
 #[test]
 fn unit_variants_have_a_null_value() {
     let variants = BTreeMap::from([
-        ("Full".intern().to(), None),
-        ("Compact".intern().to(), None),
+        ("Full".intern().to(), unit_type()),
+        ("Compact".intern().to(), unit_type()),
     ]);
     assert_eq!(
         alias("Size", plain(Shape::Enum(variants)).reference()),
@@ -178,8 +180,8 @@ fn unit_variants_have_a_null_value() {
 fn a_variant_refers_to_the_alias_of_its_payload() {
     let range = apply("Range", Vec::new());
     let variants = BTreeMap::from([
-        ("All".intern().to(), None),
-        ("Between".intern().to(), range.wrap_some()),
+        ("All".intern().to(), unit_type()),
+        ("Between".intern().to(), range),
     ]);
     assert_eq!(
         alias("Filter", plain(Shape::Enum(variants)).reference()),
@@ -205,7 +207,7 @@ fn result_keeps_type_parameter_order_and_sorts_variants_by_name() {
 
 #[test]
 fn a_single_variant_needs_no_union() {
-    let variants = BTreeMap::from([("Only".intern().to(), None)]);
+    let variants = BTreeMap::from([("Only".intern().to(), unit_type())]);
     assert_eq!(
         alias("Tagged", generic(Shape::Enum(variants)).reference()),
         r#"export type Tagged<T> = { readonly kind: "Tagged.Only"; readonly value: null; } & { readonly [nominal]: readonly ["Tagged", (value: T) => T]; };"#

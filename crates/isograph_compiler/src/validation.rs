@@ -24,7 +24,7 @@ use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{BUILT_INS, IsoType, TypeParameterName, built_in, root_type};
+use iso_types::{BUILT_INS, TypeParameterName, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, EntityNameWrapper, IsoLiteralItem,
@@ -723,10 +723,6 @@ pub fn variable_name_error(name: VariableName) -> Option<&'static str> {
         .map(|()| "Naming variables `true` or `false` is not allowed.")
 }
 
-pub(crate) fn unit_variant_message(variant: VariantName) -> String {
-    format!("`{variant}` has no payload. Its selection set must be empty.")
-}
-
 fn repeated_name_errors(
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -907,25 +903,18 @@ fn validate_item<TProfile: CompilationProfile>(
             let Ok(nested) = variant.selection_set.as_ref() else {
                 return;
             };
-            match payload {
-                Some(target) => validate_selection_set(
-                    db,
-                    client,
-                    scope,
-                    ParentType {
-                        type_: target.reference(),
-                        type_source: TypeSource::Payload(name.item.0).wrap_some(),
-                    },
-                    text,
-                    nested.item.reference(),
-                    report,
-                ),
-                None if nested.item.0.is_empty() => {}
-                None => report(Diagnostic::new(
-                    unit_variant_message(name.item.0),
-                    LiteralSpan(nested.location),
-                )),
-            }
+            validate_selection_set(
+                db,
+                client,
+                scope,
+                ParentType {
+                    type_: payload.reference(),
+                    type_source: TypeSource::Payload(name.item.0).wrap_some(),
+                },
+                text,
+                nested.item.reference(),
+                report,
+            );
         }
     }
 }
@@ -1045,49 +1034,43 @@ fn validate_body<TProfile: CompilationProfile>(
     let mut seen = BTreeSet::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();
-        let ArmPattern::Variant(name) = pattern.item.reference() else {
-            return;
-        };
-        seen.insert(name.0);
-        let Some((_, payload)) = resolve_variant(db, client, parent.item, name.0, &mut |message| {
-            report(Diagnostic::new(message, LiteralSpan(pattern.location)));
-        }) else {
-            return;
+        let (payload, type_source) = match pattern.item.reference() {
+            ArmPattern::Wildcard(_) => (wildcard_payload(), None),
+            ArmPattern::Variant(name) => {
+                seen.insert(name.0);
+                let Some((_, payload)) =
+                    resolve_variant(db, client, parent.item, name.0, &mut |message| {
+                        report(Diagnostic::new(message, LiteralSpan(pattern.location)));
+                    })
+                else {
+                    return;
+                };
+                (payload, TypeSource::Payload(name.0).wrap_some())
+            }
         };
         let Ok(nested) = arm.item.body.as_ref() else {
             return;
         };
-        match payload {
-            Some(target) => {
-                validate_body(
-                    db,
-                    client,
-                    scope,
-                    ParentType {
-                        type_: target.reference(),
-                        type_source: TypeSource::Payload(name.0).wrap_some(),
-                    }
-                    .with_span(pattern.location),
-                    text,
-                    nested,
-                    report,
-                );
+        validate_body(
+            db,
+            client,
+            scope,
+            ParentType {
+                type_: payload.reference(),
+                type_source,
             }
-            None => validate_unit_arm(name.0, nested, report),
-        }
+            .with_span(pattern.location),
+            text,
+            nested,
+            report,
+        );
     });
-    if let Some((target, nested)) = check_coverage(
+    check_coverage(
         arms.with_span(body.location),
         variants,
         seen.reference(),
         report,
-    ) {
-        let target = target.as_ref().map(|type_| ParentType {
-            type_,
-            type_source: None,
-        });
-        validate_body(db, client, scope, target, text, nested, report);
-    }
+    );
 }
 
 /// Reports each arm that repeats a variant and each wildcard in front of
@@ -1117,59 +1100,35 @@ fn arm_errors(arms: &MatchArms, report: &mut impl FnMut(Diagnostic<LiteralSpan>)
         });
 }
 
-fn validate_unit_arm(
-    variant: VariantName,
-    nested: &WithSpan<SelectionBody>,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) {
-    if !matches!(nested.item.reference(), SelectionBody::Fields(set) if set.0.is_empty()) {
-        report(Diagnostic::new(
-            unit_variant_message(variant),
-            LiteralSpan(nested.location),
-        ));
-    }
-}
-
-fn check_coverage<'a>(
-    arms: WithSpan<&'a MatchArms>,
+/// Reports each variant without an arm. Reports nothing if the match has a
+/// wildcard, or if some arm or some variant did not parse.
+fn check_coverage(
+    arms: WithSpan<&MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
     seen: &BTreeSet<VariantName>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<(WithSpan<IsoType>, &'a WithSpan<SelectionBody>)> {
-    let slots = arms.item.0.as_slice();
-    let (prefix, last) = slots.split_at(slots.len().saturating_sub(1));
-    let misplaced = items_that_parsed(prefix)
-        .find(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)));
-    let wildcard = items_that_parsed(last)
-        .find(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)));
+) {
     let MemberNames::Complete(names) = variants else {
-        return None;
+        return;
     };
-    if every_item(slots).is_err() {
-        return None;
+    let Ok(parsed) = every_item(arms.item.0.as_slice()) else {
+        return;
+    };
+    if parsed
+        .iter()
+        .any(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
+    {
+        return;
     }
-    let Some(arm) = wildcard else {
-        if misplaced.is_some() {
-            return None;
-        }
-        names
-            .keys()
-            .filter(|name| !seen.contains(*name))
-            .for_each(|variant| {
-                report(Diagnostic::new(
-                    format!("This match needs an arm for `{variant}`."),
-                    LiteralSpan(arms.location),
-                ));
-            });
-        return None;
-    };
-    let body = arm.item.body.as_ref().ok()?;
-    let target = wildcard_payload(names, seen)
-        .inspect_err(|unit| {
-            validate_unit_arm(unit.dereference(), body, report);
-        })
-        .ok()?;
-    (target.with_span(arm.item.pattern.location), body).wrap_some()
+    names
+        .keys()
+        .filter(|name| !seen.contains(*name))
+        .for_each(|variant| {
+            report(Diagnostic::new(
+                format!("This match needs an arm for `{variant}`."),
+                LiteralSpan(arms.location),
+            ));
+        });
 }
 
 #[cfg(test)]

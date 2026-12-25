@@ -622,6 +622,31 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
 }
 
 #[test]
+fn a_match_reads_the_fields_of_an_arm_without_a_payload() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        export const EmptyState = iso(`field Unit.EmptyState`)(read);
+        export const choice = iso(`field Root.choice to Option<String>`)(get);
+        export const page = iso(`field Root.page {
+          match choice { None => { EmptyState }, Some => {} }
+        }`)(read);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "entities/Root/fields/page/param_type.ts",
+    ));
+    assert!(
+        params.contains(
+            "readonlykind:'Option.None';\
+             readonlyvalue:{readonlyEmptyState:Unit__EmptyState__output_type;};"
+        ),
+        "{params}"
+    );
+}
+
+#[test]
 fn an_aliased_variant_has_a_required_nullable_payload_reader() {
     let artifacts = generated(&[(
         HOME_PAGE,

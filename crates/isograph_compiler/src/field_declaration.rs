@@ -31,9 +31,7 @@ use crate::resolve_selection::{
 };
 use crate::schema::{LiteralContextOf, SelectableLiteral, source_selectable_definitions};
 use crate::selectable_definition::SelectableDefinition;
-use crate::validation::{
-    EnumSelection, ParentType, SelectableKey, TypeSource, unit_variant_message,
-};
+use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
@@ -576,22 +574,16 @@ fn reader_item<TProfile: CompilationProfile>(
                 problem.get_or_insert(message);
             })
             .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
-            let selection_set = match payload {
-                Some(ty) => reader_selection_set(
-                    db,
-                    client,
-                    scope,
-                    ParentType {
-                        type_: ty.reference(),
-                        type_source: TypeSource::Payload(name).wrap_some(),
-                    },
-                    nested.item.reference(),
-                )?,
-                None if nested.item.0.is_empty() => ReaderSelectionSet(BTreeMap::new()),
-                None => {
-                    return Diagnostic::new(unit_variant_message(name), None).wrap_err();
-                }
-            };
+            let selection_set = reader_selection_set(
+                db,
+                client,
+                scope,
+                ParentType {
+                    type_: payload.reference(),
+                    type_source: TypeSource::Payload(name).wrap_some(),
+                },
+                nested.item.reference(),
+            )?;
             ReaderSelectionItem::Variant(ReaderVariant {
                 entity,
                 variant: name,
@@ -669,17 +661,12 @@ fn reader_body<TProfile: CompilationProfile>(
             let nested = arm.item.body.as_ref().map_err(|()| invalid())?;
             let (_, payload) =
                 resolve_variant(db, client, target, name, &mut |_| {}).ok_or_else(invalid)?;
-            let nested = match payload.as_ref() {
-                Some(type_) => {
-                    let payload = ParentType {
-                        type_,
-                        type_source: TypeSource::Payload(name).wrap_some(),
-                    };
-                    reader_body(db, client, scope, payload, nested.item.reference())?
-                }
-                None => ReaderBody::Fields(ReaderSelectionSet(BTreeMap::new())),
+            let payload = ParentType {
+                type_: payload.reference(),
+                type_source: TypeSource::Payload(name).wrap_some(),
             };
-            (name, nested).wrap_ok()
+            reader_body(db, client, scope, payload, nested.item.reference())
+                .map(|nested| (name, nested))
         })
         .collect::<DiagnosticResult<_>>()?;
     ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()

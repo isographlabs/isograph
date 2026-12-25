@@ -3,12 +3,11 @@ use std::collections::{BTreeMap, HashMap};
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
 use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName, root_type};
-use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath, MatchArms,
+    ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
     MatchArmsPath, ParsedIsoLiteral, SelectableDeclaration, SelectableNameWrapperPath,
     SelectionBodyParent, SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent,
-    SelectionSetPath, TypeAnnotation, VariableDeclaration, items_that_parsed, positioned_items,
+    SelectionSetPath, TypeAnnotation, VariableDeclaration, positioned_items,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -18,6 +17,7 @@ use crate::declaration::{invalid_type, unparsed_type};
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_parameters};
 use crate::resolve_selection::{
     SelectionDetails, TypeArguments, field_key, field_of_key, selected_field, selection_details,
+    wildcard_payload,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::type_parameters_in_scope;
@@ -74,38 +74,8 @@ impl SelectionParent {
     ) -> DiagnosticResult<Self> {
         match arm.inner.pattern.item.reference() {
             ArmPattern::Variant(name) => self.require_payload(db, client, name.0),
-            ArmPattern::Wildcard(_) => self
-                .wildcard_payload(db, client, arm.parent.parent.inner)
-                .ok_or_else(|| {
-                    Diagnostic::new(
-                        "The wildcard requires a payload on every unmatched variant.",
-                        None,
-                    )
-                }),
+            ArmPattern::Wildcard(_) => Self::Typed(wildcard_payload()).wrap_ok(),
         }
-    }
-
-    fn wildcard_payload<TProfile: CompilationProfile>(
-        &self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        arms: &MatchArms,
-    ) -> Option<Self> {
-        let entity = crate::declaration::constructor_shape(db, client, self.entity_name()?)
-            .as_ref()
-            .ok()?;
-        let ConstructorShape::Enum(MemberNames::Complete(names)) = entity.shape.reference() else {
-            return None;
-        };
-        let named = items_that_parsed(arms.0.reference())
-            .filter_map(|arm| match arm.item.pattern.item.reference() {
-                ArmPattern::Variant(name) => name.0.wrap_some(),
-                ArmPattern::Wildcard(_) => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-        crate::resolve_selection::wildcard_payload(names, named.reference())
-            .ok()
-            .map(Self::Typed)
     }
 
     fn variant_payload<TProfile: CompilationProfile>(
@@ -126,13 +96,13 @@ impl SelectionParent {
                 variant,
                 &mut |_| {},
             )?;
-            return payload.map(Self::Typed);
+            return Self::Typed(payload).wrap_some();
         }
         let member = crate::EntityMember {
             entity: self.entity_name()?,
             member: crate::MemberName::Variant(variant),
         };
-        let (_, crate::MemberType::Variant((_, Some(ty)))) =
+        let (_, crate::MemberType::Variant((_, ty))) =
             crate::member_type(db, client, member).as_ref()?
         else {
             return None;

@@ -8,8 +8,8 @@ pub use argument_value::{
 };
 use intern::string_key::Intern;
 use iso_types::{
-    EntityName, IsoType, MemberName, NamedEntity, Parameter, Payload, Shape, ValueKeyName,
-    VariableName, VariantName,
+    BuiltIn, EntityName, IsoType, MemberName, NamedEntity, Parameter, Payload, Shape, ValueKeyName,
+    VariableName, VariantName, written_payload,
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
@@ -31,9 +31,9 @@ pub enum ConstructorShape {
     Enum(MemberNames<VariantName, Option<()>>),
 }
 
-impl From<&Shape> for ConstructorShape {
-    fn from(shape: &Shape) -> Self {
-        match shape {
+impl From<&BuiltIn> for ConstructorShape {
+    fn from(built_in: &BuiltIn) -> Self {
+        match built_in.entity.shape.reference() {
             Shape::Opaque => Self::Opaque,
             Shape::Struct(Payload::Wrapper(ty)) => Self::Wrapper(ty.clone().wrap_some()),
             Shape::Struct(Payload::Record(keys)) => Self::Record(MemberNames::Complete(
@@ -42,7 +42,9 @@ impl From<&Shape> for ConstructorShape {
             Shape::Enum(variants) => Self::Enum(MemberNames::Complete(
                 variants
                     .iter()
-                    .map(|(name, payload)| (name.dereference(), payload.as_ref().map(|_| ())))
+                    .map(|(name, payload)| {
+                        (name.dereference(), written_payload(payload).map(|_| ()))
+                    })
                     .collect(),
             )),
         }

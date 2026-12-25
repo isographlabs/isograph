@@ -8,6 +8,7 @@ use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
 use iso_types::{
     BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
+    written_payload,
 };
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
@@ -18,7 +19,8 @@ use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
 use crate::declaration::{
-    resolve_type_with, resolve_wrapper, resolved_type_parameters, unknown_entity_message,
+    resolve_payload, resolve_type_with, resolve_wrapper, resolved_type_parameters,
+    unknown_entity_message,
 };
 use crate::declaration_index::{DeclaredName, declaration_index, literals_declaring};
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
@@ -142,7 +144,7 @@ pub(crate) use iso_types::MemberName;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MemberType {
     Key((ValueKeyName, IsoType)),
-    Variant((VariantName, Option<IsoType>)),
+    Variant((VariantName, IsoType)),
 }
 
 /// The definitions of the key `name` of `entity`, whose keys are those of its
@@ -258,7 +260,7 @@ pub fn variant_signature<TProfile: CompilationProfile>(
         };
         return (
             parent.to_string(),
-            payload.as_ref().map(ToString::to_string),
+            written_payload(payload).map(ToString::to_string),
             None,
         )
             .wrap_some();
@@ -361,12 +363,7 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
         }
         MemberName::Variant(name) => {
             let variant = variants(literal.item, name).next()?;
-            let payload = match variant.payload.as_ref() {
-                Some(wrapped) => {
-                    resolve_wrapper(wrapped.item.reference(), resolve.reference())?.wrap_some()
-                }
-                None => None,
-            };
+            let payload = resolve_payload(variant, resolve.reference())?;
             MemberType::Variant((name, payload))
         }
     };
@@ -583,7 +580,7 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
             .iter()
             .map(|(name, payload)| CompletionCandidate {
                 name: name.dereference(),
-                detail: payload.as_ref().map(ToString::to_string),
+                detail: written_payload(payload).map(ToString::to_string),
                 description: None,
             })
             .collect();

@@ -160,14 +160,14 @@ fn result_ok_rejects_a_field_of_the_error_type() {
 }
 
 #[test]
-fn a_unit_variant_rejects_children_at_the_selection_set() {
-    let db = db_with_fixture("iso(`field Option<String>.page { when None { name } }`)");
+fn a_variant_without_a_payload_selects_the_fields_of_unit() {
+    let db = db_with_fixture(
+        "iso(`field Unit.EmptyState`) iso(`field<T> T.describe`) \
+         iso(`enum Mode { Off }`) iso(`field Mode.page { when Off { EmptyState, describe, name } }`)",
+    );
     assert_eq!(
         fixture_errors(db.reference()),
-        [error(
-            "{ name }",
-            "`None` has no payload. Its selection set must be empty."
-        )]
+        [error("name", "Field `Unit.name` is not defined.")]
     );
 }
 

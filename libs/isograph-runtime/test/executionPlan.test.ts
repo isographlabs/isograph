@@ -408,21 +408,31 @@ describe('createNoopStore', () => {
   });
 
   describe('variant selections', () => {
-    test('an active unit variant returns an empty object for its null payload', () => {
+    test('a field in an active variant with a null payload receives null as self', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
           field: selectVariant('Option.None'),
           args: [],
           data: null,
-          nested: () => ({ steps: [], selectionSets: [readFields([])] }),
+          nested: () => ({
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('child', ({ self }) => ({ self })),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [readFields([select('child', 0)])],
+          }),
         },
       ];
       const [value] = execute(plan, [], {
         kind: 'Option.None',
         value: null,
       });
-      expect(value).toStrictEqual({});
+      expect(value).toStrictEqual({ child: { self: null } });
     });
 
     const some: ExecutionPlan = [

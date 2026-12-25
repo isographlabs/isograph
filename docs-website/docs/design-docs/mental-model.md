@@ -209,9 +209,9 @@ enum Shape {
     Opaque,
     /// `struct Cursor(String)` or `struct Range { from: Number, to: Number }`
     Struct(Payload),
-    /// `enum Size { Compact, Full }`: each variant by name, and the type of
-    /// its payload when it has one.
-    Enum(BTreeMap<VariantName, Option<IsoType>>),
+    /// `enum Size { Compact, Custom(Number) }`: each variant by name, and the
+    /// type of its payload, which is `Unit` for `Compact`.
+    Enum(BTreeMap<VariantName, IsoType>),
 }
 
 enum Payload {
@@ -239,7 +239,7 @@ A selectable declaration's parent is a type. The type may name an entity from an
 
 ## EntityDeclaration
 
-An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each a unit or a wrapper of one type. A declaration may write type parameters after its name. The type in parentheses of a wrapper comes next. The parser then accepts an optional directive list; validation accepts no directive there. An optional quoted description follows the directives, before the braces of a record or an enum, and appears on hover at the declaration and uses of the type. A variant and a key of a record can each end with a quoted description, which appears on hover at the declaration and at the uses of the name. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
+An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each with or without a payload of one type. A variant that declares no payload has a payload of type `Unit`. A declaration may write type parameters after its name. The type in parentheses of a wrapper comes next. The parser then accepts an optional directive list; validation accepts no directive there. An optional quoted description follows the directives, before the braces of a record or an enum, and appears on hover at the declaration and uses of the type. A variant and a key of a record can each end with a quoted description, which appears on hover at the declaration and at the uses of the name. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
 
 ```rust
 struct EntityDeclaration {
@@ -408,7 +408,7 @@ An argument is a value. The first argument of a selection is passed to the first
 
 In TypeScript a record has just its declared keys. A record may declare `kind`. A wrapper declared with `String`, `Number` or `Boolean` uses the primitive directly. Other wrappers have one property, `value`. The declaration determines the representation, so `Box<Number>(1)` for `struct Box<T>(T)` gives the field `{ value: 1 }`. Every struct and every generic enum carries a nominal brand in its TypeScript type.
 
-Each enum variant has a qualified `kind` and a `value`. The field receives `{ kind: 'Size.Compact', value: null }` for a unit variant and `{ kind: 'Option.Some', value: 5 }` for `Option.Some(5)`. In iso a unit variant still takes no payload. An empty enum has type `{ readonly kind: 'E'; readonly value: never }` for an enum named `E`.
+Each enum variant has a qualified `kind` and a `value`. The field receives `{ kind: 'Size.Compact', value: null }` for `Size.Compact`, which declares no payload, and `{ kind: 'Option.Some', value: 5 }` for `Option.Some(5)`. In iso the value of a variant that declares no payload is written without one, as `Size.Compact`. A variant that declares the payload `Unit`, as in `enum Size { Compact(Unit) }`, takes one value. An empty enum has type `{ readonly kind: 'E'; readonly value: never }` for an enum named `E`.
 
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
 
@@ -448,7 +448,22 @@ field Option<User>.Profile {
 }
 ```
 
-The reader always gets all three keys. With `Option.Some`, `Some` contains the selected fields of the user and `missing` is `null`. With `Option.None`, `Some` is `null` and `missing` is `{}`. Only the active variant constructs fields. The reader gets the selected object even when the selection set is empty. A variant without a payload requires an empty selection set.
+The reader always gets all three keys. With `Option.Some`, `Some` contains the selected fields of the user and `missing` is `null`. With `Option.None`, `Some` is `null` and `missing` is `{}`. Only the active variant constructs fields. The reader gets the selected object even when the selection set is empty.
+
+The payload of a variant that declares none has type `Unit`, so its selection set selects fields of `Unit`:
+
+```iso
+field Unit.EmptyState
+```
+
+```iso
+field Option<User>.Card {
+  when Some { name }
+  when None { EmptyState }
+}
+```
+
+The function of `Unit.EmptyState` receives `null` as `self`. A field on every type, such as `field<T> T.describe`, can be selected there too. An arm of a `match` follows the same rules, and its value is the object of its selection set: `{ kind: 'Option.None', value: {} }` for `None => {}`.
 
 The parser recognizes `when` before a variant name in the same selection. A field can still be named `when`. The variant name supplies the default alias. A field and a variant can have the same name if the reader gives them different aliases.
 

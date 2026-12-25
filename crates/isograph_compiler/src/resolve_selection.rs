@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
@@ -67,18 +67,9 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     None
 }
 
-pub(crate) fn wildcard_payload(
-    variants: &BTreeMap<VariantName, Option<()>>,
-    named: &BTreeSet<VariantName>,
-) -> Result<IsoType, VariantName> {
-    if let Some((unit, _)) = variants
-        .iter()
-        .find(|(name, payload)| payload.is_none() && !named.contains(*name))
-    {
-        return unit.dereference().wrap_err();
-    }
+pub(crate) fn wildcard_payload() -> IsoType {
     // A field's type arguments cannot name the payload of any wildcard.
-    IsoType::Parameter(wildcard_payload_parameter()).wrap_ok()
+    IsoType::Parameter(wildcard_payload_parameter())
 }
 
 pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
@@ -87,7 +78,7 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     variant: VariantName,
     report: &mut impl FnMut(String),
-) -> Option<(common_lang_types::EntityName, Option<IsoType>)> {
+) -> Option<(EntityName, IsoType)> {
     let selection = EnumSelection::Variant(variant);
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
     if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection, report)?
@@ -106,15 +97,8 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     else {
         return None;
     };
-    let applied = match payload {
-        None => None,
-        Some(ty) => {
-            let bindings =
-                match_parent(IsoType::Entity(declared.clone()).reference(), parent.type_)?;
-            ty.substitute(bindings.reference()).wrap_some()
-        }
-    };
-    (entity, applied).wrap_some()
+    let bindings = match_parent(IsoType::Entity(declared.clone()).reference(), parent.type_)?;
+    (entity, payload.substitute(bindings.reference())).wrap_some()
 }
 
 /// The entity of the parent, or `None` when the parent can be a type parameter,
