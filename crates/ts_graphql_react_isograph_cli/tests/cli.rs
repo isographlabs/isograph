@@ -1975,6 +1975,25 @@ fn an_edited_generated_file_is_corrected_without_a_save() {
 }
 
 #[test]
+fn an_edited_generated_file_outside_the_project_is_corrected_without_a_save() {
+    let parent = tempfile::tempdir().expect("a test can create a temp directory");
+    let daemon =
+        Daemon(tempfile::tempdir_in(parent.path()).expect("a test can create a temp directory"));
+    write_project_file(daemon.reference(), "model.iso", "struct UserId(String)");
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":["*.iso"],"output_directory":"../generated"}"#,
+    );
+    assert_compiles(daemon.reference());
+    let file = parent.path().join("generated/__isograph/iso.ts");
+    let read = || std::fs::read_to_string(file.reference()).ok();
+    let generated = read();
+    std::fs::write(file.reference(), "edited").expect("compile wrote the folder");
+    poll(|| (read() == generated).to_option());
+}
+
+#[test]
 fn a_deleted_generated_folder_comes_back_without_a_save() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());

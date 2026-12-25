@@ -31,13 +31,6 @@ impl ArtifactWriter {
         folder: ArtifactFolder,
         files: ArtifactFiles,
     ) -> Result<(), WriteArtifactsError> {
-        // The watcher covers only the folder of the config.
-        if !folder
-            .as_path()
-            .starts_with(folder.config_directory().as_path())
-        {
-            self.compare_whole_folder(folder.reference());
-        }
         // A link that is newer than the last read of the config can lead to the
         // config.
         let deletable = DeletableFolder::new(folder.clone())
@@ -486,23 +479,6 @@ mod tests {
             write(folder, "Root/a.ts", "edited");
             paths(folder, "")
         });
-    }
-
-    #[test]
-    fn a_write_compares_the_whole_folder_outside_the_config_directory() {
-        let dir = tempfile::tempdir().expect("a test can create a temp directory");
-        write(dir.path(), "config/isograph.config.json", "{}");
-        let folder = artifact_folder_for_test(dir.path().join("config").as_path(), "../generated");
-        let written = files([("a.ts", "a"), ("iso.ts", "iso")]);
-        let mut writer = ArtifactWriter::default();
-        writer
-            .write(folder.clone(), written.clone())
-            .expect("the test folder is writable");
-        write(folder.as_path(), "a.ts", "edited");
-        writer
-            .write(folder.clone(), written.clone())
-            .expect("the test folder is writable");
-        assert_eq!(read_artifact_folder(folder.reference()), written);
     }
 
     /// The watcher reports what the writer wrote.

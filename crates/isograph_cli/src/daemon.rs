@@ -89,7 +89,7 @@ async fn serve<TProfile: CompilationProfile>(
     };
     let mut state = IsographState::<TProfile>::new(config_path.clone());
 
-    let watcher =
+    let mut watcher =
         match crate::watch::start_if_watching(filesystem, disk_tx.clone(), config_path.directory())
         {
             Ok(watcher) => watcher,
@@ -116,6 +116,11 @@ async fn serve<TProfile: CompilationProfile>(
         config_path.reference(),
         crate::watch::warn_unreadable,
     );
+    // Nothing is written before the event loop runs, so there is nothing to
+    // compare yet.
+    if let (Some(watcher), Ok(globs)) = (watcher.as_mut(), globs.as_ref()) {
+        let _ = watcher.watch_output_directory(globs, &[]);
+    }
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind this event.
     let _ = event_tx.send(change.to());
@@ -177,7 +182,7 @@ async fn serve<TProfile: CompilationProfile>(
 
 async fn run_disk_reader<TProfile: CompilationProfile>(
     filesystem: Filesystem,
-    _watcher: Option<Watcher>,
+    mut watcher: Option<Watcher>,
     mut disk_rx: UnboundedReceiver<DiskRequest>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: ConfigPath,
@@ -203,6 +208,11 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 };
                 let read = match read.await {
                     Ok(Ok((change, new_globs))) => {
+                        if let (Some(watcher), Ok(globs)) = (watcher.as_mut(), new_globs.as_ref())
+                            && let Some(changed) = watcher.watch_output_directory(globs, &[])
+                        {
+                            let _ = event_tx.send(changed.to());
+                        }
                         globs = new_globs.ok().or(globs);
                         change.wrap_ok()
                     }
@@ -225,6 +235,10 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             });
             match read.await {
                 Ok((change, new_globs)) => {
+                    // `ConfigChanged` compares the whole folder.
+                    if let (Some(watcher), Ok(globs)) = (watcher.as_mut(), new_globs.as_ref()) {
+                        let _ = watcher.watch_output_directory(globs, events.as_slice());
+                    }
                     let _ = event_tx.send(change.to());
                     if let Ok(new_globs) = new_globs {
                         globs = new_globs.wrap_some();
@@ -252,9 +266,13 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 let _ = event_tx.send(scan.to());
             }
         }
-        if let Some(changed) =
-            crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference())
-        {
+        let changed = watcher
+            .as_mut()
+            .and_then(|watcher| watcher.watch_output_directory(globs, events.as_slice()))
+            .or_else(|| {
+                crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference())
+            });
+        if let Some(changed) = changed {
             let _ = event_tx.send(changed.to());
         }
     }
@@ -618,6 +636,256 @@ mod tests {
             event_rx.recv().await,
             Some(IsographEvent::ArtifactsChanged(_))
         ));
+    }
+
+    /// A project in the folder `config` of a temporary directory, whose files
+    /// are watched and read.
+    struct WatchedProject {
+        root: std::path::PathBuf,
+        event_rx: tokio::sync::mpsc::UnboundedReceiver<IsographEvent>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl WatchedProject {
+        /// Creates `folders` before the watcher starts.
+        fn new(folders: &[&str], output_directory: &str) -> Self {
+            let dir = tempfile::tempdir().expect("a test can create a temporary directory");
+            let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
+            for folder in folders.iter().chain(["config"].reference()) {
+                create_folder(root.join(folder).as_path());
+            }
+            Self::start(dir, root, output_directory)
+        }
+
+        fn start(dir: tempfile::TempDir, root: std::path::PathBuf, output_directory: &str) -> Self {
+            let config_path = config_path_for_test(root.join("config").as_path());
+            let output_directory = std::path::Path::new(output_directory);
+            let globs = crate::discover::globs_for_test(&["*.iso"], output_directory.wrap_some());
+            let (disk_tx, disk_rx) = unbounded_channel();
+            let (event_tx, event_rx) = unbounded_channel();
+            let mut watcher = crate::watch::start_if_watching(
+                crate::Filesystem::Watch,
+                disk_tx,
+                config_path.directory(),
+            )
+            .expect("the watcher starts")
+            .expect("the disk is watched");
+            let _ = watcher.watch_output_directory(globs.reference(), &[]);
+            tokio::spawn(super::run_disk_reader::<TestProfile>(
+                crate::Filesystem::Watch,
+                watcher.wrap_some(),
+                disk_rx,
+                event_tx,
+                config_path,
+                globs.wrap_some(),
+            ));
+            Self {
+                root,
+                event_rx,
+                _dir: dir,
+            }
+        }
+
+        async fn wait_for(&mut self, expected: impl Fn(&IsographEvent) -> bool) {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while !expected(
+                    self.event_rx
+                        .recv()
+                        .await
+                        .expect("the disk reader runs")
+                        .reference(),
+                ) {}
+            })
+            .await
+            .expect("the change is posted");
+        }
+
+        fn save(&self, source: &str) {
+            std::fs::write(self.root.join("config").join(source), "")
+                .expect("the test owns the project");
+        }
+
+        async fn wait_for_source(&mut self, source: &str) {
+            let source = source_path(source);
+            self.wait_for(|event| match event {
+                IsographEvent::DiskScan(scan) => scan
+                    .files
+                    .iter()
+                    .any(|(path, _)| path.dereference() == source),
+                _ => false,
+            })
+            .await;
+        }
+
+        async fn wait_for_artifact(&mut self, path: &str) {
+            let path = self.root.join(path);
+            self.wait_for(|event| match event {
+                IsographEvent::ArtifactsChanged(changed) => changed
+                    .paths
+                    .iter()
+                    .any(|changed| changed.as_path() == path),
+                _ => false,
+            })
+            .await;
+        }
+
+        /// Writes a file in the existing folder `artifacts`, and waits until
+        /// exactly that file is posted.
+        ///
+        /// The event of a folder that was created shortly before can start a
+        /// new watch, which posts the whole folder instead of the file. macOS
+        /// also reports a creation from before the start. Events arrive in
+        /// order, so the event of a source ends the wait for it.
+        async fn assert_watches(&mut self, artifacts: &str) {
+            self.save("before.iso");
+            self.wait_for_source("before.iso").await;
+            let file = format!("{artifacts}/iso.ts");
+            std::fs::write(self.root.join(file.as_str()), "edited")
+                .expect("the test owns the folder");
+            self.wait_for_artifact(file.as_str()).await;
+        }
+    }
+
+    fn create_folder(folder: &std::path::Path) {
+        std::fs::create_dir_all(folder).expect("the test owns the folder");
+    }
+
+    #[tokio::test]
+    async fn an_output_directory_outside_the_config_directory_is_watched() {
+        let mut project = WatchedProject::new(&["generated/__isograph"], "../generated");
+        project.assert_watches("generated/__isograph").await;
+    }
+
+    #[tokio::test]
+    async fn an_output_directory_that_is_created_later_is_watched() {
+        let mut project = WatchedProject::new(&[], "../a/generated");
+        create_folder(project.root.join("a/generated/__isograph").as_path());
+        project.wait_for_artifact("a/generated/__isograph").await;
+        project.assert_watches("a/generated/__isograph").await;
+    }
+
+    async fn assert_watches_after_deletion(deleted: &str) {
+        let mut project = WatchedProject::new(&["a/generated/__isograph"], "../a/generated");
+        std::fs::remove_dir_all(project.root.join(deleted)).expect("the test owns the folder");
+        project.wait_for_artifact("a/generated/__isograph").await;
+        create_folder(project.root.join("a/generated/__isograph").as_path());
+        project.wait_for_artifact("a/generated/__isograph").await;
+        project.assert_watches("a/generated/__isograph").await;
+    }
+
+    #[tokio::test]
+    async fn an_output_directory_that_is_deleted_and_created_again_is_watched() {
+        assert_watches_after_deletion("a/generated").await;
+    }
+
+    #[tokio::test]
+    async fn an_output_directory_whose_parent_is_deleted_and_created_again_is_watched() {
+        assert_watches_after_deletion("a").await;
+    }
+
+    /// Linux does not report the move.
+    #[tokio::test]
+    async fn a_save_after_a_folder_above_the_output_directory_moved_posts_the_whole_folder() {
+        let mut project = WatchedProject::new(&["a/generated/__isograph"], "../a/generated");
+        std::fs::rename(project.root.join("a"), project.root.join("b"))
+            .expect("the test owns the folder");
+        project.save("a.iso");
+        project.wait_for_artifact("a/generated/__isograph").await;
+        create_folder(project.root.join("a/generated/__isograph").as_path());
+        project.wait_for_artifact("a/generated/__isograph").await;
+        project.assert_watches("a/generated/__isograph").await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_save_after_a_link_has_a_new_target_posts_the_whole_folder() {
+        let dir = tempfile::tempdir().expect("a test can create a temporary directory");
+        let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
+        for folder in ["config", "one/__isograph", "two/__isograph"] {
+            create_folder(root.join(folder).as_path());
+        }
+        let link = root.join("link");
+        std::os::unix::fs::symlink("one", link.reference()).expect("the test owns the folder");
+        let mut project = WatchedProject::start(dir, root, "../link");
+        std::fs::remove_file(link.reference()).expect("the test owns the link");
+        std::os::unix::fs::symlink("two", link).expect("the test owns the folder");
+        project.save("a.iso");
+        project.wait_for_artifact("link/__isograph").await;
+        project.assert_watches("link/__isograph").await;
+    }
+
+    /// A new watch would miss a change that is made before it starts.
+    #[tokio::test]
+    async fn reading_the_same_config_again_starts_no_new_watch() {
+        let dir = tempfile::tempdir().expect("a test can create a temporary directory");
+        let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
+        create_folder(root.join("config").as_path());
+        let globs =
+            crate::discover::globs_for_test(&[], std::path::Path::new("../generated").wrap_some());
+        let mut watcher = crate::watch::start_if_watching(
+            crate::Filesystem::Watch,
+            unbounded_channel().0,
+            config_path_for_test(root.join("config").as_path()).directory(),
+        )
+        .expect("the watcher starts")
+        .expect("the disk is watched");
+        let mut watch = || watcher.watch_output_directory(globs.reference(), &[]);
+        assert!(watch().is_some());
+        assert!(watch().is_none());
+    }
+
+    #[tokio::test]
+    async fn sources_are_watched_after_the_config_no_longer_names_a_folder_above() {
+        let mut project = WatchedProject::new(&[], "..");
+        std::fs::write(
+            project.root.join("config/isograph.config.json"),
+            r#"{"source_files":["*.iso"],"output_directory":"."}"#,
+        )
+        .expect("the test owns the project");
+        project
+            .wait_for(|event| matches!(event, IsographEvent::ConfigChanged(_)))
+            .await;
+        project.save("a.iso");
+        project.wait_for_source("a.iso").await;
+    }
+
+    #[tokio::test]
+    async fn the_output_directory_of_a_changed_config_is_watched() {
+        let mut project = WatchedProject::new(&["one/__isograph", "two/__isograph"], "../one");
+        std::fs::write(
+            project.root.join("config/isograph.config.json"),
+            r#"{"source_files":["*.iso"],"output_directory":"../two"}"#,
+        )
+        .expect("the test owns the project");
+        project
+            .wait_for(|event| matches!(event, IsographEvent::ConfigChanged(_)))
+            .await;
+        project.assert_watches("two/__isograph").await;
+    }
+
+    #[tokio::test]
+    async fn an_output_directory_that_contains_the_config_directory_is_watched() {
+        let mut project = WatchedProject::new(&["__isograph"], "..");
+        project.assert_watches("__isograph").await;
+        project.save("a.iso");
+        project.wait_for_source("a.iso").await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_output_directory_that_is_a_link_is_watched() {
+        for (link, output_directory) in [("link", "../link"), ("config/link", "link")] {
+            let dir = tempfile::tempdir().expect("a test can create a temporary directory");
+            let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
+            create_folder(root.join("config").as_path());
+            create_folder(root.join("elsewhere/__isograph").as_path());
+            std::os::unix::fs::symlink(root.join("elsewhere"), root.join(link))
+                .expect("the test owns the folder");
+            let mut project = WatchedProject::start(dir, root, output_directory);
+            project
+                .assert_watches(format!("{link}/__isograph").as_str())
+                .await;
+        }
     }
 
     #[test]

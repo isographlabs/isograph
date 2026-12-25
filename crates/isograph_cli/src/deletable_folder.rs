@@ -56,11 +56,16 @@ fn resolve(path: &Path) -> Result<AbsolutePath, PathError> {
     })
 }
 
+#[cfg(unix)]
+pub(crate) type FolderId = (u64, u64);
+#[cfg(not(unix))]
+pub(crate) type FolderId = AbsolutePath;
+
 /// Two paths of the same folder have the same value, also if they differ in a
 /// link, in the case of a letter or in a mount, for example `/Users` and
 /// `/System/Volumes/Data/Users` on macOS.
 #[cfg(unix)]
-fn folder_id(path: &Path) -> Result<(u64, u64), PathError> {
+pub(crate) fn folder_id(path: &Path) -> Result<FolderId, PathError> {
     use std::os::unix::fs::MetadataExt;
 
     path.metadata()
@@ -74,7 +79,7 @@ fn folder_id(path: &Path) -> Result<(u64, u64), PathError> {
 /// Two paths of the same folder have the same value, also if they differ in a
 /// link or in the case of a letter.
 #[cfg(not(unix))]
-fn folder_id(path: &Path) -> Result<AbsolutePath, PathError> {
+pub(crate) fn folder_id(path: &Path) -> Result<FolderId, PathError> {
     resolve(path)
 }
 

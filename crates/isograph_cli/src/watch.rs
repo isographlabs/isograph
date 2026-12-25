@@ -7,7 +7,7 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
-    CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
+    ArtifactFolder, CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
 };
 use notify::event::{MetadataKind, ModifyKind};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
@@ -16,9 +16,10 @@ use notify_debouncer_full::{
 };
 use prelude::Postfix;
 use tokio::sync::mpsc::UnboundedSender;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::Filesystem;
+use crate::deletable_folder::{FolderId, folder_id};
 use crate::discover::ConfigPath;
 use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent, ProjectRequest};
 
@@ -52,7 +53,98 @@ pub(crate) enum DiskRequest {
 }
 
 pub struct Watcher {
-    _debouncer: Debouncer<RecommendedWatcher, NoCache>,
+    debouncer: Debouncer<RecommendedWatcher, NoCache>,
+    config_directory: CurrentWorkingDirectory,
+    outside: Option<OutsideFolder>,
+}
+
+/// The folder that is watched in addition to the config directory.
+#[derive(PartialEq)]
+struct OutsideFolder {
+    path: PathBuf,
+    mode: RecursiveMode,
+    /// `None` if the folder cannot be read.
+    id: Option<FolderId>,
+}
+
+impl OutsideFolder {
+    /// The output directory, or the closest folder above it if it does not
+    /// exist. `None` if the watch of the config directory covers that folder.
+    fn find(config_directory: CurrentWorkingDirectory, output_directory: &Path) -> Option<Self> {
+        let closest = closest_folder(output_directory)?;
+        if AbsolutePath::canonicalize(closest)
+            .is_ok_and(|path| path.as_path().starts_with(config_directory.as_path()))
+        {
+            return None;
+        }
+        OutsideFolder {
+            path: closest.to_owned(),
+            mode: if closest == output_directory {
+                RecursiveMode::Recursive
+            } else {
+                RecursiveMode::NonRecursive
+            },
+            id: folder_id(closest).ok(),
+        }
+        .wrap_some()
+    }
+}
+
+impl Watcher {
+    /// Watches the output directory if it is outside the config directory.
+    /// Returns the whole artifact folder if a new watch starts, because a
+    /// change before that has no event.
+    ///
+    /// The system does not report that a link has another target, and Linux
+    /// does not report that a folder above a watched one is moved.
+    pub(crate) fn watch_output_directory(
+        &mut self,
+        globs: &ProjectGlobs,
+        events: &[DebouncedEvent],
+    ) -> Option<ArtifactsChangedEvent> {
+        let folder = globs.absolute_artifact_folder(self.config_directory);
+        let output_directory = folder.as_ref().and_then(|folder| folder.as_path().parent());
+        let find = || OutsideFolder::find(self.config_directory, output_directory?);
+        let mut outside = find();
+        if outside == self.outside
+            && !output_directory.is_some_and(|path| is_replaced(events, path))
+        {
+            return None;
+        }
+        if let Some(previous) = self.outside.take() {
+            // On Linux and Windows, the watch of a deleted folder has ended.
+            let _ = self.debouncer.unwatch(previous.path);
+        }
+        while let Some(wanted) = outside {
+            let watched = self.debouncer.watch(wanted.path.as_path(), wanted.mode);
+            // A folder that was created before the watch started has no event.
+            outside = find();
+            if outside.as_ref() == wanted.reference().wrap_some() {
+                match watched {
+                    Ok(()) => self.outside = outside,
+                    Err(error) => error!(
+                        %error,
+                        path = %wanted.path.display(),
+                        "could not watch the output directory"
+                    ),
+                }
+                break;
+            }
+            let _ = self.debouncer.unwatch(wanted.path);
+        }
+        folder.map(whole_artifact_folder)
+    }
+}
+
+fn whole_artifact_folder(folder: ArtifactFolder) -> ArtifactsChangedEvent {
+    ArtifactsChangedEvent {
+        paths: BTreeSet::from([folder.as_absolute_path().clone()]),
+        folder,
+    }
+}
+
+fn closest_folder(path: &Path) -> Option<&Path> {
+    path.ancestors().find(|folder| folder.is_dir())
 }
 
 pub(crate) fn start_if_watching(
@@ -92,7 +184,9 @@ fn start(
             })
         })?;
     Watcher {
-        _debouncer: debouncer,
+        debouncer,
+        config_directory,
+        outside: None,
     }
     .wrap_ok()
 }
@@ -106,6 +200,21 @@ pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &ConfigPath) -
                     .paths
                     .iter()
                     .any(|path| path == config_path.path().as_path()))
+    })
+}
+
+/// Whether `folder` or a folder above it was created, deleted or moved. A new
+/// folder can have the same `FolderId` as a deleted one.
+fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
+    events.iter().any(|event| {
+        event.need_rescan()
+            || (matches!(
+                event.kind,
+                EventKind::Any
+                    | EventKind::Create(_)
+                    | EventKind::Remove(_)
+                    | EventKind::Modify(ModifyKind::Name(_))
+            ) && event.paths.iter().any(|path| folder.starts_with(path)))
     })
 }
 
