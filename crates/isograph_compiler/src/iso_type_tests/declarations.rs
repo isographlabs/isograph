@@ -195,6 +195,24 @@ fn a_type_parameter_after_field_is_in_the_parent() {
 }
 
 #[test]
+fn a_type_that_did_not_parse_can_use_a_type_parameter() {
+    for declaration in [
+        "field Root.a<T>(x T)",
+        "field Root.a<T>(x: Array<: T>)",
+        "field Root.a<T> to : T",
+        "field<T> Array<: T>.a",
+        "field Root.a<T> foo (x: T)",
+        "field Root.a`) iso(`fn<T>(x T) => a",
+    ] {
+        assert_eq!(
+            fixture_errors(db_with_fixture(format!("iso(`{declaration}`)").as_str()).reference()),
+            [],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
 fn a_type_parameter_takes_no_type_arguments() {
     assert_eq!(
         fixture_errors(db_with_fixture("iso(`field<T> T.a(x: T<Number>)`)").reference()),

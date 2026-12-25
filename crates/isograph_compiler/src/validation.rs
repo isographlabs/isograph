@@ -45,6 +45,7 @@ use crate::declaration_index::{
 };
 use crate::field_declaration::{
     argument_definitions, field_header_check, loadable_variables, variables_in_declaration,
+    variables_leave_out,
 };
 use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
@@ -366,7 +367,11 @@ fn unused_parameter_errors(
         }
         let type_parameters = parameters(loadable.inner.type_parameters.as_ref())
             .map(|parameter| parameter.item.0.with_span(parameter.location));
+        let definitions = loadable.inner.variable_definitions.as_ref();
         unused_names(type_parameters, used.reference())
+            .filter(|name| {
+                definitions.is_ok_and(|list| variables_leave_out(list.item.reference(), name.item))
+            })
             .map(|name| {
                 Diagnostic::new(
                     format!("The type parameter `{}` is not used.", name.item),
@@ -581,9 +586,10 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
     let client = literal.client;
     let mut problems = Vec::new();
-    let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
-        problems.push(error);
-    });
+    let (parent, parameters) =
+        field_header_check(db, client, declaration, parsed.extra(), &mut |error| {
+            problems.push(error);
+        });
     let definition = SelectableDefinition::Field(declaration);
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
