@@ -1204,6 +1204,19 @@ fn the_type_arguments_of_a_loadable_reach_its_result() {
 }
 
 #[test]
+fn the_self_of_a_field_on_every_type_is_unknown() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "export const describe = iso(`field<T> T.describe`)(read);",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "every_type/fields/describe/param_type.ts",
+    ));
+    assert!(params.contains("readonlyself:unknown;"), "{params}");
+}
+
+#[test]
 fn a_loadable_of_a_field_on_every_type_has_the_type_argument_null() {
     let artifacts = generated(&[(
         HOME_PAGE,

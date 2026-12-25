@@ -3,16 +3,17 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, NestedSelectionSet,
-    ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableFunction,
-    SelectableKey, SelectedTarget, field_argument_names, field_function, field_parent,
-    selectable_reader_selection_set,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoType, IsographDb,
+    NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+    SelectableFunction, SelectableKey, SelectedTarget, field_argument_names, field_function,
+    field_parent, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{ImportedName, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::iso_type::typescript_entity_type;
 use crate::loadable::loadable_function_type;
 use crate::module::{
     MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -57,8 +58,10 @@ where
         }
     };
     let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
-    let parent = field_parent(db, client, field).clone_err()?;
-    let self_type = imports.iso_type(owner, parent)?;
+    let self_type = match field_parent(db, client, field).clone_err()? {
+        IsoType::Entity(record) => typescript_entity_type(record, owner, &mut imports)?,
+        IsoType::Parameter(_) => TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+    };
     let (type_params, parameters_type) = if field_argument_names(db, client, field)
         .clone_err()?
         .is_empty()

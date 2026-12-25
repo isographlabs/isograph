@@ -30,7 +30,7 @@ pub(crate) fn typescript_type(
     }
 }
 
-fn typescript_entity_type(
+pub(crate) fn typescript_entity_type(
     entity: &EntityType,
     owner: TypeOwner,
     imports: &mut ModuleImports,
