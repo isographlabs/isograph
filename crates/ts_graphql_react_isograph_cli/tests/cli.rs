@@ -1921,11 +1921,21 @@ fn an_edited_generated_file_is_corrected_without_a_save() {
 fn a_deleted_generated_folder_comes_back_without_a_save() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());
-    // The watcher can miss the deletion of a folder that is newer than this.
-    save_and_wait(daemon.reference(), "PostId");
     let generated = generated_files(daemon.reference());
     let project = ProjectChanges::new(daemon.reference());
     std::fs::remove_dir_all(daemon.0.path().join("__isograph")).expect("compile wrote the folder");
+    project.wait_until(|| generated_files(daemon.reference()) == generated);
+}
+
+#[test]
+fn the_types_of_a_new_source_folder_go_away_with_it() {
+    let daemon = new_model_project("struct UserId(String)");
+    assert_compiles(daemon.reference());
+    let generated = generated_files(daemon.reference());
+    let project = ProjectChanges::new(daemon.reference());
+    write_project_file(daemon.reference(), "new/post.iso", "struct PostId(String)");
+    project.wait_until_file_contains("__isograph/types.ts".as_ref(), "PostId");
+    std::fs::remove_dir_all(daemon.0.path().join("new")).expect("the test wrote the folder");
     project.wait_until(|| generated_files(daemon.reference()) == generated);
 }
 

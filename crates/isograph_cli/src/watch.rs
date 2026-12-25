@@ -10,7 +10,7 @@ use isograph_compiler::{CompilationProfile, DirectoryWalk, IncludeFile, ProjectG
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{
-    DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
+    Config, DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
 };
 use prelude::Postfix;
 use tokio::sync::mpsc::UnboundedSender;
@@ -71,8 +71,7 @@ fn start(
     // On macOS, a cache of file IDs loses the old path of a folder that is
     // moved shortly after its creation.
     let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, _>(
-        DEBOUNCE,
-        None,
+        Config::default().with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| match result {
             Ok(events) => {
                 let _ = disk_tx.send(DiskRequest::PathsChanged(events));
@@ -80,7 +79,6 @@ fn start(
             Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
         },
         NoCache,
-        notify::Config::default(),
     )
     .map_err(WatchError::Notify)?;
     debouncer
