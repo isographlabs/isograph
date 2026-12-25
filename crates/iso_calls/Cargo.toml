@@ -1,0 +1,16 @@
+[package]
+name = "iso_calls"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+# The SWC plugin is compiled to WASM with this crate. Keep the versions of the
+# SWC crates equal to those in crates/swc_isograph_plugin/Cargo.lock.
+[dependencies]
+prelude = { path = "../prelude" }
+swc_common = { version = "=27.0.0", default-features = false }
+swc_ecma_ast = { version = "=30.0.2", default-features = false }
+swc_ecma_visit = "=30.0.0"
+
+[lints]
+workspace = true
