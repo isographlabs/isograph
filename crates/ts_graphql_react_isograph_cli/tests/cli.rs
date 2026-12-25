@@ -472,7 +472,7 @@ fn the_log_contains_the_config_path() {
         stderr(sent.reference())
     );
     poll(|| daemon.log_text().contains("hello world").to_option());
-    assert!(!frame.exists(), "send deletes --file");
+    assert!(frame.exists(), "send keeps --file");
 }
 
 #[test]
@@ -523,7 +523,6 @@ fn send_with_the_daemon_stopped_fails() {
     assert!(!output.status.success());
     let err = stderr(output.reference());
     assert!(err.contains("not running"), "{err}");
-    assert!(!frame.exists(), "send deletes --file");
 }
 
 #[test]
@@ -535,7 +534,6 @@ fn send_of_not_json_fails() {
     assert!(!sent.status.success());
     let err = stderr(sent.reference());
     assert!(err.contains("Internal"), "{err}");
-    assert!(!frame.exists(), "send deletes --file");
 }
 
 #[test]
@@ -547,7 +545,6 @@ fn send_of_unknown_kind_fails() {
     assert!(!sent.status.success());
     let err = stderr(sent.reference());
     assert!(err.contains("Internal"), "{err}");
-    assert!(!frame.exists(), "send deletes --file");
 }
 
 #[test]
