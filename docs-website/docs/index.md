@@ -1,153 +1,165 @@
 # Introduction
 
-The framework for teams that move fast — without breaking things.
+Isograph is a framework for TypeScript apps that are built from many small parts, such as React components. Each part is a field. It lists the other fields that it needs, and Isograph constructs those first and passes their values in.
 
-- Make sure to check out the [quickstart guide](./quickstart/)!
-- Watch the [talk at GraphQL Conf](https://www.youtube.com/watch?v=gO65JJRqjuc).
-- Join the [Discord](https://discord.gg/qcHUxb6deQ).
-- [Follow the official Twitter account](https://twitter.com/isographlabs).
+## Why Isograph
 
-## About Isograph: Fetching data and app structure
+A component needs data. If a parent passes that data down, the parent has to know what each of its children needs. When a child needs one more property, somebody has to change the parent, and the parent of the parent. When a child stops needing a property, nobody knows whether it is safe to remove.
 
-### What is Isograph, and what are resolvers?
+In Isograph, each component states the data that it needs, next to its code. A parent selects a child by name and receives a component that already has its data.
 
-Isograph is a framework for building React applications that are backed by GraphQL data. In Isograph, components that read data can be selected from the graph, and automatically have the data they require passed in. Consider this example Avatar component:
+## The parts
 
-```js
+An `iso` literal is a call of the function `iso` with a template string, such as ``iso(`field Pet.name to String`)``. The text is written in the language of Isograph. The examples below contain several of these literals.
+
+Isograph consists of these parts:
+
+- The compiler reads the `iso` literals in your source files. It checks them and writes TypeScript files into a folder named `__isograph`.
+- A plugin for Babel or SWC replaces the `iso` calls when you build the app.
+- The runtime, `@isograph/runtime`, constructs fields from the generated files. `@isograph/react` adds hooks for React.
+- The editor extension shows errors, completion, hover and go to definition inside `iso` literals.
+
+Isograph does not send requests. A field is a function that you write, and that function can call any API. [Fetching data](./external-data-sources.md) shows how.
+
+## Fields
+
+This is a React component that shows the photo of a pet:
+
+```tsx title="src/pets/Avatar.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+
 export const Avatar = iso(`
-  User.Avatar @component {
+  field Pet.Avatar {
     name
-    avatar_url
-  }
-`)(function AvatarComponent({ data }, otherRuntimeProps) {
-  return <CircleImage image={data.avatar_url} />;
-});
-```
-
-This avatar component is available on any GraphQL User. You might use this avatar component in another component, such as a button that navigates to a given user's profile.
-
-```js
-export const UserProfileButton = iso(`
-  User.UserProfileButton @component {
-    Avatar
-
-    # you can also select server fields, like in regular GraphQL:
-    id
-    name
-  }
-`)(function UserProfileButtonComponent({ data }) {
-  return (
-    <Button onClick={() => navigateToUserProfile(data.id)}>
-      {data.name}
-      <data.Avatar />
-    </Button>
-  );
-});
-```
-
-These calls to `iso` define resolvers, which are functions from graph data (such as the user's name) to an arbitrary value. With Isograph, it's resolvers all the way down — your entire app can be built in this way!
-
-### How does Isograph fetch data?
-
-At the root of each page, you will define an entrypoint with `iso`. Isograph's compiler finds and processes all the entrypoints in your codebase, and will generate the appropriate GraphQL query.
-
-So, if the compiler encounters ``iso(`entrypoint Query.UserList `);``, it would generate a query that would fetch all the server fields needed for the `Query.UserList` resolver and all of the resolvers that it references. Then, when the user navigates to the user list page, that query would be executed.
-
-For example, the data might be fetched during render as follows:
-
-```js
-const UserListPageEntrypoint = require('@iso/Query/entrypoints/UserList/entrypoint');
-
-function UserListPageRoute() {
-  const queryVariables = {};
-  const { fragmentReference } = useLazyReference(
-    iso(`entrypoint Query.UserList`),
-    queryVariables,
-  );
-
-  const additionalRenderProps = {};
-  const Component = useResult(fragmentReference);
-  return <Component {...additionalRenderProps} />;
-}
-```
-
-> Note that the call to `read(fragmentReference)` will suspend if the required data is not present in the store, so make sure that either `UserListPageRoute` is wrapped in a `React.Suspense` boundary, or that the `fragmentReference` is only read in a child component that is wrapped in a suspense boundary.
-
-Now, when `UserListPageRoute` is initially rendered, Isograph will make an API call.
-
-### How do components receive their data?
-
-You may have noticed that when we rendered `<data.Avatar />`, we did not pass the data that the `Avatar` needs! Instead, when the component is rendered, Isograph will `read` the data that the `Avatar` component needs, and pass it to `Avatar`. The calling component:
-
-- only passes additional props that don't affect the query data, like `onClick`, and
-- does **not** know what data `Avatar` expects, and never sees the data that `Avatar` reads out. This is called **data masking**, and it's a crucial reason that teams of multiple developers can move quickly when building apps with Isograph: because no component sees the data that another component selected, changing one component cannot affect another!
-
-### Big picture
-
-At the root of a page, you will define an `iso` entrypoint. For any such entrypoint, Isograph will:
-
-- Recursively walk it's dependencies and create a single GraphQL query that fetches **all** of the data reachable from this literal.
-- When that page renders, or possibly sooner, Isograph will make the API call to fetch that data.
-- Each resolver will independently read the data that it specifically required.
-
-## About Isograph: `@exposeField`
-
-Types with the `@exposeField(field: String!, fieldMap: [FieldMap!])` directive have their fields re-exposed on other objects. For example, consider this schema:
-
-```graphql
-input SetUserNameParams {
-  id: ID!
-  some_other_param: String!
-}
-
-type SetUserNameResponse {
-  updated_user: User!
-}
-
-type Mutation
-  @exposeField(
-    field: "set_user_name.updated_user" # expose this field
-    as: "set_name" # optionally, rename the field
-    fieldMap: [{ from: "id", to: "input.id" }] # mapping these fields
-  ) {
-  set_user_name(input: SetUserNameParams!): SetUserNameResponse!
-}
-```
-
-In the above example, the `set_user_name` field will be made available on every `User` object, under the key `set_name`. So, one could write a resolver:
-
-```js
-export const UpdateUserNameButton = iso(`
-  User.UpdateUserNameButton {
-    set_name
+    photoUrl
   }
 `)(({ data }) => {
-  return (
-    <div onClick={() => data.set_name({ input: { new_name: 'Maybe' } })}>
-      Call me, maybe
-    </div>
-  );
+  return function AvatarComponent() {
+    const { name, photoUrl } = useCell(data);
+    return <img src={photoUrl} alt={name} width={48} />;
+  };
 });
 ```
 
-Clicking that button executes a mutation. The `id` field is automatically passed in (i.e. it comes from whatever `User` object where this field was selected.)
+The literal declares a field named `Avatar` on the type `Pet`. The braces after the name are its selection set. They say that `Avatar` needs the fields `name` and `photoUrl` of the same pet. [Types and fields](./fields.md) declares `Pet`, `name` and `photoUrl`.
 
-The fields that are refetched as part of the mutation response are whatever fields are selected on that user in the _merged_ query! So, if on that same `User`, we also (potentially through another resolver) selected the `name` field, the mutation response would include `name`! If, later, we selected `email`, it would also be fetched.
+The function after the literal constructs the value of the field. Isograph calls it once for each pet that needs an `Avatar`. Here the value is a React component. It can be anything: a string, a function, an object or a promise.
 
-## Getting involved and learning more
+`data` holds the selected fields. The compiler generates its type, so TypeScript knows that `name` is a string. `data` is a cell, which is an object that holds a value. The hook `useCell` returns the value of a cell.
 
-There's a lot more. These docs are threadbare.
+Another component can select `Avatar` like any other field of a pet:
 
-- See the sample apps in [`./demos`](https://github.com/isographlabs/isograph/tree/main/demos).
-- Watch the [talk at GraphQL Conf](https://www.youtube.com/watch?v=gO65JJRqjuc).
-- Join the [Discord](https://discord.gg/qcHUxb6deQ).
-- [Follow the official Twitter account](https://twitter.com/isographlabs)
+```tsx title="src/pets/PetCard.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
 
-## Other, older resources
+export const PetCard = iso(`
+  field Pet.PetCard {
+    Avatar
+    name
+  }
+`)(({ data }) => {
+  return function PetCardComponent({
+    onSelect,
+  }: {
+    readonly onSelect: () => void;
+  }) {
+    const { Avatar, name } = useCell(data);
+    return (
+      <button type="button" onClick={onSelect}>
+        <Avatar />
+        {name}
+      </button>
+    );
+  };
+});
+```
 
-- See [the developer experience of using Isograph](https://www.youtube.com/watch?v=f1nfXc3VeTk).
-- Read [the substack article](https://isograph.substack.com/p/introducing-isograph).
+- `PetCard` does not import `Avatar`. It selects `Avatar` by name.
+- `PetCard` does not know what `Avatar` selects, and it cannot read it. When `Avatar` needs another field, only `Avatar.tsx` changes.
+- `PetCard` and `Avatar` both select `name`. Isograph constructs `name` once for each pet and passes the same value to both.
+- The component takes ordinary React props, such as `onSelect`.
 
-## Licensing
+## Pages
 
-Isograph is an open source software project and licensed under the terms of the MIT license.
+`Root` is the type where an app starts. A page is a field on `Root`:
+
+```tsx title="src/pets/PetPage.tsx"
+import { useCell } from '@isograph/react';
+import { Suspense } from 'react';
+import { iso } from '../__isograph/iso';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+
+export const PetPage = iso(`
+  field Root.PetPage(id: PetId) {
+    pet(id) {
+      PetCard
+    }
+  }
+`)(({ data }) => {
+  return function PetPageComponent() {
+    const { pet } = useCell(data);
+    return (
+      <Suspense fallback="Loading…">
+        <ReadPromiseWrapper wrapper={pet}>
+          {({ PetCard }) => <PetCard onSelect={() => {}} />}
+        </ReadPromiseWrapper>
+      </Suspense>
+    );
+  };
+});
+```
+
+`pet(id)` selects the field `Root.pet` and passes it an [argument](./parameters.md). The braces after it select fields of that pet. The function of `Root.pet` sends a request, so its value is a wrapper around a promise. [Fetching data](./external-data-sources.md) contains the source of `Root.pet` and of `ReadPromiseWrapper`.
+
+## Starting the app
+
+A literal that starts with `fn` gives you a function that constructs a field:
+
+```tsx title="src/main.tsx"
+import { brand, createNoopStore, type Environment } from '@isograph/runtime';
+import { createRoot } from 'react-dom/client';
+import { iso } from './__isograph/iso';
+import type { PetId } from './__isograph/types';
+
+const environment: Environment = { store: createNoopStore() };
+
+const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
+
+const [PetPage, cleanup] = loadPetPage(environment, brand<PetId>('p1'));
+
+const root = createRoot(document.getElementById('root')!);
+root.render(<PetPage />);
+
+export function closePage() {
+  root.unmount();
+  cleanup();
+}
+```
+
+The first argument is the environment. The arguments for the parameters of the `fn` follow. `brand<PetId>` gives the string `'p1'` the type `PetId`, because TypeScript does not accept a plain string here. The call constructs `PetPage` and every field that it needs, directly or through another field. This starts the request for the pet before React renders anything.
+
+The call returns a pair. The first item is the value of the field. The second item is a cleanup function. It cleans up every field that the call constructed, for example by cancelling a request that has not ended. Call it when you remove the page.
+
+The environment holds a store. `createNoopStore()` returns a store that keeps nothing, so each call of `loadPetPage` constructs everything again. It is the only store in `@isograph/runtime`.
+
+:::note
+Run the cleanup exactly once. If you run it in an effect of React, do not use `React.StrictMode`. In development it runs the cleanup of every effect once after mounting. The page then shows fields that are already cleaned up, and the second run of the cleanup can throw an error.
+:::
+
+## Where to go next
+
+- [The quickstart](./quickstart.md) runs an app. This version of Isograph is not published yet, so you run it from the repository.
+- [Types and fields](./fields.md) declares the types and the fields that the examples above select.
+- [Fetching data](./external-data-sources.md) gets data from a server.
+- [Match](./match.md) selects different fields for each case of an enum.
+- [Loading on demand](./loadable-fields.md) constructs a field after a click.
+- The [presidents demo](./presidents-demo.md) is a complete app.
+- The [mental model](./design-docs/mental-model.md) defines each term.
+
+You can ask questions in the [Discord](https://discord.gg/qcHUxb6deQ).
+
+## License
+
+Isograph is open source under the MIT license.

@@ -1,141 +1,48 @@
 # The Isograph compiler
 
-:::warning
-This page is intended to serve as a guide to learning about the Isograph compiler. However, it is likely to be out-of-date and inaccurate, so please consult the [source code](https://github.com/isographlabs/isograph/tree/main/crates) and use your best judgment.
-:::
+The compiler is a program written in Rust, named `isograph`. This page describes what it does, for people who use it and for people who want to read its [source code](https://github.com/isographlabs/isograph/tree/i2/crates).
 
-## Big picture
+## One process for each config
 
-After installing the compiler with `yarn install --dev @isograph/compiler`, `yarn run iso` will run the compiler. It has two modes: batch mode and watch mode.
+`isograph start` starts a process in the background, the daemon. There is one daemon for each config file. The other commands and the editors connect to it:
 
-### Batch mode
+- `isograph compile` and `isograph errors` start the daemon if it is not running, and print the errors that it finds.
+- An editor starts `isograph lsp`, which passes messages between the editor and the daemon.
 
-Calling `yarn iso --config ./isograph.config.json` runs the Isograph compiler in batch mode. This means it will do a complete run-through (i.e. completely compile the project). Once it completes (or encounters errors), the process will end.
+`isograph format` is an exception. It reads the files itself and needs no daemon.
 
-At a very high level, the Isograph compiler does the following:
+[The workflow page](../workflow.md) describes the commands.
 
-- It will parse [the Isograph config file](../../isograph-config).
-- It will parse and validate the GraphQL schema.
-- It will parse and validate `iso` invocations.
-- It will generate artifacts.
+## From a change to the generated files
 
-If during any of these steps, one or more validation errors are generated, the compiler will print those errors and not continue compiling.
+1. The daemon watches the folder of the config. When a source file changes, it reads the file again. For a file that is open in an editor, it uses the text in the editor for the answers to that editor. The generated files come from the files on disk.
+2. It finds the `iso` calls in each JavaScript and TypeScript file. A `.iso` file contains only declarations.
+3. It parses each literal. A literal with a syntax error does not affect the parsing of the other literals.
+4. It checks the project. For example, each selected field must exist, and each argument must fit the type of its parameter.
+5. If there are no errors, it generates the files and writes them. If there are errors, it writes nothing. [Generated files](./generated-artifacts.md) describes the files.
 
-You can find this in the [`handle_compile_command`](https://github.com/isographlabs/isograph/blob/df07f01b5978fc4be8bbeedf779012a2462e8b24/crates/isograph_cli/src/batch_compile.rs#L87-L196).
+The daemon waits until 100 milliseconds have passed without another change before it compiles.
 
-### `watch` mode
+## Incremental compilation
 
-If you run `yarn iso --config ./isograph.config/json --watch`, the compiler will run in watch mode.
+The daemon keeps the results of earlier computations in memory. After a change, it computes again only what depends on the changed text. The library that does this is described in [its design doc](../design-docs/pico.md).
 
-In this mode, the compiler creates a watcher for the various files/folders (e.g. schema, schema extensions, folder containing the components), and repeatedly runs the compiler in batch mode.
+## What the compiler does not check
 
-:::note
-No state is preserved across runs, e.g. if you modify a component, we still re-parse and re-validate the schema. Re-using state from previous batch compilation runs remains to be implemented.
-:::
-
-Since watch mode is a simple wrapper around batch mode, the rest of this document will only discuss batch mode.
+- It does not know TypeScript types. It does not check what the function of a field returns. The generated types let `tsc` check that, so a project needs both `isograph compile` and `tsc`.
+- It ignores a call that it cannot read as an `iso` literal, for example a call whose argument contains `${...}`. The [Babel plugin](./babel-plugin.md#what-the-plugin-accepts) stops the build at such a call.
 
 ## Crates
 
-:::note
-This list is likely not up-to-date, consult [this](https://github.com/isographlabs/isograph/tree/main/crates) for an accurate summary.
-:::
+- `isograph_cli` has the commands and the daemon. `ts_graphql_react_isograph_cli` builds the program `isograph` from it.
+- `isograph_config` has the type of the config.
+- `isograph_extract_typescript` finds the `iso` calls in a source file.
+- `isograph_parser` parses literals and `.iso` files.
+- `isograph_compiler` looks up the definitions, finds the errors and creates the plans.
+- `iso_types` and `iso_value_check` have the types of the `iso` language and the check of a value against a type.
+- `typescript_artifacts` creates the text of the generated files.
+- `isograph_lsp` answers the requests of the editors.
+- `pico` and `pico_macros` are the library for incremental computation.
+- `swc_isograph_plugin` is the SWC plugin.
 
-The Isograph compiler contains the following crates (and more!). The most important ones are marked with a 🟢:
-
-- `common_lang_types`
-- `graphql_lang_types`: GraphQL types that are also used by Isograph. (This is a smell. These types should only be used by `graphql_schema_parser`.)
-- 🟢 `graphql_schema_parser`: An LL(1) parser for GraphQL schema documents and GraphQL schema extension documents, **not** for fragments or operations.
-- 🟢 `isograph_cli`: The package which exposes the CLI for the Isograph compiler. It also includes the artifact generation code.
-- 🟢 `isograph_lang_parser`: An LL(1) parser for Isograph literals
-- `isograph_lang_types`: Some common types.
-- 🟢 `isograph_schema`: The in-memory representation of the Isograph schema. This includes server fields and fields generated from `iso` invocations. It should probably not include representations of `iso` entrypoints, but currently does.
-- `string_key_newtype`: A library for generating typesafe newtype wrappers around `StringKey` types.
-
-## The Isograph schema
-
-### Representation
-
-The Isograph schema (`struct Schema`) is represented by an object that contains:
-
-- a vector of available server fields
-- a vector of available client fields
-- a vector of available object types
-- a vector of available scalar types
-- a map going from names to object or scalar types. This ensures that every type name is unique.
-
-Each object contains:
-
-- a vector of available server field ids
-- a vector of available client field ids
-- an optional id field
-- a map of field names to a generic type (in the fully validated schema, this is a map from field names to an enum containing a scalar ID or an object ID.)
-
-### Use of generics
-
-The `Schema` struct is generic over a type implementing `SchemaValidationState`, which is a trait that contains some associated types. When a schema is first constructed, those types are unvalidated (e.g. some generic types are basically unvalidated strings.) As we progressively validate the schema, the unvalidated string types are changed to the appropriate type of ID.
-
-For example, `ServerField`s have a field whose type is the `FieldTypeAssociatedData` associated type. For an unvalidated schema, that type is `UnvalidatedTypeName` (a wrapper around an arbitrary string.) After we validate that that `UnvalidatedTypeName` refers to a type which exists, we construct a new schema whose `FieldTypeAssociatedData` is an enum containing a scalar ID or an object ID.
-
-The reason we cannot start by constructing this union is that when we initially construct an object, it may have fields whose types have not yet been defined. Consider this example:
-
-```graphql
-type Foo {
-  bar: Bar
-}
-
-type Bar {
-  foo: Foo
-}
-```
-
-In this case, we cannot validate that either object is valid, until we have created both `Foo` and `Bar`, meaning we have to create both objects in an unvalidated state.
-
-Likewise, `iso` literals can reference each other, so we must also do a two-pass
-
-### Validation pipeline
-
-Ideally and in the long term, we want the following validation pipeline. During some steps, the generic type associated with the schema will change:
-
-:::warning
-The types in this list are simplified and a bit idealized. For example, there is no enum named `FieldValidation`, and the unvalidated resolver field generic type is actually `()`, because the field name is always stored on the field.
-:::
-
-#### GraphQL schema validation
-
-- Parse the GraphQL schema
-- Create an unvalidated schema from the GraphQL schema (field generic type: `enum FieldValidationState { Unvalidated(String), Validated(ObjectIdOrScalarId) }`)
-- Validate that all fields point to existing types (field generic type is the same, but now all fields have `FieldValidation::Validated`)
-- Extend the schema with all schema extensions, giving fields the validation state `FieldValidationState::Unvalidated(String)`
-- Validate that all fields point to existing types (field generic type: `ObjectIdOrScalarId`)
-
-#### Magical fields
-
-- Process `@exposeOn` directives, which create additional fields, but not new types.
-
-#### Iso literals
-
-- Parse all iso literals (iso literal)
-- Extend the schema with the iso literals (resolver scalar field generic type: `UnvalidatedFieldName`; resolver linked field generic type: `UnvalidatedFieldName`)
-- Validate that all selections exist (resolver scalar field generic type: `ServerScalarFieldIdOrResolverId`, resolver linked field generic type: `ObjectId`)
-
-:::note
-Once we support resolvers that return IDs and which can be selected through (e.g. `best_friend { name }`, where `best_friend` is a resolver), the validated resolver linked field generic type will be an enum containing an id of either a `ResolverWhichReturnsId` or an object.
-:::
-
-## Parsing [the Isograph config file](../../isograph-config)
-
-There are two representations of the config:
-
-- the [deserializable representation](https://github.com/isographlabs/isograph/blob/main/crates/isograph_cli/src/config.rs), in the `isograph_cli` crate. This implements `Deserialize`, i.e. we know how to take a JSON object and create this struct.
-- the [isograph schema config](https://github.com/isographlabs/isograph/blob/main/crates/isograph_schema/src/compilation_options.rs), which is actually used by the Isograph and GraphQL schema parsers.
-
-These are basically identical. The split may be overengineering for now.
-
-## Artifact generation
-
-- An Isograph artifact refers to a [generated file](../generated-artifacts) that the Isograph runtime uses. For example, reader artifacts are used to read the fields that a resolver needs from the Isograph store.
-- Artifact generation is a bit haphazard and can use some improvement.
-- Given a validated schema, we generate a bunch of data structures representing _what_ we want to write to each file.
-- Then, we clear the target directory, and for each artifact, write the contents to the file.
-- Writing generation is last, after all validation, so that we don't leave the target directory in an invalid state.
+[The mental model](../design-docs/mental-model.md) defines the terms that the code uses. [The development workflow](../development-workflow.md) explains how to build it.

@@ -1,79 +1,155 @@
-import DataTypeSrc from './assets/data-type.png';
-
 # Quickstart guide
 
-In this quickstart guide, we will create a new NextJS project and add Isograph to it. Then we'll use the free and publicly available Star Wars GraphQL API.
+This page shows how to run an app that uses Isograph, how to change it, and what a project of your own needs.
 
-You can view the end result of following this quickstart guide in [this repository](https://github.com/isographlabs/quickstart).
-
-:::tip
-
-If you want an example using [Vite](https://vite.dev) rather than NextJS, check out the [Vite Pokemon demo](https://github.com/isographlabs/isograph/tree/main/demos/vite-demo) to review the configuration needed for Vite.
-
+:::warning
+The version of Isograph that these pages describe is named i2, and it is not published. The packages `@isograph/runtime`, `@isograph/react`, `@isograph/react-disposable-state` and `@isograph/disposable-types` are marked as private in the repository. The packages `@isograph/react` and `@isograph/compiler` on npm contain an older version, which is based on GraphQL and does not work with these pages. For now, you can use i2 only inside its repository.
 :::
 
-## Install the VSCode extension
+## Get the repository
 
-Install [the Isograph VSCode extenion](https://marketplace.visualstudio.com/items?itemName=isograph.isograph). (For cursor, etc. you can install the extension from the vsix.)
+You need these programs:
 
-## Install NextJS
+- Git
+- the latest stable version of Rust, from [rustup](https://rustup.rs/)
+- Node 24.12.0 and pnpm 10.15.0, for example from [mise](https://mise.jdx.dev/), which reads both versions from the file `mise.toml` in the repository
 
-In a newly-created empty directory, run:
-
-```sh
-npx create-next-app@latest . \
-  --ts --eslint --no-app --src-dir \
-  --no-tailwind --import-alias "@/*" \
-  --no-turbopack
-```
-
-This will install a NextJS app in this folder. Run it with `npm run dev`.
-
-## Install the compiler, Babel plugin and runtime
+i2 is on the branch `i2`:
 
 ```sh
-yarn add --dev @isograph/compiler
-yarn add --dev @isograph/babel-plugin
-yarn add @isograph/react
+git clone --branch i2 https://github.com/isographlabs/isograph.git
+cd isograph
+pnpm install
 ```
 
-Installing the compiler also adds the command `yarn iso` and `yarn iso --watch`. But hang tight — before this command works, you'll need to create a folder, download your schema and create an `isograph.config.json` file!
+## Build the compiler
 
-## Create an `isograph.config.json`
-
-Create an `isograph.config.json` file. You can use the following for this quickstart:
-
-```json
-{
-  "project_root": "./src/components",
-  "artifact_directory": "./src/components",
-  "schema": "./schema.graphql"
-}
+```sh
+cargo build --bin isograph
 ```
 
-:::note
-The `artifact_directory` field is optional, and defaults to the `project_root`. Feel free to skip it.
-:::
+The program is `target/debug/isograph`. Add the folder `target/debug` to your `PATH`, or write the path of the program in each command.
 
-## Add aliases to `tsconfig.json`
+## Run the presidents demo
 
-Add two aliases to your `tsconfig.json`'s `compilerOptions` field. These alias should point to `artifact_directory`, followed by `__isograph/*` and `__isograph/iso.ts`. Here is a snippet of a `tsconfig` showing the `paths` field, correctly set up for this quickstart:
+The [presidents demo](./presidents-demo.md) is a React app in the folder `demos/presidents`. Start the compiler for it, and then the development server:
 
-```json
-{
-  "compilerOptions": {
-    "paths": {
-      "@iso": ["./src/components/__isograph/iso.ts"]
-    }
+```sh
+target/debug/isograph start --config demos/presidents/isograph.config.json
+pnpm --filter presidents-demo dev
+```
+
+Open the address that Vite prints, which is `http://localhost:5173/` if the port is free.
+
+The compiler runs in the background. It writes the generated files into `demos/presidents/src/__isograph`.
+
+## Change the demo
+
+This change adds the initials of a president to each card. Create the file `demos/presidents/src/application/components/Initials.ts`:
+
+```ts
+import { iso } from '../../__isograph/iso';
+
+export const initials = iso(`
+  field President.initials {
+    name
   }
+`)(({ data }) =>
+  data
+    .getUnsafe()
+    .name.split(' ')
+    .map((word) => word.charAt(0))
+    .join(''),
+);
+```
+
+The file declares a field on the type `President`. When you save it, the compiler adds the types of the field to the generated files.
+
+`Card.tsx` in the same folder selects `president`, with the fields `Portrait` and `name`. Add `initials` to that selection:
+
+```iso
+president {
+  Portrait
+  initials
+  name
 }
 ```
+
+After you save the file, TypeScript knows that `president.initials` is a string. Render it next to the name:
+
+```tsx
+<span className="card-name">
+  {president.name} ({president.initials})
+</span>
+```
+
+The Gallery now shows the initials on the cards of the predecessor and the successor. If you make a mistake in a literal, this command prints the error:
+
+```sh
+target/debug/isograph errors --config demos/presidents/isograph.config.json
+```
+
+To see errors, completion and hover in the editor, set up the extension for [VS Code](./development-workflow.md#the-vs-code-extension) or [Zed](./development-workflow.md#the-zed-extension).
+
+When you are done, stop the compiler:
+
+```sh
+target/debug/isograph stop --config demos/presidents/isograph.config.json
+```
+
+## Start a project of your own
+
+Because the packages are private, the project has to be in the repository. Each folder in `demos` is a package of the pnpm workspace. Create a folder there, for example `demos/pets`, and copy these files of `demos/presidents` into it:
+
+- `package.json`. Change the `name`. The entries with `workspace:*` refer to the packages in the folder `libs`.
+- `isograph.config.json`. [The config page](./isograph-config.md) describes it.
+- `vite.config.ts`. It adds [the Babel plugin](./how-isograph-works/babel-plugin.md) to Vite.
+- `tsconfig.json`
+
+The other files come from these pages. The title of each code block is the path of the file.
+
+- [Types and fields](./fields.md) has `src/data/pets.iso`, `src/data/moment.ts` and `src/data/pets.ts`.
+- [Fetching data](./external-data-sources.md) has `src/data/request.ts`, `src/data/requests.ts`, `src/data/promisedRecord.ts` and `src/ReadPromiseWrapper.tsx`.
+- [The introduction](./index.md) has `src/pets/Avatar.tsx`, `src/pets/PetCard.tsx`, `src/pets/PetPage.tsx` and `src/main.tsx`.
+
+Write an `index.html` that loads the app:
+
+```html
+<!doctype html>
+<div id="root"></div>
+<script type="module" src="/src/main.tsx"></script>
+```
+
+The app requests the pet from `/api/pets/p1`. You have no server yet, so write the response into the file `public/api/pets/p1`, whose name has no extension. Vite serves the files in `public`.
+
+```json
+{
+  "id": "p1",
+  "name": "Rex",
+  "photoUrl": "/rex.jpg",
+  "tagline": "Likes long walks",
+  "stay": { "kind": "Stay.AtHome", "value": null },
+  "owner": { "kind": "Option.None", "value": null }
+}
+```
+
+You can add a picture as `public/rex.jpg`. Without it, the browser shows the name in its place.
+
+Install the packages, start the compiler and start the development server. The last command uses the `name` in your `package.json`, which is `pets` here:
+
+```sh
+pnpm install
+target/debug/isograph start --config demos/pets/isograph.config.json
+pnpm --filter pets dev
+```
+
+The page shows a button with the photo and the name of the pet. Before you run `vite build` for the first time, run `pnpm compile-libs` in the root of the repository, because the build uses the compiled packages in `libs`.
 
 ## Allow imports with a TypeScript extension
 
-The generated files import your source files with their extension, for example `'../HomePage.tsx'`. TypeScript accepts such an import of a value only with a setting in the `compilerOptions` of your `tsconfig.json`. Which one depends on whether `tsc` writes the JavaScript of your project:
+The generated files import your source files with their extension, for example `'../../pets/PetPage.tsx'`. TypeScript accepts such an import of a value only with a setting in the `compilerOptions` of your `tsconfig.json`. Which one depends on whether `tsc` writes the JavaScript of your project:
 
-- If a bundler such as NextJS or Vite does, `tsc` only checks types, and `noEmit` is `true`. Add [`allowImportingTsExtensions`](https://www.typescriptlang.org/tsconfig/#allowImportingTsExtensions). This is the case in this quickstart:
+- If a bundler such as Vite does, `tsc` only checks types, and `noEmit` is `true`. Add [`allowImportingTsExtensions`](https://www.typescriptlang.org/tsconfig/#allowImportingTsExtensions). The `tsconfig.json` of the presidents demo has both settings:
 
   ```json
   {
@@ -84,7 +160,7 @@ The generated files import your source files with their extension, for example `
   }
   ```
 
-- If `tsc` does, add [`rewriteRelativeImportExtensions`](https://www.typescriptlang.org/tsconfig/#rewriteRelativeImportExtensions) instead. TypeScript then accepts these imports and writes `'../HomePage.js'` into the JavaScript. It needs TypeScript 5.7 or later. TypeScript does not accept `allowImportingTsExtensions` in a project that writes JavaScript.
+- If `tsc` does, add [`rewriteRelativeImportExtensions`](https://www.typescriptlang.org/tsconfig/#rewriteRelativeImportExtensions) instead. TypeScript then accepts these imports and writes `'../../pets/PetPage.js'` into the JavaScript. It needs TypeScript 5.7 or later. TypeScript does not accept `allowImportingTsExtensions` in a project that writes JavaScript.
 
   ```json
   {
@@ -94,414 +170,9 @@ The generated files import your source files with their extension, for example `
   }
   ```
 
-## Create a `.babelrc.js`
-
-To enable Babel and the Isograph Babel plugin, create a `.babelrc.js` with the following contents:
-
-```js
-module.exports = {
-  presets: ['next/babel'],
-  plugins: ['@isograph'],
-};
-```
-
-:::note
-You can also use `swc`! See [this next config](https://github.com/isographlabs/quickstart/blob/master/next.config.mjs). Our SWC plugin works with NextJS v15.0.0 - v15.0.2
-:::
-
-## Download the schema
-
-Download your GraphQL schema and put it in `./schema.graphql`:
-
-```sh
-curl https://raw.githubusercontent.com/graphql/swapi-graphql/master/schema.graphql > ./schema.graphql
-```
-
-## Run the compiler in watch mode
-
-```sh
-yarn iso --watch
-```
-
-The compiler will start running, but since we haven't written any Isograph literals, it won't do much.
-
-:::note
-The Isograph compiler can be a bit finicky, especially if you're still learning the syntax. If the process stops, don't panic — just fix the error and restart the compiler.
-:::
-
-## Teach Isograph how to make network requests
-
-Isograph requires some initial setup to teach it how to make API calls to your GraphQL server. The GraphQL server we will hit is running at `https://swapi-graphql.netlify.app/.netlify/functions/index`.
-
-In our case, we can do that by changing our `src/pages/_app.tsx` file to look like:
-
-```tsx
-import {
-  createIsographEnvironment,
-  createIsographStore,
-  IsographEnvironmentProvider,
-  type IsographOperation,
-  type IsographPersistedOperation,
-} from '@isograph/react';
-import type { AppProps } from 'next/app';
-import { Suspense, useMemo } from 'react';
-
-function makeNetworkRequest<T>(
-  operation: IsographOperation | IsographPersistedOperation,
-  variables: unknown,
-): Promise<T> {
-  if (operation.kind !== 'Operation') {
-    throw new Error('Persisted operations not supported.');
-  }
-
-  const promise = fetch('https://graphql.org/graphql/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ query: operation.text, variables }),
-  }).then(async (response) => {
-    const json = await response.json();
-
-    if (response.ok) {
-      /**
-       * Enforce that the network response follows the specification:: {@link https://spec.graphql.org/draft/#sec-Errors}.
-       */
-      if (Object.hasOwn(json, 'errors')) {
-        if (!Array.isArray(json.errors) || json.errors.length === 0) {
-          throw new Error('GraphQLSpecificationViolationError', {
-            cause: json,
-          });
-        }
-        throw new Error('GraphQLError', {
-          cause: json.errors,
-        });
-      }
-      return json;
-    }
-    throw new Error('NetworkError', {
-      cause: json,
-    });
-  });
-  return promise;
-}
-
-export default function App({ Component, pageProps }: AppProps) {
-  const environment = useMemo(
-    () =>
-      createIsographEnvironment(
-        createIsographStore(),
-        makeNetworkRequest,
-        // Optional missing field handler
-        null,
-        // Optional logger
-        console.log,
-      ),
-    [],
-  );
-  return (
-    <IsographEnvironmentProvider environment={environment}>
-      <Suspense fallback="loading">
-        <Component {...pageProps} />
-      </Suspense>
-    </IsographEnvironmentProvider>
-  );
-}
-```
-
-In this step, we created some context that holds the Isograph environment. The Isograph environment contains the data that we have received from the network and knows how to make network requests to the GraphQL backend.
-
-:::note Why are we wrapping `Component` in a suspense boundary?
-We're wrapping the inner `<Component />` in a suspense boundary because later, we'll render `<HomePage />`. This component will suspend if data is missing. When the network request completes and the component unsuspends, React will re-render the children of the suspense boundary.
-
-When React re-renders the children of a suspense boundary, their hooks lose all state. We memoize the Isograph environment out side of the suspense boundary because, if the environment were defined within the suspense boundary, it would be recreated in an infinite loop :'(
-:::
-
-## Create the `Root.HomePage` component
-
-**Finally**, we can get to building our first client field, the `Root.HomePage` component!
-
-:::note
-In the Star Wars API, the query object is `Root` (i.e. the Star Wars schema contains `schema { query: Root }`). That's why in this quickstart, we define a client field on the `Root` object: `Root.HomePage`.
-
-**If you're following along with this quickstart, but using a different schema, then you most likely will want to define a client field on a different object, such as `Query.HomePage`!**
-:::
-
-An Isograph app will be almost entirely made up of client fields. There are two important important facts about client fields that you should know:
-
-- they can reference each other. In this quickstart, `Root.HomePage` will reference `Film.FilmSummary`.
-- they can return arbitrary values. In this quickstart, both fields will return React elements. A field that return a React elements is called a _client component field_.
-
-So, let's define our first field, `Root.HomePage`, by making sure that `yarn iso --watch` is running and then creating a file (e.g. `src/components/HomePage.tsx`) containing the following:
-
-```tsx
-import { iso } from '@iso';
-import React from 'react';
-
-export const HomePage = iso(`
-  field Root.HomePage @component {}
-`)(function HomePageComponent({ data }) {
-  return 'Hello from the home page!';
-});
-```
-
-That's it! That's our first Isograph component. Let's break down what we just did.
-
-- We defined a field named `HomePage` on the [type `Root`](https://github.com/isographlabs/quickstart/blob/master/schema.graphql#L643-L662), which our GraphQL schema has defined as our query ["root operation type"](https://github.com/isographlabs/quickstart/blob/master/schema.graphql#L2).
-- We wrote `@component` to tell the Isograph compiler that this field is a component.
-- Then, we passed a simple React component to this `iso` literal.
-
-Let's proceed by **selecting some fields**. Modify the export as follows:
-
-```tsx
-export const HomePage = iso(`
-  field Root.HomePage @component {
-    allFilms {
-      films {
-        id
-        title
-        episodeID
-      }
-    }
-  }
-`)(function HomePageComponent({ data }) {
-  return 'Hello from the home page!';
-});
-```
-
-Now, when the component is called, the first argument (`data`) will have type:
-
-```tsx
-type Data = {
-  allFilms: {
-    films: ({
-      id: string;
-      title: string | null;
-      episodeID: number | null;
-    } | null)[];
-  } | null;
-};
-```
-
-Every time you save, the Isograph compiler will recompile everything, including re-generating the type of the iso function. This means that TypeScript knows the type of the `data` parameter without you having to do anything!
-
-<img src={DataTypeSrc} height="308" />
-
-Let's complete this component by returning a list of the films, their titles and episode names. The entire file should now look like:
-
-```tsx
-import { iso } from '@iso';
-import React, { useMemo } from 'react';
-
-function nonNullable<T>(value: T): value is NonNullable<T> {
-  return value != null;
-}
-
-function toSorted<T>(
-  arr: readonly T[],
-  comparator: (a: T, b: T) => number,
-): T[] {
-  const sorted = [...arr];
-  sorted.sort(comparator);
-  return sorted;
-}
-
-export const HomePage = iso(`
-  field Root.HomePage @component {
-    allFilms {
-      films {
-        id
-        title
-        episodeID
-      }
-    }
-  }
-`)(function HomePageComponent({ data }) {
-  const films = useMemo(
-    () =>
-      toSorted(data.allFilms?.films ?? [], (film1, film2) => {
-        if (film1?.episodeID == null || film2?.episodeID == null) {
-          throw new Error(
-            'This API should not return null films or null episode IDs.',
-          );
-        }
-        return film1.episodeID > film2.episodeID ? 1 : -1;
-      }).filter(nonNullable),
-    [data.allFilms?.films],
-  );
-
-  return (
-    <>
-      <h1>Star Wars Film Archive</h1>
-      {films.map((film) => (
-        <h2 key={film.id}>
-          Episode {film.episodeID}: {film.title}
-        </h2>
-      ))}
-    </>
-  );
-});
-```
-
-## Make a network request for the data that the `Root.HomePage` component needs
-
-That Isograph component isn't doing much on its own. We need to fetch the server fields it requested.
-
-In order to fetch the data, Isograph requires that you define an entrypoint. An entrypoint definition might look like ``iso(`entrypoint Root.HomePage`)``. When the Isograph compiler encounters an entrypoint definition, it generates a GraphQL query for all of the fields reachable from that field:
-
-```graphql
-query HomePage {
-  allFilms {
-    films {
-      id
-      episodeID
-      title
-    }
-  }
-}
-```
-
-So, create a file at `src/components/HomePageRoute.tsx`, and make its contents:
-
-```tsx
-import { iso } from '@iso';
-import { useLazyReference } from '@isograph/react';
-import React from 'react';
-
-export default function HomePageRoute() {
-  const { fragmentReference } = useLazyReference(
-    iso(`entrypoint Root.HomePage`),
-    {
-      /* query variables */
-    },
-  );
-  return null;
-}
-```
-
-and change `src/pages/index.tsx` to be:
-
-```tsx
-import HomePageRoute from '@/components/HomePageRoute';
-
-export default function Home() {
-  return <HomePageRoute />;
-}
-```
-
-The `useLazyReference` function will **make a network request** when it is first rendered.
-
-So, whenever we render the `HomePageRoute` component, the Isograph runtime will make a network request for all the fields selected by the `Root.HomePage` component. Try it! If you navigate to `localhost:3000` and open the network tab, you'll see a network request that returns the fields we requested!
-
-## Render the component
-
-Now, we still need to render our `Query.HomePage` component. In order to do this, we call `useResult` to read the query reference. This gives us the value of that field (i.e. a component), which we can render.
-
-```tsx
-import { iso } from '@iso';
-import { useLazyReference, useResult } from '@isograph/react';
-import React from 'react';
-
-export default function HomePageRoute() {
-  const { fragmentReference } = useLazyReference(
-    iso(`entrypoint Root.HomePage`),
-    {
-      /* query variables */
-    },
-  );
-  const HomePage = useResult(fragmentReference);
-  return <HomePage />;
-}
-```
-
-Nice! Look at that beautiful list of Star Wars episodes!
-
-## Add a subcomponent
-
-A key principle of React is that you can divide your components into subcomponents. Let's do that! For example, create `src/components/EpisodeTitle.tsx` containing:
-
-```tsx
-import { iso } from '@iso';
-import React from 'react';
-
-export const EpisodeTitle = iso(`
-  field Film.EpisodeTitle @component {
-    title
-    episodeID
-  }
-`)(function EpisodeTitleComponent({ data }) {
-  return (
-    <h2>
-      Episode {data.episodeID}: {data.title}
-    </h2>
-  );
-});
-```
-
-Let's use this component by modifying `HomePage.tsx` to be the following. Note the two new sections:
-
-```tsx
-import { iso } from '@iso';
-import React, { useMemo } from 'react';
-
-function nonNullable<T>(value: T): value is NonNullable<T> {
-  return value != null;
-}
-
-function toSorted<T>(
-  arr: readonly T[],
-  comparator: (a: T, b: T) => number,
-): T[] {
-  const sorted = [...arr];
-  sorted.sort(comparator);
-  return sorted;
-}
-
-export const HomePage = iso(`
-  field Root.HomePage @component {
-    allFilms {
-      films {
-        id
-        episodeID
-        EpisodeTitle
-      }
-    }
-  }
-`)(function HomePageComponent({ data }) {
-  const films = useMemo(
-    () =>
-      toSorted(data.allFilms?.films ?? [], (film1, film2) => {
-        if (film1?.episodeID == null || film2?.episodeID == null) {
-          throw new Error(
-            'This API should not return null films or null episode IDs.',
-          );
-        }
-        return film1.episodeID > film2.episodeID ? 1 : -1;
-      }).filter(nonNullable),
-    [data.allFilms?.films],
-  );
-
-  return (
-    <>
-      <h1>Star Wars Film Archive</h1>
-      {films.map((film) => (
-        <film.EpisodeTitle key={film.id} />
-      ))}
-    </>
-  );
-});
-```
-
-Now, if you refresh, the UI will be divided into subcomponents and look exactly the same! Nice! 🎉
-
-## Congratulations
-
-Congratulations! You just built your first Isograph app.
-
-Want more? Try extracting the sorted list of films into its own client field (no need to use `@component` for this one.) Use hooks in your components (they work!) Check out the [mutations](/docs/mutations/), [pagination](/docs/pagination/), and the [loadable fields](/docs/loadable-fields/) documentation!
-
-Or, [join the Discord](https://discord.gg/qcHUxb6deQ)!
-
-## Troubleshooting
-
-If you run into issues with the installation/running of Isograph, checkout [troubleshooting](/docs/troubleshooting)
+## Next steps
+
+- [Types and fields](./fields.md) and the pages after it explain the language.
+- [The workflow page](./workflow.md) lists the commands of the compiler.
+- [Troubleshooting](./troubleshooting.md) lists common errors.
+- You can ask questions in the [Discord](https://discord.gg/qcHUxb6deQ).

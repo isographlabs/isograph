@@ -1,163 +1,187 @@
-# Data Driven Dependencies
+# Data-driven dependencies
 
-Congratulations! If you have gotten this far, you are about to learn about one of the coolest features of Isograph: the ability to load just the data and JavaScript that you need for a given page.
+Some data tells you which other data you need. A news feed contains texts, photos and polls. The app needs the votes only if the feed contains a poll, and it needs the code of the chart only then too.
 
-To pull this off, we'll combine [`@loadable` fields](/docs/loadable-fields/), [pagination](/docs/pagination/) and [`asConcreteType`](/docs/abstract-types/) fields, so feel free to brush up on those before reading on.
+This page builds such a feed. It uses [`match`](./match.md) for the data and `lazy` from React for the code.
 
-## Setting the scene
+## The types
 
-Imagine you have a news feed containing text, images, videos, polls, events, songs, and albums, and not to mention variations of those that are only shown to users in some experiment or other. It is tremendously wasteful to download all of the JavaScript required to render an object of each type — very few or no users will see all possible variations!
+```iso title="src/feed/feed.iso"
+struct FeedItem {
+  id: String @id
+  content: FeedContent
+}
 
-And not only does that waste your users' bandwidth, it also slows down how fast your page can start, as parsing all of that JavaScript isn't free.
+enum FeedContent {
+  Text(Text)
+  Poll(Poll)
+}
 
-What can be done about it? Well, we should avoid loading the JavaScript for any news feed item types that we don't encounter. We call this "data driven dependencies", or 3D.
+struct Text {
+  body: String
+}
 
-And you guessed it — Isograph makes that easy!
-
-## Isograph makes it easy
-
-Let's see how that's done with Isograph. First, we use the `useConnectionSpecPagination` hook to fetch some news items:
-
-```jsx
-export const Newsfeed = iso(`
-  field Query.Newsfeed @component {
-    firstPage: NewsfeedConnection(first: 10)
-    NewsfeedConnection @loadable
-  }
-`)(function NewsfeedComponent({ data }) {
-  const pagination = useConnectionSpecPagination(
-    data.NewsfeedConnection,
-    data.firstPage.pageInfo,
-  );
-  const repositories = (data.firstPage.edges ?? []).concat(pagination.results);
-  return repositories.map((data) => {
-    if (data == null || data.node == null) {
-      return null;
-    }
-    const { node } = data;
-    return <node.NewsfeedItem key={node.id} />;
-  });
-});
-
-export const NewsfeedPaginationComponent = iso(`
-  field Viewer.NewsfeedPaginationComponent($skip: Int, $limit: Int) {
-    newsfeed(skip: $skip, limit: $limit) {
-      NewsfeedItem
-    }
-  }
-`)(({ data }) => {
-  return data.newsfeed;
-});
-```
-
-Here, we're also pre-fetching the first 10 items (via `firstPage`).
-
-### `NewsfeedRow`
-
-In our schema, `newsfeed` has type `NewsfeedItem`, which is a union of `TextItem`, `PhotoItem` and others. Armed with that knowledge, let's go ahead and define `NewsfeedItem`!
-
-```jsx
-export const NewsfeedAdOrBlog = iso(`
-  field NewsfeedItem.NewsfeedAdOrBlog @component {
-    asTextItem {
-      TextItemDisplay
-    }
-    asPhotoItem {
-      PhotoItemDisplay
-    }
-    asRareItem {
-      TopSecretDisplay
-    }
-  }
-`)(({ data: newsfeedItem }) => {
-  if (newsfeedItem.asTextItem != null) {
-    return <newsfeedItem.asTextItem.TextItemDisplay />;
-  } else if (newsfeedItem.asPhotoItem != null) {
-    return <newsfeedItem.asBlogItem.PhotoItemDisplay />;
-  } else if (newsfeedItem.asRareItem != null) {
-    return <newsfeedItem.asRareItem.TopSecretDisplay />;
-  }
-
-  // oops, it's a type we can't handle! Return null to not impact the
-  // the UI.
-  return null;
-});
-```
-
-That's great! Now, we render something different for each type of newsfeed item we encounter.
-
-### But wait
-
-But wait &mdash; wasn't the point of this to not load the JavaScript for the types of items we don't encounter? Yes! Let's do that, starting with `RareItem` and `TopSecretDisplay` (though you can, and should, do this for every variant.)
-
-We start by replacing `TopSecretDisplay` with `TopSecretDisplayWrapper`. (This will not be necessary once [this issue](https://github.com/isographlabs/isograph/issues/273) is tackled!) `TopSecretDisplayWrapper` is defined as follows:
-
-```jsx
-export const TopSecretDisplayWrapper = iso(`
-  field RareItem.TopSecretDisplayWrapper @component {
-    TopSecretDisplay @loadable(lazyLoadArtifact: true)
-  }
-`)(({ data }) => {
-  const { fragmentReference } = useClientSideDefer(data.TopSecretDisplay);
-  return (
-    <Suspense fallback={null}>
-      <FragmentRenderer fragmentReference={fragmentReference} />
-    </Suspense>
-  );
-});
-```
-
-Nice! Now, we only download the JavaScript for `TopSecretDisplay` if we actually encounter an item of the type `RareItem`. So, we've saved some bandwidth!
-
-### All is not well
-
-Unfortunately, we've introduced a regression. Now, not only is the JavaScript for `TopSecretDisplay` fetched only when needed, but the data for `TopSecretDisplay` is fetched only when needed. But GraphQL already gives us a way to fetch that data only if we encounter a newsfeed item with the `RareItem` type &mdash; inline fragments! And that's what our `asRareItem` selection compiles to:
-
-```graphql
-... on RareItem {
-  # fields needed by TopSecretDisplay
+struct Poll {
+  id: String @id
+  question: String
 }
 ```
 
-:::note
-Making this easy (i.e. by supporting `@loadable(lazyLoadArtifact: true, lazyLoadData: false)` or the like) is on the roadmap! This is a temporary workaround.
-:::
+```ts title="src/feed/feed.ts"
+import { applyDirectly } from '@isograph/runtime';
+import { iso } from '../__isograph/iso';
+import type { FeedItem } from '../__isograph/types';
+import { promisedRecords } from '../data/promisedRecord';
+import { request } from '../data/request';
 
-So, is there an inevitable tradeoff? No. We can restructure our app slightly to avoid this problem. We can restructure our `TopSecretDisplay` to take its data separately. Then, we select another field `TopSecretDisplayData` that provides that data! See how this all fits together:
+export const feed = iso(`
+  field Root.feed to FeedItem @disposable
+`)(() => {
+  const [wrapper, cancel] = request<ReadonlyArray<FeedItem>>('/api/feed');
+  return [promisedRecords(wrapper), cancel];
+});
 
-```jsx
-export const NewsfeedAdOrBlog = iso(`
-  field NewsfeedItem.NewsfeedAdOrBlog @component {
-    asRareItem {
-      TopSecretDisplayData
-      TopSecretDisplayWrapper
+export const id = iso(`
+  field FeedItem.id to String
+`)(({ self }) => applyDirectly(self.id));
+
+export const content = iso(`
+  field FeedItem.content to FeedContent
+`)(({ self }) => applyDirectly(self.content));
+
+export const body = iso(`
+  field Text.body to String
+`)(({ self }) => applyDirectly(self.body));
+
+export const question = iso(`
+  field Poll.question to String
+`)(({ self }) => applyDirectly(self.question));
+
+export const votes = iso(`
+  field Poll.votes @disposable
+  "Sends a request for the votes of this poll."
+`)(({ self }) => request<ReadonlyArray<number>>(`/api/polls/${self.id}/votes`));
+```
+
+`Poll.votes` sends a request of its own. [Fetching data](./external-data-sources.md) contains `request` and `promisedRecords`.
+
+## The data
+
+Each item selects its content with `match`:
+
+```tsx title="src/feed/FeedItemView.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+
+export const FeedItemView = iso(`
+  field FeedItem.FeedItemView {
+    match content {
+      Text => {
+        body
+      }
+      Poll => {
+        PollView
+      }
     }
-    # etc
   }
-`)(({ data: newsfeedItem }) => {
-  if (newsfeedItem.asRareItem != null) {
-    return (
-      <newsfeedItem.asRareItem.TopSecretDisplayWrapper
-        data={newsfeedItem.asRareItem.TopSecretDisplayData}
-      />
-    );
-  }
-  // etc
+`)(({ data }) => {
+  return function FeedItemViewComponent() {
+    const { content } = useCell(data);
+    switch (content.kind) {
+      case 'FeedContent.Text':
+        return <p>{content.value.body}</p>;
+      case 'FeedContent.Poll':
+        return <content.value.PollView />;
+    }
+  };
 });
 ```
 
-`TopSecretDisplay` no longer selects any data of its own.
+```tsx title="src/feed/PollView.tsx"
+import { useCell } from '@isograph/react';
+import { lazy, Suspense } from 'react';
+import { iso } from '../__isograph/iso';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
-Nice! Now, we fetch the data for `TopSecretDisplay` as part of the parent query and only if we encounter a newsfeed item with type `RareItem`, and load the JavaScript for `TopSecretDisplay` only if we encounter an item of this type!
+const PollChart = lazy(() => import('./PollChart'));
 
-Neat!
+export const PollView = iso(`
+  field Poll.PollView {
+    question
+    votes
+  }
+`)(({ data }) => {
+  return function PollViewComponent() {
+    const { question, votes } = useCell(data);
+    return (
+      <section>
+        <h3>{question}</h3>
+        <Suspense fallback="Loading…">
+          <ReadPromiseWrapper wrapper={votes}>
+            {(votes) => <PollChart votes={votes} />}
+          </ReadPromiseWrapper>
+        </Suspense>
+      </section>
+    );
+  };
+});
+```
 
-## Conclusion
+When the feed arrives, Isograph constructs the fields of each item. For a text, it constructs `body`. For a poll, it constructs `PollView` and the fields that `PollView` needs, and `votes` sends its request. This happens before React renders the item. A feed without polls sends no request for votes.
 
-So, let's describe what we did. We fetched a list of newsfeed items. We used `asConcreteType` fields to allow us to refine a given concrete type, and then fetched the JavaScript for the given renderer only if we encountered an item of that type!
+The votes need a second request after the feed, because the browser does not know the polls before the feed arrives. If your server can return the votes together with the feed, declare them as a key of `Poll`.
 
-And we did it all in userland!
+## The code
 
-## PS
+`PollChart` is an ordinary component in a file of its own. In a real app it would import a large library:
 
-We can also use these techniques (minus the pagination) to conditionally fetch JavaScript for fields that are nullable, and not just for fields that have an interface/union type!
+```tsx title="src/feed/PollChart.tsx"
+export default function PollChart({
+  votes,
+}: {
+  readonly votes: ReadonlyArray<number>;
+}) {
+  return votes.map((count, index) => (
+    <progress key={index} max={100} value={count} />
+  ));
+}
+```
+
+[`lazy`](https://react.dev/reference/react/lazy) loads this file when React first renders `PollChart`. A feed without polls does not load it.
+
+Isograph has no directive that loads the code of a field on demand. The generated files import the module of every field that a `fn` literal can reach, in all arms of a `match`. For that reason `PollView.tsx` is always loaded. Keep such a file small, and put the large part behind `lazy`.
+
+In the example, the browser requests the code after the votes have arrived, because React renders `PollChart` only then. To request both at the same time, call `import('./PollChart')` in the function of `PollView` too. The browser loads a module once.
+
+## The feed
+
+```tsx title="src/feed/FeedPage.tsx"
+import { useCell } from '@isograph/react';
+import { Suspense } from 'react';
+import { iso } from '../__isograph/iso';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+
+export const FeedPage = iso(`
+  field Root.FeedPage {
+    feed {
+      id
+      FeedItemView
+    }
+  }
+`)(({ data }) => {
+  return function FeedPageComponent() {
+    const { feed } = useCell(data);
+    return (
+      <Suspense fallback="Loading…">
+        <ReadPromiseWrapper wrapper={feed}>
+          {(items) =>
+            items.map(({ id, FeedItemView }) => <FeedItemView key={id} />)
+          }
+        </ReadPromiseWrapper>
+      </Suspense>
+    );
+  };
+});
+```
+
+For a long feed, load the items [page by page](./pagination.md). For data that the user may never look at, [load it on demand](./loadable-fields.md).

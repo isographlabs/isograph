@@ -1,25 +1,97 @@
 # Workflow for users of Isograph
 
-The workflow for users of Isograph (i.e. developers) is as follows:
+While you work, the Isograph compiler runs in the background and updates the generated files after each change. An editor with an Isograph extension starts it for you. In a terminal, start it with one command in the folder of the project:
 
-- Run the compiler in watch mode via `yarn iso --watch --config ./isograph.config.json`
-- Whenever a file containing an `iso` literal changes, or the schema changes, or a schema extension changes, the Isograph compiler will re-compile your code.
-- The compiler will write a bunch of files to the folder specified by the `artifact_directory` key in the config, which are used by the Isograph runtime.
+```sh
+isograph start
+```
 
-## Babel
+The command returns immediately. The process that it starts is called the daemon. It watches the files of [the config](./isograph-config.md).
 
-A babel plugin transforms your `iso` literals. For example, `iso` entrypoint literals are replaced with imports of the associated generated file. ([`swc`](https://github.com/isographlabs/isograph/issues/138) and [`oxc`](https://github.com/isographlabs/isograph/issues/138) plugins are planned — come help out if you're interested!)
+The commands on this page assume that the program `isograph` is on your `PATH`. [The quickstart](./quickstart.md#build-the-compiler) builds it.
 
-## Warnings
+## See the errors
 
-- The Isograph compiler panics sometimes. You'll need to fix the issue and restart the compiler in these cases.
-- `next` doesn't like certain things, perhaps related to `@component`, so you will sometimes receive a warning overlay with hot module reloading. You can refresh the page to fix this.
+```sh
+isograph errors
+```
+
+The command prints each error with its location and the lines around it.
+
+```text
+src/page.ts:3:34: Field `Root.nothing` is not defined.
+import { iso } from './__isograph/iso';
+export const title = iso(`field Root.title`)(() => 'x');
+export const load = iso(`fn() => nothing`);
+                                 ^^^^^^^
+
+1 error
+```
+
+`isograph errors --watch` keeps running and prints the errors again whenever they change.
+
+While the project has an error, the compiler writes no files, so the app keeps running with the last files that it wrote.
+
+## Commands
+
+Each command uses the nearest config in the current folder or a folder above it. `--config <path>` names another config.
+
+- `isograph start` starts the daemon if it is not running. `isograph` without a command does the same.
+- `isograph status` prints whether the daemon is running. The exit code is 1 if it is not running.
+- `isograph stop` stops the daemon. With `--force` it kills a daemon that no longer answers.
+- `isograph restart` stops the daemon and starts a new one.
+- `isograph compile` compiles the files on disk and writes the generated files. It starts the daemon if needed.
+- `isograph errors` prints the errors. It starts the daemon if needed.
+- `isograph format` formats the `iso` literals in the source files. `isograph format --check` lists the files that need formatting and changes nothing.
+- `isograph logs` prints the log of the daemon and follows it. `--level debug` prints more.
+- `isograph config-path` prints the path of the config.
+- `isograph lsp` is the language server. Editors start it.
+
+The daemon stops by itself after 60 minutes in which no client was connected and neither a source file nor the config changed.
+
+## In CI
+
+Commit the generated files or generate them in CI. In both cases, compile before `tsc` and before the build of the app.
+
+```sh
+isograph compile
+isograph format --check
+tsc
+```
+
+`isograph compile` and `isograph errors` have these exit codes:
+
+- 0 means that the project has no errors.
+- 1 means that the project has errors.
+- 2 means that the command itself failed, for example because it found no config.
+
+`isograph format --check` exits with 1 if a file needs formatting.
+
+If the generated files are committed, `git status --porcelain` after `isograph compile` shows whether they were up to date.
+
+## Editors
+
+The language server provides errors, hover, completion, go to definition, references, rename, folding, quick fixes, formatting and colors for `iso` literals and `.iso` files. In Markdown files it provides colors, syntax errors and formatting for `iso` code blocks.
+
+### VS Code
+
+The extension has these settings. Set them in the workspace.
+
+- `isograph.pathToIsograph` is the path of the `isograph` program. Without it, the extension looks for the package `@isograph/compiler` in `node_modules`. The version of that package on npm is older and does not work with these docs.
+- `isograph.rootDirectory` is the folder in which the extension starts the language server, relative to the workspace.
+- `isograph.pathToConfig` is the path of the config, relative to `isograph.rootDirectory`.
+- `isograph.autoformatIsoLiterals` formats the literals when you save a file. It is on by default.
+
+The output channels `Isograph` and `Isograph LSP Logs` show what the extension and the language server report.
+
+### Zed
+
+[The README of the Zed extension](https://github.com/isographlabs/isograph/blob/i2/zed-extension/README.md) explains the installation and the settings. Zed colors `iso` literals only if `semantic_tokens` is on for the language.
 
 ## Debugging
 
-- You can use React dev tools. In particular, searching for `@component` will show you where all of your resolvers defined with `@component` are rendered.
-- The environment constructor takes an optional logger. Pass `console.log` to have Isograph print out everything it is doing, if you're curious!
+- React Developer Tools show the components that your fields return under their function names. Give each function a name, such as `AvatarComponent`.
+- The files in `__isograph/record_plans` show which fields a `fn` literal constructs and in which order. [Generated files](./how-isograph-works/generated-artifacts.md#record-plans) explains them.
+- [Troubleshooting](./troubleshooting.md) lists common errors.
 
-## Workflow for modifying Isograph
-
-If you are working on Isograph the project, you may be interested in [this doc](../development-workflow).
+If you want to change Isograph itself, read [the development workflow](./development-workflow.md).
