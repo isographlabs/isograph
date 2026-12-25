@@ -4,3 +4,9 @@ iso(`
 export const fetchItem = iso(`
   field String.fetchItem(key: Key)
 `)(lookup);
+export const number = iso(`
+  field Term.number to Number
+`)(read);
+export const name = iso(`
+  field User.name to String
+`)(read);

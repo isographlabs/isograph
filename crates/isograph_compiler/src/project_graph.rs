@@ -370,6 +370,27 @@ mod tests {
     }
 
     #[test]
+    fn a_member_of_a_struct_is_in_the_graph_with_its_declared_type() {
+        let db = project(&[
+            "struct Term { number: Number }",
+            "struct Page { terms: Array<Term> }",
+            "field Root.page to Page",
+            "fn() => page { terms { number } }",
+        ]);
+        let graph = project_graph(db.reference(), CLIENT);
+        assert_eq!(
+            field_names(graph.reference()),
+            ["Page.terms", "Root.page", "Term.number"]
+        );
+        assert_eq!(
+            graph.fields[key("Page", "terms").reference()]
+                .type_
+                .map(ToString::to_string),
+            "Array<Term>".to_owned().wrap_some()
+        );
+    }
+
+    #[test]
     fn a_project_without_a_fn_has_an_empty_graph() {
         let db = project(&["field Root.a"]);
         assert_eq!(

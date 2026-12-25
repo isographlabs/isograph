@@ -31,7 +31,7 @@ use crate::resolve_selection::{
     resolve_variant,
 };
 use crate::schema::{LiteralContextOf, SelectableLiteral, literal_item};
-use crate::selectable_definition::SelectableDefinition;
+use crate::selectable_definition::{SelectableDefinition, SelectableFunction};
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
 
@@ -278,7 +278,7 @@ pub fn field_target<TProfile: CompilationProfile>(
     resolve_field_type(db, client, definition, definition.target_type())
 }
 
-/// The type after `to`.
+/// The type after `to`, or the type of the member.
 #[memo]
 pub fn field_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -301,6 +301,15 @@ fn resolve_field_type<TProfile: CompilationProfile>(
     let annotation = annotation.map_err(|()| unparsed_type())?;
     let parameters = field_parameters(definition);
     record_type(db, client, parameters.as_slice(), annotation).map(Some)
+}
+
+#[memo]
+pub fn field_function<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<SelectableFunction> {
+    field_definition(db, client, field)?.function().wrap_ok()
 }
 
 fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {

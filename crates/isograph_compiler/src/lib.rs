@@ -63,9 +63,9 @@ pub use field_declaration::{
     ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
     ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, SelectedTarget, VariantArgumentValue,
     WrapperArgumentValue, field_argument_definitions, field_argument_names,
-    field_declaration_diagnostic, field_header, field_literal_context, field_parent, field_target,
-    field_type, field_type_parameters, field_value_parameters, selectable_reader_selection_set,
-    target_detail_of_declaration,
+    field_declaration_diagnostic, field_function, field_header, field_literal_context,
+    field_parent, field_target, field_type, field_type_parameters, field_value_parameters,
+    selectable_reader_selection_set, target_detail_of_declaration,
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
@@ -97,7 +97,7 @@ pub use schema::{
     variant_signature_of_declaration, variants_for_entity,
 };
 use schema::{EntityMember, MemberName, MemberType, member_type};
-pub use selectable_definition::SelectableDefinition;
+pub use selectable_definition::{SelectableDefinition, SelectableFunction};
 pub use selectable_for_path::{
     LiteralRecords, RecordStep, SelectionParent, entity_for_match_arms_path,
     entity_for_selection_set_path, for_each_path_with_records, item_context, item_context_with,

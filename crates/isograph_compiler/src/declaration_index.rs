@@ -3,18 +3,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
+use iso_types::built_in;
 use isograph_parser::IsoLiteralItem;
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::selectable_definition::SelectableDefinition;
+use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, iso_literals_in_file,
     parsed_iso_literal, source_file_paths,
 };
 
 /// The literals that define each name, in path order and then in the order of
-/// the file.
+/// the file. A struct defines its own name and the names of its members. Only
+/// the first definition of a struct defines members.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclarationIndex {
     pub entities: BTreeMap<EntityName, BTreeSet<LiteralId>>,
@@ -26,6 +28,7 @@ pub(crate) struct DeclarationIndex {
 struct DeclarationsInFile {
     entities: Vec<(EntityName, LiteralId)>,
     fields: Vec<(FieldOwner, SelectableName, LiteralId)>,
+    members: Vec<(EntityName, SelectableName, LiteralId)>,
     loadables: Vec<LiteralId>,
 }
 
@@ -35,6 +38,7 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DeclarationIndex {
     let mut index = DeclarationIndex::default();
+    let mut members = Vec::new();
     for path in source_file_paths(db, client) {
         let file = declarations_in_file(db, client, path.dereference());
         file.entities.iter().for_each(|(name, literal)| {
@@ -46,9 +50,30 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
             let literals = names.entry(name.dereference()).or_default();
             literals.insert(literal.dereference());
         });
+        members.extend(file.members.iter());
         index.loadables.extend(file.loadables.iter());
     }
+    for (entity, name, literal) in members {
+        let definitions = index.entities.get(entity.reference());
+        let first = definitions.and_then(|literals| definitions_in_order(entity, literals).next());
+        if first == literal.wrap_some().wrap_some() {
+            let names = index.fields.entry(FieldOwner::Entity(entity)).or_default();
+            names.entry(name).or_default().insert(literal);
+        }
+    }
     index
+}
+
+/// The definitions of `entity` out of the `literals` that declare it, the first
+/// definition first. A built-in entity has a definition without a literal.
+pub(crate) fn definitions_in_order(
+    entity: EntityName,
+    literals: &BTreeSet<LiteralId>,
+) -> impl Iterator<Item = Option<LiteralId>> {
+    built_in(entity)
+        .map(|_| None)
+        .into_iter()
+        .chain(literals.iter().copied().map(Some))
 }
 
 #[memo]
@@ -216,7 +241,12 @@ fn declarations_in_file<TProfile: CompilationProfile>(
             };
             match item {
                 IsoLiteralItem::Entity(declaration) => {
-                    declarations.entities.push((declaration.name.item.0, id));
+                    let entity = declaration.name.item.0;
+                    declarations.entities.push((entity, id));
+                    let members = definitions_in_item(item);
+                    declarations
+                        .members
+                        .extend(members.map(|member| (entity, member.name().item, id)));
                 }
                 IsoLiteralItem::Selectable(declaration) => {
                     let definition = SelectableDefinition::Field(declaration);

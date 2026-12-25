@@ -25,7 +25,7 @@ use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{BUILT_INS, TypeParameterName, built_in, root_type};
+use iso_types::{BUILT_INS, TypeParameterName, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityNameWrapper, IsoLiteralItem,
@@ -43,7 +43,8 @@ use crate::check_value::{
 };
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{
-    entity_names_ignoring_case, field_names_ignoring_case, literals_declaring_entity,
+    definitions_in_order, entity_names_ignoring_case, field_names_ignoring_case,
+    literals_declaring_entity,
 };
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::field_key::FieldOwner;
@@ -53,9 +54,9 @@ use crate::resolve_selection::{
     resolve_variant, wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_entity_definitions,
-    source_selectable_definitions,
+    EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_selectable_definitions,
 };
+use crate::selectable_definition::definitions_in_item;
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
     parameters, type_parameter_for_path, undeclared_variable, variable_for_path,
@@ -176,10 +177,19 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     let client = literal.client;
     match item {
         IsoLiteralItem::Entity(declaration) => {
-            let mut errors = duplicate_entity_error(db, literal, declaration.name)
+            let duplicate = duplicate_entity_error(db, literal, declaration.name);
+            let members = if duplicate.is_none() {
+                definitions_in_item(item)
+                    .flat_map(|member| repeated_definition_errors(db, literal, member))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let mut errors = duplicate
                 .or_else(|| entity_case_error(db, literal, declaration.name))
                 .into_iter()
                 .chain(declaration_errors(db, client, declaration))
+                .chain(members)
                 .collect::<Vec<_>>();
             if let Some(list) = declaration.directive_set.as_ref() {
                 check_directives(
@@ -432,14 +442,14 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     literal: LiteralId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<Diagnostic<LiteralSpan>> {
-    let related_information = if built_in(name.item.0).is_some() {
-        Vec::new()
-    } else {
-        let earlier = source_entity_definitions(db, literal.client, name.item.0).next()?;
-        if earlier.id == literal {
-            return None;
+    let literals = literals_declaring_entity(db, literal.client, name.item.0);
+    let related_information = match definitions_in_order(name.item.0, literals).next()? {
+        Some(first) if first == literal => return None,
+        Some(first) => {
+            let earlier = literal_item(db, first)?.entity()?;
+            earlier_declaration(first, earlier.item.name.location).wrap_vec()
         }
-        earlier_declaration(earlier.id, earlier.item.name.location).wrap_vec()
+        None => Vec::new(),
     };
     Diagnostic {
         related_information,
@@ -574,7 +584,6 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// `name` is the span of the name that `literal` declares.
 fn earlier_declaration(literal: LiteralId, name: Span) -> RelatedInformation {
     RelatedInformation {
         message: "The earlier declaration.",

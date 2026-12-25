@@ -1,6 +1,7 @@
 mod declarations;
 mod fields;
 mod matches;
+mod members;
 mod names_in_another_case;
 mod values;
 mod variables;

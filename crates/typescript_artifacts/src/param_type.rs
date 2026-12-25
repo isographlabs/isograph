@@ -4,8 +4,9 @@ use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, NestedSelectionSet,
-    ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableKey,
-    SelectedTarget, field_argument_names, field_parent, selectable_reader_selection_set,
+    ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectableFunction,
+    SelectableKey, SelectedTarget, field_argument_names, field_function, field_parent,
+    selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -197,11 +198,11 @@ fn selected_type<TProfile: CompilationProfile>(
                 let record = imports.iso_type(owner, record)?;
                 record.wrap_ok()
             };
-            read_type(owner, selection, on_record, imports)
+            read_type(db, client, owner, selection, on_record, imports)
         }
         SelectedTarget::Body(body) => {
             let on_record = |imports: &mut _| nested_type(db, client, owner, body, imports);
-            read_type(owner, selection, on_record, imports)
+            read_type(db, client, owner, selection, on_record, imports)
         }
     }
 }
@@ -209,19 +210,30 @@ fn selected_type<TProfile: CompilationProfile>(
 /// The type of `selection` when its reader receives an `on_record` for each
 /// record. Of two imported names that collide, the first one that is printed
 /// has no suffix, and the type arguments are printed first.
-fn read_type(
+fn read_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     owner: TypeOwner,
     selection: &ReaderSelection<VariableName>,
     on_record: impl FnOnce(&mut ModuleImports) -> DiagnosticResult<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
-    args.push(on_record(imports)?);
-    let read = LocalName::Import(ImportedName::Read(selection.name));
-    return_type(
-        TypeScriptType::typeof_query(imports.identifier(read)?, Vec::new(), args),
-        imports,
-    )?
+    match field_function(db, client, selection.name).clone_err()? {
+        SelectableFunction::SelectMember => on_record(imports)?,
+        SelectableFunction::SelectListMember => TypeScriptType::generic(
+            imports.identifier(LocalName::Generated("ReadonlyArray"))?,
+            on_record(imports)?.wrap_vec(),
+        ),
+        SelectableFunction::Attached => {
+            let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
+            args.push(on_record(imports)?);
+            let read = LocalName::Import(ImportedName::Read(selection.name));
+            return_type(
+                TypeScriptType::typeof_query(imports.identifier(read)?, Vec::new(), args),
+                imports,
+            )?
+        }
+    }
     .wrap_ok()
 }
 

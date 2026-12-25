@@ -1,5 +1,10 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
-import { readFields, returnData, wholeRecord } from '@isograph/runtime';
+import {
+  readFields,
+  returnData,
+  selectMember,
+  wholeRecord,
+} from '@isograph/runtime';
 import { NameplateControls as President__NameplateControls__resolver } from '../../application/components/NameplateControls.tsx';
 import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
 import { RevealFunFact as President__RevealFunFact__resolver } from '../../application/components/RevealFunFact.tsx';
@@ -10,9 +15,6 @@ import {
 } from '../../application/components/ZoomablePortrait.tsx';
 import {
   isFavorite as President__isFavorite__resolver,
-  name as President__name__resolver,
-  portraitCredit as President__portraitCredit__resolver,
-  portraitUrl as President__portraitUrl__resolver,
   zoom as President__zoom__resolver,
 } from '../../data-layer/fields.ts';
 import record_plan__2bd69ad8cacc840d from './2bd69ad8cacc840d';
@@ -40,14 +42,14 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
-      field: President__name__resolver,
+      field: selectMember('name'),
       args: [],
       data: null,
       nested: record_plan__2bd69ad8cacc840d,
     },
     {
       kind: 'ConstructField',
-      field: President__portraitCredit__resolver,
+      field: selectMember('portraitCredit'),
       args: [],
       data: null,
       nested: wholeRecord,
@@ -65,7 +67,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
-      field: President__portraitUrl__resolver,
+      field: selectMember('portraitUrl'),
       args: [],
       data: null,
       nested: wholeRecord,

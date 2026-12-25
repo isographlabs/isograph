@@ -16,7 +16,7 @@ digraph {
   }
   subgraph "cluster Connection" {
     graph [label="struct Connection" style=filled color="#888888" fillcolor="#8888881a"]
-    "Connection.edges" [label="edges: Edge<T>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Connection.edges" [label="edges: Array<Edge<T>>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Connection.pageInfo" [label="pageInfo: PageInfo" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
   }
   subgraph "cluster Death" {

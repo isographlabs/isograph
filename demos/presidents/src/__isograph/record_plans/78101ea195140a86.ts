@@ -1,11 +1,9 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
+import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
 import { Lineage as Term__Lineage__resolver } from '../../application/components/Lineage.tsx';
 import {
-  number as Term__number__resolver,
   predecessor as Term__predecessor__resolver,
-  president as Term__president__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
@@ -23,14 +21,14 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
-      field: Term__number__resolver,
+      field: selectMember('number'),
       args: [],
       data: null,
       nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
-      field: Term__president__resolver,
+      field: selectMember('president'),
       args: [],
       data: null,
       nested: record_plan__6630d6d8e9e6e804,

@@ -26,11 +26,11 @@ use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
-use crate::field_declaration::{field_definition, field_type};
+use crate::field_declaration::{field_definition, field_function, field_type};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
 };
-use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
+use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FieldOwner, FileSpan, HostLanguage, IsoLiteral,
@@ -221,7 +221,9 @@ fn record_keys(
     declared_keys(declaration).filter(move |entry| entry.key.item.0 == key)
 }
 
-fn declared_keys(declaration: &EntityDeclaration) -> impl Iterator<Item = &RecordKeyDeclaration> {
+pub(crate) fn declared_keys(
+    declaration: &EntityDeclaration,
+) -> impl Iterator<Item = &RecordKeyDeclaration> {
     declaration
         .body
         .iter()
@@ -338,29 +340,28 @@ pub fn key_signature_of_declaration(
     }
 }
 
+/// The entity with its own type parameters as type arguments.
+pub(crate) fn generic_entity(
+    entity: EntityName,
+    parameters: &Slice<TypeParameterName>,
+) -> Option<EntityType> {
+    let arguments = parameters.iter().copied().map(IsoType::Parameter);
+    EntityHead::resolve(entity, || parameters.wrap_some())?
+        .apply::<()>(arguments.map(Ok).collect())
+        .ok()?
+        .ok()
+}
+
 #[memo]
 pub(crate) fn member_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     member: EntityMember,
 ) -> Option<(EntityType, MemberType)> {
-    let parent = |parameters: &Slice<TypeParameterName>| {
-        EntityHead::resolve(member.entity, || parameters.wrap_some())?
-            .apply::<()>(
-                parameters
-                    .iter()
-                    .copied()
-                    .map(IsoType::Parameter)
-                    .map(Ok)
-                    .collect(),
-            )
-            .ok()?
-            .ok()
-    };
     let Some(literal) = entity_literal(db, client, member.entity).ok()? else {
         let entry = built_in(member.entity)?;
         return (
-            parent(entry.entity.type_parameters.as_ref())?,
+            generic_entity(member.entity, entry.entity.type_parameters.as_ref())?,
             provided_member(entry.entity.shape.reference(), member.member)?,
         )
             .wrap_some();
@@ -380,7 +381,7 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
             MemberType::Variant((name, payload))
         }
     };
-    (parent(parameters.as_slice())?, ty).wrap_some()
+    (generic_entity(member.entity, parameters.as_slice())?, ty).wrap_some()
 }
 
 #[memo]
@@ -456,6 +457,8 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
         .to()
 }
 
+/// The fields whose function the project writes. Only these have generated
+/// files.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -472,6 +475,11 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
                     first_field_parents(db, client, owner, name)
                         .map(move |parent| field_key(name, parent))
                 })
+        })
+        .filter(|key| {
+            field_function(db, client, key.dereference())
+                .as_ref()
+                .is_ok_and(|function| *function == SelectableFunction::Attached)
         })
         .collect()
 }

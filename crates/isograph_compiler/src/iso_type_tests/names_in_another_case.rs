@@ -31,6 +31,24 @@ fn type_arguments_of_the_parent_do_not_allow_names_that_differ_only_in_case() {
 }
 
 #[test]
+fn a_member_whose_name_differs_only_in_case_from_an_earlier_name_is_an_error() {
+    for text in [
+        "iso(`struct Pet { name: String, Name: String }`)",
+        "iso(`struct Pet { name: String }`) iso(`field Pet.Name`)",
+        "iso(`field Pet.name`) iso(`struct Pet { Name: String }`)",
+    ] {
+        assert_eq!(
+            fixture_errors(db_with_fixture(text).reference()),
+            [error(
+                "Name",
+                "The names of the fields `Pet.Name` and `Pet.name` differ only in case."
+            )],
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn an_entity_whose_name_differs_only_in_case_from_an_earlier_one_is_an_error() {
     assert_eq!(
         fixture_errors(db_with_fixture("iso(`entity Pet`) iso(`entity PET`)").reference()),

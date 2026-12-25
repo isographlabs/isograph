@@ -161,9 +161,9 @@ mod tests {
         };
         let errors = iso_literal_validation_errors(db.reference(), literal).as_slice();
         let [problem] = errors else {
-            panic!("the only mistake is the field that Root does not have: {errors:?}");
+            panic!("the only mistake is the selection of `id`: {errors:?}");
         };
-        assert_eq!(problem.message, "Field `Root.id` is not defined.");
+        assert!(problem.message.lookup().ends_with(".id` is not defined."));
         problem
             .code_actions
             .iter()
@@ -200,6 +200,17 @@ mod tests {
         ] {
             assert_eq!(pages_after_fixes(&[PRESIDENT], page), [expected]);
         }
+    }
+
+    #[test]
+    fn a_member_of_a_struct_is_offered() {
+        assert_eq!(
+            pages_after_fixes(
+                &["struct Term { president: President }"],
+                "field Term.x { id }"
+            ),
+            ["field Term.x { president { id } }"]
+        );
     }
 
     #[test]

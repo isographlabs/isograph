@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{ARRAY, EntityName, EntityType, IsoType, TypeParameterName, match_parent};
+use iso_types::{
+    ARRAY, EntityName, EntityType, IsoType, NamedEntity, TypeParameterName, match_parent,
+};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use pico_macros::memo;
@@ -322,8 +324,8 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
     resolve_type_with(db, client, type_parameters, annotation, &mut |_| {})
 }
 
-/// `None` when a declaration that can match the record has an error, which is
-/// reported where it is written.
+/// `None` when a declaration that can match the record or define its member has
+/// an error, which is reported where it is written.
 fn unmatched<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -337,6 +339,19 @@ fn unmatched<TProfile: CompilationProfile>(
                 .as_ref()
                 .is_none_or(|parent| match_parent(parent, record).is_some())
         });
+    if incomplete {
+        return None;
+    }
+    let incomplete = record.entity_name().is_some_and(|entity| {
+        matches!(
+            constructor_shape(db, client, entity),
+            Err(_)
+                | Ok(NamedEntity {
+                    shape: ConstructorShape::Record(MemberNames::Incomplete(_)),
+                    ..
+                })
+        )
+    });
     if incomplete {
         return None;
     }

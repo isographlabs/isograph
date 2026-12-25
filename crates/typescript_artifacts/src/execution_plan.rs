@@ -4,8 +4,8 @@ use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadablePlanKey, LoadableStep,
     MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
-    RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, ValueIndex, VariantStep,
-    nested_record_plan,
+    RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction,
+    SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -52,7 +52,7 @@ where
     let mut imports = ModuleImports::default();
     let name = imports.identifier(LocalName::Generated(RECORD_PLAN))?;
     let type_ = imports.runtime_type(RuntimeTypeName::NestedPlan)?;
-    let value = nested_expression(db, record_plan, &mut imports)?;
+    let value = nested_expression(db, client, record_plan, &mut imports)?;
     TypeScriptModule {
         imports: imports.statements(db, client, file)?,
         file,
@@ -97,6 +97,7 @@ fn lazy_default_export(
 
 fn plan_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     plan: &ExecutionPlan,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
@@ -104,7 +105,7 @@ fn plan_expression<TProfile: CompilationProfile>(
         .iter()
         .map(|step| {
             match step {
-                PlanStep::Field(field) => step_expression(db, field, imports)?,
+                PlanStep::Field(field) => step_expression(db, client, field, imports)?,
                 PlanStep::Variant(variant) => variant_step_expression(db, variant, imports)?,
                 PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports)?,
                 PlanStep::Loadable(loadable) => loadable_step_expression(db, loadable, imports)?,
@@ -175,12 +176,34 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
+fn function_expression<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<Expression> {
+    let name = match field_function(db, client, field).clone_err()? {
+        SelectableFunction::Attached => return imports.resolver(field)?.wrap_ok(),
+        SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
+        SelectableFunction::SelectListMember => RuntimeFunctionName::SelectListMember,
+    };
+    Expression::Call(
+        CallExpression {
+            callee: imports.runtime_function(name)?,
+            args: Expression::String(field.selectable.lookup().to_owned()).wrap_vec(),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
 fn step_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     step: &ExecutionPlanStep,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
-    let field = imports.resolver(step.field)?;
+    let field = function_expression(db, client, step.field, imports)?;
     let args = step
         .arguments
         .iter()
@@ -440,13 +463,14 @@ fn match_expression(
 
 fn nested_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     nested: &NestedPlan,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     Expression::Object(vec![
         property(
             STEPS,
-            plan_expression(db, nested.steps.reference(), imports)?,
+            plan_expression(db, client, nested.steps.reference(), imports)?,
         )?,
         property(
             "selectionSets",

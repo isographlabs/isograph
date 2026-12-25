@@ -4,7 +4,7 @@
 struct Connection<T> @description(
   "One page of a list, as the Relay connection specification defines it."
 ) {
-  edges: Array<Edge<T>>
+  edges: Array<Edge<T>> @description("The edges stay in the order of the list.")
   pageInfo: PageInfo
 }
 
@@ -22,8 +22,10 @@ struct Cursor(String) @description(
 struct PageInfo @description(
   "Whether the list continues in each direction, and from which cursors."
 ) {
-  hasNextPage: Boolean
+  hasNextPage: Boolean @description("False on the last page.")
   hasPreviousPage: Boolean
   startCursor: Option<Cursor>
-  endCursor: Option<Cursor>
-} // The demo loads only later pages. The keys for earlier ones have no `field`.
+  endCursor: Option<Cursor> @description(
+    "The next page starts after this cursor. An empty page has none."
+  )
+} // The demo loads only later pages and selects no key for earlier ones.

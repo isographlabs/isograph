@@ -23,7 +23,7 @@ flowchart LR
   end
   class n$type$Assassination structBox
   subgraph n$type$Connection["struct Connection"]
-    n$Connection.edges("edges: Edge#lt;T>"):::computed
+    n$Connection.edges("edges: Array#lt;Edge#lt;T>>"):::computed
     n$Connection.pageInfo("pageInfo: PageInfo"):::computed
   end
   class n$type$Connection structBox
