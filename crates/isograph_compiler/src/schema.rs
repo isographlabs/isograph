@@ -146,6 +146,26 @@ pub(crate) enum MemberType {
     Variant((VariantName, Option<IsoType>)),
 }
 
+pub fn value_key_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: ValueKeyName,
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    let member = MemberName::Key(name);
+    member_definitions(db, client, EntityMember { entity, member })
+}
+
+pub fn variant_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: VariantName,
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    let member = MemberName::Variant(name);
+    member_definitions(db, client, EntityMember { entity, member })
+}
+
 pub fn member_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

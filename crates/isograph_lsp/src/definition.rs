@@ -1,15 +1,15 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, entity_definition_locations,
-    member_definitions, selectable_definition_locations,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
+    entity_definition_locations, selectable_definition_locations,
+    selectable_for_selectable_name_path, type_parameter_for_path, value_key_definitions,
+    variable_for_path, variant_definitions,
 };
+use isograph_parser::{IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent};
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{
-    NavigationTarget, ReferenceTarget, entity_or_selectable_of_node, schema_declaration_name,
-};
-use crate::hover::resolved_position_at_lsp_position;
-use crate::markdown::document_iso_literal;
+use crate::hover::{file_span_of_literal_span, resolved_position_at_lsp_position};
+use crate::reference_index::{entity_of_value_key, literal_references_by_id};
 
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -17,35 +17,85 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Vec<DefinitionLocation> {
-    let Some((literal_id, node, _)) = resolved_position_at_lsp_position(db, client, path, position)
-    else {
-        return Vec::new();
+    resolved_position_at_lsp_position(db, client, path, position)
+        .and_then(|(literal, node, _)| definitions_of_name(db, literal, node.reference()))
+        .unwrap_or_default()
+}
+
+fn definitions_of_name<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    node: &Node<'_>,
+) -> Option<Vec<DefinitionLocation>> {
+    let client = literal.client;
+    let references = || literal_references_by_id(db, literal);
+    let in_literal = |name| definition_in_literal(db, literal, name).map(Postfix::wrap_vec);
+    let of_field = |field| selectable_definition_locations(db, client, field).collect::<Vec<_>>();
+    let of_variant = |(entity, name)| {
+        variant_definitions(db, client, entity, name)
+            .flatten()
+            .collect::<Vec<_>>()
     };
-    let name_in_literal = match entity_or_selectable_of_node(db, client, node.reference()) {
-        Some(NavigationTarget::Schema(target)) => {
-            return match target {
-                ReferenceTarget::Entity(name) => entity_definition_locations(db, client, name)
-                    .flatten()
-                    .collect(),
-                ReferenceTarget::Selectable(key) => {
-                    selectable_definition_locations(db, client, key).collect()
-                }
-                ReferenceTarget::Member(member) => {
-                    member_definitions(db, client, member).flatten().collect()
-                }
-            };
+    match node {
+        Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
+            Some(parameter) => in_literal(LiteralSpan(parameter.location)),
+            None => entity_definition_locations(db, client, name.inner.0)
+                .flatten()
+                .collect::<Vec<_>>()
+                .wrap_some(),
+        },
+        Node::TypeParameterNameWrapper(name) => {
+            in_literal(LiteralSpan(name.parent.inner.item.location))
         }
-        Some(NavigationTarget::Parameter(parameter)) => parameter.0.wrap_some(),
-        // A field whose parent does not resolve has no key.
-        None => schema_declaration_name(node.reference()),
-    };
-    name_in_literal
-        .zip(document_iso_literal(db, literal_id).as_ref())
-        .map(|(name, literal)| {
-            DefinitionLocation::of_name(path, literal.iso_literal_start_index, name)
-        })
-        .into_iter()
-        .collect()
+        Node::VariableNameWrapper(name) => {
+            in_literal(LiteralSpan(variable_for_path(name)?.name.location))
+        }
+        Node::SelectableNameWrapper(name) => {
+            match selectable_for_selectable_name_path(db, client, name) {
+                Ok(field) => of_field(field).wrap_some(),
+                // A field whose parent does not resolve has no key.
+                Err(_) => in_literal(LiteralSpan(name.parent.inner.name.location)),
+            }
+        }
+        Node::ValueKeyNameWrapper(name) => {
+            value_key_definitions(db, client, entity_of_value_key(name), name.inner.0)
+                .flatten()
+                .collect::<Vec<_>>()
+                .wrap_some()
+        }
+        Node::SelectionNameWrapper(name) => match name.parent.reference() {
+            SelectionNameWrapperParent::Selection(selection) => {
+                references()?.selected_field(selection.inner).map(of_field)
+            }
+            SelectionNameWrapperParent::AliasedSelection(selection) => {
+                match selection.inner.item.item.reference() {
+                    SelectionItem::SelectionSet(_) => None,
+                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => references()?
+                        .selected_field(item.selected_field()?)
+                        .map(of_field),
+                    SelectionItem::Variant(variant) => {
+                        references()?.selected_variant(variant).map(of_variant)
+                    }
+                }
+            }
+        },
+        Node::VariantNameWrapper(name) => references()?.variant(name).map(of_variant),
+        _ => None,
+    }
+}
+
+/// The definition at `name` in `literal`. `None` when the literal does not
+/// exist.
+pub(crate) fn definition_in_literal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: LiteralSpan,
+) -> Option<DefinitionLocation> {
+    DefinitionLocation {
+        path: literal.path,
+        span: file_span_of_literal_span(db, literal, name)?,
+    }
+    .wrap_some()
 }
 
 #[cfg(test)]

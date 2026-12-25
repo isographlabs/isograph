@@ -2,18 +2,20 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, ValueKeyName, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralRecords,
-    LiteralSpan, SelectableKey, for_each_path_with_records, iso_literal_starts_in_file,
-    iso_literals_in_file, parsed_iso_literal, source_file_paths, type_parameter_for_path,
-    variable_for_path,
+    ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
+    LiteralRecords, LiteralSpan, SelectableKey, for_each_path_with_records,
+    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, source_file_paths,
+    type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
-    SelectionNameWrapperParent, ValueKeyNameWrapperParent, VariableNameWrapperParent,
-    VariantNameWrapperParent,
+    EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral, Selection,
+    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
+    VariableNameWrapperParent, VariantNameWrapperParent, VariantNameWrapperPath, VariantSelection,
 };
 use pico_macros::memo;
 use prelude::Postfix;
+
+use crate::markdown::document_iso_literal;
 
 /// What the names in a literal refer to, by the location of the name. The
 /// names that the literal defines and the uses of parameters are not in it.
@@ -25,6 +27,46 @@ pub(crate) struct LiteralReferences {
     pub(crate) value_keys: BTreeMap<LiteralSpan, (EntityName, ValueKeyName)>,
     /// The enum and the name of the variant.
     pub(crate) variants: BTreeMap<LiteralSpan, (EntityName, VariantName)>,
+}
+
+impl LiteralReferences {
+    pub(crate) fn selected_field(&self, selection: &Selection) -> Option<SelectableKey> {
+        self.selectables
+            .get(LiteralSpan(selection.name.location).reference())
+            .copied()
+    }
+
+    pub(crate) fn selected_variant(
+        &self,
+        selection: &VariantSelection,
+    ) -> Option<(EntityName, VariantName)> {
+        self.variant_at(LiteralSpan(selection.name.location))
+    }
+
+    /// The variant that `name` defines or refers to.
+    pub(crate) fn variant(
+        &self,
+        name: &VariantNameWrapperPath<'_>,
+    ) -> Option<(EntityName, VariantName)> {
+        match name.parent.reference() {
+            VariantNameWrapperParent::Declaration(variant) => {
+                let entity = variant.parent.parent.parent.inner.name.item.0;
+                (entity, name.inner.0).wrap_some()
+            }
+            VariantNameWrapperParent::Value(value) => {
+                let name = value.inner.variant.as_ref().ok()?;
+                self.variant_at(LiteralSpan(name.location))
+            }
+            VariantNameWrapperParent::Selection(variant) => self.selected_variant(variant.inner),
+            VariantNameWrapperParent::MatchArm(arm) => {
+                self.variant_at(LiteralSpan(arm.inner.pattern.location))
+            }
+        }
+    }
+
+    fn variant_at(&self, name: LiteralSpan) -> Option<(EntityName, VariantName)> {
+        self.variants.get(name.reference()).copied()
+    }
 }
 
 pub(crate) type Place = (RelativePathToSourceFile, FileSpan);
@@ -60,9 +102,9 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
                 }
             }
             Node::ValueKeyNameWrapper(name) => {
-                if let ValueKeyNameWrapperParent::ObjectEntry(entry) = name.parent.reference() {
-                    let value = entry.parent.parent.parent.inner;
-                    value_keys.insert(location, (value.entity.item.name.item.0, name.inner.0));
+                if let ValueKeyNameWrapperParent::ObjectEntry(_) = name.parent.reference() {
+                    let entity = entity_of_value_key(name.reference());
+                    value_keys.insert(location, (entity, name.inner.0));
                 }
             }
             Node::VariantNameWrapper(name) => {
@@ -80,6 +122,27 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
         selectables,
         value_keys,
         variants,
+    }
+}
+
+/// `None` when `literal` does not exist.
+pub(crate) fn literal_references_by_id<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> Option<&LiteralReferences> {
+    let document = document_iso_literal(db, literal).as_ref()?;
+    literal_references(db, literal.client, document.iso_literal_text.clone()).wrap_some()
+}
+
+/// The struct whose declaration or value has the key.
+pub(crate) fn entity_of_value_key(path: &ValueKeyNameWrapperPath<'_>) -> EntityName {
+    match path.parent.reference() {
+        ValueKeyNameWrapperParent::ObjectEntry(entry) => {
+            entry.parent.parent.parent.inner.entity.item.name.item.0
+        }
+        ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+            key.parent.parent.parent.inner.name.item.0
+        }
     }
 }
 
