@@ -8,9 +8,9 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(termNumber: TermNumber)
-  "The previous and next presidents flank the selected portrait."
-  {
+  field Root.GalleryPage(termNumber: TermNumber) @description(
+    "The previous and next presidents flank the selected portrait."
+  ) {
     term(termNumber) {
       when Some {
         president {

@@ -4,9 +4,9 @@ import { log } from '../../log';
 import { ordinal } from '../ordinal';
 
 export const Nameplate = iso(`
-  field Term.Nameplate
-  "The caption shows who held office, when and how the term ended."
-  {
+  field Term.Nameplate @description(
+    "The caption shows who held office, when and how the term ended."
+  ) {
     president {
       name {
         asString {

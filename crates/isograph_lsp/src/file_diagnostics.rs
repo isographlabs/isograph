@@ -1240,7 +1240,7 @@ mod validation_tests {
         let files = [
             (
                 "src/Owner.ts",
-                "export const Owner = iso(`entity Owner`)()\nexport const displayName = iso(`field Owner.displayName \"How the owner signs.\"`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
+                "export const Owner = iso(`entity Owner`)()\nexport const displayName = iso(`field Owner.displayName @description(\"How the owner signs.\")`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
             ),
             (
                 "src/Pet.ts",

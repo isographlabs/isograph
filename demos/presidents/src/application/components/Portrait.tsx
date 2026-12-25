@@ -6,9 +6,9 @@ import { log } from '../../log';
 // `width` is a prop, not an argument, because it changes only how the
 // portrait renders. The portraits are 4 by 5.
 export const Portrait = iso(`
-  field President.Portrait
-  "The image stays hidden until it has finished loading."
-  {
+  field President.Portrait @description(
+    "The image stays hidden until it has finished loading."
+  ) {
     name
     portrait: {
       url: portraitUrl

@@ -10,9 +10,9 @@ import { NoPredecessor } from './NoPredecessor';
 // this same field on another record. The annotation of the return type
 // breaks that circle.
 export const Lineage = iso(`
-  field Term.Lineage
-  "Each card loads its predecessor, one at a time, back to Washington."
-  {
+  field Term.Lineage @description(
+    "Each card loads its predecessor, one at a time, back to Washington."
+  ) {
     Card
     predecessor {
       when Some {

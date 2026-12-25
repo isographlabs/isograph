@@ -1,18 +1,20 @@
-struct PresidentId(String)
-"A president keeps the same ID across terms and changes to the display name."
+struct PresidentId(String) @description(
+  "A president keeps the same ID across terms and changes to the display name."
+)
 
-struct Name(String)
-"The name includes middle initials, as in James A. Garfield."
+struct Name(String) @description(
+  "The name includes middle initials, as in James A. Garfield."
+)
 
-struct TermNumber(Number)
-"Cleveland served as both the 22nd and the 24th president."
+struct TermNumber(Number) @description(
+  "Cleveland served as both the 22nd and the 24th president."
+)
 
-struct Year(Number)
-"A calendar year, such as 1789."
+struct Year(Number) @description("A calendar year, such as 1789.")
 
-struct Term
-"A term covers one continuous stretch in office, even across elections."
-{
+struct Term @description(
+  "A term covers one continuous stretch in office, even across elections."
+) {
   number: TermNumber @id
   president: President
   start: Year
@@ -20,72 +22,66 @@ struct Term
   termEnd: TermEnd
 }
 
-enum TermEnd
-"How the president left office."
-{
-  Completed
-  "The president served until the scheduled end of the term."
-
-  DiedInOffice(Death)
-  "Eight presidents died in office, from Harrison to Kennedy."
-
-  Resigned(Resignation)
-  "Nixon resigned on August 9, 1974."
+enum TermEnd @description("How the president left office.") {
+  Completed @description(
+    "The president served until the scheduled end of the term."
+  )
+  DiedInOffice(Death) @description(
+    "Eight presidents died in office, from Harrison to Kennedy."
+  )
+  Resigned(Resignation) @description("Nixon resigned on August 9, 1974.")
 }
 
-struct Death
-"The date and cause of death, and who took office next."
-{
+struct Death @description(
+  "The date and cause of death, and who took office next."
+) {
   date: String
   successorName: Name
   reason: DeathReason
 }
 
-enum DeathReason
-"Why the president died in office."
-{
-  Assassination(Assassination)
-  "For Lincoln, the assassin was John Wilkes Booth."
-
-  Medical(Medical)
-  "Harrison’s doctors diagnosed pneumonia, but the diagnosis is disputed."
+enum DeathReason @description("Why the president died in office.") {
+  Assassination(Assassination) @description(
+    "For Lincoln, the assassin was John Wilkes Booth."
+  )
+  Medical(Medical) @description(
+    "Harrison’s doctors diagnosed pneumonia, but the diagnosis is disputed."
+  )
 }
 
-struct Assassination
-"Four presidents in the collection were assassinated."
-{
+struct Assassination @description(
+  "Four presidents in the collection were assassinated."
+) {
   assassin: Name
 }
 
-struct Medical
-"The recorded or suspected cause of death."
-{
+struct Medical @description("The recorded or suspected cause of death.") {
   reason: String
 }
 
-struct Resignation
-"The effective date and the signed resignation letter."
-{
+struct Resignation @description(
+  "The effective date and the signed resignation letter."
+) {
   effectiveDate: String
   letterUrl: String
 }
 
-enum Neighbor
-"For John Adams, Predecessor gives Washington and Successor gives Jefferson."
-{
-  Predecessor
-  "Washington has no predecessor."
-
-  Successor
-  "The collection ends with Nixon, so he has no successor here."
+enum Neighbor @description(
+  "For John Adams, Predecessor gives Washington and Successor gives Jefferson."
+) {
+  Predecessor @description("Washington has no predecessor.")
+  Successor @description(
+    "The collection ends with Nixon, so he has no successor here."
+  )
 }
 
-struct President
-"Cleveland served two separate terms. Both point to the same president."
-{
+struct President @description(
+  "Cleveland served two separate terms. Both point to the same president."
+) {
   id: PresidentId @id
   name: Name
   portraitUrl: String
-  portraitCredit: String
-  "A full phrase, such as Painted by Gilbert Stuart in 1803."
+  portraitCredit: String @description(
+    "A full phrase, such as Painted by Gilbert Stuart in 1803."
+  )
 }

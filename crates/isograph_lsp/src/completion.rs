@@ -230,7 +230,7 @@ mod tests {
     use super::completion_at_lsp_position;
     use crate::test_profile::{TestProfile, source_path};
 
-    const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet \"Who owns it.\"`) iso(`field Pet.name`) iso(`field Pet.plain`)";
+    const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet @description(\"Who owns it.\")`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 
     fn client() -> ClientId {
         ClientId(1)
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn editing_a_variant_name_offers_its_payload_and_description() {
         let items = items_at(
-            r#"iso(`enum Mode { Off, On(String) "Lit." }`) iso(`field Mode.card { when O| }`)"#,
+            r#"iso(`enum Mode { Off, On(String) @description("Lit.") }`) iso(`field Mode.card { when O| }`)"#,
         )
         .expect("the caret is in a literal");
         let on = items
@@ -581,7 +581,7 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             path("src/Pet.ts"),
-            "iso(`entity Pet`) iso(`field Pet.a to Pet \"Once.\"`) iso(`field Pet.b to Pet \"First.\"`) iso(`field Pet.b \"Second.\"`)".to_owned(),
+            "iso(`entity Pet`) iso(`field Pet.a to Pet @description(\"Once.\")`) iso(`field Pet.b to Pet @description(\"First.\")`) iso(`field Pet.b @description(\"Second.\")`)".to_owned(),
         );
         let marked = "iso(`field Pet.card { | }`)";
         db.insert_disk_file(path("src/x.ts"), marked.replacen('|', "", 1));

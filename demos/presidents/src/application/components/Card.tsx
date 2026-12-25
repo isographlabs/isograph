@@ -6,9 +6,9 @@ import { ordinal } from '../ordinal';
 import { Frame } from './Frame';
 
 export const Card = iso(`
-  field Term.Card
-  "Selecting the portrait opens that president’s gallery."
-  {
+  field Term.Card @description(
+    "Selecting the portrait opens that president’s gallery."
+  ) {
     president {
       Portrait
       name

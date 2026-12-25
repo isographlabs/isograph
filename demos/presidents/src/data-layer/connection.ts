@@ -4,8 +4,9 @@ import { iso } from '../__isograph/iso';
 import { log } from '../log';
 
 export const edges = iso(`
-  field<T> Connection<T>.edges to Edge<T>
-  "The edges stay in the order of the list."
+  field<T> Connection<T>.edges to Edge<T> @description(
+    "The edges stay in the order of the list."
+  )
 `)(({ self }) => {
   log('constructing', `Connection(${self.edges.length} edges).edges`);
   type EdgeOfSelf = (typeof self.edges)[number];
@@ -35,16 +36,16 @@ export const node = iso(`
 });
 
 export const hasNextPage = iso(`
-  field PageInfo.hasNextPage to Boolean
-  "False on the last page."
+  field PageInfo.hasNextPage to Boolean @description("False on the last page.")
 `)(({ self }) => {
   log('constructing', 'PageInfo.hasNextPage');
   return applyDirectly(self.hasNextPage);
 });
 
 export const endCursor = iso(`
-  field PageInfo.endCursor to Option<Cursor>
-  "The next page starts after this cursor. An empty page has none."
+  field PageInfo.endCursor to Option<Cursor> @description(
+    "The next page starts after this cursor. An empty page has none."
+  )
 `)(({ self }) => {
   log('constructing', 'PageInfo.endCursor');
   return applyDirectly(self.endCursor);

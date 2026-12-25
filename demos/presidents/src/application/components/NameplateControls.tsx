@@ -3,9 +3,9 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 
 export const NameplateControls = iso(`
-  field President.NameplateControls
-  "Add or remove the medal on this president’s portraits."
-  {
+  field President.NameplateControls @description(
+    "Add or remove the medal on this president’s portraits."
+  ) {
     isFavorite
   }
 `)(({ data, self }) => {

@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn a_nested_selection_selects_on_the_target_of_its_parent() {
-        let owner = "iso(`field Pet.owner to User \"The owner\"`)";
+        let owner = "iso(`field Pet.owner to User @description(\"The owner\")`)";
         let name = "iso(`field User.name`)";
         let usage = "iso(`field Pet.x { owner { name } }`)";
         let db = db_with(&[
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_selection_set_under_a_field_without_a_target_resolves_nothing() {
-        let plain = "iso(`field Pet.plain \"No target\"`)";
+        let plain = "iso(`field Pet.plain @description(\"No target\")`)";
         let selecting = "iso(`field Pet.x { plain { id } }`)";
         let db = db_with(&[
             ("src/Pet.ts", PET),
@@ -382,11 +382,12 @@ mod tests {
 
     #[test]
     fn hover_on_a_declared_type_describes_that_declaration() {
-        let text = "iso(`struct E \"first\"(Number)`) iso(`enum E \"second\" { P }`) \
+        let text = "iso(`struct E(Number) @description(\"first\")`) \
+                    iso(`enum E @description(\"second\") { P }`) \
                     iso(`struct String(Number)`)";
         let db = db_with(&[("src/a.ts", text)]);
         for (name, expected) in [
-            ("E \"second", "enum **E**\n\nsecond"),
+            ("E @description(\"second", "enum **E**\n\nsecond"),
             ("String", "struct **String**"),
         ] {
             assert_eq!(

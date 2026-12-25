@@ -145,7 +145,7 @@ Tests: `tokenize("# asdf\nx")` is `SingleLineComment`, `LineBreak`, `Identifier`
 
 ## Recording and format
 
-iso-format.md tokens are `Vec<WithOptionalSpan<IsographSemanticToken>>`. There is no `Recorded` enum. `commit` still takes only the highlight role. `parse_each_chunk` records `Comma` with `location: None`. Source commas are not leftover-filled. `Comma` prints `,` then a line break. Space after `Keyword` / `Colon` / `Equals`. Space before `Keyword` / `Equals` / `Brace` / `At`. Everything else glues. List-group `{` `(` `[` indent and break. Empty open-then-close is `{}` `()` `[]`. Descriptions are `IsographSemanticToken::Description`, own line. The handler does not call `format_recorded` when `errors` is non-empty.
+iso-format.md tokens are `Vec<WithOptionalSpan<IsographSemanticToken>>`. There is no `Recorded` enum. `commit` still takes only the highlight role. `parse_each_chunk` records `Comma` with `location: None`. Source commas are not leftover-filled. `Comma` prints `,` then a line break. Space after `Keyword` / `Colon` / `Equals`. Space before `Keyword` / `Equals` / `Brace` / `At`. Everything else glues. List-group `{` `(` `[` indent and break. Empty open-then-close is `{}` `()` `[]`. A directive is on the line of its item. The handler does not call `format_recorded` when `errors` is non-empty.
 
 Until iso-format.md, `ItemCursor::record` pushes `IsographSemanticToken::Comment` at the comment's span into the current `Vec<WithSpan<IsographSemanticToken>>`. After iso-format.md, comments are `WithOptionalSpan` with role `Comment` and `Some(span)`.
 
@@ -202,11 +202,11 @@ Empty-of-slots with recorded comments (`foo(\n# asdf\n)`) is not packed `()`. `C
 
 iso-format-later.md packs a group when the packed line is under the width. `Comment(OwnLine)` is a line break, so the group does not pack. A trailing comment on the last item is `, # yo` then a line break, then `)` / `}` on the next line. Packed `foo(a: b # yo,)` is not a format output: `)` cannot share a line with `#`.
 
-Descriptions are `Description`, not `#`. `field Query.x\n"""desc""" # note\n{ id }`: trivia trailing of the string, or skip at root after the description. The printer already puts a description on its own line; `# note` is `Comment(Trailing)` on that line (`"""desc""", # note` is wrong: descriptions are not list items and have no synthetic comma) or `Comment(OwnLine)` after the description. Trailing of the description token: `"desc" # note` then the brace on the next line. Reparse: `# note` does not eat `{` because `{` is on the next line.
+Descriptions are the directive `@description`, not `#`. `field Query.x @description("desc") # note\n{ id }`: trivia trailing of the directive's `)`, or skip at root after the directive. `# note` is `Comment(Trailing)` on the line of the `)` (`@description("desc"), # note` is wrong: directives are not list items and have no synthetic comma) or `Comment(OwnLine)` after the directive. Trailing of the `)`: `@description("desc") # note` then the brace on the next line. Reparse: `# note` does not eat `{` because `{` is on the next line.
 
 Blank lines in source collapse. Two `Comment(OwnLine)` in a row are one line between them.
 
-iso-format.md is amended: `Recorded` grows `Comment(WithSpan<CommentPlacement>)`. The highlighter walks it. The printer arms above are this file. `Description` stays iso-format.md.
+iso-format.md is amended: `Recorded` grows `Comment(WithSpan<CommentPlacement>)`. The highlighter walks it. The printer arms above are this file.
 
 ## Strategy: trivia
 
@@ -461,7 +461,7 @@ None of the strategies is zero parser-crate changes. The claim that holds is: gr
 - `# only`: not `EmptyLiteral`; `Expected` declaration keyword at the comment; format refuses.
 - `tokenize` / leftover / highlight: `Comment` role on the `#...` span, not `Error` plus `Content`.
 - Nested `{ {\n# c\n} }`: inner empty set keeps `# c`.
-- Comment after a description: `field Query.x\n"""desc""" # note\n{ id }` keeps `# note`.
+- Comment after a directive: `field Query.x @description("desc") # note\n{ id }` keeps `# note`.
 - Unclosed `foo(\n# c`: the matcher cuts the unclosed group; the comment is not in a chunk. Recorded only once leftover fill-in walks `tokenize` (semantic-tokens.md). Format refuses on the bracket error.
 - `[# c\nFoo]` and `[Foo\n# c]` and `[Foo # c]`: type-list behavior as chosen above (skip and keep, or error).
 - A group whose last line is a `#` comment always has `)` / `}` on the next line.

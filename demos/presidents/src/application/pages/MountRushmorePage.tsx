@@ -6,9 +6,9 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const MountRushmorePage = iso(`
-  field Root.MountRushmorePage
-  "Each of the four portraits appears as soon as its request finishes."
-  {
+  field Root.MountRushmorePage @description(
+    "Each of the four portraits appears as soon as its request finishes."
+  ) {
     washington: term(TermNumber(1)) {
       when Some {
         Card

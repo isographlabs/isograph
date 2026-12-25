@@ -747,8 +747,8 @@ pub(crate) mod tests {
     #[test]
     fn multi_byte_text_before_a_literal_on_its_line_offsets_it_in_utf16() {
         assert_formats_to(
-            "const a = iso(`field Pet.x \"Café ü 日本\" {id,name}`); const s = \"日本😀\"; const c = iso(`field Root.y{id}`);\n",
-            "const a = iso(`\n  field Pet.x\n  \"Café ü 日本\"\n  {\n    id\n    name\n  }\n`); const s = \"日本😀\"; const c = iso(`\n  field Root.y {\n    id\n  }\n`);\n",
+            "const a = iso(`field Pet.x @description(\"Café ü 日本\") {id,name}`); const s = \"日本😀\"; const c = iso(`field Root.y{id}`);\n",
+            "const a = iso(`\n  field Pet.x @description(\"Café ü 日本\") {\n    id\n    name\n  }\n`); const s = \"日本😀\"; const c = iso(`\n  field Root.y {\n    id\n  }\n`);\n",
         );
     }
 

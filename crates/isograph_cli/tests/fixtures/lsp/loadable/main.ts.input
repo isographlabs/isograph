@@ -16,7 +16,7 @@ iso(`struct Box<T> { value: T }`);
 export const both = iso(`field<T> Box<T>.both<U>(left: T, right: U)`)(a);
 export const Pair = iso(`
   field<T> Box<T>.Pair(left: T) {
-    fn(right: T "The second.") => both<T>(left, right)
+    fn(right: T @description("The second.")) => both<T>(left, right)
   }
 `)(a);
 export const Later = iso(`
@@ -60,7 +60,7 @@ export const Both = iso(`
 {"jsonrpc":"2.0","id":28,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":10,"character":16}}}
 {"jsonrpc":"2.0","id":29,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":28}}}
 {"jsonrpc":"2.0","id":30,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":14}}}
-{"jsonrpc":"2.0","id":31,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":39}}}
+{"jsonrpc":"2.0","id":31,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":53}}}
 {"jsonrpc":"2.0","id":32,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":41}}}
 {"jsonrpc":"2.0","id":33,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":41}}}
 {"jsonrpc":"2.0","id":34,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":47}}}

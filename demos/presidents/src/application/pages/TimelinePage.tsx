@@ -9,9 +9,9 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const TimelinePage = iso(`
-  field Root.TimelinePage(pageSize: Number)
-  "Cleveland appears twice, as the 22nd and the 24th president."
-  {
+  field Root.TimelinePage(pageSize: Number) @description(
+    "Cleveland appears twice, as the 22nd and the 24th president."
+  ) {
     firstPage: presidentsConnection(pageSize, Option.None) {
       edges {
         node {

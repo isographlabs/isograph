@@ -1,4 +1,4 @@
-  struct  A ( String ) "a"
+  struct  A ( String ) @description( "a" )
 struct B{ value:A, ok :Boolean,}
 
   enum Mode{Idle

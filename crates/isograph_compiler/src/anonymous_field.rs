@@ -76,7 +76,7 @@ mod tests {
             (
                 "a description of another field",
                 "src/other.ts",
-                "iso(`field Root.other \"\"\"Text\"\"\"`) iso(`fn() => other`)",
+                "iso(`field Root.other @description(\"Text\")`) iso(`fn() => other`)",
             ),
             (
                 "a line above another loadable",

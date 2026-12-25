@@ -49,7 +49,7 @@ Call sites, by variant:
 - `Variable`: `$` and the variable identifier the grammar consumes.
 - `Argument`: an argument name.
 - `Integer`: an integer literal the grammar consumes. Leftover fill-in reuses this for an unparsed integer.
-- `String`: a string or block string the grammar consumes, including a description. Leftover fill-in reuses this for an unparsed string. iso-format.md splits the description to `Description`; `String` stays a value.
+- `String`: a string or block string the grammar consumes, including the argument of `@description`. Leftover fill-in reuses this for an unparsed string.
 - `BooleanOrNull`: `true` / `false` / `null`.
 - `Period`: `.` in `Type.fieldName`.
 - `Colon`: alias, argument, type-annotation, and object-entry colons the grammar consumes.

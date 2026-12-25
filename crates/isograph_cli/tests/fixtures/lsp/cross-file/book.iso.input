@@ -1,3 +1,2 @@
-struct Book
-"The publisher supplies the title."
+struct Book @description("The publisher supplies the title.")
 { title: String }

@@ -10,9 +10,9 @@ import { ReadRequest } from '../ReadRequest';
 import { ErrorBoundary } from './ErrorBoundary';
 
 export const RevealFunFact = iso(`
-  field President.RevealFunFact
-  "Both requests start at the click."
-  {
+  field President.RevealFunFact @description(
+    "Both requests start at the click."
+  ) {
     loadFacts: fn() => {
       name
       funFact

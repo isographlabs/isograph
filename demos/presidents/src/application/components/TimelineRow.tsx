@@ -7,9 +7,9 @@ import { ReadRequest } from '../ReadRequest';
 import { ErrorBoundary } from './ErrorBoundary';
 
 export const TimelineRow = iso(`
-  field Term.TimelineRow
-  "The card is on the left, and the facts are on the right."
-  {
+  field Term.TimelineRow @description(
+    "The card is on the left, and the facts are on the right."
+  ) {
     Card
     president {
       facts

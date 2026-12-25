@@ -1,9 +1,7 @@
 struct PresidentId(String)
 
 struct President {
-  id: PresidentId @id
-  "The same across terms."
-
+  id: PresidentId @id @description("The same across terms.")
   number:Number
   name: String
 }

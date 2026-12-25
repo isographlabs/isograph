@@ -862,7 +862,7 @@ mod tests {
 
     #[test]
     fn an_unclosed_standalone_body_preserves_the_next_definition_location() {
-        let text = "enum State {\n  Open \"été\"\nstruct Cursor(String)";
+        let text = "enum State {\n  Open @description(\"été\")\nstruct Cursor(String)";
         let db = db_with(&[("types.iso", text)]);
         let definition =
             entity_definition_locations(db.reference(), CLIENT, "Cursor".intern().to())
