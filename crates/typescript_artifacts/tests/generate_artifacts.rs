@@ -598,7 +598,7 @@ fn the_step_of_a_fn_lists_the_positions_of_what_it_captures() {
         "
             export const id = iso(`field Root.id`)(get);
             export const name = iso(`field Root.name`)(get);
-            export const Page = iso(`field Root.Page { id, name, reload: fn() => name }`)(read);
+            export const Page = iso(`field Root.Page { id, name, load: fn() => name }`)(read);
             iso(`fn() => Page`);
         ",
     )]);
@@ -630,6 +630,31 @@ fn fns_with_equal_selections_have_different_files_if_they_capture_different_valu
         7,
         "`Page`, `a`, `b`, both selections of `friend` and each `fn` have a plan"
     );
+}
+
+#[test]
+fn the_order_of_declarations_and_selections_does_not_change_what_a_fn_captures() {
+    let declarations = [
+        "export const name = iso(`field Root.name`)(get);",
+        "export const A = iso(`field Root.A { name, f: fn() => { B, name } }`)(read);",
+        "export const B = iso(`field Root.B { name, g: fn() => { A, name } }`)(read);",
+        "export const Page = iso(`field Root.Page { A, B }`)(read);",
+        "iso(`fn() => Page`);",
+    ];
+    let reordered = [
+        "iso(`fn() => Page`);",
+        "export const Page = iso(`field Root.Page { B, A }`)(read);",
+        "export const B = iso(`field Root.B { g: fn() => { name, A }, name }`)(read);",
+        "export const A = iso(`field Root.A { f: fn() => { name, B }, name }`)(read);",
+        "export const name = iso(`field Root.name`)(get);",
+    ];
+    let plans = |declarations: &[&str]| {
+        generated(&[(HOME_PAGE, declarations.concat().as_str())])
+            .into_iter()
+            .filter(|(path, _)| path.as_str().starts_with("record_plans/"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(plans(declarations.as_slice()), plans(reordered.as_slice()));
 }
 
 #[test]
