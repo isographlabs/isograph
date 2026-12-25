@@ -7,10 +7,19 @@ use dashmap::Entry;
 use prelude::Postfix;
 use tinyvec::ArrayVec;
 
-use crate::{Database, ParamId, index::Index};
+use crate::{Database, Key, ParamId, index::Index};
 
 pub fn init_param_vec() -> ArrayVec<[ParamId; 8]> {
     ArrayVec::<[ParamId; 8]>::default()
+}
+
+/// The key of the function whose body contains the closure `_marker`. The
+/// compiler gives each closure expression a type of its own, and a different
+/// one for each list of type arguments of the function around it.
+pub fn memo_key<TMarker: Fn() + 'static>(_marker: TMarker) -> Key {
+    let mut s = DefaultHasher::new();
+    TypeId::of::<TMarker>().hash(&mut s);
+    s.finish().to()
 }
 
 pub fn intern_borrowed_param<Db: Database, T: Hash + Clone + 'static>(
