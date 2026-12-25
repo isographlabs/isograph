@@ -39,6 +39,29 @@ There is more than one way to produce one:
 
 Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. An entity name, or a selectable name on a record type, is not defined, defined once, or defined more than once, and one that is defined more than once has a first definition. The core has no other fact about where a definition comes from.
 
+### One lookup for every definition
+
+One function finds the selectable with a given name on a record type. One function lists the selectables of a record type. The same holds for entities. Validation, the execution plan, the generated files and every feature of the editor use these functions, and nothing else looks for a definition.
+
+A new way to define an entity or a selectable adds definitions to what these functions return. It adds nothing to their readers. For example, a member of a struct is a selectable:
+
+```iso
+struct Term { number: Number }
+```
+
+`Term.number` is a definition like the one of `field Term.number to Number`. These follow without any code for members:
+
+- A selection of `number`, its completion, hover and go to definition work, because they work for every selectable.
+- `struct Term { number: Number }` together with `field Term.number to Number` is an error, because `Term.number` is defined twice. The check for duplicates does not know that one of the two is a member.
+
+A definition answers the questions about it: its name, parent, type, parameters, directives and description, and what its step in the plan calls. Only the code that answers these questions for a definition knows whether it is a `field` or a member.
+
+These are signs that a change breaks this rule:
+
+- A reader asks which kind of definition it has, as in "is this a member or a field?".
+- A feature needs its own check for duplicates.
+- The compiler accepts something new, and the editor needs another change to know it.
+
 ### Sources
 
 The compiler holds a list of sources. A source is anything that defines entities and selectables. Every source implements one trait, and the core knows a source only through that trait.
