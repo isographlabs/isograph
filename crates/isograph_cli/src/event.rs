@@ -141,6 +141,7 @@ pub enum ClientConnectionEvent {
 pub enum ProjectRequest {
     Compile(AfterCompute),
     Errors(AfterCompute),
+    Graph(AfterCompute),
 }
 
 /// The project on disk at one moment after `request` arrived.

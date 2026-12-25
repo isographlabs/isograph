@@ -71,7 +71,7 @@ pub use iso_literals::{
     standalone_declaration_error,
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
-pub use iso_types::{IsoType, ParentKeyKind};
+pub use iso_types::{IsoType, ParentKey, ParentKeyKind};
 pub use project_config::{ConfigFile, ConfigResult, ConfigText, artifact_folder, project_globs};
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
 pub use project_graph::{

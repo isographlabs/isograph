@@ -233,6 +233,16 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             ProjectRequest::Errors,
         );
     }
+    if incoming.request.method
+        == <crate::graph::GraphRequest as lsp_types::request::Request>::METHOD
+    {
+        return crate::compile::read_project_for_request::<crate::graph::GraphRequest, _>(
+            state,
+            after,
+            incoming.request.params,
+            ProjectRequest::Graph,
+        );
+    }
     let get_response = || {
         let request = crate::lsp_request_dispatch::LSPRequestDispatch::new(incoming, &state.db)
             .on_request_sync::<lsp_types::request::SemanticTokensFullRequest>(
@@ -545,7 +555,9 @@ fn handle_project_read<TProfile: CompilationProfile>(
     let project = match read {
         Ok(project) => project,
         Err(error) => {
-            let (ProjectRequest::Compile(request) | ProjectRequest::Errors(request)) = request;
+            let (ProjectRequest::Compile(request)
+            | ProjectRequest::Errors(request)
+            | ProjectRequest::Graph(request)) = request;
             return crate::compile::fail_request(state, request, error);
         }
     };
@@ -558,17 +570,30 @@ fn handle_project_read<TProfile: CompilationProfile>(
             effects
         }
         ProjectRequest::Errors(request) => {
-            // The watcher reports the same changes later, and `handle` then
-            // finds no difference.
-            let mut effects = match result {
-                DiskScanResult::Unchanged => no_effects(),
-                DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
-            };
-            let body = crate::compile::errors(state, request.client());
-            effects.extend(send_errors(state, request, body));
-            effects
+            answer_after_read(state, result, request, crate::compile::errors)
+        }
+        ProjectRequest::Graph(request) => {
+            answer_after_read(state, result, request, crate::graph::graph)
         }
     }
+}
+
+fn answer_after_read<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    result: DiskScanResult,
+    request: crate::event::AfterCompute,
+    body: fn(&IsographState<TProfile>, ClientId) -> crate::lsp_request_dispatch::ResponseBody,
+) -> Vec<IsographEffect> {
+    // The watcher reports the same changes later, and `handle` then finds no
+    // difference.
+    let mut effects = match result {
+        DiskScanResult::Unchanged => no_effects(),
+        DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
+    };
+    let body = body(state, request.client());
+    effects.extend(send_lsp_response(&mut state.live_sessions, request, body));
+    effects.extend(crate::garbage_collection::arm_garbage_collection(state));
+    effects
 }
 
 /// Follows each change of a source file on disk or of the config.

@@ -199,14 +199,16 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                     ProjectRequest::Compile(_) => tokio::task::spawn_blocking(move || {
                         crate::watch::try_read_project::<TProfile>(filesystem, path.reference())
                     }),
-                    ProjectRequest::Errors(_) => tokio::task::spawn_blocking(move || {
-                        crate::watch::read_project::<TProfile>(
-                            filesystem,
-                            path.reference(),
-                            crate::watch::warn_unreadable,
-                        )
-                        .wrap_ok()
-                    }),
+                    ProjectRequest::Errors(_) | ProjectRequest::Graph(_) => {
+                        tokio::task::spawn_blocking(move || {
+                            crate::watch::read_project::<TProfile>(
+                                filesystem,
+                                path.reference(),
+                                crate::watch::warn_unreadable,
+                            )
+                            .wrap_ok()
+                        })
+                    }
                 };
                 let read = match read.await {
                     Ok(Ok((change, new_globs))) => {

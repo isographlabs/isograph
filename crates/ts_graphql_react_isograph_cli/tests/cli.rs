@@ -2163,7 +2163,7 @@ fn assert_project_is_left(daemon: &Daemon) {
 fn an_artifact_folder_that_holds_the_config_is_an_error() {
     let parent = tempfile::tempdir().expect("a test can create a temp directory");
     let daemon = new_project_in_its_artifact_folder(parent.path());
-    for command in ["start", "compile", "errors"] {
+    for command in ["start", "compile", "errors", "graph"] {
         let output = daemon.isograph([command].reference());
         assert_eq!(output.status.code(), 2.wrap_some(), "{command}");
         let error = stderr(output.reference());
@@ -2199,6 +2199,15 @@ fn compile_prints_source_errors_and_writes_nothing() {
     let errors = stdout(output.reference());
     assert!(errors.contains("model.iso:1:19"), "{errors}");
     assert!(!daemon.0.path().join("__isograph").exists());
+}
+
+#[test]
+fn graph_prints_the_diagram_of_a_project_with_errors() {
+    let daemon = new_model_project("struct Card { id: Missing }");
+    let output = daemon.isograph(["graph"].reference());
+    assert_eq!(output.status.code(), 0.wrap_some());
+    let diagram = stdout(output.reference());
+    assert!(diagram.contains("flowchart LR"), "{diagram}");
 }
 
 fn make_unreadable(daemon: &Daemon, relative: &str) {

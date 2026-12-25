@@ -105,7 +105,7 @@ pub(crate) fn errors<TProfile: CompilationProfile>(
 /// A client without an editor buffer reads the same files as the compiler.
 /// Results are stored for each `ClientId`, so the `ClientId` of the compiler
 /// lets such a client use the results that a compile stored.
-fn client_with_same_files<TProfile: CompilationProfile>(
+pub(crate) fn client_with_same_files<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
     client: ClientId,
 ) -> ClientId {
@@ -1320,6 +1320,16 @@ mod generation_tests {
         let response = response(effects, messages.reference());
         let reports = response.result.expect("source errors are a result");
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
+    }
+
+    #[test]
+    fn a_graph_request_shows_a_file_that_the_watcher_did_not_report_yet() {
+        let mut state = state();
+        let text = "iso(`field Root.a`); iso(`fn() => a`);";
+        let (effects, messages) = request_project(&mut state, "isograph/graph", "src", text);
+        let response = response(effects, messages.reference());
+        let diagram = response.result.expect("the request succeeds");
+        assert_eq!(diagram["arrows"], 1);
     }
 
     #[test]
