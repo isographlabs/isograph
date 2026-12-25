@@ -554,6 +554,21 @@ fn a_struct_accepts_an_id_on_only_one_key() {
 }
 
 #[test]
+fn an_id_with_an_argument_too_many_is_still_an_id() {
+    let db = db_with_fixture("iso(`struct User { a: String @id(1), b: String @id }`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("1", "Too many arguments for `@id`. Expected 0, got 1."),
+            error(
+                "@id",
+                "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.",
+            ),
+        ]
+    );
+}
+
+#[test]
 fn only_a_record_key_accepts_an_id() {
     let none = "no directive";
     for (source, allowed) in [

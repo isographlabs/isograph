@@ -1,14 +1,12 @@
-use std::collections::BTreeMap;
-
 use crate::declaration::{constructor_shape, resolve_entity_type_with, scoped_type_parameter};
 use crate::validation::extra_argument_removal;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
     SelectableDefinition, SelectableKey, written_field_name,
 };
-use common_lang_types::{Diagnostic, EntityName, IsographDirectiveName, VariableName};
+use common_lang_types::{Diagnostic, EntityName, VariableName};
 use indexmap::set::Slice;
-use iso_types::{IsoType, MemberName, NamedEntity, Parameter, TypeParameterName};
+use iso_types::{IsoType, MemberName, NamedEntity, TypeParameterName};
 use iso_value_check::{ConstructorShape, ValueError, Variables, WrittenValueType};
 use isograph_parser::{ArgumentList, CloseBracket, ListItems, Selection, ValueType};
 use prelude::Postfix;
@@ -52,13 +50,7 @@ pub(crate) enum SelectionOwner<'a> {
     Loadable,
 }
 
-/// What the arguments are passed to.
-#[derive(Clone, Copy)]
-pub(crate) enum Callee<'a> {
-    Field(FieldCallee<'a>),
-    Directive(IsographDirectiveName),
-}
-
+/// The field that the arguments are passed to.
 #[derive(Clone, Copy)]
 pub(crate) struct FieldCallee<'a> {
     pub(crate) scope: Scope<'a>,
@@ -70,25 +62,21 @@ pub(crate) struct FieldCallee<'a> {
 pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    callee: Callee<'_>,
+    callee: FieldCallee<'_>,
     declared: &ListItems<ArgumentDefinition>,
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
-    let no_variables = Variables::Complete(BTreeMap::new());
-    let (type_parameters, variables) = match callee {
-        Callee::Field(callee) => (callee.scope.type_parameters, callee.scope.variables),
-        Callee::Directive(_) => (Slice::new(), no_variables.reference()),
-    };
     iso_value_check::check_arguments(
-        variables,
+        callee.scope.variables,
         declared,
         name,
         arguments,
         report,
         &|written, report| {
-            let (named, found) = resolve_constructor(db, client, type_parameters, written, report)?;
+            let (named, found) =
+                resolve_constructor(db, client, callee.scope.type_parameters, written, report)?;
             let entity = written.item.name.item.0;
             let member_type = move |member| constructor_member_type(db, client, entity, member);
             (named, found, member_type).wrap_some()
@@ -147,42 +135,32 @@ fn constructor_member_type<TProfile: CompilationProfile>(
     }
 }
 
-/// `None` for an undeclared variable in an argument of a field. That mistake
-/// does not depend on the field.
+/// `None` for an undeclared variable. That mistake does not depend on the
+/// field.
 fn value_diagnostic<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     error: WithSpan<ValueError>,
-    callee: Callee<'_>,
+    callee: FieldCallee<'_>,
 ) -> Option<Diagnostic<LiteralSpan>> {
     let location = LiteralSpan(error.location);
-    let message = match (error.item, callee) {
-        (ValueError::Message(message), _) => message,
-        (ValueError::UndeclaredVariable(_), Callee::Field(_)) => return None,
-        (ValueError::VariableTypeMismatch((variable, expected)), Callee::Field(callee)) => format!(
+    let message = match error.item {
+        ValueError::Message(message) => message,
+        ValueError::UndeclaredVariable(_) => return None,
+        ValueError::VariableTypeMismatch((variable, expected)) => format!(
             "`{}` expects `{expected}`, but `{}` declares `{}` as `{}`.",
             written_field_name(db, client, callee.field),
             callee.scope.owner,
             variable.name,
             variable.type_
         ),
-        (
-            ValueError::UndeclaredVariable(variable)
-            | ValueError::VariableTypeMismatch((Parameter { name: variable, .. }, _)),
-            Callee::Directive(directive),
-        ) => format!(
-            "`@{directive}` does not accept the variable `{variable}`. A directive has no variables."
-        ),
-        (ValueError::MissingFieldArgument(variable), Callee::Field(callee)) => {
+        ValueError::MissingFieldArgument(variable) => {
             format!(
                 "Missing argument `{variable}` for `{}`.",
                 written_field_name(db, client, callee.field)
             )
         }
-        (ValueError::MissingFieldArgument(parameter), Callee::Directive(directive)) => {
-            format!("Missing argument `{parameter}` for `@{directive}`.")
-        }
-        (ValueError::TooManyFieldArguments((declared, passed)), Callee::Field(callee)) => {
+        ValueError::TooManyFieldArguments((declared, passed)) => {
             let message = format!(
                 "Too many arguments for `{}`. Expected {declared}, got {passed}.",
                 written_field_name(db, client, callee.field)
@@ -198,9 +176,6 @@ fn value_diagnostic<TProfile: CompilationProfile>(
                 ..Diagnostic::new(message, location)
             }
             .wrap_some();
-        }
-        (ValueError::TooManyFieldArguments((declared, passed)), Callee::Directive(directive)) => {
-            format!("Too many arguments for `@{directive}`. Expected {declared}, got {passed}.")
         }
     };
     Diagnostic::new(message, location).wrap_some()

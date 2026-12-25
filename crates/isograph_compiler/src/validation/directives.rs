@@ -3,70 +3,56 @@ use std::collections::BTreeSet;
 use common_lang_types::Diagnostic;
 use isograph_parser::IsographFieldDirectiveList;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
+use serde::Deserialize;
 
-use super::DirectiveTarget;
-use crate::check_value::{Callee, check_arguments};
-use crate::directive_set::{DirectiveDefinition, disposable_directive, id_directive};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
+use crate::LiteralSpan;
+use crate::directive_set::{DeserializationError, deserialize_directive};
 
-impl DirectiveTarget {
-    fn accepted_directives(self) -> Vec<DirectiveDefinition> {
-        match self {
-            Self::Field => disposable_directive().wrap_vec(),
-            Self::RecordKey => id_directive().wrap_vec(),
-            Self::Entity | Self::Loadable | Self::Selection => vec![],
-        }
-    }
-}
-
-/// The accepted directives, as the error for another directive names them.
-fn expected_directives(accepted: &[DirectiveDefinition]) -> String {
-    if accepted.is_empty() {
-        return "no directive".to_owned();
-    }
-    accepted
-        .iter()
-        .map(|definition| format!("`@{}`", definition.name))
-        .collect::<Vec<_>>()
-        .join(" or ")
-}
-
-pub(crate) fn check_directives<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    target: DirectiveTarget,
-    directives: &IsographFieldDirectiveList,
+/// Reports each directive that is not a value of `T`, that repeats a name or
+/// that has too many arguments.
+pub(crate) fn check_directives<'de, T: Deserialize<'de>>(
+    directives: &'de IsographFieldDirectiveList,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let accepted = target.accepted_directives();
     let mut seen = BTreeSet::new();
     directives.0.iter().flatten().for_each(|directive| {
+        let location = LiteralSpan(directive.location);
         let name = directive.item.name.item.0;
-        let Some(definition) = accepted.iter().find(|definition| definition.name == name) else {
-            report(Diagnostic::new(
-                format!(
-                    "`@{name}` is not allowed here. Expected {}.",
-                    expected_directives(accepted.as_slice())
-                ),
-                LiteralSpan(directive.location),
-            ));
-            return;
+        let read = match deserialize_directive::<T>(directive.item.reference()) {
+            Ok((_, read)) => read.wrap_ok().wrap_some(),
+            Err(DeserializationError::Arguments(error)) => error.wrap_err().wrap_some(),
+            Err(DeserializationError::UnparsedArgument) => None,
+            Err(DeserializationError::NotAllowed(message)) => {
+                report(Diagnostic::new(message, location));
+                return;
+            }
         };
         if let Err(DuplicateKey(duplicate)) = insert_into_set_if_unique(&mut seen, name) {
             report(Diagnostic::new(
                 format!("The directive `@{duplicate}` is written more than once."),
-                LiteralSpan(directive.location),
+                location,
             ));
         }
-        check_arguments(
-            db,
-            client,
-            Callee::Directive(name),
-            definition.parameters.reference(),
-            directive.item.name.location,
-            directive.item.arguments.as_ref(),
-            report,
-        );
+        match read {
+            Some(Ok(read)) => {
+                let arguments = directive.item.arguments.iter();
+                let surplus = arguments
+                    .flat_map(|list| list.item.surplus(read))
+                    .collect::<Vec<_>>();
+                let passed = read + surplus.len();
+                for argument in surplus {
+                    report(Diagnostic::new(
+                        format!("Too many arguments for `@{name}`. Expected {read}, got {passed}."),
+                        LiteralSpan(argument.location),
+                    ));
+                }
+            }
+            Some(Err(error)) => report(Diagnostic::new(
+                error.message,
+                error.location.unwrap_or(location),
+            )),
+            None => {}
+        }
     });
 }
 
@@ -74,10 +60,11 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
 mod tests {
     use isograph_parser::{IsoLiteralItem, parse_iso_literal};
     use prelude::Postfix;
+    use serde::Deserialize;
 
-    use crate::check_value::{Callee, check_arguments};
-    use crate::test_profile::{CLIENT, db_with, key, source_path};
-    use crate::{LiteralId, field_argument_definitions, iso_literal_validation_errors};
+    use super::check_directives;
+    use crate::test_profile::{CLIENT, db_with, source_path};
+    use crate::{LiteralId, iso_literal_validation_errors};
 
     fn errors_of_field(directives: &str) -> Vec<(String, String)> {
         let text = format!("field String.a(size: Number) {directives}");
@@ -124,6 +111,11 @@ mod tests {
                 )])
             );
         }
+        let message = "Too many arguments for `@disposable`. Expected 0, got 2.";
+        assert_eq!(
+            errors_of_field("@disposable(1, 2)"),
+            expected(&[("1", message), ("2", message)])
+        );
     }
 
     #[test]
@@ -151,73 +143,40 @@ mod tests {
         );
     }
 
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    enum RetryDirective {
+        #[expect(dead_code, reason = "the test reads only the errors")]
+        Retry((String, f64)),
+    }
+
     #[test]
-    fn the_arguments_of_a_directive_are_checked_like_those_of_a_field() {
-        let db = db_with(&[(
-            "src/a.ts",
-            "iso(`field String.example(label: String, count: Number)`)",
-        )]);
-        let parameters =
-            field_argument_definitions(db.reference(), CLIENT, key("String", "example"))
-                .as_ref()
-                .expect("the fixture declares the field");
+    fn an_argument_in_text_that_did_not_parse_causes_no_second_error() {
         for (arguments, errors) in [
-            (r#"("a", 1)"#, expected(&[])),
+            (r#", 2"#, vec![]),
+            (r#""a" 2"#, vec![]),
+            (r#""a", : 2"#, vec![]),
             (
-                r#"("a", true)"#,
-                expected(&[("true", "A value of type `Boolean` does not fit `Number`.")]),
+                r#"true 2"#,
+                vec!["invalid type: boolean `true`, expected a string"],
             ),
-            (
-                "",
-                expected(&[
-                    ("example", "Missing argument `label` for `@example`."),
-                    ("example", "Missing argument `count` for `@example`."),
-                ]),
-            ),
-            (
-                r#"("a", 1, 2)"#,
-                expected(&[("2", "Too many arguments for `@example`. Expected 2, got 3.")]),
-            ),
-            (
-                r#"("a", size)"#,
-                expected(&[(
-                    "size",
-                    "`@example` does not accept the variable `size`. A directive has no variables.",
-                )]),
-            ),
+            (r#""a""#, vec!["Argument 2 is missing."]),
         ] {
-            let text = format!("field String.a(size: Number) @example{arguments}");
-            let parsed = parse_iso_literal(text.as_str());
-            let Ok(IsoLiteralItem::Selectable(declaration)) =
-                parsed.item.map(|item| item.item.item.item)
+            let text = format!("field Root.a @retry({arguments})");
+            let Ok(IsoLiteralItem::Selectable(declaration)) = parse_iso_literal(text.as_str())
+                .item
+                .map(|item| item.item.item.item)
             else {
                 panic!("the fixture is a field declaration");
             };
-            let list = declaration
+            let directives = declaration
                 .directive_set
                 .expect("the fixture writes a directive");
-            let directive = list
-                .item
-                .0
-                .first()
-                .as_ref()
-                .expect("the directive of the fixture parses");
-            let mut found = Vec::new();
-            check_arguments(
-                db.reference(),
-                CLIENT,
-                Callee::Directive(directive.item.name.item.0),
-                parameters,
-                directive.item.name.location,
-                directive.item.arguments.as_ref(),
-                &mut |error| {
-                    found.push((
-                        text[error.location.0.as_usize_range()].to_owned(),
-                        error.message.to_string(),
-                    ));
-                },
-            );
-            assert_eq!(found, errors, "{arguments}");
+            let mut messages = Vec::new();
+            check_directives::<RetryDirective>(directives.item.reference(), &mut |error| {
+                messages.push(error.message.to_string());
+            });
+            assert_eq!(messages, errors, "{text}");
         }
     }
 }
