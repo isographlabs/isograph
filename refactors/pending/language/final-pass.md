@@ -6,36 +6,51 @@ Each step is one PR. The check of each step is part of `compiler_errors_in_file`
 
 ## 1. A syntax error can hide literals
 
+When TypeScript cannot parse a file, the compiler still searches its text for ``iso(`...`)``. That finds the literals after most syntax errors, but not after all of them:
+
 ```ts
-export const c = iso(`field Root.c`)(() => null;
+import { iso } from './__isograph/iso';
+/* export const c = iso(`field Root.c`)(() => null);
+export const d = iso(`field Root.d`)(() => null);
 ```
 
-The parser for TypeScript cannot read this file, so the compiler finds no literal in it. The generated files of its literals are deleted. After this step, the syntax error is an error of the compile, and no generated file changes. This applies only to files that use `iso`.
+The comment has no end, so both literals are gone. The compile succeeds and deletes the generated files of `Root.c` and `Root.d`.
+
+After this step, a syntax error in a file that contains `iso` is an error of the compile, and no generated file changes until it is fixed. A file without `iso` does not matter. The editor still uses the search, so hover and completion work next to a syntax error.
 
 The editor then shows the syntax error twice, once from TypeScript and once from Isograph.
 
-## 2. The SWC and Babel plugins reject what the compiler accepts
+## 2. A renamed import finds no literals
+
+```ts
+import { iso as graph } from './__isograph/iso';
+export const c = graph(`field Root.c`)(() => null);
+```
+
+The compiler and both plugins recognize only the name `iso`. After this step, the import is an error that says so.
+
+## 3. The SWC and Babel plugins reject what the compiler accepts
 
 - ``export const User = iso(`entity User`);``, without a call after it
 - ``export const U = iso(`struct U { a: Number }`);``, because a `struct` or an `enum` is not assigned to a variable
 - ``iso(`field Root.n`)()`` and ``iso(`field Root.n`)(f, g)``, because a field is called with one function
 - `iso('field Root.n')`, `` iso(`field Root.${x}`) `` and `iso()`, because the argument is a template string without `${...}`
 
-## 3. Names that differ only in case
+## 4. Names that differ only in case
 
 `Root.name` and `Root.Name` have the same generated folder on macOS and Windows, and one overwrites the other. The entities `Pet` and `PET` do the same. After this step, the second name is an error, also on Linux.
 
 A component `User.Name` can then not stand next to a field `User.name`.
 
-## 4. An import cannot reach the source file
+## 5. An import cannot reach the source file
 
 When `src/a.ts` and `src/a.tsx` both exist, the generated files import `src/a`, and TypeScript takes `a.ts`. After this step, a literal in `a.tsx` is an error.
 
-## 5. `.mts`, `.mjs`, `.cts` and `.cjs` files are skipped
+## 6. `.mts`, `.mjs`, `.cts` and `.cjs` files are skipped
 
 A literal in such a file has no effect, and no message says so. After this step, they are source files. webpack needs the setting `resolve.extensionAlias` to use the generated imports of `.mts` files. `tsc`, esbuild and Vite need nothing.
 
-## 6. The second definition of an entity is not checked
+## 7. The second definition of an entity is not checked
 
 ```iso
 struct User { a: Number }
