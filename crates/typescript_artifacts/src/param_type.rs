@@ -185,39 +185,44 @@ fn selected_type<TProfile: CompilationProfile>(
     selection: &ReaderSelection<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    let field = selection.name;
-    let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
     match selection.target.reference() {
-        SelectedTarget::Opaque => imports.output_type(field, args),
+        SelectedTarget::Opaque => {
+            let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
+            imports
+                .output_type(selection.name, args)
+                .map_err(Diagnostic::from)
+        }
         SelectedTarget::WholeRecord(record) => {
-            let record = imports.iso_type(owner, record)?;
-            read_type(field, args, record, imports)
+            let on_record = |imports: &mut ModuleImports| {
+                let record = imports.iso_type(owner, record)?;
+                record.wrap_ok()
+            };
+            read_type(owner, selection, on_record, imports)
         }
         SelectedTarget::Body(body) => {
-            let body = nested_type(db, client, owner, body, imports)?;
-            read_type(field, args, body, imports)
+            let on_record = |imports: &mut _| nested_type(db, client, owner, body, imports);
+            read_type(owner, selection, on_record, imports)
         }
     }
-    .map_err(Diagnostic::from)
 }
 
-/// The type of a selection of `field` whose reader receives an `on_record` for
-/// each record.
+/// The type of `selection` when its reader receives an `on_record` for each
+/// record. Of two imported names that collide, the first one that is printed
+/// has no suffix, and the type arguments are printed first.
 fn read_type(
-    field: SelectableKey,
-    mut args: Vec<TypeScriptType>,
-    on_record: TypeScriptType,
+    owner: TypeOwner,
+    selection: &ReaderSelection<VariableName>,
+    on_record: impl FnOnce(&mut ModuleImports) -> DiagnosticResult<TypeScriptType>,
     imports: &mut ModuleImports,
-) -> Result<TypeScriptType, IdentifierError> {
-    args.push(on_record);
+) -> DiagnosticResult<TypeScriptType> {
+    let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
+    args.push(on_record(imports)?);
+    let read = LocalName::Import(ImportedName::Read(selection.name));
     return_type(
-        TypeScriptType::typeof_query(
-            imports.identifier(LocalName::Import(ImportedName::Read(field)))?,
-            Vec::new(),
-            args,
-        ),
+        TypeScriptType::typeof_query(imports.identifier(read)?, Vec::new(), args),
         imports,
-    )
+    )?
+    .wrap_ok()
 }
 
 pub(crate) fn return_type(

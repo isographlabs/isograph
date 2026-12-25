@@ -96,14 +96,17 @@ fn plan_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     plan: &ExecutionPlan,
     imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
+) -> DiagnosticResult<Expression> {
     plan.0
         .iter()
-        .map(|step| match step {
-            PlanStep::Field(field) => step_expression(db, field, imports),
-            PlanStep::Variant(variant) => variant_step_expression(db, variant, imports),
-            PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports),
-            PlanStep::Loadable(loadable) => loadable_step_expression(db, loadable, imports),
+        .map(|step| {
+            match step {
+                PlanStep::Field(field) => step_expression(db, field, imports)?,
+                PlanStep::Variant(variant) => variant_step_expression(db, variant, imports)?,
+                PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports)?,
+                PlanStep::Loadable(loadable) => loadable_step_expression(db, loadable, imports)?,
+            }
+            .wrap_ok()
         })
         .collect::<Result<_, _>>()
         .map(Expression::Array)
@@ -173,7 +176,7 @@ fn step_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     step: &ExecutionPlanStep,
     imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
+) -> DiagnosticResult<Expression> {
     let field = imports.resolver(step.field)?;
     let args = step
         .arguments
@@ -188,7 +191,7 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::Opaque => None,
         ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
     };
-    step_object(step.directive_set, field, args, data, nested)
+    step_object(step.directive_set, field, args, data, nested)?.wrap_ok()
 }
 
 fn step_object(
@@ -434,7 +437,7 @@ fn nested_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     nested: &NestedPlan,
     imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
+) -> DiagnosticResult<Expression> {
     Expression::Object(vec![
         property(
             "steps",
