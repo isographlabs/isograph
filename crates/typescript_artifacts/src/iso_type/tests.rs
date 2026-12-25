@@ -44,8 +44,9 @@ fn apply(name: &str, arguments: Vec<IsoType>) -> IsoType {
     })
     .expect("the fixture declares its entities");
     IsoType::Entity(
-        head.apply(arguments)
-            .expect("the fixture supplies the declared arguments"),
+        head.apply::<()>(arguments.into_iter().map(Ok).collect())
+            .expect("the fixture supplies the declared arguments")
+            .expect("the arguments have no error"),
     )
 }
 

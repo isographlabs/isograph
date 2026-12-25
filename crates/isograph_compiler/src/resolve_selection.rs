@@ -324,6 +324,9 @@ fn written_arguments<TProfile: CompilationProfile>(
     resolve_type_arguments(list.as_ref().ok()?.item.as_ref(), |annotation| {
         resolve_type_with(db, client, scope, annotation, report)
     })
+    .ok()?
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()
     .ok()
 }
 

@@ -930,8 +930,9 @@ mod tests {
         IsoType::Entity(
             EntityHead::resolve(name.intern().to(), || None)
                 .expect("the fixture names a built-in entity")
-                .apply(Vec::new())
-                .expect("the fixture names a primitive without parameters"),
+                .apply::<()>(Vec::new())
+                .expect("the fixture names a primitive without parameters")
+                .expect("there are no arguments"),
         )
     }
 

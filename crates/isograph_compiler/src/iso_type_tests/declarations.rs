@@ -495,3 +495,18 @@ fn a_mistake_in_the_directives_of_a_key_leaves_the_struct_its_shape() {
         assert_eq!(shape_of(directives), plain, "{directives}");
     }
 }
+
+#[test]
+fn an_unknown_type_argument_does_not_hide_the_wrong_number_of_type_arguments() {
+    let db = db_with_fixture("iso(`field Root.page to Option<Missing, Number>`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("Missing", "Entity `Missing` is not defined."),
+            error(
+                "Option<Missing, Number>",
+                "Wrong number of type arguments: `Option` takes 1, and this type passes 2."
+            ),
+        ]
+    );
+}

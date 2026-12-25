@@ -52,7 +52,12 @@ impl EntityHead {
         .wrap_some()
     }
 
-    pub fn apply(self, arguments: Vec<IsoType>) -> Result<EntityType, TypeArgumentCountError> {
+    /// `arguments` has one result for each argument, so that an argument with
+    /// an error counts too. The inner error is the first of these.
+    pub fn apply<E>(
+        self,
+        arguments: Vec<Result<IsoType, E>>,
+    ) -> Result<Result<EntityType, E>, TypeArgumentCountError> {
         if self.arity != arguments.len() {
             return TypeArgumentCountError {
                 entity: self.name,
@@ -61,11 +66,14 @@ impl EntityHead {
             }
             .wrap_err();
         }
-        EntityType {
-            name: self.name,
-            arguments,
-        }
-        .wrap_ok()
+        arguments
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map(|arguments| EntityType {
+                name: self.name,
+                arguments,
+            })
+            .wrap_ok()
     }
 }
 
@@ -169,11 +177,15 @@ mod tests {
             }
             .wrap_err()
         };
-        assert_eq!(head.apply(Vec::new()), mismatch(0));
-        assert_eq!(head.apply(vec![string(), number()]), mismatch(2));
+        assert_eq!(head.apply::<()>(Vec::new()), mismatch(0));
+        assert_eq!(
+            head.apply(vec![string().wrap_ok(), ().wrap_err()]),
+            mismatch(2)
+        );
         let applied = head
-            .apply(number().wrap_vec())
-            .expect("Array takes one argument");
+            .apply::<()>(number().wrap_ok().wrap_vec())
+            .expect("Array takes one argument")
+            .expect("the argument has no error");
         assert_eq!(applied.name(), head.name);
         assert_eq!(applied.arguments(), [number()]);
     }

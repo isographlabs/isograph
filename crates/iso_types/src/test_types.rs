@@ -20,8 +20,9 @@ pub(crate) fn entity(name: &str, arguments: Vec<IsoType>) -> IsoType {
     let head = EntityHead::resolve(entity_name(name), || parameters.as_slice().wrap_some())
         .expect("the fixture defines this entity");
     IsoType::Entity(
-        head.apply(arguments)
-            .expect("the fixture passes the declared arguments"),
+        head.apply::<()>(arguments.into_iter().map(Ok).collect())
+            .expect("the fixture passes the declared arguments")
+            .expect("the arguments have no error"),
     )
 }
 pub(crate) fn parameter(name: &str) -> IsoType {

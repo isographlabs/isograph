@@ -313,7 +313,15 @@ pub(crate) fn member_type<TProfile: CompilationProfile>(
 ) -> Option<(EntityType, MemberType)> {
     let parent = |parameters: &Slice<TypeParameterName>| {
         EntityHead::resolve(member.entity, || parameters.wrap_some())?
-            .apply(parameters.iter().copied().map(IsoType::Parameter).collect())
+            .apply::<()>(
+                parameters
+                    .iter()
+                    .copied()
+                    .map(IsoType::Parameter)
+                    .map(Ok)
+                    .collect(),
+            )
+            .ok()?
             .ok()
     };
     let Some(literal) = entity_literal(db, client, member.entity).ok()? else {

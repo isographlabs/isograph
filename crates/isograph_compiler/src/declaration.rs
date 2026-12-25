@@ -475,17 +475,18 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
                 LiteralSpan(annotation.location),
             ));
             invalid_type()
-        })
+        })?
 }
 
-/// `resolve` is called for each argument that parsed.
+/// `resolve` is called for each argument that parsed. `Err` when an argument
+/// did not parse.
 pub(crate) fn resolve_type_arguments(
     arguments: &TypeArgumentList,
     resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> DiagnosticResult<IsoType>,
-) -> DiagnosticResult<Vec<IsoType>> {
+) -> DiagnosticResult<Vec<DiagnosticResult<IsoType>>> {
     let types = items_that_parsed(arguments.0.reference())
         .map(resolve)
         .collect::<Vec<_>>();
     every_item(arguments.0.reference()).map_err(|_| unparsed_type())?;
-    types.into_iter().collect()
+    types.wrap_ok()
 }

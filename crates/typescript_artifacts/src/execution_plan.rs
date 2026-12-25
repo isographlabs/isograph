@@ -483,7 +483,10 @@ mod tests {
         let cursor = WrapperArgumentValue {
             entity: "Cursor".intern().to(),
             declared_payload: IsoType::Entity(
-                string.apply(Vec::new()).expect("String has no parameters"),
+                string
+                    .apply::<()>(Vec::new())
+                    .expect("String has no parameters")
+                    .expect("there are no arguments"),
             ),
             payload: ArgumentValue::String("after".intern().to()),
         };
@@ -514,7 +517,9 @@ mod tests {
         let wrapper = WrapperArgumentValue {
             entity: "Boxed".intern().to(),
             declared_payload: IsoType::Entity(
-                root.apply(Vec::new()).expect("Root has no parameters"),
+                root.apply::<()>(Vec::new())
+                    .expect("Root has no parameters")
+                    .expect("there are no arguments"),
             ),
             payload: ArgumentValue::Variable(PlanVariable(0)),
         };
