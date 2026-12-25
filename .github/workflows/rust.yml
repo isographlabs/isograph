@@ -20,7 +20,7 @@ jobs:
           key: passed-cargo-fmt-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
           components: rustfmt
@@ -48,7 +48,7 @@ jobs:
           key: passed-cargo-clippy-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
           components: clippy
@@ -76,7 +76,7 @@ jobs:
           key: passed-cargo-clippy-cli-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
           components: clippy
@@ -109,7 +109,7 @@ jobs:
           key: passed-cargo-test-${{ steps.inputs.outputs.key }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
           components: rustfmt
@@ -156,14 +156,14 @@ jobs:
         with:
           path: .ci-passed
           key: passed-unused-dependencies-${{ hashFiles('crates/**', 'relay-crates/**', 'zed-extension/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', '.github/workflows/rust.yml') }}
-      # cargo udeps needs a nightly compiler. The empty `rustflags` keep a new
-      # warning of that compiler from failing the job.
+      # cargo udeps needs a nightly compiler. With `build-warnings: warn`, a new
+      # warning of that compiler does not fail the job.
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: nightly
-          rustflags: ''
+          build-warnings: warn
           cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - name: Install cargo-udeps
         if: steps.passed.outputs.cache-hit != 'true'
@@ -208,7 +208,7 @@ jobs:
           key: passed-swc-plugin-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml', 'libs/**', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
           target: wasm32-wasip1
