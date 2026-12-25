@@ -26,6 +26,9 @@ export function createLocalStorage() {
         notify(key);
       },
       subscribe(onChange) {
+        if (listeners.size === 0) {
+          window.addEventListener('storage', onStorage);
+        }
         const group = listeners.get(key) ?? new Set<() => void>();
         listeners.set(key, group);
         const listener = () => {
@@ -37,6 +40,9 @@ export function createLocalStorage() {
           () => {
             if (group.delete(listener) && group.size === 0) {
               listeners.delete(key);
+              if (listeners.size === 0) {
+                window.removeEventListener('storage', onStorage);
+              }
             }
           },
         ];
@@ -44,13 +50,5 @@ export function createLocalStorage() {
     };
   }
 
-  window.addEventListener('storage', onStorage);
-  return [
-    createStoredCell,
-    () => {
-      window.removeEventListener('storage', onStorage);
-      listeners.forEach((group) => group.clear());
-      listeners.clear();
-    },
-  ] as const;
+  return createStoredCell;
 }
