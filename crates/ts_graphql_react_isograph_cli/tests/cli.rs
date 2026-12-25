@@ -2210,6 +2210,15 @@ fn graph_prints_the_diagram_of_a_project_with_errors() {
     assert!(diagram.contains("flowchart LR"), "{diagram}");
 }
 
+#[test]
+fn graph_prints_the_format_of_the_option() {
+    let daemon = new_model_project("struct Card { id: String }");
+    let output = daemon.isograph(["graph", "--format", "graphviz"].reference());
+    assert_eq!(output.status.code(), 0.wrap_some());
+    let diagram = stdout(output.reference());
+    assert!(diagram.starts_with("digraph {"), "{diagram}");
+}
+
 fn make_unreadable(daemon: &Daemon, relative: &str) {
     std::fs::write(daemon.0.path().join(relative), [0xff]).expect("the test owns the project");
 }

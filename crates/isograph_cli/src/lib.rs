@@ -22,6 +22,7 @@ mod excerpt;
 mod format;
 mod garbage_collection;
 mod graph;
+mod graphviz;
 mod lsp_client;
 mod lsp_frame;
 mod lsp_notification_dispatch;
@@ -73,7 +74,7 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
         },
         CliVerb::Compile(id) => errors::compile(id.reference()),
         CliVerb::Errors(args) => errors::run(args.reference()),
-        CliVerb::Graph(id) => graph::run(id.reference()),
+        CliVerb::Graph(args) => graph::run(args.reference()),
         CliVerb::Format(args) => format::run::<TProfile>(args),
         CliVerb::Send(args) => send::run(args.reference()),
         CliVerb::ConfigPath(id) => config_path::run(id.reference()),
@@ -100,9 +101,9 @@ enum CliVerb<TProfile: CompilationProfile> {
     /// Print compiler errors for files on disk. Starts the daemon if needed.
     Errors(errors::ErrorsArgs),
 
-    /// Print a Mermaid diagram of what the top-level `fn` literals reach.
-    /// Starts the daemon if needed.
-    Graph(ConfigFlag),
+    /// Print a diagram of what the top-level `fn` literals reach. Starts the
+    /// daemon if needed.
+    Graph(graph::GraphArgs),
 
     /// Format iso literals in configured source files on disk.
     Format(format::FormatArgs),
@@ -136,7 +137,8 @@ impl<TProfile: CompilationProfile> CliVerb<TProfile> {
             Self::Errors(args) => args.id.reference(),
             Self::Format(args) => args.id.reference(),
             Self::Send(args) => args.id.reference(),
-            Self::Compile(id) | Self::ConfigPath(id) | Self::Graph(id) => id,
+            Self::Graph(args) => args.id.reference(),
+            Self::Compile(id) | Self::ConfigPath(id) => id,
             // The `isograph start` that it runs reports another build, and the
             // editor shows that error.
             Self::Lsp(_) => return None,
