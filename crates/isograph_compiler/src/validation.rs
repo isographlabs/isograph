@@ -46,6 +46,7 @@ use crate::declaration_index::{
     definitions_in_order, entity_names_ignoring_case, field_names_ignoring_case,
     literals_declaring_entity,
 };
+use crate::entity_definition::declared_body;
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
@@ -195,7 +196,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 check_directives(
                     db,
                     client,
-                    DirectiveTarget::Entity(keyword_of(declaration)),
+                    DirectiveTarget::Entity(keyword_of(declared_body(declaration).reference())),
                     list.item.reference(),
                     &mut |error| errors.push(error),
                 );

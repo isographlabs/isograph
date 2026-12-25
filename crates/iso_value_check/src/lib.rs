@@ -8,8 +8,8 @@ pub use argument_value::{
 };
 use intern::string_key::Intern;
 use iso_types::{
-    ARRAY, BOOLEAN, BuiltIn, EntityName, IsoType, NUMBER, NamedEntity, Parameter, Payload, STRING,
-    Shape, ValueKeyName, VariableName, VariantName, written_payload,
+    ARRAY, BOOLEAN, EntityName, IsoType, NUMBER, NamedEntity, Parameter, STRING, ValueKeyName,
+    VariableName, VariantName,
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
@@ -23,29 +23,22 @@ use std::fmt::Display;
 pub use value_error::{ValueError, WrittenValueType};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ConstructorShape {
+pub enum ConstructorShape<TPayload = ()> {
     Opaque,
-    Wrapper,
+    Wrapper(TPayload),
     Record(MemberNames<ValueKeyName, ()>),
-    Enum(MemberNames<VariantName, Option<()>>),
+    Enum(MemberNames<VariantName, Option<TPayload>>),
 }
 
-impl From<&BuiltIn> for ConstructorShape {
-    fn from(built_in: &BuiltIn) -> Self {
-        match built_in.entity.shape.reference() {
-            Shape::Opaque => Self::Opaque,
-            Shape::Struct(Payload::Wrapper(_)) => Self::Wrapper,
-            Shape::Struct(Payload::Record(keys)) => Self::Record(MemberNames::Complete(
-                keys.keys().copied().map(|key| (key, ())).collect(),
-            )),
-            Shape::Enum(variants) => Self::Enum(MemberNames::Complete(
-                variants
-                    .iter()
-                    .map(|(name, payload)| {
-                        (name.dereference(), written_payload(payload).map(|_| ()))
-                    })
-                    .collect(),
-            )),
+impl<TPayload> ConstructorShape<TPayload> {
+    pub fn without_payloads(self) -> ConstructorShape {
+        match self {
+            Self::Opaque => ConstructorShape::Opaque,
+            Self::Wrapper(_) => ConstructorShape::Wrapper(()),
+            Self::Record(keys) => ConstructorShape::Record(keys),
+            Self::Enum(variants) => {
+                ConstructorShape::Enum(variants.map(|payload| payload.map(|_| ())))
+            }
         }
     }
 }
@@ -57,10 +50,31 @@ pub enum MemberNames<K, V> {
 }
 
 impl<K: Ord, V> MemberNames<K, V> {
-    fn get(&self, name: &K) -> Result<Option<&V>, ()> {
+    /// The first member of this name that parsed.
+    pub fn declared(&self, name: &K) -> Option<&V> {
         match self {
-            Self::Complete(members) => members.get(name).wrap_ok(),
-            Self::Incomplete(members) => members.get(name).map(Some).ok_or(()),
+            Self::Complete(members) | Self::Incomplete(members) => members.get(name),
+        }
+    }
+
+    /// `Err` when `name` can be a member that did not parse.
+    fn get(&self, name: &K) -> Result<Option<&V>, ()> {
+        match (self, self.declared(name)) {
+            (Self::Incomplete(_), None) => ().wrap_err(),
+            (_, declared) => declared.wrap_ok(),
+        }
+    }
+
+    fn map<U>(self, map: impl Fn(V) -> U) -> MemberNames<K, U> {
+        let map_all = |members: BTreeMap<K, V>| {
+            members
+                .into_iter()
+                .map(|(name, value)| (name, map(value)))
+                .collect()
+        };
+        match self {
+            Self::Complete(members) => MemberNames::Complete(map_all(members)),
+            Self::Incomplete(members) => MemberNames::Incomplete(map_all(members)),
         }
     }
 }
@@ -270,7 +284,7 @@ where
             )?;
             let payload = entity.payload.as_ref().ok()?;
             let mismatch = match (named.shape.reference(), payload.item.reference()) {
-                (ConstructorShape::Wrapper, ConstructorPayload::Wrapped(wrapped)) => {
+                (ConstructorShape::Wrapper(()), ConstructorPayload::Wrapped(wrapped)) => {
                     let declared = wrapper_payload();
                     let applied = declared.and_then(|ty| payload_type(named, ty, arguments));
                     let payload = check_wrapped(
@@ -313,7 +327,7 @@ where
                     })
                     .wrap_some();
                 }
-                (ConstructorShape::Wrapper, ConstructorPayload::Record(_)) => {
+                (ConstructorShape::Wrapper(()), ConstructorPayload::Record(_)) => {
                     takes_one_value_message(written)
                 }
                 (ConstructorShape::Record(_), ConstructorPayload::Wrapped(_)) => format!(
@@ -481,7 +495,7 @@ fn check_variant<TReport>(
     let variant_name = member.item.0;
     let declared = match shape {
         ConstructorShape::Enum(variants) => variants.get(member.item.0.reference()).ok()?,
-        ConstructorShape::Wrapper | ConstructorShape::Record(_) => None,
+        ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => None,
         ConstructorShape::Opaque => {
             emit(
                 report,

@@ -11,6 +11,7 @@ use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{
     DirectiveDefinition, description_directive, disposable_directive, id_directive,
 };
+use crate::entity_definition::declared_body;
 use crate::schema::keyword_of;
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
@@ -31,7 +32,7 @@ pub fn directives_to_add(
 ) -> impl Iterator<Item = IsographDirectiveName> {
     let target = match list.parent.reference() {
         IsographFieldDirectiveListParent::EntityDeclaration(entity) => {
-            DirectiveTarget::Entity(keyword_of(entity.inner))
+            DirectiveTarget::Entity(keyword_of(declared_body(entity.inner).reference()))
         }
         IsographFieldDirectiveListParent::RecordKeyDeclaration(_) => DirectiveTarget::RecordKey,
         IsographFieldDirectiveListParent::SelectableDeclaration(_) => DirectiveTarget::Field,

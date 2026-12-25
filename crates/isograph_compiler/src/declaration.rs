@@ -6,17 +6,17 @@ use intern::Lookup;
 use iso_types::{
     EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName, built_in, unit_type,
 };
-use iso_value_check::{ConstructorShape, MemberNames};
+use iso_value_check::ConstructorShape;
 use isograph_parser::{
-    EntityBody, EntityDeclaration, Slot, TypeAnnotation, TypeArgumentList, TypeParameterList,
-    TypeParameterNameWrapper, UnparsedChunkItems, VariantDeclaration, WrappedType, every_item,
-    items_that_parsed,
+    EntityBody, EntityDeclaration, TypeAnnotation, TypeArgumentList, TypeParameterList,
+    TypeParameterNameWrapper, VariantDeclaration, WrappedType, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{Span, WithSpan};
 
 use crate::directive_set::{directive_named, id_directive};
+use crate::entity_definition::entity_definitions;
 use crate::schema::first_entity_literal;
 use crate::validation::{DirectiveTarget, check_directives};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, entity_named, named_type_head};
@@ -165,53 +165,15 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<NamedEntity<ConstructorShape>, NameProblem> {
-    if let Some(builtin) = built_in(name) {
-        return NamedEntity {
-            type_parameters: builtin.entity.type_parameters.clone(),
-            shape: builtin.to(),
-        }
-        .wrap_ok();
-    }
-    let literal = first_entity_literal(db, client, name).ok_or(NameProblem::UnknownEntity(name))?;
-    let parameters = resolved_type_parameters(literal.item)?;
-    let shape = match literal.item.body.as_ref() {
-        None => ConstructorShape::Opaque,
-        Some(Err(_)) => return NameProblem::InvalidDeclaration(name).wrap_err(),
-        Some(Ok(body)) => match body.item.reference() {
-            EntityBody::Wrapper(_) => ConstructorShape::Wrapper,
-            EntityBody::Record(record) => {
-                ConstructorShape::Record(member_names(record.0.as_slice(), |member| {
-                    (member.key.item.0, ())
-                }))
-            }
-            EntityBody::Enum(variants) => {
-                ConstructorShape::Enum(member_names(variants.0.as_slice(), |variant| {
-                    (variant.name.item.0, variant.payload.as_ref().map(|_| ()))
-                }))
-            }
-        },
-    };
+    let definition = entity_definitions(db, client, name)
+        .next()
+        .ok_or(NameProblem::UnknownEntity(name))?;
+    let invalid = NameProblem::InvalidDeclaration(name);
     NamedEntity {
-        type_parameters: parameters.into_boxed_slice(),
-        shape,
+        type_parameters: definition.type_parameters.map_err(|()| invalid)?,
+        shape: definition.body.map_err(|_| invalid)?.without_payloads(),
     }
     .wrap_ok()
-}
-
-fn member_names<T, K: Ord, V>(
-    slots: &[WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>],
-    member: impl Fn(&T) -> (K, V),
-) -> MemberNames<K, V> {
-    let mut members = BTreeMap::new();
-    items_that_parsed(slots).for_each(|item| {
-        let (name, value) = member(item.item.reference());
-        members.entry(name).or_insert(value);
-    });
-    if every_item(slots).is_some() {
-        MemberNames::Complete(members)
-    } else {
-        MemberNames::Incomplete(members)
-    }
 }
 
 pub(crate) fn resolved_type_parameters(

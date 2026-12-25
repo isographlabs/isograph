@@ -4,11 +4,12 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
-use indexmap::IndexSet;
+use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{
     BUILT_INS, EntityHead, EntityType, IsoType, Shape, TypeParameterName, built_in, written_payload,
 };
+use iso_value_check::ConstructorShape;
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
     VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
@@ -22,7 +23,7 @@ use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
-use crate::entity_definition::variant_payload;
+use crate::entity_definition::{declared_body, entity_definitions, variant_payload};
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
@@ -185,7 +186,7 @@ pub(crate) fn declared_keys(
         .map(|entry| entry.item.reference())
 }
 
-pub(crate) fn variants(
+fn variants(
     declaration: &EntityDeclaration,
     name: VariantName,
 ) -> impl Iterator<Item = &VariantDeclaration> {
@@ -315,23 +316,21 @@ pub fn entity_named<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
 ) -> DiagnosticResult<Entity> {
-    if let Some(entry) = built_in(entity_name) {
-        return Entity {
-            name: entity_name,
-            keyword: keyword_of_shape(entry.entity.shape.reference()),
-            description: entry.description.wrap_some(),
-        }
-        .wrap_ok();
-    }
-    let source = first_entity_literal(db, client, entity_name)
+    let definition = entity_definitions(db, client, entity_name)
+        .next()
         .ok_or_else(|| unknown_entity_diagnostic(entity_name))?;
-    entity_of_declaration(source.item).wrap_ok()
+    Entity {
+        name: entity_name,
+        keyword: keyword_of(definition.body.reference()),
+        description: definition.description,
+    }
+    .wrap_ok()
 }
 
 pub fn entity_of_declaration(declaration: &EntityDeclaration) -> Entity {
     Entity {
         name: declaration.name.item.0,
-        keyword: keyword_of(declaration),
+        keyword: keyword_of(declared_body(declaration).reference()),
         description: written_description(declaration.directive_set.as_ref()),
     }
 }
@@ -419,7 +418,11 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
         .filter_map(|name| {
             let source = source_entity_definitions(db, client, name.dereference())
                 .find(|source| source.literal.context.is_some())?;
-            (name.dereference(), keyword_of(source.item)).wrap_some()
+            (
+                name.dereference(),
+                keyword_of(declared_body(source.item).reference()),
+            )
+                .wrap_some()
         })
         .collect()
 }
@@ -466,15 +469,14 @@ pub(crate) fn keyword_of_shape(shape: &Shape) -> EntityKeyword {
     }
 }
 
-pub(crate) fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
-    match declaration.body.as_ref() {
-        None => EntityKeyword::Entity,
-        Some(Err(MissingBody::Struct)) => EntityKeyword::Struct,
-        Some(Err(MissingBody::Enum)) => EntityKeyword::Enum,
-        Some(Ok(body)) => match body.item {
-            EntityBody::Wrapper(_) | EntityBody::Record(_) => EntityKeyword::Struct,
-            EntityBody::Enum(_) => EntityKeyword::Enum,
-        },
+pub(crate) fn keyword_of<TPayload>(
+    body: &Result<ConstructorShape<TPayload>, MissingBody>,
+) -> EntityKeyword {
+    match body {
+        Ok(ConstructorShape::Opaque) => EntityKeyword::Entity,
+        Ok(ConstructorShape::Wrapper(_) | ConstructorShape::Record(_))
+        | Err(MissingBody::Struct) => EntityKeyword::Struct,
+        Ok(ConstructorShape::Enum(_)) | Err(MissingBody::Enum) => EntityKeyword::Enum,
     }
 }
 
@@ -484,11 +486,8 @@ pub fn named_type_head<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<EntityHead, NameProblem> {
-    let parameters = entity_literal(db, client, name)
-        .map_err(|()| NameProblem::UnknownEntity(name))?
-        .map(|literal| resolved_type_parameters(literal.item))
-        .transpose()?;
-    EntityHead::resolve(name, || parameters.as_ref().map(IndexSet::as_slice))
+    let parameters = named_type_parameters(db, client, name)?;
+    EntityHead::resolve(name, || parameters.as_ref().wrap_some())
         .ok_or(NameProblem::InvalidDeclaration(name))
 }
 
@@ -497,18 +496,12 @@ pub fn named_type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<IndexSet<TypeParameterName>, NameProblem> {
-    if let Some(entry) = built_in(name) {
-        return entry
-            .entity
-            .type_parameters
-            .iter()
-            .copied()
-            .collect::<IndexSet<_>>()
-            .wrap_ok();
-    }
-    let literal = first_entity_literal(db, client, name).ok_or(NameProblem::UnknownEntity(name))?;
-    resolved_type_parameters(literal.item)
+) -> Result<Box<Slice<TypeParameterName>>, NameProblem> {
+    entity_definitions(db, client, name)
+        .next()
+        .ok_or(NameProblem::UnknownEntity(name))?
+        .type_parameters
+        .map_err(|()| NameProblem::InvalidDeclaration(name))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -614,7 +607,8 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
         .collect()
 }
 
-type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, &'db EntityDeclaration>;
+pub(crate) type EntityLiteral<'db, THost> =
+    SourceIsoLiteralItem<'db, THost, &'db EntityDeclaration>;
 
 pub(crate) fn entity_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

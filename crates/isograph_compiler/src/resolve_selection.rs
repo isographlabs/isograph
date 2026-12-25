@@ -59,7 +59,7 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     let named = constructor_shape(db, client, record.name()).as_ref().ok()?;
     let non_enum = match named.shape.reference() {
         ConstructorShape::Enum(variants) => return variants.wrap_some(),
-        ConstructorShape::Wrapper | ConstructorShape::Record(_) => NonEnumType::Struct,
+        ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => NonEnumType::Struct,
         ConstructorShape::Opaque if record.name() == *ARRAY => NonEnumType::List,
         ConstructorShape::Opaque => NonEnumType::Opaque,
     };

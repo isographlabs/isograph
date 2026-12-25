@@ -1,15 +1,144 @@
-use common_lang_types::{EntityName, ValueKeyName, VariantName};
-use iso_types::{IsoType, Shape, built_in};
-use isograph_parser::{EntityBody, EntityDeclaration, TypeAnnotation};
+use std::collections::BTreeMap;
+
+use common_lang_types::{DescriptionValue, EntityName, ValueKeyName, VariantName};
+use indexmap::{IndexSet, set::Slice};
+use iso_types::{
+    BuiltIn, IsoType, Payload, Shape, TypeParameterName, built_in, unit_type, written_payload,
+};
+use iso_value_check::{ConstructorShape, MemberNames};
+use isograph_parser::{
+    EntityBody, EntityDeclaration, MissingBody, Slot, TypeAnnotation, UnparsedChunkItems,
+    WrappedType, every_item, items_that_parsed,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::declaration::{
-    resolve_payload, resolve_type_with, resolve_wrapper, resolved_type_parameters,
-};
-use crate::schema::{first_entity_literal, record_keys, variants};
-use crate::{ClientId, CompilationProfile, IsographDb};
+use crate::declaration::{resolve_type_with, resolve_wrapper, resolved_type_parameters};
+use crate::declaration_index::{definitions_in_order, literals_declaring_entity};
+use crate::directive_set::written_description;
+use crate::schema::{EntityLiteral, literal_item, record_keys};
+use crate::{ClientId, CompilationProfile, HostLanguage, IsographDb};
+
+/// One definition of an entity.
+pub(crate) struct EntitySource<'db, THost: HostLanguage> {
+    /// `None` when no file contains the definition.
+    pub literal: Option<EntityLiteral<'db, THost>>,
+    pub description: Option<DescriptionValue>,
+    /// `Err` when the list did not parse.
+    pub type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
+    /// `Err` when nothing that parsed follows `struct` or `enum`.
+    pub body: Result<ConstructorShape<PayloadSource<'db>>, MissingBody>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum PayloadSource<'db> {
+    Annotation(&'db WrappedType),
+    Type(&'db IsoType),
+}
+
+/// Every definition of `name`, the first definition first.
+pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> impl Iterator<Item = EntitySource<'_, TProfile::HostLanguage>> {
+    definitions_in_order(name, literals_declaring_entity(db, client, name)).filter_map(
+        move |literal| match literal {
+            None => built_in(name).map(built_in_source),
+            Some(literal) => literal_item(db, literal)?.entity().map(declared_source),
+        },
+    )
+}
+
+fn built_in_source<THost: HostLanguage>(entry: &BuiltIn) -> EntitySource<'_, THost> {
+    EntitySource {
+        literal: None,
+        description: entry.description.wrap_some(),
+        type_parameters: entry.entity.type_parameters.clone().wrap_ok(),
+        body: built_in_body(entry.entity.shape.reference()).wrap_ok(),
+    }
+}
+
+fn declared_source<THost: HostLanguage>(
+    literal: EntityLiteral<'_, THost>,
+) -> EntitySource<'_, THost> {
+    let declaration = literal.item;
+    EntitySource {
+        literal: literal.wrap_some(),
+        description: written_description(declaration.directive_set.as_ref()),
+        type_parameters: resolved_type_parameters(declaration)
+            .map(IndexSet::into_boxed_slice)
+            .map_err(|_| ()),
+        body: declared_body(declaration),
+    }
+}
+
+fn built_in_body(shape: &Shape) -> ConstructorShape<PayloadSource<'_>> {
+    match shape {
+        Shape::Opaque => ConstructorShape::Opaque,
+        Shape::Struct(Payload::Wrapper(ty)) => ConstructorShape::Wrapper(PayloadSource::Type(ty)),
+        Shape::Struct(Payload::Record(keys)) => ConstructorShape::Record(MemberNames::Complete(
+            keys.keys().map(|key| (key.dereference(), ())).collect(),
+        )),
+        Shape::Enum(variants) => ConstructorShape::Enum(MemberNames::Complete(
+            variants
+                .iter()
+                .map(|(name, payload)| {
+                    (
+                        name.dereference(),
+                        written_payload(payload).map(PayloadSource::Type),
+                    )
+                })
+                .collect(),
+        )),
+    }
+}
+
+pub(crate) fn declared_body(
+    declaration: &EntityDeclaration,
+) -> Result<ConstructorShape<PayloadSource<'_>>, MissingBody> {
+    let Some(body) = declaration.body.as_ref() else {
+        return ConstructorShape::Opaque.wrap_ok();
+    };
+    let body = body.as_ref().map_err(Postfix::dereference)?;
+    match body.item.reference() {
+        EntityBody::Wrapper(wrapped) => {
+            ConstructorShape::Wrapper(PayloadSource::Annotation(wrapped))
+        }
+        EntityBody::Record(record) => {
+            ConstructorShape::Record(member_names(record.0.as_slice(), |member| {
+                (member.key.item.0, ())
+            }))
+        }
+        EntityBody::Enum(variants) => {
+            ConstructorShape::Enum(member_names(variants.0.as_slice(), |variant| {
+                let payload = variant.payload.as_ref();
+                (
+                    variant.name.item.0,
+                    payload.map(|wrapped| PayloadSource::Annotation(wrapped.item.reference())),
+                )
+            }))
+        }
+    }
+    .wrap_ok()
+}
+
+fn member_names<'a, T, K: Ord, V>(
+    slots: &'a [WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>],
+    member: impl Fn(&'a T) -> (K, V),
+) -> MemberNames<K, V> {
+    let mut members = BTreeMap::new();
+    items_that_parsed(slots).for_each(|item| {
+        let (name, value) = member(item.item.reference());
+        members.entry(name).or_insert(value);
+    });
+    if every_item(slots).is_some() {
+        MemberNames::Complete(members)
+    } else {
+        MemberNames::Incomplete(members)
+    }
+}
 
 /// The type in the parentheses of `struct Cursor(String)`. `Err` when the
 /// definition has no such type, or when the type has an error.
@@ -19,18 +148,11 @@ pub(crate) fn wrapper_payload<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
 ) -> Result<IsoType, ()> {
-    let declaration = first_declaration(db, client, entity)?;
-    let Some(Ok(WithSpan {
-        item: EntityBody::Wrapper(wrapped),
-        ..
-    })) = declaration.body.as_ref()
-    else {
+    let definition = entity_definitions(db, client, entity).next().ok_or(())?;
+    let Ok(ConstructorShape::Wrapper(payload)) = definition.body else {
         return ().wrap_err();
     };
-    resolve_wrapper(wrapped, &|annotation| {
-        resolve_member(db, client, declaration, annotation).ok()
-    })
-    .ok_or(())
+    resolve_payload(db, client, definition.type_parameters.reference(), payload)
 }
 
 /// The payload of a variant, which is `Unit` if it declares none. `Err` when
@@ -42,18 +164,19 @@ pub(crate) fn variant_payload<TProfile: CompilationProfile>(
     entity: EntityName,
     variant: VariantName,
 ) -> Result<IsoType, ()> {
-    if let Some(entry) = built_in(entity) {
-        let Shape::Enum(variants) = entry.entity.shape.reference() else {
-            return ().wrap_err();
-        };
-        return variants.get(variant.reference()).cloned().ok_or(());
+    let definition = entity_definitions(db, client, entity).next().ok_or(())?;
+    let Ok(ConstructorShape::Enum(variants)) = definition.body.as_ref() else {
+        return ().wrap_err();
+    };
+    match variants.declared(variant.reference()).ok_or(())? {
+        Some(payload) => resolve_payload(
+            db,
+            client,
+            definition.type_parameters.reference(),
+            payload.dereference(),
+        ),
+        None => unit_type().wrap_ok(),
     }
-    let declaration = first_declaration(db, client, entity)?;
-    let variant = variants(declaration, variant).next().ok_or(())?;
-    resolve_payload(variant, &|annotation| {
-        resolve_member(db, client, declaration, annotation).ok()
-    })
-    .ok_or(())
 }
 
 /// `Err` when the definition has no such key, or when the type has an error.
@@ -64,27 +187,40 @@ pub(crate) fn record_key_type<TProfile: CompilationProfile>(
     entity: EntityName,
     key: ValueKeyName,
 ) -> Result<IsoType, ()> {
-    let declaration = first_declaration(db, client, entity)?;
-    let entry = record_keys(declaration, key).next().ok_or(())?;
-    resolve_member(db, client, declaration, entry.type_.reference())
+    let definition = entity_definitions(db, client, entity).next().ok_or(())?;
+    let entry = definition
+        .literal
+        .and_then(|source| record_keys(source.item, key).next())
+        .ok_or(())?;
+    resolve_member(
+        db,
+        client,
+        definition.type_parameters.reference(),
+        entry.type_.reference(),
+    )
 }
 
-fn first_declaration<TProfile: CompilationProfile>(
+fn resolve_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-) -> Result<&EntityDeclaration, ()> {
-    first_entity_literal(db, client, entity)
-        .map(|literal| literal.item)
-        .ok_or(())
+    type_parameters: &Result<Box<Slice<TypeParameterName>>, ()>,
+    payload: PayloadSource<'_>,
+) -> Result<IsoType, ()> {
+    match payload {
+        PayloadSource::Type(ty) => ty.clone().wrap_ok(),
+        PayloadSource::Annotation(wrapped) => resolve_wrapper(wrapped, &|annotation| {
+            resolve_member(db, client, type_parameters, annotation).ok()
+        })
+        .ok_or(()),
+    }
 }
 
 fn resolve_member<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    declaration: &EntityDeclaration,
+    type_parameters: &Result<Box<Slice<TypeParameterName>>, ()>,
     annotation: &WithSpan<TypeAnnotation>,
 ) -> Result<IsoType, ()> {
-    let parameters = resolved_type_parameters(declaration).map_err(|_| ())?;
-    resolve_type_with(db, client, parameters.as_slice(), annotation, &mut |_| {}).map_err(|_| ())
+    let type_parameters = type_parameters.as_ref().map_err(Postfix::dereference)?;
+    resolve_type_with(db, client, type_parameters, annotation, &mut |_| {}).map_err(|_| ())
 }
