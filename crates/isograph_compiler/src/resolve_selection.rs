@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
-use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
+use isograph_parser::{ListItems, Selection, TypeAnnotation, TypeArgumentList};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
@@ -393,8 +393,7 @@ fn resolve_on_record<TProfile: CompilationProfile>(
 /// What a field is where it is selected with type arguments.
 pub(crate) struct ResolvedSelection {
     pub type_arguments: Vec<IsoType>,
-    /// `None` when an argument definition of the field did not parse.
-    pub parameters: Option<Vec<ArgumentDefinition>>,
+    pub parameters: ListItems<ArgumentDefinition>,
     pub record: DiagnosticResult<Option<IsoType>>,
 }
 
@@ -429,18 +428,13 @@ fn resolved_selection<TProfile: CompilationProfile>(
     applied: Instantiation,
 ) -> ResolvedSelection {
     let substitute = |ty: &IsoType| ty.substitute(applied.bindings.reference());
-    let parameters = field_argument_definitions(db, client, field)
-        .as_ref()
-        .ok()
-        .map(|definitions| {
-            definitions
-                .iter()
-                .map(|definition| ArgumentDefinition {
-                    name: definition.name,
-                    type_: definition.type_.clone_err().map(substitute),
-                })
-                .collect()
-        });
+    let parameters = match field_argument_definitions(db, client, field) {
+        Ok(definitions) => definitions.map(|definition| ArgumentDefinition {
+            name: definition.name,
+            type_: definition.type_.clone_err().map(substitute),
+        }),
+        Err(_) => ListItems::unknown(),
+    };
     let record = field_target(db, client, field)
         .as_ref()
         .map(|target| target.as_ref().map(substitute))

@@ -68,7 +68,7 @@ pub use parse_iso_literal::{
     SelectableNameWrapper, SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal,
     resolve_offset,
 };
-pub use parsed_list::ParsedList;
+pub use parsed_list::{ListItems, ParsedList};
 pub use selections::{
     AliasedSelection, AliasedSelectionPath, ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath,
     MatchArms, MatchArmsPath, Selection, SelectionBody, SelectionBodyParent, SelectionItem,

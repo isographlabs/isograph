@@ -8,7 +8,7 @@ use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentDefinition, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    SelectableKey, field_argument_definitions,
+    SelectableKey, every_field_argument_definition,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -23,18 +23,13 @@ pub(crate) fn parameters_type_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let definitions = field_argument_definitions(db, client, field).clone_err()?;
+    let definitions = every_field_argument_definition(db, client, field)?;
     if definitions.is_empty() {
         return None.wrap_ok();
     }
-    printed(parameters_type_module(
-        db,
-        client,
-        field,
-        definitions.as_slice(),
-    )?)?
-    .wrap_some()
-    .wrap_ok()
+    printed(parameters_type_module(db, client, field, definitions)?)?
+        .wrap_some()
+        .wrap_ok()
 }
 
 /// The module `parameters_type.ts` of a field exports the tuple type of

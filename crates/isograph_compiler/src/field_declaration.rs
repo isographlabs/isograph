@@ -13,9 +13,10 @@ use common_lang_types::{
 use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
+use iso_value_check::Variables;
 use isograph_parser::{
-    ArmPattern, LoadableDeclaration, MatchArm, ParsedList, SelectableDeclaration, Selection,
-    SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList,
+    ArmPattern, ListItems, LoadableDeclaration, MatchArm, ParsedList, SelectableDeclaration,
+    Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList,
     VariableDeclarationList, every_item,
 };
 use pico_macros::memo;
@@ -365,14 +366,13 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
 }
 
 /// Returns the argument definitions of `field entity.selectable`, in the order
-/// of the declaration. `Err` when the field is not defined or when a definition
-/// did not parse.
+/// of the declaration. `Err` when the field is not defined.
 #[memo]
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+) -> DiagnosticResult<ListItems<ArgumentDefinition>> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     argument_definitions(
@@ -381,53 +381,85 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         field_parameters(literal.item).as_slice(),
         literal.item.variable_definitions(),
     )
-    .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(literal.item)))
+    .wrap_ok()
+}
+
+/// `Err` also when a part of the argument definitions did not parse.
+pub fn every_field_argument_definition<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<&[ArgumentDefinition]> {
+    let definitions = field_argument_definitions(db, client, field).clone_err()?;
+    definitions.complete().ok_or_else(|| {
+        field_literal(db, client, field).map_or_else(
+            || field_declaration_diagnostic(field),
+            |literal| unparsed_argument_definition(SelectionOwner::Field(literal.item)),
+        )
+    })
+}
+
+/// The variables that a selection can use in a declaration with `parameters`.
+/// A parameter replaces a variable of `enclosing` with the same name.
+pub(crate) fn variables_in_declaration(
+    enclosing: &Variables,
+    parameters: &ListItems<ArgumentDefinition>,
+) -> Variables {
+    let with_parameters = |variables: BTreeMap<_, _>| {
+        // The first parameter with a name counts.
+        let own = parameters.items().iter().rev();
+        variables
+            .into_iter()
+            .chain(own.map(|parameter| (parameter.name, parameter.type_.clone())))
+            .collect::<BTreeMap<_, _>>()
+    };
+    match (parameters.complete(), enclosing) {
+        (Some(_), Variables::Complete(enclosing)) => {
+            Variables::Complete(with_parameters(enclosing.clone()))
+        }
+        (Some(_), Variables::Incomplete(enclosing)) => {
+            Variables::Incomplete(with_parameters(enclosing.clone()))
+        }
+        // A parameter that did not parse can have the name of a variable of
+        // `enclosing`.
+        (None, _) => Variables::Incomplete(with_parameters(BTreeMap::new())),
+    }
 }
 
 /// The parameters of `declaration`, and the variables that its selection can
-/// use. These are the parameters and then the variables of `scope`, so that
-/// the first one with a name is the nearest declaration. `Err` when the
-/// variables of `scope` are unknown.
+/// use.
 pub(crate) fn loadable_variables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     declaration: &LoadableDeclaration,
-) -> DiagnosticResult<(Vec<ArgumentDefinition>, Vec<ArgumentDefinition>)> {
-    let enclosing = scope
-        .variables
-        .ok_or_else(|| unchecked_arguments(scope.owner))?;
-    let parameters = declaration
-        .variable_definitions
-        .as_ref()
-        .ok()
-        .and_then(|list| argument_definitions(db, client, scope.type_parameters, list.wrap_some()))
-        .ok_or_else(|| unparsed_argument_definition(scope.owner))?;
-    let variables = [parameters.as_slice(), enclosing].concat();
-    (parameters, variables).wrap_ok()
+) -> (ListItems<ArgumentDefinition>, Variables) {
+    let parameters = match declaration.variable_definitions.as_ref() {
+        Ok(list) => argument_definitions(db, client, scope.type_parameters, list.wrap_some()),
+        Err(()) => ListItems::unknown(),
+    };
+    let variables = variables_in_declaration(scope.variables, parameters.reference());
+    (parameters, variables)
 }
 
-/// `None` when a definition did not parse.
 pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     list: Option<&WithSpan<VariableDeclarationList>>,
-) -> Option<Vec<ArgumentDefinition>> {
-    every_item(list.into_iter().flat_map(|list| list.item.slots().iter()))
-        .ok()?
-        .into_iter()
-        .map(|definition| ArgumentDefinition {
-            name: definition.item.name.item.0,
-            type_: record_type(
-                db,
-                client,
-                type_parameters,
-                definition.item.type_.reference(),
-            ),
-        })
-        .collect::<Vec<_>>()
-        .wrap_some()
+) -> ListItems<ArgumentDefinition> {
+    let Some(list) = list else {
+        return Vec::new().to();
+    };
+    list.item.map(|definition| ArgumentDefinition {
+        name: definition.item.name.item.0,
+        type_: record_type(
+            db,
+            client,
+            type_parameters,
+            definition.item.type_.reference(),
+        ),
+    })
 }
 
 fn unparsed_argument_definition(owner: SelectionOwner<'_>) -> Diagnostic {
@@ -480,12 +512,14 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         .as_ref()
         .map_err(Clone::clone)?;
     let parameters = field_parameters(literal.item);
+    let variables = variables_in_declaration(
+        Variables::Complete(BTreeMap::new()).reference(),
+        field_argument_definitions(db, client, field).clone_err()?,
+    );
     let scope = Scope {
         owner: SelectionOwner::Field(literal.item),
         type_parameters: parameters.as_slice(),
-        variables: field_argument_definitions(db, client, field)
-            .as_deref()
-            .ok(),
+        variables: variables.reference(),
         enclosing_sets: EnclosingSets::EachIsClosed,
     };
     let parent = ParentType {
@@ -697,20 +731,23 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         type_parameters: type_parameters.as_slice(),
         ..scope
     };
-    let (definitions, variables) = loadable_variables(db, client, scope, loadable)?;
+    let (definitions, variables) = loadable_variables(db, client, scope, loadable);
+    let definitions = definitions
+        .complete()
+        .ok_or_else(|| unparsed_argument_definition(scope.owner))?;
     let parameters = definitions
         .iter()
         .map(|parameter| parameter.name)
         .collect::<Vec<_>>();
     let parameter_types = definitions
-        .into_iter()
-        .map(|parameter| parameter.type_.map_err(|_| unchecked()))
+        .iter()
+        .map(|parameter| parameter.type_.clone().map_err(|_| unchecked()))
         .collect::<DiagnosticResult<_>>()?;
     let selection = reader_item(
         db,
         client,
         Scope {
-            variables: variables.as_slice().wrap_some(),
+            variables: variables.reference(),
             ..scope
         },
         parent,
@@ -847,7 +884,7 @@ fn reader_selection<TProfile: CompilationProfile>(
             field,
             editable: None,
         }),
-        resolved.parameters.as_deref(),
+        resolved.parameters.reference(),
         selection.name.location,
         selection.arguments.as_ref(),
         &mut |_| {},
@@ -887,7 +924,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ArgumentDefinition, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+        ArgumentDefinition, ListItems, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
         field_argument_definitions, selectable_reader_selection_set,
     };
     use crate::test_profile::{DEMO, TestProfile, key, number, source_path};
@@ -911,7 +948,7 @@ mod tests {
         selectable_reader_selection_set(db, CLIENT, field).clone()
     }
 
-    fn argument_definitions_of(sources: &str) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+    fn argument_definitions_of(sources: &str) -> DiagnosticResult<ListItems<ArgumentDefinition>> {
         let db = db_with(&[("src/a.ts", sources)]);
         let field = key("Root", "a");
         field_argument_definitions(db.reference(), CLIENT, field).clone()
@@ -941,9 +978,13 @@ mod tests {
                     type_: primitive("String").wrap_ok(),
                 },
             ]
+            .to::<ListItems<_>>()
             .wrap_ok()
         );
-        assert_eq!(argument_definitions_of("iso(`field Root.a`)"), Ok(vec![]));
+        assert_eq!(
+            argument_definitions_of("iso(`field Root.a`)"),
+            vec![].to::<ListItems<_>>().wrap_ok()
+        );
     }
 
     #[test]
@@ -960,6 +1001,7 @@ mod tests {
                     type_: primitive("String").wrap_ok(),
                 },
             ]
+            .to::<ListItems<_>>()
             .wrap_ok()
         );
     }

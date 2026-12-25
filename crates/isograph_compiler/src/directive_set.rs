@@ -4,7 +4,7 @@ use common_lang_types::{
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_parser::{
-    Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
+    Boolean, IsographFieldDirective, IsographFieldDirectiveList, ListItems, NonConstantValue,
     RecordKeyDeclaration,
 };
 use pico_macros::memo;
@@ -20,20 +20,20 @@ use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
     pub name: IsographDirectiveName,
-    pub parameters: Vec<ArgumentDefinition>,
+    pub parameters: ListItems<ArgumentDefinition>,
 }
 
 pub(crate) fn disposable_directive() -> DirectiveDefinition {
     DirectiveDefinition {
         name: "disposable".intern().to(),
-        parameters: vec![],
+        parameters: vec![].to(),
     }
 }
 
 pub(crate) fn id_directive() -> DirectiveDefinition {
     DirectiveDefinition {
         name: "id".intern().to(),
-        parameters: vec![],
+        parameters: vec![].to(),
     }
 }
 
