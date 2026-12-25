@@ -161,14 +161,16 @@ type FieldInput = {
  * What the function of a field declared with `to` returns. `R` is the type of
  * the records that the field points to.
  *
- * `mergedSelectionSet` is called once. It calls `constructRecord` once on each
- * record that the field points to. `constructRecord` constructs the fields
- * selected on that record and returns an object that holds them, which is never
- * null, in a pair with their cleanup, which the caller of `constructRecord`
- * owns. `mergedSelectionSet` returns the results in the field's own structure,
- * in a pair with a cleanup for them.
+ * `mergedSelectionSet` is called once for each plan that selects the field. A
+ * store can keep the field, so the calls can be far apart. Each call is
+ * independent and returns a cleanup of its own. It calls `constructRecord` once
+ * on each record that the field points to. `constructRecord` constructs the
+ * fields selected on that record and returns an object that holds them, which
+ * is never null, in a pair with their cleanup, which the caller of
+ * `constructRecord` owns. `mergedSelectionSet` returns the results in the
+ * field's own structure, in a pair with a cleanup for them.
  *
- * `readerSelectionSet` is called once for each distinct reader of the field,
+ * `readerSelectionSet` is called once for each distinct reader in a plan,
  * with the result of `mergedSelectionSet` as `constructed`. `read` returns what
  * the reader receives for one record. For a reader with a selection set, that
  * is an object of the selected fields. For a reader without one, it is the
@@ -292,23 +294,47 @@ export type Store = {
 };
 
 /**
+ * Returns the result of `create`, or a result that the store kept for an equal
+ * `record`, `key` and `args`. `key` is the function of a field and `args` are
+ * its parameters, or `key` is a plan and `args` are its variables. `create`
+ * adds the cleanups of its result to the value that it receives. The caller
+ * runs only those in `mutableCleanups`.
+ */
+export type Construct = <T>(
+  record: unknown,
+  key: object,
+  args: ReadonlyArray<unknown>,
+  mutableCleanups: PlanCleanups,
+  create: (mutableCleanups: PlanCleanups) => T,
+) => T;
+
+export function createStore(construct: Construct): Store {
+  return {
+    execute: (plan, variables, record) =>
+      execute(construct, plan, variables, record, []),
+  };
+}
+
+/**
  * The returned store keeps nothing, so each call constructs everything. A field
  * or reader that throws during construction prevents the caller from receiving
  * the cleanup for earlier steps. A cleanup that throws stops the reverse walk.
  */
 export function createNoopStore(): Store {
-  return {
-    execute: (plan, variables, record) => execute(plan, variables, record, []),
-  };
+  return createStore((_record, _key, _args, mutableCleanups, create) =>
+    create(mutableCleanups),
+  );
 }
 
 function execute(
+  construct: Construct,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
   capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<unknown> {
   const [{ values }, dispose] = runPlan(
+    construct,
     plan,
     variables,
     record,
@@ -318,7 +344,7 @@ function execute(
 }
 
 /** The cleanups of one run of a plan. */
-type PlanCleanups = {
+export type PlanCleanups = {
   /** In the order of construction. A call of a `fn` adds its own. */
   readonly cleanups: Set<CleanupFn>;
   state: 'Open' | 'CleanedUp';
@@ -345,14 +371,32 @@ function cleanUp(mutableCleanups: PlanCleanups): void {
  * steps and the calls of the plan's `fn`s constructed.
  */
 function runPlan(
+  construct: Construct,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
   capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<ConstructedRecord> {
   const cleanups = createPlanCleanups();
+  // `construct` does not receive `capturedValues`. They are values of fields on
+  // `record`, and `plan` and `variables` decide which fields and arguments.
+  const constructed = construct(
+    record,
+    plan,
+    variables,
+    cleanups,
+    (mutableCleanups) =>
+      runSteps(
+        construct,
+        plan,
+        variables,
+        record,
+        capturedValues,
+        mutableCleanups,
+      ),
+  );
   return [
-    runSteps(plan, variables, record, capturedValues, cleanups),
+    constructed,
     function dispose() {
       cleanUp(cleanups);
     },
@@ -360,6 +404,7 @@ function runPlan(
 }
 
 function runSteps(
+  construct: Construct,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
@@ -370,28 +415,44 @@ function runSteps(
   for (const step of plan) {
     if (step.kind === 'Loadable') {
       values.push(
-        constructLoadable(step, variables, values, record, mutableCleanups),
+        constructLoadable(
+          construct,
+          step,
+          variables,
+          values,
+          record,
+          mutableCleanups,
+        ),
       );
       continue;
     }
-    const constructed = callField(
-      step,
-      {
-        data:
-          step.data == null
-            ? null
-            : createConstantCell(selectionData(step.data, values)),
-        parameters: substitute(step.args, variables),
-        self: record,
-      },
-      mutableCleanups,
-    );
+    const parameters = substitute(step.args, variables);
+    const create = (mutableCleanups: PlanCleanups) =>
+      callField(
+        step,
+        {
+          data:
+            step.data == null
+              ? null
+              : createConstantCell(selectionData(step.data, values)),
+          parameters,
+          self: record,
+        },
+        mutableCleanups,
+      );
+    // Every selection set has the function `returnData`, so it does not
+    // identify a field.
+    const constructed =
+      step.field === returnData
+        ? create(mutableCleanups)
+        : construct(record, step.field, parameters, mutableCleanups, create);
     switch (step.kind) {
       case 'ConstructField':
       case 'ConstructDisposableField':
         addCleanup(
           mutableCleanups,
           pushSelectionSetResults(
+            construct,
             values,
             constructed as ConstructedField<unknown, unknown>,
             step,
@@ -445,6 +506,7 @@ function callField(
  * field points to. Returns the cleanup of what it constructed.
  */
 function pushSelectionSetResults(
+  construct: Construct,
   mutableValues: Array<unknown>,
   constructedField: ConstructedField<unknown, unknown>,
   step: ConstructFieldStep | ConstructDisposableFieldStep,
@@ -452,7 +514,7 @@ function pushSelectionSetResults(
 ): CleanupFn {
   const { steps, selectionSets } = step.nested();
   const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(steps, variables, record, []),
+    runPlan(construct, steps, variables, record, []),
   );
   for (const read of selectionSets) {
     mutableValues.push(constructedField.readerSelectionSet(constructed, read));
@@ -462,6 +524,7 @@ function pushSelectionSetResults(
 
 /** The returned function adds the cleanup of each call to `mutableCleanups`. */
 function constructLoadable(
+  construct: Construct,
   step: LoadableStep,
   variables: Variables,
   values: ReadonlyArray<unknown>,
@@ -479,6 +542,7 @@ function constructLoadable(
       );
     }
     const [value, dispose] = execute(
+      construct,
       step.plan().steps,
       [...capturedVariables, ...parameters],
       record,
