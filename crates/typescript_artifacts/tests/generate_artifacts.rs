@@ -920,6 +920,16 @@ fn a_negative_integer_argument_is_printed_with_its_sign() {
 }
 
 #[test]
+fn two_spellings_of_one_number_are_one_argument() {
+    let plan = plan_of_page(
+        "value: Number",
+        "field Root.Page { a(1), other: a(1.0) }",
+        "fn() => Page",
+    );
+    assert_eq!(plan.matches("kind:'Literal'").count(), 1, "{plan}");
+}
+
+#[test]
 fn negative_zero_is_printed_as_negative_zero() {
     let plan = plan_of_page("value: Number", "field Root.Page { a(-0) }", "fn() => Page");
     assert!(plan.contains("args:[{kind:'Literal',value:-0"), "{plan}");

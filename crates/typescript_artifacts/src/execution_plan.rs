@@ -220,9 +220,7 @@ fn argument_value_expression(
         ArgumentValue::String(string) => {
             literal_argument(Expression::String(string.lookup().to_owned()))
         }
-        ArgumentValue::Number(number) => {
-            literal_argument(Expression::NumberLiteral(number.dereference()))
-        }
+        ArgumentValue::Number(number) => literal_argument(Expression::NumberLiteral(number.text())),
         ArgumentValue::Boolean(Boolean::True) => {
             literal_argument(Expression::Boolean(BooleanLiteral::True))
         }
@@ -421,10 +419,12 @@ fn nested_expression<TProfile: CompilationProfile>(
 mod tests {
     use intern::string_key::Intern;
     use iso_types::{EntityHead, IsoType};
+    use iso_value_check::finite_number;
     use isograph_compiler::{
         ArgumentValue, ArmProjection, MatchProjection, PlanVariable, ValueIndex,
         VariantArgumentValue, WrapperArgumentValue,
     };
+    use isograph_parser::NumberValue;
     use prelude::Postfix;
 
     use super::{argument_value_expression, match_expression};
@@ -432,6 +432,12 @@ mod tests {
     use crate::module::{Expression, TypeScriptItem, TypeScriptModule};
     use crate::names::GeneratedModule;
     use crate::swc;
+
+    fn number(text: &str) -> ArgumentValue<PlanVariable> {
+        finite_number(NumberValue(text.intern().to()))
+            .map(ArgumentValue::Number)
+            .expect("the test writes a finite number")
+    }
 
     fn printed(value: &ArgumentValue<PlanVariable>) -> String {
         let expression = argument_value_expression(value)
@@ -493,7 +499,7 @@ mod tests {
         let wrapper = WrapperArgumentValue {
             entity: "Box".intern().to(),
             declared_payload: IsoType::Parameter("T".intern().to()),
-            payload: ArgumentValue::Number("1".intern().to()),
+            payload: number("1"),
         };
         assert!(
             printed(ArgumentValue::Wrapper(wrapper.boxed()).reference())
@@ -544,9 +550,6 @@ mod tests {
 
     #[test]
     fn a_float_keeps_the_sign_of_negative_zero() {
-        assert!(
-            printed(ArgumentValue::Number("-0.0".intern().to()).reference())
-                .contains(r#"{kind:"Literal",value:-0.0}"#)
-        );
+        assert!(printed(number("-0.0").reference()).contains(r#"{kind:"Literal",value:-0}"#));
     }
 }

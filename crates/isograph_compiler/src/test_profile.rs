@@ -6,6 +6,8 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
+use iso_value_check::{ArgumentValue, finite_number};
+use isograph_parser::NumberValue;
 use pico::Database;
 use prelude::Postfix;
 use span::Span;
@@ -173,4 +175,10 @@ pub(crate) fn file(literals: &[&str]) -> String {
     literals.iter().fold(String::new(), |text, literal| {
         text + "iso(`" + literal + "`)\n"
     })
+}
+
+pub(crate) fn number<TVariable>(text: &str) -> ArgumentValue<TVariable> {
+    finite_number(NumberValue(text.intern().to()))
+        .map(ArgumentValue::Number)
+        .expect("the test writes a finite number")
 }

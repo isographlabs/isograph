@@ -785,7 +785,7 @@ mod tests {
     };
     use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
-    use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key, source_path};
+    use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path};
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -1634,7 +1634,6 @@ mod tests {
     #[test]
     fn the_plan_of_a_loadable_numbers_what_it_captures_and_then_its_parameters() {
         let page = "fn(other: Number, size: Number) => Page(other, size)";
-        let number = |text: &str| ArgumentValue::Number(text.intern().to());
         for (literal, captured, after, page_size) in [
             (
                 page,
@@ -1831,14 +1830,8 @@ mod tests {
         assert_eq!(
             fields_and_arguments(plan.reference()),
             vec![
-                (
-                    key("Root", "user"),
-                    ArgumentValue::Number("1".intern().to()).wrap_vec()
-                ),
-                (
-                    key("Root", "user"),
-                    ArgumentValue::Number("2".intern().to()).wrap_vec()
-                ),
+                (key("Root", "user"), number("1").wrap_vec()),
+                (key("Root", "user"), number("2").wrap_vec()),
                 (key("Root", "Page"), vec![]),
             ]
         );
@@ -1857,18 +1850,9 @@ mod tests {
         assert_eq!(
             fields_and_arguments(plan.reference()),
             vec![
-                (
-                    key("Root", "leaf"),
-                    ArgumentValue::Number("7".intern().to()).wrap_vec()
-                ),
-                (
-                    key("Root", "Inner"),
-                    ArgumentValue::Number("7".intern().to()).wrap_vec()
-                ),
-                (
-                    key("Root", "Outer"),
-                    ArgumentValue::Number("7".intern().to()).wrap_vec()
-                ),
+                (key("Root", "leaf"), number("7").wrap_vec()),
+                (key("Root", "Inner"), number("7").wrap_vec()),
+                (key("Root", "Outer"), number("7").wrap_vec()),
                 (key("Root", "Page"), vec![]),
             ]
         );
@@ -1888,7 +1872,7 @@ mod tests {
                     ArgumentValue::Variable(PlanVariable(1)),
                     ArgumentValue::Variable(PlanVariable(0)),
                     ArgumentValue::Variable(PlanVariable(0)),
-                    ArgumentValue::Number("7".intern().to()),
+                    number("7"),
                 ]
             )
                 .wrap_vec()

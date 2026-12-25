@@ -896,10 +896,10 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ArgumentDefinition, ArgumentValue, ReaderSelection, ReaderSelectionItem,
-        ReaderSelectionSet, field_argument_definitions, selectable_reader_selection_set,
+        ArgumentDefinition, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+        field_argument_definitions, selectable_reader_selection_set,
     };
-    use crate::test_profile::{DEMO, TestProfile, key, source_path};
+    use crate::test_profile::{DEMO, TestProfile, key, number, source_path};
     use crate::validation::SelectableKey;
     use crate::{ClientId, IsographDb};
 
@@ -1058,7 +1058,7 @@ mod tests {
                     ReaderSelectionItem::Field(ReaderSelection {
                         name: key("Root", "user"),
                         type_arguments: Vec::new(),
-                        arguments: ArgumentValue::Number("1".intern().to()).wrap_vec(),
+                        arguments: number("1").wrap_vec(),
                         selection_set: None,
                     }),
                 ),
