@@ -566,7 +566,11 @@ fn selects_any(set: &ReaderSelectionSet<PlanVariable, ()>, steps: &HashSet<StepK
 /// read it, so that the captured values precede it. A step reads the `fn`
 /// directly, or through a field that it selects or a value that an earlier `fn`
 /// captured.
-fn capture_values(step_order: &mut StepOrder<'_>) {
+fn capture_values<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    step_order: &mut StepOrder<'db>,
+) -> DiagnosticResult<()> {
     let loadables = step_order
         .fields
         .values()
@@ -575,12 +579,12 @@ fn capture_values(step_order: &mut StepOrder<'_>) {
             OrderedStep::Field(_) => None,
         })
         .collect::<Vec<_>>();
-    for loadable in loadables {
+    loadables.into_iter().try_for_each(|loadable| {
         let key = StepKey::Loadable(loadable);
         let readers = step_order.readers_of(key);
-        let captured = captured_values(step_order, readers.reference(), loadable);
+        let captured = captured_values(db, client, step_order, readers.reference(), loadable)?;
         if captured.is_empty() {
-            continue;
+            return ().wrap_ok();
         }
         step_order.fields.insert(
             key,
@@ -592,25 +596,38 @@ fn capture_values(step_order: &mut StepOrder<'_>) {
                 .contains(left)
                 .cmp(readers.contains(right).reference())
         });
-    }
+        ().wrap_ok()
+    })
 }
 
-/// The values of `parent` that `loadable` captures: those of the fields that it
-/// selects. `readers` are the steps that read `loadable`.
-fn captured_values<'db>(
+/// The values of `parent` that `loadable` needs: those of the fields that it
+/// selects, or else of the fields that these fields need. `readers` are the
+/// steps that read `loadable`.
+fn captured_values<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
     parent: &StepOrder<'db>,
     readers: &HashSet<StepKey<'db>>,
     loadable: &'db ReaderLoadable<PlanVariable, ()>,
-) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>> {
+) -> DiagnosticResult<BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>>> {
     let mut captured = BTreeMap::new();
+    let mut visited = HashSet::new();
     let mut needed = VecDeque::from([loadable.selection.as_ref()]);
     while let Some(item) = needed.pop_front() {
         match item {
             ReaderSelectionItem::Field(selection) => {
+                if !visited.insert(selection) {
+                    continue;
+                }
                 let value = renumbered(selection, loadable.captured.as_slice())
                     .and_then(|outside| parent.value(outside.value(), readers));
                 if let Some(value) = value {
                     captured.insert(value, selection);
+                } else if let Some(set) =
+                    composed_selection_set(db, client, selection.name, selection.arguments.clone())
+                        .clone_err()?
+                {
+                    needed.extend(set.0.values());
                 }
             }
             ReaderSelectionItem::SelectionSet(set) => needed.extend(set.0.values()),
@@ -618,7 +635,7 @@ fn captured_values<'db>(
             ReaderSelectionItem::Loadable(_) | ReaderSelectionItem::Variant(_) => {}
         }
     }
-    captured
+    captured.wrap_ok()
 }
 
 /// `selection` with each variable of a `fn` replaced by the variable of the
@@ -766,7 +783,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                 ().wrap_ok()
             }
         })?;
-    capture_values(&mut step_order);
+    capture_values(db, client, &mut step_order)?;
     let (mut steps, mut positions) = steps(db, step_order);
     let selection_sets = readers
         .into_iter()
@@ -1944,6 +1961,25 @@ mod tests {
         assert_eq!(
             plan.0[0],
             PlanStep::Loadable(loadable_step(plan.reference()).clone())
+        );
+    }
+
+    #[test]
+    fn a_fn_captures_what_the_fields_that_it_constructs_need() {
+        let db = page_db(
+            "iso(`field Root.name`) iso(`field Root.Portrait { name }`) \
+             iso(`field Root.Page { load: fn() => Portrait, name }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let load = loadable_step(plan.reference());
+        assert_eq!(captured(load), [(key("Root", "name"), ValueIndex(0))]);
+        assert_eq!(
+            plan_of_fn(db.reference(), load).0,
+            [PlanStep::Field(opaque(
+                key("Root", "Portrait"),
+                NO_DIRECTIVE,
+                selections(vec![select("name", 0)]).wrap_some()
+            ))]
         );
     }
 

@@ -537,7 +537,7 @@ field Root.Page {
 
 The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call lets that store construct the selection on the record of the enclosing selection set and returns the value and a cleanup, which the caller owns. The function can be called until the values of the enclosing selection set are cleaned up. A later call, for example in a promise callback, throws an error. The cleanup of the enclosing selection set runs the cleanups of the calls that are still open, newest first, and a cleanup that the caller runs afterwards does nothing. The function can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
 
-The function captures the variables of the field that the selection uses. It also captures the value of each field that it selects, if this value is already constructed on the record: the value of the same field, with equal arguments and an equal selection set. A call reads the captured values and constructs the others.
+The function captures the variables of the field that the selection uses. It also captures each value that the selection needs and that is already constructed on the record: the value of the same field, with equal arguments and an equal selection set. The selection needs the fields that it selects, and what the declarations of these fields select. A call reads the captured values and constructs the others.
 
 ```iso
 field President.FunFact {
@@ -553,7 +553,7 @@ A call of `loadFunFact` constructs only `funFact`. The cleanup that the call ret
 
 A call does not construct a field again that is already constructed with equal arguments and an equal selection set, also if its request failed. A component that sends a request again therefore passes the number of the attempt, as in `facts(0)` and `loadFacts: fn(attempt: Number) => facts(attempt)`.
 
-If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `as` are not captured. A field that reads the `fn` is not captured either. In `field President.Card { load: fn() => { Card } }`, each call of `load` constructs a new `Card`. If `A` selects a `fn` that selects `B` and `B` selects a `fn` that selects `A`, only the `fn` captures that is reached first when each selection set is read in the order of its aliases, not in the order of the source.
+If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `as` are not captured. A field that reads the `fn` is not captured either. In `field President.Card { load: fn() => { Card } }`, each call of `load` constructs a new `Card`. If `A` selects a `fn` that needs `B` and `B` selects a `fn` that needs `A`, only the `fn` captures that is reached first when each selection set is read in the order of its aliases, not in the order of the source.
 
 In a selection, `fn` is the keyword only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise it is the name of a field.
 
