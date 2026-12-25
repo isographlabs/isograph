@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName, VariantName};
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, EntityMember, FileOffset, FileSpan,
-    HostLanguage, IsoType, IsographDb, LiteralId, LiteralSpan, MemberName, RecordStep,
-    SelectableKey, SelectionParent, WithFileSpan, editable_calls, entity_definition_locations,
-    entity_name_error, entity_named, field_parent, iso_literals_in_file, item_context,
-    item_context_with, member_definitions, overlapping_field_definitions, parsed_iso_literal,
-    selectable_named, selection_body_context_with, source_file_paths, variable_name_error,
+    ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, HostLanguage, IsoType,
+    IsographDb, LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent, WithFileSpan,
+    editable_calls, entity_definition_locations, entity_name_error, entity_named, field_parent,
+    iso_literals_in_file, item_context, item_context_with, member_key,
+    overlapping_field_definitions, parsed_iso_literal, selectable_named,
+    selection_body_context_with, source_file_paths, variable_name_error, variant_definitions,
     variant_name_error,
 };
 use isograph_parser::{
@@ -25,7 +25,7 @@ use span::{Span, WithSpan};
 
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
 use crate::entity_or_selectable::{
-    NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
+    NavigationTarget, entity_of_value_key, entity_or_selectable_of_node, schema_declaration_name,
 };
 use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position};
 use crate::line_index::iso_literal_line_index;
@@ -83,10 +83,7 @@ pub fn rename<TProfile: CompilationProfile>(
         RenameTarget::Schema((target, definition)) => {
             let name_error = match target {
                 ReferenceTarget::Entity(_) => entity_name_error(name.to()),
-                ReferenceTarget::Member(member) => match member.member {
-                    MemberName::Variant(_) => variant_name_error(name.to()),
-                    MemberName::Key(_) => None,
-                },
+                ReferenceTarget::Variant(_) => variant_name_error(name.to()),
                 ReferenceTarget::Selectable(_) => None,
             };
             if let Some(error) = name_error {
@@ -95,12 +92,7 @@ pub fn rename<TProfile: CompilationProfile>(
             check_sources(db, client, target).clone()?;
             check_schema_name(db, client, target, name).ok_or_else(conflict)?;
             let references = references_to(db, client, target, definition.wrap_some());
-            if let ReferenceTarget::Selectable(_)
-            | ReferenceTarget::Member(EntityMember {
-                member: MemberName::Variant(_),
-                ..
-            }) = target
-            {
+            if let ReferenceTarget::Selectable(_) | ReferenceTarget::Variant(_) = target {
                 check_response_names(db, client, references.reference(), new_name)?;
             }
             references
@@ -148,12 +140,7 @@ fn check_sources<TProfile: CompilationProfile>(
         .filter(|(_, reference)| reference.item == target)
         .try_for_each(|(path, reference)| {
             check_edit(db, client, path, reference.location)?;
-            if let ReferenceTarget::Selectable(_)
-            | ReferenceTarget::Member(EntityMember {
-                member: MemberName::Variant(_),
-                ..
-            }) = target
-            {
+            if let ReferenceTarget::Selectable(_) | ReferenceTarget::Variant(_) = target {
                 check_selection(db, client, path, reference.location)?;
             }
             ().wrap_ok()
@@ -215,6 +202,7 @@ fn check_selection<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<()> {
     let node = reference_node(db, client, path, span).ok_or(LSPRuntimeError::ExpectedError)?;
     let arm = match node.reference() {
+        Node::ValueKeyNameWrapper(_) => return ().wrap_ok(),
         Node::VariantNameWrapper(name) => match name.parent.reference() {
             VariantNameWrapperParent::Value(_) => return ().wrap_ok(),
             VariantNameWrapperParent::MatchArm(arm) => arm.wrap_some(),
@@ -285,11 +273,7 @@ fn check_variant<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> LSPRuntimeResult<()> {
-    let member = EntityMember {
-        entity,
-        member: MemberName::Variant(name),
-    };
-    let definition = unique(member_definitions(db, client, member)).ok_or_else(|| {
+    let definition = unique(variant_definitions(db, client, entity, name)).ok_or_else(|| {
         LSPRuntimeError::RequestFailed(format!(
             "Cannot rename through `{entity}.{name}` without a unique variant definition."
         ))
@@ -379,9 +363,9 @@ fn rename_target<TProfile: CompilationProfile>(
                 ReferenceTarget::Entity(name) => {
                     unique(entity_definition_locations(db, client, name))??
                 }
-                ReferenceTarget::Member(member) => {
-                    unique(entity_definition_locations(db, client, member.entity))??;
-                    unique(member_definitions(db, client, member))??
+                ReferenceTarget::Variant((entity, name)) => {
+                    unique(entity_definition_locations(db, client, entity))??;
+                    unique(variant_definitions(db, client, entity, name))??
                 }
                 ReferenceTarget::Selectable(key) => {
                     unique_field_definition(db, client, key).dereference()?
@@ -557,16 +541,13 @@ fn check_schema_name<TProfile: CompilationProfile>(
                 })
                 .to_option()
         }
-        ReferenceTarget::Member(member) => {
-            let member = EntityMember {
-                entity: member.entity,
-                member: match member.member {
-                    MemberName::Key(_) => MemberName::Key(name.to()),
-                    MemberName::Variant(_) => MemberName::Variant(name.to()),
-                },
-            };
-            (member_definitions(db, client, member).next().is_none()
-                && !references.any(|(_, other)| other.item == ReferenceTarget::Member(member)))
+        ReferenceTarget::Variant((entity, _)) => {
+            let name = name.to();
+            let renamed = ReferenceTarget::Variant((entity, name));
+            (variant_definitions(db, client, entity, name)
+                .next()
+                .is_none()
+                && !references.any(|(_, other)| other.item == renamed))
             .to_option()
         }
         ReferenceTarget::Selectable(key) => {
@@ -584,9 +565,15 @@ fn check_schema_name<TProfile: CompilationProfile>(
                 })
                 .try_for_each(|(path, reference)| {
                     let node = reference_node(db, client, path, reference.location)?;
-                    let parent =
-                        item_context(db, client, selection_item(node.reference())?).ok()?;
-                    let selected = parent.key(db, client, key.selectable).ok()?;
+                    let selected = match node.reference() {
+                        Node::ValueKeyNameWrapper(path) => {
+                            member_key(db, client, entity_of_value_key(path), key.selectable)
+                        }
+                        node => item_context(db, client, selection_item(node)?)
+                            .ok()?
+                            .key(db, client, key.selectable)
+                            .ok()?,
+                    };
                     (selected != key).to_option()
                 })
         }

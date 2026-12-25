@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    entity_definition_locations, member_definitions, selectable_definition_locations,
-    source_file_paths,
+    entity_definition_locations, selectable_definition_locations, source_file_paths,
+    variant_definitions,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
@@ -47,7 +47,9 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
                         .next()
                         .map(Some)
                 }
-                ReferenceTarget::Member(member) => member_definitions(db, client, member).next(),
+                ReferenceTarget::Variant((entity, name)) => {
+                    variant_definitions(db, client, entity, name).next()
+                }
             };
             match definition {
                 Some(declaration) => {

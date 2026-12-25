@@ -1,6 +1,8 @@
 iso(`struct Term { number: Number "Washington is 1.", president: President }`);
 export const terms = iso(`field Root.terms to Edge<Term>`)(read);
 export const card = iso(`field Root.Card { terms { node { number, who: president { name } }, all { number } } }`)(render);
+export const show = iso(`field Root.show(who: President)`)(print);
+export const page = iso(`field Root.Page { show(President { name: "Ulysses" }) }`)(render);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":59}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":84}}}
@@ -10,3 +12,9 @@ export const card = iso(`field Root.Card { terms { node { number, who: president
 {"jsonrpc":"2.0","id":6,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":71}}}
 {"jsonrpc":"2.0","id":7,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"}}}
 {"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":93}}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":71},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":1,"character":2},"context":{"includeDeclaration":false}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/prepareRename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":83}}}
+{"jsonrpc":"2.0","id":12,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":83},"newName":"title"}}
+{"jsonrpc":"2.0","id":13,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":54},"newName":"holder"}}
+{"jsonrpc":"2.0","id":14,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":54},"newName":"number"}}

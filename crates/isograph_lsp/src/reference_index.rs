@@ -1,9 +1,8 @@
-use common_lang_types::{EntityName, RelativePathToSourceFile};
+use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralRecords, LiteralSpan,
-    MemberName, SelectableKey, WithFileSpan, for_each_path_with_records,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, type_parameter_for_path,
-    variable_for_path,
+    ClientId, CompilationProfile, IsographDb, LiteralRecords, LiteralSpan, SelectableKey,
+    WithFileSpan, for_each_path_with_records, iso_literal_starts_in_file, iso_literals_in_file,
+    parsed_iso_literal, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, ParsedIsoLiteral, SelectionNameWrapperParent,
@@ -20,7 +19,7 @@ use crate::entity_or_selectable::{
 pub(crate) enum ReferenceTarget {
     Entity(EntityName),
     Selectable(SelectableKey),
-    Member(EntityMember),
+    Variant((EntityName, VariantName)),
 }
 
 #[memo]
@@ -79,11 +78,7 @@ fn schema_reference<TProfile: CompilationProfile>(
                 VariantNameWrapperParent::Value(value) => value.inner.entity.item.name.item.0,
                 VariantNameWrapperParent::Declaration(_) => return None,
             };
-            return ReferenceTarget::Member(EntityMember {
-                entity,
-                member: MemberName::Variant(name.inner.0),
-            })
-            .wrap_some();
+            return ReferenceTarget::Variant((entity, name.inner.0)).wrap_some();
         }
         node if schema_declaration_name(node).is_some() => return None,
         _ => {}
@@ -242,10 +237,7 @@ mod tests {
             "iso(`field String.result to Option<Result<String, Number>>`) iso(`field String.size`)";
         let contents = "iso(`field String.page { match result { Some => match { Ok => { size } }, _ => {} } }`)";
         let variant = |entity: &str, name: &str| {
-            ReferenceTarget::Member(isograph_compiler::EntityMember {
-                entity: entity.intern().to(),
-                member: isograph_compiler::MemberName::Variant(name.intern().to()),
-            })
+            ReferenceTarget::Variant((entity.intern().to(), name.intern().to()))
         };
         assert_eq!(
             references_beside(&[("src/schema.ts", schema)], contents),
@@ -313,12 +305,8 @@ mod tests {
     #[test]
     fn variant_aliases_are_not_references_and_siblings_use_their_own_payloads() {
         let contents = "iso(`field Result<String, Number>.page { left: when Ok { item }, right: when Err { item } }`)";
-        let arm = |name: &str| {
-            ReferenceTarget::Member(isograph_compiler::EntityMember {
-                entity: "Result".intern().to(),
-                member: isograph_compiler::MemberName::Variant(name.intern().to()),
-            })
-        };
+        let arm =
+            |name: &str| ReferenceTarget::Variant(("Result".intern().to(), name.intern().to()));
         assert_eq!(
             references_beside(&[], contents),
             vec![
@@ -331,6 +319,26 @@ mod tests {
                 named(selectable("Number", "item"), "item"),
             ]
         );
+    }
+
+    #[test]
+    fn a_key_in_a_value_and_a_selection_refer_to_the_same_member() {
+        let contents =
+            "iso(`field Edge<Pet>.page(pet: Pet) { node, page(Edge<Pet> { node: pet }) }`)";
+        let nodes = references_beside(
+            &[
+                ("src/Pet.ts", PET),
+                ("src/edge.iso", "struct Edge<T> { node: T }"),
+            ],
+            contents,
+        )
+        .into_iter()
+        .filter(|(_, text)| text == "node")
+        .collect::<Vec<_>>();
+        let [(selected, _), (constructed, _)] = nodes.as_slice() else {
+            panic!("the literal has two references to `node`");
+        };
+        assert_eq!(selected, constructed);
     }
 
     #[test]

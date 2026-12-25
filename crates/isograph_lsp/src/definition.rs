@@ -1,7 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, entity_definition_locations,
-    member_definitions, selectable_definition_locations,
+    selectable_definition_locations, variant_definitions,
 };
 use prelude::Postfix;
 
@@ -28,8 +28,10 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
             ReferenceTarget::Selectable(key) => {
                 selectable_definition_locations(db, client, key).collect()
             }
-            ReferenceTarget::Member(member) => {
-                member_definitions(db, client, member).flatten().collect()
+            ReferenceTarget::Variant((entity, name)) => {
+                variant_definitions(db, client, entity, name)
+                    .flatten()
+                    .collect()
             }
         },
         Some(NavigationTarget::Parameter(parameter)) => document_iso_literal(db, literal_id)

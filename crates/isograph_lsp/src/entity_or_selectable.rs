@@ -1,9 +1,9 @@
 use crate::reference_index::ReferenceTarget;
 use common_lang_types::{EntityName, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
-    SelectionParent, entity_for_selection_set_path, item_context,
-    selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
+    ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectionParent,
+    entity_for_selection_set_path, item_context, member_key, selectable_for_selectable_name_path,
+    type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode, Selection, SelectionItem,
@@ -20,10 +20,7 @@ pub(crate) enum NavigationTarget {
 
 impl NavigationTarget {
     pub(crate) fn variant(entity: EntityName, name: VariantName) -> Self {
-        Self::Schema(ReferenceTarget::Member(EntityMember {
-            entity,
-            member: MemberName::Variant(name),
-        }))
+        Self::Schema(ReferenceTarget::Variant((entity, name)))
     }
 }
 
@@ -89,7 +86,9 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             NavigationTarget::variant(entity, path.inner.0).wrap_some()
         }
         IsographResolutionNode::ValueKeyNameWrapper(path) => {
-            NavigationTarget::Schema(ReferenceTarget::Member(key_member(path))).wrap_some()
+            let name = path.inner.0.unchecked_conversion();
+            let key = member_key(db, client, entity_of_value_key(path), name);
+            NavigationTarget::Schema(ReferenceTarget::Selectable(key)).wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(path) => {
             NavigationTarget::Parameter(LiteralSpan(path.parent.inner.item.location)).wrap_some()
@@ -211,17 +210,14 @@ pub(crate) fn entity_of_selection_set<TProfile: CompilationProfile>(
         .entity_name()
 }
 
-fn key_member(path: &ValueKeyNameWrapperPath<'_>) -> EntityMember {
-    let entity = match path.parent.reference() {
+/// The struct that has the key.
+pub(crate) fn entity_of_value_key(path: &ValueKeyNameWrapperPath<'_>) -> EntityName {
+    match path.parent.reference() {
         ValueKeyNameWrapperParent::ObjectEntry(entry) => {
             entry.parent.parent.parent.inner.entity.item.name.item.0
         }
         ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
             key.parent.parent.parent.inner.name.item.0
         }
-    };
-    EntityMember {
-        entity,
-        member: MemberName::Key(path.inner.0),
     }
 }

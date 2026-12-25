@@ -24,7 +24,7 @@ use crate::declaration_index::{DeclaredName, declaration_index, literals_declari
 use crate::field_declaration::{
     field_declaration_diagnostic, field_function, field_literal, field_type,
 };
-use crate::resolve_selection::{first_fields_named, literals_of_field, selected_field};
+use crate::resolve_selection::{field_key, first_fields_named, literals_of_field, selected_field};
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
@@ -141,12 +141,12 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct EntityMember {
-    pub entity: EntityName,
-    pub member: MemberName,
+pub(crate) struct EntityMember {
+    pub(crate) entity: EntityName,
+    pub(crate) member: MemberName,
 }
 
-pub use iso_types::MemberName;
+pub(crate) use iso_types::MemberName;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MemberType {
@@ -154,27 +154,23 @@ pub(crate) enum MemberType {
     Variant((VariantName, Option<IsoType>)),
 }
 
-pub fn member_definitions<TProfile: CompilationProfile>(
+pub fn variant_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    member: EntityMember,
+    entity: EntityName,
+    name: VariantName,
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    let provided = built_in(member.entity)
-        .and_then(|entry| provided_member(entry.entity.shape.reference(), member.member))
+    let provided = built_in(entity)
+        .and_then(|entry| {
+            provided_member(entry.entity.shape.reference(), MemberName::Variant(name))
+        })
         .map(|_| None);
     provided.into_iter().chain(
-        std::iter::once_with(move || source_entity_definitions(db, client, member.entity))
+        std::iter::once_with(move || source_entity_definitions(db, client, entity))
             .flatten()
             .flat_map(move |(literal, source)| {
-                let locations: Box<dyn Iterator<Item = Span> + '_> = match member.member {
-                    MemberName::Key(key) => record_keys(source.item, key)
-                        .map(|entry| entry.key.location)
-                        .boxed(),
-                    MemberName::Variant(name) => variants(source.item, name)
-                        .map(|entry| entry.name.location)
-                        .boxed(),
-                };
-                locations.map(move |location| name_location(db, literal, location))
+                variants(source.item, name)
+                    .map(move |variant| name_location(db, literal, variant.name.location))
             }),
     )
 }
@@ -326,6 +322,32 @@ pub(crate) fn generic_entity(
     EntityHead::resolve(entity, || parameters.wrap_some())?
         .apply(parameters.iter().copied().map(IsoType::Parameter).collect())
         .ok()
+}
+
+/// `None` when `entity` or its type parameters have an error.
+#[memo]
+fn generic_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> Option<IsoType> {
+    let literal = entity_literal(db, client, entity).ok()??;
+    let parameters = resolved_type_parameters(literal.item).ok()?;
+    generic_entity(entity, parameters.as_slice()).map(IsoType::Entity)
+}
+
+/// The key of the member `name` of the struct `entity`, which may not declare
+/// it.
+pub fn member_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: SelectableName,
+) -> SelectableKey {
+    generic_type(db, client, entity).as_ref().map_or_else(
+        || SelectableKey::bare(entity, name),
+        |parent| field_key(name, parent),
+    )
 }
 
 #[memo]

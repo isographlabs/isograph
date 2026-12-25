@@ -611,3 +611,76 @@ fn an_incomplete_host_file_cannot_produce_a_partial_schema_rename() {
         Err(LSPRuntimeError::RequestFailed(_))
     ));
 }
+
+const TERM: &str =
+    "iso(`struct President { name: String }`); iso(`struct Term { president: President }`)";
+const MODEL: &str = "src/model.ts";
+
+#[test]
+fn a_member_is_renamed_at_its_key_in_each_value_and_at_each_selection() {
+    let page = r#"iso(`field Term.Card(a: President) { president { name } }`); iso(`field Term.page { Card(President { name: "" }) }`)"#;
+    let db = db_with(&[(MODEL, TERM), (FIELD, page)]);
+    let key = occurrence(TERM, "name", 0);
+    let selection = occurrence(page, "name", 0);
+    let value = occurrence(page, "name", 1);
+    for (file, cursor) in [(MODEL, key), (FIELD, selection), (FIELD, value)] {
+        assert_eq!(
+            rename(db.reference(), CLIENT, path(file), cursor.start, "title"),
+            BTreeMap::from([
+                (path(MODEL), key.wrap_vec()),
+                (path(FIELD), vec![selection, value])
+            ])
+            .wrap_ok()
+        );
+    }
+}
+
+#[test]
+fn a_member_and_a_field_of_one_record_cannot_get_the_same_name() {
+    let page = "iso(`field Term.Card(a: Term, b: President)`); iso(`field<T> T.every`); iso(`field Term.page { missing, Card(Term { undefined: 1 }, President { other: 1 }) }`)";
+    let db = db_with(&[(MODEL, TERM), (FIELD, page)]);
+    let member = (MODEL, occurrence(TERM, "president", 0));
+    let card = (FIELD, occurrence(page, "Card", 0));
+    let every = (FIELD, occurrence(page, "every", 0));
+    let renamed = |(file, cursor): (&str, Range), name| {
+        rename(db.reference(), CLIENT, path(file), cursor.start, name)
+    };
+    for (target, name) in [
+        (member, "Card"),
+        (member, "every"),
+        (member, "missing"),
+        (member, "undefined"),
+        (card, "president"),
+        (every, "president"),
+    ] {
+        assert!(
+            matches!(
+                renamed(target, name),
+                Err(LSPRuntimeError::RequestFailed(_))
+            ),
+            "{name}"
+        );
+    }
+    assert!(renamed(member, "other").is_ok());
+}
+
+#[test]
+fn a_selection_under_a_member_requires_an_editable_key() {
+    let page = "iso(`field Term.Card { president { name } }`)";
+    let foreign = "import { iso } from 'other'; iso(`struct Term { president: President }`)";
+    let db = db_with(&[
+        (MODEL, "iso(`struct President { name: String }`)"),
+        ("src/term.ts", foreign),
+        (FIELD, page),
+    ]);
+    assert!(matches!(
+        rename(
+            db.reference(),
+            CLIENT,
+            path(FIELD),
+            occurrence(page, "name", 0).start,
+            "title"
+        ),
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/term.ts")
+    ));
+}
