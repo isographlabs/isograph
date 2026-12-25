@@ -54,7 +54,9 @@ pub(crate) fn intern_quoted_string<T: From<StringKey>>(
 }
 
 pub(crate) fn intern_block_string_value(interior: &str) -> DescriptionValue {
-    clean_block_string(interior).intern().to()
+    clean_block_string(&interior.replace("\\\"\"\"", "\"\"\""))
+        .intern()
+        .to()
 }
 
 fn clean_block_string(source: &str) -> String {
@@ -103,7 +105,8 @@ fn is_not_whitespace(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::clean_block_string;
+    use super::{clean_block_string, intern_block_string_value};
+    use intern::Lookup;
 
     #[test]
     fn a_block_string_dedents() {
@@ -111,5 +114,13 @@ mod tests {
         assert_eq!(clean_block_string("\n  hello\n  world\n"), "hello\nworld");
         assert_eq!(clean_block_string("   hi"), "   hi");
         assert_eq!(clean_block_string(r#"foo\"\"\"bar"#), r#"foo\"\"\"bar"#);
+    }
+
+    #[test]
+    fn an_escaped_triple_quote_in_a_block_string_is_a_triple_quote() {
+        assert_eq!(
+            intern_block_string_value(r#"one \""" two"#).lookup(),
+            r#"one """ two"#
+        );
     }
 }
