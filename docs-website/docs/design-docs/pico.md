@@ -101,7 +101,7 @@ fn extract_iso_literals<TProfile: CompilationProfile>(
 
 pico rewrites the return to `&T`. First argument is `&Database`. There is no `&self`. `HostLanguage::extract_iso_literals_from_text(contents: &str)` is a plain associated function, not a memo; the memo is generic over the profile and calls the profile's host language.
 
-The first argument is `&Database`. The rest are the key, at most eight of them. pico hashes the function identity (the signature text at expansion) plus those arguments. That tuple (`DerivedNodeDescriptor`) identifies the memo's derived node. A type parameter is not an argument. `IsographDb<TProfile>` is a different database type per profile, same as isograph `IsographDatabase<TCompilationProfile>`.
+The first argument is `&Database`. The rest are the key, at most eight of them. pico hashes the function identity plus those arguments. That tuple (`DerivedNodeDescriptor`) identifies the memo's derived node. The function identity is the `TypeId` of a closure in the body that `#[memo]` generates, so it differs for each function and for each list of type arguments of a function. `IsographDb<TProfile>` is a different database type per profile, same as isograph `IsographDatabase<TCompilationProfile>`.
 
 The body must be a pure function of `db` reads and the arguments. No filesystem, no clock, no LSP. Reading the world is `handle` interning a source.
 
