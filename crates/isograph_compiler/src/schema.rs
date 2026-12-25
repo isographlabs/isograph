@@ -133,12 +133,12 @@ pub(crate) fn selectable_name_location<TProfile: CompilationProfile>(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct EntityMember {
+pub(crate) struct EntityMember {
     pub entity: EntityName,
     pub member: MemberName,
 }
 
-pub use iso_types::MemberName;
+pub(crate) use iso_types::MemberName;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MemberType {
@@ -152,8 +152,17 @@ pub fn value_key_definitions<TProfile: CompilationProfile>(
     entity: EntityName,
     name: ValueKeyName,
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    let member = MemberName::Key(name);
-    member_definitions(db, client, EntityMember { entity, member })
+    let provided = built_in(entity)
+        .and_then(|entry| provided_member(entry.entity.shape.reference(), MemberName::Key(name)))
+        .map(|_| None);
+    provided.into_iter().chain(
+        std::iter::once_with(move || source_entity_definitions(db, client, entity))
+            .flatten()
+            .flat_map(move |(literal, source)| {
+                record_keys(source.item, name)
+                    .map(move |entry| name_location(db, literal, entry.key.location))
+            }),
+    )
 }
 
 pub fn variant_definitions<TProfile: CompilationProfile>(
@@ -162,31 +171,17 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    let member = MemberName::Variant(name);
-    member_definitions(db, client, EntityMember { entity, member })
-}
-
-pub fn member_definitions<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    member: EntityMember,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    let provided = built_in(member.entity)
-        .and_then(|entry| provided_member(entry.entity.shape.reference(), member.member))
+    let provided = built_in(entity)
+        .and_then(|entry| {
+            provided_member(entry.entity.shape.reference(), MemberName::Variant(name))
+        })
         .map(|_| None);
     provided.into_iter().chain(
-        std::iter::once_with(move || source_entity_definitions(db, client, member.entity))
+        std::iter::once_with(move || source_entity_definitions(db, client, entity))
             .flatten()
             .flat_map(move |(literal, source)| {
-                let locations: Box<dyn Iterator<Item = Span> + '_> = match member.member {
-                    MemberName::Key(key) => record_keys(source.item, key)
-                        .map(|entry| entry.key.location)
-                        .boxed(),
-                    MemberName::Variant(name) => variants(source.item, name)
-                        .map(|entry| entry.name.location)
-                        .boxed(),
-                };
-                locations.map(move |location| name_location(db, literal, location))
+                variants(source.item, name)
+                    .map(move |variant| name_location(db, literal, variant.name.location))
             }),
     )
 }
