@@ -297,15 +297,7 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
                 .to(),
             ))
         })
-        .chain(mem::take(&mut state.diagnosed).into_iter().map(|uri| {
-            ProxyEffect::WriteEditor(Outgoing::Composed(
-                Notification {
-                    method: PublishDiagnostics::METHOD.to_owned(),
-                    params: serde_json::json!({ "uri": uri, "diagnostics": [] }),
-                }
-                .to(),
-            ))
-        }))
+        .chain(clear_diagnostics(state))
         .collect::<Vec<_>>();
     effects.push(ProxyEffect::Reconnect);
     let queue = match mem::take(&mut state.connection) {
@@ -339,6 +331,18 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
     }
     effects.extend(queue.into_iter().map(|frame| to_daemon(state, frame)));
     effects
+}
+
+fn clear_diagnostics(state: &mut ProxyState) -> impl Iterator<Item = ProxyEffect> {
+    mem::take(&mut state.diagnosed).into_iter().map(|uri| {
+        ProxyEffect::WriteEditor(Outgoing::Composed(
+            Notification {
+                method: PublishDiagnostics::METHOD.to_owned(),
+                params: serde_json::json!({ "uri": uri, "diagnostics": [] }),
+            }
+            .to(),
+        ))
+    })
 }
 
 /// Sends `initialized` and a `didOpen` per open document when the editor had
