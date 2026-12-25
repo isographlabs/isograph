@@ -257,6 +257,42 @@ fn a_value_in_a_constructor_that_does_not_fit_reports_an_undeclared_variable() {
 }
 
 #[test]
+fn a_value_in_parentheses_fits_only_a_struct_with_a_payload_in_parentheses() {
+    for (declaration, ty, value, message) in [
+        (
+            "iso(`struct Range { start: Number }`)",
+            "Range",
+            "Range(1)",
+            "`Range` is a record, so its value is written `Range { <key>: <value> }`.",
+        ),
+        (
+            "iso(`enum Status { Done }`)",
+            "Status",
+            "Status(1)",
+            "`Status` is an enum, so its value is one of its variants, `Status.<Variant>`.",
+        ),
+        (
+            "",
+            "Array<Number>",
+            "Array(1)",
+            "`Array` is a list, so its value is written `[<items>]`.",
+        ),
+        (
+            "",
+            "Number",
+            "Number(1)",
+            "`Number` is an opaque entity, so it has no constructed value.",
+        ),
+    ] {
+        let declarations = format!("{declaration} iso(`field String.use(value: {ty})`)");
+        assert_eq!(
+            selection_errors(declarations.as_str(), format!("use({value})").as_str()),
+            [error(value, message)]
+        );
+    }
+}
+
+#[test]
 fn a_duplicate_record_key_still_checks_the_value_at_the_second_occurrence() {
     let errors = selection_errors(
         "iso(`struct R { x: Number }`) iso(`field String.use(value: R)`)",

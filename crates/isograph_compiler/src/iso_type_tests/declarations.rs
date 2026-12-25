@@ -126,6 +126,28 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
 }
 
 #[test]
+fn a_type_parameter_after_field_is_in_the_parent() {
+    assert_eq!(
+        fixture_errors(db_with_fixture("iso(`field<T> Root.a`)").reference()),
+        [error(
+            "T",
+            "The type parameter `T` is declared after `field` and is not in the parent."
+        )]
+    );
+}
+
+#[test]
+fn a_type_parameter_takes_no_type_arguments() {
+    assert_eq!(
+        fixture_errors(db_with_fixture("iso(`field<T> T.a(x: T<Number>)`)").reference()),
+        [error(
+            "T<Number>",
+            "The type parameter `T` takes no type arguments."
+        )]
+    );
+}
+
+#[test]
 fn type_and_variant_names_must_start_with_an_uppercase_letter() {
     let invalid = |kind: &str, name: &str| {
         let message = format!("The {kind} name `{name}` must start with an uppercase letter.");
