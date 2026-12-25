@@ -4,6 +4,7 @@ import {
   type ItemCleanupPair,
   ParentCache,
 } from '@isograph/disposable-types';
+import { act } from '@testing-library/react';
 import React, {
   StrictMode,
   type MutableRefObject,
@@ -34,13 +35,6 @@ function Suspender({
   return null;
 }
 
-function shortPromise() {
-  const { promise, resolve } = Promise.withResolvers<void>();
-
-  setTimeout(resolve, 1);
-  return promise;
-}
-
 function promiseAndResolver() {
   const isResolvedRef = {
     current: false,
@@ -60,13 +54,13 @@ function promiseAndResolver() {
 // The fact that sometimes we need to render in concurrent mode and sometimes
 // not is a bit worrisome.
 async function awaitableCreate(Component: ReactElement, isConcurrent: boolean) {
-  const element = create(
-    <StrictMode>{Component}</StrictMode>,
-    // @ts-expect-error
-    isConcurrent ? { unstable_isConcurrent: true } : undefined,
-  );
-  await shortPromise();
-  return element;
+  await act(async () => {
+    create(
+      <StrictMode>{Component}</StrictMode>,
+      // @ts-expect-error
+      isConcurrent ? { unstable_isConcurrent: true } : undefined,
+    );
+  });
 }
 
 describe('useCachedResponsivePrecommitValue', () => {
@@ -189,8 +183,7 @@ describe('useCachedResponsivePrecommitValue', () => {
     expect(componentCommits).toHaveBeenCalledTimes(1);
 
     // Trigger a re-render
-    setState({});
-    await shortPromise();
+    await act(async () => setState({}));
     expect(initialRender).toBe(false);
   });
 
@@ -248,8 +241,7 @@ describe('useCachedResponsivePrecommitValue', () => {
       expect(componentCommits).toHaveBeenCalledTimes(0);
       expect(render).toHaveBeenCalledTimes(1);
 
-      resolve();
-      await shortPromise();
+      await act(async () => resolve());
 
       expect(componentCommits).toHaveBeenCalledTimes(1);
       expect(render).toHaveBeenCalledTimes(2);
@@ -320,8 +312,7 @@ describe('useCachedResponsivePrecommitValue', () => {
       expect(componentCommits).toHaveBeenCalledTimes(0);
       expect(render).toHaveBeenCalledTimes(1);
 
-      resolve();
-      await shortPromise();
+      await act(async () => resolve());
 
       expect(componentCommits).toHaveBeenCalledTimes(1);
       expect(render).toHaveBeenCalledTimes(2);
@@ -407,7 +398,7 @@ describe('useCachedResponsivePrecommitValue', () => {
         return null;
       }
 
-      const element = await awaitableCreate(
+      await awaitableCreate(
         <>
           <TestComponent />
           <CodeExecutor />
@@ -507,7 +498,7 @@ describe('useCachedResponsivePrecommitValue', () => {
         return null;
       }
 
-      const element = await awaitableCreate(
+      await awaitableCreate(
         <React.Suspense fallback="fallback">
           <TestComponent />
           <CodeExecutor />
@@ -562,7 +553,7 @@ describe('useCachedResponsivePrecommitValue', () => {
       // getOrPopulateAndTemporaryRetain' can be merged
 
       const { promise, isResolvedRef } = promiseAndResolver();
-      const element = await awaitableCreate(
+      await awaitableCreate(
         <React.Suspense fallback={null}>
           <TestComponent />
           <Suspender promise={promise} isResolvedRef={isResolvedRef} />
