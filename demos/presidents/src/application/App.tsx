@@ -7,7 +7,7 @@ import { iso } from '../__isograph/iso';
 import type { TermNumber } from '../__isograph/types';
 import { environment } from '../environment';
 import { log } from '../log';
-import { disposeStorage, favoriteIds } from '../storage';
+import { favoriteIds } from '../storage';
 import { Log } from './Log';
 import { loadFavoritesPage } from './pages/FavoritesPage';
 
@@ -157,8 +157,6 @@ const initiallyLoaded = loadAddress();
 
 export function App() {
   const [{ route, Page, cleanup }, setLoaded] = useState(initiallyLoaded);
-
-  useEffect(() => disposeStorage, []);
 
   // When the next route replaces this one, the cleanup destroys every field
   // that this route's function constructed and cancels each request still
