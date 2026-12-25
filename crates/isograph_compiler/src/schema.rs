@@ -536,7 +536,7 @@ pub enum EntityKeyword {
     Enum,
 }
 
-pub(crate) fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
+fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
     match declaration.body.as_ref() {
         None => EntityKeyword::Entity,
         Some(Err(MissingBody::Struct)) => EntityKeyword::Struct,

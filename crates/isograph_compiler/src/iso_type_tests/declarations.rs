@@ -555,27 +555,22 @@ fn a_struct_accepts_an_id_on_only_one_key() {
 
 #[test]
 fn only_a_record_key_accepts_an_id() {
-    for (source, target) in [
-        ("iso(`entity User @id`)", "`entity` declarations"),
-        ("iso(`struct Name(String) @id`)", "`struct` declarations"),
-        ("iso(`struct User @id {}`)", "`struct` declarations"),
-        ("iso(`enum Size @id {}`)", "`enum` declarations"),
-        ("iso(`field Root.user @id`)", "`field` declarations"),
-        (
-            "iso(`field Root.a`) iso(`field Root.b { a @id }`)",
-            "Selections",
-        ),
-        (
-            "iso(`field Root.a`) iso(`fn() => a @id`)",
-            "`fn` declarations",
-        ),
+    let none = "no directive";
+    for (source, allowed) in [
+        ("iso(`entity User @id`)", none),
+        ("iso(`struct Name(String) @id`)", none),
+        ("iso(`struct User @id {}`)", none),
+        ("iso(`enum Size @id {}`)", none),
+        ("iso(`field Root.user @id`)", "`@disposable`"),
+        ("iso(`field Root.a`) iso(`field Root.b { a @id }`)", none),
+        ("iso(`field Root.a`) iso(`fn() => a @id`)", none),
     ] {
         let db = db_with_fixture(source);
         assert_eq!(
             fixture_errors(db.reference()),
             error(
                 "@id",
-                format!("{target} do not accept the directive `@id`.").as_str()
+                format!("`@id` is not allowed here. Expected {allowed}.").as_str()
             )
             .wrap_vec(),
             "{source}"

@@ -14,9 +14,21 @@ impl DirectiveTarget {
         match self {
             Self::Field => disposable_directive().wrap_vec(),
             Self::RecordKey => id_directive().wrap_vec(),
-            Self::Entity(_) | Self::Loadable | Self::Selection => vec![],
+            Self::Entity | Self::Loadable | Self::Selection => vec![],
         }
     }
+}
+
+/// The accepted directives, as the error for another directive names them.
+fn expected_directives(accepted: &[DirectiveDefinition]) -> String {
+    if accepted.is_empty() {
+        return "no directive".to_owned();
+    }
+    accepted
+        .iter()
+        .map(|definition| format!("`@{}`", definition.name))
+        .collect::<Vec<_>>()
+        .join(" or ")
 }
 
 pub(crate) fn check_directives<TProfile: CompilationProfile>(
@@ -32,7 +44,10 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
         let name = directive.item.name.item.0;
         let Some(definition) = accepted.iter().find(|definition| definition.name == name) else {
             report(Diagnostic::new(
-                format!("{target} do not accept the directive `@{name}`."),
+                format!(
+                    "`@{name}` is not allowed here. Expected {}.",
+                    expected_directives(accepted.as_slice())
+                ),
                 LiteralSpan(directive.location),
             ));
             return;
@@ -118,7 +133,7 @@ mod tests {
             expected(&[
                 (
                     "@first",
-                    "`field` declarations do not accept the directive `@first`."
+                    "`@first` is not allowed here. Expected `@disposable`."
                 ),
                 (
                     "@disposable(1)",
@@ -130,7 +145,7 @@ mod tests {
                 ),
                 (
                     "@second(: 2)",
-                    "`field` declarations do not accept the directive `@second`."
+                    "`@second` is not allowed here. Expected `@disposable`."
                 ),
             ])
         );
