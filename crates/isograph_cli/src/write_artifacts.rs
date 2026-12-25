@@ -43,27 +43,30 @@ impl ArtifactWriter {
             WriteCause::Compile(changed) | WriteCause::FolderChange(changed) => changed,
             WriteCause::Request(_) => whole_folder.reference(),
         };
+        self.compare(folder.reference(), changed);
         let on_disk = match self.on_disk.replace((folder.clone(), None)) {
-            Some((known, on_disk)) if known == folder => {
-                match on_disk
-                    .filter(|on_disk| holds(folder.reference(), on_disk.reference(), changed))
-                {
-                    Some(on_disk) => on_disk,
-                    None => {
-                        tracing::info!("deleting the artifact folder and writing every file");
-                        delete_folder(deletable.reference())
-                            .map_err(WriteArtifactsError::Remove)?;
-                        ArtifactFiles::default()
-                    }
-                }
+            Some((_, Some(on_disk))) => on_disk,
+            Some((_, None)) => {
+                tracing::info!("deleting the artifact folder and writing every file");
+                delete_folder(deletable.reference()).map_err(WriteArtifactsError::Remove)?;
+                ArtifactFiles::default()
             }
-            Some(_) | None => {
+            None => {
                 read_artifact_folder(deletable.reference()).map_err(WriteArtifactsError::Remove)?
             }
         };
         let files = self.retry.write(deletable.reference(), files, on_disk)?;
         self.on_disk = (folder, files.wrap_some()).wrap_some();
         ().wrap_ok()
+    }
+
+    /// Forgets the files of the folder if something at or below `paths` is not
+    /// what the last write left there.
+    fn compare(&mut self, folder: &ArtifactFolder, paths: &BTreeSet<AbsolutePath>) {
+        self.on_disk.take_if(|(known, _)| known != folder);
+        if let Some((_, on_disk)) = self.on_disk.as_mut() {
+            on_disk.take_if(|on_disk| !holds(folder, on_disk, paths));
+        }
     }
 }
 
