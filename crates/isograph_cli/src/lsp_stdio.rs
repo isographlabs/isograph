@@ -2,7 +2,7 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
-use std::process::{ExitCode, ExitStatus};
+use std::process::ExitCode;
 use std::thread;
 
 use crossbeam::channel::{Receiver, Sender};
@@ -12,6 +12,7 @@ use crate::LspArgs;
 use crate::lsp_client::{LspError, connect, current_exe};
 use crate::lsp_frame::Frame;
 use crate::lsp_proxy::{Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle};
+use crate::lsp_without_daemon;
 
 /// The streams the proxy writes to, and what a reconnect needs.
 struct ProxyIo<'a> {
@@ -32,16 +33,16 @@ pub fn run(args: &LspArgs) -> ExitCode {
     });
     let (executable, daemon, from_daemon) = match connected {
         Ok(connected) => connected,
-        Err(LspError::Start(status)) => return exit_from_status(status),
-        Err(
-            error @ (LspError::Discover(_)
-            | LspError::CurrentExe(_)
-            | LspError::Spawn(_)
-            | LspError::Port(_)
-            | LspError::Clone(_)),
-        ) => {
+        Err(error) => {
             eprintln!("{error}");
-            return ExitCode::FAILURE;
+            if let Err(error) = lsp_without_daemon::serve(
+                error.to_string().as_str(),
+                &mut io::stdin().lock(),
+                &mut io::stdout().lock(),
+            ) {
+                eprintln!("{error}");
+            }
+            return exit_code(error.reference());
         }
     };
     let (events, received) = crossbeam::channel::unbounded();
@@ -66,16 +67,13 @@ pub fn run(args: &LspArgs) -> ExitCode {
     )
 }
 
-fn exit_from_status(status: ExitStatus) -> ExitCode {
-    match status.code() {
-        Some(code) => u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from),
-        None => ExitCode::FAILURE,
-    }
-}
-
 fn exit_code(error: &LspError) -> ExitCode {
     match error {
-        LspError::Start(status) => exit_from_status(status.dereference()),
+        LspError::Start(failed) => failed
+            .status
+            .code()
+            .and_then(|code| u8::try_from(code).ok())
+            .map_or(ExitCode::FAILURE, ExitCode::from),
         LspError::Discover(_)
         | LspError::CurrentExe(_)
         | LspError::Spawn(_)

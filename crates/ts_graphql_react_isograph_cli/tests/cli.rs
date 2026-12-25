@@ -9,7 +9,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use lsp_server::{Message, Request, RequestId};
-use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification};
+use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification, ShowMessage};
 use lsp_types::request::{
     Initialize, Request as LspRequest, SemanticTokensFullRequest, SemanticTokensRefresh,
 };
@@ -651,6 +651,36 @@ fn lsp_with_an_empty_object_config_exits_1() {
     let err = stderr(output.reference());
     assert!(err.contains("source_files"), "{err}");
     assert!(!err.contains("could not start the daemon"), "{err}");
+}
+
+#[test]
+fn the_editor_shows_once_why_no_daemon_starts() {
+    let daemon = new_project();
+    write_project_file(daemon.reference(), "isograph.config.json", "{}");
+    let mut child = daemon.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_initialize(&mut stdin);
+    read_initialize_result(&mut stdout);
+    let Message::Notification(shown) = read_message(&mut stdout) else {
+        panic!("a notification has the reason");
+    };
+    assert_eq!(shown.method, ShowMessage::METHOD);
+    let message = shown.params["message"]
+        .as_str()
+        .expect("the message is text");
+    assert!(
+        message.contains("missing field `source_files`"),
+        "{message}"
+    );
+
+    drop(stdin);
+    assert!(!child.wait().expect("the proxy exits").success());
+    assert!(
+        Message::read(&mut stdout)
+            .expect("the output ends after a message")
+            .is_none()
+    );
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use std::io::{self, BufRead, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 
 use lsp_types::notification::{Initialized, Notification};
 use lsp_types::request::{Initialize, Request};
@@ -17,12 +17,19 @@ pub(crate) enum LspError {
     CurrentExe(io::Error),
     #[error("could not spawn isograph start: {0}")]
     Spawn(io::Error),
-    #[error("isograph start failed: {0}")]
-    Start(ExitStatus),
+    #[error("{0}")]
+    Start(StartFailed),
     #[error("{0}")]
     Port(#[from] crate::discover::PortError),
     #[error("could not clone the stream: {0}")]
     Clone(io::Error),
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("isograph start failed ({status}): {}", .stderr.trim_end())]
+pub(crate) struct StartFailed {
+    pub status: ExitStatus,
+    stderr: String,
 }
 
 pub(crate) fn current_exe() -> Result<PathBuf, LspError> {
@@ -38,17 +45,21 @@ pub(crate) fn connect(
     let (config, instance) = crate::discover::instance_for_config_path(config)?;
     #[cfg(windows)]
     stop_inheriting_stdio().map_err(LspError::Spawn)?;
-    let status = Command::new(executable)
+    let Output { status, stderr, .. } = Command::new(executable)
         .arg("start")
         .arg("--config")
         .arg(config.path().as_path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::inherit())
-        .status()
+        .stderr(Stdio::piped())
+        .output()
         .map_err(LspError::Spawn)?;
     if !status.success() {
-        return LspError::Start(status).wrap_err();
+        return LspError::Start(StartFailed {
+            status,
+            stderr: String::from_utf8_lossy(stderr.as_slice()).into_owned(),
+        })
+        .wrap_err();
     }
     let stream =
         crate::discover::connect_to_daemon(&crate::discover::port_file(instance.lock_file()))?;
@@ -59,8 +70,8 @@ pub(crate) fn connect(
 /// On Windows a child inherits every inheritable handle, not only its three
 /// standard ones, and passes them on. The daemon that `isograph start` spawns
 /// would hold this process's output pipe open after this process exits, and a
-/// reader of the pipe would never reach its end. `Stdio::inherit` still works,
-/// because it gives the child an inheritable duplicate.
+/// reader of the pipe would never reach its end. `Stdio::piped` still works,
+/// because it gives the child an inheritable handle of a new pipe.
 #[cfg(windows)]
 fn stop_inheriting_stdio() -> io::Result<()> {
     use std::os::windows::io::AsRawHandle;

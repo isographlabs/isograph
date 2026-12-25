@@ -28,6 +28,7 @@ mod lsp_proxy;
 mod lsp_request_dispatch;
 mod lsp_socket;
 mod lsp_stdio;
+mod lsp_without_daemon;
 mod same_build;
 mod send;
 mod start;
@@ -111,8 +112,9 @@ enum CliVerb<TProfile: CompilationProfile> {
 }
 
 impl<TProfile: CompilationProfile> CliVerb<TProfile> {
-    /// The config of a command that fails while a daemon of another build
-    /// runs. `None` for a command that works with a daemon of any build.
+    /// The config of a command that first checks the build of the running
+    /// daemon. `None` for a command that works with a daemon of any build, or
+    /// that runs another command which makes this check.
     fn config_of_required_build(&self) -> Option<&ConfigFlag> {
         let id = match self {
             Self::Lifecycle(verb) => match verb {
@@ -128,7 +130,9 @@ impl<TProfile: CompilationProfile> CliVerb<TProfile> {
             Self::Format(args) => args.id.reference(),
             Self::Send(args) => args.id.reference(),
             Self::Compile(id) | Self::ConfigPath(id) => id,
-            Self::Lsp(args) => args.id.reference(),
+            // The `isograph start` that it runs reports another build, and the
+            // editor shows that error.
+            Self::Lsp(_) => return None,
         };
         id.wrap_some()
     }
