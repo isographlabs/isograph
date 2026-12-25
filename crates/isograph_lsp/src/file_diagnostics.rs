@@ -397,7 +397,7 @@ mod validation_tests {
     fn directive_set_texts(errors: &[(String, String)]) -> Vec<&str> {
         errors
             .iter()
-            .filter(|(error, _)| error.contains(" do not accept the directive "))
+            .filter(|(error, _)| error.contains("` is not allowed here. Expected "))
             .map(|(_, text)| text.as_str())
             .collect()
     }
@@ -1318,10 +1318,7 @@ mod validation_tests {
         let errors = errors_in("iso(`struct User { a: Number @foo, b: Number @id }`)", &[]);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].1, "@foo");
-        assert_eq!(
-            errors[0].0,
-            "Record keys do not accept the directive `@foo`."
-        );
+        assert_eq!(errors[0].0, "`@foo` is not allowed here. Expected `@id`.");
     }
 
     #[test]

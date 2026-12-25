@@ -16,21 +16,22 @@ fn each_match_arm_checks_its_own_aliases_and_directives() {
     )));
     assert!(errors.contains(&error(
         "@bad",
-        "Selections do not accept the directive `@bad`."
+        "`@bad` is not allowed here. Expected no directive."
     )));
 }
 
 #[test]
-fn an_unknown_directive_names_what_it_stands_on() {
-    for (literal, target) in [
-        ("entity User @bad", "`entity` declarations"),
-        ("field String.page @bad", "`field` declarations"),
-        ("fn() => name @bad", "`fn` declarations"),
-        ("field String.page { name @bad }", "Selections"),
+fn the_error_of_a_directive_that_is_not_allowed_names_the_allowed_ones() {
+    for (literal, allowed) in [
+        ("entity User @bad", "no directive"),
+        ("struct User { a: Number @bad }", "`@id`"),
+        ("field String.page @bad", "`@disposable`"),
+        ("fn() => name @bad", "no directive"),
+        ("field String.page { name @bad }", "no directive"),
     ] {
         let fields = "iso(`field String.name`) iso(`field Root.name`)";
         let db = db_with_fixture(format!("{fields} iso(`{literal}`)").as_str());
-        let message = format!("{target} do not accept the directive `@bad`.");
+        let message = format!("`@bad` is not allowed here. Expected {allowed}.");
         assert_eq!(
             fixture_errors(db.reference()),
             [error("@bad", message.as_str())]
@@ -200,14 +201,17 @@ fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
                 "outer",
                 "A field with name or alias `outer` has already been defined"
             ),
-            error("@first", "Selections do not accept the directive `@first`."),
+            error(
+                "@first",
+                "`@first` is not allowed here. Expected no directive."
+            ),
             error(
                 "inner",
                 "A field with name or alias `inner` has already been defined"
             ),
             error(
                 "@second",
-                "Selections do not accept the directive `@second`."
+                "`@second` is not allowed here. Expected no directive."
             ),
         ]
     );

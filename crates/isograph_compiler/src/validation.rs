@@ -54,8 +54,7 @@ use crate::resolve_selection::{
     wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_entity_definitions,
-    source_selectable_definitions,
+    SelectableLiteral, literal_item, source_entity_definitions, source_selectable_definitions,
 };
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
@@ -68,17 +67,12 @@ use crate::{
 };
 
 /// What a list of directives stands on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DirectiveTarget {
-    #[strum(to_string = "`{0}` declarations")]
-    Entity(EntityKeyword),
-    #[strum(to_string = "Record keys")]
+    Entity,
     RecordKey,
-    #[strum(to_string = "`field` declarations")]
     Field,
-    #[strum(to_string = "`fn` declarations")]
     Loadable,
-    #[strum(to_string = "Selections")]
     Selection,
 }
 
@@ -172,7 +166,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 check_directives(
                     db,
                     client,
-                    DirectiveTarget::Entity(keyword_of(declaration)),
+                    DirectiveTarget::Entity,
                     list.item.reference(),
                     &mut |error| errors.push(error),
                 );
