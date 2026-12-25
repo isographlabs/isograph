@@ -17,7 +17,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-fmt-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-fmt-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rustfmt.toml', 'scripts/check-rustfmt.sh', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-clippy-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-clippy-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -181,7 +181,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-swc-plugin-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml', 'libs/**', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**') }}
+          key: passed-swc-plugin-${{ hashFiles('crates/**', 'Cargo.toml', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml', 'libs/isograph-swc-plugin/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'vitest.config.ts', '.github/actions/setup-js/**') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
