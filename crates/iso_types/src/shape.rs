@@ -22,9 +22,3 @@ pub enum Payload {
     Wrapper(IsoType),
     Record(BTreeMap<ValueKeyName, IsoType>),
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MemberName {
-    Key(ValueKeyName),
-    Variant(VariantName),
-}

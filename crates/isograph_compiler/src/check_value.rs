@@ -1,13 +1,14 @@
 use crate::declaration::{constructor_shape, resolve_entity_type_with, scoped_type_parameter};
+use crate::entity_definition::{record_key_type, variant_payload, wrapper_payload};
 use crate::validation::extra_argument_removal;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
     SelectableDefinition, SelectableKey, written_field_name,
 };
-use common_lang_types::{Diagnostic, EntityName, IsographDirectiveName, VariableName};
+use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
-use iso_types::{IsoType, MemberName, NamedEntity, Parameter, TypeParameterName};
-use iso_value_check::{ConstructorShape, ValueError, WrittenValueType};
+use iso_types::{NamedEntity, Parameter, TypeParameterName};
+use iso_value_check::{Constructor, ConstructorShape, ValueError, WrittenValueType};
 use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType};
 use prelude::Postfix;
 use span::{Span, WithSpan};
@@ -87,8 +88,16 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
         &|written, report| {
             let (named, found) = resolve_constructor(db, client, type_parameters, written, report)?;
             let entity = written.item.name.item.0;
-            let member_type = move |member| constructor_member_type(db, client, entity, member);
-            (named, found, member_type).wrap_some()
+            Constructor {
+                entity: named,
+                written: found,
+                wrapper_payload: move || wrapper_payload(db, client, entity).as_ref().ok(),
+                key_type: move |key| record_key_type(db, client, entity, key).as_ref().ok(),
+                variant_payload: move |variant| {
+                    variant_payload(db, client, entity, variant).as_ref().ok()
+                },
+            }
+            .wrap_some()
         },
         &|report, error| {
             if let Some(error) = value_diagnostic(db, client, error, callee) {
@@ -129,19 +138,6 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
         })
         .ok()?;
     (named, found).wrap_some()
-}
-
-fn constructor_member_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    member: MemberName,
-) -> Option<&IsoType> {
-    let (_, ty) =
-        crate::member_type(db, client, crate::EntityMember { entity, member }).as_ref()?;
-    match ty {
-        crate::MemberType::Key((_, ty)) | crate::MemberType::Variant((_, ty)) => ty.wrap_some(),
-    }
 }
 
 /// `None` for an undeclared variable in an argument of a field. That mistake

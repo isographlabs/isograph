@@ -8,8 +8,8 @@ pub use argument_value::{
 };
 use intern::string_key::Intern;
 use iso_types::{
-    ARRAY, BOOLEAN, BuiltIn, EntityName, IsoType, MemberName, NUMBER, NamedEntity, Parameter,
-    Payload, STRING, Shape, ValueKeyName, VariableName, VariantName, written_payload,
+    ARRAY, BOOLEAN, BuiltIn, EntityName, IsoType, NUMBER, NamedEntity, Parameter, Payload, STRING,
+    Shape, ValueKeyName, VariableName, VariantName, written_payload,
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
@@ -25,7 +25,7 @@ pub use value_error::{ValueError, WrittenValueType};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConstructorShape {
     Opaque,
-    Wrapper(Option<IsoType>),
+    Wrapper,
     Record(MemberNames<ValueKeyName, ()>),
     Enum(MemberNames<VariantName, Option<()>>),
 }
@@ -34,7 +34,7 @@ impl From<&BuiltIn> for ConstructorShape {
     fn from(built_in: &BuiltIn) -> Self {
         match built_in.entity.shape.reference() {
             Shape::Opaque => Self::Opaque,
-            Shape::Struct(Payload::Wrapper(ty)) => Self::Wrapper(ty.clone().wrap_some()),
+            Shape::Struct(Payload::Wrapper(_)) => Self::Wrapper,
             Shape::Struct(Payload::Record(keys)) => Self::Record(MemberNames::Complete(
                 keys.keys().copied().map(|key| (key, ())).collect(),
             )),
@@ -65,20 +65,31 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
+/// The entity that a value names, and a way to look up each type in it.
+pub struct Constructor<'db, W, K, V> {
+    pub entity: &'db NamedEntity<ConstructorShape>,
+    pub written: WrittenValueType,
+    pub wrapper_payload: W,
+    pub key_type: K,
+    pub variant_payload: V,
+}
+
 /// `declared` is `None` when the parameters are not known. Each value is then
 /// checked without an expected type. A missing argument is an error at `name`.
-pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
+pub fn check_arguments<'db, TReport, W, K, V>(
     variables: Option<&[ArgumentDefinition]>,
     declared: Option<&[ArgumentDefinition]>,
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut TReport,
-    resolve: &impl Fn(
-        &WithSpan<ValueType>,
-        &mut TReport,
-    ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType, M)>,
+    resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<'db, W, K, V>>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
-) -> Option<Vec<ArgumentValue<VariableName>>> {
+) -> Option<Vec<ArgumentValue<VariableName>>>
+where
+    W: Fn() -> Option<&'db IsoType>,
+    K: Fn(ValueKeyName) -> Option<&'db IsoType>,
+    V: Fn(VariantName) -> Option<&'db IsoType>,
+{
     let passed = arguments.map_or_else(Default::default, |list| list.item.0.as_slice());
     let Some(declared) = declared else {
         items_that_parsed(passed).for_each(|argument| {
@@ -136,17 +147,19 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         })
 }
 
-fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
+fn check_value<'db, TReport, W, K, V>(
     variables: Option<&[ArgumentDefinition]>,
     value: &WithSpan<NonConstantValue>,
     expected: Option<&IsoType>,
-    resolve: &impl Fn(
-        &WithSpan<ValueType>,
-        &mut TReport,
-    ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType, M)>,
+    resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<'db, W, K, V>>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
-) -> Option<ArgumentValue<VariableName>> {
+) -> Option<ArgumentValue<VariableName>>
+where
+    W: Fn() -> Option<&'db IsoType>,
+    K: Fn(ValueKeyName) -> Option<&'db IsoType>,
+    V: Fn(VariantName) -> Option<&'db IsoType>,
+{
     let check = |child: &WithSpan<NonConstantValue>, ty: Option<&IsoType>, report: &mut TReport| {
         check_value(variables, child, ty, resolve, emit, report)
     };
@@ -236,7 +249,13 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     }
                 }
             };
-            let Some((named, written, member_type)) = resolve(entity.entity.reference(), report)
+            let Some(Constructor {
+                entity: named,
+                written,
+                wrapper_payload,
+                key_type,
+                variant_payload: _,
+            }) = resolve(entity.entity.reference(), report)
             else {
                 visit_children(report);
                 return None;
@@ -251,10 +270,9 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             )?;
             let payload = entity.payload.as_ref().ok()?;
             let mismatch = match (named.shape.reference(), payload.item.reference()) {
-                (ConstructorShape::Wrapper(declared), ConstructorPayload::Wrapped(wrapped)) => {
-                    let applied = declared
-                        .as_ref()
-                        .and_then(|ty| payload_type(named, ty, arguments));
+                (ConstructorShape::Wrapper, ConstructorPayload::Wrapped(wrapped)) => {
+                    let declared = wrapper_payload();
+                    let applied = declared.and_then(|ty| payload_type(named, ty, arguments));
                     let payload = check_wrapped(
                         written,
                         wrapped,
@@ -264,11 +282,10 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                         report,
                         check,
                     )?;
-                    let declared = declared.as_ref()?;
                     return ArgumentValue::Wrapper(
                         WrapperArgumentValue {
                             entity: name,
-                            declared_payload: declared.clone(),
+                            declared_payload: declared?.clone(),
                             payload,
                         }
                         .boxed(),
@@ -284,7 +301,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                         report,
                         |child, key, report| {
                             let applied = key
-                                .and_then(|key| member_type(MemberName::Key(key)))
+                                .and_then(key_type.reference())
                                 .and_then(|ty| payload_type(named, ty, arguments));
                             let value = check(child, applied.as_ref(), report);
                             applied.and(value)
@@ -296,7 +313,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     })
                     .wrap_some();
                 }
-                (ConstructorShape::Wrapper(_), ConstructorPayload::Record(_)) => {
+                (ConstructorShape::Wrapper, ConstructorPayload::Record(_)) => {
                     takes_one_value_message(written)
                 }
                 (ConstructorShape::Record(_), ConstructorPayload::Wrapped(_)) => format!(
@@ -320,7 +337,13 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     visit_wrapped(wrapped.item.reference(), report);
                 }
             };
-            let Some((named, written, member_type)) = resolve(variant.entity.reference(), report)
+            let Some(Constructor {
+                entity: named,
+                written,
+                variant_payload,
+                wrapper_payload: _,
+                key_type: _,
+            }) = resolve(variant.entity.reference(), report)
             else {
                 visit_children(report);
                 return None;
@@ -344,8 +367,8 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 return None;
             };
             let payload = if let Some(wrapped) = variant.payload.as_ref() {
-                let applied = member_type(MemberName::Variant(member))
-                    .and_then(|ty| payload_type(named, ty, arguments));
+                let applied =
+                    variant_payload(member).and_then(|ty| payload_type(named, ty, arguments));
                 check_wrapped(
                     format_args!("{written}.{member}"),
                     wrapped.item.reference(),
@@ -458,7 +481,7 @@ fn check_variant<TReport>(
     let variant_name = member.item.0;
     let declared = match shape {
         ConstructorShape::Enum(variants) => variants.get(member.item.0.reference()).ok()?,
-        ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => None,
+        ConstructorShape::Wrapper | ConstructorShape::Record(_) => None,
         ConstructorShape::Opaque => {
             emit(
                 report,

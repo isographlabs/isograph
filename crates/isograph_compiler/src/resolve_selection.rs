@@ -16,6 +16,7 @@ use crate::declaration::{
     constructor_shape, invalid_type, resolve_type_arguments, resolve_type_with,
 };
 use crate::declaration_index::{literals_defining, owners_defining};
+use crate::entity_definition::variant_payload;
 use crate::field_declaration::{selected_target, selected_type};
 use crate::schema::{literal_item, selectable_name_locations};
 use crate::validation::{
@@ -58,7 +59,7 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     let named = constructor_shape(db, client, record.name()).as_ref().ok()?;
     let non_enum = match named.shape.reference() {
         ConstructorShape::Enum(variants) => return variants.wrap_some(),
-        ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => NonEnumType::Struct,
+        ConstructorShape::Wrapper | ConstructorShape::Record(_) => NonEnumType::Struct,
         ConstructorShape::Opaque if record.name() == *ARRAY => NonEnumType::List,
         ConstructorShape::Opaque => NonEnumType::Opaque,
     };
@@ -91,17 +92,11 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
         return None;
     }
     let entity = record.name();
-    let member = crate::EntityMember {
-        entity,
-        member: crate::MemberName::Variant(variant),
-    };
-    let (_, crate::MemberType::Variant((_, payload))) =
-        crate::member_type(db, client, member).as_ref()?
-    else {
-        return None;
-    };
     let named = constructor_shape(db, client, entity).as_ref().ok()?;
-    let payload = payload.with_arguments(named.type_parameters.as_ref(), record.arguments())?;
+    let payload = variant_payload(db, client, entity, variant)
+        .as_ref()
+        .ok()?
+        .with_arguments(named.type_parameters.as_ref(), record.arguments())?;
     (entity, payload).wrap_some()
 }
 

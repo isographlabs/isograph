@@ -178,17 +178,7 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
         None => ConstructorShape::Opaque,
         Some(Err(_)) => return NameProblem::InvalidDeclaration(name).wrap_err(),
         Some(Ok(body)) => match body.item.reference() {
-            EntityBody::Wrapper(wrapper) => {
-                ConstructorShape::Wrapper(resolve_wrapper(wrapper, &|annotation| {
-                    crate::resolve_selection::record_type(
-                        db,
-                        client,
-                        parameters.as_slice(),
-                        annotation,
-                    )
-                    .ok()
-                }))
-            }
+            EntityBody::Wrapper(_) => ConstructorShape::Wrapper,
             EntityBody::Record(record) => {
                 ConstructorShape::Record(member_names(record.0.as_slice(), |member| {
                     (member.key.item.0, ())

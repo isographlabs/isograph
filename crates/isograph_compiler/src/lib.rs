@@ -6,6 +6,7 @@ mod database;
 mod declaration;
 mod declaration_index;
 mod directive_set;
+mod entity_definition;
 mod execution_plan;
 mod field_declaration;
 mod field_key;
@@ -96,7 +97,6 @@ pub use schema::{
     selectables_for_record, variant_definitions, variant_signature,
     variant_signature_of_declaration, variants_for_entity,
 };
-use schema::{EntityMember, MemberName, MemberType, member_type};
 pub use selectable_definition::{SelectableDefinition, SelectableFunction};
 pub use selectable_for_path::{
     LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,

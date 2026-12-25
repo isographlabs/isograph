@@ -7,25 +7,22 @@ use common_lang_types::{
 use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
 use iso_types::{
-    BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
-    written_payload,
+    BUILT_INS, EntityHead, EntityType, IsoType, Shape, TypeParameterName, built_in, written_payload,
 };
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    TypeAnnotation, VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
+    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
-use span::{Span, WithSpan};
+use span::Span;
 
-use crate::declaration::{
-    resolve_payload, resolve_type_with, resolve_wrapper, resolved_type_parameters,
-    unknown_entity_message,
-};
+use crate::declaration::{resolve_wrapper, resolved_type_parameters, unknown_entity_message};
 use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
+use crate::entity_definition::variant_payload;
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
@@ -143,20 +140,6 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
         .filter_map(move |defined| name_location(db, literal, defined.location))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct EntityMember {
-    pub entity: EntityName,
-    pub member: MemberName,
-}
-
-pub(crate) use iso_types::MemberName;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum MemberType {
-    Key((ValueKeyName, IsoType)),
-    Variant((VariantName, IsoType)),
-}
-
 /// The definitions of the variant `name` of `entity`, whose variants are those
 /// of its first definition. A built-in variant has no location.
 pub fn variant_definitions<TProfile: CompilationProfile>(
@@ -166,8 +149,8 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
     name: VariantName,
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
     let provided = built_in(entity)
-        .and_then(|entry| {
-            provided_member(entry.entity.shape.reference(), MemberName::Variant(name))
+        .filter(|entry| {
+            matches!(entry.entity.shape.reference(), Shape::Enum(variants) if variants.contains_key(name.reference()))
         })
         .map(|_| None);
     provided.into_iter().chain(
@@ -180,20 +163,7 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
     )
 }
 
-fn provided_member(shape: &Shape, member: MemberName) -> Option<MemberType> {
-    match (shape, member) {
-        (Shape::Struct(Payload::Record(keys)), MemberName::Key(key)) => {
-            MemberType::Key((key, keys.get(key.reference())?.clone()))
-        }
-        (Shape::Enum(variants), MemberName::Variant(name)) => {
-            MemberType::Variant((name, variants.get(name.reference())?.clone()))
-        }
-        _ => return None,
-    }
-    .wrap_some()
-}
-
-fn record_keys(
+pub(crate) fn record_keys(
     declaration: &EntityDeclaration,
     key: ValueKeyName,
 ) -> impl Iterator<Item = &RecordKeyDeclaration> {
@@ -215,7 +185,7 @@ pub(crate) fn declared_keys(
         .map(|entry| entry.item.reference())
 }
 
-fn variants(
+pub(crate) fn variants(
     declaration: &EntityDeclaration,
     name: VariantName,
 ) -> impl Iterator<Item = &VariantDeclaration> {
@@ -243,15 +213,9 @@ pub fn variant_signature<TProfile: CompilationProfile>(
     name: VariantName,
 ) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
     let Some(literal) = entity_literal(db, client, entity).ok()? else {
-        let member = EntityMember {
-            entity,
-            member: MemberName::Variant(name),
-        };
-        let (parent, MemberType::Variant((_, payload))) =
-            member_type(db, client, member).as_ref()?
-        else {
-            return None;
-        };
+        let entry = built_in(entity)?;
+        let parent = generic_entity(entity, entry.entity.type_parameters.as_ref())?;
+        let payload = variant_payload(db, client, entity, name).as_ref().ok()?;
         return (
             parent.to_string(),
             written_payload(payload).map(ToString::to_string),
@@ -355,38 +319,6 @@ pub fn member_key<TProfile: CompilationProfile>(
         || SelectableKey::bare(entity, name),
         |parent| field_key(name, parent),
     )
-}
-
-#[memo]
-pub(crate) fn member_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    member: EntityMember,
-) -> Option<(EntityType, MemberType)> {
-    let Some(literal) = entity_literal(db, client, member.entity).ok()? else {
-        let entry = built_in(member.entity)?;
-        return (
-            generic_entity(member.entity, entry.entity.type_parameters.as_ref())?,
-            provided_member(entry.entity.shape.reference(), member.member)?,
-        )
-            .wrap_some();
-    };
-    let parameters = resolved_type_parameters(literal.item).ok()?;
-    let resolve = |annotation: &WithSpan<TypeAnnotation>| {
-        resolve_type_with(db, client, parameters.as_slice(), annotation, &mut |_| {}).ok()
-    };
-    let ty = match member.member {
-        MemberName::Key(key) => {
-            let entry = record_keys(literal.item, key).next()?;
-            MemberType::Key((key, resolve(entry.type_.reference())?))
-        }
-        MemberName::Variant(name) => {
-            let variant = variants(literal.item, name).next()?;
-            let payload = resolve_payload(variant, resolve.reference())?;
-            MemberType::Variant((name, payload))
-        }
-    };
-    (generic_entity(member.entity, parameters.as_slice())?, ty).wrap_some()
 }
 
 #[memo]
