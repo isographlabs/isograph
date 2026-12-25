@@ -11,9 +11,11 @@ mod garbage_collection {
     mod memo_that_panicked;
     mod multiple_calls;
     mod outer_retained;
+    mod retain_collected_result;
     mod retained;
     mod retained_and_in_lru;
     mod retained_clear;
+    mod retained_memo_that_ran_again;
 }
 
 mod params {
