@@ -350,17 +350,24 @@ impl LoadableLiteral {
         config: &IsographProjectConfig,
         root_dir: &Path,
     ) -> Result<PathBuf, IsographTransformError> {
+        let real_filepath = with_slashes(real_filepath);
         let folder = real_filepath
             .parent()
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
         let artifact_directory = match config.output_directory.as_ref() {
-            Some(output_directory) => root_dir.join(output_directory),
+            Some(output_directory) => join_directory(root_dir, output_directory),
             None => root_dir.to_path_buf(),
         }
         .join(ISOGRAPH_FOLDER);
+        let artifact_directory = with_slashes(artifact_directory.reference());
 
-        // diff_paths returns the absolute path unchanged when `folder` is relative.
+        let file_root = root(real_filepath.reference())
+            .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
+        if root(artifact_directory.reference()) != file_root.wrap_some() {
+            return IsographTransformError::ArtifactPathUnavailable.wrap_err();
+        }
+
         let file_to_artifact_dir = pathdiff::diff_paths(artifact_directory, folder)
             .filter(|path| path.is_relative())
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
@@ -385,6 +392,55 @@ impl LoadableLiteral {
         };
 
         file_to_artifact.wrap_ok()
+    }
+}
+
+/// Replaces each `\` in an absolute Windows path, and writes its drive in
+/// upper case. The plugin runs as WebAssembly, where `Path` splits only at
+/// `/` and compares `c:` with `C:` as two names, also when SWC runs on Windows.
+fn with_slashes(path: &Path) -> Cow<'_, Path> {
+    match path.as_os_str().as_encoded_bytes() {
+        [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic() => {
+            let mut path = path.to_string_lossy().replace('\\', "/");
+            path[..1].make_ascii_uppercase();
+            PathBuf::from(path).to()
+        }
+        [b'\\', b'\\', ..] => PathBuf::from(path.to_string_lossy().replace('\\', "/")).to(),
+        _ => path.to(),
+    }
+}
+
+/// `Path::join`, which in WebAssembly does not know that a directory such as
+/// `D:\gen` is absolute.
+fn join_directory(root_dir: &Path, directory: &Path) -> PathBuf {
+    let directory = with_slashes(directory);
+    match root(directory.reference()) {
+        Some(_) => directory.into_owned(),
+        None => root_dir.join(directory),
+    }
+}
+
+/// Where an absolute path starts, after `with_slashes`.
+#[derive(PartialEq)]
+enum Root<'a> {
+    Slash,
+    Drive(u8),
+    /// The names of the server and the share in `//server/share`.
+    Share([Option<&'a [u8]>; 2]),
+}
+
+/// A relative path has no root, whatever `Path::is_absolute` says about it.
+fn root(path: &Path) -> Option<Root<'_>> {
+    match path.as_os_str().as_encoded_bytes() {
+        [b'/', b'/', names @ ..] => {
+            let mut names = names.split(|byte| *byte == b'/');
+            Root::Share([names.next(), names.next()]).wrap_some()
+        }
+        [b'/', ..] => Root::Slash.wrap_some(),
+        [drive, b':', b'/', ..] if drive.is_ascii_alphabetic() => {
+            Root::Drive(drive.to_ascii_uppercase()).wrap_some()
+        }
+        _ => None,
     }
 }
 

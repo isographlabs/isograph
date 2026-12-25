@@ -92,6 +92,10 @@ fn transform_errors(input: &str) -> Vec<String> {
 /// Transforms `input` as the module `file` and returns the messages of the errors it emits.
 /// Asserts that the transform left the program unchanged.
 fn transform_errors_in(file: &str, input: &str) -> Vec<String> {
+    transform_errors_in_project(ROOT_DIR, file, input)
+}
+
+fn transform_errors_in_project(root_dir: &str, file: &str, input: &str) -> Vec<String> {
     let config = no_output_directory();
     let diagnostics = Tester::new()
         .errors(|cm, handler| {
@@ -112,7 +116,7 @@ fn transform_errors_in(file: &str, input: &str) -> Vec<String> {
                 let transformed = program.clone().apply(compile_iso_literal_visitor(
                     config.reference(),
                     Path::new(file),
-                    Path::new(ROOT_DIR),
+                    Path::new(root_dir),
                     SyntaxContext::empty(),
                 ));
                 assert_eq!(transformed, program);
@@ -518,6 +522,95 @@ fn a_non_template_argument_is_an_error() {
 fn an_iso_call_without_arguments_is_an_error() {
     let errors = transform_errors("const a = iso();");
     assert_eq!(errors, ["Iso invocation require one parameter."]);
+}
+
+#[test]
+fn windows_paths_give_an_import_with_slashes() {
+    let config = config(PathBuf::from(r"src\gen").wrap_some());
+    test_transform(
+        syntax(),
+        true.wrap_some(),
+        |_| {
+            compile_iso_literal_visitor(
+                config.reference(),
+                Path::new(r"C:\project\src\pages\Home.tsx"),
+                Path::new("C:/project"),
+                SyntaxContext::empty(),
+            )
+        },
+        "const a = iso(`fn() => HomeRoute`);",
+        "import _loadable__ec89c1d503b6a7b9 from \"../gen/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts\";\nconst a = _loadable__ec89c1d503b6a7b9;",
+    );
+}
+
+#[test]
+fn a_drive_in_another_letter_case_is_the_same_drive() {
+    let config = config(PathBuf::from(r"src\gen").wrap_some());
+    test_transform(
+        syntax(),
+        true.wrap_some(),
+        |_| {
+            compile_iso_literal_visitor(
+                config.reference(),
+                Path::new(r"c:\project\src\pages\Home.tsx"),
+                Path::new(r"C:\project"),
+                SyntaxContext::empty(),
+            )
+        },
+        "const a = iso(`fn() => HomeRoute`);",
+        "import _loadable__ec89c1d503b6a7b9 from \"../gen/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts\";\nconst a = _loadable__ec89c1d503b6a7b9;",
+    );
+}
+
+const ARTIFACT_PATH_UNAVAILABLE: &str = "Cannot compute the path from this file to the artifact of the function. root_dir and the file name must both be absolute.";
+
+#[test]
+fn a_file_on_another_drive_cannot_reach_the_artifact() {
+    let errors = transform_errors_in_project(
+        r"C:\project",
+        r"D:\work\pages\Home.tsx",
+        "const a = iso(`fn() => HomeRoute`);",
+    );
+    assert_eq!(errors, [ARTIFACT_PATH_UNAVAILABLE]);
+}
+
+#[test]
+fn a_file_on_another_server_cannot_reach_the_artifact() {
+    let errors = transform_errors_in_project(
+        r"\\one\share",
+        r"\\two\share\pages\Home.tsx",
+        "const a = iso(`fn() => HomeRoute`);",
+    );
+    assert_eq!(errors, [ARTIFACT_PATH_UNAVAILABLE]);
+}
+
+#[test]
+fn an_absolute_windows_output_directory_is_not_below_the_root_dir() {
+    let config = config(PathBuf::from(r"C:\gen").wrap_some());
+    test_transform(
+        syntax(),
+        true.wrap_some(),
+        |_| {
+            compile_iso_literal_visitor(
+                config.reference(),
+                Path::new(r"C:\project\src\Home.tsx"),
+                Path::new(r"C:\project"),
+                SyntaxContext::empty(),
+            )
+        },
+        "const a = iso(`fn() => HomeRoute`);",
+        "import _loadable__ec89c1d503b6a7b9 from \"../../gen/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts\";\nconst a = _loadable__ec89c1d503b6a7b9;",
+    );
+}
+
+#[test]
+fn a_relative_windows_file_name_cannot_reach_the_artifact() {
+    let errors = transform_errors_in_project(
+        r"C:\project",
+        r"src\pages\Home.tsx",
+        "const a = iso(`fn() => HomeRoute`);",
+    );
+    assert_eq!(errors, [ARTIFACT_PATH_UNAVAILABLE]);
 }
 
 #[test]
