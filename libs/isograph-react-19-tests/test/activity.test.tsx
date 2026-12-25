@@ -1,5 +1,6 @@
 import { ParentCache } from '@isograph/disposable-types';
 import {
+  useCachedResponsivePrecommitValue,
   useDisposableState,
   useLazyDisposableState,
   useUpdatableDisposableState,
@@ -81,4 +82,24 @@ test('useLazyDisposableState returns a new item when Activity shows the componen
   await act(async () => rerender(tree('hidden')));
   await act(async () => rerender(tree('visible')));
   expect(container.textContent).toBe('2');
+});
+
+test('useCachedResponsivePrecommitValue returns an item before the commit that shows the component again', async () => {
+  const cache = new ParentCache<number>(() => [1, () => {}]);
+  const onRender = vi.fn();
+  function Item() {
+    onRender(useCachedResponsivePrecommitValue(cache, () => {}));
+    return null;
+  }
+  const tree = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <Item />
+    </Activity>
+  );
+
+  const { rerender } = render(tree('visible'));
+  await act(async () => rerender(tree('hidden')));
+  onRender.mockClear();
+  await act(async () => rerender(tree('visible')));
+  expect(onRender.mock.calls).toEqual([[{ state: 1 }]]);
 });
