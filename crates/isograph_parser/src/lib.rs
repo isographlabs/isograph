@@ -44,7 +44,7 @@ pub use chunk::{
     ChunkedGroup, ChunkedGroupPath, ChunkedLevel, ChunkedLevelPath, ChunkedRoot, ChunkedRootPath,
     CloseBracketPath, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot, UnclosedAngle,
     UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent, UnparsedChunkItemsPath,
-    every_item, items_that_parsed, positioned_items,
+    every_item, items_that_parsed,
 };
 pub use directives::{
     IsographDirectiveNameWrapper, IsographDirectiveNameWrapperPath, IsographFieldDirective,

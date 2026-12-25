@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use common_lang_types::{SelectableName, SelectionName};
 use intern::string_key::Intern;
 use iso_types::IsoType;
-use isograph_parser::{Selection, SelectionBody, SelectionSet, items_that_parsed};
+use isograph_parser::{ParsedList, Selection, SelectionBody, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
@@ -32,8 +32,8 @@ pub(crate) struct ReplaceableSelection<'a> {
 pub(super) fn closed_selection(selection: &Selection) -> Option<()> {
     if let Some(body) = selection.selection_set.as_ref() {
         match body.as_ref().ok()?.item.reference() {
-            SelectionBody::Fields(set) => set.1,
-            SelectionBody::Match(arms) => arms.1,
+            SelectionBody::Fields(set) => set.closing(),
+            SelectionBody::Match(arms) => arms.closing(),
         }?;
     }
     ().wrap_some()
@@ -74,7 +74,7 @@ pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
     } = selection;
     let taken = set
         .into_iter()
-        .flat_map(|set| items_that_parsed(set.0.reference()))
+        .flat_map(ParsedList::items)
         .filter_map(|sibling| sibling.item.response_name())
         .map(|name| name.item.0)
         .collect::<BTreeSet<SelectionName>>();

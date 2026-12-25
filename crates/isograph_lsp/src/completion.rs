@@ -7,8 +7,7 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItemParent,
-    SelectionNameWrapperParent, VariantNameWrapperParent, items_that_parsed, parse_iso_literal,
-    resolve_offset,
+    SelectionNameWrapperParent, VariantNameWrapperParent, parse_iso_literal, resolve_offset,
 };
 use prelude::Postfix;
 use span::Span;
@@ -139,7 +138,7 @@ fn taken_names(parent: &SelectionItemParent<'_>) -> BTreeSet<SelectionName> {
         .enclosing_item()
         .into_iter()
         .filter(|selection| selection.inner.reader_alias.is_none())
-        .flat_map(|selection| items_that_parsed(selection.parent.parent.inner.0.reference()))
+        .flat_map(|selection| selection.parent.parent.inner.items())
         .filter_map(|selection| selection.item.response_name())
         .map(|name| name.item.0)
         .collect::<BTreeSet<_>>()
@@ -170,7 +169,7 @@ fn match_items<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let entity = entity_for_match_arms_path(db, client, arms)?;
     let mut taken = BTreeSet::new();
-    for arm in items_that_parsed(arms.inner.0.reference()) {
+    for arm in arms.inner.items() {
         let pattern = arm.item.pattern.reference();
         match pattern.item.reference() {
             ArmPattern::Wildcard(_) if pattern.location.as_usize_range().end < caret => {

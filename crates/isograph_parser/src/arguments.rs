@@ -690,9 +690,11 @@ mod tests {
         let list = list.expect("the fixture opens with a paren group");
         assert_eq!(errors, vec![]);
         assert_eq!(list.location, span_of(text, "(petId)"));
-        assert_eq!(list.item.0.len(), 1);
+        assert_eq!(list.item.slots().len(), 1);
         assert_eq!(
-            as_argument(list.item.0[0].item.reference()).0.location,
+            as_argument(list.item.slots()[0].item.reference())
+                .0
+                .location,
             span_of(text, "petId")
         );
     }
@@ -708,7 +710,7 @@ mod tests {
             ],
         );
         let list = list.expect("the fixture opens with a paren group");
-        assert_eq!(list.item.0.len(), 0);
+        assert_eq!(list.item.slots().len(), 0);
         assert_eq!(errors, vec![]);
     }
 
@@ -768,13 +770,13 @@ mod tests {
             NonConstantValue::List(list) => list,
             value => panic!("expected a list, got {value:?}"),
         };
-        assert_eq!(list.0.len(), 2);
+        assert_eq!(list.slots().len(), 2);
         assert!(matches!(
-            as_list_value(list.0[0].item.reference()).value.item,
+            as_list_value(list.slots()[0].item.reference()).value.item,
             NonConstantValue::List(_)
         ));
         assert!(matches!(
-            as_list_value(list.0[1].item.reference()).value.item,
+            as_list_value(list.slots()[1].item.reference()).value.item,
             NonConstantValue::Number(_)
         ));
     }
@@ -795,7 +797,7 @@ mod tests {
             assert_eq!(errors, vec![], "for literal {text:?}");
             match as_parsed(items[0].item.reference()).item.item.reference() {
                 NonConstantValue::List(list) => {
-                    assert_eq!(list.0.len(), 0, "for literal {text:?}");
+                    assert_eq!(list.slots().len(), 0, "for literal {text:?}");
                 }
                 value => panic!("expected an empty list, got {value:?}"),
             }
@@ -877,7 +879,7 @@ mod tests {
         assert_eq!(errors, vec![]);
         match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::List(list) => {
-                assert_eq!(list.0.len(), 2);
+                assert_eq!(list.slots().len(), 2);
             }
             value => panic!("expected a list argument, got {value:?}"),
         }

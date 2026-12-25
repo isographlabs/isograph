@@ -11,8 +11,8 @@ use iso_types::{
     written_payload,
 };
 use isograph_parser::{
-    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    TypeAnnotation, VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
+    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParsedList, RecordKeyDeclaration,
+    TypeAnnotation, VariantDeclaration, canonical_entity_name, canonical_type,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -216,7 +216,7 @@ fn record_keys(
             EntityBody::Record(record) => record.wrap_some(),
             EntityBody::Wrapper(_) | EntityBody::Enum(_) => None,
         })
-        .flat_map(|record| items_that_parsed(record.0.reference()))
+        .flat_map(ParsedList::items)
         .filter(move |entry| entry.item.key.item.0 == key)
         .map(|entry| entry.item.reference())
 }
@@ -237,7 +237,7 @@ fn declared_variants(declaration: &EntityDeclaration) -> impl Iterator<Item = &V
             EntityBody::Enum(variants) => variants.wrap_some(),
             EntityBody::Record(_) | EntityBody::Wrapper(_) => None,
         })
-        .flat_map(|list| items_that_parsed(list.0.reference()))
+        .flat_map(ParsedList::items)
         .map(|variant| variant.item.reference())
 }
 

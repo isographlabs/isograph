@@ -484,13 +484,15 @@ mod tests {
         else {
             panic!("the fixture is a field");
         };
-        let slot = field
+        let set = field
             .selection_set
             .expect("the fixture has a selection set")
-            .item
-            .0
-            .swap_remove(0);
-        let item = slot.item.expect("the fixture's selection parses").item;
+            .item;
+        let item = set
+            .items()
+            .next()
+            .expect("the fixture's selection parses")
+            .clone();
         (item.item.item.item, parsed.errors.len())
     }
 
@@ -904,7 +906,7 @@ mod tests {
         );
         let object = as_selection(items[0].item.reference());
         assert_eq!(object.name.location, span_of(text, "pet"));
-        let inner = nested_fields(object).0.reference();
+        let inner = nested_fields(object).slots();
         assert_eq!(inner.len(), 2);
         assert_eq!(
             as_selection(inner[0].item.reference()).name.location,
@@ -956,7 +958,7 @@ mod tests {
             .as_ref()
             .expect("the fixture selects with arguments");
         assert_eq!(outer.location, span_of(text, "(petId)"));
-        let inner = as_selection(nested_fields(object).0[0].item.reference())
+        let inner = as_selection(nested_fields(object).slots()[0].item.reference())
             .arguments
             .as_ref()
             .expect("the nested selection selects with arguments");
@@ -991,7 +993,7 @@ mod tests {
             panic!("the test selects a selection set");
         };
         assert_eq!(
-            as_selection(set.0[0].item.reference()).name.location,
+            as_selection(set.slots()[0].item.reference()).name.location,
             span_of(text, "name")
         );
     }

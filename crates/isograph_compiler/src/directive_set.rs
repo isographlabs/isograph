@@ -150,7 +150,7 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
             .0
             .arguments
             .iter()
-            .flat_map(|list| list.item.0.iter())
+            .flat_map(|list| list.item.slots().iter())
             .map(|slot| {
                 ValueDeserializer(
                     slot.item
@@ -236,7 +236,7 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
 mod tests {
     use common_lang_types::Diagnostic;
     use intern::string_key::Intern;
-    use isograph_parser::{EntityBody, IsoLiteralItem, items_that_parsed, parse_iso_literal};
+    use isograph_parser::{EntityBody, IsoLiteralItem, parse_iso_literal};
     use prelude::Postfix;
 
     use serde::Deserialize;
@@ -263,7 +263,8 @@ mod tests {
             panic!("the fixture has keys");
         };
         assert_eq!(
-            items_that_parsed(record.0.reference())
+            record
+                .items()
                 .map(|key| record_key_directive_set(key.item.reference()))
                 .collect::<Vec<_>>(),
             [

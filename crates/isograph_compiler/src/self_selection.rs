@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use common_lang_types::Diagnostic;
 use iso_types::IsoType;
-use isograph_parser::{SelectionItem, SelectionSet, items_that_parsed};
+use isograph_parser::{SelectionItem, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -111,7 +111,7 @@ fn for_each_field_on_record<TProfile: CompilationProfile>(
     selection_set: &SelectionSet,
     visit: &mut impl FnMut(WithSpan<SelectableKey>),
 ) {
-    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
+    selection_set.items().for_each(|selection| {
         match selection.item.item.item.reference() {
             SelectionItem::Field(selection) => {
                 let name = selection.name.item.0.unchecked_conversion();

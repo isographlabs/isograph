@@ -27,7 +27,7 @@ pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
     let SelectionBody::Fields(selections) = nested.item.reference() else {
         return None;
     };
-    let end = selections.1?.location.end;
+    let end = selections.closing()?.location.end;
     unique_declaration(db, client, field)?;
     let previous = if let Some(directives) = selection.directive_set.as_ref() {
         directives.location

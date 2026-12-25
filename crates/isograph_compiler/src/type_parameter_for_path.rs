@@ -7,7 +7,7 @@ use isograph_parser::{
     SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath,
     TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
     VariableDeclarationList, VariableDeclarationListParent, VariableNameWrapperParent,
-    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, every_item, items_that_parsed,
+    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, every_item,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -98,7 +98,7 @@ impl<'a> SelectingDeclaration<'a> {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
             Self::Loadable(loadable) => loadable.variable_definitions.as_ref().ok()?.wrap_some(),
         };
-        every_item(list.into_iter().flat_map(|list| list.item.0.iter())).ok()
+        every_item(list.into_iter().flat_map(|list| list.item.slots().iter())).ok()
     }
 
     pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {
@@ -127,7 +127,8 @@ fn declared_variable(
     name: VariableName,
 ) -> Option<&VariableDeclaration> {
     let list = declaration.variable_definitions()?;
-    items_that_parsed(list.item.0.reference())
+    list.item
+        .items()
         .map(|variable| variable.item.reference())
         .find(|variable| variable.name.item.0 == name)
 }
@@ -240,7 +241,7 @@ fn entity_type_parameter(
         .type_parameters
         .iter()
         .flatten()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| list.item.items())
         .find(|parameter| parameter.item.0 == name)
 }
 
@@ -249,7 +250,7 @@ pub(crate) fn parameters(
 ) -> impl Iterator<Item = &WithSpan<TypeParameterNameWrapper>> {
     list.into_iter()
         .flatten()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| list.item.items())
 }
 
 fn parent_type_parameter(
