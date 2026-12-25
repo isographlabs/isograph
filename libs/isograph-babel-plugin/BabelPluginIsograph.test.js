@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { transform } from '@babel/core';
 import { afterAll, describe, expect, test } from 'vitest';
+import artifactFolders from '../../crates/isograph_config/tests/fixtures/artifact_folders.json';
 import isoCalls from '../../crates/iso_calls/tests/fixtures/iso_calls.json';
 import loadableFolders from '../../crates/typescript_artifacts/tests/fixtures/loadable_folders.json';
 import plugin from './BabelPluginIsograph';
@@ -216,6 +217,20 @@ describe('Babel plugin Isograph', () => {
       ].join('\n'),
     );
   });
+
+  test.each(Object.entries(artifactFolders))(
+    'the artifact folder of the output directory %j is %s',
+    (output_directory, folder) => {
+      const outputProject = projectWithConfig({
+        source_files: [],
+        output_directory,
+      });
+      const prefix = folder.startsWith('../') ? '' : './';
+      expect(
+        transformIn('iso(`fn() => HomeRoute`);', outputProject, 'File.ts'),
+      ).toContain(`"${prefix}${folder}/loadables/`);
+    },
+  );
 
   test('should prefix ./ when the artifact is in the same folder', () => {
     const code = 'const a = iso(`fn() => HomeRoute`);';

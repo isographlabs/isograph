@@ -6,6 +6,7 @@ const {
   compileTag,
 } = require('./compileTag');
 const cosmiconfig = require('cosmiconfig');
+const pathModule = require('path');
 const loadScriptConfig = require('./loadScriptConfig');
 
 const configExplorer = cosmiconfig('isograph', {
@@ -53,6 +54,13 @@ module.exports = function BabelPluginIsograph(context, options) {
     );
   }
 
+  // `RelativePathToArtifactFolder` in the compiler is the same folder.
+  const artifactFolder = pathModule.join(
+    pathModule.dirname(config.filepath),
+    config.config['output_directory'] ?? '.',
+    '__isograph',
+  );
+
   /** @type {babel.Visitor<import('./compileTag').FileContext>} */
   const visitor = {
     ImportDeclaration(path) {
@@ -77,7 +85,7 @@ module.exports = function BabelPluginIsograph(context, options) {
     visitor: {
       Program(path, state) {
         path.traverse(visitor, {
-          config,
+          artifactFolder,
           filename: state.filename,
           imports: new Map(),
         });

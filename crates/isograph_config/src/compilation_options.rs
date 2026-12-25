@@ -97,6 +97,7 @@ pub fn normalize_lexically(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     use prelude::Postfix;
@@ -113,12 +114,11 @@ mod tests {
 
     #[test]
     fn the_path_of_the_artifact_folder_is_normalized() {
-        for (directory, folder) in [
-            ("./src/./a", "src/a/__isograph"),
-            ("src/../gen", "gen/__isograph"),
-            ("a/../../gen", "../gen/__isograph"),
-            ("", "__isograph"),
-        ] {
+        let folders = serde_json::from_str::<BTreeMap<String, String>>(include_str!(
+            "../tests/fixtures/artifact_folders.json"
+        ))
+        .expect("the fixture maps directories to folders");
+        for (directory, folder) in folders.reference() {
             assert_eq!(
                 RelativePathToArtifactFolder::try_from(PathBuf::from(directory))
                     .as_ref()

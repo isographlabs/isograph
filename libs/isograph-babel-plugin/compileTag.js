@@ -8,7 +8,7 @@ const os = require('os');
 /**
  * @typedef {import("@babel/core")} babel
  * @typedef {Object} FileContext
- * @property {NonNullable<import("cosmiconfig").CosmiconfigResult>} config
+ * @property {string} artifactFolder
  * @property {string | undefined} filename
  * @property {Map<string, string>} imports
  */
@@ -236,39 +236,25 @@ function parseIsoLiteral(path) {
  * @param {FileContext} file
  */
 function compileImportStatement(t, path, hash, file) {
-  const { config, filename, imports } = file;
+  const { artifactFolder, filename, imports } = file;
   if (filename == null) {
     throw path.buildCodeFrameError(
       'The Isograph Babel plugin needs a filename to import a function.',
     );
   }
-  const folder = pathModule.dirname(filename);
-  const cwd = pathModule.dirname(config.filepath);
-  const artifactDirectory = pathModule.join(
-    cwd,
-    config.config['output_directory'] ?? '.',
-  );
-
-  const fileToArtifactDir = pathModule.relative(folder, artifactDirectory);
-  const artifactDirToArtifact = `/__isograph/loadables/${hash}/loadable.ts`;
   let fileToArtifact = pathModule.join(
-    fileToArtifactDir,
-    artifactDirToArtifact,
+    pathModule.relative(pathModule.dirname(filename), artifactFolder),
+    'loadables',
+    hash,
+    'loadable.ts',
   );
 
   if (os.platform() === 'win32') {
     fileToArtifact = fileToArtifact.replace(/\\/g, '/');
   }
 
-  // If we do not have to traverse upward, e.g. if the file is in
-  // src/HomePage, and the artifact directory is src/, then fileToArtifact
-  // will start with a /. require('/...') is not good, as that is treated
-  // as an absolute path. It should instead be './...'. If the artifact
-  // directory is below the file's folder, fileToArtifact starts with that
-  // folder's name, which would be a bare specifier.
-  if (fileToArtifact.startsWith('/')) {
-    fileToArtifact = '.' + fileToArtifact;
-  } else if (!fileToArtifact.startsWith('../')) {
+  // A path that does not start with `../` would be a bare specifier.
+  if (!fileToArtifact.startsWith('../')) {
     fileToArtifact = './' + fileToArtifact;
   }
 

@@ -1,0 +1,8 @@
+{
+  "": "__isograph",
+  ".": "__isograph",
+  "src": "src/__isograph",
+  "./src/./a": "src/a/__isograph",
+  "lib/../src": "src/__isograph",
+  "a/../../gen": "../gen/__isograph"
+}
