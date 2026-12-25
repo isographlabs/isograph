@@ -16,7 +16,7 @@ export const d = iso(`field Root.d`)(() => null);
 
 The comment has no end, so both literals are gone. The compile succeeds and deletes the generated files of `Root.c` and `Root.d`.
 
-After this step, a syntax error in a file that contains `iso` is an error of the compile, and no generated file changes until it is fixed. A file without `iso` does not matter. The editor still uses the search, so hover and completion work next to a syntax error.
+After this step, a syntax error is an error of the compile when the text of the file contains `iso` followed by a backtick, as in ``iso(`...`)``, also inside a comment. No generated file changes until it is fixed. Syntax errors in other files do not matter. The editor still uses the search, so hover and completion work next to a syntax error.
 
 The editor then shows the syntax error twice, once from TypeScript and once from Isograph.
 
