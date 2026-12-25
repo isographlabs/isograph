@@ -1,12 +1,13 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, parsed_iso_literal, selectable_kinds_in_literal,
+    ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb, parsed_iso_literal,
+    selectable_kinds_in_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::line_index::iso_literal_line_index;
-use crate::markdown::document_iso_literals;
+use crate::markdown::{comment_tokens, document_iso_literals};
 use crate::semantic_tokens::{LiteralTokens, lsp_semantic_tokens};
 
 #[memo]
@@ -17,9 +18,8 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::SemanticToken>> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
     let index = iso_literal_line_index(db, client, path).as_ref()?;
-    lsp_semantic_tokens(
-        index,
-        literals.iter().map(|literal| LiteralTokens {
+    let literals = literals.iter().map(|literal| {
+        let tokens = LiteralTokens {
             start: literal.iso_literal_start_index,
             tokens: parsed_iso_literal(db, literal.iso_literal_text.clone())
                 .tokens
@@ -30,9 +30,23 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
                 literal.iso_literal_text.clone(),
             )
             .as_slice(),
-        }),
-    )
-    .wrap_some()
+        };
+        (literal.span().0.start, tokens)
+    });
+    let comments = comment_tokens(db, client, path)
+        .as_ref()?
+        .iter()
+        .filter_map(|comment| {
+            let tokens = LiteralTokens {
+                start: IsoLiteralStartIndex(0),
+                tokens: std::slice::from_ref(comment),
+                selectable_kinds: &[],
+            };
+            (comment.location?.start, tokens).wrap_some()
+        });
+    let mut tokens = literals.chain(comments).collect::<Vec<_>>();
+    tokens.sort_by_key(|(start, _)| start.dereference());
+    lsp_semantic_tokens(index, tokens.into_iter().map(|(_, tokens)| tokens)).wrap_some()
 }
 
 #[cfg(test)]

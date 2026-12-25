@@ -1,13 +1,14 @@
 use std::path::Path;
 
 use common_lang_types::RelativePathToSourceFile;
+use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, HostLanguage, IsoLiteralStartIndex,
-    IsographDb, LiteralId, LiteralSpan, document_language, file_contents,
+    IsoSourceKind, IsographDb, LiteralId, LiteralSpan, document_language, file_contents,
     iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
-use isograph_parser::ParsedIsoLiteral;
+use isograph_parser::{ParsedIsoLiteral, RecordedToken, standalone_comment_tokens};
 use pico_macros::memo;
 use prelude::Postfix;
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag};
@@ -48,6 +49,24 @@ pub fn document_iso_literals<TProfile: CompilationProfile>(
                 iso_literal_start_index: start.dereference(),
             })
             .collect::<Vec<_>>(),
+    }
+    .wrap_some()
+}
+
+/// The comments of a `.iso` file outside of its declarations, with spans in the
+/// file. Another document has none.
+#[memo]
+pub(crate) fn comment_tokens<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<Vec<RecordedToken>> {
+    let kind = IsoSourceKind::of_path(Path::new(path.lookup()));
+    match (document_language(db, client, path), kind) {
+        (DocumentLanguage::HostLanguage, IsoSourceKind::Standalone) => {
+            standalone_comment_tokens(file_contents(db, client, path).as_ref()?).collect::<Vec<_>>()
+        }
+        (DocumentLanguage::Markdown, _) | (_, IsoSourceKind::Embedded) => Vec::new(),
     }
     .wrap_some()
 }

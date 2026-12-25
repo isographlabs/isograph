@@ -5,7 +5,8 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::matched_brackets::group_closed_by;
 use crate::{
-    BracketToken, Comment, IsographLangTokenKind as Token, SplitToken, comments, tokenize,
+    BracketToken, Comment, IsographLangTokenKind as Token, IsographSemanticToken, RecordedToken,
+    SplitToken, comments, tokenize,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString)]
@@ -57,6 +58,16 @@ pub fn standalone_items(text: &str) -> impl Iterator<Item = StandaloneItem> + '_
                 })
                 .chain(declaration.map(StandaloneItem::Declaration))
         })
+}
+
+/// The tokens of the comments of a `.iso` file outside of its declarations.
+pub fn standalone_comment_tokens(text: &str) -> impl Iterator<Item = RecordedToken> + '_ {
+    standalone_items(text).filter_map(|item| match item {
+        StandaloneItem::Comment(comment) => {
+            RecordedToken::new(IsographSemanticToken::Comment, comment.location).wrap_some()
+        }
+        StandaloneItem::Declaration(_) => None,
+    })
 }
 
 /// The byte ranges of standalone declarations, excluding the whitespace and the

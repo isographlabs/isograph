@@ -9,9 +9,9 @@ use strum::IntoEnumIterator;
 
 use crate::line_index::{LineBreak, LineIndex};
 
-/// An iso literal interior: its start in the file, its tokens, and the kind
-/// of the selectable at each selectable name that resolves. The spans of the
-/// tokens and of the kinds are relative to the interior, and both lists are
+/// The tokens of an iso literal interior or of a comment of a `.iso` file, and
+/// the kind of the selectable at each selectable name that resolves. The spans
+/// of the tokens and of the kinds are relative to `start`, and both lists are
 /// in source order.
 pub(crate) struct LiteralTokens<'a> {
     pub(crate) start: IsoLiteralStartIndex,

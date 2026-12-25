@@ -81,7 +81,10 @@ pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{
     DeclarationOrReference, IsographSemanticToken, RecordedToken, delimited_spans,
 };
-pub use standalone::{DeclarationKeyword, StandaloneItem, declaration_keyword, standalone_items};
+pub use standalone::{
+    DeclarationKeyword, StandaloneItem, declaration_keyword, standalone_comment_tokens,
+    standalone_items,
+};
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
     RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,

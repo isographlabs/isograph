@@ -8,7 +8,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
 
-use crate::markdown::document_iso_literals;
+use crate::markdown::{comment_tokens, document_iso_literals};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LineIndex {
@@ -160,7 +160,8 @@ impl LineIndex {
 }
 
 /// The index of the document text from its start through the end of the last
-/// iso literal. An edit after that literal leaves the index equal.
+/// iso literal or comment of a `.iso` file. An edit after it leaves the index
+/// equal.
 #[memo]
 pub fn iso_literal_line_index<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -169,9 +170,17 @@ pub fn iso_literal_line_index<TProfile: CompilationProfile>(
 ) -> Option<LineIndex> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
     let contents = file_contents(db, client, path).as_ref()?;
-    let end = literals
+    let literal = literals.last().map(|last| last.span().0);
+    let comment = comment_tokens(db, client, path)
+        .as_ref()?
         .last()
-        .map_or(0, |last| last.span().0.as_usize_range().end);
+        .and_then(|token| token.location);
+    let end = literal
+        .into_iter()
+        .chain(comment)
+        .map(|last| last.as_usize_range().end)
+        .max()
+        .unwrap_or(0);
     LineIndex::new(contents.get(..end)?).wrap_some()
 }
 
