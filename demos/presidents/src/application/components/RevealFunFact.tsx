@@ -6,7 +6,7 @@ import {
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
-import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+import { ReadRequest } from '../ReadRequest';
 import { ErrorBoundary } from './ErrorBoundary';
 
 export const RevealFunFact = iso(`
@@ -24,41 +24,62 @@ export const RevealFunFact = iso(`
     const { loadFacts } = useCell(data);
     const { state, setState, clearState } =
       useUpdatableDisposableClearableState<ReturnType<typeof loadFacts>[0]>();
-    const load = () => setState(loadFacts());
     return (
       <div className="fun-fact">
         {state === UNASSIGNED_STATE ? (
-          <button type="button" className="step" onClick={load}>
+          <button
+            type="button"
+            className="step"
+            onClick={() => setState(loadFacts())}
+          >
             Reveal fun fact
           </button>
         ) : (
           <>
-            <ErrorBoundary
-              fallback={(reset) => (
-                <>
-                  <p>The fun fact did not load.</p>
-                  <button
-                    type="button"
-                    className="step"
-                    onClick={() => {
-                      load();
-                      reset();
-                    }}
-                  >
-                    Try again
-                  </button>
-                </>
-              )}
-            >
-              <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-                <ReadPromiseWrapper wrapper={state.funFact}>
+            <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
+              <ErrorBoundary
+                fallback={(reset) => (
+                  <>
+                    <p>The fun fact did not load.</p>
+                    <button
+                      type="button"
+                      className="step"
+                      onClick={() => {
+                        state.funFact.retry();
+                        reset();
+                      }}
+                    >
+                      Try again
+                    </button>
+                  </>
+                )}
+              >
+                <ReadRequest request={state.funFact}>
                   {(funFact) => <p>{funFact}</p>}
-                </ReadPromiseWrapper>
-                <ReadPromiseWrapper wrapper={state.birthplace}>
+                </ReadRequest>
+              </ErrorBoundary>
+              <ErrorBoundary
+                fallback={(reset) => (
+                  <>
+                    <p>The birthplace did not load.</p>
+                    <button
+                      type="button"
+                      className="step"
+                      onClick={() => {
+                        state.birthplace.retry();
+                        reset();
+                      }}
+                    >
+                      Try again
+                    </button>
+                  </>
+                )}
+              >
+                <ReadRequest request={state.birthplace}>
                   {(birthplace) => <p>Born in {birthplace}.</p>}
-                </ReadPromiseWrapper>
-              </Suspense>
-            </ErrorBoundary>
+                </ReadRequest>
+              </ErrorBoundary>
+            </Suspense>
             <button type="button" className="step" onClick={clearState}>
               Hide fun fact
             </button>

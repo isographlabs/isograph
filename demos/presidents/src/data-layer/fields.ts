@@ -145,11 +145,11 @@ export const funFact = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).funFact`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<string>(
+  const [request, cancel] = sendRequest<string>(
     `/fun-fact?${new URLSearchParams({ id: self.id })}`,
   );
   return [
-    wrapper,
+    request,
     function cleanup() {
       log('destroying', subject);
       cancel();
@@ -163,11 +163,11 @@ export const birthplace = iso(`
 `)(({ self }) => {
   const subject = `President(${self.name}).birthplace`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<string>(
+  const [request, cancel] = sendRequest<string>(
     `/birthplace?${new URLSearchParams({ id: self.id })}`,
   );
   return [
-    wrapper,
+    request,
     function cleanup() {
       log('destroying', subject);
       cancel();
