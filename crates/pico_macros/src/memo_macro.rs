@@ -1,10 +1,8 @@
-use std::hash::{DefaultHasher, Hash, Hasher};
-
 use proc_macro::TokenStream;
 use proc_macro2::Span;
-use quote::{ToTokens, quote};
+use quote::quote;
 use syn::{
-    Error, FnArg, GenericParam, ItemFn, Lifetime, LifetimeParam, PatType, ReturnType, Signature,
+    Error, FnArg, GenericParam, ItemFn, Lifetime, LifetimeParam, PatType, ReturnType,
     parse_macro_input, parse_quote,
 };
 
@@ -27,8 +25,6 @@ pub(crate) fn memo_macro(args: TokenStream, item: TokenStream) -> TokenStream {
         Ok(args) => args,
         Err(err) => return err.into_compile_error().into(),
     };
-
-    let fn_hash = hash(&sig);
 
     if sig.inputs.is_empty() {
         return Error::new_spanned(
@@ -165,7 +161,7 @@ pub(crate) fn memo_macro(args: TokenStream, item: TokenStream) -> TokenStream {
             #(
                 #param_ids_blocks
             )*
-            let derived_node_id = ::pico::DerivedNodeId::new(#fn_hash.into(), param_ids);
+            let derived_node_id = ::pico::DerivedNodeId::new(::pico::macro_fns::memo_key(|| {}), param_ids);
             let did_recalculate = ::pico::execute_memoized_function(
                 #db_arg,
                 derived_node_id,
@@ -188,12 +184,6 @@ pub(crate) fn memo_macro(args: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     output.into()
-}
-
-fn hash(input: &Signature) -> u64 {
-    let mut s = DefaultHasher::new();
-    input.to_token_stream().to_string().hash(&mut s);
-    s.finish()
 }
 
 enum ArgType {
