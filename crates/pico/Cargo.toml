@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 intern = { path = "../../relay-crates/intern" }
-pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
 u64_newtypes = { path = "../u64_newtypes" }
 bincode = { workspace = true }
@@ -15,9 +14,12 @@ dashmap = { workspace = true }
 lru = { workspace = true }
 serde = { workspace = true }
 serde_derive = { workspace = true }
-thiserror = { workspace = true }
 tinyvec = { workspace = true, features = ["serde"] }
 tracing = { workspace = true }
+
+[dev-dependencies]
+pico_macros = { path = "../pico_macros" }
+thiserror = { workspace = true }
 
 [lints]
 workspace = true
