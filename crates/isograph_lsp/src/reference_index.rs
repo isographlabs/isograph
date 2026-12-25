@@ -1,97 +1,195 @@
-use common_lang_types::{EntityName, RelativePathToSourceFile};
+use std::collections::BTreeMap;
+
+use common_lang_types::{EntityName, RelativePathToSourceFile, ValueKeyName, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralRecords, LiteralSpan,
-    MemberName, SelectableKey, WithFileSpan, for_each_path_with_records,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, type_parameter_for_path,
+    ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralRecords,
+    LiteralSpan, SelectableKey, for_each_path_with_records, iso_literal_starts_in_file,
+    iso_literals_in_file, parsed_iso_literal, source_file_paths, type_parameter_for_path,
     variable_for_path,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, ParsedIsoLiteral, SelectionNameWrapperParent,
-    VariableNameWrapperParent, VariantNameWrapperParent,
+    EntityNameWrapperParent, IsographResolutionNode as Node, ParsedIsoLiteral,
+    SelectionNameWrapperParent, ValueKeyNameWrapperParent, VariableNameWrapperParent,
+    VariantNameWrapperParent,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{
-    NavigationTarget, entity_or_selectable_of_node, schema_declaration_name,
-};
+/// What the names in a literal refer to, by the location of the name. The
+/// names that the literal defines and the uses of parameters are not in it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LiteralReferences {
+    pub(crate) entities: BTreeMap<LiteralSpan, EntityName>,
+    pub(crate) selectables: BTreeMap<LiteralSpan, SelectableKey>,
+    /// The struct and the name of the key.
+    pub(crate) value_keys: BTreeMap<LiteralSpan, (EntityName, ValueKeyName)>,
+    /// The enum and the name of the variant.
+    pub(crate) variants: BTreeMap<LiteralSpan, (EntityName, VariantName)>,
+}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum ReferenceTarget {
-    Entity(EntityName),
-    Selectable(SelectableKey),
-    Member(EntityMember),
+pub(crate) type Place = (RelativePathToSourceFile, FileSpan);
+
+#[memo]
+pub(crate) fn literal_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    iso_literal_text: String,
+) -> LiteralReferences {
+    let parsed = parsed_iso_literal(db, iso_literal_text);
+    let mut entities = BTreeMap::new();
+    let mut selectables = BTreeMap::new();
+    let mut value_keys = BTreeMap::new();
+    let mut variants = BTreeMap::new();
+    for_each_path_with_records(parsed, |path, records| {
+        let location = LiteralSpan(path.location);
+        match path.item {
+            Node::EntityNameWrapper(name) => {
+                if let EntityNameWrapperParent::TypeAnnotation(_) = name.parent.reference()
+                    && type_parameter_for_path(name.reference()).is_none()
+                {
+                    entities.insert(location, name.inner.0);
+                }
+            }
+            Node::SelectionNameWrapper(name) => {
+                if let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
+                    && let Ok(parent) =
+                        records.item_context(db, client, selection.parent.reference())
+                    && let Ok(key) = parent.key(db, client, name.inner.0.unchecked_conversion())
+                {
+                    selectables.insert(location, key);
+                }
+            }
+            Node::ValueKeyNameWrapper(name) => {
+                if let ValueKeyNameWrapperParent::ObjectEntry(entry) = name.parent.reference() {
+                    let value = entry.parent.parent.parent.inner;
+                    value_keys.insert(location, (value.entity.item.name.item.0, name.inner.0));
+                }
+            }
+            Node::VariantNameWrapper(name) => {
+                if let Some(entity) =
+                    enum_of_reference(db, client, name.parent.reference(), records)
+                {
+                    variants.insert(location, (entity, name.inner.0));
+                }
+            }
+            _ => {}
+        }
+    });
+    LiteralReferences {
+        entities,
+        selectables,
+        value_keys,
+        variants,
+    }
+}
+
+/// The enum of a variant that a literal refers to. `None` for the name of a
+/// variant in its declaration.
+fn enum_of_reference<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &VariantNameWrapperParent<'_>,
+    records: &mut LiteralRecords,
+) -> Option<EntityName> {
+    match parent {
+        VariantNameWrapperParent::Declaration(_) => None,
+        VariantNameWrapperParent::Value(value) => value.inner.entity.item.name.item.0.wrap_some(),
+        VariantNameWrapperParent::Selection(variant) => records
+            .item_context(db, client, variant.parent.reference())
+            .ok()?
+            .entity_name(),
+        VariantNameWrapperParent::MatchArm(arm) => records
+            .body_context(db, client, arm.parent.parent.parent.reference())
+            .ok()?
+            .entity_name(),
+    }
+}
+
+pub(crate) fn project_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<
+    Item = (
+        RelativePathToSourceFile,
+        IsoLiteralStartIndex,
+        &LiteralReferences,
+    ),
+> {
+    source_file_paths(db, client).iter().flat_map(move |path| {
+        let path = path.dereference();
+        let literals = iso_literals_in_file(db, client, path).iter().flatten();
+        let starts = iso_literal_starts_in_file(db, client, path)
+            .iter()
+            .flatten();
+        literals.zip(starts).map(move |(literal, start)| {
+            let references = literal_references(db, client, literal.iso_literal_text.clone());
+            (path, start.dereference(), references)
+        })
+    })
 }
 
 #[memo]
-pub(crate) fn references_in_file<TProfile: CompilationProfile>(
+pub(crate) fn entity_uses<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    path: RelativePathToSourceFile,
-) -> Option<Vec<WithFileSpan<ReferenceTarget>>> {
-    let literals = iso_literals_in_file(db, client, path).as_ref()?;
-    let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
-    let mut references = Vec::new();
-    for (literal, start) in literals.iter().zip(starts) {
-        let start = start.dereference();
-        let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
-        for_each_path_with_records(parsed, |path, records| {
-            if let Some(target) = schema_reference(db, client, path.item.reference(), records) {
-                references.push(WithFileSpan {
-                    item: target,
-                    location: LiteralSpan(path.location).in_file(start),
-                });
-            }
-        });
-    }
-    references.wrap_some()
+    name: EntityName,
+) -> Vec<Place> {
+    uses_in_project(db, client, name, |references| {
+        references.entities.reference()
+    })
 }
 
-fn schema_reference<TProfile: CompilationProfile>(
+#[memo]
+pub(crate) fn selectable_uses<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    node: &Node<'_>,
-    records: &mut LiteralRecords,
-) -> Option<ReferenceTarget> {
-    match node {
-        Node::TypeParameterNameWrapper(_) | Node::VariableNameWrapper(_) => return None,
-        Node::SelectionNameWrapper(name) => {
-            let SelectionNameWrapperParent::Selection(selection) = name.parent.reference() else {
-                return None;
-            };
-            return records
-                .item_context(db, client, selection.parent.reference())
-                .ok()?
-                .key(db, client, name.inner.0.unchecked_conversion())
-                .ok()
-                .map(ReferenceTarget::Selectable);
-        }
-        Node::VariantNameWrapper(name) => {
-            let entity = match name.parent.reference() {
-                VariantNameWrapperParent::Selection(variant) => records
-                    .item_context(db, client, variant.parent.reference())
-                    .ok()?
-                    .entity_name()?,
-                VariantNameWrapperParent::MatchArm(arm) => records
-                    .body_context(db, client, arm.parent.parent.parent.reference())
-                    .ok()?
-                    .entity_name()?,
-                VariantNameWrapperParent::Value(value) => value.inner.entity.item.name.item.0,
-                VariantNameWrapperParent::Declaration(_) => return None,
-            };
-            return ReferenceTarget::Member(EntityMember {
-                entity,
-                member: MemberName::Variant(name.inner.0),
-            })
-            .wrap_some();
-        }
-        node if schema_declaration_name(node).is_some() => return None,
-        _ => {}
-    }
-    match entity_or_selectable_of_node(db, client, node)? {
-        NavigationTarget::Schema(target) => target.wrap_some(),
-        NavigationTarget::Parameter(_) => None,
-    }
+    field: SelectableKey,
+) -> Vec<Place> {
+    uses_in_project(db, client, field, |references| {
+        references.selectables.reference()
+    })
+}
+
+#[memo]
+pub(crate) fn value_key_uses<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: ValueKeyName,
+) -> Vec<Place> {
+    uses_in_project(db, client, (entity, name), |references| {
+        references.value_keys.reference()
+    })
+}
+
+#[memo]
+pub(crate) fn variant_uses<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: VariantName,
+) -> Vec<Place> {
+    uses_in_project(db, client, (entity, name), |references| {
+        references.variants.reference()
+    })
+}
+
+/// `list` returns the names of one kind.
+fn uses_in_project<TProfile: CompilationProfile, T: PartialEq>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    target: T,
+    list: impl Fn(&LiteralReferences) -> &BTreeMap<LiteralSpan, T>,
+) -> Vec<Place> {
+    let target = target.reference();
+    project_references(db, client)
+        .flat_map(|(path, start, references)| {
+            list(references)
+                .iter()
+                .filter(move |(_, name)| name.dereference() == target)
+                .map(move |(location, _)| (path, location.in_file(start)))
+        })
+        .collect::<Vec<_>>()
 }
 
 pub(crate) fn parameter_uses(
@@ -119,105 +217,101 @@ pub(crate) fn parameter_uses(
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::RelativePathToSourceFile;
+    use std::collections::BTreeMap;
+
+    use common_lang_types::EntityName;
     use intern::string_key::Intern;
     use prelude::Postfix;
-    use span::{Span, WithSpanPostfix};
+    use span::Span;
 
-    use super::{ReferenceTarget, parameter_uses, references_in_file};
+    use super::{
+        LiteralReferences, entity_uses, literal_references, parameter_uses, selectable_uses,
+    };
     use crate::test_profile::{TestProfile, db_with, source_path};
-    use isograph_compiler::LiteralSpan;
-    use isograph_compiler::{ClientId, FileSpan, IsographDb, SelectableKey};
+    use isograph_compiler::{ClientId, FileSpan, IsographDb, LiteralSpan, SelectableKey};
     use isograph_parser::parse_iso_literal;
 
+    const CLIENT: ClientId = ClientId(1);
     const PET: &str = "iso(`entity Pet`)";
     const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
 
-    fn path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
-    }
-
-    fn entity(name: &str) -> ReferenceTarget {
-        ReferenceTarget::Entity(name.intern().to())
-    }
-
-    fn selectable(entity: &str, name: &str) -> ReferenceTarget {
-        ReferenceTarget::Selectable(SelectableKey::bare(
-            entity.intern().to(),
-            name.intern().to(),
-        ))
-    }
-
-    fn references_in_x<'a>(
-        db: &'a IsographDb<TestProfile>,
-        contents: &'a str,
-    ) -> impl Iterator<Item = (ReferenceTarget, &'a str)> {
-        references_in_file(db, ClientId(1), path("src/x.ts"))
-            .as_ref()
-            .expect("the fixture writes src/x.ts")
+    fn db(files: &[&str]) -> IsographDb<TestProfile> {
+        let names = (0..files.len())
+            .map(|index| format!("src/{index}.ts"))
+            .collect::<Vec<_>>();
+        let files = names
             .iter()
-            .map(|reference| {
-                (
-                    reference.item,
-                    &contents[reference.location.0.as_usize_range()],
-                )
-            })
+            .map(String::as_str)
+            .zip(files.iter().copied())
+            .collect::<Vec<_>>();
+        db_with(files.as_slice())
     }
 
-    /// Returns the references in `contents`, stored as `src/x.ts` in a database
-    /// that also holds `files`.
-    fn references_beside(files: &[(&str, &str)], contents: &str) -> Vec<(ReferenceTarget, String)> {
-        let db = db_with(&[files, &[("src/x.ts", contents)]].concat());
-        references_in_x(db.reference(), contents)
-            .map(|(target, text)| (target, text.to_owned()))
-            .collect()
+    fn references<'a>(db: &'a IsographDb<TestProfile>, literal: &str) -> &'a LiteralReferences {
+        literal_references(db, CLIENT, literal.to_owned())
     }
 
-    fn named(target: ReferenceTarget, text: &str) -> (ReferenceTarget, String) {
-        (target, text.to_owned())
+    /// The types that `literal` refers to, in source order.
+    fn entities(literal: &str) -> Vec<String> {
+        references(db(&[]).reference(), literal)
+            .entities
+            .values()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    }
+
+    /// The fields that `literal` refers to in a project with `files`, in source
+    /// order.
+    fn selectables(files: &[&str], literal: &str) -> Vec<String> {
+        references(db(files).reference(), literal)
+            .selectables
+            .values()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    }
+
+    /// The variants that `literal` refers to in a project with `files`, in
+    /// source order.
+    fn variants(files: &[&str], literal: &str) -> Vec<String> {
+        references(db(files).reference(), literal)
+            .variants
+            .values()
+            .map(|(entity, name)| format!("{entity}.{name}"))
+            .collect::<Vec<_>>()
     }
 
     #[test]
-    fn entity_names_outside_declarations_are_entity_references() {
-        let contents = "iso(`entity Pet`) iso(`fn() => Home`) \
-                        iso(`field Pet.x(id: ID, ids: Key) to Owner`) \
-                        iso(`field Pet.y to Pet`) iso(`field Pet.z to Pet`)";
+    fn a_type_annotation_refers_to_a_type_and_a_declaration_does_not() {
+        assert_eq!(entities("entity Pet"), Vec::<String>::new());
         assert_eq!(
-            references_beside(&[], contents),
-            vec![
-                named(selectable("Root", "Home"), "Home"),
-                named(entity("Pet"), "Pet"),
-                named(entity("ID"), "ID"),
-                named(entity("Key"), "Key"),
-                named(entity("Owner"), "Owner"),
-                named(entity("Pet"), "Pet"),
-                named(entity("Pet"), "Pet"),
-                named(entity("Pet"), "Pet"),
-                named(entity("Pet"), "Pet"),
-            ]
+            entities("field Pet.x(id: ID, ids: Key) to Owner"),
+            ["Pet", "ID", "Key", "Owner"]
         );
     }
 
     #[test]
-    fn spans_are_file_absolute_in_each_literal() {
+    fn an_anonymous_field_selects_from_root() {
+        assert_eq!(selectables(&[], "fn() => Home"), ["Root.Home"]);
+    }
+
+    #[test]
+    fn the_uses_in_a_project_have_locations_in_their_files() {
         let contents = "iso(`entity Pet`)\niso(`field Pet.x { id }`)";
         let db = db_with(&[("src/x.ts", contents)]);
-        let start_of = |needle: &str| {
-            contents
-                .find(needle)
-                .expect("the fixture contains the needle")
+        let place = |text: &str, length: usize| {
+            let start = contents.find(text).expect("the fixture contains the text");
+            let span = FileSpan(Span::from_usize(start, start + length));
+            [(source_path("src/x.ts"), span)]
         };
+        let pet = "Pet".intern().to::<EntityName>();
         assert_eq!(
-            references_in_file(db.reference(), ClientId(1), path("src/x.ts")).clone(),
-            vec![
-                entity("Pet")
-                    .with_span(Span::from_usize(start_of("Pet.x"), start_of("Pet.x") + 3))
-                    .map_location(FileSpan),
-                selectable("Pet", "id")
-                    .with_span(Span::from_usize(start_of("id"), start_of("id") + 2))
-                    .map_location(FileSpan),
-            ]
-            .wrap_some()
+            entity_uses(db.reference(), CLIENT, pet).as_slice(),
+            place("Pet.x", 3)
+        );
+        let id = SelectableKey::bare(pet, "id".intern().to());
+        assert_eq!(
+            selectable_uses(db.reference(), CLIENT, id).as_slice(),
+            place("id", 2)
         );
     }
 
@@ -229,7 +323,7 @@ mod tests {
             let start = text
                 .find(pattern)
                 .expect("the fixture contains the variable");
-            isograph_compiler::LiteralSpan(Span::from_usize(start, start + 1))
+            LiteralSpan(Span::from_usize(start, start + 1))
         };
         let mut uses = Vec::new();
         parameter_uses(parsed.reference(), span("n:"), |span| uses.push(span));
@@ -240,36 +334,23 @@ mod tests {
     fn references_follow_nested_match_arms_to_their_declared_payloads() {
         let schema =
             "iso(`field String.result to Option<Result<String, Number>>`) iso(`field String.size`)";
-        let contents = "iso(`field String.page { match result { Some => match { Ok => { size } }, _ => {} } }`)";
-        let variant = |entity: &str, name: &str| {
-            ReferenceTarget::Member(isograph_compiler::EntityMember {
-                entity: entity.intern().to(),
-                member: isograph_compiler::MemberName::Variant(name.intern().to()),
-            })
-        };
+        let literal =
+            "field String.page { match result { Some => match { Ok => { size } }, _ => {} } }";
         assert_eq!(
-            references_beside(&[("src/schema.ts", schema)], contents),
-            vec![
-                named(entity("String"), "String"),
-                named(selectable("String", "result"), "result"),
-                named(variant("Option", "Some"), "Some"),
-                named(variant("Result", "Ok"), "Ok"),
-                named(selectable("String", "size"), "size"),
-            ],
+            selectables(&[schema], literal),
+            ["String.result", "String.size"]
         );
+        assert_eq!(variants(&[schema], literal), ["Option.Some", "Result.Ok"]);
     }
 
     #[test]
     fn selections_resolve_top_down_through_pointers() {
-        let contents = "iso(`field Pet.x { owner { n: fullName, bogus } }`)";
         assert_eq!(
-            references_beside(&[("src/Pet.ts", PET), ("src/owner.ts", OWNER)], contents),
-            vec![
-                named(entity("Pet"), "Pet"),
-                named(selectable("Pet", "owner"), "owner"),
-                named(selectable("Pet", "fullName"), "fullName"),
-                named(selectable("Pet", "bogus"), "bogus"),
-            ]
+            selectables(
+                &[PET, OWNER],
+                "field Pet.x { owner { n: fullName, bogus } }"
+            ),
+            ["Pet.owner", "Pet.fullName", "Pet.bogus"]
         );
     }
 
@@ -290,133 +371,69 @@ mod tests {
 
     #[test]
     fn a_failed_lookup_stops_its_branch_and_not_its_siblings() {
-        let contents = "iso(`field Pet.x { plain { a }, lost { b }, missing { c }, id }`) \
-                        iso(`field Gone.y { z }`)";
         let files = [
-            ("src/Pet.ts", PET),
-            ("src/plain.ts", "iso(`field Pet.plain { id }`)"),
-            ("src/lost.ts", "iso(`field Pet.lost to Gone { id }`)"),
+            PET,
+            "iso(`field Pet.plain { id }`)",
+            "iso(`field Pet.lost to Gone { id }`)",
         ];
         assert_eq!(
-            references_beside(files.reference(), contents),
-            vec![
-                named(entity("Pet"), "Pet"),
-                named(selectable("Pet", "plain"), "plain"),
-                named(selectable("Pet", "lost"), "lost"),
-                named(selectable("Pet", "missing"), "missing"),
-                named(selectable("Pet", "id"), "id"),
-                named(entity("Gone"), "Gone"),
-            ]
+            selectables(
+                &files,
+                "field Pet.x { plain { a }, lost { b }, missing { c }, id }"
+            ),
+            ["Pet.plain", "Pet.lost", "Pet.missing", "Pet.id"]
+        );
+        assert_eq!(
+            selectables(&files, "field Gone.y { z }"),
+            Vec::<String>::new()
         );
     }
 
     #[test]
     fn variant_aliases_are_not_references_and_siblings_use_their_own_payloads() {
-        let contents = "iso(`field Result<String, Number>.page { left: when Ok { item }, right: when Err { item } }`)";
-        let arm = |name: &str| {
-            ReferenceTarget::Member(isograph_compiler::EntityMember {
-                entity: "Result".intern().to(),
-                member: isograph_compiler::MemberName::Variant(name.intern().to()),
-            })
-        };
-        assert_eq!(
-            references_beside(&[], contents),
-            vec![
-                named(entity("Result"), "Result"),
-                named(entity("String"), "String"),
-                named(entity("Number"), "Number"),
-                named(arm("Ok"), "Ok"),
-                named(selectable("String", "item"), "item"),
-                named(arm("Err"), "Err"),
-                named(selectable("Number", "item"), "item"),
-            ]
-        );
+        let literal = "field Result<String, Number>.page { left: when Ok { item }, right: when Err { item } }";
+        assert_eq!(variants(&[], literal), ["Result.Ok", "Result.Err"]);
+        assert_eq!(selectables(&[], literal), ["String.item", "Number.item"]);
     }
 
     #[test]
     fn a_duplicated_parent_entity_does_not_stop_the_selection_walk() {
-        let contents = "iso(`field Pet.x { id }`)";
-        assert_eq!(
-            references_beside(&[("src/Pet.ts", PET), ("src/Pet2.ts", PET)], contents),
-            vec![
-                named(entity("Pet"), "Pet"),
-                named(selectable("Pet", "id"), "id"),
-            ]
-        );
+        assert_eq!(selectables(&[PET, PET], "field Pet.x { id }"), ["Pet.id"]);
     }
 
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
-        assert_eq!(
-            references_beside(&[("src/Pet.ts", PET)], "iso(`field Pet.x to`)"),
-            named(entity("Pet"), "Pet").wrap_vec()
-        );
-        let contents = "iso(`field Pet.x { a, ) }`)";
-        assert_eq!(
-            references_beside(&[("src/Pet.ts", PET)], contents),
-            vec![
-                named(entity("Pet"), "Pet"),
-                named(selectable("Pet", "a"), "a"),
-            ]
-        );
+        assert_eq!(entities("field Pet.x to"), ["Pet"]);
+        assert_eq!(selectables(&[PET], "field Pet.x { a, ) }"), ["Pet.a"]);
     }
 
     #[test]
-    fn a_declaration_that_does_not_parse_has_no_references() {
-        for contents in ["iso(`fieldd Pet.x { id }`)", "iso(`field Pet.`)"] {
+    fn a_literal_without_a_declaration_has_no_references() {
+        for literal in ["fieldd Pet.x { id }", "field Pet.", "", "  "] {
             assert_eq!(
-                references_beside(&[("src/Pet.ts", PET)], contents),
-                Vec::new(),
-                "{contents:?}"
+                references(db(&[PET]).reference(), literal),
+                &LiteralReferences {
+                    entities: BTreeMap::new(),
+                    selectables: BTreeMap::new(),
+                    value_keys: BTreeMap::new(),
+                    variants: BTreeMap::new(),
+                },
+                "{literal:?}"
             );
         }
     }
 
     #[test]
-    fn a_file_without_text_has_no_references() {
-        let db = db_with(&[]);
+    fn the_types_in_the_body_of_a_type_are_references_in_source_order() {
+        assert_eq!(entities("struct W(Cursor)"), ["Cursor"]);
+        assert_eq!(entities("struct E(5)"), Vec::<String>::new());
         assert_eq!(
-            references_in_file(db.reference(), ClientId(1), path("src/x.ts")).clone(),
-            None
+            entities("struct Page { next: Cursor, count: Number }"),
+            ["Cursor", "Number"]
         );
-    }
-
-    #[test]
-    fn a_file_without_literals_or_with_an_empty_literal_has_none() {
-        for contents in ["const x = 1;", "iso(``)", "iso(`  `)"] {
-            assert_eq!(references_beside(&[], contents), Vec::new(), "{contents:?}");
-        }
-    }
-
-    #[test]
-    fn the_type_of_a_wrapper_that_parsed_is_an_entity_reference() {
-        let contents = "iso(`struct W(Cursor)`) iso(`struct E(5)`)";
         assert_eq!(
-            references_beside(&[], contents),
-            named(entity("Cursor"), "Cursor").wrap_vec()
-        );
-    }
-
-    #[test]
-    fn a_record_references_its_member_types_in_source_order() {
-        assert_eq!(
-            references_beside(&[], "iso(`struct Page { next: Cursor, count: Number }`)"),
-            vec![
-                named(entity("Cursor"), "Cursor"),
-                named(entity("Number"), "Number")
-            ]
-        );
-    }
-
-    #[test]
-    fn an_enum_references_the_parsed_payload_types_in_source_order() {
-        let source = "iso(`enum Position { At(Cursor), First, Bad(5), After(Number) }`)";
-        assert_eq!(
-            references_beside(&[], source),
-            vec![
-                named(entity("Cursor"), "Cursor"),
-                named(entity("Number"), "Number")
-            ]
+            entities("enum Position { At(Cursor), First, Bad(5), After(Number) }"),
+            ["Cursor", "Number"]
         );
     }
 }

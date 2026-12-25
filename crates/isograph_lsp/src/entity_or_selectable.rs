@@ -1,7 +1,6 @@
-use crate::reference_index::ReferenceTarget;
 use common_lang_types::{EntityName, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
+    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName, SelectableKey,
     SelectionParent, entity_for_selection_set_path, item_context,
     selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
 };
@@ -11,6 +10,13 @@ use isograph_parser::{
     ValueKeyNameWrapperPath, VariantNameWrapperParent,
 };
 use prelude::Postfix;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum ReferenceTarget {
+    Entity(EntityName),
+    Selectable(SelectableKey),
+    Member(EntityMember),
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NavigationTarget {
