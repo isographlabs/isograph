@@ -7,8 +7,8 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode, Selection, SelectionItem,
-    SelectionNameWrapperParent, SelectionSetPath, ValueKeyNameWrapperParent,
-    ValueKeyNameWrapperPath, VariantNameWrapperParent,
+    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
+    VariantNameWrapperParent,
 };
 use prelude::Postfix;
 
@@ -121,7 +121,8 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                         selection_target(db, client, parent.reference(), field)
                     }
                     SelectionItem::Variant(variant) => {
-                        let entity = entity_of_selection_set(db, client, set)?;
+                        let parent = entity_for_selection_set_path(db, client, set).ok()?;
+                        let entity = parent.entity_name()?;
                         NavigationTarget::variant(entity, variant.name.item.0).wrap_some()
                     }
                 }
@@ -203,16 +204,6 @@ fn selection_target<TProfile: CompilationProfile>(
         .ok()
         .map(ReferenceTarget::Selectable)
         .map(NavigationTarget::Schema)
-}
-
-pub(crate) fn entity_of_selection_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    set: &SelectionSetPath<'_>,
-) -> Option<EntityName> {
-    entity_for_selection_set_path(db, client, set)
-        .ok()?
-        .entity_name()
 }
 
 fn key_member(path: &ValueKeyNameWrapperPath<'_>) -> EntityMember {
