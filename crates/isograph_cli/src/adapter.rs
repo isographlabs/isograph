@@ -400,7 +400,7 @@ fn artifact_uri<TProfile: CompilationProfile>(
     file_uri(artifact_folder(db)?.join(path).reference()).ok()
 }
 
-fn file_uri(absolute: &AbsolutePath) -> Result<lsp_types::Uri, PathUriError> {
+pub(crate) fn file_uri(absolute: &AbsolutePath) -> Result<lsp_types::Uri, PathUriError> {
     let url =
         url::Url::from_file_path(absolute.as_path()).map_err(|()| PathUriError::NotAbsolute)?;
     url.as_str()

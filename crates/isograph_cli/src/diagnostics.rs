@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use common_lang_types::RelativePathToSourceFile;
-use intern::Lookup;
+use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, IsographDb, document_language,
 };
@@ -18,9 +17,7 @@ pub(crate) const DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(100);
 /// The diagnostics last sent to one client. The map holds only the paths whose
 /// last notification had a non-empty list.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct PublishedDiagnostics(
-    pub BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
-);
+pub(crate) struct PublishedDiagnostics(pub BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>);
 
 #[derive(Debug, thiserror::Error)]
 enum PublishDiagnosticsError {
@@ -70,14 +67,17 @@ fn publish_to_client<TProfile: CompilationProfile>(
     let previous = std::mem::take(&mut session.published_diagnostics);
     let mut current = client_diagnostics(db, client, capabilities);
     let outcomes = changed_diagnostics(previous.reference(), current.reference())
-        .map(|(path, diagnostics)| (path, publish_notification(db, path, diagnostics)))
+        .map(|(path, diagnostics)| {
+            let notification = publish_notification(path.reference(), diagnostics);
+            (path, notification)
+        })
         .collect::<Vec<_>>();
     let notifications = outcomes
         .into_iter()
         .filter_map(|(path, outcome)| {
             outcome
                 .map_err(|error| {
-                    tracing::warn!(%error, path = path.lookup(), "publishDiagnostics");
+                    tracing::warn!(%error, path = %path.as_path().display(), "publishDiagnostics");
                     match previous.0.get(&path) {
                         Some(sent) => current.insert(path, sent.clone()),
                         None => current.remove(&path),
@@ -106,7 +106,7 @@ fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     capabilities: &lsp_types::PublishDiagnosticsClientCapabilities,
-) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
+) -> BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>> {
     let markdown_paths = db
         .all_editor_buffer_paths_of_client(client)
         .into_iter()
@@ -135,6 +135,9 @@ fn client_diagnostics<TProfile: CompilationProfile>(
                 .cloned()
                 .map(|error| error.into_lsp(location))
                 .collect::<Vec<_>>();
+            let path = crate::adapter::absolute_path(db, path)
+                .inspect_err(|error| tracing::warn!(%error, "publishDiagnostics"))
+                .ok()?;
             (path, diagnostics).wrap_some()
         })
         .collect()
@@ -158,28 +161,27 @@ fn document_diagnostics<TProfile: CompilationProfile>(
 /// empty list for each published path that is absent from `current`.
 fn changed_diagnostics<'a>(
     published: &'a PublishedDiagnostics,
-    current: &'a BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
-) -> impl Iterator<Item = (RelativePathToSourceFile, Vec<lsp_types::Diagnostic>)> + 'a {
+    current: &'a BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>,
+) -> impl Iterator<Item = (AbsolutePath, Vec<lsp_types::Diagnostic>)> + 'a {
     let changed = current
         .iter()
         .filter(|(path, diagnostics)| {
             published.0.get(*path) != diagnostics.dereference().wrap_some()
         })
-        .map(|(path, diagnostics)| (path.dereference(), diagnostics.clone()));
+        .map(|(path, diagnostics)| (path.clone(), diagnostics.clone()));
     let cleared = published
         .0
         .keys()
         .filter(|path| !current.contains_key(*path))
-        .map(|path| (path.dereference(), Vec::new()));
+        .map(|path| (path.clone(), Vec::new()));
     changed.chain(cleared)
 }
 
-fn publish_notification<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    path: RelativePathToSourceFile,
+fn publish_notification(
+    path: &AbsolutePath,
     diagnostics: Vec<lsp_types::Diagnostic>,
 ) -> Result<lsp_server::Notification, PublishDiagnosticsError> {
-    let uri = crate::adapter::uri_for_path(db, path)?;
+    let uri = crate::adapter::file_uri(path)?;
     let params = serde_json::to_value(lsp_types::PublishDiagnosticsParams {
         uri,
         diagnostics,
@@ -195,15 +197,16 @@ fn publish_notification<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::path::Path;
 
-    use common_lang_types::RelativePathToSourceFile;
+    use common_lang_types::AbsolutePath;
     use prelude::Postfix;
 
     use super::{PublishedDiagnostics, changed_diagnostics};
-    use crate::test_profile::source_path;
+    use crate::discover::absolute_path_for_test;
 
-    fn path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
+    fn path(s: &str) -> AbsolutePath {
+        absolute_path_for_test(Path::new("/tmp/proj").join(s))
     }
 
     fn diagnostic(message: &str) -> lsp_types::Diagnostic {
@@ -215,8 +218,8 @@ mod tests {
 
     fn changed(
         published: &PublishedDiagnostics,
-        current: &BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
-    ) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
+        current: &BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>,
+    ) -> BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>> {
         changed_diagnostics(published, current).collect()
     }
 
