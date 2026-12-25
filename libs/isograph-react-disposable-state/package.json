@@ -13,7 +13,6 @@
     "watch-libs": "tsdown --watch",
     "test": "vitest run",
     "test-watch": "vitest watch",
-    "coverage": "vitest run --coverage",
     "prepack": "pnpm run compile-libs",
     "tsc": "tsc",
     "tsc-force": "tsc --build --clean && tsc --build --force"
