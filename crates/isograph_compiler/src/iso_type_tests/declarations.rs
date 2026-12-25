@@ -107,7 +107,7 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
         (
             "e(a: Missing, b: Number)",
             "e(x, true, 1)",
-            &["Missing", "1", "x", "true"],
+            &["Missing", "x", "1", "true"],
         ),
         ("e<T>(a: Number) to String", "e(1) { x }", &["T", "e"]),
         (

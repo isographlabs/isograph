@@ -119,7 +119,9 @@ fn for_each_field_variable(
     });
 }
 
-fn enclosing_argument<'p, 'a>(value: &'p NonConstantValueParent<'a>) -> &'p ArgumentPath<'a> {
+pub(crate) fn enclosing_argument<'p, 'a>(
+    value: &'p NonConstantValueParent<'a>,
+) -> &'p ArgumentPath<'a> {
     match value {
         NonConstantValueParent::Argument(argument) => argument,
         NonConstantValueParent::List(item) => {

@@ -3,6 +3,7 @@ mod fields;
 mod matches;
 mod names_in_another_case;
 mod values;
+mod variables;
 
 use common_lang_types::RelativePathToSourceFile;
 use prelude::Postfix;

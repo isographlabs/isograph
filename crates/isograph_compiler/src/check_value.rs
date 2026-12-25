@@ -68,7 +68,11 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
             let member_type = move |member| constructor_member_type(db, client, entity, member);
             (named, found, member_type).wrap_some()
         },
-        &|report, error| report(value_diagnostic(db, client, error, callee)),
+        &|report, error| {
+            if let Some(error) = value_diagnostic(db, client, error, callee) {
+                report(error);
+            }
+        },
     )
 }
 
@@ -119,21 +123,18 @@ fn constructor_member_type<TProfile: CompilationProfile>(
     }
 }
 
+/// `None` for an undeclared variable in an argument of a field. That mistake
+/// does not depend on the field.
 fn value_diagnostic<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     error: WithSpan<ValueError>,
     callee: Callee<'_>,
-) -> Diagnostic<LiteralSpan> {
+) -> Option<Diagnostic<LiteralSpan>> {
     let location = LiteralSpan(error.location);
     let message = match (error.item, callee) {
         (ValueError::Message(message), _) => message,
-        (ValueError::UndeclaredVariable(variable), Callee::Field(callee)) => {
-            format!(
-                "Undeclared variable `{variable}` in `{}`.",
-                callee.scope.owner
-            )
-        }
+        (ValueError::UndeclaredVariable(_), Callee::Field(_)) => return None,
         (ValueError::VariableTypeMismatch((variable, expected)), Callee::Field(callee)) => format!(
             "`{}` expects `{expected}`, but `{}` declares `{}` as `{}`.",
             callee.field, callee.scope.owner, variable.name, variable.type_
@@ -165,11 +166,12 @@ fn value_diagnostic<TProfile: CompilationProfile>(
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(message, location)
-            };
+            }
+            .wrap_some();
         }
         (ValueError::TooManyFieldArguments((declared, passed)), Callee::Directive(directive)) => {
             format!("Too many arguments for `@{directive}`. Expected {declared}, got {passed}.")
         }
     };
-    Diagnostic::new(message, location)
+    Diagnostic::new(message, location).wrap_some()
 }

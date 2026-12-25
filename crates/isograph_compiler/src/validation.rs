@@ -47,7 +47,9 @@ use crate::schema::{
     source_selectable_definitions,
 };
 use crate::self_selection::self_selection_errors;
-use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
+use crate::type_parameter_for_path::{
+    parameters, type_parameter_for_path, undeclared_variable, variable_for_path,
+};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
     QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
@@ -199,6 +201,9 @@ fn loadable_errors<TProfile: CompilationProfile>(
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + use<TProfile> {
     let mut problems = Vec::new();
+    undeclared_variable_errors(SelectionOwner::Loadable, parsed, &mut |error| {
+        problems.push(error);
+    });
     validate_loadable(
         db,
         client,
@@ -291,6 +296,23 @@ fn validate_loadable<TProfile: CompilationProfile>(
         extra,
         report,
     );
+}
+
+fn undeclared_variable_errors(
+    owner: SelectionOwner,
+    parsed: &ParsedIsoLiteral,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    parsed.for_each_path(|path| {
+        if let Node::VariableNameWrapper(name) = path.item.reference()
+            && let Some(variable) = undeclared_variable(name)
+        {
+            report(Diagnostic::new(
+                format!("Undeclared variable `{variable}` in `{owner}`."),
+                LiteralSpan(path.location),
+            ));
+        }
+    });
 }
 
 /// Reports each parameter and each type parameter of a `fn` that nothing
@@ -545,6 +567,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         return problems.into_iter();
     };
     selection_syntax_errors(db, client, parsed, &mut |error| problems.push(error));
+    undeclared_variable_errors(owner, parsed, &mut |error| problems.push(error));
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
     if let Some(parent) = parent {
         let variables = argument_definitions(db, client, parameters.as_slice(), variables);

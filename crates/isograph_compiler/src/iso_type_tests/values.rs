@@ -168,12 +168,12 @@ fn an_extra_variant_argument_still_checks_nested_names_and_numbers() {
     assert_eq!(
         errors,
         [
+            error("missing", "Undeclared variable `missing` in `String.page`."),
             error(
                 "[Unknown(missing), Option.Nope, 1e309]",
                 "`Option.Some` takes one value, so it is written `Option.Some(<value>)`."
             ),
             error("Unknown", "Entity `Unknown` is not defined."),
-            error("missing", "Undeclared variable `missing` in `String.page`."),
             error("Nope", "`Option` declares no variant `Nope`."),
             error("1e309", "This number has no finite value as a `Number`."),
         ]
@@ -270,7 +270,7 @@ fn a_value_in_a_constructor_that_does_not_fit_reports_an_undeclared_variable() {
             &format!("use({value})"),
         );
         let mistakes = errors.iter().map(|(text, _)| text).collect::<Vec<_>>();
-        assert_eq!(mistakes, [value, "missing"], "{declaration}");
+        assert_eq!(mistakes, ["missing", value], "{declaration}");
     }
 }
 
