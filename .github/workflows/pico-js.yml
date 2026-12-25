@@ -16,7 +16,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-pico-js-${{ hashFiles('libs/pico-js/**', 'libs/puchi/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'vitest.config.ts', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/pico-js.yml') }}
+          key: passed-pico-js-${{ hashFiles('libs/pico-js/**', 'libs/pico-js-2/**', 'libs/puchi/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'vitest.config.ts', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/pico-js.yml') }}
       - uses: ./.github/actions/setup-js
         if: steps.passed.outputs.cache-hit != 'true'
       - name: Build Pico and Puchi
@@ -36,6 +36,15 @@ jobs:
       - name: Exhaustive model check
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test:exhaustive
+      - name: Test Pico 2
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/pico-2 tsc && pnpm --filter @isograph/pico-2 test
+      - name: Random differential test of Pico 2
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/pico-2 test:random
+      - name: Exhaustive model check of Pico 2
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/pico-2 test:exhaustive
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
