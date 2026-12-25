@@ -3,7 +3,8 @@ use isograph_parser::{Selection, SelectionBody};
 use prelude::Postfix;
 use span::Span;
 
-use super::{complete, removal, unique_declaration};
+use super::{removal, unique_declaration};
+use crate::check_value::EnclosingSets;
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey, WrittenFieldName};
 
 pub fn no_target_message(field: &WrittenFieldName) -> String {
@@ -13,15 +14,20 @@ pub fn no_target_message(field: &WrittenFieldName) -> String {
 pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    enclosing_sets: EnclosingSets,
     field: SelectableKey,
     selection: &Selection,
 ) -> Option<QuickFix> {
+    // The `}` after the set can be the one written for an unclosed set or match.
+    let EnclosingSets::EachIsClosed = enclosing_sets else {
+        return None;
+    };
     let nested = selection.selection_set.as_ref()?.as_ref().ok()?;
     // Removing only the braces would leave the match keyword.
     let SelectionBody::Fields(selections) = nested.item.reference() else {
         return None;
     };
-    complete(selections.0.reference())?;
+    let end = selections.1?.location.end;
     unique_declaration(db, client, field)?;
     let previous = if let Some(directives) = selection.directive_set.as_ref() {
         directives.location
@@ -32,7 +38,7 @@ pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
     } else {
         selection.name.location
     };
-    let span = Span::new(previous.end, nested.location.end);
+    let span = Span::new(previous.end, end);
     removal(
         span,
         format!("Remove the selection set from `{}`", field.selectable).intern(),

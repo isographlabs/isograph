@@ -6,7 +6,7 @@ use isograph_parser::parse_iso_literal;
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::check_value::{Scope, SelectionOwner};
+use crate::check_value::{EnclosingSets, Scope, SelectionOwner};
 use crate::field_declaration::{ReaderLoadable, reader_loadable, unparsed_selection};
 use crate::validation::ParentType;
 use crate::{ClientId, CompilationProfile, IsographDb};
@@ -28,6 +28,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         owner,
         type_parameters: Slice::new(),
         variables: [].as_slice().wrap_some(),
+        enclosing_sets: EnclosingSets::EachIsClosed,
     };
     let root = root_type();
     let parent = ParentType {

@@ -10,7 +10,7 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::parse_fn;
 use crate::types::consume_type_argument_list;
 use crate::{
-    ArgumentList, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
+    ArgumentList, BracketKind, ChunkContentItem, CloseBracket, DeclarationOrReference, Expectation,
     IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, LoadableDeclaration,
     LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword, NonBracketToken,
     NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper,
@@ -22,6 +22,9 @@ use crate::{
 pub struct SelectionSet(
     #[resolve_field]
     pub  Vec<WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    /// `None` when the set has no `}` of its own. It then ends where the
+    /// enclosing group or the literal ends.
+    pub Option<WithSpan<CloseBracket>>,
 );
 
 /// A selection in a selection set, and the alias of its value there.
@@ -144,6 +147,8 @@ pub enum SelectionBody {
 pub struct MatchArms(
     #[resolve_field]
     pub  Vec<WithSpan<Result<Slot<MatchArm, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    /// `None` when the match has no `}` of its own.
+    pub Option<WithSpan<CloseBracket>>,
 );
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -251,23 +256,38 @@ pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
+    let closing = closing_of_next_group(cursor);
     cursor.consume_group_if(GroupKind::SelectionSet, |cursor, children| {
-        SelectionSet(children.item.parse_each_chunk(
-            cursor,
-            Expectation::Separator(BracketKind::Brace),
-            parse_selection,
-        ))
+        SelectionSet(
+            children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Brace),
+                parse_selection,
+            ),
+            closing,
+        )
     })
 }
 
+fn closing_of_next_group(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<CloseBracket>> {
+    match cursor.peek()?.view().item.reference() {
+        ChunkContentItem::Group(group) => group.closing,
+        _ => None,
+    }
+}
+
 fn consume_match_arms(cursor: &mut ItemCursor<'_>) -> Result<WithSpan<SelectionBody>, ()> {
+    let closing = closing_of_next_group(cursor);
     cursor
         .require_group(GroupKind::Brace, |cursor, children| {
-            SelectionBody::Match(MatchArms(children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Brace),
-                parse_match_arm,
-            )))
+            SelectionBody::Match(MatchArms(
+                children.item.parse_each_chunk(
+                    cursor,
+                    Expectation::Separator(BracketKind::Brace),
+                    parse_match_arm,
+                ),
+                closing,
+            ))
         })
         .map_err(|()| cursor.expected(Expectation::MatchArms))
         .map_err(|error| cursor.report_error(error))

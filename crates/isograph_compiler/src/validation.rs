@@ -34,7 +34,9 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
+use crate::check_value::{
+    Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
+};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{
     entity_declarations_ignoring_case, field_declarations_ignoring_case,
@@ -221,6 +223,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
             owner: SelectionOwner::Loadable,
             type_parameters: Slice::new(),
             variables: [].as_slice().wrap_some(),
+            enclosing_sets: EnclosingSets::EachIsClosed,
         },
         ParentType {
             type_: root_type().reference(),
@@ -618,6 +621,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             owner,
             variables: variables.as_deref(),
             type_parameters: parameters.as_slice(),
+            enclosing_sets: EnclosingSets::EachIsClosed,
         };
         check_names_in_set(db, client, selection_set.item.reference(), &mut |error| {
             problems.push(error);
@@ -817,6 +821,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
+    let scope = scope.inside(selection_set.1);
     let parsed = selection_set
         .0
         .iter()
@@ -934,7 +939,9 @@ fn validate_selection<TProfile: CompilationProfile>(
         match record {
             None => report(Diagnostic {
                 code_actions: complete_selection
-                    .and_then(|selection| selection_set_removal(db, client, field, selection))
+                    .and_then(|selection| {
+                        selection_set_removal(db, client, scope.enclosing_sets, field, selection)
+                    })
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(
@@ -984,6 +991,7 @@ fn validate_body<TProfile: CompilationProfile>(
     ) else {
         return;
     };
+    let scope = scope.inside(arms.1);
     let mut seen = BTreeSet::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();

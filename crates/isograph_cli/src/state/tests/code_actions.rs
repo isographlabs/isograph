@@ -261,10 +261,36 @@ fn removing_an_opaque_selection_set_preserves_the_directive_and_sibling() {
 }
 
 #[test]
-fn a_selection_set_with_a_parse_error_cannot_be_removed() {
+fn a_selection_set_with_a_parse_error_can_be_removed() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
                   export const page = iso(`field String.page { name { first last } }`)(view);";
+    assert_eq!(
+        after_quick_fix(buffer, "has no target"),
+        buffer.replace("name { first last }", "name")
+    );
+}
+
+#[test]
+fn a_selection_set_without_a_closing_brace_cannot_be_removed() {
+    let buffer = "export const name = iso(`field String.name`)(read);\n\
+                  export const page = iso(`field String.page { name { \"first } , last }`)(view);";
     assert!(quick_fixes(buffer, "has no target").is_empty());
+}
+
+#[test]
+fn a_selection_set_in_an_unclosed_set_or_match_cannot_be_removed() {
+    for literal in [
+        "field String.page {\n  name { \"first }\n  other\n}",
+        "fn() => match text {\n  Some => {\n    name { \"first }\n    other\n  }\n}",
+    ] {
+        let buffer = format!(
+            "export const name = iso(`field String.name`)(read);\n\
+             export const text = iso(`field Root.text to Option<String>`)(read);\n\
+             export const page = iso(`{literal}`)(view);"
+        );
+        let fixes = quick_fixes(buffer.as_str(), "has no target");
+        assert!(fixes.is_empty(), "{literal}");
+    }
 }
 
 #[test]
