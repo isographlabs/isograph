@@ -4,7 +4,7 @@ use prelude::Postfix;
 use crate::layout::Layout;
 use crate::{
     EntityDeclaration, LineEnding, ParsedIsoLiteral, RecordedToken, SelectableDeclaration,
-    TypeAnnotation, TypeParameterList, VariableDeclarationList, items_that_parsed,
+    TypeAnnotation, TypeParameterList, VariableDeclarationList,
 };
 
 /// The formatted prefix through the field name.
@@ -35,21 +35,18 @@ pub fn canonical_type_parameters(parameters: &TypeParameterList) -> String {
 }
 
 fn push_type_parameters(text: &mut String, parameters: &TypeParameterList) {
-    push_angle_list(
-        text,
-        items_that_parsed(parameters.0.iter()),
-        |text, parameter| {
-            text.push_str(parameter.item.0.lookup());
-        },
-    );
+    push_angle_list(text, parameters.items(), |text, parameter| {
+        text.push_str(parameter.item.0.lookup());
+    });
 }
 
 pub fn canonical_parameters(list: &VariableDeclarationList) -> Option<String> {
-    if list.0.is_empty() {
+    let slots = list.slots();
+    if slots.is_empty() {
         return None;
     }
     let mut text = String::from("(");
-    list.0.iter().enumerate().for_each(|(index, parameter)| {
+    slots.iter().enumerate().for_each(|(index, parameter)| {
         if index != 0 {
             text.push_str(", ");
         }
@@ -80,7 +77,7 @@ fn push_type(text: &mut String, annotation: &TypeAnnotation) {
         Some(Ok(arguments)) => {
             push_angle_list(
                 text,
-                arguments.item.0.iter(),
+                arguments.item.slots().iter(),
                 |text, argument| match argument.item.as_ref() {
                     Ok(slot) => push_type(text, slot.item.item.reference()),
                     Err(_) => text.push('?'),

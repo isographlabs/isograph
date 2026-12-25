@@ -16,8 +16,7 @@ use crate::{
     ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration, SelectableDeclaration,
     TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath, TypeParameterNameWrapper,
     ValueKeyNameWrapper, VariableNameWrapper, VariantDeclaration, VariantList, VariantNameWrapper,
-    VariantNameWrapperParent, WrappedType, WrappedTypeParent, items_that_parsed, parse_iso_literal,
-    resolve_offset,
+    VariantNameWrapperParent, WrappedType, WrappedTypeParent, parse_iso_literal, resolve_offset,
 };
 
 fn errors_of(literal: &str) -> Vec<WithSpan<String>> {
@@ -88,7 +87,7 @@ fn record_of(declaration: &EntityDeclaration) -> &RecordDeclaration {
 /// The keys of `declaration`, which is a record struct whose keys parse.
 fn record_keys_of(declaration: &EntityDeclaration) -> Vec<&RecordKeyDeclaration> {
     record_of(declaration)
-        .0
+        .slots()
         .iter()
         .map(|slot| as_parsed(slot.item.reference()).item.item.reference())
         .collect()
@@ -119,7 +118,7 @@ fn variant_list_of(declaration: &EntityDeclaration) -> &VariantList {
 /// The variants of `declaration`, which is an enum whose variants parse.
 fn variants_of(declaration: &EntityDeclaration) -> Vec<&VariantDeclaration> {
     variant_list_of(declaration)
-        .0
+        .slots()
         .iter()
         .map(|slot| as_parsed(slot.item.reference()).item.item.reference())
         .collect()
@@ -136,7 +135,7 @@ fn variant_name(literal: &str, name: &str) -> WithSpan<VariantNameWrapper> {
 /// The types of `wrapped`, whose slots parse.
 fn wrapped_types(wrapped: &WrappedType) -> Vec<&WithSpan<TypeAnnotation>> {
     wrapped
-        .0
+        .slots()
         .iter()
         .map(|slot| as_parsed(slot.item.reference()).item.item.0.reference())
         .collect()
@@ -158,7 +157,7 @@ fn parameter_type_of(declaration: &SelectableDeclaration) -> &WithSpan<TypeAnnot
         .variable_definitions
         .as_ref()
         .expect("the fixture's field writes parameters");
-    as_parsed(parameters.item.0[0].item.reference())
+    as_parsed(parameters.item.slots()[0].item.reference())
         .item
         .item
         .type_
@@ -170,7 +169,7 @@ fn type_arguments_of(type_: &TypeAnnotation) -> Vec<&WithSpan<TypeAnnotation>> {
         .arguments
         .iter()
         .flatten()
-        .flat_map(|arguments| arguments.item.0.iter())
+        .flat_map(|arguments| arguments.item.slots().iter())
         .map(|slot| as_parsed(slot.item.reference()).item.reference())
         .collect()
 }
@@ -180,7 +179,7 @@ fn type_parameters_of(declaration: &EntityDeclaration) -> Vec<WithSpan<TypeParam
         .type_parameters
         .iter()
         .flatten()
-        .flat_map(|parameters| parameters.item.0.iter())
+        .flat_map(|parameters| parameters.item.slots().iter())
         .map(|slot| as_parsed(slot.item.reference()).item.reference())
         .copied()
         .collect()
@@ -365,7 +364,7 @@ fn a_payload_of_two_types_parses_as_two_slots() {
 fn an_empty_payload_parses_as_no_slots() {
     let parsed = parse_iso_literal("struct Cursor()");
     assert_eq!(parsed.errors, vec![]);
-    assert_eq!(wrapper_of(entity_of(parsed.reference())).0, vec![]);
+    assert_eq!(wrapper_of(entity_of(parsed.reference())).slots(), vec![]);
 }
 
 #[test]
@@ -551,7 +550,7 @@ fn a_record_key_without_a_type_is_an_error() {
         .with_span(Span::new(end, end))
         .wrap_vec()
     );
-    let slots = &record_of(entity_of(parsed.reference())).0;
+    let slots = &record_of(entity_of(parsed.reference())).slots();
     assert_eq!(slots.len(), 2);
     assert!(slots[0].item.is_err());
     assert_eq!(
@@ -674,7 +673,9 @@ fn a_parameter_can_have_a_description() {
             .as_ref()
             .expect("the field has parameters");
         assert_eq!(
-            items_that_parsed(parameters.item.0.reference())
+            parameters
+                .item
+                .items()
                 .map(|parameter| (
                     parameter.item.name.item.0.lookup(),
                     parameter
@@ -977,7 +978,7 @@ fn a_variant_with_leftover_leaves_the_next_variant_parsed() {
         .with_span(span_of(literal, "Full"))
         .wrap_vec()
     );
-    let slots = &variant_list_of(entity_of(parsed.reference())).0;
+    let slots = &variant_list_of(entity_of(parsed.reference())).slots();
     let first = as_parsed(slots[0].item.reference());
     assert_eq!(first.item.item.name, variant_name(literal, "Compact"));
     assert_eq!(
@@ -1184,13 +1185,13 @@ fn type_arguments_without_a_separator_are_an_error() {
         .expect("the fixture's type writes type arguments")
         .as_ref()
         .expect("the fixture has a nonempty list");
-    let slot = as_parsed(arguments.item.0[0].item.reference());
+    let slot = as_parsed(arguments.item.slots()[0].item.reference());
     assert_eq!(slot.item, type_named("Number", span_of(literal, "Number")));
     assert_eq!(
         slot.extra.as_ref().map(|extra| extra.location),
         span_of(literal, "String").wrap_some()
     );
-    assert_eq!(arguments.item.0.len(), 1);
+    assert_eq!(arguments.item.slots().len(), 1);
 }
 
 #[test]
@@ -1312,7 +1313,7 @@ fn a_type_parameter_name_resolves_through_its_list_to_the_declaration() {
     let slot = name.parent;
     assert_eq!(slot.inner.item.location, span_of(literal, "E"));
     let list = slot.parent;
-    assert_eq!(list.inner.0.len(), 2);
+    assert_eq!(list.inner.slots().len(), 2);
     assert!(matches!(
         list.parent,
         crate::TypeParameterListParent::EntityDeclaration(declaration)
@@ -1432,8 +1433,7 @@ fn a_malformed_parameter_type_leaves_the_next_parameter_parsed() {
         .as_ref()
         .expect("the fixture's field writes parameters")
         .item
-        .0
-        .reference();
+        .slots();
     assert_eq!(slots.len(), 2);
     assert!(matches!(
         as_parsed(slots[0].item.reference())

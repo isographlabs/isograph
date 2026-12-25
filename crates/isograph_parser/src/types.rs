@@ -223,7 +223,7 @@ fn consume_type_list<T>(
     let group = cursor.consume_group_if(GroupKind::Angle, |cursor, group| {
         let parsed =
             group.parse_each_chunk(cursor, Expectation::Separator(BracketKind::Angle), parse);
-        if parsed.0.is_empty() {
+        if parsed.slots().is_empty() {
             cursor.report_error(Diagnostic::new(
                 ExpectedFound::new(expected, Found::EndOfChunk).to_string(),
                 LiteralSpan(group.children.location),

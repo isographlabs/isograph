@@ -771,7 +771,7 @@ mod tests {
     fn selections(
         selection_set: &WithSpan<SelectionSet>,
     ) -> &[WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>] {
-        selection_set.item.0.reference()
+        selection_set.item.slots()
     }
 
     fn selection_set_of(declaration: &SelectableDeclaration) -> &WithSpan<SelectionSet> {
@@ -1504,7 +1504,7 @@ mod tests {
                 .selection_set
                 .as_ref()
                 .map(|body| body.as_ref().map(|body| body.item.reference())),
-            Some(Ok(SelectionBody::Fields(set))) if set.0.len() == 1
+            Some(Ok(SelectionBody::Fields(set))) if set.slots().len() == 1
         ));
     }
 
@@ -1528,7 +1528,7 @@ mod tests {
         assert_eq!(errors, vec![]);
         assert!(matches!(
             loaded_item(parse.reference()),
-            SelectionItem::SelectionSet(set) if set.0.len() == 2
+            SelectionItem::SelectionSet(set) if set.slots().len() == 2
         ));
     }
 
@@ -1563,7 +1563,7 @@ mod tests {
         assert_eq!(errors, vec![]);
         assert!(matches!(
             as_loadable(parse.reference()).type_parameters.as_ref(),
-            Some(Ok(list)) if list.item.0.len() == 1
+            Some(Ok(list)) if list.item.slots().len() == 1
         ));
     }
 
@@ -1595,7 +1595,7 @@ mod tests {
                 .selection_set
                 .as_ref()
                 .map(|body| body.as_ref().map(|body| body.item.reference())),
-            Some(Ok(SelectionBody::Match(arms))) if arms.0.len() == 1
+            Some(Ok(SelectionBody::Match(arms))) if arms.slots().len() == 1
         ));
     }
 
@@ -3762,8 +3762,8 @@ mod tests {
         );
         assert_eq!(errors, vec![]);
         let variables = variables_of(parse.reference());
-        assert_eq!(variables.item.0.len(), 1);
-        let declared = as_declared(variables.item.0[0].item.reference());
+        assert_eq!(variables.item.slots().len(), 1);
+        let declared = as_declared(variables.item.slots()[0].item.reference());
         assert_eq!(declared.name.item, VariableNameWrapper("id".intern().to()));
         assert_eq!(declared.name.location, span_of(text, "id"));
         assert_eq!(
@@ -3822,11 +3822,11 @@ mod tests {
             ],
         );
         let variables = variables_of(parse.reference());
-        assert_eq!(variables.item.0.len(), 4);
-        assert!(variables.item.0[0].item.is_err());
-        assert!(variables.item.0[1].item.is_err());
-        assert!(variables.item.0[2].item.is_err());
-        as_declared(variables.item.0[3].item.reference());
+        assert_eq!(variables.item.slots().len(), 4);
+        assert!(variables.item.slots()[0].item.is_err());
+        assert!(variables.item.slots()[1].item.is_err());
+        assert!(variables.item.slots()[2].item.is_err());
+        as_declared(variables.item.slots()[3].item.reference());
         assert_eq!(errors.len(), 3);
         assert_eq!(errors[0].location, span_of(text, "Int"));
         assert_eq!(
@@ -3992,7 +3992,7 @@ mod tests {
             .variable_definitions
             .as_ref()
             .expect("() is a present list");
-        assert_eq!(variables.item.0.len(), 0);
+        assert_eq!(variables.item.slots().len(), 0);
         assert!(as_selectable(parse.reference()).selection_set.is_some());
     }
 
@@ -4289,7 +4289,11 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert!(variables_of(parse.reference()).item.0[0].item.is_err());
+        assert!(
+            variables_of(parse.reference()).item.slots()[0]
+                .item
+                .is_err()
+        );
         assert_eq!(
             errors
                 .into_iter()
@@ -4340,9 +4344,13 @@ mod tests {
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
-            as_declared(variables_of(parse.reference()).item.0[0].item.reference())
-                .name
-                .item,
+            as_declared(
+                variables_of(parse.reference()).item.slots()[0]
+                    .item
+                    .reference()
+            )
+            .name
+            .item,
             VariableNameWrapper("true".intern().to())
         );
     }
@@ -4406,7 +4414,7 @@ mod tests {
                 .wrap_vec()
         );
         let variables = variables_of(parse.reference());
-        let first = variables.item.0[0]
+        let first = variables.item.slots()[0]
             .item
             .as_ref()
             .expect("the fixture's first definition parses");
@@ -4419,7 +4427,9 @@ mod tests {
             span_of(text, "= 1").wrap_some()
         );
         assert_eq!(
-            as_declared(variables.item.0[1].item.reference()).name.item,
+            as_declared(variables.item.slots()[1].item.reference())
+                .name
+                .item,
             VariableNameWrapper("b".intern().to())
         );
     }
@@ -4660,7 +4670,7 @@ mod tests {
         .arguments
         .as_ref()
         .expect("() is a present list");
-        assert_eq!(arguments.item.0.len(), 0);
+        assert_eq!(arguments.item.slots().len(), 0);
     }
 
     #[test]
@@ -4785,7 +4795,7 @@ mod tests {
         );
         assert_eq!(errors, vec![]);
         let declaration = as_selectable(parse.reference());
-        assert_eq!(variables_of(parse.reference()).item.0.len(), 1);
+        assert_eq!(variables_of(parse.reference()).item.slots().len(), 1);
         assert_eq!(declaration.selection_set, None);
     }
 
@@ -4918,7 +4928,7 @@ mod tests {
             .arguments
             .as_ref()
             .expect("the fixture passes arguments");
-        assert_eq!(arguments.item.0.len(), 1);
+        assert_eq!(arguments.item.slots().len(), 1);
         assert_eq!(arguments.location, span_of(text, "(1)"));
     }
 
@@ -4965,7 +4975,7 @@ mod tests {
             .arguments
             .as_ref()
             .expect("the fixture passes arguments");
-        assert_eq!(arguments.item.0.len(), 1);
+        assert_eq!(arguments.item.slots().len(), 1);
         assert_eq!(arguments.location, span_of(text, "(1)"));
     }
 

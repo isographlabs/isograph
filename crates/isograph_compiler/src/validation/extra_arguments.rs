@@ -16,12 +16,12 @@ pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
     selection: &Selection,
 ) -> Option<QuickFix> {
     let list = selection.arguments.as_ref()?;
-    complete(list.item.0.reference())?;
+    complete(list.item.slots())?;
     let source = unique_declaration(db, client, field)?;
     if let Some(parameters) = source.item.variable_definitions() {
-        complete(parameters.item.0.reference())?;
+        complete(parameters.item.slots())?;
     }
-    let arguments = list.item.0.as_slice();
+    let arguments = list.item.slots();
     let span = match arguments.get(..declared)?.last() {
         Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
         None => list.location,

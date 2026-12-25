@@ -21,7 +21,7 @@ use isograph_parser::{
     ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent, SelectionSlotPath,
     TypeParameterListParent, TypeParameterNameWrapperPath, VariableDeclarationListParent,
     VariableDeclarationPath, VariableNameWrapperParent, VariantNameWrapperParent, identifier,
-    items_that_parsed, resolve_offset,
+    resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -1015,7 +1015,8 @@ fn check_response_names<TProfile: CompilationProfile>(
             return ().wrap_ok();
         }
         let set = slot.parent.inner;
-        if items_that_parsed(set.0.reference())
+        if set
+            .items()
             .filter_map(|selection| selection.item.response_name())
             .any(|selected| selected.item.0.lookup() == name)
         {

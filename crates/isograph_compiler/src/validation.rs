@@ -31,7 +31,7 @@ use isograph_parser::{
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
     TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
-    every_item, items_that_parsed,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -298,7 +298,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     };
     let list = loadable.variable_definitions.as_ref().ok();
     list.into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| list.item.items())
         .for_each(|variable| {
             let _ = resolve_type_with(
                 db,
@@ -389,7 +389,7 @@ fn unused_parameter_errors(
             .inner
             .variable_definitions
             .iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .flat_map(|list| list.item.items())
             .map(|variable| variable.item.name.map(|name| name.0));
         unused_names(variables, used.reference())
             .map(|name| {
@@ -690,7 +690,7 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
         .collect::<BTreeSet<_>>();
     variables
         .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| list.item.items())
         .filter_map(move |variable| {
             let name = variable.item.name.reference();
             let DuplicateKey(duplicate) =
@@ -709,7 +709,7 @@ pub(crate) fn literal_argument_name_errors(
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + '_ {
     variables
         .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| list.item.items())
         .filter_map(|variable| {
             let name = variable.item.name;
             variable_name_error(name.item.0)
@@ -728,7 +728,8 @@ fn repeated_name_errors(
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let mut seen = BTreeSet::new();
-    items_that_parsed(selection_set.0.reference())
+    selection_set
+        .items()
         .filter_map(|selection| selection.item.response_name())
         .for_each(|name| {
             if let Err(DuplicateKey(response_name)) =
@@ -756,7 +757,7 @@ fn check_names_in_body<TProfile: CompilationProfile>(
         SelectionBody::Fields(set) => check_names_in_set(db, client, set, report),
         SelectionBody::Match(arms) => {
             arm_errors(arms, report);
-            items_that_parsed(arms.0.reference())
+            arms.items()
                 .filter_map(|arm| arm.item.body.as_ref().ok())
                 .for_each(|body| check_names_in_body(db, client, body.item.reference(), report));
         }
@@ -770,7 +771,7 @@ fn check_names_in_set<TProfile: CompilationProfile>(
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     repeated_name_errors(selection_set, report);
-    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
+    selection_set.items().for_each(|selection| {
         check_alias_and_directives(db, client, selection.item.reference(), report);
         check_names_in_item(db, client, selection.item.item.item.reference(), report);
     });
@@ -843,9 +844,9 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let scope = scope.inside(selection_set.1);
+    let scope = scope.inside(selection_set.closing());
     let parsed = selection_set
-        .0
+        .slots()
         .iter()
         .filter_map(|slot| slot.item.as_ref().ok());
     parsed.for_each(|slot| {
@@ -1030,9 +1031,9 @@ fn validate_body<TProfile: CompilationProfile>(
     ) else {
         return;
     };
-    let scope = scope.inside(arms.1);
+    let scope = scope.inside(arms.closing());
     let mut seen = BTreeSet::new();
-    items_that_parsed(arms.0.reference()).for_each(|arm| {
+    arms.items().for_each(|arm| {
         let pattern = arm.item.pattern.reference();
         let (payload, type_source) = match pattern.item.reference() {
             ArmPattern::Wildcard(_) => (wildcard_payload(), None),
@@ -1077,7 +1078,7 @@ fn validate_body<TProfile: CompilationProfile>(
 /// another arm.
 fn arm_errors(arms: &MatchArms, report: &mut impl FnMut(Diagnostic<LiteralSpan>)) {
     let mut seen = BTreeSet::new();
-    items_that_parsed(arms.0.reference()).for_each(|arm| {
+    arms.items().for_each(|arm| {
         let pattern = arm.item.pattern.reference();
         if let ArmPattern::Variant(name) = pattern.item.reference()
             && let Err(DuplicateKey(variant)) = insert_into_set_if_unique(&mut seen, name.0)
@@ -1088,7 +1089,7 @@ fn arm_errors(arms: &MatchArms, report: &mut impl FnMut(Diagnostic<LiteralSpan>)
             ));
         }
     });
-    let slots = arms.0.as_slice();
+    let slots = arms.slots();
     let (prefix, _) = slots.split_at(slots.len().saturating_sub(1));
     items_that_parsed(prefix)
         .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
@@ -1111,7 +1112,7 @@ fn check_coverage(
     let MemberNames::Complete(names) = variants else {
         return;
     };
-    let Ok(parsed) = every_item(arms.item.0.as_slice()) else {
+    let Ok(parsed) = arms.item.every_item() else {
         return;
     };
     if parsed

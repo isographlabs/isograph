@@ -80,7 +80,7 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
     ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType, M)>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
-    let passed = arguments.map_or_else(Default::default, |list| list.item.0.as_slice());
+    let passed = arguments.map_or_else(Default::default, |list| list.item.slots());
     let Some(declared) = declared else {
         items_that_parsed(passed).for_each(|argument| {
             check_value(
@@ -152,7 +152,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         check_value(variables, child, ty, resolve, emit, report)
     };
     let visit_wrapped = |wrapped: &WrappedValue, report: &mut TReport| {
-        items_that_parsed(wrapped.0.reference()).for_each(|slot| {
+        wrapped.items().for_each(|slot| {
             check(slot.item.0.reference(), None, report);
         });
     };
@@ -231,7 +231,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                     match payload.item.reference() {
                         ConstructorPayload::Wrapped(wrapped) => visit_wrapped(wrapped, report),
                         ConstructorPayload::Record(record) => {
-                            items_that_parsed(record.0.reference()).for_each(|slot| {
+                            record.items().for_each(|slot| {
                                 check(slot.item.value.reference(), None, report);
                             });
                         }
@@ -375,8 +375,8 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 Some(_) => literal("Array".intern().to())?.first(),
                 None => None,
             };
-            let items = list.0.iter().fold(
-                element.map(|_| Vec::with_capacity(list.0.len())),
+            let items = list.slots().iter().fold(
+                element.map(|_| Vec::with_capacity(list.slots().len())),
                 |items, slot| {
                     let slot = slot.item.as_ref().ok()?;
                     let item = check(slot.item.item.value.reference(), element, report)?;
@@ -541,7 +541,7 @@ fn check_wrapped<TReport>(
         &mut TReport,
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<ArgumentValue<VariableName>> {
-    let slots = wrapped.0.as_slice();
+    let slots = wrapped.slots();
     if let Ok(items) = every_item(slots)
         && items.len() != 1
     {
@@ -576,9 +576,9 @@ fn check_record<TReport>(
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<BTreeMap<ValueKeyName, ArgumentValue<VariableName>>> {
     let mut seen = BTreeSet::new();
-    let mut entries = items_that_parsed(record.0.reference()).fold(
-        BTreeMap::new().wrap_some(),
-        |entries, entry| {
+    let mut entries = record
+        .items()
+        .fold(BTreeMap::new().wrap_some(), |entries, entry| {
             let name = entry.item.name;
             let key = name.item.0;
             let unique = insert_into_set_if_unique(&mut seen, key).inspect_err(|_| {
@@ -612,12 +612,11 @@ fn check_record<TReport>(
             let mut entries = entries?;
             entries.insert(key, value);
             entries.wrap_some()
-        },
-    );
+        });
     let MemberNames::Complete(keys) = keys else {
         return None;
     };
-    every_item(record.0.reference()).ok()?;
+    record.every_item().ok()?;
     keys.keys()
         .filter(|key| !seen.contains(key.dereference()))
         .for_each(|key| {

@@ -8,9 +8,8 @@ use iso_types::{
 };
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, Slot, TypeAnnotation, TypeArgumentList,
-    TypeParameterNameWrapper, UnparsedChunkItems, VariantDeclaration, WrappedType, every_item,
-    items_that_parsed,
+    EntityBody, EntityDeclaration, ParsedList, TypeAnnotation, TypeArgumentList,
+    TypeParameterNameWrapper, VariantDeclaration, WrappedType,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -110,7 +109,8 @@ fn resolve_body(
         }
         EntityBody::Record(record) => {
             let mut fields = BTreeMap::new();
-            every_item(record.0.reference())
+            record
+                .every_item()
                 .ok()?
                 .into_iter()
                 .try_for_each(|member| {
@@ -123,7 +123,8 @@ fn resolve_body(
         }
         EntityBody::Enum(variants) => {
             let mut entries = BTreeMap::new();
-            every_item(variants.0.reference())
+            variants
+                .every_item()
                 .ok()?
                 .into_iter()
                 .try_for_each(|variant| {
@@ -154,7 +155,7 @@ pub(crate) fn resolve_wrapper<T>(
     wrapped: &WrappedType,
     resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<T>,
 ) -> Option<T> {
-    let items = every_item(wrapped.0.reference()).ok()?;
+    let items = wrapped.every_item().ok()?;
     let [item] = items.as_slice() else {
         return None;
     };
@@ -192,12 +193,10 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
                 }))
             }
             EntityBody::Record(record) => {
-                ConstructorShape::Record(member_names(record.0.as_slice(), |member| {
-                    (member.key.item.0, ())
-                }))
+                ConstructorShape::Record(member_names(record, |member| (member.key.item.0, ())))
             }
             EntityBody::Enum(variants) => {
-                ConstructorShape::Enum(member_names(variants.0.as_slice(), |variant| {
+                ConstructorShape::Enum(member_names(variants, |variant| {
                     (variant.name.item.0, variant.payload.as_ref().map(|_| ()))
                 }))
             }
@@ -211,15 +210,15 @@ pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
 }
 
 fn member_names<T, K: Ord, V>(
-    slots: &[WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>],
+    list: &ParsedList<T>,
     member: impl Fn(&T) -> (K, V),
 ) -> MemberNames<K, V> {
     let mut members = BTreeMap::new();
-    items_that_parsed(slots).for_each(|item| {
+    list.items().for_each(|item| {
         let (name, value) = member(item.item.reference());
         members.entry(name).or_insert(value);
     });
-    if every_item(slots).is_ok() {
+    if list.every_item().is_ok() {
         MemberNames::Complete(members)
     } else {
         MemberNames::Incomplete(members)
@@ -234,7 +233,8 @@ pub(crate) fn resolved_type_parameters(
         return IndexSet::new().wrap_ok();
     };
     let list = list.as_ref().map_err(|()| invalid)?;
-    every_item(list.item.0.reference())
+    list.item
+        .every_item()
         .map_err(|_| invalid)?
         .into_iter()
         .map(|parameter| parameter.item.0)
@@ -253,7 +253,7 @@ fn type_parameters<TProfile: CompilationProfile>(
         .type_parameters
         .iter()
         .flatten()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| list.item.items())
         .for_each(|parameter| {
             check_type_parameter(db, client, &mut parameters, parameter, &mut report);
         });
@@ -338,7 +338,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
         }
         EntityBody::Record(record) => {
             let mut keys = BTreeSet::new();
-            items_that_parsed(record.0.reference()).for_each(|member| {
+            record.items().for_each(|member| {
                 let key = member.item.key;
                 if let Err(DuplicateKey(name)) = insert_into_set_if_unique(&mut keys, key.item.0) {
                     errors.push(Diagnostic::new(
@@ -358,7 +358,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
                 }
             });
             let id = id_directive().name;
-            let ids = items_that_parsed(record.0.reference()).filter_map(|member| {
+            let ids = record.items().filter_map(|member| {
                 directive_named(member.item.directive_set.as_ref()?.item.reference(), id)
             });
             errors.extend(ids.skip(1).map(|directive| {
@@ -370,7 +370,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
         }
         EntityBody::Enum(variants) => {
             let mut names = BTreeSet::new();
-            items_that_parsed(variants.0.reference()).for_each(|variant| {
+            variants.items().for_each(|variant| {
                 let name = variant.item.name;
                 if let Some(message) = variant_name_error(name.item.0) {
                     errors.push(Diagnostic::new(message, LiteralSpan(name.location)));
@@ -403,8 +403,7 @@ fn check_wrapper(
     check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<Diagnostic<LiteralSpan>>),
     errors: &mut Vec<Diagnostic<LiteralSpan>>,
 ) {
-    let slots = wrapped.0.as_slice();
-    if let Ok(items) = every_item(slots)
+    if let Ok(items) = wrapped.every_item()
         && items.len() != 1
     {
         let location = items.get(1).map_or(location, |second| second.location);
@@ -413,7 +412,9 @@ fn check_wrapper(
             LiteralSpan(location),
         ));
     }
-    items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
+    wrapped
+        .items()
+        .for_each(|item| check(item.item.0.reference(), errors));
 }
 
 pub(crate) fn scoped_type_parameter(
@@ -502,9 +503,7 @@ pub(crate) fn resolve_type_arguments(
     arguments: &TypeArgumentList,
     resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> DiagnosticResult<IsoType>,
 ) -> DiagnosticResult<Vec<DiagnosticResult<IsoType>>> {
-    let types = items_that_parsed(arguments.0.reference())
-        .map(resolve)
-        .collect::<Vec<_>>();
-    every_item(arguments.0.reference()).map_err(|_| unparsed_type())?;
+    let types = arguments.items().map(resolve).collect::<Vec<_>>();
+    arguments.every_item().map_err(|_| unparsed_type())?;
     types.wrap_ok()
 }

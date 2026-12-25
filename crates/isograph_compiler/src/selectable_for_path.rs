@@ -7,7 +7,7 @@ use isograph_parser::{
     ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
     MatchArmsPath, ParsedIsoLiteral, SelectableDeclaration, SelectableNameWrapperPath,
     SelectionBodyParent, SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent,
-    SelectionSetPath, TypeAnnotation, VariableDeclaration, positioned_items,
+    SelectionSetPath, TypeAnnotation, VariableDeclaration,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -467,14 +467,16 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
         return None;
     };
     let location = argument.parent.inner.item.location;
-    let index = positioned_items(list.inner.0.as_slice())
+    let index = list
+        .inner
+        .positioned()
         .position(|argument| argument.location == location)?;
     let parent = item_context(db, client, selection.parent.reference()).ok()?;
     let name = selection.inner.name.item.0.unchecked_conversion();
     let field = parent.key(db, client, name).ok()?;
     let definition = field_literal(db, client, field)?.item;
     let parameters = definition.variable_definitions()?;
-    let parameter = positioned_items(parameters.item.0.as_slice()).nth(index)?;
+    let parameter = parameters.item.positioned().nth(index)?;
     (field, definition, parameter.item.reference()).wrap_some()
 }
 

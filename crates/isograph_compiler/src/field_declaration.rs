@@ -14,7 +14,7 @@ use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
+    ArmPattern, LoadableDeclaration, ParsedList, SelectableDeclaration, Selection, SelectionBody,
     SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclarationList,
     every_item, items_that_parsed,
 };
@@ -73,7 +73,7 @@ fn parameter_names(
 ) -> impl Iterator<Item = TypeParameterName> {
     list.into_iter()
         .flatten()
-        .flat_map(|list| items_that_parsed(list.0.reference()))
+        .flat_map(ParsedList::items)
         .map(|parameter| parameter.item.0)
 }
 
@@ -125,7 +125,7 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
             return Vec::new().wrap_ok();
         };
         list.ok()
-            .and_then(|list| every_item(list.0.reference()).ok())
+            .and_then(|list| list.every_item().ok())
             .map(|parameters| parameters.into_iter().map(|p| p.item.0).collect())
             .ok_or_else(|| {
                 Diagnostic::new(
@@ -287,7 +287,7 @@ fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
             .arguments
             .iter()
             .flatten()
-            .flat_map(|args| items_that_parsed(args.item.0.reference()))
+            .flat_map(|args| args.item.items())
             .any(|item| mentions(item.item.reference(), parameter))
 }
 
@@ -298,7 +298,7 @@ fn header_types(
     declaration
         .variable_definitions
         .iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| list.item.items())
         .filter(move |parameter| seen.insert(parameter.item.name.item.0))
         .map(|parameter| parameter.item.type_.reference())
         .chain(declaration.target_type.iter().flatten())
@@ -414,7 +414,7 @@ pub(crate) fn argument_definitions<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     list: Option<&WithSpan<VariableDeclarationList>>,
 ) -> Option<Vec<ArgumentDefinition>> {
-    every_item(list.into_iter().flat_map(|list| list.item.0.iter()))
+    every_item(list.into_iter().flat_map(|list| list.item.slots().iter()))
         .ok()?
         .into_iter()
         .map(|definition| ArgumentDefinition {
@@ -446,7 +446,7 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let lists = literal.item.variable_definitions().into_iter();
-    every_item(lists.flat_map(|list| list.item.0.iter()))
+    every_item(lists.flat_map(|list| list.item.slots().iter()))
         .map_err(|_| unparsed_argument_definition(SelectionOwner::Field(literal.item)))?
         .into_iter()
         .map(|definition| definition.item.name.item.0)
@@ -517,7 +517,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
     selection_set: &SelectionSet,
 ) -> DiagnosticResult<ReaderSelectionSet<VariableName>> {
     selection_set
-        .0
+        .slots()
         .iter()
         .try_fold(BTreeMap::new(), |mut selections, slot| {
             let selection = slot
@@ -626,7 +626,7 @@ fn reader_body<TProfile: CompilationProfile>(
     else {
         return invalid().wrap_err();
     };
-    let slots = arms.0.as_slice();
+    let slots = arms.slots();
     let wildcard = slots
         .iter()
         .position(|slot| {

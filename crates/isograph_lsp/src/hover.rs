@@ -15,12 +15,11 @@ use isograph_compiler::{
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, LoadableDeclaration,
-    LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath,
-    SelectionItem, SelectionNameWrapperParent, SelectionPath, TypeAnnotationParent,
-    ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
+    LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, ParsedList,
+    SelectableNameWrapperPath, SelectionItem, SelectionNameWrapperParent, SelectionPath,
+    TypeAnnotationParent, ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
     VariableNameWrapperParent, VariantNameWrapperParent, canonical_header, canonical_parameters,
-    canonical_type, canonical_type_parameters, items_that_parsed, resolve_offset,
-    selected_field_path,
+    canonical_type, canonical_type_parameters, resolve_offset, selected_field_path,
 };
 use prelude::Postfix;
 
@@ -320,7 +319,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
             .type_parameters
             .iter()
             .flatten()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .flat_map(|list| list.item.items())
             .map(|parameter| parameter.item.0);
         let mut text = generic_field_hover_markdown(
             canonical_header(field).as_str(),
@@ -401,7 +400,7 @@ fn constructed_value_parent<'p, 'a>(
 fn push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDeclarationList>) {
     parameters
         .into_iter()
-        .flat_map(|list| items_that_parsed(list.0.reference()))
+        .flat_map(ParsedList::items)
         .for_each(|parameter| {
             if let Some(description) = parameter.item.description {
                 let name = parameter.item.name.item.0;
