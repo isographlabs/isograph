@@ -4,14 +4,11 @@ use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use formatting::IsoImports;
-use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile, IsoLiteral,
     IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
 };
-use isograph_parser::{
-    IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
-};
+use isograph_parser::{IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral};
 use prelude::Postfix;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
@@ -131,18 +128,6 @@ impl HostLanguage for TypeScriptHostLanguage {
                         "Isograph literals must be immediately called, and passed a function",
                         span,
                     ));
-                }
-                if selectable.selection_set.is_some() {
-                    parsed.for_each_path(|path| {
-                        let Node::AliasedSelection(selection) = path.item else {
-                            return;
-                        };
-                        if let Some(name) = selection.inner.response_name()
-                            && let Some(error) = Self::selection_name_error(name.item.0.lookup())
-                        {
-                            errors.push(Diagnostic::new(error, LiteralSpan(name.location)));
-                        }
-                    });
                 }
             }
             Ok(IsoLiteralItem::Entity(entity)) => {
@@ -629,7 +614,8 @@ mod memo_tests {
     use isograph_compiler::{
         ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
         IsographDb, LiteralSpan, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-        iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
+        iso_literal_starts_in_file, iso_literal_validation_errors_in_file, iso_literals_in_file,
+        parsed_iso_literal,
     };
     use isograph_parser::{
         DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParsedIsoLiteral,
@@ -936,14 +922,26 @@ iso(`fn() => HomeRoute`)";
     }
 
     #[test]
-    fn a_nested_selection_checks_the_output_name_after_an_unparsed_sibling() {
-        let (_, _, literal, parsed) = one_literal(
-            "export const Page = iso(`field Option<Pet>.Page { when Some { 1, __proto__: id, safe: __proto__ } }`)(",
-        );
-        assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&literal, &parsed),
-            Diagnostic::new(RESERVED_SELECTION_NAME, name_span(&literal, "__proto__")).wrap_vec()
-        );
+    fn no_literal_can_use_proto_as_an_output_name() {
+        for text in [
+            "field Option<Pet>.Page { when Some { 1, __proto__: id, safe: __proto__ } }",
+            "field Pet.Page { match item { Some => match { Ok => { __proto__: id } } } }",
+            "fn() => { __proto__: pet }",
+            "fn() => pet { __proto__: owner }",
+        ] {
+            let (db, path, literal, _) = one_literal(format!("iso(`{text}`)").as_str());
+            let start = iso_literal_starts_in_file(&db, client(), path)
+                .as_ref()
+                .expect("the test interned this path")[0];
+            let errors = iso_literal_validation_errors_in_file(&db, client(), path)
+                .iter()
+                .flatten()
+                .filter(|error| error.message == RESERVED_SELECTION_NAME)
+                .map(|error| error.location)
+                .collect::<Vec<_>>();
+            let name = name_span(&literal, "__proto__").in_file(start);
+            assert_eq!(errors, [name], "{text}");
+        }
     }
 
     #[test]
@@ -988,16 +986,6 @@ iso(`fn() => HomeRoute`)";
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             Diagnostic::new(MISSING_ASSOCIATED_FUNCTION, literal.span()).wrap_vec()
         );
-    }
-
-    #[test]
-    fn nested_match_arms_check_typescript_output_names() {
-        let source = "export const Page = iso(`field Pet.Page { match item { Some => match { Ok => { __proto__: id } } } }`)(";
-        let (_, _, literal, parsed) = one_literal(source);
-        let errors = TypeScriptHostLanguage::literal_errors(&literal, &parsed);
-        assert!(matches!(errors.as_slice(), [error]
-            if error.message == RESERVED_SELECTION_NAME
-                && &literal.iso_literal_text[error.location.0.as_usize_range()] == "__proto__"));
     }
 
     #[test]

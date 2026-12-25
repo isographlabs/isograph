@@ -47,8 +47,8 @@ use crate::schema::{
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{parameters, type_parameter_for_path, variable_for_path};
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
-    QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
+    ArgumentDefinition, ClientId, CompilationProfile, FileSpan, HostLanguage, IsographDb,
+    LiteralId, LiteralSpan, QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
 };
 
 /// What a list of directives stands on.
@@ -566,6 +566,12 @@ fn selection_syntax_errors<TProfile: CompilationProfile>(
             });
         }
         Node::AliasedSelection(selection) => {
+            if let Some(name) = selection.inner.response_name()
+                && let Some(message) =
+                    TProfile::HostLanguage::selection_name_error(name.item.0.lookup())
+            {
+                report(Diagnostic::new(message, LiteralSpan(name.location)));
+            }
             let item = selection.inner.item.reference();
             if selected_set(item.item.reference()).is_some()
                 && selection.inner.reader_alias.is_none()
