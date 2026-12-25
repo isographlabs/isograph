@@ -93,7 +93,7 @@ struct StepLoadable<'db> {
     loadable: &'db ReaderLoadable<PlanVariable, ()>,
     /// The value in the plan of the step, and the selection of the same value
     /// in the variables of the `fn`.
-    captured: BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>>,
+    captured: BTreeMap<FieldValue<'db>, ReaderSelection<PlanVariable, ()>>,
 }
 
 pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
@@ -601,53 +601,87 @@ fn capture_values<'db, TProfile: CompilationProfile>(
 }
 
 /// The values of `parent` that `loadable` needs: those of the fields that it
-/// selects, or else of the fields that these fields need. `readers` are the
-/// steps that read `loadable`.
+/// selects, or else of the fields that these fields need. A `fn` needs what a
+/// `fn` inside it needs. `readers` are the steps that read `loadable`. The
+/// search ends only in a project without errors, where no argument grows on the
+/// way from a field back to itself.
 fn captured_values<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     parent: &StepOrder<'db>,
     readers: &HashSet<StepKey<'db>>,
     loadable: &'db ReaderLoadable<PlanVariable, ()>,
-) -> DiagnosticResult<BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>>> {
+) -> DiagnosticResult<BTreeMap<FieldValue<'db>, ReaderSelection<PlanVariable, ()>>> {
     let mut captured = BTreeMap::new();
     let mut visited = HashSet::new();
-    let mut needed = VecDeque::from([loadable.selection.as_ref()]);
-    while let Some(item) = needed.pop_front() {
+    // Each item is in the variables of the `fn` around it. The map next to it
+    // has the captured variable of `loadable` that each of them stands for. A
+    // parameter stands for none and has no entry.
+    let variables = loadable
+        .captured
+        .iter()
+        .map(|variable| (variable.inside, variable))
+        .collect::<BTreeMap<_, _>>();
+    let mut needed = VecDeque::from([(loadable.selection.as_ref(), variables)]);
+    while let Some((item, variables)) = needed.pop_front() {
         match item {
             ReaderSelectionItem::Field(selection) => {
-                if !visited.insert(selection) {
+                if !visited.insert((selection, variables.clone())) {
                     continue;
                 }
-                let value = renumbered(selection, loadable.captured.as_slice())
-                    .and_then(|outside| parent.value(outside.value(), readers));
-                if let Some(value) = value {
-                    captured.insert(value, selection);
+                let value = renumbered(selection, variables.reference(), |variable| {
+                    variable.outside
+                })
+                .zip(renumbered(selection, variables.reference(), |variable| {
+                    variable.inside
+                }))
+                .and_then(|(outside, inside)| {
+                    let in_parent = parent.value(outside.value(), readers)?;
+                    (in_parent, inside).wrap_some()
+                });
+                if let Some((in_parent, inside)) = value {
+                    captured.insert(in_parent, inside);
                 } else if let Some(set) =
                     composed_selection_set(db, client, selection.name, selection.arguments.clone())
                         .clone_err()?
                 {
-                    needed.extend(set.0.values());
+                    needed.extend(set.0.values().map(|item| (item, variables.clone())));
                 }
             }
-            ReaderSelectionItem::SelectionSet(set) => needed.extend(set.0.values()),
-            // The selections of a variant are on another record.
-            ReaderSelectionItem::Loadable(_) | ReaderSelectionItem::Variant(_) => {}
+            ReaderSelectionItem::SelectionSet(set) => {
+                needed.extend(set.0.values().map(|item| (item, variables.clone())));
+            }
+            ReaderSelectionItem::Loadable(inner) => {
+                let inside = inner
+                    .captured
+                    .iter()
+                    .filter_map(|variable| {
+                        let captured = variables.get(variable.outside.reference())?;
+                        (variable.inside, captured.dereference()).wrap_some()
+                    })
+                    .collect();
+                needed.push_back((inner.selection.as_ref(), inside));
+            }
+            // Its selections are on another record.
+            ReaderSelectionItem::Variant(_) => {}
         }
     }
     captured.wrap_ok()
 }
 
-/// `selection` with each variable of a `fn` replaced by the variable of the
-/// enclosing plan that it captures. `None` if `selection` uses a parameter of
-/// the `fn`.
+/// `selection` with each variable replaced by the `number` of its entry in
+/// `variables`. `None` if a variable has no entry.
 fn renumbered(
     selection: &ReaderSelection<PlanVariable, ()>,
-    variables: &[CapturedVariable<PlanVariable>],
+    variables: &BTreeMap<PlanVariable, &CapturedVariable<PlanVariable>>,
+    number: impl Fn(&CapturedVariable<PlanVariable>) -> PlanVariable,
 ) -> Option<ReaderSelection<PlanVariable, ()>> {
     let values = variables
         .iter()
-        .map(|variable| (variable.inside, ArgumentValue::Variable(variable.outside)))
+        .map(|(variable, captured)| {
+            let value = ArgumentValue::Variable(number(captured));
+            (variable.dereference(), value)
+        })
         .collect::<BTreeMap<_, _>>();
     let received = values
         .iter()
@@ -2104,6 +2138,74 @@ mod tests {
         assert_eq!((b.field, a.field), (key("Root", "B"), key("Root", "A")));
         assert_eq!(captured(f), [(key("Root", "B"), ValueIndex(1))]);
         assert_eq!(captured(g), []);
+    }
+
+    #[test]
+    fn a_fn_in_a_fn_captures_what_the_outer_one_captured_or_constructed() {
+        let db = page_db(
+            "iso(`field Root.name`) iso(`field Root.email`) iso(`field Root.funFact`) \
+             iso(`field Root.Page { name, outer: fn() => { email, inner: fn() => { email, name, funFact } } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let outer = loadable_step(plan.reference());
+        assert_eq!(captured(outer), [(key("Root", "name"), ValueIndex(0))]);
+        let outer_plan = plan_of_fn(db.reference(), outer);
+        assert_eq!(
+            fields(outer_plan).collect::<Vec<_>>(),
+            [key("Root", "email")]
+        );
+        let inner = loadable_step(outer_plan);
+        assert_eq!(
+            captured(inner),
+            [
+                (key("Root", "email"), ValueIndex(1)),
+                (key("Root", "name"), ValueIndex(0))
+            ]
+        );
+        assert_eq!(
+            fields(plan_of_fn(db.reference(), inner)).collect::<Vec<_>>(),
+            [key("Root", "funFact")]
+        );
+    }
+
+    #[test]
+    fn the_variables_of_a_fn_in_a_fn_are_compared_with_those_of_the_plan_around_both() {
+        let literal = "fn(a: Number, b: Number) => Page(a, b)";
+        let db = page_db(
+            format!(
+                "iso(`field Root.at(i: Number)`) \
+                 iso(`field Root.Page(a: Number, b: Number) {{ \
+                    a: at(a), b: at(b), \
+                    outer: fn(p: Number) => {{ inner: fn(q: Number) => {{ q: at(q), p: at(p), b: at(b) }} }} \
+                 }}`) iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        let outer = loadable_step(plan.reference());
+        let at = key("Root", "at");
+        assert_eq!(captured(outer), [(at, ValueIndex(1))]);
+        let inner = loadable_step(plan_of_fn(db.reference(), outer));
+        assert_eq!(captured(inner), [(at, ValueIndex(0))]);
+    }
+
+    #[test]
+    fn equal_selections_in_two_inner_fns_can_have_different_variables_of_the_outer_one() {
+        let literal = "fn(a: Number) => Page(a)";
+        let db = page_db(
+            format!(
+                "iso(`field Root.at(i: Number)`) \
+                 iso(`field Root.Page(a: Number) {{ \
+                    a: at(a), outer: fn(p: Number) => {{ x: fn() => at(p), y: fn() => at(a) }} \
+                 }}`) iso(`{literal}`)"
+            )
+            .as_str(),
+        );
+        let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
+        assert_eq!(
+            captured(loadable_step(plan.reference())),
+            [(key("Root", "at"), ValueIndex(0))]
+        );
     }
 
     #[test]
