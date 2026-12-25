@@ -12,7 +12,7 @@ export const ZoomablePortrait = iso(`
     ZoomControls
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.name}).ZoomablePortrait`);
+  log('constructing', `President(${self}).ZoomablePortrait`);
   return function ZoomablePortraitComponent() {
     const selected = useCell(data);
     const zoom = useCell(selected.zoom);
@@ -35,7 +35,7 @@ export const ZoomControls = iso(`
     zoom
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.name}).ZoomControls`);
+  log('constructing', `President(${self}).ZoomControls`);
   return function ZoomControlsComponent() {
     const selected = useCell(data);
     const zoom = useCell(selected.zoom);

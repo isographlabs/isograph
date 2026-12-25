@@ -3,7 +3,7 @@ import type { Name__asString__read } from '../../../../entities/Name/fields/asSt
 import type { President__NameplateControls__output_type } from '../../../../entities/President/fields/NameplateControls/output_type';
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
 import type { Term__yearsInOffice__read } from '../../../../entities/Term/fields/yearsInOffice/output_type';
-import type { Name, Term, TermNumber } from '../../../../types';
+import type { Name, TermNumber } from '../../../../types';
 
 export type Term__Nameplate__param = {
   readonly data: ReadonlyCell<{
@@ -53,5 +53,5 @@ export type Term__Nameplate__param = {
     >;
   }>;
   readonly parameters: readonly [];
-  readonly self: Term;
+  readonly self: TermNumber;
 };

@@ -16,7 +16,7 @@ export const TimelineRow = iso(`
     }
   }
 `)(({ data, self }) => {
-  log('constructing', `Term(${self.number}).TimelineRow`);
+  log('constructing', `Term(${self}).TimelineRow`);
   return function TimelineRowComponent({ onSelect }: SelectProps) {
     const {
       Card,

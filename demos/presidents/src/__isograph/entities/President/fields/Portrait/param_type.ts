@@ -1,6 +1,6 @@
 import type { ReadonlyCell } from '@isograph/runtime';
 import type { President__isFavorite__output_type } from '../../../../entities/President/fields/isFavorite/output_type';
-import type { Name, President } from '../../../../types';
+import type { Name, PresidentId } from '../../../../types';
 
 export type President__Portrait__param = {
   readonly data: ReadonlyCell<{
@@ -12,5 +12,5 @@ export type President__Portrait__param = {
     };
   }>;
   readonly parameters: readonly [];
-  readonly self: President;
+  readonly self: PresidentId;
 };

@@ -154,17 +154,17 @@ The plan already holds what upstream calls the normalization AST: for each step 
 - A subscription receives the same record plans and emits a subscription document and the same write instructions for each payload. A subscription answers more than once, and a reader is constructed once, so a later payload reaches readers only through values they read during render: [cells](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/runtime/store.md) that the store writes. The `data` of a reader is such a cell. The step unsubscribes in its cleanup.
 - A refetch field, upstream's `__refetch` (`../isograph/docs-website/docs/refetching.md`), refetches every field selected on its record in the merged plan, including fields that other readers selected. It needs the record plan that contains it, not the record plans under it, so the hook gives a provided field the record plan it is in as well as the ones under it.
 
-Without GraphQL, refetching needs no hook. The field declared with `to` that leads to a record holds `constructRecord`, which constructs that record's whole merged record plan, and `self` is arbitrary, so that field can put a refetch function on the record it constructs:
+Without GraphQL, refetching needs no hook. The field declared with `to` that leads to a record holds `constructRecord`, which constructs that record's whole merged record plan, so that field can put a refetch function on the record it constructs:
 
 ```ts
 // a sketch, not code in the repository
-const self = {
+const record = {
   ...json,
   refetch: () => fetchAgain().then((next) => swap(constructRecord(next))),
 };
 ```
 
-`swap` writes the newly constructed fields into the cell that readers hold and disposes the previous ones. A field on the record that reads `self.refetch` gives any component on that record a refetch function.
+`swap` writes the newly constructed fields into the cell that readers hold and disposes the previous ones. The struct declares the member `refetch`, and a component on that record selects it.
 
 ### Executing a plan on a server
 
@@ -285,7 +285,7 @@ struct Term {
 
 Each literal defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
 
-The directive `@id` after the type of a key states that the key is the ID of the record. A struct has at most one key with `@id`. For an ID with several parts, the type of that key is a struct. Nothing uses the ID yet: `@id` changes no generated file, plan or type.
+The directive `@id` after the type of a key states that the key is the ID of the record. A struct has at most one key with `@id`. For an ID with several parts, the type of that key is a struct. The function of a field on the struct receives the ID as `self`. See “Arguments”.
 
 ### Comments
 
@@ -446,6 +446,14 @@ In TypeScript a record has just its declared keys. A record may declare `kind`. 
 Each enum variant has a qualified `kind` and a `value`. The field receives `{ kind: 'Size.Compact', value: null }` for `Size.Compact`, which declares no payload, and `{ kind: 'Option.Some', value: 5 }` for `Option.Some(5)`. In iso the value of a variant that declares no payload is written without one, as `Size.Compact`. A variant that declares the payload `Unit`, as in `enum Size { Compact(Unit) }`, takes one value. An empty enum has type `{ readonly kind: 'E'; readonly value: never }` for an enum named `E`.
 
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
+
+The parent of the declaration decides what `self` is:
+
+- The parent is a struct with an `@id` key. `self` is the value of that key. The function of `field Term.Card` receives a `TermNumber`. A function that needs another member of the struct selects it and reads it from `data`.
+- The parent is a type without an ID, such as `String`, `Option<Term>`, a wrapper or a struct without `@id`. `self` is the record itself. The `self` of a field on `Root` or on `Unit` is `null`.
+- The parent is a type parameter, as in `field<T> T.label`. `self` is the record itself, and its type is `unknown`, because `T` can be any type. For a record of the type `Root` or `Unit`, the value is `null`.
+
+The step of a field in the plan names the key as `selfKey: 'number'`. `selfKey: null` passes the record.
 
 `data` is a `ReadonlyCell` that holds the object of the declaration's selection set. It is `null` when the declaration has no selection set.
 

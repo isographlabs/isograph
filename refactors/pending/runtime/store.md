@@ -56,7 +56,7 @@ The Presidents demo gets a setting for the store next to the checkbox of its fet
 ## The steps
 
 - Step 1: the members of a struct are fields. This is step 1 of [compiler-architecture.md](../compiler-architecture.md).
-- Step 2: `self` is the ID. The compiler reads the directive `@id`, which has no effect yet.
+- Step 2: `self` is the ID, which is the value of the key with the directive `@id`. This step is done.
 - Step 5: the get-or-create store, and the setting in the demo. A `fn` in a selection set calls the store of its environment. Today it runs its plan without asking a store.
 - Step 6: the Pico store. Until then, the value of `data` never changes.
 - Step 7: a request that depends on a field that can change.

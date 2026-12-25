@@ -13,8 +13,8 @@ export const isFavorite = iso(`
     "Both terms of the same president share one favorite."
   )
 `)(({ self }) => {
-  log('constructing', `President(${self.name}).isFavorite`);
-  return favorite(self.id);
+  log('constructing', `President(${self}).isFavorite`);
+  return favorite(self);
 });
 
 export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
@@ -24,7 +24,7 @@ export const zoom = iso(`
     "Reopening the portrait restores its original size."
   )
 `)(({ self }) => {
-  log('constructing', `President(${self.name}).zoom`);
+  log('constructing', `President(${self}).zoom`);
   return createCell<(typeof zoomLevels)[number]>(1);
 });
 
@@ -47,10 +47,10 @@ export const funFact = iso(`
     "Each construction sends its own request, unless the fetch cache is on."
   )
 `)(({ self }) => {
-  const subject = `President(${self.name}).funFact`;
+  const subject = `President(${self}).funFact`;
   log('constructing', subject);
   const [request, cancel] = sendRequest<string>(
-    `/fun-fact?${new URLSearchParams({ id: self.id })}`,
+    `/fun-fact?${new URLSearchParams({ id: self })}`,
   );
   return [
     request,
@@ -66,10 +66,10 @@ export const birthplace = iso(`
     "Each construction sends its own request, unless the fetch cache is on."
   )
 `)(({ self }) => {
-  const subject = `President(${self.name}).birthplace`;
+  const subject = `President(${self}).birthplace`;
   log('constructing', subject);
   const [request, cancel] = sendRequest<string>(
-    `/birthplace?${new URLSearchParams({ id: self.id })}`,
+    `/birthplace?${new URLSearchParams({ id: self })}`,
   );
   return [
     request,
@@ -87,10 +87,10 @@ export const facts = iso(`
     "One request returns the birthplace and the fun fact."
   )
 `)(({ self }) => {
-  const subject = `President(${self.name}).facts`;
+  const subject = `President(${self}).facts`;
   log('constructing', subject);
   const [request, cancel] = sendRequest<Facts>(
-    `/facts?${new URLSearchParams({ id: self.id })}`,
+    `/facts?${new URLSearchParams({ id: self })}`,
   );
   return [
     request,

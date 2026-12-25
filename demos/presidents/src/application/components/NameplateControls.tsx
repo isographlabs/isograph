@@ -9,7 +9,7 @@ export const NameplateControls = iso(`
     isFavorite
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.name}).NameplateControls`);
+  log('constructing', `President(${self}).NameplateControls`);
   return function NameplateControlsComponent() {
     const { isFavorite } = useCell(data);
     const favorite = useCell(isFavorite) === 'true';

@@ -1695,3 +1695,70 @@ fn an_alias_of_a_field_a_selection_set_and_a_loadable_have_different_record_plan
     assert_ne!(plan_hash("a: { name }"), plan_hash("b: { name }"));
     assert_ne!(plan_hash("a: name"), plan_hash("a: fn() => name"));
 }
+
+const WITH_IDS: &str = "
+    iso(`struct UserId(String)`);
+    iso(`struct User { name: String, id: UserId @id }`);
+    iso(`struct Row<T> { key: T @id, value: String }`);
+    iso(`struct Blank { value: String }`);
+    export const user = iso(`field Root.user to User`)(() => null);
+    export const row = iso(`field Root.row to Row<Number>`)(() => null);
+    export const blank = iso(`field Root.blank to Blank`)(() => null);
+    export const Card = iso(`field User.Card { name }`)(() => null);
+    export const OfNumber = iso(`field Row<Number>.OfNumber`)(() => null);
+    export const OfAny = iso(`field<T> Row<T>.OfAny`)(() => null);
+    export const Text = iso(`field Blank.Text`)(() => null);
+    export const Every = iso(`field<T> T.Every`)(() => null);
+    export const Page = iso(`field Root.Page {
+        user { Card, Every, loadCard: fn() => Card }
+        row { OfNumber, OfAny }
+        blank { Text }
+    }`)(() => null);
+    iso(`fn() => Page`);
+";
+
+/// The parameter type of the field `name`, without whitespace.
+fn param_type(artifacts: &[(ArtifactPath, String)], name: &str) -> String {
+    artifacts
+        .iter()
+        .find(|(path, _)| path.as_str().contains(name) && path.as_str().ends_with("/param_type.ts"))
+        .map(|(_, text)| without_whitespace(text))
+        .expect("the field has a parameter type")
+}
+
+#[test]
+fn the_type_of_self_is_the_type_of_the_id() {
+    let artifacts = generated(&[(HOME_PAGE, WITH_IDS)]);
+    for (field, self_type) in [
+        ("Card", "readonlyself:UserId;"),
+        ("OfNumber", "readonlyself:number;"),
+        ("OfAny", "readonlyself:T;"),
+        ("Text", "readonlyself:Blank;"),
+        ("Page", "readonlyself:null;"),
+    ] {
+        let param = param_type(artifacts.as_slice(), field);
+        assert!(param.contains(self_type), "{field}\n{param}");
+    }
+}
+
+#[test]
+fn a_step_names_the_id_of_the_record_of_its_field() {
+    let artifacts = generated(&[(HOME_PAGE, WITH_IDS)]);
+    let plans = artifacts
+        .iter()
+        .filter(|(path, _)| path.as_str().contains("record_plans/"))
+        .map(|(_, text)| without_whitespace(text))
+        .collect::<String>();
+    for (field, self_key) in [
+        ("User__Card__resolver", "'id'"),
+        ("Row__OfAny__resolver", "'key'"),
+        ("Row__OfNumber$Number__resolver", "'key'"),
+        ("Blank__Text__resolver", "null"),
+        ("every_type__Every__resolver", "null"),
+        ("selectMember('name')", "null"),
+        ("Root__Page__resolver", "null"),
+    ] {
+        let step = format!("field:{field},selfKey:{self_key},");
+        assert!(plans.contains(step.as_str()), "{step}\n{plans}");
+    }
+}

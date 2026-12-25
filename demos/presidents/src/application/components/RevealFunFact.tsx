@@ -20,7 +20,7 @@ export const RevealFunFact = iso(`
     }
   }
 `)(({ data, self }) => {
-  log('constructing', `President(${self.name}).RevealFunFact`);
+  log('constructing', `President(${self}).RevealFunFact`);
   return function RevealFunFactComponent() {
     const { loadFacts } = useCell(data);
     const { state, setState, clearState } =

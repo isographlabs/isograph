@@ -68,7 +68,7 @@ pub use field_declaration::{
     SelectedTarget, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
     field_argument_names, field_declaration_diagnostic, field_function, field_header,
     field_literal_context, field_parent, field_self, field_target, field_type,
-    field_type_parameters, field_value_parameters, selectable_reader_selection_set,
+    field_type_parameters, field_value_parameters, record_id_type, selectable_reader_selection_set,
     target_detail_of_declaration,
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};

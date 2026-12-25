@@ -1,4 +1,4 @@
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DiagnosticResult, SelectableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
@@ -132,6 +132,7 @@ fn variant_step_expression<TProfile: CompilationProfile>(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         field,
+        None,
         Vec::new(),
         Expression::Null,
         nested_plan_expression(db, variant.nested.reference(), imports)?.wrap_some(),
@@ -145,6 +146,7 @@ fn selection_set_step_expression(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
+        None,
         Vec::new(),
         selection_set_expression(selection_set, imports)?,
         None,
@@ -217,12 +219,13 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::Opaque => None,
         ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
     };
-    step_object(step.directive_set, field, args, data, nested)?.wrap_ok()
+    step_object(step.directive_set, field, step.self_key, args, data, nested)?.wrap_ok()
 }
 
 fn step_object(
     directive_set: SelectableDeclarationDirectiveSet,
     field: Expression,
+    self_key: Option<SelectableName>,
     args: Vec<Expression>,
     data: Expression,
     nested: Option<Expression>,
@@ -235,10 +238,13 @@ fn step_object(
         (Some(_), SelectableDeclarationDirectiveSet::None(_)) => "ConstructField",
         (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => "ConstructDisposableField",
     };
+    let self_key = self_key.map_or(Expression::Null, |key| {
+        Expression::String(key.lookup().to_owned())
+    });
     let common = [
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
-        property("selfKey", Expression::Null)?,
+        property("selfKey", self_key)?,
         property("args", Expression::Array(args))?,
         property("data", data)?,
     ];

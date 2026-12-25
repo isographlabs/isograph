@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoType, IsographDb,
+    ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
     NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
     SelectableFunction, SelectableKey, SelectedTarget, field_argument_names, field_function,
-    field_parent, selectable_reader_selection_set,
+    field_self, record_id_type, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -58,10 +58,7 @@ where
         }
     };
     let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
-    let self_type = match field_parent(db, client, field).clone_err()? {
-        IsoType::Entity(record) => typescript_entity_type(record, owner, &mut imports)?,
-        IsoType::Parameter(_) => TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
-    };
+    let self_type = self_type(db, client, field, &mut imports)?;
     let (type_params, parameters_type) = if field_argument_names(db, client, field)
         .clone_err()?
         .is_empty()
@@ -90,6 +87,25 @@ where
         imports: imports.statements(db, client, file)?,
         file,
         items,
+    }
+    .wrap_ok()
+}
+
+/// The type of `self` in the function of `field`.
+fn self_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType> {
+    let owner = TypeOwner::Field(field);
+    match field_self(db, client, field)? {
+        FieldSelf::Record(record) => typescript_entity_type(record, owner, imports)?,
+        FieldSelf::UnknownRecord => TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+        FieldSelf::Id(id) => {
+            let id_type = record_id_type(db, client, id)?;
+            imports.iso_type(owner, id_type.reference())?
+        }
     }
     .wrap_ok()
 }

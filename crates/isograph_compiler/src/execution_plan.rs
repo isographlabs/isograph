@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectionName, VariantName,
+    Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectableName, SelectionName,
+    VariantName,
 };
 use indexmap::{IndexMap, IndexSet};
 use pico_macros::memo;
@@ -10,10 +11,10 @@ use prelude::{ErrClone, Postfix};
 use crate::anonymous_field::anonymous_field;
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, CapturedVariable, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
-    ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
-    SelectedTarget, VariantArgumentValue, WrapperArgumentValue, field_argument_names, loaded_alias,
-    selectable_reader_selection_set,
+    ArgumentValue, CapturedVariable, FieldSelf, ObjectArgumentValue, PlanVariable, ReaderBody,
+    ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+    ReaderVariant, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
+    field_argument_names, field_self, loaded_alias, selectable_reader_selection_set,
 };
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
@@ -45,6 +46,9 @@ pub struct VariantStep {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecutionPlanStep {
     pub field: SelectableKey,
+    /// The key of the record that the function of `field` receives as `self`.
+    /// `None` when it receives the record.
+    pub self_key: Option<SelectableName>,
     /// One value for each parameter of `field`, in order.
     pub arguments: Vec<ArgumentValue<PlanVariable>>,
     pub directive_set: SelectableDeclarationDirectiveSet,
@@ -436,6 +440,10 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     let directive_set = field_directive_set(db, client, selection.name)
         .clone_err()?
         .dereference();
+    let self_key = match field_self(db, client, selection.name)? {
+        FieldSelf::Id(id) => id.member.selectable.wrap_some(),
+        FieldSelf::Record(_) | FieldSelf::UnknownRecord => None,
+    };
     let declaration_selection_set =
         composed_selection_set(db, client, selection.name, selection.arguments.clone())
             .clone_err()?
@@ -447,6 +455,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         step_key,
         OrderedStep::Field(StepField {
             key,
+            self_key,
             directive_set,
             declaration_selection_set,
             target,
@@ -682,6 +691,7 @@ fn steps<'db, TProfile: CompilationProfile>(
                 let (name, arguments) = field.key;
                 PlanStep::Field(ExecutionPlanStep {
                     field: name,
+                    self_key: field.self_key,
                     arguments: arguments.to_vec(),
                     directive_set: field.directive_set,
                     data,
@@ -836,6 +846,7 @@ impl ExecutionPlan {
 
 struct StepField<'db> {
     key: FieldKey<'db>,
+    self_key: Option<SelectableName>,
     directive_set: SelectableDeclarationDirectiveSet,
     declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, (), ()>>,
     target: StepTarget<'db>,
@@ -1019,6 +1030,7 @@ mod tests {
     ) -> ExecutionPlanStep {
         ExecutionPlanStep {
             field,
+            self_key: None,
             arguments: Vec::new(),
             directive_set,
             data,
@@ -1034,6 +1046,7 @@ mod tests {
     ) -> ExecutionPlanStep {
         ExecutionPlanStep {
             field,
+            self_key: None,
             arguments: Vec::new(),
             directive_set,
             data,

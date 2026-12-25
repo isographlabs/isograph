@@ -26,8 +26,9 @@ use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
 use crate::declaration::{
-    check_type_parameter, resolve_type_with, type_parameter_names, unparsed_type,
+    check_type_parameter, invalid_type, resolve_type_with, type_parameter_names, unparsed_type,
 };
+use crate::entity_definition::record_key_type;
 use crate::resolve_selection::{
     SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
     resolve_selection, resolve_variant,
@@ -357,6 +358,16 @@ pub fn field_self<TProfile: CompilationProfile>(
         Some(member) => FieldSelf::Id(RecordId { member, record }),
     }
     .wrap_ok()
+}
+
+/// The type of the ID, with the type arguments of the record.
+pub fn record_id_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    id: RecordId<'_>,
+) -> DiagnosticResult<IsoType> {
+    let key = id.member.selectable.unchecked_conversion();
+    record_key_type(db, client, id.record, key).map_err(|()| invalid_type())
 }
 
 /// `field_target` with the bindings applied. `Some(Err(_))` also when the

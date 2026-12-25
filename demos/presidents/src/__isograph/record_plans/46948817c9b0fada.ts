@@ -53,7 +53,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Term__yearsInOffice__resolver,
-      selfKey: null,
+      selfKey: 'number',
       args: [],
       data: [
         {
@@ -70,7 +70,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Term__Card__resolver,
-      selfKey: null,
+      selfKey: 'number',
       args: [],
       data: [
         {
@@ -94,7 +94,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Term__TimelineRow__resolver,
-      selfKey: null,
+      selfKey: 'number',
       args: [],
       data: [
         {

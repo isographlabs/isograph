@@ -17,7 +17,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
-      selfKey: null,
+      selfKey: 'id',
       args: [],
       data: null,
     },
@@ -64,7 +64,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__Portrait__resolver,
-      selfKey: null,
+      selfKey: 'id',
       args: [],
       data: [
         {

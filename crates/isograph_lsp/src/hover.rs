@@ -171,7 +171,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             DISPOSABLE_DIRECTIVE => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
                 .to_owned()
                 .wrap_some(),
-            ID_DIRECTIVE => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. A struct has at most one key with `@id`."
+            ID_DIRECTIVE => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`."
                 .to_owned()
                 .wrap_some(),
             DESCRIPTION_DIRECTIVE => "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."

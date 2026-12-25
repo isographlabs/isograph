@@ -18,5 +18,5 @@ export type Term__Card__param = {
     >;
   }>;
   readonly parameters: readonly [];
-  readonly self: Term;
+  readonly self: TermNumber;
 };
