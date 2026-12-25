@@ -9,7 +9,7 @@ use iso_types::{
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, MissingBody, Slot, TypeAnnotation, UnparsedChunkItems,
-    WrappedType, every_item, items_that_parsed,
+    WrappedType, canonical_type, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -36,6 +36,18 @@ pub(crate) struct EntitySource<'db, THost: HostLanguage> {
 pub(crate) enum PayloadSource<'db> {
     Annotation(&'db WrappedType),
     Type(&'db IsoType),
+}
+
+impl PayloadSource<'_> {
+    /// The type as the definition writes it. `None` when it did not parse.
+    pub fn written_type(self) -> Option<String> {
+        match self {
+            Self::Annotation(wrapped) => resolve_wrapper(wrapped, &|annotation| {
+                canonical_type(annotation.item.reference()).wrap_some()
+            }),
+            Self::Type(ty) => ty.to_string().wrap_some(),
+        }
+    }
 }
 
 /// Every definition of `name`, the first definition first.

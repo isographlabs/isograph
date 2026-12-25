@@ -6,10 +6,8 @@ use common_lang_types::{
 };
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{
-    BUILT_INS, EntityHead, IsoType, Shape, TypeParameterName, built_in, written_payload,
-};
-use iso_value_check::ConstructorShape;
+use iso_types::{BUILT_INS, EntityHead, IsoType, Shape, TypeParameterName};
+use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
     VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
@@ -18,12 +16,14 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::Span;
 
-use crate::declaration::{resolve_wrapper, unknown_entity_message};
+use crate::declaration::unknown_entity_message;
 use crate::declaration_index::{
     declaration_index, field_names, field_owners, literals_declaring_entity,
 };
 use crate::directive_set::written_description;
-use crate::entity_definition::{declared_body, declared_type, entity_definitions, variant_payload};
+use crate::entity_definition::{
+    EntitySource, PayloadSource, declared_body, declared_type, entity_definitions,
+};
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
@@ -196,10 +196,6 @@ fn variants(
     declaration: &EntityDeclaration,
     name: VariantName,
 ) -> impl Iterator<Item = &VariantDeclaration> {
-    declared_variants(declaration).filter(move |variant| variant.name.item.0 == name)
-}
-
-fn declared_variants(declaration: &EntityDeclaration) -> impl Iterator<Item = &VariantDeclaration> {
     declaration
         .body
         .iter()
@@ -210,6 +206,7 @@ fn declared_variants(declaration: &EntityDeclaration) -> impl Iterator<Item = &V
         })
         .flat_map(|list| items_that_parsed(list.0.reference()))
         .map(|variant| variant.item.reference())
+        .filter(move |variant| variant.name.item.0 == name)
 }
 
 #[memo]
@@ -219,43 +216,43 @@ pub fn variant_signature<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
-    let Some(literal) = entity_literal(db, client, entity).ok()? else {
-        let parent = declared_type(db, client, entity).as_ref()?;
-        let payload = variant_payload(db, client, entity, name).as_ref().ok()?;
-        return (
-            parent.to_string(),
-            written_payload(payload).map(ToString::to_string),
-            None,
-        )
-            .wrap_some();
+    let definition = entity_definitions(db, client, entity).next()?;
+    let Ok(ConstructorShape::Enum(variants)) = definition.body.as_ref() else {
+        return None;
     };
-    let variant = variants(literal.item, name).next()?;
-    variant_signature_of_declaration(literal.item, variant).wrap_some()
+    let payload = variants.declared(name.reference())?;
+    let parent = match definition.literal.as_ref() {
+        Some(source) => canonical_entity_name(source.item),
+        None => declared_type(db, client, entity).as_ref()?.to_string(),
+    };
+    (
+        parent,
+        payload.and_then(PayloadSource::written_type),
+        variant_description(definition.reference(), name),
+    )
+        .wrap_some()
 }
 
 pub fn variant_signature_of_declaration(
     parent: &EntityDeclaration,
     variant: &VariantDeclaration,
 ) -> (String, Option<String>, Option<DescriptionValue>) {
-    let candidate = variant_candidate(variant);
+    let payload = variant.payload.as_ref();
     (
         canonical_entity_name(parent),
-        candidate.detail,
-        candidate.description,
+        payload
+            .and_then(|wrapped| PayloadSource::Annotation(wrapped.item.reference()).written_type()),
+        written_description(variant.directive_set.as_ref()),
     )
 }
 
-fn variant_candidate(variant: &VariantDeclaration) -> CompletionCandidate<VariantName> {
-    let payload = variant.payload.as_ref().and_then(|wrapped| {
-        resolve_wrapper(wrapped.item.reference(), &|annotation| {
-            canonical_type(annotation.item.reference()).wrap_some()
-        })
-    });
-    CompletionCandidate {
-        name: variant.name.item.0,
-        detail: payload,
-        description: written_description(variant.directive_set.as_ref()),
-    }
+fn variant_description<THost: HostLanguage>(
+    definition: &EntitySource<'_, THost>,
+    name: VariantName,
+) -> Option<DescriptionValue> {
+    let source = definition.literal.as_ref()?;
+    let variant = variants(source.item, name).next()?;
+    written_description(variant.directive_set.as_ref())
 }
 
 /// What a hover shows about a key of a record.
@@ -508,29 +505,23 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
 ) -> Vec<CompletionCandidate<VariantName>> {
-    if let Some(entry) = built_in(entity) {
-        let Shape::Enum(variants) = entry.entity.shape.reference() else {
-            return Vec::new();
-        };
-        return variants
-            .iter()
-            .map(|(name, payload)| CompletionCandidate {
-                name: name.dereference(),
-                detail: written_payload(payload).map(ToString::to_string),
-                description: None,
-            })
-            .collect();
-    }
-    let Some(literal) = first_entity_literal(db, client, entity) else {
+    let Some(definition) = entity_definitions(db, client, entity).next() else {
         return Vec::new();
     };
-    let mut candidates = BTreeMap::new();
-    declared_variants(literal.item).for_each(|variant| {
-        candidates
-            .entry(variant.name.item.0)
-            .or_insert_with(|| variant_candidate(variant));
-    });
-    candidates.into_values().collect()
+    let Ok(ConstructorShape::Enum(
+        MemberNames::Complete(variants) | MemberNames::Incomplete(variants),
+    )) = definition.body.as_ref()
+    else {
+        return Vec::new();
+    };
+    variants
+        .iter()
+        .map(|(name, payload)| CompletionCandidate {
+            name: name.dereference(),
+            description: variant_description(definition.reference(), name.dereference()),
+            detail: payload.and_then(PayloadSource::written_type),
+        })
+        .collect()
 }
 
 /// The keys that a value of `entity` writes, by name.
@@ -601,17 +592,6 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
 
 pub(crate) type EntityLiteral<'db, THost> =
     SourceIsoLiteralItem<'db, THost, &'db EntityDeclaration>;
-
-pub(crate) fn entity_literal<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<Option<EntityLiteral<'_, TProfile::HostLanguage>>, ()> {
-    if built_in(name).is_some() {
-        return None.wrap_ok();
-    }
-    first_entity_literal(db, client, name).map(Some).ok_or(())
-}
 
 pub(crate) fn first_entity_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
