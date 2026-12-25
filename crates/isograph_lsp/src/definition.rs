@@ -617,11 +617,31 @@ mod tests {
                 position_of(source, "number:"),
             ),
             ReferencesUnderCursor::Target(crate::References {
-                declaration: declaration.wrap_some(),
+                declarations: declaration.wrap_vec(),
                 references: std::collections::BTreeMap::from([(path(file), usage.wrap_vec())]),
             })
             .wrap_some()
         );
+    }
+
+    #[test]
+    fn references_contain_every_definition_of_a_name() {
+        for (text, name) in [
+            ("iso(`field Root.x`) iso(`field Root.x`)", "x"),
+            ("iso(`struct String(Number)`)", "String"),
+        ] {
+            let db = db_with(&[("src/a.ts", text)]);
+            let position = position_of(text, name);
+            assert_eq!(
+                references_at_lsp_position(db.reference(), client(), path("src/a.ts"), position),
+                ReferencesUnderCursor::Target(crate::References {
+                    declarations: definition(db.reference(), "src/a.ts", position),
+                    references: std::collections::BTreeMap::new(),
+                })
+                .wrap_some(),
+                "{text}"
+            );
+        }
     }
 
     #[test]
