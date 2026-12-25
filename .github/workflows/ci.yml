@@ -70,7 +70,6 @@ jobs:
       artifact-name: isograph_cli-macos-arm64
 
   cli-win-x64:
-    needs: [rust]
     uses: ./.github/workflows/build-cli.yml
     with:
       target: x86_64-pc-windows-msvc
