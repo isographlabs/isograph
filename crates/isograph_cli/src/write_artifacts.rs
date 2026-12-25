@@ -12,15 +12,16 @@ use crate::state::{ArtifactFiles, WriteCause};
 /// Writes only the files that differ from what is on disk.
 #[derive(Debug, Default)]
 pub(crate) struct ArtifactWriter {
-    /// The folder of the last write, and what that write left there. The files
-    /// are `None` if it failed, because the folder can then hold anything.
+    /// `None` if the next write has to read the folder. The files are `None` if
+    /// the folder can hold anything, so that the next write deletes it.
     on_disk: Option<(ArtifactFolder, Option<ArtifactFiles>)>,
-    retry: Retry,
+    /// What the last write gave up on.
+    failed: Option<(ArtifactFolder, ArtifactFiles)>,
 }
 
 impl ArtifactWriter {
-    /// Makes the folder hold exactly `files`. Deletes the folder first if the
-    /// last write failed, or if what can have changed is not what it left there.
+    /// Makes the folder hold exactly `files`. If it cannot, it deletes the
+    /// folder, so the folder never holds only a part of the files.
     pub(crate) fn write(
         &mut self,
         folder: ArtifactFolder,
@@ -32,10 +33,7 @@ impl ArtifactWriter {
         let deletable = DeletableFolder::new(folder.clone())
             .inspect_err(|_| self.on_disk = None)
             .map_err(WriteArtifactsError::NotDeletable)?;
-        if self
-            .retry
-            .gave_up(folder.reference(), files.reference(), cause)
-        {
+        if self.gave_up(folder.reference(), files.reference(), cause) {
             return delete_folder(deletable.reference()).map_err(WriteArtifactsError::Remove);
         }
         let whole_folder = BTreeSet::from([folder.as_absolute_path().clone()]);
@@ -44,20 +42,37 @@ impl ArtifactWriter {
             WriteCause::Request(_) => whole_folder.reference(),
         };
         self.compare(folder.reference(), changed);
-        let on_disk = match self.on_disk.replace((folder.clone(), None)) {
+        let on_disk = match self.on_disk.take() {
             Some((_, on_disk)) => on_disk,
             None => read_artifact_folder(folder.reference()),
         };
-        let on_disk = if let Some(on_disk) = on_disk {
-            on_disk
-        } else {
-            tracing::info!("deleting the artifact folder and writing every file");
-            delete_folder(deletable.reference()).map_err(WriteArtifactsError::Remove)?;
-            ArtifactFiles::default()
+        let result = match on_disk {
+            Some(on_disk) => write_artifacts(
+                deletable.reference(),
+                on_disk.reference(),
+                files.reference(),
+            )
+            .or_else(|error| {
+                tracing::warn!(%error, "could not write the files that differ");
+                write_every_file(deletable.reference(), files.reference())
+            }),
+            None => write_every_file(deletable.reference(), files.reference()),
         };
-        let files = self.retry.write(deletable.reference(), files, on_disk)?;
-        self.on_disk = (folder, files.wrap_some()).wrap_some();
-        ().wrap_ok()
+        let left = if result.is_ok() {
+            self.failed = None;
+            files.wrap_some()
+        } else {
+            self.failed = (folder.clone(), files).wrap_some();
+            delete_folder(deletable.reference())
+                .map_err(WriteArtifactsError::Remove)
+                .inspect_err(
+                    |error| tracing::error!(%error, "could not delete the artifact folder"),
+                )
+                .ok()
+                .map(|()| ArtifactFiles::default())
+        };
+        self.on_disk = (folder, left).wrap_some();
+        result
     }
 
     /// Forgets the files of the folder if something at or below `paths` is not
@@ -68,18 +83,6 @@ impl ArtifactWriter {
             on_disk.take_if(|on_disk| !holds(folder, on_disk, paths));
         }
     }
-}
-
-/// Repeats a failed write. Each failure deletes the folder, so the folder
-/// never holds only a part of the files.
-#[derive(Debug, Default)]
-struct Retry {
-    /// What the last write gave up on.
-    failed: Option<(ArtifactFolder, ArtifactFiles)>,
-}
-
-impl Retry {
-    const ATTEMPTS: usize = 2;
 
     /// Whether only a change of the folder asks for the write that failed last.
     /// The failed write changed the folder too, so repeating it would never end.
@@ -90,34 +93,15 @@ impl Retry {
                 .as_ref()
                 .is_some_and(|(failed, unwritten)| failed == folder && unwritten == files)
     }
+}
 
-    /// Returns what is on disk, or the error of the last attempt.
-    fn write(
-        &mut self,
-        folder: &DeletableFolder,
-        files: ArtifactFiles,
-        mut on_disk: ArtifactFiles,
-    ) -> Result<ArtifactFiles, WriteArtifactsError> {
-        self.failed = None;
-        let mut attempt = 1;
-        loop {
-            let Err(error) = write_artifacts(folder, on_disk.reference(), files.reference()) else {
-                return files.wrap_ok();
-            };
-            tracing::warn!(%error, attempt, "deleting the artifact folder after a failed write");
-            let deleted = delete_folder(folder)
-                .map_err(WriteArtifactsError::Remove)
-                .inspect_err(
-                    |error| tracing::error!(%error, "could not delete the artifact folder"),
-                );
-            if attempt == Self::ATTEMPTS || deleted.is_err() {
-                self.failed = (folder.folder().clone(), files).wrap_some();
-                return error.wrap_err();
-            }
-            on_disk = ArtifactFiles::default();
-            attempt += 1;
-        }
-    }
+fn write_every_file(
+    folder: &DeletableFolder,
+    files: &ArtifactFiles,
+) -> Result<(), WriteArtifactsError> {
+    tracing::info!("deleting the artifact folder and writing every file");
+    delete_folder(folder).map_err(WriteArtifactsError::Remove)?;
+    write_artifacts(folder, ArtifactFiles::default().reference(), files)
 }
 
 /// Whether everything that can have changed is on disk as `on_disk` lists it.
@@ -650,6 +634,21 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_write_leaves_an_empty_folder() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(
+                folder.clone(),
+                files([("b".repeat(300).as_str(), "")]),
+                save().reference(),
+            )
+            .expect_err("the file name is too long");
+        assert_eq!(writer.on_disk, (folder, files([]).wrap_some()).wrap_some());
+    }
+
+    #[test]
     fn the_write_after_a_failed_one_deletes_unknown_files() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
@@ -665,8 +664,9 @@ mod tests {
         let before = modified(folder.reference(), "iso.ts");
         write(folder.as_path(), "unknown.ts", "unknown");
         let next = files([("iso.ts", "iso")]);
+        let changed = folder_change(folder.as_path(), "unknown.ts");
         writer
-            .write(folder.clone(), next.clone(), save().reference())
+            .write(folder.clone(), next.clone(), changed.reference())
             .expect("the test folder is writable");
         assert_eq!(read_artifact_folder(folder.reference()), next);
         assert_ne!(modified(folder.reference(), "iso.ts"), before);
