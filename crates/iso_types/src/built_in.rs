@@ -34,33 +34,28 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
         },
     };
     [
-        define(
-            "String",
-            "The built-in type of text.",
-            IndexSet::new(),
-            Shape::Opaque,
-        ),
+        define("String", "A piece of text.", IndexSet::new(), Shape::Opaque),
         define(
             "Number",
-            "The built-in number type, an IEEE double.",
+            "A 64-bit floating-point number.",
             IndexSet::new(),
             Shape::Opaque,
         ),
         define(
             "Boolean",
-            "The built-in type of `true` and `false`.",
+            "`true` or `false`.",
             IndexSet::new(),
             Shape::Opaque,
         ),
         define(
             "Array",
-            "The built-in list of items of type `T`.",
+            "A list. Every item has the type `T`.",
             IndexSet::from([t]),
             Shape::Opaque,
         ),
         define(
             "Option",
-            "The built-in enum of `Some(T)` and `None`.",
+            "A value that can be missing. It is `Some` with a value of type `T`, or `None`.",
             IndexSet::from([t]),
             Shape::Enum(BTreeMap::from([
                 ("Some".intern().to(), IsoType::Parameter(t)),
@@ -69,7 +64,7 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
         ),
         define(
             "Result",
-            "The built-in enum of `Ok(T)` and `Err(E)`.",
+            "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err` with an error of type `E`.",
             IndexSet::from([t, e]),
             Shape::Enum(BTreeMap::from([
                 ("Ok".intern().to(), IsoType::Parameter(t)),
@@ -78,19 +73,19 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
         ),
         define(
             "Never",
-            "The built-in enum without variants, which has no values.",
+            "An enum without variants. It has no values.",
             IndexSet::new(),
             Shape::Enum(BTreeMap::new()),
         ),
         define(
             UNIT.lookup(),
-            "The built-in type with one value, the payload of a variant that declares none.",
+            "A type with only one value. A variant that declares no type, such as `None`, holds this value.",
             IndexSet::new(),
             Shape::Opaque,
         ),
         define(
             ROOT.lookup(),
-            "The built-in entity where an application starts. Each `fn` literal loads a field of `Root`.",
+            "The start of an application. A `fn` literal selects a field of `Root`.",
             IndexSet::new(),
             Shape::Opaque,
         ),

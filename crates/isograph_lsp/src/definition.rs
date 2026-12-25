@@ -566,11 +566,11 @@ mod tests {
         for (name, hover) in [
             (
                 "Option",
-                "enum **Option**\n\nThe built-in enum of `Some(T)` and `None`.",
+                "enum **Option**\n\nA value that can be missing. It is `Some` with a value of type `T`, or `None`.",
             ),
             (
                 "Root",
-                "entity **Root**\n\nThe built-in entity where an application starts. Each `fn` literal loads a field of `Root`.",
+                "entity **Root**\n\nThe start of an application. A `fn` literal selects a field of `Root`.",
             ),
         ] {
             let contents = format!("iso(`struct Cursor({name})`)");
