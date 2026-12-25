@@ -734,6 +734,7 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         parent,
         selection.item.reference(),
     )?;
+    let selection = TProfile::wrap(db, client, parent.type_, selection)?;
     let mut captured = IndexSet::new();
     for_each_selection_in_item(
         selection.reference(),

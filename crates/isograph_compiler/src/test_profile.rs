@@ -140,7 +140,11 @@ pub(crate) fn source_path(path: &str) -> RelativePathToSourceFile {
 }
 
 pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-    let mut db = IsographDb::<TestProfile>::default();
+    db_of(files)
+}
+
+pub(crate) fn db_of<TProfile: CompilationProfile>(files: &[(&str, &str)]) -> IsographDb<TProfile> {
+    let mut db = IsographDb::default();
     db.set(config_directory());
     for (path, contents) in files {
         db.insert_disk_file(source_path(path), contents.dereference().to_owned());
