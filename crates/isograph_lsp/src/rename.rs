@@ -8,20 +8,20 @@ use common_lang_types::{
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, HostLanguage, IsoType,
-    IsographDb, LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent, editable_calls,
-    entities_ignoring_case, entity_definition_locations, entity_name_error, field_parent,
-    fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
-    overlapping_field_definitions, parsed_iso_literal, selectable_for_selectable_name_path,
-    selectable_named, selection_body_context_with, source_file_paths, type_parameter_for_path,
-    value_key_definitions, variable_for_path, variable_name_error, variant_definitions,
-    variant_name_error,
+    IsographDb, LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent,
+    annotation_that_can_name_a_type_parameter, editable_calls, entities_ignoring_case,
+    entity_definition_locations, entity_name_error, field_parent, fields_ignoring_case,
+    iso_literals_in_file, item_context, item_context_with, overlapping_field_definitions,
+    parsed_iso_literal, selectable_for_selectable_name_path, selectable_named,
+    selection_body_context_with, source_file_paths, type_parameter_for_path, value_key_definitions,
+    variable_for_path, variable_name_error, variant_definitions, variant_name_error,
 };
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
-    LoadableDeclarationPath, ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent,
-    SelectionSlotPath, TypeParameterListParent, TypeParameterNameWrapperPath,
-    VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
-    VariantNameWrapperParent, identifier, items_that_parsed, resolve_offset,
+    IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
+    ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent, SelectionSlotPath,
+    TypeParameterListParent, TypeParameterNameWrapperPath, VariableDeclarationListParent,
+    VariableDeclarationPath, VariableNameWrapperParent, VariantNameWrapperParent, identifier,
+    items_that_parsed, resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -420,7 +420,7 @@ fn check_entity_name<TProfile: CompilationProfile>(
         entities_ignoring_case(db, client, new_name)
             .filter(|(other, _)| other.dereference() != name),
     )?;
-    free_name(new_name, entity_uses(db, client, new_name).iter())?;
+    no_undefined_use(new_name, new_name, entity_uses(db, client, new_name))?;
     let parameter = new_name.unchecked_conversion::<TypeParameterName>();
     free_name(
         new_name,
@@ -443,8 +443,7 @@ fn check_selectable_name<TProfile: CompilationProfile>(
         fields_ignoring_case(db, client, field.entity(), new_name)
             .filter(|(other, _)| other.dereference() != field && other.selectable != new_name),
     )?;
-    check_undefined_selections(db, client, field, new_name)
-        .ok_or_else(|| name_conflict(new_name))?;
+    check_undefined_selections(db, client, field, new_name)?;
     check_response_names(
         db,
         client,
@@ -463,9 +462,10 @@ fn check_value_key_name<TProfile: CompilationProfile>(
         new_name,
         value_key_definitions(db, client, entity, new_name),
     )?;
-    free_name(
+    no_undefined_use(
         new_name,
-        value_key_uses(db, client, entity, new_name).iter(),
+        format_args!("{entity}.{new_name}"),
+        value_key_uses(db, client, entity, new_name),
     )
 }
 
@@ -478,7 +478,11 @@ fn check_variant_name<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<()> {
     valid_name(variant_name_error(new_name))?;
     free_name(new_name, variant_definitions(db, client, entity, new_name))?;
-    free_name(new_name, variant_uses(db, client, entity, new_name).iter())?;
+    no_undefined_use(
+        new_name,
+        format_args!("{entity}.{new_name}"),
+        variant_uses(db, client, entity, new_name),
+    )?;
     check_response_names(
         db,
         client,
@@ -505,9 +509,9 @@ fn check_type_parameter_name<TProfile: CompilationProfile>(
         new_name,
         parameters_in_scope(scopes.as_slice(), scope, new_name),
     )?;
-    check_no_node(parsed, new_name, |node| {
+    check_no_node(parsed, literal.path, new_name, |node| {
         matches!(node.item, Node::EntityNameWrapper(name)
-            if matches!(name.parent, EntityNameWrapperParent::TypeAnnotation(_))
+            if annotation_that_can_name_a_type_parameter(name.reference()).is_some()
                 && name.inner.0 == entity
                 && scope.contains(node.location))
     })
@@ -529,7 +533,7 @@ fn check_variable_name<TProfile: CompilationProfile>(
         new_name,
         parameters_in_scope(scopes.as_slice(), scope, new_name),
     )?;
-    check_no_node(parsed, new_name, |node| {
+    check_no_node(parsed, literal.path, new_name, |node| {
         matches!(node.item, Node::VariableNameWrapper(name)
             if matches!(name.parent, VariableNameWrapperParent::Usage(_))
                 && name.inner.0 == new_name
@@ -559,15 +563,42 @@ fn name_conflict(new_name: impl Display) -> LSPRuntimeError {
     ))
 }
 
+/// `uses` are the uses of `undefined`, which has no definition.
+fn no_undefined_use(
+    new_name: impl Display,
+    undefined: impl Display,
+    uses: &[Place],
+) -> LSPRuntimeResult<()> {
+    match uses.first() {
+        Some((path, _)) => undefined_use(new_name, undefined, path.dereference()).wrap_err(),
+        None => ().wrap_ok(),
+    }
+}
+
+/// `undefined` is the name that the file at `path` uses. For a member of a type
+/// it includes the type, because another type can define the same name.
+fn undefined_use(
+    new_name: impl Display,
+    undefined: impl Display,
+    path: RelativePathToSourceFile,
+) -> LSPRuntimeError {
+    LSPRuntimeError::RequestFailed(format!(
+        "Cannot rename to `{new_name}`. `{}` uses `{undefined}`, which has no definition, and \
+         that use could then refer to the renamed definition.",
+        path.lookup()
+    ))
+}
+
 fn check_no_node(
     parsed: &ParsedIsoLiteral,
+    path: RelativePathToSourceFile,
     new_name: impl Display,
     conflicts: impl Fn(WithSpan<Node<'_>>) -> bool,
 ) -> LSPRuntimeResult<()> {
     let mut checked = ().wrap_ok();
     parsed.for_each_path(|node| {
         if checked.is_ok() && conflicts(node) {
-            checked = name_conflict(new_name.reference()).wrap_err();
+            checked = undefined_use(new_name.reference(), new_name.reference(), path).wrap_err();
         }
     });
     checked
@@ -852,31 +883,49 @@ fn unique_field_definition<TProfile: CompilationProfile>(
     ))
 }
 
-/// `None` when a selection without a definition would refer to `field` after
-/// the rename.
+/// Returns an error when a selection of `new_name` without a definition would
+/// refer to `field` after the rename.
 fn check_undefined_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
     new_name: SelectableName,
-) -> Option<()> {
-    project_references(db, client)
+) -> LSPRuntimeResult<()> {
+    let undefined = project_references(db, client)
         .flat_map(|(path, start, references)| {
             references
                 .selectables
                 .iter()
                 .map(move |(location, field)| (path, location.in_file(start), field.dereference()))
         })
-        .filter(|(_, _, candidate)| {
+        .find(|(path, span, candidate)| {
             candidate.selectable == new_name
                 && selectable_named(db, client, candidate.dereference()).is_err()
-        })
-        .try_for_each(|(path, span, _)| {
-            let node = reference_node(db, client, path, span)?;
-            let parent = item_context(db, client, selection_item(node.reference())?).ok()?;
-            let selected = parent.key(db, client, field.selectable).ok()?;
-            (selected != field).to_option()
-        })
+                && selected_key(
+                    db,
+                    client,
+                    path.dereference(),
+                    span.dereference(),
+                    field.selectable,
+                ) == field.wrap_some()
+        });
+    match undefined {
+        Some((path, _, candidate)) => undefined_use(new_name, candidate, path).wrap_err(),
+        None => ().wrap_ok(),
+    }
+}
+
+/// The field that the selection at `span` would select if its name were `name`.
+fn selected_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+    span: FileSpan,
+    name: SelectableName,
+) -> Option<SelectableKey> {
+    let node = reference_node(db, client, path, span)?;
+    let parent = item_context(db, client, selection_item(node.reference())?).ok()?;
+    parent.key(db, client, name).ok()
 }
 
 fn reference_node<TProfile: CompilationProfile>(

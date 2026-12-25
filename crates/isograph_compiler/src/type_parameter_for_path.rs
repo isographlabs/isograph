@@ -4,10 +4,10 @@ use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
     IsographFieldDirectiveListParent, LoadableDeclaration, LoadableDeclarationParent,
     LoadableDeclarationPath, NonConstantValueParent, SelectableDeclaration, SelectionBodyParent,
-    SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeArgumentListParent,
-    TypeParameterList, TypeParameterNameWrapper, VariableDeclaration, VariableDeclarationList,
-    VariableDeclarationListParent, VariableNameWrapperParent, VariableNameWrapperPath,
-    WrappedTypeParent, WrappedValueParent, items_that_parsed,
+    SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath,
+    TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
+    VariableDeclarationList, VariableDeclarationListParent, VariableNameWrapperParent,
+    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -98,18 +98,29 @@ fn declared_variable(
         .find(|variable| variable.name.item.0 == name)
 }
 
-pub fn type_parameter_for_path<'a>(
-    path: &EntityNameWrapperPath<'a>,
-) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
+/// The type annotation with the name at `path`, if the name can be a type
+/// parameter. The name at the start of a value, as in `Item(1)`, cannot.
+pub fn annotation_that_can_name_a_type_parameter<'b, 'a>(
+    path: &'b EntityNameWrapperPath<'a>,
+) -> Option<&'b TypeAnnotationPath<'a>> {
     let EntityNameWrapperParent::TypeAnnotation(annotation) = path.parent.reference() else {
         return None;
     };
-    if matches!(
-        annotation.parent,
-        TypeAnnotationParent::Entity(_) | TypeAnnotationParent::Variant(_)
-    ) {
-        return None;
+    match annotation.parent {
+        TypeAnnotationParent::Entity(_) | TypeAnnotationParent::Variant(_) => None,
+        TypeAnnotationParent::FieldParent(_)
+        | TypeAnnotationParent::SelectableDeclaration(_)
+        | TypeAnnotationParent::VariableDeclaration(_)
+        | TypeAnnotationParent::TypeArgumentSlot(_)
+        | TypeAnnotationParent::RecordKeyDeclaration(_)
+        | TypeAnnotationParent::WrappedTypeItem(_) => annotation.wrap_some(),
     }
+}
+
+pub fn type_parameter_for_path<'a>(
+    path: &EntityNameWrapperPath<'a>,
+) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
+    let annotation = annotation_that_can_name_a_type_parameter(path)?;
     parameter_in(
         annotation.parent.reference(),
         path.inner.0.unchecked_conversion(),

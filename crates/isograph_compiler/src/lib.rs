@@ -93,7 +93,9 @@ pub use selectable_for_path::{
     selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
-pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
+pub use type_parameter_for_path::{
+    annotation_that_can_name_a_type_parameter, type_parameter_for_path, variable_for_path,
+};
 pub use validation::{
     SelectableKey, entities_ignoring_case, fields_ignoring_case, iso_literal_validation_errors,
     iso_literal_validation_errors_in_file, no_target_message, variable_name_error,
