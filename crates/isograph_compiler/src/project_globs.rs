@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
@@ -163,9 +163,32 @@ impl Globs {
                     .map_err(|error| {
                         Diagnostic::new(format!("invalid source_files glob {raw}: {error}"), None)
                     })?;
+                let literal_prefix = literal_prefix(glob_str);
+                // `..` after a wildcard is valid, because `**/../a` matches
+                // `../a`.
+                let two_dots_after_a_name = literal_prefix
+                    .components()
+                    .skip_while(|component| matches!(component, Component::ParentDir))
+                    .any(|component| matches!(component, Component::ParentDir));
+                if two_dots_after_a_name
+                    || matches!(
+                        Path::new(glob_str).components().next(),
+                        Some(Component::Prefix(_) | Component::RootDir | Component::CurDir)
+                    )
+                {
+                    return Diagnostic::new(
+                        format!(
+                            "invalid source_files glob {raw}: a pattern is compared with paths \
+                             relative to the folder of the config file, so it cannot start with \
+                             `./` or `/`, and `..` cannot come after the name of a folder"
+                        ),
+                        None,
+                    )
+                    .wrap_err();
+                }
                 GlobPattern {
                     exclude,
-                    literal_prefix: literal_prefix(glob_str),
+                    literal_prefix,
                     matcher: glob.compile_matcher(),
                     glob,
                 }
@@ -263,6 +286,19 @@ mod tests {
         for glob in ["src/**.ts", "**.iso", "src/a**/x.ts"] {
             assert!(Globs::parse(&[glob.to_owned()]).is_err(), "{glob}");
         }
+    }
+
+    #[test]
+    fn a_pattern_that_cannot_match_a_relative_path_is_an_error() {
+        for glob in ["./src/**/*.ts", "/abs/src/*.ts", "src/../lib/*.ts"] {
+            assert!(Globs::parse(&[glob.to_owned()]).is_err(), "{glob}");
+        }
+    }
+
+    #[test]
+    fn two_dots_after_a_wildcard_can_match_the_start_of_a_path() {
+        let globs = Globs::parse(&["**/../shared/*.ts".to_owned()]).expect("valid glob");
+        assert!(globs.contains(Path::new("../shared/a.ts")));
     }
 
     fn walk(globs: &[&str], directory: &str) -> DirectoryWalk {

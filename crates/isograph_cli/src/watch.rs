@@ -1305,6 +1305,24 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_pattern_that_starts_with_two_dots_matches_a_linked_folder() {
+        let shared = tempfile::tempdir().expect("a test can create a temp directory");
+        std::fs::write(shared.path().join("a.in"), "a").expect("a test can write a file");
+        let name = shared.path().file_name().and_then(|name| name.to_str());
+        let relative = format!("../{}", name.expect("the name is ASCII"));
+        let h = Harness::new(&["src/*", format!("{relative}/*.in").as_str()]);
+        std::os::unix::fs::symlink(shared.path(), h.abs("src")).expect("the test owns the project");
+        assert_eq!(
+            h.scan_project().files,
+            [(
+                interned(format!("{relative}/a.in").as_str()),
+                "a".to_owned().wrap_some()
+            )]
+        );
+    }
+
     /// Writes the file, and ingests what the watcher reports until it reports
     /// that file.
     fn write_and_ingest(h: &mut Harness, disk_rx: &mut UnboundedReceiver<DiskRequest>, file: &str) {
