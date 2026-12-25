@@ -711,7 +711,7 @@ pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLite
 type SelectableLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, SelectableDeclaration>;
 
 impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
-    fn entity(self) -> Option<EntityLiteral<'db, THost>> {
+    pub(crate) fn entity(self) -> Option<EntityLiteral<'db, THost>> {
         let IsoLiteralItem::Entity(item) = self.item else {
             return None;
         };

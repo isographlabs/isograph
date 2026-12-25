@@ -1,6 +1,7 @@
 mod declarations;
 mod fields;
 mod matches;
+mod names_in_another_case;
 mod values;
 
 use common_lang_types::RelativePathToSourceFile;

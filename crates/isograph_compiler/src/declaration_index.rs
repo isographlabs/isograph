@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+use intern::Lookup;
+use intern::string_key::Intern;
 use isograph_parser::IsoLiteralItem;
 use pico_macros::memo;
 use prelude::Postfix;
@@ -17,31 +19,98 @@ pub(crate) enum DeclaredName {
     Loadable,
 }
 
-/// The literals that declare each name, in path order and then in the order of
-/// the file.
+impl DeclaredName {
+    /// The grammar allows only ASCII characters in a name, so two names with
+    /// the same lowercase form are one name to a file system that ignores case.
+    fn lowercase(self) -> Self {
+        let lowercase = |name: &str| name.to_ascii_lowercase().intern();
+        match self {
+            Self::Entity(name) => Self::Entity(lowercase(name.lookup()).to()),
+            Self::Selectable(name) => Self::Selectable(lowercase(name.lookup()).to()),
+            Self::Loadable => Self::Loadable,
+        }
+    }
+}
+
+/// Each name with the literal that declares it, in path order and then in the
+/// order of the file.
+fn declarations<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = (DeclaredName, LiteralId)> {
+    source_file_paths(db, client).iter().flat_map(move |path| {
+        declared_names_in_file(db, client, path.dereference())
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, name)| {
+                let literal = LiteralId {
+                    client,
+                    path: path.dereference(),
+                    index,
+                };
+                (name.dereference()?, literal).wrap_some()
+            })
+    })
+}
+
+/// The literals that declare each name, in the order of `declarations`.
 #[memo]
 pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<DeclaredName, Vec<LiteralId>> {
-    let mut declarations = BTreeMap::<_, Vec<_>>::new();
-    source_file_paths(db, client)
+    let mut index = BTreeMap::<_, Vec<_>>::new();
+    declarations(db, client)
+        .for_each(|(name, literal)| index.entry(name).or_default().push(literal));
+    index
+}
+
+/// The declarations of the names that the project writes in more than one case,
+/// by the lowercase name.
+#[memo]
+fn declarations_in_several_cases<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<DeclaredName, Vec<(DeclaredName, LiteralId)>> {
+    let mut index = BTreeMap::<_, Vec<_>>::new();
+    declarations(db, client).for_each(|(name, literal)| {
+        index
+            .entry(name.lowercase())
+            .or_default()
+            .push((name, literal));
+    });
+    index.retain(|_, declarations| {
+        declarations
+            .windows(2)
+            .any(|pair| matches!(pair, [(first, _), (second, _)] if first != second))
+    });
+    index
+}
+
+#[memo]
+fn declarations_ignoring_case<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    lowercase_name: DeclaredName,
+) -> Vec<(DeclaredName, LiteralId)> {
+    declarations_in_several_cases(db, client)
+        .get(lowercase_name.reference())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The declarations before the one of `name` in `literal` whose names differ
+/// from `name` only in case.
+pub(crate) fn earlier_declarations_in_another_case<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: DeclaredName,
+) -> impl Iterator<Item = (DeclaredName, LiteralId)> {
+    declarations_ignoring_case(db, literal.client, name.lowercase())
         .iter()
-        .flat_map(|path| {
-            declared_names_in_file(db, client, path.dereference())
-                .iter()
-                .enumerate()
-                .filter_map(move |(index, name)| {
-                    let literal = LiteralId {
-                        client,
-                        path: path.dereference(),
-                        index,
-                    };
-                    (name.dereference()?, literal).wrap_some()
-                })
-        })
-        .for_each(|(name, literal)| declarations.entry(name).or_default().push(literal));
-    declarations
+        .copied()
+        .take_while(move |declaration| declaration.dereference() != (name, literal))
+        .filter(move |(other, _)| other.dereference() != name)
 }
 
 #[memo]

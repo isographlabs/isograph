@@ -83,6 +83,8 @@ Validation of a reference uses the set of the context in which the reference is 
 
 A reference to a name that exists only outside the set of its context is a validation error. At first, go to definition does not resolve such a reference. Resolving it is wanted later.
 
+The compiler does not support names that differ only in case. Two entities cannot have such names, and neither can two selectables on one entity. For example, `Root.name` and `Root.Name` cannot exist together, because macOS and Windows treat the paths of their generated files as one path. The entity decides, and not its type arguments: `Page<Number>.sum` and `Page<String>.Sum` cannot exist together either, although their generated files have different paths. The later definition is an error at that definition. It keeps its own name, so every reference to it still resolves.
+
 In this document, "source file" keeps its existing meaning: a file of the project that contains iso literals. A source is not a source file.
 
 The list of sources and its trait are the intended design and are not implemented. The core reads the built-in entities and the iso literals directly, and they are the only sources.

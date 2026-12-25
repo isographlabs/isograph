@@ -14,13 +14,14 @@ use opaque_selection::selection_set_removal;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, RelatedInformation, RelativePathToSourceFile, VariableName, VariantName,
+    Diagnostic, RelatedInformation, RelativePathToSourceFile, SelectableName, VariableName,
+    VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{IsoType, built_in, root_type};
+use iso_types::{BUILT_INS, IsoType, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     ArmPattern, EntityNameWrapper, IsoLiteralItem, IsographResolutionNode as Node,
@@ -34,10 +35,11 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
+use crate::declaration_index::{DeclaredName, earlier_declarations_in_another_case};
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
-    enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
+    KeyedField, enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
     wildcard_payload,
 };
 use crate::schema::{
@@ -158,7 +160,11 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     match item {
         IsoLiteralItem::Entity(declaration) => {
             let mut errors = duplicate_entity_error(db, literal, declaration.name).map_or_else(
-                || declaration_errors(db, client, declaration),
+                || {
+                    let mut errors = declaration_errors(db, client, declaration);
+                    errors.extend(entity_case_error(db, literal, declaration.name));
+                    errors
+                },
                 Postfix::wrap_vec,
             );
             if let Some(list) = declaration.directive_set.as_ref() {
@@ -384,6 +390,89 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
+/// The error of a declaration whose name differs only in case from the name of
+/// an earlier definition.
+fn entity_case_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: WithSpan<EntityNameWrapper>,
+) -> Option<Diagnostic<LiteralSpan>> {
+    let own = name.item.0;
+    let built_in = BUILT_INS
+        .iter()
+        .map(|entry| entry.name)
+        .find(|built_in| built_in.lookup().eq_ignore_ascii_case(own.lookup()));
+    let (other, related_information) = if let Some(built_in) = built_in {
+        (built_in, Vec::new())
+    } else {
+        let (_, earlier) =
+            earlier_declarations_in_another_case(db, literal, DeclaredName::Entity(own)).next()?;
+        let other = literal_item(db, earlier)?.entity()?.item.name;
+        (
+            other.item.0,
+            earlier_declaration(earlier, other.location).wrap_vec(),
+        )
+    };
+    Diagnostic {
+        related_information,
+        ..Diagnostic::new(
+            format!("The names of the entities `{own}` and `{other}` differ only in case."),
+            LiteralSpan(name.location),
+        )
+    }
+    .wrap_some()
+}
+
+/// The field called `name` that `literal` declares. `None` when its parent does
+/// not resolve.
+fn declared_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: SelectableName,
+) -> Option<&KeyedField> {
+    let (_, field) = fields_with_literals(db, literal.client, name)
+        .find(|(candidate, _)| candidate == literal.reference())?;
+    field.as_ref().ok()
+}
+
+/// The error of a field whose name differs only in case from the name of an
+/// earlier field on the same entity. A field that is defined more than once has
+/// the error of a duplicate instead.
+fn field_case_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: WithSpan<SelectableName>,
+) -> Option<Diagnostic<LiteralSpan>> {
+    let field = declared_field(db, literal, name.item)?;
+    if !field.overlaps.is_empty() {
+        return None;
+    }
+    earlier_declarations_in_another_case(db, literal, DeclaredName::Selectable(name.item)).find_map(
+        |(other, earlier)| {
+            let DeclaredName::Selectable(other) = other else {
+                return None;
+            };
+            let other = declared_field(db, earlier, other)?;
+            if other.key.entity() != field.key.entity() {
+                return None;
+            }
+            let source = literal_item(db, earlier)?.selectable()?;
+            Diagnostic {
+                related_information: earlier_declaration(earlier, source.item.name.location)
+                    .wrap_vec(),
+                ..Diagnostic::new(
+                    format!(
+                        "The names of the fields `{}` and `{}` differ only in case.",
+                        field.key, other.key
+                    ),
+                    LiteralSpan(name.location),
+                )
+            }
+            .wrap_some()
+        },
+    )
+}
+
 /// `name` is the span of the name that `literal` declares.
 fn earlier_declaration(literal: LiteralId, name: Span) -> RelatedInformation {
     RelatedInformation {
@@ -422,10 +511,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
         |parent| field_key(name, parent),
     );
-    let candidate = fields_with_literals(db, client, name)
-        .find(|(candidate, _)| candidate == literal.reference())
-        .and_then(|(_, parent)| parent.as_ref().ok());
-    if let Some(candidate) = candidate {
+    if let Some(candidate) = declared_field(db, literal, name) {
         problems.extend(candidate.overlaps.iter().map(|overlap| {
             let message = format!(
                 "Field `{}` is defined more than once{}.",
@@ -444,6 +530,11 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             }
         }));
     }
+    problems.extend(field_case_error(
+        db,
+        literal,
+        name.with_span(declaration.name.location),
+    ));
     let owner = SelectionOwner::Field(key);
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
