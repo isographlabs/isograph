@@ -12,7 +12,7 @@ use crate::effect::{IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffe
 use crate::event::{ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
-use crate::watch::{DiskRequest, ReadProjectError};
+use crate::watch::{DiskRequest, ReadProjectError, Watcher};
 use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts};
 
 pub fn run<TProfile: CompilationProfile>(
@@ -89,7 +89,7 @@ async fn serve<TProfile: CompilationProfile>(
     };
     let mut state = IsographState::<TProfile>::new(config_path.clone());
 
-    let _watcher =
+    let watcher =
         match crate::watch::start_if_watching(filesystem, disk_tx.clone(), config_path.directory())
         {
             Ok(watcher) => watcher,
@@ -161,6 +161,7 @@ async fn serve<TProfile: CompilationProfile>(
         () = crate::lsp_socket::accept_loop(listener, event_tx.clone()) => {}
         () = run_disk_reader::<TProfile>(
             filesystem,
+            watcher,
             disk_rx,
             event_tx,
             config_path,
@@ -176,6 +177,7 @@ async fn serve<TProfile: CompilationProfile>(
 
 async fn run_disk_reader<TProfile: CompilationProfile>(
     filesystem: Filesystem,
+    _watcher: Option<Watcher>,
     mut disk_rx: UnboundedReceiver<DiskRequest>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: ConfigPath,
@@ -527,6 +529,7 @@ mod tests {
         let (event_tx, mut event_rx) = unbounded_channel();
         super::run_disk_reader::<TestProfile>(
             crate::Filesystem::Watch,
+            None,
             disk_rx,
             event_tx,
             config_path_for_test(directory.reference()),
@@ -561,6 +564,7 @@ mod tests {
         let (event_tx, mut event_rx) = unbounded_channel();
         super::run_disk_reader::<TestProfile>(
             crate::Filesystem::Watch,
+            None,
             disk_rx,
             event_tx,
             config_path_for_test(project),
@@ -598,6 +602,7 @@ mod tests {
         let (event_tx, mut event_rx) = unbounded_channel();
         super::run_disk_reader::<TestProfile>(
             crate::Filesystem::Watch,
+            None,
             disk_rx,
             event_tx,
             config_path_for_test(project),
