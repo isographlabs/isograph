@@ -13,6 +13,7 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::field_declaration::field_parameters;
+use crate::selectable_definition::SelectableDefinition;
 
 pub fn variable_for_path<'a>(
     path: &VariableNameWrapperPath<'a>,
@@ -68,7 +69,7 @@ impl<'a> SelectingDeclaration<'a> {
 
     pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {
         match self {
-            Self::Selectable(field) => field_parameters(field),
+            Self::Selectable(field) => field_parameters(SelectableDefinition::Field(field)),
             Self::Loadable(loadable) => parameters(loadable.type_parameters.as_ref())
                 .map(|parameter| parameter.item.0)
                 .collect(),

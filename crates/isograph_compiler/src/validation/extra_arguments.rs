@@ -18,7 +18,7 @@ pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
     let list = selection.arguments.as_ref()?;
     complete(list.item.0.reference())?;
     let (declaration, source) = unique_declaration(db, client, field)?;
-    if let Some(parameters) = source.item.variable_definitions.as_ref() {
+    if let Some(parameters) = source.item.variable_definitions() {
         complete(parameters.item.0.reference())?;
     }
     let arguments = list.item.0.as_slice();

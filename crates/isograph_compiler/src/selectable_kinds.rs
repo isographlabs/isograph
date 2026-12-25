@@ -5,8 +5,8 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::selectable_kind_of_declaration;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKind, for_each_path_with_records,
-    parsed_iso_literal, selectable_kind,
+    ClientId, CompilationProfile, IsographDb, SelectableDefinition, SelectableKind,
+    for_each_path_with_records, parsed_iso_literal, selectable_kind,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -20,8 +20,10 @@ pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
     let parsed = parsed_iso_literal(db, iso_literal_text);
     let mut kinds = Vec::new();
     for_each_path_with_records(parsed, |path, records| match path.item {
-        Node::SelectableDeclaration(field) => kinds
-            .push(selectable_kind_of_declaration(field.inner).with_span(field.inner.name.location)),
+        Node::SelectableDeclaration(field) => kinds.push(
+            selectable_kind_of_declaration(SelectableDefinition::Field(field.inner))
+                .with_span(field.inner.name.location),
+        ),
         Node::SelectionNameWrapper(name) => {
             if let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
                 && let Ok(parent) = records.item_context(db, client, selection.parent.reference())

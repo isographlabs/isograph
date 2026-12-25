@@ -21,6 +21,7 @@ use crate::resolve_selection::{
     SelectionDetails, TypeArguments, field_key, field_of_key, record_type, selected_field,
     selection_details,
 };
+use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::type_parameters_in_scope;
 use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
@@ -153,7 +154,7 @@ impl SelectionParent {
         Self::of_annotation(
             db,
             client,
-            parent_parameters(field).as_slice(),
+            parent_parameters(SelectableDefinition::Field(field)).as_slice(),
             field.parent_type.reference(),
         )
     }
@@ -275,10 +276,10 @@ impl SelectionLookup {
         }
         let literal =
             field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
-        let declaration = literal.item;
-        let annotation = selectable_target(key, declaration)?;
+        let definition = literal.item;
+        let annotation = selectable_target(key, definition)?;
         let target = annotation.item.name.item.0;
-        if field_parameters(declaration).contains(
+        if field_parameters(definition).contains(
             target
                 .unchecked_conversion::<TypeParameterName>()
                 .reference(),
@@ -514,7 +515,7 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
     (selectable, details).wrap_some()
 }
 
-/// The field that receives `argument`, its declaration, and its parameter for
+/// The field that receives `argument`, its definition, and its parameter for
 /// `argument`.
 pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
@@ -522,7 +523,7 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     argument: &ArgumentPath<'_>,
 ) -> Option<(
     SelectableKey,
-    &'db SelectableDeclaration,
+    SelectableDefinition<'db>,
     &'db VariableDeclaration,
 )> {
     let list = argument.parent.parent.reference();
@@ -535,21 +536,19 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     let parent = item_context(db, client, selection.parent.reference()).ok()?;
     let name = selection.inner.name.item.0.unchecked_conversion();
     let field = parent.key(db, client, name).ok()?;
-    let declaration = field_literal(db, client, field)?.item;
-    let parameters = declaration.variable_definitions.as_ref()?;
+    let definition = field_literal(db, client, field)?.item;
+    let parameters = definition.variable_definitions()?;
     let parameter = positioned_items(parameters.item.0.as_slice()).nth(index)?;
-    (field, declaration, parameter.item.reference()).wrap_some()
+    (field, definition, parameter.item.reference()).wrap_some()
 }
 
 pub(crate) fn selectable_target(
     key: SelectableKey,
-    declaration: &SelectableDeclaration,
+    definition: SelectableDefinition<'_>,
 ) -> DiagnosticResult<&WithSpan<TypeAnnotation>> {
-    declaration
-        .target_type
-        .as_ref()
+    definition
+        .target_type()
         .ok_or_else(|| Diagnostic::new(no_target_message(key), None))?
-        .as_ref()
         .map_err(|()| unparsed_type())
 }
 

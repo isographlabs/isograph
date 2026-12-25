@@ -72,7 +72,7 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let Some(list) = literal.item.directive_set.as_ref() else {
+    let Some(list) = literal.item.directive_set() else {
         return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
     };
     let disposable = directive_parameters(list.item.reference(), disposable_directive().name)?;
