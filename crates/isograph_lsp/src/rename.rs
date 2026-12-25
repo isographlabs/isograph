@@ -8,7 +8,8 @@ use isograph_compiler::{
     WithFileSpan, editable_calls, entity_definition_locations, entity_name_error, entity_named,
     field_parent, iso_literals_in_file, item_context, item_context_with, member_definitions,
     overlapping_field_definitions, parsed_iso_literal, selectable_named,
-    selection_body_context_with, source_file_paths, variable_name_error, variant_name_error,
+    selection_body_context_with, source_file_paths, unreadable_source_files, variable_name_error,
+    variant_name_error,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, LoadableDeclarationParent,
@@ -137,6 +138,13 @@ fn check_sources<TProfile: CompilationProfile>(
     client: ClientId,
     target: ReferenceTarget,
 ) -> LSPRuntimeResult<()> {
+    if let Some(path) = unreadable_source_files(db, client).first() {
+        return LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename while `{}` cannot be read, because it may use the name.",
+            path.lookup()
+        ))
+        .wrap_err();
+    }
     if let ReferenceTarget::Selectable(key) = target {
         let parent = field_parent(db, client, key)
             .as_ref()
