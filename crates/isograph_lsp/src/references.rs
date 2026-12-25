@@ -12,7 +12,9 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 
-use crate::definition::definition_in_literal;
+use crate::definition::{
+    add_declaration, declared_value_key, declared_variant, definition_in_literal,
+};
 use crate::hover::ast_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
 use crate::reference_index::{
@@ -26,7 +28,7 @@ pub enum ReferencesUnderCursor {
     NoTarget,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct References {
     /// A built-in definition has no location and is not listed.
     pub declarations: Vec<DefinitionLocation>,
@@ -79,7 +81,9 @@ fn references_of_name<TProfile: CompilationProfile>(
             selectable_references(db, client, field)
         }
         Node::ValueKeyNameWrapper(name) => {
-            value_key_references(db, client, entity_of_value_key(name), name.inner.0)
+            let references =
+                value_key_references(db, client, entity_of_value_key(name), name.inner.0);
+            with_declaration(references, declared_value_key(db, literal, name))
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
@@ -101,11 +105,26 @@ fn references_of_name<TProfile: CompilationProfile>(
             }
         },
         Node::VariantNameWrapper(name) => {
-            let (entity, name) = references()?.variant(name)?;
-            variant_references(db, client, entity, name)
+            let (entity, variant) = references()?.variant(name)?;
+            let references = variant_references(db, client, entity, variant);
+            with_declaration(references, declared_variant(db, literal, name))
         }
         _ => None,
     }
+}
+
+/// Adds the declaration of a member. `references` is `None` when the type does
+/// not have the member, and then nothing refers to the declaration.
+fn with_declaration(
+    references: Option<References>,
+    declaration: Option<DefinitionLocation>,
+) -> Option<References> {
+    if declaration.is_none() {
+        return references;
+    }
+    let mut references = references.unwrap_or_default();
+    add_declaration(&mut references.declarations, declaration);
+    references.wrap_some()
 }
 
 pub(crate) fn entity_references<TProfile: CompilationProfile>(

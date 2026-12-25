@@ -39,9 +39,7 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
-    source_selectable_definitions(db, client, field)
-        .next()
-        .map(|(_, source)| source)
+    source_selectable_definitions(db, client, field).next()
 }
 
 pub fn field_literal_context<TProfile: CompilationProfile>(
@@ -50,7 +48,7 @@ pub fn field_literal_context<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
     let source = field_literal(db, client, field)?;
-    (source.path, source.literal.context.as_ref()?).wrap_some()
+    (source.id.path, source.literal.context.as_ref()?).wrap_some()
 }
 
 pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
