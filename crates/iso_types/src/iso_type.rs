@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{EntityName, ROOT, STRING, TypeParameterName, UNIT, built_in};
+use crate::{EntityName, ROOT, STRING, TypeParameterName, UNIT};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
 pub enum IsoType {
@@ -39,18 +39,11 @@ pub struct TypeArgumentCountError {
 }
 
 impl EntityHead {
-    pub fn resolve<'a>(
-        name: EntityName,
-        declared: impl FnOnce() -> Option<&'a Slice<TypeParameterName>>,
-    ) -> Option<Self> {
-        let parameters = built_in(name)
-            .map(|entry| entry.entity.type_parameters.as_ref())
-            .or_else(declared)?;
+    pub fn new(name: EntityName, type_parameters: &Slice<TypeParameterName>) -> Self {
         Self {
             name,
-            arity: parameters.len(),
+            arity: type_parameters.len(),
         }
-        .wrap_some()
     }
 
     /// `arguments` has one result for each argument, so that an argument with
@@ -217,10 +210,8 @@ mod tests {
 
     #[test]
     fn applying_an_entity_checks_the_number_of_arguments() {
-        let head = EntityHead::resolve(entity_name("Array"), || {
-            indexmap::set::Slice::new().wrap_some()
-        })
-        .expect("Array is built in");
+        let parameters = IndexSet::from([type_parameter("T")]);
+        let head = EntityHead::new(entity_name("Array"), parameters.as_slice());
         let mismatch = |passed| {
             TypeArgumentCountError {
                 entity: head.name,

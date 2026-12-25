@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use indexmap::IndexSet;
 use intern::{Lookup, string_key::Intern};
 use iso_types::{
     BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in, unit_type,
@@ -41,10 +42,10 @@ fn primitive(name: &str) -> IsoType {
 }
 
 fn apply(name: &str, arguments: Vec<IsoType>) -> IsoType {
-    let head = EntityHead::resolve(name.intern().to(), || {
-        indexmap::set::Slice::new().wrap_some()
-    })
-    .expect("the fixture declares its entities");
+    let parameters = (0..arguments.len())
+        .map(|index| format!("T{index}").intern().to())
+        .collect::<IndexSet<_>>();
+    let head = EntityHead::new(name.intern().to(), parameters.as_slice());
     IsoType::Entity(
         head.apply::<()>(arguments.into_iter().map(Ok).collect())
             .expect("the fixture supplies the declared arguments")
@@ -61,7 +62,7 @@ fn plain(shape: Shape) -> NamedEntity {
 
 fn generic(shape: Shape) -> NamedEntity {
     NamedEntity {
-        type_parameters: indexmap::IndexSet::from(["T".intern().to()]).into_boxed_slice(),
+        type_parameters: IndexSet::from(["T".intern().to()]).into_boxed_slice(),
         shape,
     }
 }

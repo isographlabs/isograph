@@ -954,9 +954,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
+    use indexmap::set::Slice;
     use intern::Lookup;
     use intern::string_key::Intern;
-    use iso_types::{EntityHead, IsoType};
+    use iso_types::{EntityType, IsoType};
     use prelude::Postfix;
 
     use super::{
@@ -991,13 +992,7 @@ mod tests {
     }
 
     fn primitive(name: &str) -> IsoType {
-        IsoType::Entity(
-            EntityHead::resolve(name.intern().to(), || None)
-                .expect("the fixture names a built-in entity")
-                .apply::<()>(Vec::new())
-                .expect("the fixture names a primitive without parameters")
-                .expect("there are no arguments"),
-        )
+        IsoType::Entity(EntityType::declared(name.intern().to(), Slice::new()))
     }
 
     #[test]

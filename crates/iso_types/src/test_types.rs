@@ -17,8 +17,7 @@ pub(crate) fn entity(name: &str, arguments: Vec<IsoType>) -> IsoType {
     let parameters = (0..arguments.len())
         .map(|i| type_parameter(format!("T{i}").as_str()))
         .collect::<IndexSet<_>>();
-    let head = EntityHead::resolve(entity_name(name), || parameters.as_slice().wrap_some())
-        .expect("the fixture defines this entity");
+    let head = EntityHead::new(entity_name(name), parameters.as_slice());
     IsoType::Entity(
         head.apply::<()>(arguments.into_iter().map(Ok).collect())
             .expect("the fixture passes the declared arguments")

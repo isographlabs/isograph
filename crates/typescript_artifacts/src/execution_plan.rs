@@ -494,8 +494,9 @@ fn nested_expression<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
+    use indexmap::set::Slice;
     use intern::string_key::Intern;
-    use iso_types::{EntityHead, IsoType};
+    use iso_types::{EntityType, IsoType, root_type};
     use iso_value_check::finite_number;
     use isograph_compiler::{
         ArgumentValue, MatchProjection, PlanVariable, ValueIndex, VariantArgumentValue,
@@ -555,16 +556,12 @@ mod tests {
 
     #[test]
     fn a_primitive_wrapper_prints_its_payload() {
-        let string = EntityHead::resolve("String".intern().to(), || None)
-            .expect("String is a built-in entity");
         let cursor = WrapperArgumentValue {
             entity: "Cursor".intern().to(),
-            declared_payload: IsoType::Entity(
-                string
-                    .apply::<()>(Vec::new())
-                    .expect("String has no parameters")
-                    .expect("there are no arguments"),
-            ),
+            declared_payload: IsoType::Entity(EntityType::declared(
+                "String".intern().to(),
+                Slice::new(),
+            )),
             payload: ArgumentValue::String("after".intern().to()),
         };
         let payload = printed(cursor.payload.reference());
@@ -589,15 +586,9 @@ mod tests {
 
     #[test]
     fn a_wrapper_of_root_is_an_object() {
-        let root =
-            EntityHead::resolve("Root".intern().to(), || None).expect("Root is a built-in entity");
         let wrapper = WrapperArgumentValue {
             entity: "Boxed".intern().to(),
-            declared_payload: IsoType::Entity(
-                root.apply::<()>(Vec::new())
-                    .expect("Root has no parameters")
-                    .expect("there are no arguments"),
-            ),
+            declared_payload: root_type(),
             payload: ArgumentValue::Variable(PlanVariable(0)),
         };
         assert!(

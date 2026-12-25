@@ -487,8 +487,7 @@ pub fn named_type_head<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Result<EntityHead, NameProblem> {
     let parameters = named_type_parameters(db, client, name)?;
-    EntityHead::resolve(name, || parameters.as_ref().wrap_some())
-        .ok_or(NameProblem::InvalidDeclaration(name))
+    EntityHead::new(name, parameters.as_ref()).wrap_ok()
 }
 
 /// The type parameters of an entity, as its definition names them.
