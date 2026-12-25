@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::net::{Ipv4Addr, TcpStream};
@@ -354,26 +353,34 @@ enum ConfigSyntax {
     TypeScript,
 }
 
-enum EvalKind {
-    DashE,
-    DenoEval,
+/// A program that evaluates a `.js` or `.ts` config.
+enum JsRuntime {
+    Bun,
+    Deno,
+    Node,
+    /// Node with the script of a `tsx` that is installed in the project.
+    Tsx(PathBuf),
 }
 
-struct Executor {
-    program: String,
-    prefix: Vec<OsString>,
-    eval: EvalKind,
-}
+impl JsRuntime {
+    fn program(&self) -> &'static str {
+        match self {
+            JsRuntime::Bun => "bun",
+            JsRuntime::Deno => "deno",
+            JsRuntime::Node | JsRuntime::Tsx(_) => "node",
+        }
+    }
 
-impl Executor {
-    fn display(&self) -> String {
-        self.prefix
-            .iter()
-            .fold(self.program.clone(), |mut text, arg| {
-                text.push(' ');
-                text.push_str(arg.to_string_lossy().as_ref());
-                text
-            })
+    /// Returns a command that prints the config as JSON. Its last argument, the
+    /// path of the config, is missing.
+    fn export_to_json(&self) -> Command {
+        let mut command = Command::new(self.program());
+        match self {
+            JsRuntime::Bun | JsRuntime::Node => command.arg("-e").arg(EXPORT_TO_JSON),
+            JsRuntime::Deno => command.arg("eval").arg(DENO_EXPORT_TO_JSON),
+            JsRuntime::Tsx(cli) => command.arg(cli).arg("-e").arg(EXPORT_TO_JSON),
+        };
+        command
     }
 }
 
@@ -390,14 +397,14 @@ pub struct NoJsRuntime {
 #[derive(Debug)]
 pub struct JsFailed {
     pub path: PathBuf,
-    pub program: String,
+    pub program: &'static str,
     pub stderr: String,
 }
 
 #[derive(Debug)]
 pub struct JsIo {
     pub path: PathBuf,
-    pub program: String,
+    pub program: &'static str,
     pub source: std::io::Error,
 }
 
@@ -407,7 +414,7 @@ pub enum LoadError {
     Unreadable(ConfigNotReadable),
     #[error("{} is not .json, .js, or .ts", .0.path.display())]
     UnknownSyntax(UnknownSyntax),
-    #[error("loading {} requires bun, deno, node, pnpm, npx, or yarn", .0.path.display())]
+    #[error("loading {} requires bun, deno, or node", .0.path.display())]
     NoJsRuntime(NoJsRuntime),
     #[error("{} failed on {}: {}", .0.program, .0.path.display(), .0.stderr)]
     JsFailed(JsFailed),
@@ -437,66 +444,18 @@ fn tsx_cli(start: &Path) -> Option<PathBuf> {
     })
 }
 
-fn first_executor(config: &Path) -> Option<Executor> {
+/// Returns a runtime that is already installed. No package manager runs `tsx`,
+/// because it could download it.
+fn first_runtime(config: &Path) -> Option<JsRuntime> {
     if on_path("bun") {
-        return Executor {
-            program: "bun".to_owned(),
-            prefix: Vec::new(),
-            eval: EvalKind::DashE,
-        }
-        .wrap_some();
+        return JsRuntime::Bun.wrap_some();
     }
     if on_path("deno") {
-        return Executor {
-            program: "deno".to_owned(),
-            prefix: Vec::new(),
-            eval: EvalKind::DenoEval,
-        }
-        .wrap_some();
+        return JsRuntime::Deno.wrap_some();
     }
-    if on_path("node")
-        && let Some(tsx) = tsx_cli(config)
-    {
-        return Executor {
-            program: "node".to_owned(),
-            prefix: tsx.into_os_string().wrap_vec(),
-            eval: EvalKind::DashE,
-        }
-        .wrap_some();
-    }
-    if on_path("pnpm") {
-        return Executor {
-            program: "pnpm".to_owned(),
-            prefix: vec!["exec".to(), "tsx".to()],
-            eval: EvalKind::DashE,
-        }
-        .wrap_some();
-    }
-    if on_path("npx") {
-        return Executor {
-            program: "npx".to_owned(),
-            prefix: "tsx".to::<OsString>().wrap_vec(),
-            eval: EvalKind::DashE,
-        }
-        .wrap_some();
-    }
-    if on_path("yarn") {
-        return Executor {
-            program: "yarn".to_owned(),
-            prefix: vec!["exec".to(), "tsx".to()],
-            eval: EvalKind::DashE,
-        }
-        .wrap_some();
-    }
-    if on_path("node") {
-        return Executor {
-            program: "node".to_owned(),
-            prefix: Vec::new(),
-            eval: EvalKind::DashE,
-        }
-        .wrap_some();
-    }
-    None
+    on_path("node")
+        .to_option()
+        .map(|()| tsx_cli(config).map_or(JsRuntime::Node, JsRuntime::Tsx))
 }
 
 const EXPORT_TO_JSON: &str = include_str!("export_to_json.js");
@@ -518,12 +477,12 @@ pub fn config_json(config: &ConfigPath) -> Result<ConfigText, LoadError> {
                 })
         }
         Some(ConfigSyntax::JavaScript | ConfigSyntax::TypeScript) => {
-            let executor = first_executor(path).ok_or_else(|| {
+            let runtime = first_runtime(path).ok_or_else(|| {
                 LoadError::NoJsRuntime(NoJsRuntime {
                     path: path.to_owned(),
                 })
             })?;
-            run_js(executor.reference(), config).map(ConfigText::ScriptOutput)
+            run_js(runtime.reference(), config).map(ConfigText::ScriptOutput)
         }
         None => LoadError::UnknownSyntax(UnknownSyntax {
             path: path.to_owned(),
@@ -532,34 +491,25 @@ pub fn config_json(config: &ConfigPath) -> Result<ConfigText, LoadError> {
     }
 }
 
-fn run_js(executor: &Executor, config: &ConfigPath) -> Result<String, LoadError> {
+fn run_js(runtime: &JsRuntime, config: &ConfigPath) -> Result<String, LoadError> {
     let path = config.path().as_path();
-    let mut command = Command::new(executor.program.reference());
-    command.current_dir(config.directory().as_path());
-    command.args(executor.prefix.reference());
-    match executor.eval {
-        EvalKind::DashE => {
-            command.arg("-e").arg(EXPORT_TO_JSON).arg("--").arg(path);
-        }
-        EvalKind::DenoEval => {
-            command
-                .arg("eval")
-                .arg(DENO_EXPORT_TO_JSON)
-                .arg("--")
-                .arg(path);
-        }
-    }
-    let output = command.output().map_err(|source| {
-        LoadError::JsIo(JsIo {
-            path: path.to_owned(),
-            program: executor.display(),
-            source,
-        })
-    })?;
+    let output = runtime
+        .export_to_json()
+        .arg("--")
+        .arg(path)
+        .current_dir(config.directory().as_path())
+        .output()
+        .map_err(|source| {
+            LoadError::JsIo(JsIo {
+                path: path.to_owned(),
+                program: runtime.program(),
+                source,
+            })
+        })?;
     if !output.status.success() {
         return LoadError::JsFailed(JsFailed {
             path: path.to_owned(),
-            program: executor.display(),
+            program: runtime.program(),
             stderr: String::from_utf8_lossy(output.stderr.reference()).into_owned(),
         })
         .wrap_err();
@@ -577,8 +527,9 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ConfigPath, ConfigText, DiscoverError, LoadError, absolute_path_for_test, config_json,
-        config_path, config_path_for_test, load_project, nearest_config, slug, tsx_cli,
+        ConfigPath, ConfigText, DiscoverError, JsRuntime, LoadError, absolute_path_for_test,
+        config_json, config_path, config_path_for_test, first_runtime, load_project,
+        nearest_config, on_path, run_js, slug, tsx_cli,
     };
 
     fn temp() -> tempfile::TempDir {
@@ -795,8 +746,15 @@ mod tests {
         );
     }
 
+    /// Returns `None` without Node.
+    fn run_node(config: &Path) -> Option<Result<String, LoadError>> {
+        on_path("node")
+            .to_option()
+            .map(|()| run_js(JsRuntime::Node.reference(), config_at(config).reference()))
+    }
+
     #[test]
-    fn config_json_stringifies_an_esm_default_export() {
+    fn a_js_config_loads_in_a_project_without_tsx() {
         let dir = temp();
         let path = dir.path().join("isograph.config.js");
         write_file(
@@ -804,18 +762,18 @@ mod tests {
             "{\"type\":\"module\"}\n",
         );
         write_file(path.reference(), "export default {};\n");
-        match config_json(config_at(path.reference()).reference()) {
-            Ok(config) => assert_eq!(config, ConfigText::ScriptOutput("{}".to_owned())),
-            Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
-            Err(e) => panic!("expected json or no runtime, got {e}"),
+        if first_runtime(path.reference()).is_none() {
+            return;
         }
+        assert_eq!(
+            config_json(config_at(path.reference()).reference())
+                .expect("each runtime can read an ES module"),
+            ConfigText::ScriptOutput("{}".to_owned())
+        );
     }
 
     #[test]
     fn a_js_config_reads_relative_paths_from_its_own_directory() {
-        if !super::on_path("node") {
-            return;
-        }
         let dir = temp();
         let path = dir.path().join("isograph.config.js");
         write_file(dir.path().join("sources.txt").reference(), "src/*.ts");
@@ -823,35 +781,27 @@ mod tests {
             path.reference(),
             r#"module.exports = require("node:fs").readFileSync("sources.txt", "utf8");"#,
         );
-        let node = super::Executor {
-            program: "node".to_owned(),
-            prefix: Vec::new(),
-            eval: super::EvalKind::DashE,
+        let Some(json) = run_node(path.reference()) else {
+            return;
         };
-        let json = super::run_js(node.reference(), config_at(path.reference()).reference())
-            .expect("Node can read the config and its sibling file");
-        assert_eq!(json, r#""src/*.ts""#);
+        assert_eq!(
+            json.expect("Node can read the config and its sibling file"),
+            r#""src/*.ts""#
+        );
     }
 
     #[test]
     fn a_js_config_with_a_running_timer_exits_after_the_export() {
-        if !super::on_path("node") {
-            return;
-        }
         let dir = temp();
         let path = dir.path().join("isograph.config.js");
         write_file(
             path.reference(),
             "module.exports = {}; setTimeout(() => process.exit(3), 10_000);",
         );
-        let node = super::Executor {
-            program: "node".to_owned(),
-            prefix: Vec::new(),
-            eval: super::EvalKind::DashE,
+        let Some(json) = run_node(path.reference()) else {
+            return;
         };
-        let json = super::run_js(node.reference(), config_at(path.reference()).reference())
-            .expect("Node exits before the timer fires");
-        assert_eq!(json, "{}");
+        assert_eq!(json.expect("Node exits before the timer fires"), "{}");
     }
 
     #[test]
@@ -859,27 +809,37 @@ mod tests {
         let dir = temp();
         let path = dir.path().join("isograph.config.js");
         write_file(path.reference(), "module.exports = {};\n");
-        match config_json(config_at(path.reference()).reference()) {
-            Ok(config) => assert_eq!(config, ConfigText::ScriptOutput("{}".to_owned())),
-            Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
-            Err(e) => panic!("expected json or no runtime, got {e}"),
-        }
+        let Some(json) = run_node(path.reference()) else {
+            return;
+        };
+        assert_eq!(json.expect("Node can read a CommonJS module"), "{}");
     }
 
     #[test]
     fn config_json_stringifies_a_ts_default_export() {
+        // Node before 22.18, and 23.0 to 23.5, need tsx for a `.ts` config.
+        let strips_types = std::process::Command::new("node")
+            .arg("-p")
+            .arg("process.features.typescript")
+            .output()
+            .is_ok_and(|output| output.stdout.starts_with(b"strip"));
+        if !strips_types {
+            return;
+        }
         let dir = temp();
         let path = dir.path().join("isograph.config.ts");
         write_file(
             dir.path().join("package.json").reference(),
             "{\"type\":\"module\"}\n",
         );
-        write_file(path.reference(), "export default {};\n");
-        match config_json(config_at(path.reference()).reference()) {
-            Ok(config) => assert_eq!(config, ConfigText::ScriptOutput("{}".to_owned())),
-            Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
-            Err(e) => panic!("expected json, no runtime, or executor failure, got {e}"),
-        }
+        write_file(
+            path.reference(),
+            "type Config = {};\nexport default {} satisfies Config;\n",
+        );
+        let Some(json) = run_node(path.reference()) else {
+            return;
+        };
+        assert_eq!(json.expect("Node removes the types"), "{}");
     }
 
     #[test]
@@ -891,13 +851,14 @@ mod tests {
             "{\"type\":\"module\"}\n",
         );
         write_file(path.reference(), "throw new Error('nope');\n");
-        match config_json(config_at(path.reference()).reference()) {
-            Err(LoadError::JsFailed(failed)) if failed.stderr.contains("nope") => {
-                assert_eq!(failed.path, path);
-            }
-            Err(LoadError::JsFailed(_) | LoadError::NoJsRuntime(_)) => {}
-            other => panic!("expected JsFailed or no runtime, got {other:?}"),
-        }
+        let Some(result) = run_node(path.reference()) else {
+            return;
+        };
+        let LoadError::JsFailed(failed) = result.expect_err("the config throws") else {
+            panic!("expected JsFailed");
+        };
+        assert_eq!(failed.path, path);
+        assert!(failed.stderr.contains("nope"), "{}", failed.stderr);
     }
 
     #[test]

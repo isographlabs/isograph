@@ -36,6 +36,7 @@ function findTsx(directory) {
 
 /**
  * The first installed program, in the order in which the compiler tries them.
+ * No package manager runs `tsx`, because it could download it.
  * @param {string} directory
  * @returns {Executor | undefined}
  */
@@ -49,11 +50,7 @@ function findExecutor(directory) {
       program: 'deno',
       args: ['eval', readScript('deno_export_to_json.js')],
     },
-    ...(tsx == null ? [] : [{ program: 'node', args: [tsx, ...evaluate] }]),
-    { program: 'pnpm', args: ['exec', 'tsx', ...evaluate] },
-    { program: 'npx', args: ['tsx', ...evaluate] },
-    { program: 'yarn', args: ['exec', 'tsx', ...evaluate] },
-    { program: 'node', args: evaluate },
+    { program: 'node', args: tsx == null ? evaluate : [tsx, ...evaluate] },
   ];
   return executors.find(({ program }) => isOnPath(program));
 }
@@ -68,9 +65,7 @@ module.exports = function loadScriptConfig(filepath) {
   const directory = path.dirname(filepath);
   const executor = findExecutor(directory);
   if (executor == null) {
-    throw new Error(
-      `Loading ${filepath} requires bun, deno, node, pnpm, npx, or yarn.`,
-    );
+    throw new Error(`Loading ${filepath} requires bun, deno, or node.`);
   }
   const { program, args } = executor;
   const { error, status, stdout, stderr } = spawnSync(

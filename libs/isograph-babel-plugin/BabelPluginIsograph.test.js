@@ -384,6 +384,19 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
+  test('reads a script config in a project without tsx', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'isograph-babel-'));
+    projectDirectories.push(directory);
+    fs.writeFileSync(
+      path.join(directory, 'isograph.config.js'),
+      'export default { output_directory: "gen" };',
+    );
+
+    expect(transformIn('iso(`fn() => HomeRoute`);', directory)).toContain(
+      '/gen/__isograph/',
+    );
+  });
+
   test.each([
     ['isograph.config.json', ['json', 'js', 'ts']],
     ['isograph.config.js', ['js', 'ts']],
